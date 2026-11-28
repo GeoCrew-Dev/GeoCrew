@@ -593,6 +593,9 @@
     <plurals name="team_transfer_unsent">
         <item quantity="other">还有 %d 项没提交，先同步</item>
     </plurals>
+    <string name="team_hand_over">转让组长</string>
+    <string name="team_hand_over_action">转让</string>
+    <string name="team_no_members">还没有别的成员</string>
     <string name="team_dissolve">解散团队</string>
     <string name="team_dissolve_title">解散团队？</string>
     <string name="team_dissolve_body">成员不能再提交，工程留在各自手机上。</string>

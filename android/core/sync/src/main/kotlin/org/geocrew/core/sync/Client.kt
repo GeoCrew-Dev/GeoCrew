@@ -184,10 +184,19 @@ class SyncClient(private val transport: Transport) {
     }
 
     /** The workspace as its members see it (protocol v1 5.1). */
-    fun workspace(workspace: String, token: String): WorkspaceInfo {
-        val o = call("GET", "/api/v1/workspaces/${segment(workspace)}", token, null)
-        return WorkspaceInfo(o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"))
-    }
+    fun workspace(workspace: String, token: String): WorkspaceInfo =
+        workspaceInfo(call("GET", "/api/v1/workspaces/${segment(workspace)}", token, null))
+
+    /**
+     * The leader hands the lead to member [member] (protocol v1 5.2), staying
+     * on as a member with their other roles; the workspace as it is then.
+     * Only the leader may: a [ServerError] forbidden for the others.
+     */
+    fun handOver(workspace: String, token: String, member: String): WorkspaceInfo =
+        workspaceInfo(call("POST", "/api/v1/workspaces/${segment(workspace)}/leader", token, buildJsonObject { put("member", member) }))
+
+    private fun workspaceInfo(o: JsonObject) =
+        WorkspaceInfo(o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"))
 
     /**
      * Archives workspace [workspace], or with [archived] false reopens it

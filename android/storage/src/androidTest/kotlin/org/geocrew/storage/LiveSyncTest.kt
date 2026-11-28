@@ -272,6 +272,57 @@ class LiveSyncTest {
     }
 
     @Test
+    fun theLeaderHandsOverAndThenLeaves() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-lead-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调转让", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-lead-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        fun status(phone: Phone, key: String) = phone.run(SyncActions.STATUS).getValue(key).jsonPrimitive.content
+
+        val listed = leader.run(SyncActions.MEMBERS).getValue("members").jsonArray.map { it.jsonObject }
+        fun flag(o: JsonObject, key: String) = o[key]?.jsonPrimitive?.content == "true"
+        assertEquals(setOf("组长", "组员"), listed.map { it.getValue("nickname").jsonPrimitive.content }.toSet())
+        val me = listed.single { flag(it, "me") }
+        assertTrue(flag(me, "leader"))
+        val next = listed.single { !flag(it, "me") }.getValue("id").jsonPrimitive.content
+
+        // Only to another member, and only by the leader.
+        assertEquals(SyncActions.BAD_REQUEST, leader.failure(SyncActions.HAND_OVER, """{"member": "${me.getValue("id").jsonPrimitive.content}"}"""))
+        assertEquals("forbidden", member.failure(SyncActions.HAND_OVER, """{"member": "${me.getValue("id").jsonPrimitive.content}"}"""))
+
+        assertEquals(next, leader.run(SyncActions.HAND_OVER, """{"member": "$next"}""").getValue("leader").jsonPrimitive.content)
+        assertEquals("false", status(leader, "leader"))
+        member.run(SyncActions.NOW)
+        assertEquals("true", status(member, "leader"))
+
+        // The old leader leaves now; the new one hands over first.
+        leader.run(SyncActions.LEAVE)
+        assertEquals(SyncActions.LEADER_MUST_TRANSFER, member.failure(SyncActions.LEAVE))
+    }
+
+    @Test
+    fun aLeaderNotKnownHereYetIsToldToHandOver() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-known-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调组长", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""")
+        // As a phone shared before it kept who leads.
+        val project = leader.workspace.current!!.id
+        val accounts = SyncAccounts(leader.accounts)
+        accounts.putTeam(project, Team("someone else", archived = false))
+        assertEquals("false", leader.run(SyncActions.STATUS).getValue("leader").jsonPrimitive.content)
+
+        assertEquals(SyncActions.LEADER_MUST_TRANSFER, leader.failure(SyncActions.LEAVE))
+        assertEquals("true", leader.run(SyncActions.STATUS).getValue("leader").jsonPrimitive.content)
+    }
+
+    @Test
     fun theLeaderDissolvesTheTeamAndMembersKeepTheirProjects() {
         val base = server ?: return
         NativeData.setup(context)

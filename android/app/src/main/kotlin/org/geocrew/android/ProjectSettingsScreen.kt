@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -98,6 +99,8 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     var leaving by remember { mutableStateOf(false) }
     // The leader ends the team rather than leaving it: the workspace archived.
     var dissolving by remember { mutableStateOf(false) }
+    // The members the leader may hand the lead to, by id and nickname, once listed.
+    var successors by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     // A transfer code issued: the code, until when, the server and its pinned key.
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
     val scope = rememberCoroutineScope()
@@ -170,8 +173,30 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         busy = true
         val done = graph.invoke(SyncActions.LEAVE)
         busy = false
-        // The leader not known here yet: the server says so, and the team is ended instead.
-        if (done is Outcome.Failed && done.code == SyncActions.LEADER_MUST_TRANSFER) dissolving = true else if (done !is Outcome.Done) failure = sync.of(done)
+        // The leader, not known here yet, is told to hand over first; the status then offers it.
+        if (done !is Outcome.Done) failure = sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    // The members as the server lists them now, for the leader to pick who leads next.
+    fun listSuccessors() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.MEMBERS)
+        busy = false
+        if (done !is Outcome.Done) {
+            failure = sync.of(done)
+            return@launch
+        }
+        successors = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }
+            .filter { it.text("me") != "true" }
+            .map { it.text("id").orEmpty() to it.text("nickname").orEmpty() }
+    }
+
+    fun handOver(member: String) = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.HAND_OVER, buildJsonObject { put("member", member) })
+        busy = false
+        if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
@@ -373,9 +398,20 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                     )
                 }
                 // Leaving is a right no setting takes away (protocol v1 5.2); the project stays here. The leader of a team
-                // still open ends it instead.
+                // still open hands it over first, or ends it.
+                val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
+                if (leads) {
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.team_hand_over)) },
+                            leadingContent = { Icon(Icons.Rounded.SwapHoriz, null) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy) { listSuccessors() },
+                        )
+                    }
+                }
                 item {
-                    if (team?.text("leader") == "true" && team?.text("archived") != "true") {
+                    if (leads) {
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.team_dissolve), color = MaterialTheme.colorScheme.error) },
                             leadingContent = { Icon(Icons.Rounded.GroupOff, null, tint = MaterialTheme.colorScheme.error) },
@@ -430,6 +466,16 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 }) { Text(stringResource(R.string.team_leave_action), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    successors?.let { members ->
+        HandOverDialog(
+            members = members,
+            onDismiss = { successors = null },
+            onHandOver = { member ->
+                successors = null
+                handOver(member)
+            },
         )
     }
     if (dissolving) {
