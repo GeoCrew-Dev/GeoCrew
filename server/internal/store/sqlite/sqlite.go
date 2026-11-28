@@ -328,5 +328,7 @@ var migrations = []string{
 	// layers away after keep_lease_days without the server.
 	`ALTER TABLE v1_workspaces ADD COLUMN keep_lease_days INTEGER NOT NULL DEFAULT 3;
 	UPDATE v1_roles SET permissions = json_set(permissions, '$.keep_rows', 'none'), version = version + 1
-		WHERE id = 'member' AND workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');`,
+		WHERE id = 'member' AND workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');
+	UPDATE v1_members SET access_version = access_version + 1
+		WHERE workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');`,
 }
