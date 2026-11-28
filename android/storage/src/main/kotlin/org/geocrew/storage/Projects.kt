@@ -1,5 +1,6 @@
 package org.geocrew.storage
 
+import android.util.Log
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -203,7 +204,8 @@ class Projects(private val root: File, private val journals: File, online: File?
     fun putAwayLeftovers(except: String?) {
         for (name in onlineDir?.let(::namesIn).orEmpty()) {
             if (name == except || !gpkg(name).isFile) continue
-            runCatching { close(open(name, snapshot = false)) }
+            // Tried again the next time when it fails; said in the log meanwhile.
+            runCatching { close(open(name, snapshot = false)) }.onFailure { Log.w("GeoCrew", "cannot put away online project $name", it) }
         }
     }
 
