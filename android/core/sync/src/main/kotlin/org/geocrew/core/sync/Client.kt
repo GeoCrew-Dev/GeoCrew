@@ -54,6 +54,9 @@ data class Reply(val status: Int, val body: String)
  */
 class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message)
 
+/** A workspace (protocol v1 5.1): its name, its leader's member id, whether it is archived, and the invite code for those who may invite. */
+data class WorkspaceInfo(val name: String, val leader: String, val archived: Boolean, val inviteCode: String?)
+
 /** A one-time transfer code (protocol v1 5.3), good until [expiresAt]. */
 data class TransferCode(val code: String, val expiresAt: Instant?)
 
@@ -178,6 +181,21 @@ class SyncClient(private val transport: Transport) {
     fun transferCode(workspace: String, token: String, member: String): TransferCode {
         val o = call("POST", "/api/v1/workspaces/${segment(workspace)}/members/${segment(member)}/transfer-code", token, null)
         return TransferCode(o.text("code").orEmpty(), o.text("expires_at")?.let { runCatching { Instant.parse(it) }.getOrNull() })
+    }
+
+    /** The workspace as its members see it (protocol v1 5.1). */
+    fun workspace(workspace: String, token: String): WorkspaceInfo {
+        val o = call("GET", "/api/v1/workspaces/${segment(workspace)}", token, null)
+        return WorkspaceInfo(o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"))
+    }
+
+    /**
+     * Archives workspace [workspace], or with [archived] false reopens it
+     * (protocol v1 5.1; manage_workspace): while archived nothing is sent to
+     * it, and it is still read and pulled, and members still leave.
+     */
+    fun archive(workspace: String, token: String, archived: Boolean) {
+        call("PATCH", "/api/v1/workspaces/${segment(workspace)}", token, buildJsonObject { put("archived", archived) })
     }
 
     /** The workspace's invite code, for those who may invite (manage_members); null for the others (protocol v1 5.1). */

@@ -311,6 +311,7 @@ fun MapScreen(
     var exported by remember { mutableStateOf<File?>(null) }
     val syncFailures = syncTexts()
     val syncedText = stringResource(R.string.team_synced)
+    val dissolvedText = stringResource(R.string.sync_archived)
     val sentOnlyText = stringResource(R.string.team_sent_only)
     val viewText = stringResource(R.string.conflicts_view)
     val missingFileText = stringResource(R.string.attachment_missing)
@@ -1400,7 +1401,13 @@ fun MapScreen(
                 // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
                 val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
                 val renamed = renamedFields(context, out)
-                val said = listOfNotNull(if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled), renamed).joinToString(" · ")
+                // A dissolved team takes nothing more: said first.
+                val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
+                val said = listOfNotNull(
+                    if (archived) dissolvedText else null,
+                    if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
+                    renamed,
+                ).joinToString(" · ")
                 // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
                 val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
                 scope.launch {

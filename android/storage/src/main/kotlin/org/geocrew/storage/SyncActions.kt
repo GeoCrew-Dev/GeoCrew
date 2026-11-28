@@ -80,6 +80,7 @@ class SyncActions(
                 val joined = client.create(p.text("name")?.takeIf { it.isNotBlank() } ?: project.name, p.text("nickname")!!, p.text("device")!!)
                 val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)
                 accounts.put(project.id, account)
+                accounts.putTeam(project.id, Team(joined.member, archived = false))
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.share()
@@ -124,6 +125,7 @@ class SyncActions(
                 val sync = ProjectSync(project, client, account, changing(ended))
                 val pulled = sync.pull(info.maxPullBatch)
                 keepNicknames(sync.project, client, account)
+                keepTeam(sync.project.id, client, account)
                 ActionResult.Done(
                     buildJsonObject {
                         put("project", sync.project.name)
@@ -139,7 +141,8 @@ class SyncActions(
         SyncAction(
             NOW, "Sync now",
             "Sends the open project's saved edits to the workspace it syncs with, then brings in the workspace's changes; a share cut " +
-                "short is finished first. Changes come in only while nothing is unsaved (pulled is null then)",
+                "short is finished first. Changes come in only while nothing is unsaved (pulled is null then). A dissolved team " +
+                "(archived) takes nothing: its changes still come in",
             Risk.SEND, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -149,8 +152,10 @@ class SyncActions(
                 val info = client.info()
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
-                if (!project.data(Outbox::linked)) sync.share()
-                val pushed = sync.push(info.maxPushBatch)
+                // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
+                val archived = keepTeam(project.id, client, account)?.archived == true
+                if (!archived && !project.data(Outbox::linked)) sync.share()
+                val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch)
                 // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
                 val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
                 keepNicknames(sync.project, client, account)
@@ -164,6 +169,7 @@ class SyncActions(
                         renamed(sync)
                         if (pulled == null) put("pulled", JsonNull) else put("pulled", pulled.rows)
                         put("layers", pulled?.layers ?: 0)
+                        put("archived", archived)
                     },
                     endsUndo = ended.distinct(),
                 )
@@ -197,6 +203,10 @@ class SyncActions(
                         put("server", it.server)
                         put("workspace", it.workspace)
                         it.pin?.let { pin -> put("fingerprint", pin) }
+                        // As the last sync found them: who leads, and whether the team dissolved.
+                        val team = accounts.teamOf(project.id)
+                        put("leader", team?.leader == it.member)
+                        put("archived", team?.archived == true)
                     }
                     put("waiting", waiting)
                     put("rejected", rejected)
@@ -258,6 +268,22 @@ class SyncActions(
                         account.pin?.let { put("fingerprint", it) }
                     },
                 )
+            }
+        },
+        SyncAction(
+            DISSOLVE, "Dissolve team",
+            "Dissolves the team the open project syncs with, for its leader: the server archives the workspace (protocol v1 5.1), " +
+                "keeping all of it, and members can send nothing more and may leave; their projects stay with them. The project here " +
+                "stays as this phone's own, and what it had still to send is not sent",
+            Risk.DELETE, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                SyncClient(transport(account.server, account.pin)).archive(account.workspace, account.token, true)
+                project.unlink()
+                accounts.remove(project.id)
+                ActionResult.Done(buildJsonObject { put("dissolved", account.workspace) })
             }
         },
         SyncAction(
@@ -419,6 +445,12 @@ class SyncActions(
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
+    // Who leads the workspace and whether it is archived, kept for the status; null when the server did not say.
+    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
+        val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
+        return Team(ws.leader, ws.archived).also { accounts.putTeam(project, it) }
+    }
+
     private fun keepNicknames(project: Project, client: SyncClient, account: SyncAccount) {
         val members = runCatching { client.members(account.workspace, account.token) }.getOrNull() ?: return
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
@@ -475,6 +507,7 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+        const val DISSOLVE = "sync.dissolve"
 
         /** A failure: the action gives out a credential, so only the user runs it. */
         const val USER_ONLY = "user_only"

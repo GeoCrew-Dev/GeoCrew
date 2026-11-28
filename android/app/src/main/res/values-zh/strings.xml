@@ -566,7 +566,7 @@
     <string name="sync_unsupported">服务器不支持</string>
     <string name="sync_mixed">有图层混合了点、线、面</string>
     <string name="sync_not_linked">工程未共享</string>
-    <string name="sync_archived">工作区已归档</string>
+    <string name="sync_archived">团队已解散</string>
     <string name="sync_untrusted">服务器证书不受信任</string>
     <string name="sync_key_changed">服务器的密钥变了</string>
     <string name="team_check_key">核对服务器指纹</string>
@@ -593,6 +593,13 @@
     <plurals name="team_transfer_unsent">
         <item quantity="other">还有 %d 项没提交，先同步</item>
     </plurals>
+    <string name="team_dissolve">解散团队</string>
+    <string name="team_dissolve_title">解散团队？</string>
+    <string name="team_dissolve_body">成员不能再提交，工程留在各自手机上。</string>
+    <plurals name="team_dissolve_unsent">
+        <item quantity="other">还有 %d 项没提交，解散后不再提交。</item>
+    </plurals>
+    <string name="team_dissolve_action">解散</string>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在本机，不再和团队同步。</string>
