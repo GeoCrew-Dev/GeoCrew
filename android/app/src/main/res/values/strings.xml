@@ -626,6 +626,9 @@
         <item quantity="one">%d item not sent yet: sync first</item>
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
+    <string name="team_hand_over">Hand over the lead</string>
+    <string name="team_hand_over_action">Hand over</string>
+    <string name="team_no_members">No other members yet</string>
     <string name="team_dissolve">Dissolve the team</string>
     <string name="team_dissolve_title">Dissolve the team?</string>
     <string name="team_dissolve_body">Members can send nothing more. Everyone keeps the project.</string>

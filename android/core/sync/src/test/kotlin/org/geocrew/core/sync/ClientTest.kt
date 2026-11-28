@@ -112,6 +112,21 @@ class ClientTest {
     }
 
     @Test
+    fun theLeaderHandsOver() {
+        val fake = Fake(
+            listOf(
+                Reply(200, """{"id": "w1", "name": "野外组", "leader": "m2", "access_version": 4}"""),
+                Reply(403, """{"error": "forbidden", "message": "only the leader can hand over"}"""),
+            ),
+        )
+        val client = SyncClient(fake)
+        assertEquals("m2", client.handOver("w1", "t1", "m2").leader)
+        assertEquals("POST" to "/api/v1/workspaces/w1/leader", fake.sent[0].first to fake.sent[0].second)
+        assertEquals("""{"member":"m2"}""", fake.sent[0].third)
+        assertEquals("forbidden", assertFailsWith<ServerError> { client.handOver("w1", "t1", "m2") }.code)
+    }
+
+    @Test
     fun aTransferCodeIsIssuedForTheMember() {
         val fake = Fake(listOf(Reply(201, """{"code": "K7QX2MPAB3CD", "expires_at": "2026-11-28T10:10:00Z"}""")))
         val issued = SyncClient(fake).transferCode("w1", "t2", "m2")

@@ -4,7 +4,11 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -14,6 +18,7 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -24,10 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -289,6 +296,37 @@ fun TransferDialog(code: String, until: String?, server: String, fingerprint: St
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text(stringResource(R.string.copy)) } },
+    )
+}
+
+/** Handing the lead to one of [members] (id to nickname, this phone's member left out), picked from the list. */
+@Composable
+fun HandOverDialog(members: List<Pair<String, String>>, onDismiss: () -> Unit, onHandOver: (member: String) -> Unit) {
+    var picked by remember { mutableStateOf<String?>(null) }
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.team_hand_over)) },
+        text = {
+            if (members.isEmpty()) {
+                Text(stringResource(R.string.team_no_members))
+            } else {
+                Column {
+                    for ((id, nickname) in members) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = picked == id, role = Role.RadioButton) { picked = id },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = picked == id, onClick = null)
+                            Text(nickname, Modifier.padding(start = 16.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { picked?.let(onHandOver) }, enabled = picked != null) { Text(stringResource(R.string.team_hand_over_action)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

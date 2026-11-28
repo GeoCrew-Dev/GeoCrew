@@ -292,6 +292,53 @@ class SyncActions(
             }
         },
         SyncAction(
+            MEMBERS, "Team members",
+            "The members of the team the open project syncs with, as the server lists them now: id and nickname, which one is " +
+                "this phone's (me) and which one leads",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val client = SyncClient(transport(account.server, account.pin))
+                val members = client.members(account.workspace, account.token)
+                accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
+                val leader = keepTeam(project.id, client, account)?.leader
+                ActionResult.Done(
+                    buildJsonObject {
+                        putJsonArray("members") {
+                            for (m in members) {
+                                add(
+                                    buildJsonObject {
+                                        put("id", m.id)
+                                        put("nickname", m.nickname)
+                                        if (m.id == account.member) put("me", true)
+                                        if (m.id == leader) put("leader", true)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        SyncAction(
+            HAND_OVER, "Hand over the lead",
+            "The leader hands the lead of the team the open project syncs with to member [member] (an id from sync.members; " +
+                "protocol v1 5.2) and stays on as a member, who may then leave. Only the leader may (forbidden)",
+            Risk.SETTINGS, MEMBER_PARAMS, """{"member": "7c9e6679-7425-40de-944b-e07fc1f90ae7"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val member = p.text("member")!!
+            if (member == account.member) return@SyncAction ActionResult.Failed(BAD_REQUEST, "the lead goes to another member")
+            remote {
+                val ws = SyncClient(transport(account.server, account.pin)).handOver(account.workspace, account.token, member)
+                accounts.putTeam(project.id, Team(ws.leader, ws.archived))
+                ActionResult.Done(buildJsonObject { put("leader", ws.leader) })
+            }
+        },
+        SyncAction(
             LEAVE, "Leave team",
             "Leaves the team the open project syncs with (protocol v1 5.2), a right no setting takes away: the project stays here " +
                 "as this phone's own, and what it had still to send is not sent. The leader hands over first (leader_must_transfer)",
@@ -303,6 +350,8 @@ class SyncActions(
                 try {
                     SyncClient(transport(account.server, account.pin)).removeMember(account.workspace, account.token, account.member)
                 } catch (e: ServerError) {
+                    // The leader, which this phone may not have known yet: kept, for the settings to offer handing over.
+                    if (e.code == LEADER_MUST_TRANSFER) accounts.putTeam(project.id, Team(account.member, accounts.teamOf(project.id)?.archived == true))
                     // Signed out or the workspace gone: this phone is no member there already.
                     if (e.code !in GONE) throw e
                 }
@@ -513,6 +562,8 @@ class SyncActions(
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
         const val DISSOLVE = "sync.dissolve"
+        const val MEMBERS = "sync.members"
+        const val HAND_OVER = "sync.hand_over"
 
         /** A failure: the action gives out a credential, so only the user runs it. */
         const val USER_ONLY = "user_only"
@@ -593,6 +644,9 @@ class SyncActions(
         private val RETRY_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"change": {"type": "string"}}}""")
         private val DISCARD_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
+        )
+        private val MEMBER_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
         )
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }
