@@ -209,7 +209,10 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun move(project: Project, online: Boolean): Project {
         val from = project.folder
-        val to = File(if (online) checkNotNull(onlineDir) { "no place for online projects" } else dir, project.name)
+        // Out of the app's files under a name free there: "野外组", else "野外组 2", "野外组 3"...
+        val name = if (online) project.name else generateSequence(1) { it + 1 }.map { if (it == 1) project.name else "${project.name} $it" }
+            .first { !File(dir, it).exists() }
+        val to = File(if (online) checkNotNull(onlineDir) { "no place for online projects" } else dir, name)
         require(!to.exists()) { "there is already a project called ${project.name} there" }
         project.close()
         project.journals.deleteRecursively()
@@ -225,7 +228,12 @@ class Projects(private val root: File, private val journals: File, online: File?
         }
         // An online project keeps no snapshots: each is a whole copy of the team's rows (ADR 0018).
         if (online) File(to, ProjectFormat.SNAPSHOTS).deleteRecursively()
-        return open(project.name, snapshot = false)
+        // The file goes by its folder's name.
+        if (name != project.name) {
+            to.listFiles().orEmpty().filter { it.name.startsWith("${project.name}.gpkg") }
+                .forEach { check(it.renameTo(File(to, name + ".gpkg" + it.name.removePrefix("${project.name}.gpkg")))) { "cannot rename ${it.name}" } }
+        }
+        return open(name, snapshot = false)
     }
 
     /**
