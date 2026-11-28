@@ -1460,6 +1460,30 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/access:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1MyAccess
+      summary: What the caller may do, worked out (v1 5.8)
+      responses:
+        "200":
+          description: The caller's permissions, overall and on each shared layer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_version, leader, permissions, layers]
+                properties:
+                  access_version: { type: integer, format: int64 }
+                  leader: { type: boolean }
+                  permissions: { $ref: "#/components/schemas/V1Permissions" }
+                  layers:
+                    type: object
+                    additionalProperties: { $ref: "#/components/schemas/V1Override" }
+        "401": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/audit:
     parameters:
       - $ref: "#/components/parameters/ws"
