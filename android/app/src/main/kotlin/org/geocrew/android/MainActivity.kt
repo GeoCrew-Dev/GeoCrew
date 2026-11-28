@@ -3,8 +3,10 @@ package org.geocrew.android
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -24,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -186,6 +189,26 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
 
     // The map asks about unsaved edits before it goes, so it handles back itself.
     BackHandler(enabled = stack.size > 1 && top !is Screen.Project) { pop() }
+    // A team's online project (ADR 0018), on any of its pages: no screenshots, no screen recording, a blank thumbnail
+    // among the recent apps.
+    val shownProject = when (top) {
+        is Screen.Project -> top.name
+        is Screen.ProjectSettings -> top.name
+        is Screen.Team -> top.name
+        is Screen.Members -> top.name
+        is Screen.Conflicts -> top.name
+        is Screen.Rejected -> top.name
+        is Screen.Layers -> top.name
+        is Screen.Table -> top.name
+        else -> null
+    }
+    val secure = shownProject != null && graph.isOnline(shownProject)
+    val activity = LocalActivity.current
+    DisposableEffect(secure) {
+        val window = activity?.window
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {}
+    }
 
     AnimatedContent(
         targetState = top,

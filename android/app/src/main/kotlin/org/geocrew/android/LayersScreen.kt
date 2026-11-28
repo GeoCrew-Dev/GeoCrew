@@ -424,7 +424,8 @@ fun LayersScreen(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
                                 MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = layer },
-                                MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt) { exporting = layer },
+                                // An online project's data does not leave the app (ADR 0018).
+                                MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = !graph.isOnline(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },
                                 MoreItem(R.string.layer_properties, Icons.Rounded.Info) { describing = layer },
