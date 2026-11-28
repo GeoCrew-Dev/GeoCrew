@@ -280,7 +280,12 @@ class SyncActions(
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             remote {
-                SyncClient(transport(account.server, account.pin)).archive(account.workspace, account.token, true)
+                try {
+                    SyncClient(transport(account.server, account.pin)).archive(account.workspace, account.token, true)
+                } catch (e: ServerError) {
+                    // Signed out or the workspace gone: there is no team to end, only this phone to unlink.
+                    if (e.code !in GONE) throw e
+                }
                 project.unlink()
                 accounts.remove(project.id)
                 ActionResult.Done(buildJsonObject { put("dissolved", account.workspace) })
