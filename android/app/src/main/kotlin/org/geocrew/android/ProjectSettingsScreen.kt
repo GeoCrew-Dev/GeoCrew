@@ -99,6 +99,8 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     var leaving by remember { mutableStateOf(false) }
     // The leader ends the team rather than leaving it: the workspace archived.
     var dissolving by remember { mutableStateOf(false) }
+    // Leaving or dissolving found no server: this phone may let go of the team all the same.
+    var unreachable by remember { mutableStateOf(false) }
     // The members the leader may hand the lead to, by id and nickname, once listed.
     var successors by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     // A transfer code issued: the code, until when, the server and its pinned key.
@@ -174,6 +176,15 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         val done = graph.invoke(SyncActions.LEAVE)
         busy = false
         // The leader, not known here yet, is told to hand over first; the status then offers it.
+        if (done is Outcome.Failed && done.code == SyncActions.OFFLINE) unreachable = true else if (done !is Outcome.Done) failure = sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    // The team let go of on this phone only: the server is not asked, and this phone's member stays there.
+    fun leaveHere() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.LEAVE, buildJsonObject { put("here_only", true) })
+        busy = false
         if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
@@ -205,7 +216,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         busy = true
         val done = graph.invoke(SyncActions.DISSOLVE)
         busy = false
-        if (done !is Outcome.Done) failure = sync.of(done)
+        if (done is Outcome.Failed && done.code == SyncActions.OFFLINE) unreachable = true else if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
@@ -467,6 +478,20 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 }) { Text(stringResource(R.string.team_leave_action), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (unreachable) {
+        AppDialog(
+            onDismissRequest = { unreachable = false },
+            title = { Text(stringResource(R.string.sync_offline)) },
+            text = { Text(stringResource(R.string.team_leave_here_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    unreachable = false
+                    leaveHere()
+                }) { Text(stringResource(R.string.team_leave_here), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { unreachable = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     successors?.let { members ->
