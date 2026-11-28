@@ -189,6 +189,8 @@ fun MapScreen(
     var comingIn by remember { mutableStateOf(false) }
     // A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure.
     var afterSave by remember { mutableStateOf(false) }
+    // The team let this phone go and its online project went with it (ADR 0018): said, then home.
+    var gone by remember { mutableStateOf<String?>(null) }
     var editorsShown by remember { mutableStateOf(false) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
     // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
@@ -328,6 +330,8 @@ fun MapScreen(
     val drawables = drawLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
     val savedText = stringResource(R.string.saved)
     val savedOfflineText = stringResource(R.string.saved_offline)
+    val movedOnlineText = stringResource(R.string.sync_moved_online)
+    val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val addedText = stringResource(R.string.place_added)
     val outsideText = stringResource(R.string.position_outside)
@@ -1421,8 +1425,16 @@ fun MapScreen(
                 val renamed = renamedFields(context, out)
                 // A dissolved team takes nothing more: said first.
                 val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
+                // The project moved where the team now says members keep it (ADR 0018).
+                val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
+                    "online" -> movedOnlineText
+                    "local" -> movedLocalText
+                    else -> null
+                }
+                if (moved != null) graph.storageMoved()
                 val said = listOfNotNull(
                     if (archived) dissolvedText else null,
+                    moved,
                     if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
                     renamed,
                 ).joinToString(" · ")
@@ -1437,10 +1449,11 @@ fun MapScreen(
                     }
                 }
             }
-            is Outcome.Failed -> if (quietOffline && done.code == SyncActions.OFFLINE) {
-                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedOfflineText) }
-            } else {
-                failure = syncFailures.of(done)
+            is Outcome.Failed -> when {
+                quietOffline && done.code == SyncActions.OFFLINE ->
+                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedOfflineText) }
+                done.code == SyncActions.REMOVED || done.code == SyncActions.DISSOLVED -> gone = syncFailures.of(done)
+                else -> failure = syncFailures.of(done)
             }
             else -> failure = syncFailures.of(done)
         }
@@ -2196,6 +2209,13 @@ fun MapScreen(
         AppDialog(
             onDismissRequest = { failure = null },
             confirmButton = { TextButton(onClick = { failure = null }) { Text(stringResource(R.string.ok)) } },
+            text = { Text(message) },
+        )
+    }
+    gone?.let { message ->
+        AppDialog(
+            onDismissRequest = onBack,
+            confirmButton = { TextButton(onClick = onBack) { Text(stringResource(R.string.ok)) } },
             text = { Text(message) },
         )
     }

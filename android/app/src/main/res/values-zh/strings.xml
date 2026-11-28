@@ -594,6 +594,11 @@
         <item quantity="other">还有 %d 项没提交，先同步</item>
     </plurals>
     <string name="project_online">在线</string>
+    <string name="sync_moved_online">工程改为在线</string>
+    <string name="sync_moved_local">工程已存到本机</string>
+    <string name="sync_removed_online">已不在团队，在线工程已删除</string>
+    <string name="sync_dissolved_online">团队已解散，在线工程已删除</string>
+    <string name="team_leave_online_body">在线工程会从本机删除。</string>
     <string name="saved_offline">已保存，有信号时上传</string>
     <string name="online_no_hand_out">在线工程的文件不能用别的应用打开</string>
     <string name="team_member_storage">成员本地保存</string>

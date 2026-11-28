@@ -426,6 +426,85 @@ class LiveSyncTest {
     }
 
     @Test
+    fun membersProjectsMoveWhereTheTeamSaysAndTheLeaderKeepsTheTeams() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-move2-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调切换", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-move2-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        // A day's snapshot, as the first opening of a day makes.
+        checkNotNull(member.workspace.current).snapshot()
+        fun online(phone: Phone) = phone.workspace.isOnline(checkNotNull(phone.workspace.current).name)
+        assertFalse(online(member))
+
+        // Online now: the member's project moves into the app's own files at its next sync, the leader's stays.
+        leader.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "online"}""")
+        assertEquals("online", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertTrue(online(member))
+        // A snapshot made while it was kept on the phone did not come along: it is a whole copy of the team's rows.
+        assertFalse(File(checkNotNull(member.workspace.current).folder, "快照").exists())
+        assertFalse("moved" in leader.run(SyncActions.NOW))
+        assertFalse(online(leader))
+
+        // The lead handed over: the new leader keeps the team's project, the old one works online.
+        val members = leader.run(SyncActions.MEMBERS).getValue("members").jsonArray.map { it.jsonObject }
+        val next = members.single { it["me"] == null }.getValue("id").jsonPrimitive.content
+        leader.run(SyncActions.HAND_OVER, """{"member": "$next"}""")
+        assertEquals("local", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertFalse(online(member))
+        assertEquals("online", leader.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertTrue(online(leader))
+
+        // Back to keeping it: the old leader's comes out again.
+        member.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}""")
+        assertEquals("local", leader.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertFalse(online(leader))
+    }
+
+    @Test
+    fun anOnlineProjectGoesWhenTheTeamLetsThePhoneGo() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-gone-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调删除", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+            .getValue("invite_code").jsonPrimitive.content
+        fun join(name: String): Phone = Phone(context, "live-gone-$name").also {
+            it.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "$name", "device": "$name", "language": "zh"}""")
+        }
+        val leaving = join("走的")
+        val removed = join("移出的")
+        val staying = join("留下的")
+        fun gone(phone: Phone, folder: File) {
+            assertEquals(null, phone.workspace.current)
+            assertFalse(folder.exists(), "nothing of the team's stays on the phone")
+            assertEquals("false", phone.run(Workspace.LIST).getValue("projects").jsonArray.isNotEmpty().toString())
+        }
+
+        // Leaving: the online project goes with it.
+        val left = checkNotNull(leaving.workspace.current).folder
+        leaving.run(SyncActions.LEAVE)
+        gone(leaving, left)
+
+        // Taken out: the next sync says so, and the project goes.
+        val members = leader.run(SyncActions.MEMBERS).getValue("members").jsonArray.map { it.jsonObject }
+        leader.run(SyncActions.REMOVE_MEMBER, """{"member": "${members.single { it.getValue("nickname").jsonPrimitive.content == "移出的" }.getValue("id").jsonPrimitive.content}"}""")
+        val out = checkNotNull(removed.workspace.current).folder
+        assertEquals(SyncActions.REMOVED, removed.failure(SyncActions.NOW))
+        gone(removed, out)
+
+        // The team dissolved: the same.
+        val ended = checkNotNull(staying.workspace.current).folder
+        leader.run(SyncActions.DISSOLVE)
+        assertEquals(SyncActions.DISSOLVED, staying.failure(SyncActions.NOW))
+        gone(staying, ended)
+    }
+
+    @Test
     fun theLeaderHandsOverAndThenLeaves() {
         val base = server ?: return
         NativeData.setup(context)

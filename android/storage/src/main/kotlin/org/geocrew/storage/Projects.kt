@@ -191,9 +191,50 @@ class Projects(private val root: File, private val journals: File, online: File?
             project.close()
         }
         project.journals.deleteRecursively()
+        // No snapshots either, should one have come along: each is a whole copy of the team's rows.
+        File(project.folder, ProjectFormat.SNAPSHOTS).deleteRecursively()
         project.folder.walkTopDown().filter { it.isFile && !Sealing.sealed(it) }.toList().forEach { file ->
             if (file.name.endsWith(".part")) file.delete() else Sealing.seal(file)
         }
+    }
+
+    /**
+     * Project [project] moved [online] into the app's own files, or out of
+     * them into the GeoCrew folder (ADR 0018), and opened there again: its
+     * files as they are. With no unsaved edits only: its journal stays
+     * behind, named by the path the project had.
+     */
+    fun move(project: Project, online: Boolean): Project {
+        val from = project.folder
+        val to = File(if (online) checkNotNull(onlineDir) { "no place for online projects" } else dir, project.name)
+        require(!to.exists()) { "there is already a project called ${project.name} there" }
+        project.close()
+        project.journals.deleteRecursively()
+        if (!online) {
+            root.mkdirs()
+            File(root, ".nomedia").createNewFile()
+        }
+        to.parentFile?.mkdirs()
+        // Across storages a rename fails: copied, then deleted where it was.
+        if (!from.renameTo(to)) {
+            check(from.copyRecursively(to)) { "cannot move ${project.name}" }
+            from.deleteRecursively()
+        }
+        // An online project keeps no snapshots: each is a whole copy of the team's rows (ADR 0018).
+        if (online) File(to, ProjectFormat.SNAPSHOTS).deleteRecursively()
+        return open(project.name, snapshot = false)
+    }
+
+    /**
+     * Online project [project] deleted from the phone with all it kept (ADR
+     * 0018): the team is no longer this phone's, and what it had of the team's
+     * goes.
+     */
+    fun delete(project: Project) {
+        require(isOnline(project.name)) { "${project.name} is no online project" }
+        project.close()
+        project.journals.deleteRecursively()
+        project.folder.deleteRecursively()
     }
 
     /**

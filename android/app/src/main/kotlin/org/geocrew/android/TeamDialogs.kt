@@ -85,6 +85,8 @@ internal class SyncTexts(
     private val stale: String,
     private val nameTaken: String,
     private val leaderStays: String,
+    private val removed: String,
+    private val dissolved: String,
     private val failed: String,
 ) {
     fun of(outcome: Outcome): String = when ((outcome as? Outcome.Failed)?.code) {
@@ -103,6 +105,8 @@ internal class SyncTexts(
         SyncActions.STALE -> stale
         SyncActions.NAME_TAKEN -> nameTaken
         SyncActions.LEADER_MUST_TRANSFER -> leaderStays
+        SyncActions.REMOVED -> removed
+        SyncActions.DISSOLVED -> dissolved
         else -> failed.format((outcome as? Outcome.Failed)?.message ?: outcome.toString())
     }
 }
@@ -124,6 +128,8 @@ internal fun syncTexts() = SyncTexts(
     stale = stringResource(R.string.sync_stale),
     nameTaken = stringResource(R.string.sync_name_taken),
     leaderStays = stringResource(R.string.sync_leader_stays),
+    removed = stringResource(R.string.sync_removed_online),
+    dissolved = stringResource(R.string.sync_dissolved_online),
     failed = stringResource(R.string.action_failed),
 )
 

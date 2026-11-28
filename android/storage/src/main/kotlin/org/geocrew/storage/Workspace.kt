@@ -48,6 +48,29 @@ class Workspace(private val projects: Projects) {
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 
+    /**
+     * The open project moved [online] into the app's own files or out of them
+     * (ADR 0018), and opened again: the undo histories that ended, or null
+     * while edits are unsaved, for the next time.
+     */
+    internal fun moveCurrent(online: Boolean): List<String>? {
+        val project = current ?: return null
+        if (unsaved() != null) return null
+        val ended = stopEditing()
+        current = null
+        current = projects.move(project, online)
+        return ended
+    }
+
+    /** The open online project deleted with all it kept (ADR 0018); the undo histories that ended. */
+    internal fun deleteCurrent(): List<String> {
+        val project = checkNotNull(current) { "no project is open" }
+        val ended = stopEditing()
+        current = null
+        projects.delete(project)
+        return ended
+    }
+
     /** The project actions and the editing actions, for the registry. */
     val actions: List<Action> = listOf(
         WorkspaceAction(

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Environment
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
@@ -155,6 +156,15 @@ class AppGraph(private val app: Application) {
 
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
+
+    /** Goes up each time a project moved in or out of the online ones while shown, for pages that depend on it to look again. */
+    var storageMoves by mutableIntStateOf(0)
+        private set
+
+    /** A project moved in or out of the online ones (ADR 0018). */
+    fun storageMoved() {
+        storageMoves++
+    }
 
     companion object {
         /** The code of an action that could not run because GeoCrew did not start. */
