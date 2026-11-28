@@ -178,6 +178,23 @@ class SyncPullTest {
     }
 
     @Test
+    fun aPlaceInConflictComesInTheCrsAsked() {
+        val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        server.pages[0] = """{"layers": [$layer], "rows": [{"layer": "L1", "id": "r1", "conflicted": true, "deleted": null,
+            "fields": {"f1": ${field("D001", 2)}, "geom": ${point(114.3, 2)}}}],
+            "conflicts": [{"id": "k2", "layer": "L1", "row": "r1", "seq": 7, "resolved": false, "kind": "value", "field": "geom",
+              "kept": ${point(114.3, 2)}, "lost": ${point(114.4, 7)}}], "seq": 8, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        fun lost(params: String) = output(run(SyncActions.CONFLICTS, params)).getValue("conflicts").jsonArray.single().jsonObject
+            .getValue("lost").jsonObject.getValue("value").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(listOf(114.4, 30.6), lost("{}"), "in the layer's CRS")
+        // In Web Mercator: about 12.73 million metres east, 3.58 million north.
+        val (x, y) = lost("""{"srs": "EPSG:3857"}""")
+        assertTrue(x in 1.27e7..1.28e7 && y in 3.5e6..3.65e6, "$x $y")
+    }
+
+    @Test
     fun aConflictIsListedAndSettled() {
         val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
             "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""

@@ -230,12 +230,13 @@ class SyncActions(
         SyncAction(
             CONFLICTS, "Conflicts",
             "The conflicts of the open project waiting to be settled (protocol v1 6.5), as their records came: the layer, the feature (fid, " +
-                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when",
-            Risk.VIEW, NO_PARAMS, "{}",
-        ) { _ ->
+                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when. A " +
+                "geometry's two places are in the layer's CRS, or in srs when given (as the map wants EPSG:4490)",
+            Risk.VIEW, CONFLICTS_PARAMS, "{}",
+        ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
-            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id))) })
+            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
             RESOLVE, "Settle conflict",
@@ -463,6 +464,7 @@ class SyncActions(
         private val LAYER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}}}""",
         )
+        private val CONFLICTS_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"srs": {"type": "string"}}}""")
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }
 }
