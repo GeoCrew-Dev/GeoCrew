@@ -188,8 +188,11 @@ class SyncActions(
                         put("archived", archived)
                     }
                 } catch (e: ServerError) {
-                    // No longer in the team (taken out, signed out, the workspace gone): an online project goes.
-                    if (e.code in GONE && online) return@remote letGoOnline(project.id, REMOVED, "this phone is no longer in the team: the online project is deleted")
+                    // No longer in the team (taken out, signed out, the workspace gone): an online project goes. Asked once
+                    // more of the workspace itself first: a request within the sync may answer not_found for its own reasons.
+                    val gone = e.code in GONE && online &&
+                        runCatching { client.workspace(account.workspace, account.token) }.exceptionOrNull().let { it is ServerError && it.code in GONE }
+                    if (gone) return@remote letGoOnline(project.id, REMOVED, "this phone is no longer in the team: the online project is deleted")
                     throw e
                 }
                 // Then where the team says members keep it: the leader on the phone, the others online when the team is so.
