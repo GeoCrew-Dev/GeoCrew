@@ -185,8 +185,9 @@ fun MapScreen(
     var linked by remember { mutableStateOf(false) }
     var editorsShown by remember { mutableStateOf(false) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
-    // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer, marked on the map.
-    var conflicts by remember { mutableStateOf<Map<String, Set<Long>>>(emptyMap()) }
+    // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
+    // each with the other places conflicts of its geometry have.
+    var conflicts by remember { mutableStateOf<Map<String, Map<Long, List<JsonObject>>>>(emptyMap()) }
     val meText = stringResource(R.string.conflict_me)
     // The features by their ids on the map ("layer index/fid"), with their exact coordinates, for snapping to.
     val featuresById by remember {
@@ -357,15 +358,19 @@ fun MapScreen(
         }.toMap()
     }
 
-    // The features of each layer with a conflict to settle, as the conflict list has them.
-    suspend fun loadConflicts(): Map<String, Set<Long>> {
-        val done = graph.invoke(SyncActions.CONFLICTS) as? Outcome.Done ?: return emptyMap()
-        return done.output.jsonObject["conflicts"]?.jsonArray.orEmpty().mapNotNull { c ->
-            val o = c as? JsonObject ?: return@mapNotNull null
-            val layer = (o["layer"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
-            layer to fid
-        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    // The features of each layer with a conflict to settle, as the conflict list has them, each with the other place of a
+    // conflict of its geometry (the one that lost, which the list offers to put back), in longitude and latitude.
+    suspend fun loadConflicts(): Map<String, Map<Long, List<JsonObject>>> {
+        val done = graph.invoke(SyncActions.CONFLICTS, buildJsonObject { put("srs", Crs.LONGITUDE_LATITUDE) }) as? Outcome.Done ?: return emptyMap()
+        val found = LinkedHashMap<String, MutableMap<Long, MutableList<JsonObject>>>()
+        for (c in done.output.jsonObject["conflicts"]?.jsonArray.orEmpty()) {
+            val o = c as? JsonObject ?: continue
+            val layer = (o["layer"] as? JsonPrimitive)?.contentOrNull ?: continue
+            val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: continue
+            val places = found.getOrPut(layer) { LinkedHashMap() }.getOrPut(fid) { ArrayList() }
+            if (o["geometry"] == JsonPrimitive(true)) ((o["lost"] as? JsonObject)?.get("value") as? JsonObject)?.let(places::add)
+        }
+        return found
     }
 
     suspend fun reload() {
@@ -544,6 +549,24 @@ fun MapScreen(
                     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
+            )
+            // The other place of a feature whose geometry is in conflict (protocol v1 6.5), in the marks' colour: a ring for a
+            // point with a line from the point to it, a line or an area's outline. Under the points, which keep their look.
+            // Solid: MapLibre drew no line with a dash array on the emulator.
+            style.addSource(GeoJsonSource(CONFLICT_PLACES))
+            style.addLayer(
+                LineLayer("$CONFLICT_PLACES-line", CONFLICT_PLACES).withProperties(
+                    PropertyFactory.lineColor(CONFLICT_COLOR),
+                    PropertyFactory.lineWidth(2f),
+                ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
+            )
+            style.addLayer(
+                CircleLayer("$CONFLICT_PLACES-point", CONFLICT_PLACES).withProperties(
+                    PropertyFactory.circleRadius(Expression.get(SIZE)),
+                    PropertyFactory.circleOpacity(0f),
+                    PropertyFactory.circleStrokeColor(CONFLICT_COLOR),
+                    PropertyFactory.circleStrokeWidth(2f),
+                ).withFilter(isType("Point")),
             )
             style.addLayer(
                 CircleLayer(POINT_SOURCE, POINT_SOURCE).withProperties(
@@ -731,7 +754,7 @@ fun MapScreen(
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
         if (collections.isEmpty()) {
-            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
+            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
             return@LaunchedEffect
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
@@ -773,7 +796,7 @@ fun MapScreen(
         // A mark above each feature with a conflict to settle: over a point, over a line's or an area's label place.
         val marks = layers.flatMap { l ->
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-            val fids = conflicts[l.name()] ?: return@flatMap emptyList()
+            val fids = conflicts[l.name()]?.keys ?: return@flatMap emptyList()
             val point = (l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT"
             val size = styleOf(l, layerColor(madeIndex(l))).size
             val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
@@ -798,6 +821,47 @@ fun MapScreen(
                 }
             }
         }
+        // The other place of each feature whose geometry is in conflict, and from a point a line to it.
+        val places = layers.flatMap { l ->
+            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
+            val byFid = conflicts[l.name()] ?: return@flatMap emptyList()
+            val size = styleOf(l, layerColor(madeIndex(l))).size
+            (collections[l.name()]?.get("features") as? JsonArray).orEmpty().flatMap { feature ->
+                val f = feature as? JsonObject ?: return@flatMap emptyList()
+                val here = coordinatesOf(f)
+                fidOf(f)?.let(byFid::get).orEmpty().flatMap { other ->
+                    val there = coordinatesOf(buildJsonObject { put("geometry", other) })
+                    listOfNotNull(
+                        buildJsonObject {
+                            put("type", "Feature")
+                            putJsonObject("properties") { put(SIZE, size) }
+                            put("geometry", other)
+                        },
+                        if (here == null || there == null) {
+                            null
+                        } else {
+                            buildJsonObject {
+                                put("type", "Feature")
+                                putJsonObject("properties") {}
+                                putJsonObject("geometry") {
+                                    put("type", "LineString")
+                                    putJsonArray("coordinates") {
+                                        addJsonArray { add(here.first); add(here.second) }
+                                        addJsonArray { add(there.first); add(there.second) }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(
+            buildJsonObject {
+                put("type", "FeatureCollection")
+                put("features", JsonArray(places))
+            }.toString(),
+        )
         if (style.getImage(CONFLICT_MARK) == null) style.addImage(CONFLICT_MARK, MapLabels.conflictMark(density))
         style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(
             buildJsonObject {
@@ -2107,6 +2171,10 @@ private const val SHAPE_LABELS = "geocrew-shape-labels"
 // The marks of the features with conflicts to settle, and the image they show.
 private const val CONFLICT_MARKS = "geocrew-conflict-marks"
 private const val CONFLICT_MARK = "geocrew-conflict"
+
+// The other places of geometries in conflict, in the marks' colour.
+private const val CONFLICT_PLACES = "geocrew-conflict-places"
+private const val CONFLICT_COLOR = "#ff8f00"
 
 // How far above its place a conflict mark sits.
 private const val MARK_OFFSET = "_mark_offset"

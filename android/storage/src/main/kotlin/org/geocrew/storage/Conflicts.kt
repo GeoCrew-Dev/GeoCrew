@@ -27,9 +27,11 @@ internal object Conflicts {
      * The conflicts waiting to be settled, in the order their records last
      * came (a record that comes again moves to the end). [me] is this phone's
      * member, [members] the nicknames by member id. A feature this phone does
-     * not have (a layer not here, a row deleted) comes without its fid.
+     * not have (a layer not here, a row deleted) comes without its fid. The two
+     * places of a geometry in conflict are in the layer's CRS, or in [srs]
+     * when given (as the map wants them).
      */
-    fun list(project: Project, me: String, members: Map<String, String>): JsonArray {
+    fun list(project: Project, me: String, members: Map<String, String>, srs: String? = null): JsonArray {
         val records = project.data { ds ->
             if (!exists(ds)) {
                 emptyList()
@@ -59,12 +61,22 @@ internal object Conflicts {
                             Outbox.GEOMETRY -> put("geometry", true)
                             else -> put("field", layer?.let { l -> project.fieldIds(l.name).entries.firstOrNull { it.value == field }?.key } ?: field)
                         }
-                        side(r["kept"], me, members)?.let { put("kept", it) }
-                        side(r["lost"], me, members)?.let { put("lost", it) }
+                        val place = if (field == Outbox.GEOMETRY) layer?.srs else null
+                        side(r["kept"], me, members)?.let { put("kept", moved(it, place, srs)) }
+                        side(r["lost"], me, members)?.let { put("lost", moved(it, place, srs)) }
                     },
                 )
             }
         }
+    }
+
+    // Side [side] with its geometry value from [from] to [to]; as it is with either unknown, without its value when the
+    // geometry cannot be taken there.
+    private fun moved(side: JsonObject, from: String?, to: String?): JsonObject {
+        if (from == null || to == null) return side
+        val geometry = side["value"] as? JsonObject ?: return side
+        val there = Crs.transform(listOf(geometry), from, to).single() ?: return JsonObject(side - "value")
+        return JsonObject(side + ("value" to there))
     }
 
     // One side of a conflict as kept: the value, whose it is (a nickname when known) and when.
