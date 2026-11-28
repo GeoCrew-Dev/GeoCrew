@@ -605,6 +605,7 @@
     <string name="team_dissolve_action">解散</string>
     <string name="team_leave_here">只在本机断开</string>
     <string name="team_leave_here_body">服务器上你还是成员。</string>
+    <string name="team_leave_here_leader">服务器上你还是组长。</string>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在本机，不再和团队同步。</string>
