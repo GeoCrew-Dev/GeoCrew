@@ -50,6 +50,22 @@ class OnlineProjectsTest {
         return done.output as? JsonObject ?: JsonObject(emptyMap())
     }
 
+    // The code [action] fails with.
+    private fun failure(action: String, params: String = "{}"): String {
+        val done = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+        assertTrue(done is Outcome.Failed, "$action: $done")
+        return done.code
+    }
+
+    @Test
+    fun anOnlineProjectsDataDoesNotLeaveTheApp() {
+        assertTrue(workspace.createAndOpen("不导出", "zh", online = true) is ActionResult.Done)
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.ONLINE_PROJECT, failure(Workspace.EXPORT, """{"format": "kml"}"""))
+        assertEquals(Workspace.ONLINE_PROJECT, failure(Workspace.EXPORT, """{"format": "geojson", "layer": "野外点"}"""))
+        assertTrue(workspace.isOnline("不导出"))
+    }
+
     @Test
     fun aSealedFileReadsBackAsItWas() {
         val file = File(context.cacheDir, "sealing-test.bin").apply { writeBytes(ByteArray(200_000) { (it * 7).toByte() }) }

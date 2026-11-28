@@ -187,7 +187,7 @@ private fun AttachmentTile(file: JsonObject, modifier: Modifier) {
 /** A photo shown whole, on black, with a way to open it in another app; [note] under its name, when there is one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PhotoViewer(file: JsonObject, note: String? = null, onDismiss: () -> Unit) {
+internal fun PhotoViewer(file: JsonObject, note: String? = null, handOut: Boolean = true, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val path = file.text("path").orEmpty()
     val name = file.text("name").orEmpty()
@@ -209,7 +209,8 @@ internal fun PhotoViewer(file: JsonObject, note: String? = null, onDismiss: () -
                     },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
-                        IconButton(onClick = { openWith(context, File(path), openText) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, openText) }
+                        // Not for an online project's photos, which do not leave the app (ADR 0018).
+                        if (handOut) IconButton(onClick = { openWith(context, File(path), openText) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, openText) }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Black,

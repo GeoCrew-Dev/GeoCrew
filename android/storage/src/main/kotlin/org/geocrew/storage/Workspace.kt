@@ -45,6 +45,9 @@ class Workspace(private val projects: Projects) {
         checkNotNull(current) { "no project is open" }.target(layer)
     }
 
+    /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
+    fun isOnline(name: String): Boolean = projects.isOnline(name)
+
     /** The project actions and the editing actions, for the registry. */
     val actions: List<Action> = listOf(
         WorkspaceAction(
@@ -136,6 +139,8 @@ class Workspace(private val projects: Projects) {
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             unsaved()?.let { return@WorkspaceAction it }
+            // An online project's data does not leave the app (ADR 0018): not by the user, nor the AI or a plugin.
+            if (projects.isOnline(project.name)) return@WorkspaceAction ActionResult.Failed(ONLINE_PROJECT, "an online project's data does not leave the app")
             val format = ExportFormat.of(p.getValue("format").jsonPrimitive.content)
             val layer = (p["layer"] as? JsonPrimitive)?.contentOrNull
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
@@ -727,6 +732,9 @@ class Workspace(private val projects: Projects) {
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
+
+        /** A failure: an online project's data does not leave the app (ADR 0018). */
+        const val ONLINE_PROJECT = "online_project"
 
         const val FIELD_ADD = "layer.field.add"
         const val FIELD_RENAME = "layer.field.rename"

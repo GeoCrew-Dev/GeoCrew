@@ -153,6 +153,9 @@ class AppGraph(private val app: Application) {
     /** The picture of [project]'s map from when it was last left, for its card on the home screen. */
     fun thumbnail(project: String): File = File(app.filesDir, "thumbnails/$project.jpg")
 
+    /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
+    fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
+
     companion object {
         /** The code of an action that could not run because GeoCrew did not start. */
         const val START_FAILED = "start"

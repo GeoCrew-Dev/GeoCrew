@@ -3,6 +3,7 @@ package org.geocrew.android
 import android.Manifest
 import android.hardware.GeomagneticField
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -160,7 +161,10 @@ fun FeatureForm(
     attachments: List<JsonObject>? = null,
     importFile: (suspend (Uri) -> JsonObject?)? = null,
     fetchFile: (suspend (JsonObject) -> String?)? = null,
+    // Whether its files may go to other apps: not an online project's (ADR 0018).
+    handOut: Boolean = true,
 ) {
+    val onlineText = stringResource(R.string.online_no_hand_out)
     // What is deleted: a point, or with [area] a line (false) or an area (true).
     val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
     val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
@@ -405,7 +409,11 @@ fun FeatureForm(
                                 val type = (file["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                                 fun open() {
                                     viewingNote = null
-                                    if (type.startsWith("image/")) viewing = file else openWith(context, File(path!!), openText)
+                                    when {
+                                        type.startsWith("image/") -> viewing = file
+                                        handOut -> openWith(context, File(path!!), openText)
+                                        else -> Toast.makeText(context, onlineText, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                                 when {
                                     path == null -> Unit
@@ -464,7 +472,7 @@ fun FeatureForm(
             }
         }
     }
-    viewing?.let { PhotoViewer(it, note = viewingNote, onDismiss = { viewing = null }) }
+    viewing?.let { PhotoViewer(it, note = viewingNote, handOut = handOut, onDismiss = { viewing = null }) }
     if (fetching) {
         // An original on its way from the team: it takes a while on a weak signal.
         AppDialog(

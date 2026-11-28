@@ -1211,7 +1211,9 @@ fun MapScreen(
     }
 
     fun save() = once {
-        if (act(Editing.SAVE_ALL, NONE)) scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
+        if (!act(Editing.SAVE_ALL, NONE)) return@once
+        // An online project's edits go to the team at once (ADR 0018): what reaches it no longer stays on the phone.
+        if (online) comingIn = true else scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
     }
 
     // Leaves the map. A picture of it goes to the project's card at home first, if
@@ -1517,6 +1519,8 @@ fun MapScreen(
             MapTool.NORTH_UP -> plain.copy(enabled = !graph.settings.rotationLocked)
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
             MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
+            // An online project's data does not leave the app (ADR 0018).
+            MapTool.EXPORT, MapTool.SCREENSHOT -> plain.copy(enabled = !online)
             MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring == MeasureMode.DISTANCE)
             MapTool.MEASURE_AREA -> plain.copy(on = measuring == MeasureMode.AREA)
             MapTool.AZIMUTH -> plain.copy(on = measuring == MeasureMode.AZIMUTH)
@@ -1787,6 +1791,8 @@ fun MapScreen(
                     .filterNot { it == MapTool.NORTH_UP && graph.settings.rotationLocked }
                     // Who edited what is a team's project's.
                     .filterNot { it == MapTool.EDITORS && !linked }
+                    // An online project's data does not leave the app (ADR 0018).
+                    .filterNot { (it == MapTool.EXPORT || it == MapTool.SCREENSHOT) && online }
                     .map { entry(it) }
                 val extra = if (group == R.string.menu_map) {
                     listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
@@ -1920,6 +1926,7 @@ fun MapScreen(
     }
     shapeDraft?.let { d ->
         FeatureForm(
+            handOut = !online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
             fields = formFields(collections[d.layer]),
             properties = JsonObject(emptyMap()),
@@ -1940,6 +1947,7 @@ fun MapScreen(
     }
     draft?.let { d ->
         FeatureForm(
+            handOut = !online,
             title = stringResource(R.string.place_new_point_in, d.layer),
             fields = formFields(collections[d.layer]),
             properties = d.values,
@@ -1966,6 +1974,7 @@ fun MapScreen(
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
             val name = nameField(collection)?.let { (properties[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }
             FeatureForm(
+                handOut = !online,
                 // Without a name, what it is and its number: point, line or area.
                 title = name ?: stringResource(
                     when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
@@ -2054,6 +2063,7 @@ fun MapScreen(
             val fields = formFields(collections[layer])
             val values = trackValues(layers.firstOrNull { it.name() == layer }, collections[layer], t)
             FeatureForm(
+                handOut = !online,
                 title = stringResource(R.string.track_new_in, layer),
                 fields = fields,
                 properties = values,
