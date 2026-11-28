@@ -632,6 +632,7 @@
     <string name="sync_removed_online">No longer in the team: the online project was deleted</string>
     <string name="sync_dissolved_online">The team was dissolved: the online project was deleted</string>
     <string name="team_leave_online_body">The online project is deleted from this phone.</string>
+    <string name="online_opened_offline">Cannot reach the server: only what you have not sent yet shows</string>
     <string name="saved_offline">Saved; it goes once there is signal</string>
     <string name="online_no_hand_out">Not opened in other apps in an online project</string>
     <string name="team_member_storage">Members keep the project</string>

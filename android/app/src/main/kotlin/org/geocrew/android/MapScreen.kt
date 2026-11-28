@@ -330,6 +330,7 @@ fun MapScreen(
     val drawables = drawLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
     val savedText = stringResource(R.string.saved)
     val savedOfflineText = stringResource(R.string.saved_offline)
+    val openedOfflineText = stringResource(R.string.online_opened_offline)
     val movedOnlineText = stringResource(R.string.sync_moved_online)
     val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
@@ -1410,7 +1411,8 @@ fun MapScreen(
 
     // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
     // new layers too, open for editing like the others.
-    fun syncNow(quietOffline: Boolean = false) = once {
+    // With [offlineSaid], a server out of reach is said so in a line, not as a failure: an online project's save or opening.
+    fun syncNow(offlineSaid: String? = null) = once {
         when (val done = graph.invoke(SyncActions.NOW)) {
             is Outcome.Done -> {
                 (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
@@ -1450,8 +1452,8 @@ fun MapScreen(
                 }
             }
             is Outcome.Failed -> when {
-                quietOffline && done.code == SyncActions.OFFLINE ->
-                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedOfflineText) }
+                offlineSaid != null && done.code == SyncActions.OFFLINE ->
+                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
                 done.code == SyncActions.REMOVED || done.code == SyncActions.DISSOLVED -> gone = syncFailures.of(done)
                 else -> failure = syncFailures.of(done)
             }
@@ -1462,7 +1464,8 @@ fun MapScreen(
     LaunchedEffect(comingIn) {
         if (comingIn) {
             comingIn = false
-            syncNow(quietOffline = afterSave)
+            // Opened with no signal, an online project has only what this phone had still to send.
+            syncNow(offlineSaid = if (afterSave) savedOfflineText else openedOfflineText)
             afterSave = false
         }
     }

@@ -599,6 +599,7 @@
     <string name="sync_removed_online">已不在团队，在线工程已删除</string>
     <string name="sync_dissolved_online">团队已解散，在线工程已删除</string>
     <string name="team_leave_online_body">在线工程会从本机删除。</string>
+    <string name="online_opened_offline">连不上服务器，只能看到你还没发出的</string>
     <string name="saved_offline">已保存，有信号时上传</string>
     <string name="online_no_hand_out">在线工程的文件不能用别的应用打开</string>
     <string name="team_member_storage">成员本地保存</string>
