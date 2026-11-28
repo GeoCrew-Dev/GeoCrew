@@ -627,6 +627,7 @@
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
     <string name="project_online">Online</string>
+    <string name="saved_offline">Saved; it goes once there is signal</string>
     <string name="online_no_hand_out">Not opened in other apps in an online project</string>
     <string name="team_member_storage">Members keep the project</string>
     <string name="team_member_storage_local">On their phones</string>

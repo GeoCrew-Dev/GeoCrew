@@ -187,6 +187,8 @@ fun MapScreen(
     // A team's online project (ADR 0018), and whether its rows are still to come in from the server once it opened.
     var online by remember { mutableStateOf(false) }
     var comingIn by remember { mutableStateOf(false) }
+    // A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure.
+    var afterSave by remember { mutableStateOf(false) }
     var editorsShown by remember { mutableStateOf(false) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
     // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
@@ -325,6 +327,7 @@ fun MapScreen(
     val points = pointLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
     val drawables = drawLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
     val savedText = stringResource(R.string.saved)
+    val savedOfflineText = stringResource(R.string.saved_offline)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val addedText = stringResource(R.string.place_added)
     val outsideText = stringResource(R.string.position_outside)
@@ -1213,7 +1216,12 @@ fun MapScreen(
     fun save() = once {
         if (!act(Editing.SAVE_ALL, NONE)) return@once
         // An online project's edits go to the team at once (ADR 0018): what reaches it no longer stays on the phone.
-        if (online) comingIn = true else scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
+        if (online) {
+            afterSave = true
+            comingIn = true
+        } else {
+            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
+        }
     }
 
     // Leaves the map. A picture of it goes to the project's card at home first, if
@@ -1398,7 +1406,7 @@ fun MapScreen(
 
     // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
     // new layers too, open for editing like the others.
-    fun syncNow() = once {
+    fun syncNow(quietOffline: Boolean = false) = once {
         when (val done = graph.invoke(SyncActions.NOW)) {
             is Outcome.Done -> {
                 (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
@@ -1429,6 +1437,11 @@ fun MapScreen(
                     }
                 }
             }
+            is Outcome.Failed -> if (quietOffline && done.code == SyncActions.OFFLINE) {
+                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedOfflineText) }
+            } else {
+                failure = syncFailures.of(done)
+            }
             else -> failure = syncFailures.of(done)
         }
     }
@@ -1436,7 +1449,8 @@ fun MapScreen(
     LaunchedEffect(comingIn) {
         if (comingIn) {
             comingIn = false
-            syncNow()
+            syncNow(quietOffline = afterSave)
+            afterSave = false
         }
     }
 
