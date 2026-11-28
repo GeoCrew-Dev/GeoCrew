@@ -48,9 +48,13 @@ class Workspace(private val projects: Projects) {
     /** The project actions and the editing actions, for the registry. */
     val actions: List<Action> = listOf(
         WorkspaceAction(
-            LIST, "List projects", "The projects in the GeoCrew folder, latest change first, with their layers, features, size and age",
+            LIST, "List projects",
+            "The projects in the GeoCrew folder, latest change first, with their layers, features, size and age; online ones " +
+                "(a team's whose members keep nothing on the phone, ADR 0018) say so and tell nothing more",
             Risk.VIEW, NO_PARAMS, "{}",
         ) {
+            // Online projects the app left open when it last stopped are put away first.
+            projects.putAwayLeftovers(except = current?.name)
             val listed = projects.list().map { it to projects.modified(it) }.sortedByDescending { it.second }
             ActionResult.Done(
                 buildJsonObject {
@@ -60,6 +64,7 @@ class Workspace(private val projects: Projects) {
                             addJsonObject {
                                 put("name", name)
                                 put("modified", modified)
+                                if (projects.isOnline(name)) put("online", true)
                                 if (summary != null) {
                                     put("layers", summary.layers)
                                     put("features", summary.features)
@@ -476,7 +481,7 @@ class Workspace(private val projects: Projects) {
         WorkspaceAction(CLOSE, "Close project", "Closes the open project, once no layer has unsaved edits", Risk.VIEW, NO_PARAMS, "{}") {
             unsaved() ?: run {
                 val ended = stopEditing()
-                current?.close()
+                current?.let(projects::close)
                 current = null
                 ActionResult.Done(endsUndo = ended)
             }
@@ -511,16 +516,17 @@ class Workspace(private val projects: Projects) {
     /**
      * Makes a new project named after [wanted] (characters no name takes as
      * "_", numbered when taken) and opens it, closing the open one: for joining
-     * a team's workspace (SyncActions). Fails, leaving the open project as it
-     * is, while that has unsaved edits.
+     * a team's workspace (SyncActions), an [online] one for a team whose
+     * members keep nothing on the phone (ADR 0018). Fails, leaving the open
+     * project as it is, while that has unsaved edits.
      */
-    internal fun createAndOpen(wanted: String, language: String): ActionResult {
+    internal fun createAndOpen(wanted: String, language: String, online: Boolean = false): ActionResult {
         val taken = projects.list().map { it.lowercase() }.toSet()
         val base = wanted.replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(ProjectFormat.MAX_NAME - 4).trim().ifEmpty { "workspace" }
         val name = generateSequence(1) { it + 1 }.take(1000).map { if (it == 1) base else "$base $it" }
             .firstOrNull { it.lowercase() !in taken && ProjectFormat.nameProblem(it) == null }
             ?: return ActionResult.Failed("bad_name", "no project name can be made of $wanted")
-        return switchTo { projects.create(name, language = language) }
+        return switchTo { projects.create(name, language = language, online = online) }
     }
 
     // The project's file opened again, as GDAL learns of changed tables when it opens the file; closed if that fails.
@@ -534,7 +540,7 @@ class Workspace(private val projects: Projects) {
         unsaved()?.let { return it }
         val next = open()
         val ended = stopEditing()
-        current?.close()
+        current?.let(projects::close)
         current = next
         return ActionResult.Done(about(next), endsUndo = ended)
     }
@@ -625,6 +631,8 @@ class Workspace(private val projects: Projects) {
         put("id", project.id)
         // Shared with a team (protocol v1): what only a team's project has, such as who edited a feature, shows.
         put("linked", project.data(Outbox::linked))
+        // A team's online project (ADR 0018): what it has comes from the server each time it opens.
+        if (projects.isOnline(project.name)) put("online", true)
         put("folder", project.folder.path)
         // Said once, by whatever first describes the project after it opened.
         project.takeSnapshotFailure()?.let { put("snapshotFailure", it) }

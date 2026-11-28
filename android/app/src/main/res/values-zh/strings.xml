@@ -593,6 +593,7 @@
     <plurals name="team_transfer_unsent">
         <item quantity="other">还有 %d 项没提交，先同步</item>
     </plurals>
+    <string name="project_online">在线</string>
     <string name="team_member_storage">成员本地保存</string>
     <string name="team_member_storage_local">保存</string>
     <string name="team_member_storage_online">不保存</string>

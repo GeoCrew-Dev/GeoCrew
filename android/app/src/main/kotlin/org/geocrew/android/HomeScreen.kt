@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -107,6 +109,8 @@ private data class ProjectEntry(
     val lines: Long? = null,
     val areas: Long? = null,
     val created: Instant?,
+    // A team's online project (ADR 0018): nothing of it is told, no map of it kept.
+    val online: Boolean = false,
 )
 
 /**
@@ -149,6 +153,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     areas = p["areas"]?.jsonPrimitive?.longOrNull,
                     bytes = p["bytes"]?.jsonPrimitive?.longOrNull,
                     created = p["created"]?.jsonPrimitive?.contentOrNull?.let { c -> runCatching { Instant.parse(c) }.getOrNull() },
+                    online = p["online"]?.jsonPrimitive?.contentOrNull == "true",
                 )
             }
             is Outcome.Failed -> failure = (if (listed.code == AppGraph.START_FAILED) startText else failedText).format(listed.message)
@@ -322,7 +327,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
 @Composable
 private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> Unit) {
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Thumbnail(thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Thumbnail(thumbnail.takeUnless { project.online }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), if (project.online) Icons.Rounded.CloudQueue else Icons.Rounded.Map)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
@@ -338,8 +343,9 @@ private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> U
                 project.layers?.let { pluralStringResource(R.plurals.layers_count, it, it) },
                 project.bytes?.let { Formatter.formatShortFileSize(context, it) },
             )
-            if (contents.isNotEmpty()) {
-                Text(contents.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val shown = if (project.online) listOf(stringResource(R.string.project_online)) else contents
+            if (shown.isNotEmpty()) {
+                Text(shown.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // When it was made and last changed.
             val ago = DateUtils.getRelativeTimeSpanString(project.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
@@ -352,18 +358,18 @@ private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> U
     }
 }
 
-/** The project's map as it was last left; a plain map sign until it has been left once. */
+/** The project's map as it was last left; a plain sign ([sign]) until it has been left once, or with none ([file] null). */
 @Composable
-private fun Thumbnail(file: File, modifier: Modifier) {
+private fun Thumbnail(file: File?, modifier: Modifier, sign: ImageVector = Icons.Rounded.Map) {
     val picture by produceState<ImageBitmap?>(null, file) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
+        value = file?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         val shown = picture
         if (shown != null) {
             Image(shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(Icons.Rounded.Map, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+            Icon(sign, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
         }
     }
 }

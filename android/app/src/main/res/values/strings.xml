@@ -626,6 +626,7 @@
         <item quantity="one">%d item not sent yet: sync first</item>
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
+    <string name="project_online">Online</string>
     <string name="team_member_storage">Members keep the project</string>
     <string name="team_member_storage_local">On their phones</string>
     <string name="team_member_storage_online">Online only</string>

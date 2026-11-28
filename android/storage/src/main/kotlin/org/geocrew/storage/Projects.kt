@@ -36,27 +36,40 @@ import org.geocrew.nativelib.VectorDataset
 
 /**
  * The projects in the GeoCrew folder [root] (ADR 0004; `/sdcard/GeoCrew` in the
- * app, ADR 0002). Unsaved edits are journalled under [journals], in the app's
- * own files (ADR 0005). Call [NativeData.setup] first.
+ * app, ADR 0002), and the online projects of teams whose members keep nothing
+ * on their phones under [online], in the app's own files (ADR 0018). Unsaved
+ * edits are journalled under [journals], in the app's own files (ADR 0005).
+ * Call [NativeData.setup] first.
  */
-class Projects(private val root: File, private val journals: File) {
+class Projects(private val root: File, private val journals: File, online: File? = null) {
     private val dir = File(root, ProjectFormat.PROJECTS)
+
+    // Online projects: out of the user's folder, and of backups in the app.
+    private val onlineDir = online?.let { File(it, ProjectFormat.PROJECTS) }
 
     /** Where exported copies go, next to the projects. */
     val exports: File get() = File(root, EXPORTS)
 
-    /** The names of the projects, in order. */
-    fun list(): List<String> =
-        dir.listFiles().orEmpty().filter { it.isDirectory && gpkg(it.name).isFile }.map { it.name }.sorted()
+    /** The names of the projects, in order, the online ones among them. */
+    fun list(): List<String> = (namesIn(dir) + onlineDir?.let(::namesIn).orEmpty()).sorted()
+
+    // The projects in [folder]: each a folder with its file, plain or sealed.
+    private fun namesIn(folder: File): List<String> = folder.listFiles().orEmpty()
+        .filter { it.isDirectory && (fileIn(it).isFile || File(fileIn(it).path + Sealing.SUFFIX).isFile) }.map { it.name }
+
+    /** Whether project [name] is an online one, whose team's rows the phone keeps only while it is open (ADR 0018). */
+    fun isOnline(name: String): Boolean = onlineDir != null && File(onlineDir, name).isDirectory
 
     /**
      * When project [name] last changed, in milliseconds since 1970. Its log
      * written ahead counts only while it holds changes: opening and closing a
-     * project touches the log without changing anything.
+     * project touches the log without changing anything. A sealed online
+     * project counts from when it was put away.
      */
     fun modified(name: String): Long {
+        val file = gpkg(name).takeIf { it.isFile } ?: File(gpkg(name).path + Sealing.SUFFIX)
         val wal = File(gpkg(name).path + "-wal")
-        return maxOf(gpkg(name).lastModified(), if (wal.length() > 0) wal.lastModified() else 0L)
+        return maxOf(file.lastModified(), if (wal.length() > 0) wal.lastModified() else 0L)
     }
 
     /** What the project list shows of a project: its layers and features, the features by kind too; null when its file cannot be read. */
@@ -74,7 +87,7 @@ class Projects(private val root: File, private val journals: File) {
      * Reads project [name] without opening it for editing: its layers, how many
      * features they have, its size and when it was made.
      */
-    fun summary(name: String): Summary? = runCatching {
+    fun summary(name: String): Summary? = if (!gpkg(name).isFile) null else runCatching {
         VectorDataset.open(gpkg(name).path).use { ds ->
             val present = ds.layers.toSet()
             val layers = rows(ds, "SELECT table_name FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["table_name"] }.filter { it in present }
@@ -94,14 +107,17 @@ class Projects(private val root: File, private val journals: File) {
      * Makes project [name] and opens it. It starts empty: the user makes its
      * layers, the first when placing the first point. Each of [templates] gives
      * it a layer, its layer and field names in [language] ("zh" or "en";
-     * English for any other).
+     * English for any other). An [online] one goes into the app's own files
+     * (ADR 0018).
      */
-    fun create(name: String, templates: List<LayerTemplate> = emptyList(), language: String = "en"): Project {
+    fun create(name: String, templates: List<LayerTemplate> = emptyList(), language: String = "en", online: Boolean = false): Project {
         ProjectFormat.nameProblem(name)?.let { throw IllegalArgumentException(it.message) }
-        val folder = File(dir, name)
-        require(!folder.exists()) { "there is already a project called $name" }
-        root.mkdirs()
-        File(root, ".nomedia").createNewFile() // keeps field photos out of the gallery
+        require(!File(dir, name).exists() && onlineDir?.let { File(it, name).exists() } != true) { "there is already a project called $name" }
+        val folder = if (online) File(checkNotNull(onlineDir) { "no place for online projects" }, name) else File(dir, name)
+        if (!online) {
+            root.mkdirs()
+            File(root, ".nomedia").createNewFile() // keeps field photos out of the gallery
+        }
         check(File(folder, ProjectFormat.ATTACHMENTS).mkdirs()) { "cannot make the folder $folder" }
         try {
             VectorDataset.create(gpkg(name).path).use { ds ->
@@ -129,6 +145,9 @@ class Projects(private val root: File, private val journals: File) {
      * made does not stop the project opening, and [Project.snapshotFailure] says why.
      */
     fun open(name: String, snapshot: Boolean = true): Project {
+        val online = isOnline(name)
+        // An online project put away is read back first; it makes no snapshots (ADR 0018).
+        if (online) File(onlineDir, name).walkTopDown().filter { it.isFile && Sealing.sealed(it) }.toList().forEach(Sealing::unseal)
         val file = gpkg(name)
         require(file.isFile) { "there is no project called $name" }
         val ds = VectorDataset.open(file.path, update = true, wal = true)
@@ -142,8 +161,8 @@ class Projects(private val root: File, private val journals: File) {
             // Before GDAL reads the counts, so it goes on from the right ones.
             fixFeatureCounts(ds, rows(ds, "SELECT table_name FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["table_name"] })
             val id = about.getValue("id")!!
-            val project = Project(name, File(dir, name), ds, id, readLayers(ds), File(journals, "$id-${pathKey(file)}"))
-            if (snapshot) project.snapshotFailure = runCatching { project.snapshot() }.exceptionOrNull()?.let { it.message ?: it.toString() }
+            val project = Project(name, file.parentFile!!, ds, id, readLayers(ds), File(journals, "$id-${pathKey(file)}"))
+            if (snapshot && !online) project.snapshotFailure = runCatching { project.snapshot() }.exceptionOrNull()?.let { it.message ?: it.toString() }
             return project
         } catch (e: Exception) {
             ds.close()
@@ -151,7 +170,42 @@ class Projects(private val root: File, private val journals: File) {
         }
     }
 
-    private fun gpkg(name: String) = File(File(dir, name), "$name.gpkg")
+    private fun gpkg(name: String) = fileIn(if (isOnline(name)) File(onlineDir, name) else File(dir, name))
+
+    private fun fileIn(folder: File) = File(folder, "${folder.name}.gpkg")
+
+    /**
+     * Closes [project]. An online one (ADR 0018) is put away: it keeps only
+     * what it has still to send ([Project.prune]), its journal goes, and its
+     * files are sealed ([Sealing]); its next opening brings the team's rows
+     * again.
+     */
+    fun close(project: Project) {
+        if (!isOnline(project.name)) {
+            project.close()
+            return
+        }
+        if (!project.closed) {
+            project.prune()
+            project.close()
+        }
+        project.journals.deleteRecursively()
+        project.folder.walkTopDown().filter { it.isFile && !Sealing.sealed(it) }.toList().forEach { file ->
+            if (file.name.endsWith(".part")) file.delete() else Sealing.seal(file)
+        }
+    }
+
+    /**
+     * Online projects left open when the app last stopped, but [except], put
+     * away as [close] would have: nothing the team has stays readable on the
+     * phone once the app runs again.
+     */
+    fun putAwayLeftovers(except: String?) {
+        for (name in onlineDir?.let(::namesIn).orEmpty()) {
+            if (name == except || !gpkg(name).isFile) continue
+            runCatching { close(open(name, snapshot = false)) }
+        }
+    }
 
     /** Closes [project] and opens it again, as GDAL learns a table's columns when it opens the file. */
     fun reopen(project: Project): Project {
@@ -357,7 +411,7 @@ class Project internal constructor(
     private val dataset: VectorDataset,
     val id: String,
     layers: List<Layer>,
-    private val journals: File,
+    internal val journals: File,
 ) : AutoCloseable {
     /**
      * A layer of the project: its table [name], stable [id], the template it was
@@ -1356,6 +1410,65 @@ class Project internal constructor(
                 "DELETE FROM ${ProjectFormat.HIDDEN_LAYERS_TABLE} WHERE layer_id = ${quote(id)}"
             },
         )
+    }
+
+    /**
+     * What an online project keeps while it is closed (ADR 0018): the rows
+     * with changes still to send, refused ones too, and the attachments those
+     * rows and changes need, with the files still to upload. Every other
+     * feature, its row id, the conflicts and what a pull brings again go, and
+     * the next pull starts over; the file is compacted, so nothing deleted
+     * stays in it.
+     */
+    internal fun prune() {
+        val ds = dataset
+        fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        val keep = HashSet<String>()
+        if (has(ProjectFormat.OUTBOX_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE}").mapNotNullTo(keep) { it["row"] }
+        if (has(ProjectFormat.SENDING_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE}").mapNotNullTo(keep) { it["row"] }
+        val tables = rows(ds, "SELECT table_name, id FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { r -> r["id"]?.let { it to r["table_name"].orEmpty() } }
+        if (has(ProjectFormat.ROWS_TABLE)) {
+            for ((layerId, table) in tables) {
+                // As (fid + 0): GDAL takes a column named fid for the feature id and leaves it out of the fields.
+                val gone = rows(ds, "SELECT (fid + 0) AS row_fid, uuid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)}")
+                    .filter { it["uuid"] !in keep }.mapNotNull { it["row_fid"] }
+                val map = AttachmentTables.mapping(layerId)
+                for (chunk in gone.chunked(500)) {
+                    val fids = chunk.joinToString()
+                    ds.sql("DELETE FROM ${ProjectFormat.identifier(table)} WHERE fid IN ($fids)")
+                    ds.sql("DELETE FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)} AND fid IN ($fids)")
+                    if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)} WHERE base_id IN ($fids)")
+                }
+            }
+        }
+        // Attachments no feature has any more, unless a change of theirs is still to go.
+        if (has(AttachmentTables.TABLE)) {
+            val held = tables.map { AttachmentTables.mapping(it.first) }.filter(::has)
+                .joinToString(" UNION ") { "SELECT related_id FROM ${ProjectFormat.identifier(it)}" }
+            val unheld = if (held.isEmpty()) "1" else "id NOT IN ($held)"
+            val sending = if (keep.isEmpty()) "1" else "uuid NOT IN (${keep.joinToString { quote(it) }})"
+            ds.sql("DELETE FROM ${AttachmentTables.TABLE} WHERE $unheld AND $sending")
+        }
+        for (table in listOf(ProjectFormat.CONFLICTS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE)) if (has(table)) ds.sql("DELETE FROM $table")
+        // The system rows kept: the shared layers' and those of attachments still here.
+        if (has(ProjectFormat.SYSTEM_ROWS_TABLE)) {
+            val attachments = if (has(AttachmentTables.TABLE)) " AND uuid NOT IN (SELECT uuid FROM ${AttachmentTables.TABLE})" else ""
+            ds.sql(
+                "DELETE FROM ${ProjectFormat.SYSTEM_ROWS_TABLE} WHERE uuid NOT IN (SELECT id FROM ${ProjectFormat.LAYERS_TABLE})$attachments" +
+                    if (keep.isEmpty()) "" else " AND uuid NOT IN (${keep.joinToString { quote(it) }})",
+            )
+        }
+        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.PULLED_KEY)}")
+        ds.sql("VACUUM")
+        // Only the files still to upload stay.
+        val uploads = if (has(ProjectFormat.UPLOADS_TABLE)) {
+            rows(ds, "SELECT sha, type FROM ${ProjectFormat.UPLOADS_TABLE}").mapNotNull { r ->
+                r["sha"]?.let { AttachmentFiles.fileOf(attachments, it, r["type"].orEmpty()).name }
+            }.toSet()
+        } else {
+            emptySet()
+        }
+        attachments.listFiles().orEmpty().filter { it.isFile && it.name !in uploads }.forEach { it.delete() }
     }
 
     /** Whether the project has been closed: its file is no longer open. */

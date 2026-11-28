@@ -184,6 +184,9 @@ fun MapScreen(
     var collections by remember { mutableStateOf<Map<String, JsonObject>>(emptyMap()) }
     // A team's project: who last edited each feature, by layer and fid, while the map labels them with it.
     var linked by remember { mutableStateOf(false) }
+    // A team's online project (ADR 0018), and whether its rows are still to come in from the server once it opened.
+    var online by remember { mutableStateOf(false) }
+    var comingIn by remember { mutableStateOf(false) }
     var editorsShown by remember { mutableStateOf(false) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
     // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
@@ -394,6 +397,7 @@ fun MapScreen(
     suspend fun show(about: JsonObject) {
         projectId = (about["id"] as? JsonPrimitive)?.contentOrNull
         linked = about["linked"] == JsonPrimitive(true)
+        online = about["online"] == JsonPrimitive(true)
         editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
         layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
@@ -448,6 +452,8 @@ fun MapScreen(
                     if (started !is Outcome.Done) failure = texts.of(started)
                 }
                 if (closed.isNotEmpty()) reload()
+                // An online project keeps only what it had to send while closed: the team's rows come in now.
+                if (online) comingIn = true
                 // Back from the layers page with a layer to show in full, or from a table with a feature to open.
                 graph.zoomTo?.let { zoom ->
                     graph.zoomTo = null
@@ -1212,7 +1218,8 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            if (drawn) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            // An online project leaves no picture of the team's map on the phone (ADR 0018).
+            if (drawn && !online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
         } catch (e: IOException) {
             // The card keeps the picture it had.
         }
@@ -1421,6 +1428,13 @@ fun MapScreen(
                 }
             }
             else -> failure = syncFailures.of(done)
+        }
+    }
+
+    LaunchedEffect(comingIn) {
+        if (comingIn) {
+            comingIn = false
+            syncNow()
         }
     }
 
