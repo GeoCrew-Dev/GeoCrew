@@ -639,6 +639,7 @@
     <string name="team_dissolve_action">Dissolve</string>
     <string name="team_leave_here">Leave on this phone only</string>
     <string name="team_leave_here_body">The server still lists you as a member.</string>
+    <string name="team_leave_here_leader">The server still has you as the leader.</string>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and no longer syncs with the team.</string>

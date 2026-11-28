@@ -484,7 +484,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         AppDialog(
             onDismissRequest = { unreachable = false },
             title = { Text(stringResource(R.string.sync_offline)) },
-            text = { Text(stringResource(R.string.team_leave_here_body)) },
+            text = { Text(stringResource(if (team?.text("leader") == "true") R.string.team_leave_here_leader else R.string.team_leave_here_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     unreachable = false
