@@ -54,20 +54,26 @@ data class Reply(val status: Int, val body: String)
  */
 class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message)
 
-/** A workspace (protocol v1 5.1): its name, its leader's member id, whether it is archived, and the invite code for those who may invite. */
-data class WorkspaceInfo(val name: String, val leader: String, val archived: Boolean, val inviteCode: String?, val memberStorage: String = MemberStorage.LOCAL)
+/**
+ * A workspace (protocol v1 5.1): its name, its leader's member id, whether it
+ * is archived, the invite code for those who may invite, the days phones wait
+ * without the server before putting team-kept layers away (4.9), and the
+ * caller's own access version (10.2).
+ */
+data class WorkspaceInfo(
+    val name: String,
+    val leader: String,
+    val archived: Boolean,
+    val inviteCode: String?,
+    val keepLeaseDays: Int = 3,
+    val accessVersion: Long = 0,
+)
 
-/** Whether members keep a workspace on their phones (protocol v1 5.1, ADR 0018). */
-object MemberStorage {
-    /** They do, as the leader does: the default. */
-    const val LOCAL = "local"
+/** What an invite code is for, looked at before joining (protocol v1 5.1): the workspace's name and what its base role may see, keep and export. */
+data class InvitePreview(val name: String, val viewRows: Level, val keepRows: Level, val exportData: Boolean)
 
-    /** Only the leader does; the others work online. */
-    const val ONLINE = "online"
-}
-
-/** What an invite code is for, looked at before joining (protocol v1 5.1): the workspace's name and where members keep it. */
-data class InvitePreview(val name: String, val memberStorage: String)
+/** The base role's permissions (protocol v1 5.4), at [version], for changing them with it. */
+data class BaseRole(val version: Long, val permissions: Map<String, Level>)
 
 /** A one-time transfer code (protocol v1 5.3), good until [expiresAt]. */
 data class TransferCode(val code: String, val expiresAt: Instant?)
@@ -90,7 +96,6 @@ data class Joined(
     val leader: String,
     val inviteCode: String?,
     val token: String,
-    val memberStorage: String = MemberStorage.LOCAL,
 )
 
 /**
@@ -181,9 +186,19 @@ class SyncClient(private val transport: Transport) {
         )
     }
 
-    /** A new workspace with the caller as its leader. */
-    fun create(name: String, nickname: String, device: String): Joined =
-        joined(call("POST", "/api/v1/workspaces", null, buildJsonObject { put("name", name); put("nickname", nickname); put("device", device) }))
+    /** A new workspace of [type] ([WorkspaceTypes]; the server's default, shared, when null) with the caller as its leader. */
+    fun create(name: String, nickname: String, device: String, type: String? = null): Joined =
+        joined(
+            call(
+                "POST", "/api/v1/workspaces", null,
+                buildJsonObject {
+                    put("name", name)
+                    put("nickname", nickname)
+                    put("device", device)
+                    type?.let { put("type", it) }
+                },
+            ),
+        )
 
     /** Joins with an invite code as a new member. */
     fun join(inviteCode: String, nickname: String, device: String): Joined =
@@ -217,18 +232,61 @@ class SyncClient(private val transport: Transport) {
 
     private fun workspaceInfo(o: JsonObject) = WorkspaceInfo(
         o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"),
-        o.text("member_storage") ?: MemberStorage.LOCAL,
+        (o["keep_lease_days"] as? JsonPrimitive)?.intOrNull ?: 3, o.long("access_version"),
     )
 
-    /** Whether members keep the workspace on their phones, [MemberStorage] (protocol v1 5.1; manage_workspace); the workspace then. */
-    fun setMemberStorage(workspace: String, token: String, value: String): WorkspaceInfo =
-        workspaceInfo(call("PATCH", "/api/v1/workspaces/${segment(workspace)}", token, buildJsonObject { put("member_storage", value) }))
+    /** The days phones wait without the server before putting team-kept layers away, 0 for never (protocol v1 4.9, 5.1; manage_workspace); the workspace then. */
+    fun setKeepLease(workspace: String, token: String, days: Int): WorkspaceInfo =
+        workspaceInfo(call("PATCH", "/api/v1/workspaces/${segment(workspace)}", token, buildJsonObject { put("keep_lease_days", days) }))
 
     /** What invite code [code] is for, before joining (protocol v1 5.1): a [ServerError] bad_invite or archived otherwise. */
     fun invite(code: String): InvitePreview {
         val o = call("GET", "/api/v1/invites/${segment(code.trim())}", null, null)
-        return InvitePreview(o.text("name").orEmpty(), o.text("member_storage") ?: MemberStorage.LOCAL)
+        fun level(key: String, absent: Level) = o[key]?.let { runCatching { Level.of(it) }.getOrNull() } ?: absent
+        return InvitePreview(o.text("name").orEmpty(), level("view_rows", Level.ALL), level("keep_rows", Level.ALL), level("export_data", Level.NONE) == Level.ALL)
     }
+
+    /** What the caller may do, worked out by the server (protocol v1 5.8). */
+    fun access(workspace: String, token: String): MyAccess {
+        val o = call("GET", "/api/v1/workspaces/${segment(workspace)}/access", token, null)
+        fun levels(set: JsonObject) = set.entries.mapNotNull { (k, v) -> runCatching { Level.of(v) }.getOrNull()?.let { k to it } }.toMap()
+        return MyAccess(
+            o.long("access_version"),
+            (o["leader"] as? JsonPrimitive)?.booleanOrNull == true,
+            levels(o.obj("permissions")),
+            o.obj("layers").entries.mapNotNull { (id, set) -> (set as? JsonObject)?.let { id to levels(it) } }.toMap(),
+        )
+    }
+
+    /** The base role (protocol v1 5.4), which every member may read: what a workspace type sets (4.8). */
+    fun baseRole(workspace: String, token: String): BaseRole {
+        val roles = request("GET", "/api/v1/workspaces/${segment(workspace)}/roles", token, null) as? JsonArray
+            ?: throw IOException("the server's role list is not a JSON array")
+        val base = roles.mapNotNull { it as? JsonObject }.firstOrNull { it.text("id") == Workspace.BASE }
+            ?: throw IOException("the server lists no base role")
+        return baseRoleOf(base)
+    }
+
+    /**
+     * The base role's permissions set to [permissions], the whole set, changed
+     * from [version] (protocol v1 5.4; only the leader may): a [ServerError]
+     * stale when someone changed it since.
+     */
+    fun setBaseRole(workspace: String, token: String, permissions: Map<String, Level>, version: Long): BaseRole =
+        baseRoleOf(
+            call(
+                "PATCH", "/api/v1/workspaces/${segment(workspace)}/roles/${Workspace.BASE}", token,
+                buildJsonObject {
+                    put("permissions", buildJsonObject { permissions.forEach { (p, l) -> put(p, Level.json(p, l)) } })
+                    put("base_version", version)
+                },
+            ),
+        )
+
+    private fun baseRoleOf(o: JsonObject) = BaseRole(
+        o.long("version"),
+        o.obj("permissions").entries.mapNotNull { (k, v) -> runCatching { Level.of(v) }.getOrNull()?.let { k to it } }.toMap(),
+    )
 
     /**
      * Archives workspace [workspace], or with [archived] false reopens it
@@ -441,7 +499,7 @@ class SyncClient(private val transport: Transport) {
         val ws = o.obj("workspace")
         return Joined(
             ws.text("id").orEmpty(), ws.text("name").orEmpty(), o.obj("member").text("id").orEmpty(), ws.text("leader").orEmpty(),
-            ws.text("invite_code"), o.text("token").orEmpty(), ws.text("member_storage") ?: MemberStorage.LOCAL,
+            ws.text("invite_code"), o.text("token").orEmpty(),
         )
     }
 

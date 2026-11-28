@@ -19,6 +19,8 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -93,7 +95,8 @@ fun TeamScreen(
     // A transfer code issued: the code, until when, the server and its pinned key.
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
     // Where members keep the team, shown to pick from (the leader) or to read.
-    var storageShown by remember { mutableStateOf(false) }
+    var typeShown by remember { mutableStateOf(false) }
+    var leaseShown by remember { mutableStateOf(false) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -212,16 +215,16 @@ fun TeamScreen(
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
-    // Where members keep the team, set by the leader (ADR 0018).
-    fun setStorage(online: Boolean) = scope.launch {
+    // The workspace type and the keep lease, set by the leader (ADR 0019).
+    fun setting(action: String, params: kotlinx.serialization.json.JsonObject) = scope.launch {
         busy = true
-        val done = graph.invoke(SyncActions.MEMBER_STORAGE, buildJsonObject { put("member_storage", if (online) "online" else "local") })
+        val done = graph.invoke(action, params)
         busy = false
         if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
-    fun share(server: String, name: String, nickname: String, keepLocal: Boolean, pin: String?) = scope.launch {
+    fun share(server: String, name: String, nickname: String, type: String, pin: String?) = scope.launch {
         busy = true
         val params = buildJsonObject {
             put("server", server)
@@ -229,7 +232,7 @@ fun TeamScreen(
             put("name", name)
             put("nickname", nickname)
             put("device", deviceName())
-            if (!keepLocal) put("member_storage", "online")
+            put("type", type)
         }
         val done = graph.invoke(SyncActions.SHARE, params)
         busy = false
@@ -244,13 +247,13 @@ fun TeamScreen(
     }
 
     // The server's key first: one no certificate authority vouches for is checked with the leader's, then pinned.
-    fun checkThenShare(server: String, name: String, nickname: String, keepLocal: Boolean) = scope.launch {
+    fun checkThenShare(server: String, name: String, nickname: String, type: String) = scope.launch {
         busy = true
         val key = checkKey(graph, server)
         busy = false
         when (key) {
-            KeyCheck.Vouched -> share(server, name, nickname, keepLocal, null)
-            is KeyCheck.Ask -> keyToCheck = key.fingerprint to { share(server, name, nickname, keepLocal, key.fingerprint) }
+            KeyCheck.Vouched -> share(server, name, nickname, type, null)
+            is KeyCheck.Ask -> keyToCheck = key.fingerprint to { share(server, name, nickname, type, key.fingerprint) }
             is KeyCheck.Failed -> failure = sync.of(key.outcome)
         }
     }
@@ -333,16 +336,28 @@ fun TeamScreen(
                         )
                     }
                 }
-                // Where members keep the team (ADR 0018): the leader picks, the others see it.
+                // The workspace type (ADR 0019): the leader picks, the others see it.
                 item {
-                    val online = team?.text("member_storage") == "online"
                     ListItem(
-                        headlineContent = { Text(stringResource(R.string.team_member_storage)) },
-                        supportingContent = { Text(stringResource(if (online) R.string.team_member_storage_online else R.string.team_member_storage_local)) },
-                        leadingContent = { Icon(if (online) Icons.Rounded.CloudQueue else Icons.Rounded.PhoneAndroid, null) },
+                        headlineContent = { Text(stringResource(R.string.team_type)) },
+                        supportingContent = { Text(stringResource(workspaceTypeName(team?.text("type")))) },
+                        leadingContent = { Icon(Icons.Rounded.Tune, null) },
                         colors = clear,
-                        modifier = Modifier.clickable(enabled = !busy) { storageShown = true },
+                        modifier = Modifier.clickable(enabled = !busy) { typeShown = true },
                     )
+                }
+                // Rows kept only while in the team go after so many days without the server (protocol v1 4.9).
+                if (team?.text("type") == "collab" || team?.text("type") == "custom") {
+                    item {
+                        val days = team?.text("keep_lease_days")?.toIntOrNull() ?: 3
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.team_lease)) },
+                            supportingContent = { Text(if (days == 0) stringResource(R.string.team_lease_off) else pluralStringResource(R.plurals.team_lease_count, days, days)) },
+                            leadingContent = { Icon(Icons.Rounded.Timer, null) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy) { leaseShown = true },
+                        )
+                    }
                 }
                 item {
                     ListItem(
@@ -491,9 +506,9 @@ fun TeamScreen(
         ShareDialog(
             project = project,
             onDismiss = { sharing = false },
-            onShare = { server, name, nickname, keepLocal ->
+            onShare = { server, name, nickname, type ->
                 sharing = false
-                checkThenShare(server, name, nickname, keepLocal)
+                checkThenShare(server, name, nickname, type)
             },
         )
     }
@@ -501,14 +516,21 @@ fun TeamScreen(
         KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
     }
     shownInvite?.let { code -> InviteDialog(code, onDismiss = { shownInvite = null }) }
-    if (storageShown) {
-        val online = team?.text("member_storage") == "online"
-        // Only the leader of a team still open changes it; the others read it.
-        val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
-        MemberStorageDialog(
-            online = online,
-            onDismiss = { storageShown = false },
-            onPick = if (leads) { choice -> storageShown = false; if (choice != online) setStorage(choice) } else null,
+    // Only the leader of a team still open changes these; the others read them.
+    val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
+    if (typeShown) {
+        val current = team?.text("type")
+        TypeDialog(
+            current,
+            onDismiss = { typeShown = false },
+            onPick = if (leads) { choice -> typeShown = false; if (choice != current) setting(SyncActions.WORKSPACE_TYPE, buildJsonObject { put("type", choice) }) } else null,
+        )
+    }
+    if (leaseShown) {
+        LeaseDialog(
+            team?.text("keep_lease_days")?.toIntOrNull() ?: 3,
+            onDismiss = { leaseShown = false },
+            onSet = if (leads) { days -> leaseShown = false; setting(SyncActions.KEEP_LEASE, buildJsonObject { put("days", days) }) } else null,
         )
     }
     failure?.let { message ->

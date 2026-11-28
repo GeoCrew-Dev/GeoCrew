@@ -16,6 +16,10 @@ enum class Level {
     val wire: String get() = name.lowercase()
 
     companion object {
+        /** How the protocol writes [level] of [perm]: a name for the permissions with named levels, true or false for the rest. */
+        fun json(perm: String, level: Level): JsonPrimitive =
+            if (perm in Workspace.NAMED_LEVELS) JsonPrimitive(level.wire) else JsonPrimitive(level == ALL)
+
         /** false, true, "none", "own", "team" or "all", as the protocol writes a level. */
         fun of(json: JsonElement): Level {
             val p = json as? JsonPrimitive ?: throw IllegalArgumentException("permission level $json")
@@ -144,6 +148,9 @@ data class Workspace(
 
         /** Set per layer only; without an override everyone sees every layer. */
         const val VIEW_LAYER = "view_layer"
+
+        /** The permissions whose levels have names (protocol v1 4.2); the others are true or false. */
+        val NAMED_LEVELS = setOf(EDIT_ROWS, DELETE_ROWS, VIEW_ROWS, KEEP_ROWS)
 
         /** The permissions a layer override may set. */
         val OVERRIDABLE = setOf(VIEW_LAYER, VIEW_ROWS, KEEP_ROWS, EDIT_ROWS, DELETE_ROWS)

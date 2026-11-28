@@ -5,9 +5,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import org.geocrew.core.sync.MemberStorage
+import org.geocrew.core.sync.Level
+import org.geocrew.core.sync.MyAccess
 
 /**
  * The workspace a project syncs with, on server [server], and how this phone
@@ -52,14 +57,23 @@ internal class SyncAccounts(private val dir: File) {
         team(project).delete()
     }
 
-    /** The workspace's leader (a member id) and whether it is archived, as the last sync found them; null before one did. */
+    /** The workspace as the last sync found it: its [Team]; null before one did. */
     fun teamOf(project: String): Team? {
         val file = team(project)
         if (!file.isFile) return null
         val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
-        val leader = (o["leader"] as? JsonPrimitive)?.contentOrNull ?: return null
-        val storage = (o["member_storage"] as? JsonPrimitive)?.contentOrNull ?: MemberStorage.LOCAL
-        return Team(leader, (o["archived"] as? JsonPrimitive)?.contentOrNull == "true", storage)
+        fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
+        val leader = text("leader") ?: return null
+        fun levels(set: JsonObject?) = set.orEmpty().entries.mapNotNull { (k, v) -> runCatching { Level.of(v) }.getOrNull()?.let { k to it } }.toMap()
+        val access = (o["access"] as? JsonObject)?.let { a ->
+            MyAccess(
+                (a["version"] as? JsonPrimitive)?.longOrNull ?: 0,
+                (a["leader"] as? JsonPrimitive)?.booleanOrNull == true,
+                levels(a["permissions"] as? JsonObject),
+                (a["layers"] as? JsonObject).orEmpty().entries.associate { (id, set) -> id to levels(set as? JsonObject) },
+            )
+        }
+        return Team(leader, text("archived") == "true", (o["keep_lease_days"] as? JsonPrimitive)?.intOrNull ?: 3, text("type"), access)
     }
 
     fun putTeam(project: String, team: Team) {
@@ -69,7 +83,19 @@ internal class SyncAccounts(private val dir: File) {
             buildJsonObject {
                 put("leader", team.leader)
                 put("archived", team.archived)
-                put("member_storage", team.memberStorage)
+                put("keep_lease_days", team.keepLeaseDays)
+                team.type?.let { put("type", it) }
+                team.access?.let { a ->
+                    put(
+                        "access",
+                        buildJsonObject {
+                            put("version", a.version)
+                            put("leader", a.leader)
+                            put("permissions", buildJsonObject { a.permissions.forEach { (p, l) -> put(p, l.wire) } })
+                            put("layers", buildJsonObject { a.layers.forEach { (id, set) -> put(id, buildJsonObject { set.forEach { (p, l) -> put(p, l.wire) } }) } })
+                        },
+                    )
+                }
             }.toString(),
         )
         check(part.renameTo(team(project))) { "cannot keep the team" }
@@ -104,7 +130,27 @@ internal class SyncAccounts(private val dir: File) {
 }
 
 /**
- * A workspace's leader (a member id), whether it is archived (the team
- * dissolved) and where members keep it, [MemberStorage] (protocol v1 5.1).
+ * A workspace as the last sync found it: its leader (a member id), whether it
+ * is archived (the team dissolved), its keep lease (protocol v1 4.9), its type
+ * ([org.geocrew.core.sync.WorkspaceTypes], [CUSTOM] for none of them, null
+ * when not known yet) and this member's own [access] (5.8).
  */
-internal data class Team(val leader: String, val archived: Boolean, val memberStorage: String = MemberStorage.LOCAL)
+internal data class Team(
+    val leader: String,
+    val archived: Boolean,
+    val keepLeaseDays: Int = 3,
+    val type: String? = null,
+    val access: MyAccess? = null,
+) {
+    /**
+     * Whether [member]'s phone keeps the team's project as an online one
+     * (ADR 0018): someone besides the leader, who may keep some shared layer
+     * not at all (keep_rows none, protocol v1 4.9).
+     */
+    fun online(member: String): Boolean = member != leader && access?.let { !it.leader && it.leastKept == Level.NONE } == true
+
+    companion object {
+        /** A base role that matches no workspace type. */
+        const val CUSTOM = "custom"
+    }
+}

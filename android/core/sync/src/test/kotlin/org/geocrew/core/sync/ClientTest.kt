@@ -108,26 +108,53 @@ class ClientTest {
         client.archive("w1", "t1", true)
         assertEquals("PATCH" to "/api/v1/workspaces/w1", fake.sent[0].first to fake.sent[0].second)
         assertEquals("""{"archived":true}""", fake.sent[0].third)
-        assertEquals(WorkspaceInfo("野外组", "m1", false, "K7QX2MPA"), client.workspace("w1", "t1"))
+        assertEquals(WorkspaceInfo("野外组", "m1", false, "K7QX2MPA", 3, 3), client.workspace("w1", "t1"))
     }
 
     @Test
-    fun whereMembersKeepTheWorkspaceIsSetAndLookedAtBeforeJoining() {
+    fun theTypeTheLeaseAndTheInviteAreSetAndLookedAt() {
         val fake = Fake(
             listOf(
-                Reply(200, """{"id": "w1", "name": "保密组", "leader": "m1", "member_storage": "online", "access_version": 2}"""),
-                Reply(200, """{"name": "保密组", "member_storage": "online"}"""),
+                Reply(201, """{"workspace": {"id": "w1", "name": "保密组", "leader": "m1", "access_version": 1, "keep_lease_days": 3}, "member": {"id": "m1"}, "token": "t1"}"""),
+                Reply(200, """{"id": "w1", "name": "保密组", "leader": "m1", "keep_lease_days": 14, "access_version": 2}"""),
+                Reply(200, """{"name": "保密组", "view_rows": "all", "keep_rows": "none", "export_data": false}"""),
                 Reply(404, """{"error": "bad_invite", "message": "invalid invite code"}"""),
+                Reply(200, """{"access_version": 5, "leader": false, "permissions": {"keep_rows": "team", "export_data": true}, "layers": {"L1": {"view_rows": "own", "keep_rows": "own"}}}"""),
+                Reply(200, """[{"id": "r1", "name": "副组长", "position": 9, "permissions": {}, "version": 1}, {"id": "member", "name": "组员", "position": 0, "permissions": {"edit_rows": "all", "keep_rows": "team", "send_messages": true}, "version": 4}]"""),
+                Reply(200, """{"id": "member", "name": "组员", "position": 0, "permissions": {"edit_rows": "own", "keep_rows": "own"}, "version": 5}"""),
             ),
         )
         val client = SyncClient(fake)
-        assertEquals(MemberStorage.ONLINE, client.setMemberStorage("w1", "t1", MemberStorage.ONLINE).memberStorage)
-        assertEquals("PATCH" to "/api/v1/workspaces/w1", fake.sent[0].first to fake.sent[0].second)
-        assertEquals("""{"member_storage":"online"}""", fake.sent[0].third)
-        assertEquals(InvitePreview("保密组", MemberStorage.ONLINE), client.invite(" K7QX2MPA "))
-        assertEquals("GET" to "/api/v1/invites/K7QX2MPA", fake.sent[1].first to fake.sent[1].second)
-        assertEquals(null, fake.tokens[1])
+        client.create("保密组", "张三", "S24", WorkspaceTypes.SECRET)
+        assertEquals("""{"name":"保密组","nickname":"张三","device":"S24","type":"secret"}""", fake.sent[0].third)
+        assertEquals(14, client.setKeepLease("w1", "t1", 14).keepLeaseDays)
+        assertEquals("""{"keep_lease_days":14}""", fake.sent[1].third)
+        assertEquals(InvitePreview("保密组", Level.ALL, Level.NONE, false), client.invite(" K7QX2MPA "))
+        assertEquals("GET" to "/api/v1/invites/K7QX2MPA", fake.sent[2].first to fake.sent[2].second)
+        assertEquals(null, fake.tokens[2])
         assertEquals("bad_invite", assertFailsWith<ServerError> { client.invite("NOPE2345") }.code)
+        val access = client.access("w1", "t1")
+        assertEquals(5, access.version)
+        assertEquals(Level.OWN, access.level(Workspace.KEEP_ROWS, "L1"))
+        assertEquals(Level.TEAM, access.level(Workspace.KEEP_ROWS, "a layer not listed"))
+        assertEquals(Level.OWN, access.leastKept)
+        val base = client.baseRole("w1", "t1")
+        assertEquals(4, base.version)
+        assertEquals(WorkspaceTypes.COLLAB, WorkspaceTypes.of(base.permissions + mapOf("view_rows" to Level.ALL, "delete_rows" to Level.ALL, "export_data" to Level.ALL, "create_view_links" to Level.ALL, "create_ai_links" to Level.ALL)))
+        assertEquals(null, WorkspaceTypes.of(base.permissions), "a base role short of the preset is custom")
+        client.setBaseRole("w1", "t1", WorkspaceTypes.applied(base.permissions, WorkspaceTypes.OWN), base.version)
+        assertEquals("PATCH" to "/api/v1/workspaces/w1/roles/member", fake.sent[6].first to fake.sent[6].second)
+        val sent = Json.parseToJsonElement(fake.sent[6].third!!).jsonObject
+        assertEquals("4", sent.getValue("base_version").toString())
+        assertEquals(WorkspaceTypes.OWN, WorkspaceTypes.of(sent.getValue("permissions").jsonObject.mapValues { Level.of(it.value) }))
+        assertEquals("true", sent.getValue("permissions").jsonObject.getValue("send_messages").toString(), "the others stay")
+    }
+
+    @Test
+    fun aBaseRoleThatSaysNothingIsShared() {
+        val shared = WorkspaceTypes.PRESETS.getValue(WorkspaceTypes.SHARED) - setOf("view_rows", "keep_rows")
+        assertEquals(WorkspaceTypes.SHARED, WorkspaceTypes.of(shared))
+        assertEquals(WorkspaceTypes.SECRET, WorkspaceTypes.of(WorkspaceTypes.PRESETS.getValue(WorkspaceTypes.SECRET) - "export_data"), "absent export is off")
     }
 
     @Test
