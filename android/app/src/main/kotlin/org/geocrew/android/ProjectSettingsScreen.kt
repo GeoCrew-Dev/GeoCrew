@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.GroupOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
@@ -95,12 +96,15 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     var shownInvite by remember { mutableStateOf<String?>(null) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var leaving by remember { mutableStateOf(false) }
+    // The leader ends the team rather than leaving it: the workspace archived.
+    var dissolving by remember { mutableStateOf(false) }
     // A transfer code issued: the code, until when, the server and its pinned key.
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val sync = syncTexts()
+    val dissolvedText = stringResource(R.string.sync_archived)
     val noInviteText = stringResource(R.string.team_invite_none)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
@@ -145,7 +149,11 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         busy = true
         val done = graph.invoke(SyncActions.NOW)
         busy = false
-        failure = if (done is Outcome.Done) renamedFields(context, done.output.jsonObject) else sync.of(done)
+        failure = when {
+            done !is Outcome.Done -> sync.of(done)
+            done.output.jsonObject.text("archived") == "true" -> dissolvedText
+            else -> renamedFields(context, done.output.jsonObject)
+        }
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
@@ -161,6 +169,16 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     fun leave() = scope.launch {
         busy = true
         val done = graph.invoke(SyncActions.LEAVE)
+        busy = false
+        // The leader not known here yet: the server says so, and the team is ended instead.
+        if (done is Outcome.Failed && done.code == SyncActions.LEADER_MUST_TRANSFER) dissolving = true else if (done !is Outcome.Done) failure = sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    // The team ended: members keep their projects and send nothing more; this one stays here as this phone's own.
+    fun dissolve() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.DISSOLVE)
         busy = false
         if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
@@ -303,6 +321,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                         pluralStringResource(R.plurals.team_rejected, rejected, rejected).takeIf { rejected > 0 },
                         pluralStringResource(R.plurals.team_files, files, files).takeIf { files > 0 },
                     ).joinToString(" · ").ifEmpty { stringResource(R.string.team_up_to_date) }
+                        .let { if (team?.text("archived") == "true") stringResource(R.string.sync_archived) + " · " + it else it }
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_sync_now)) },
                         supportingContent = { Text(state) },
@@ -353,14 +372,24 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                         modifier = Modifier.clickable(enabled = !busy) { issueTransfer() },
                     )
                 }
-                // Leaving is a right no setting takes away (protocol v1 5.2); the project stays here.
+                // Leaving is a right no setting takes away (protocol v1 5.2); the project stays here. The leader of a team
+                // still open ends it instead.
                 item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.team_leave), color = MaterialTheme.colorScheme.error) },
-                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = MaterialTheme.colorScheme.error) },
-                        colors = clear,
-                        modifier = Modifier.clickable(enabled = !busy) { leaving = true },
-                    )
+                    if (team?.text("leader") == "true" && team?.text("archived") != "true") {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.team_dissolve), color = MaterialTheme.colorScheme.error) },
+                            leadingContent = { Icon(Icons.Rounded.GroupOff, null, tint = MaterialTheme.colorScheme.error) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy) { dissolving = true },
+                        )
+                    } else {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.team_leave), color = MaterialTheme.colorScheme.error) },
+                            leadingContent = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy) { leaving = true },
+                        )
+                    }
                 }
             }
         }
@@ -401,6 +430,28 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 }) { Text(stringResource(R.string.team_leave_action), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (dissolving) {
+        val unsent = listOf("waiting", "rejected", "files", "structure").sumOf { team?.number(it) ?: 0 }
+        AppDialog(
+            onDismissRequest = { dissolving = false },
+            title = { Text(stringResource(R.string.team_dissolve_title)) },
+            text = {
+                Text(
+                    listOfNotNull(
+                        stringResource(R.string.team_dissolve_body),
+                        if (unsent > 0) pluralStringResource(R.plurals.team_dissolve_unsent, unsent, unsent) else null,
+                    ).joinToString("\n"),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    dissolving = false
+                    dissolve()
+                }) { Text(stringResource(R.string.team_dissolve_action), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { dissolving = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (sharing) {

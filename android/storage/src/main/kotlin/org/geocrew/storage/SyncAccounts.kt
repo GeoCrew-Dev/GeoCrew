@@ -48,6 +48,23 @@ internal class SyncAccounts(private val dir: File) {
     fun remove(project: String) {
         file(project).delete()
         members(project).delete()
+        team(project).delete()
+    }
+
+    /** The workspace's leader (a member id) and whether it is archived, as the last sync found them; null before one did. */
+    fun teamOf(project: String): Team? {
+        val file = team(project)
+        if (!file.isFile) return null
+        val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
+        val leader = (o["leader"] as? JsonPrimitive)?.contentOrNull ?: return null
+        return Team(leader, (o["archived"] as? JsonPrimitive)?.contentOrNull == "true")
+    }
+
+    fun putTeam(project: String, team: Team) {
+        dir.mkdirs()
+        val part = File(dir, "${team(project).name}.part")
+        part.writeText(buildJsonObject { put("leader", team.leader); put("archived", team.archived) }.toString())
+        check(part.renameTo(team(project))) { "cannot keep the team" }
     }
 
     /**
@@ -73,5 +90,10 @@ internal class SyncAccounts(private val dir: File) {
 
     private fun members(project: String) = File(dir, safe(project) + ".members.json")
 
+    private fun team(project: String) = File(dir, safe(project) + ".team.json")
+
     private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
 }
+
+/** A workspace's leader (a member id) and whether it is archived: the team dissolved (protocol v1 5.1). */
+internal data class Team(val leader: String, val archived: Boolean)

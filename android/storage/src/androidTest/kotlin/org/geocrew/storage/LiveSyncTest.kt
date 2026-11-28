@@ -271,6 +271,41 @@ class LiveSyncTest {
         assertEquals(SyncActions.LEADER_MUST_TRANSFER, leader.failure(SyncActions.LEAVE))
     }
 
+    @Test
+    fun theLeaderDissolvesTheTeamAndMembersKeepTheirProjects() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-end-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调解散", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-end-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        fun status(phone: Phone, key: String) = phone.run(SyncActions.STATUS).getValue(key).jsonPrimitive.content
+        assertEquals("true", status(leader, "leader"))
+        assertEquals("false", status(member, "leader"))
+        val account = checkNotNull(SyncAccounts(member.accounts).of(member.workspace.current!!.id))
+
+        leader.run(SyncActions.DISSOLVE)
+        assertEquals("false", status(leader, "linked"))
+        assertTrue(SyncClient(HttpTransport(base)).workspace(account.workspace, account.token).archived)
+
+        // The member's edit stays on the phone, not sent to be refused.
+        member.run(Editing.START, """{"layer": "野外点"}""")
+        member.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {}}""")
+        member.run(Editing.SAVE, """{"layer": "野外点"}""")
+        val synced = member.run(SyncActions.NOW)
+        assertEquals("true", synced.getValue("archived").jsonPrimitive.content)
+        assertEquals("0", synced.getValue("rejected").jsonPrimitive.content)
+        assertEquals("true", status(member, "archived"))
+        assertEquals("0", status(member, "rejected"))
+        assertEquals(1, member.workspace.current!!.target("野外点").store.features().size)
+
+        // Members still leave.
+        member.run(SyncActions.LEAVE)
+        assertEquals("false", status(member, "linked"))
+    }
+
     // The leader of [account]'s workspace lets every member [permission] (protocol v1 4.1, 5.x: PATCH /roles/member).
     private fun grant(base: String, account: SyncAccount, permission: String) {
         val role = Json.parseToJsonElement(call(base, account, "GET", "/roles", null)).jsonArray.map { it.jsonObject }

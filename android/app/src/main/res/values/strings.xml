@@ -597,7 +597,7 @@
     <string name="sync_unsupported">The server does not support this</string>
     <string name="sync_mixed">A layer mixes points, lines and areas</string>
     <string name="sync_not_linked">Not shared with a team</string>
-    <string name="sync_archived">The workspace is archived</string>
+    <string name="sync_archived">The team was dissolved</string>
     <string name="sync_untrusted">The server\'s certificate is not trusted</string>
     <string name="sync_key_changed">The server\'s key has changed</string>
     <string name="team_check_key">Check the server key</string>
@@ -626,6 +626,14 @@
         <item quantity="one">%d item not sent yet: sync first</item>
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
+    <string name="team_dissolve">Dissolve the team</string>
+    <string name="team_dissolve_title">Dissolve the team?</string>
+    <string name="team_dissolve_body">Members can send nothing more. Everyone keeps the project.</string>
+    <plurals name="team_dissolve_unsent">
+        <item quantity="one">%d item not sent yet will not be sent.</item>
+        <item quantity="other">%d items not sent yet will not be sent.</item>
+    </plurals>
+    <string name="team_dissolve_action">Dissolve</string>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and no longer syncs with the team.</string>

@@ -97,6 +97,21 @@ class ClientTest {
     }
 
     @Test
+    fun theLeaderArchivesTheWorkspaceAndMembersSeeIt() {
+        val fake = Fake(
+            listOf(
+                Reply(200, """{"id": "w1", "name": "野外组", "leader": "m1", "archived_at": "2026-11-28T10:00:00Z", "access_version": 3}"""),
+                Reply(200, """{"id": "w1", "name": "野外组", "leader": "m1", "invite_code": "K7QX2MPA", "access_version": 3}"""),
+            ),
+        )
+        val client = SyncClient(fake)
+        client.archive("w1", "t1", true)
+        assertEquals("PATCH" to "/api/v1/workspaces/w1", fake.sent[0].first to fake.sent[0].second)
+        assertEquals("""{"archived":true}""", fake.sent[0].third)
+        assertEquals(WorkspaceInfo("野外组", "m1", false, "K7QX2MPA"), client.workspace("w1", "t1"))
+    }
+
+    @Test
     fun aTransferCodeIsIssuedForTheMember() {
         val fake = Fake(listOf(Reply(201, """{"code": "K7QX2MPAB3CD", "expires_at": "2026-11-28T10:10:00Z"}""")))
         val issued = SyncClient(fake).transferCode("w1", "t2", "m2")
