@@ -123,6 +123,17 @@ class KeepingTest {
     }
 
     @Test
+    fun movedOutUnderAFreeNameWhenTheNameIsTaken() {
+        assertTrue(workspace.createAndOpen("同名", "zh") is ActionResult.Done)
+        run(Workspace.CLOSE)
+        teamProject("同名")
+        checkNotNull(workspace.moveCurrent(false))
+        assertEquals("同名 2", checkNotNull(workspace.current).name)
+        assertTrue(!workspace.isOnline("同名 2"))
+        assertEquals(setOf("D1", "D2", "D3", "D4"), points())
+    }
+
+    @Test
     fun aLayerKeptNowhereKeepsOnlyWhatIsStillToSend() {
         val layer = teamProject("不留")
         rules(layer, Level.NONE)
