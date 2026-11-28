@@ -626,6 +626,14 @@
         <item quantity="one">%d item not sent yet: sync first</item>
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
+    <string name="team_members">Members</string>
+    <string name="team_leader_tag">Leader</string>
+    <string name="team_me_tag">Me</string>
+    <string name="team_hand_over_to">Hand the lead to %1$s?</string>
+    <string name="team_issue_transfer">Transfer code</string>
+    <string name="team_remove">Remove</string>
+    <string name="team_remove_title">Remove %1$s?</string>
+    <string name="team_remove_body">They can no longer sync.</string>
     <string name="team_hand_over">Hand over the lead</string>
     <string name="team_hand_over_action">Hand over</string>
     <string name="team_no_members">No other members yet</string>

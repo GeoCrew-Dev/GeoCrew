@@ -250,16 +250,17 @@ class SyncActions(
         },
         SyncAction(
             TRANSFER, "Transfer code",
-            "A one-time code for this phone's member to sign in on another phone (protocol v1 5.3; sync.join with " +
-                "transfer_code there): it lasts ten minutes and serves once, a new one ending the last. With the server's address " +
-                "and the key pinned for it, which the other phone needs too. The code signs in as this member, so only the user " +
-                "asks for it, on screen",
-            Risk.SEND, NO_PARAMS, "{}", userOnly = true,
-        ) { _ ->
+            "A one-time code for this phone's member, or with [member] (an id from sync.members) for one who lost their phone, " +
+                "issued by the leader, to sign in on another phone (protocol v1 5.3; sync.join with transfer_code there): it lasts " +
+                "ten minutes and serves once, a new one ending the last. With the server's address and the key pinned for it, " +
+                "which the other phone needs too. The code signs in as that member, so only the user asks for it, on screen",
+            Risk.SEND, TRANSFER_PARAMS, """{"member": "7c9e6679-7425-40de-944b-e07fc1f90ae7"}""", userOnly = true,
+        ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val member = p.text("member") ?: account.member
             remote {
-                val issued = SyncClient(transport(account.server, account.pin)).transferCode(account.workspace, account.token, account.member)
+                val issued = SyncClient(transport(account.server, account.pin)).transferCode(account.workspace, account.token, member)
                 ActionResult.Done(
                     buildJsonObject {
                         put("code", issued.code)
@@ -320,6 +321,22 @@ class SyncActions(
                         }
                     },
                 )
+            }
+        },
+        SyncAction(
+            REMOVE_MEMBER, "Remove member",
+            "Takes member [member] (an id from sync.members) out of the team the open project syncs with (protocol v1 5.2), for " +
+                "one who may manage members: their phones can sync no more, and what they kept stays with them. Not this phone's " +
+                "own member (sync.leave) nor the leader",
+            Risk.DELETE, MEMBER_PARAMS, """{"member": "7c9e6679-7425-40de-944b-e07fc1f90ae7"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val member = p.text("member")!!
+            if (member == account.member) return@SyncAction ActionResult.Failed(BAD_REQUEST, "one's own member leaves with sync.leave")
+            remote {
+                SyncClient(transport(account.server, account.pin)).removeMember(account.workspace, account.token, member)
+                ActionResult.Done(buildJsonObject { put("removed", member) })
             }
         },
         SyncAction(
@@ -571,6 +588,7 @@ class SyncActions(
         const val DISSOLVE = "sync.dissolve"
         const val MEMBERS = "sync.members"
         const val HAND_OVER = "sync.hand_over"
+        const val REMOVE_MEMBER = "sync.remove_member"
 
         /** A failure: the action gives out a credential, so only the user runs it. */
         const val USER_ONLY = "user_only"
@@ -653,6 +671,7 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
         )
         private val LEAVE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"here_only": {"type": "boolean"}}}""")
+        private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
         )

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Smartphone
@@ -63,7 +64,7 @@ import org.geocrew.storage.SyncActions
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onConflicts: () -> Unit, onRejected: () -> Unit) {
+fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: () -> Unit, onConflicts: () -> Unit, onRejected: () -> Unit) {
     // The team the project syncs with (sync.status), its invite code when this member may invite, and what is under way.
     var team by remember { mutableStateOf<JsonObject?>(null) }
     var invite by remember { mutableStateOf<String?>(null) }
@@ -297,6 +298,14 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onConflicts
                             modifier = Modifier.clickable(enabled = !busy, onClick = onRejected),
                         )
                     }
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.team_members)) },
+                        leadingContent = { Icon(Icons.Rounded.Groups, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onMembers),
+                    )
                 }
                 item {
                     ListItem(

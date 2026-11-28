@@ -320,6 +320,39 @@ class LiveSyncTest {
     }
 
     @Test
+    fun theLeaderHelpsAMemberWhoLostTheirPhoneAndRemovesAnother() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-members-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调成员", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val lost = Phone(context, "live-members-lost")
+        lost.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "丢手机的", "device": "lost phone", "language": "zh"}""")
+        val other = Phone(context, "live-members-other")
+        other.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "要移出的", "device": "other phone", "language": "zh"}""")
+        fun ids(phone: Phone) = phone.run(SyncActions.MEMBERS).getValue("members").jsonArray.map { it.jsonObject }
+            .associate { it.getValue("nickname").jsonPrimitive.content to it.getValue("id").jsonPrimitive.content }
+        val members = ids(leader)
+
+        // The leader issues the code for the member whose phone is gone; the new phone is that member.
+        val code = leader.run(SyncActions.TRANSFER, """{"member": "${members.getValue("丢手机的")}"}""").getValue("code").jsonPrimitive.content
+        val found = Phone(context, "live-members-new")
+        found.run(SyncActions.JOIN, """{"server": "$base", "transfer_code": "$code", "device": "new phone", "language": "zh"}""")
+        assertEquals(members.getValue("丢手机的"), checkNotNull(SyncAccounts(found.accounts).of(found.workspace.current!!.id)).member)
+        // Not for the AI, and none but the member and the leader may (protocol v1 5.3).
+        assertEquals(SyncActions.USER_ONLY, leader.failure(SyncActions.TRANSFER, """{"member": "${members.getValue("丢手机的")}"}""", Caller.AI))
+        assertEquals("forbidden", other.failure(SyncActions.TRANSFER, """{"member": "${members.getValue("丢手机的")}"}"""))
+
+        // Only one who manages members takes one out, and one's own member leaves instead.
+        assertEquals("forbidden", other.failure(SyncActions.REMOVE_MEMBER, """{"member": "${members.getValue("丢手机的")}"}"""))
+        assertEquals(SyncActions.BAD_REQUEST, leader.failure(SyncActions.REMOVE_MEMBER, """{"member": "${members.getValue("组长")}"}"""))
+        leader.run(SyncActions.REMOVE_MEMBER, """{"member": "${members.getValue("要移出的")}"}""")
+        assertEquals(setOf("组长", "丢手机的"), ids(leader).keys)
+        assertTrue(other.failure(SyncActions.NOW) in setOf("unauthorized", "not_found"))
+    }
+
+    @Test
     fun theLeaderHandsOverAndThenLeaves() {
         val base = server ?: return
         NativeData.setup(context)
