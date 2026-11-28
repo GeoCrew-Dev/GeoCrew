@@ -1,5 +1,7 @@
 package org.geocrew.storage
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -40,7 +42,10 @@ class OnlineProjectsTest {
     // As the app makes it at start: the same folders each time.
     private fun workspaceIn(): Workspace {
         val ws = Workspace(Projects(File(context.filesDir, "GeoCrew-online-test").apply { deleteRecursively() }, File(context.noBackupFilesDir, "journals-online-test"), online))
-        registry = ActionRegistry().apply { ws.actions.forEach(::register) }
+        registry = ActionRegistry().apply {
+            ws.actions.forEach(::register)
+            AttachmentActions(ws, File(context.filesDir, "GeoCrew-online-test")).actions.forEach(::register)
+        }
         return ws
     }
 
@@ -125,6 +130,57 @@ class OnlineProjectsTest {
             assertEquals(1, rows(ds, "SELECT uuid FROM ${ProjectFormat.ROWS_TABLE}").size)
             assertTrue(Outbox.waiting(ds).isNotEmpty())
         }
+    }
+
+    @Test
+    fun aClosedOnlineProjectKeepsOnlyTheFilesItHasToUpload() {
+        assertTrue(workspace.createAndOpen("照片在线", "zh", online = true) is ActionResult.Done)
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val project = checkNotNull(workspace.current)
+        project.data { Outbox.ensureRows(it) }
+        project.link("w1")
+        run(Editing.START, """{"layer": "野外点"}""")
+        fun photo(name: String, color: Int): JsonObject {
+            val file = File(context.cacheDir, name)
+            file.outputStream().use { Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            return run(AttachmentActions.IMPORT, """{"path": "${file.path}"}""")
+        }
+        val sent = photo("已发出.jpg", Color.RED)
+        val waiting = photo("没发出.jpg", Color.BLUE)
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}, "attachments": [$sent]}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "D002"}, "attachments": [$waiting]}""")
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        fun file(o: JsonObject, key: String) = o.getValue(key).jsonPrimitive.content
+        val layer = project.layers.single { it.name == "野外点" }
+        // D001, its photo row and its files reached the team.
+        project.data { ds ->
+            val fid = rows(ds, "SELECT (fid + 0) AS f FROM 野外点 WHERE 点名 = 'D001'").single()["f"]
+            val uuid = rows(ds, "SELECT uuid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = '${layer.id}' AND fid = $fid").single()["uuid"]
+            val photoRows = rows(
+                ds,
+                "SELECT a.uuid AS uuid FROM ${ProjectFormat.identifier(AttachmentTables.mapping(layer.id))} m " +
+                    "JOIN ${AttachmentTables.TABLE} a ON a.id = m.related_id WHERE m.base_id = $fid",
+            ).mapNotNull { it["uuid"] }
+            assertEquals(4, rows(ds, "SELECT sha FROM ${ProjectFormat.UPLOADS_TABLE}").size, "two photos and their thumbnails to upload")
+            for (row in photoRows + uuid) ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = '$row'")
+            ds.sql("DELETE FROM ${ProjectFormat.UPLOADS_TABLE} WHERE sha IN ('${file(sent, "file")}', '${file(sent, "thumb")}')")
+        }
+        val folder = File(project.folder, ProjectFormat.ATTACHMENTS)
+
+        run(Workspace.CLOSE)
+        run(Workspace.OPEN, """{"name": "照片在线"}""")
+        val again = checkNotNull(workspace.current)
+        // The sent photo's row and files went with D001; the one still to upload stayed.
+        assertEquals(
+            setOf("${file(waiting, "file")}.jpg", "${file(waiting, "thumb")}.jpg"),
+            folder.listFiles().orEmpty().map { it.name }.toSet(),
+        )
+        again.data { ds ->
+            assertEquals(1, rows(ds, "SELECT uuid FROM ${AttachmentTables.TABLE}").size)
+            assertEquals(2, rows(ds, "SELECT sha FROM ${ProjectFormat.UPLOADS_TABLE}").size)
+        }
+        val fid = again.target("野外点").store.features().single().fid
+        assertEquals(file(waiting, "file"), run(AttachmentActions.LIST, """{"layer": "野外点", "fid": $fid}""").getValue("attachments").jsonArray.single().jsonObject.getValue("file").jsonPrimitive.content)
     }
 
     @Test
