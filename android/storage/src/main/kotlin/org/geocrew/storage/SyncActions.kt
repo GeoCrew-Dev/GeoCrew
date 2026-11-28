@@ -242,8 +242,9 @@ class SyncActions(
             TRANSFER, "Transfer code",
             "A one-time code for this phone's member to sign in on another phone (protocol v1 5.3; sync.join with " +
                 "transfer_code there): it lasts ten minutes and serves once, a new one ending the last. With the server's address " +
-                "and the key pinned for it, which the other phone needs too",
-            Risk.SEND, NO_PARAMS, "{}",
+                "and the key pinned for it, which the other phone needs too. The code signs in as this member, so only the user " +
+                "asks for it, on screen",
+            Risk.SEND, NO_PARAMS, "{}", userOnly = true,
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
@@ -451,11 +452,14 @@ class SyncActions(
         risk: Risk,
         params: JsonObject,
         example: String,
+        // A credential in the output: for the user's own screen, not the AI, a plugin or MCP.
+        private val userOnly: Boolean = false,
         private val body: suspend (JsonObject) -> ActionResult,
     ) : Action {
         override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW, examples = listOf(schema(example)))
 
-        override suspend fun run(caller: Caller, params: JsonObject): ActionResult = body(params)
+        override suspend fun run(caller: Caller, params: JsonObject): ActionResult =
+            if (userOnly && caller != Caller.USER) ActionResult.Failed(USER_ONLY, "only the user asks for this, on screen") else body(params)
     }
 
     companion object {
@@ -471,6 +475,9 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+
+        /** A failure: the action gives out a credential, so only the user runs it. */
+        const val USER_ONLY = "user_only"
 
         /** A failure: the leader leaves only once someone else leads (protocol v1 5.2). */
         const val LEADER_MUST_TRANSFER = "leader_must_transfer"

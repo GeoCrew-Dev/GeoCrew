@@ -132,6 +132,10 @@ internal fun address(typed: String): String {
     return t.substringBefore("://").lowercase() + "://" + t.substringAfter("://")
 }
 
+// A transfer code as typed, kept to its letters and digits, full-width ones read as ASCII.
+internal fun transferCode(typed: String): String =
+    typed.map { c -> if (c in '！'..'～') c - 0xFEE0 else c }.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }.joinToString("").uppercase()
+
 private fun usable(typed: String): Boolean = address(typed).substringAfter("://").isNotBlank()
 
 /** Sharing project [project] with a new team workspace on a server: its address, the workspace's name and the user's nickname. */
@@ -198,8 +202,8 @@ fun JoinDialog(onDismiss: () -> Unit, onJoin: (server: String, code: String, nic
         confirmButton = {
             TextButton(
                 onClick = {
-                    // A transfer code may be typed with spaces or dashes between its groups.
-                    if (transfer) onJoin(address(server), code.filter { it.isLetterOrDigit() }, null) else onJoin(address(server), code.trim(), nickname.trim())
+                    // A transfer code may be typed with spaces or dashes between its groups, or in full-width letters.
+                    if (transfer) onJoin(address(server), transferCode(code), null) else onJoin(address(server), code.trim(), nickname.trim())
                 },
                 enabled = ready,
             ) { Text(stringResource(R.string.team_join_action)) }

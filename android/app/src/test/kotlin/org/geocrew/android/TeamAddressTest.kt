@@ -13,4 +13,10 @@ class TeamAddressTest {
         assertEquals("http://10.0.2.2:8080", address("http\uFF1A\uFF0F\uFF0F10\u30020\u30022\u30022\uFF1A8080"), "full-width punctuation")
         assertEquals("https://geo.example.org:8443", address("geo.example.org\uFF1A\uFF18\uFF14\uFF14\uFF13"), "full-width digits")
     }
+
+    @Test
+    fun aTransferCodeKeepsItsLettersAndDigits() {
+        assertEquals("KXWFRCA6GLG7", transferCode("kxwf-rca6 glg7"))
+        assertEquals("KXWFRCA6", transferCode("ＫＸＷＦ　ＲＣＡ６"), "full-width")
+    }
 }

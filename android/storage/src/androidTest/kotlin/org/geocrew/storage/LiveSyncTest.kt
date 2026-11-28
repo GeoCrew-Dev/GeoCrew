@@ -57,8 +57,8 @@ class LiveSyncTest {
         }
 
         // The code [action] fails with.
-        fun failure(action: String, params: String = "{}"): String {
-            val done = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+        fun failure(action: String, params: String = "{}", caller: Caller = Caller.USER): String {
+            val done = runBlocking { registry.invoke(caller, action, Json.parseToJsonElement(params).jsonObject) }
             assertTrue(done is Outcome.Failed, "$action: $done")
             return done.code
         }
@@ -232,6 +232,8 @@ class LiveSyncTest {
         val old = Phone(context, "live-move-old")
         old.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "old phone", "language": "zh"}""")
 
+        // The code signs in as the member: not for the AI.
+        assertEquals(SyncActions.USER_ONLY, old.failure(SyncActions.TRANSFER, caller = Caller.AI))
         val issued = old.run(SyncActions.TRANSFER)
         val code = issued.getValue("code").jsonPrimitive.content
         assertEquals(12, code.length)
