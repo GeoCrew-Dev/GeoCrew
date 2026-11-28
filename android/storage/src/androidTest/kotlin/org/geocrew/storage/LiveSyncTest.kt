@@ -219,6 +219,37 @@ class LiveSyncTest {
     }
 
     @Test
+    fun aMemberMovesToAnotherPhoneWithATransferCode() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-move-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调换手机", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        leader.run(Editing.START, """{"layer": "野外点"}""")
+        leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+        leader.run(Editing.SAVE, """{"layer": "野外点"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val old = Phone(context, "live-move-old")
+        old.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "old phone", "language": "zh"}""")
+
+        val issued = old.run(SyncActions.TRANSFER)
+        val code = issued.getValue("code").jsonPrimitive.content
+        assertEquals(12, code.length)
+        assertEquals(base, issued.getValue("server").jsonPrimitive.content)
+        assertTrue("expires_at" in issued)
+
+        // The new phone signs in as the same member, and the team's point comes with it.
+        val moved = Phone(context, "live-move-new")
+        moved.run(SyncActions.JOIN, """{"server": "$base", "transfer_code": "$code", "device": "new phone", "language": "zh"}""")
+        fun member(phone: Phone) = checkNotNull(SyncAccounts(phone.accounts).of(phone.workspace.current!!.id)).member
+        assertEquals(member(old), member(moved))
+        assertEquals(1, moved.workspace.current!!.target("野外点").store.features().size)
+
+        // Used once only.
+        Phone(context, "live-move-third").failure(SyncActions.JOIN, """{"server": "$base", "transfer_code": "$code", "device": "third phone", "language": "zh"}""")
+    }
+
+    @Test
     fun aMemberLeavesAndTheLeaderHandsOverFirst() {
         val base = server ?: return
         NativeData.setup(context)

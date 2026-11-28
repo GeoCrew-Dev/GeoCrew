@@ -54,6 +54,9 @@ data class Reply(val status: Int, val body: String)
  */
 class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message)
 
+/** A one-time transfer code (protocol v1 5.3), good until [expiresAt]. */
+data class TransferCode(val code: String, val expiresAt: Instant?)
+
 /** What a server says of itself (protocol v1 3.3). */
 data class ServerInfo(
     val protocol: Int,
@@ -166,6 +169,16 @@ class SyncClient(private val transport: Transport) {
     /** Signs this device in as the member a transfer code was issued for. */
     fun joinWithTransferCode(code: String, device: String): Joined =
         joined(call("POST", "/api/v1/join", null, buildJsonObject { put("transfer_code", code); put("device", device) }))
+
+    /**
+     * A one-time code for member [member] to sign in on another phone
+     * (protocol v1 5.3): the member's own, or the leader's for one who lost
+     * theirs. It lasts ten minutes and serves once; a new one ends the last.
+     */
+    fun transferCode(workspace: String, token: String, member: String): TransferCode {
+        val o = call("POST", "/api/v1/workspaces/${segment(workspace)}/members/${segment(member)}/transfer-code", token, null)
+        return TransferCode(o.text("code").orEmpty(), o.text("expires_at")?.let { runCatching { Instant.parse(it) }.getOrNull() })
+    }
 
     /** The workspace's invite code, for those who may invite (manage_members); null for the others (protocol v1 5.1). */
     fun inviteCode(workspace: String, token: String): String? =

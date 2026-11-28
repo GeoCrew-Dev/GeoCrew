@@ -97,6 +97,14 @@ class ClientTest {
     }
 
     @Test
+    fun aTransferCodeIsIssuedForTheMember() {
+        val fake = Fake(listOf(Reply(201, """{"code": "K7QX2MPAB3CD", "expires_at": "2026-11-28T10:10:00Z"}""")))
+        val issued = SyncClient(fake).transferCode("w1", "t2", "m2")
+        assertEquals("POST" to "/api/v1/workspaces/w1/members/m2/transfer-code", fake.sent[0].first to fake.sent[0].second)
+        assertEquals(TransferCode("K7QX2MPAB3CD", java.time.Instant.parse("2026-11-28T10:10:00Z")), issued)
+    }
+
+    @Test
     fun aMemberLeavesAndTheLeaderMustHandOverFirst() {
         val fake = Fake(listOf(Reply(204, ""), Reply(409, """{"error": "leader_must_transfer", "message": "the leader must hand over before leaving"}""")))
         val client = SyncClient(fake)

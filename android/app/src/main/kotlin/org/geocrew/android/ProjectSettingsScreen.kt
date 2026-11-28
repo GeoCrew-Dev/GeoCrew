@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +95,8 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     var shownInvite by remember { mutableStateOf<String?>(null) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var leaving by remember { mutableStateOf(false) }
+    // A transfer code issued: the code, until when, the server and its pinned key.
+    var transfer by remember { mutableStateOf<JsonObject?>(null) }
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -144,6 +147,14 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         busy = false
         failure = if (done is Outcome.Done) renamedFields(context, done.output.jsonObject) else sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    // A transfer code for this member's next phone (protocol v1 5.3).
+    fun issueTransfer() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.TRANSFER)
+        busy = false
+        if (done is Outcome.Done) transfer = done.output.jsonObject else failure = sync.of(done)
     }
 
     // The team left: the project stays here as this phone's own.
@@ -334,6 +345,14 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                         modifier = Modifier.clickable(enabled = !busy) { showInvite() },
                     )
                 }
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.team_transfer)) },
+                        leadingContent = { Icon(Icons.Rounded.Smartphone, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) { issueTransfer() },
+                    )
+                }
                 // Leaving is a right no setting takes away (protocol v1 5.2); the project stays here.
                 item {
                     ListItem(
@@ -347,6 +366,20 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         }
     }
 
+    transfer?.let { t ->
+        val until = t.text("expires_at")?.let { at ->
+            runCatching { java.time.Instant.parse(at).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).withSecond(0).toString() }.getOrNull()
+        }
+        TransferDialog(
+            code = t.text("code").orEmpty(),
+            until = until,
+            server = t.text("server").orEmpty(),
+            fingerprint = t.text("fingerprint"),
+            // What a sync sends first; the refused changes it does not send stay listed in their own row.
+            unsent = listOf("waiting", "files", "structure").sumOf { team?.number(it) ?: 0 },
+            onDismiss = { transfer = null },
+        )
+    }
     if (leaving) {
         // What has not reached the team yet does not after leaving: said, with how much.
         val unsent = listOf("waiting", "rejected", "files", "structure").sumOf { team?.number(it) ?: 0 }

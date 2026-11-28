@@ -240,8 +240,12 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     val params = buildJsonObject {
                         put("server", server)
                         pin?.let { put("pin", it) }
-                        put("invite_code", code)
-                        put("nickname", nickname)
+                        if (nickname == null) {
+                            put("transfer_code", code)
+                        } else {
+                            put("invite_code", code)
+                            put("nickname", nickname)
+                        }
                         put("device", deviceName())
                         put("language", AppLanguage.speaking(context))
                     }

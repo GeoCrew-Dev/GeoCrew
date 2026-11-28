@@ -587,6 +587,12 @@
     <plurals name="rejected_count">
         <item quantity="other">%d 条修改</item>
     </plurals>
+    <string name="team_transfer">换手机</string>
+    <string name="team_transfer_code">转移码</string>
+    <string name="team_transfer_until">%1$s 前有效，只能用一次</string>
+    <plurals name="team_transfer_unsent">
+        <item quantity="other">还有 %d 项没提交，先同步</item>
+    </plurals>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在本机，不再和团队同步。</string>
