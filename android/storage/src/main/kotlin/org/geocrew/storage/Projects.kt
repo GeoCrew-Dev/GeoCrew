@@ -1122,11 +1122,7 @@ class Project internal constructor(
      * layer, else cut to length, with GeoPackage's and GeoCrew's own prefixes
      * kept off, and numbered when taken (路线 2, 路线 3, ...).
      */
-    fun freeLayerName(wanted: String): String {
-        var base = wanted.trim().ifEmpty { "layer" }.take(ProjectFormat.MAX_NAME - 4).trim()
-        if (RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
-        return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> dataset.layers.none { it.equals(n, ignoreCase = true) } }
-    }
+    fun freeLayerName(wanted: String): String = freeName(wanted, dataset.layers)
 
     /**
      * Copies layer [sourceLayer] of [source] into the project as new layer
@@ -1371,6 +1367,16 @@ class Project internal constructor(
     companion object {
         // Tables of GeoPackage, its spatial indexes, SQLite and GeoCrew itself.
         val RESERVED_PREFIXES = listOf("gpkg_", "rtree_", "sqlite_", "geocrew_")
+
+        /**
+         * A layer name like [wanted] that none of [taken] has (in any case) and
+         * that a table can have: "泉点", or "泉点 2", "泉点 3"... when taken.
+         */
+        fun freeName(wanted: String, taken: Collection<String>): String {
+            var base = wanted.trim().ifEmpty { "layer" }.take(ProjectFormat.MAX_NAME - 4).trim()
+            if (RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
+            return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
+        }
 
         /** Tianditu imagery and its annotation (ADR 0015). */
         val BASEMAPS = listOf("img", "cia")

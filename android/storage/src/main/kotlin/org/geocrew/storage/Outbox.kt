@@ -48,6 +48,7 @@ internal object Outbox {
     /** Merged properties of a layer (protocol v1 7.1): how it is drawn (ADR 0006) and its place, 0 drawn on top. */
     const val STYLE = "style"
     const val ORDER = "order"
+    const val NAME = "name"
 
     /** The project's key in its own table naming the workspace it is linked to. */
     const val WORKSPACE_KEY = "workspace"
@@ -206,13 +207,13 @@ internal object Outbox {
     /**
      * Merged property [field] of layer [layerId] changed here (protocol v1
      * 7.1): it goes as a change of the layer's row in the system table
-     * layers, when the project is linked.
+     * layers, for a layer the workspace has. One it has not got yet goes
+     * whole, as it is then, when it is made there; marking it as had would
+     * keep it from being made at all.
      */
     fun recordLayer(ds: VectorDataset, layerId: String, field: String, value: JsonElement, now: Long = System.currentTimeMillis()) {
-        if (!linked(ds)) return
+        if (!linked(ds) || layerId !in systemRows(ds)) return
         ds.sql(ProjectFormat.OUTBOX_SCHEMA)
-        ds.sql(ProjectFormat.SYSTEM_ROWS_SCHEMA)
-        ds.sql("INSERT OR IGNORE INTO ${ProjectFormat.SYSTEM_ROWS_TABLE} (uuid) VALUES (${quote(layerId)})")
         put(ds, layerId, LAYERS, field, value, now)
     }
 

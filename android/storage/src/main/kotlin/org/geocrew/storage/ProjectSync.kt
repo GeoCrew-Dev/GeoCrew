@@ -174,6 +174,7 @@ internal class ProjectSync(
             val page = client.pull(account.workspace, account.token, since, batch)
             followDeletions(page.layers, restored = true)
             val layers = makeLayers(page.layers)
+            followNames(page.layers)
             restructure(page.layers)
             writeLayerProps(page.layers)
             val rows = writeRows(page.rows, page.seq)
@@ -283,8 +284,37 @@ internal class ProjectSync(
      */
     fun fetch(sha: String, type: String): Received = client.receiveFile(account.workspace, account.token, sha, AttachmentFiles.fileOf(project.attachments, sha, type))
 
+    /**
+     * The names the team gave its shared layers (protocol v1 7.1), taken
+     * here: by way of names no layer has, so that names two layers swapped
+     * go too. A name another layer here has, or one a table cannot have, is
+     * made one it can ("泉点 2"), and stays so while the team's is the same.
+     * A layer whose new name this phone still has to send keeps it.
+     */
+    private fun followNames(layers: List<PulledLayer>) {
+        val waiting = project.data(Outbox::waiting)
+        val names = project.layers.associate { it.id to it.name }
+        // id to the team's name, for the layers whose name here is not the team's, nor the team's made one this phone can have.
+        val moving = layers.mapNotNull { l ->
+            val team = l.name ?: return@mapNotNull null
+            val here = names[l.id] ?: return@mapNotNull null
+            if (l.deleted || Outbox.NAME in waiting[l.id].orEmpty()) return@mapNotNull null
+            val others = names.filterKeys { it != l.id }.values
+            if (here == team || here == Project.freeName(team, others)) null else l.id to team
+        }
+        if (moving.isEmpty()) return
+        // The names they go to, worked out first: each free of the layers that stay and of the ones before it.
+        val taken = names.filterKeys { id -> moving.none { it.first == id } }.values.toMutableList()
+        val to = moving.map { (id, team) -> id to Project.freeName(team, taken).also { taken += it } }
+        // Nothing is unsaved while a pull comes in; were it, the page would come again with the next pull. The file
+        // is opened again between the two steps: the second renames what the first named.
+        val via = to.associate { (id, _) -> id to "_renaming " + UUID.randomUUID().toString().take(8) }
+        project = changing(project) { for ((id, _) in to) project.renameLayer(names.getValue(id), via.getValue(id)) } ?: throw IllegalStateException("edits are unsaved")
+        project = changing(project) { for ((id, name) in to) project.renameLayer(via.getValue(id), name) } ?: throw IllegalStateException("edits are unsaved")
+    }
+
     // The merged properties of the shared layers as the workspace has them (protocol v1 7.1): how each is drawn and its
-    // place. A layer this phone still has a change of to send stands as it is here; its name stays (backlog).
+    // place. A layer this phone still has a change of to send stands as it is here; its name comes in [followNames].
     private fun writeLayerProps(layers: List<PulledLayer>) {
         if (layers.isEmpty()) return
         val waiting = project.data(Outbox::waiting)

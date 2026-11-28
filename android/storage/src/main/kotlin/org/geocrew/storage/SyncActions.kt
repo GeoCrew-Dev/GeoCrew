@@ -498,13 +498,13 @@ class SyncActions(
         }
     }
 
-    // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
     // Who leads the workspace and whether it is archived, kept for the status; null when the server did not say.
     private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
         return Team(ws.leader, ws.archived).also { accounts.putTeam(project, it) }
     }
 
+    // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
     private fun keepNicknames(project: Project, client: SyncClient, account: SyncAccount) {
         val members = runCatching { client.members(account.workspace, account.token) }.getOrNull() ?: return
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })

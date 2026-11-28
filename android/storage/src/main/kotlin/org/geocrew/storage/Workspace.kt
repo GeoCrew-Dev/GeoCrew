@@ -256,7 +256,11 @@ class Workspace(private val projects: Projects) {
             unsaved()?.let { return@WorkspaceAction it }
             // The file is opened again: every layer stops being edited, with nothing unsaved.
             val ended = stopEditing() + editing.scopeOf(p.getValue("layer").jsonPrimitive.content)
-            project.renameLayer(p.getValue("layer").jsonPrimitive.content, p.getValue("to").jsonPrimitive.content)
+            val to = p.getValue("to").jsonPrimitive.content
+            val id = project.layers.firstOrNull { it.name == p.getValue("layer").jsonPrimitive.content }?.id
+            project.renameLayer(p.getValue("layer").jsonPrimitive.content, to)
+            // A shared layer's name goes to the team as well (protocol v1 7.1).
+            id?.let { i -> project.data { Outbox.recordLayer(it, i, Outbox.NAME, JsonPrimitive(to)) } }
             current = reopen(project)
             ActionResult.Done(about(current!!), endsUndo = ended.distinct())
         },
