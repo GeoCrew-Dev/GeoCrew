@@ -462,7 +462,8 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
             confirmButton = {
                 TextButton(onClick = {
                     leaving = false
-                    leave()
+                    // The leader of a team already dissolved cannot hand over: the archived team is let go of as on dissolving.
+                    if (team?.text("leader") == "true" && team?.text("archived") == "true") dissolve() else leave()
                 }) { Text(stringResource(R.string.team_leave_action), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
