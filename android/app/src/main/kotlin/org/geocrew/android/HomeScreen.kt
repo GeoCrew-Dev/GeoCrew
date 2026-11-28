@@ -270,6 +270,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     val seen = graph.invoke(SyncActions.INVITE_PREVIEW, buildJsonObject { put("server", server); pin?.let { put("pin", it) }; put("invite_code", code) })
                     joiningBusy = false
                     when {
+                        // A server from before the preview does not know it: the join goes on as it did then.
+                        seen is Outcome.Failed && seen.code == "not_found" -> join(pin)
                         seen !is Outcome.Done -> failure = sync.of(seen)
                         (seen.output.jsonObject["member_storage"] as? JsonPrimitive)?.contentOrNull == "online" ->
                             onlineTeam = ((seen.output.jsonObject["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()) to { join(pin) }
