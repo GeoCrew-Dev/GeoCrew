@@ -1,6 +1,6 @@
 # 0018 在线工程：成员不在手机上保存工作区
 
-- 状态：已采纳（2026-11-28）
+- 状态：已采纳（2026-11-28）；`member_storage` 已由 [ADR 0019](0019-workspace-types.md) 的 `keep_rows` 取代
 - 相关：[ADR 0002](0002-android-baseline.md)、[ADR 0004](0004-project-storage.md)、[ADR 0008](0008-sync-and-merge.md)、[ADR 0009](0009-roles-and-permissions.md)、待办"成员不在本地保存"
 
 ## 背景
