@@ -558,6 +558,7 @@ fun MapScreen(
                 LineLayer("$CONFLICT_PLACES-line", CONFLICT_PLACES).withProperties(
                     PropertyFactory.lineColor(CONFLICT_COLOR),
                     PropertyFactory.lineWidth(2f),
+                    PropertyFactory.lineOpacity(Expression.get(OPACITY)),
                 ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
             )
             style.addLayer(
@@ -566,6 +567,7 @@ fun MapScreen(
                     PropertyFactory.circleOpacity(0f),
                     PropertyFactory.circleStrokeColor(CONFLICT_COLOR),
                     PropertyFactory.circleStrokeWidth(2f),
+                    PropertyFactory.circleStrokeOpacity(Expression.get(OPACITY)),
                 ).withFilter(isType("Point")),
             )
             style.addLayer(
@@ -826,6 +828,7 @@ fun MapScreen(
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
             val byFid = conflicts[l.name()] ?: return@flatMap emptyList()
             val size = styleOf(l, layerColor(madeIndex(l))).size
+            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
             (collections[l.name()]?.get("features") as? JsonArray).orEmpty().flatMap { feature ->
                 val f = feature as? JsonObject ?: return@flatMap emptyList()
                 val here = coordinatesOf(f)
@@ -834,7 +837,7 @@ fun MapScreen(
                     listOfNotNull(
                         buildJsonObject {
                             put("type", "Feature")
-                            putJsonObject("properties") { put(SIZE, size) }
+                            putJsonObject("properties") { put(SIZE, size); put(OPACITY, opacity) }
                             put("geometry", other)
                         },
                         if (here == null || there == null) {
@@ -842,7 +845,7 @@ fun MapScreen(
                         } else {
                             buildJsonObject {
                                 put("type", "Feature")
-                                putJsonObject("properties") {}
+                                putJsonObject("properties") { put(OPACITY, opacity) }
                                 putJsonObject("geometry") {
                                     put("type", "LineString")
                                     putJsonArray("coordinates") {
