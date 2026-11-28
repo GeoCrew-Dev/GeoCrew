@@ -99,7 +99,7 @@ func TestCopyBetweenEngines(t *testing.T) {
 	lite.AddComment(ctx, ws.ID, m.ID, store.Comment{ID: "c1", Body: "集合", At: []float64{116.4, 39.9}})
 	lite.SetPushTarget(ctx, ws.ID, store.PushTarget{MemberID: m.ID, Endpoint: "https://a/b", Events: []string{"task"}})
 	lite.PutFileMeta(ctx, ws.ID, store.FileMeta{SHA256: "ab", Size: 3, ContentType: "image/jpeg", CreatedAt: at, CreatedBy: m.ID})
-	j, err := lite.V1().CreateWorkspace(ctx, "v1 一组", "组长", "S24")
+	j, err := lite.V1().CreateWorkspace(ctx, "v1 一组", "组长", "S24", "")
 	if err != nil {
 		t.Fatal(err)
 	}

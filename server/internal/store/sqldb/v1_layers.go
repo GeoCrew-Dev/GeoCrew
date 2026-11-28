@@ -462,7 +462,7 @@ func (v *V1) overrides(ctx context.Context, q querier, workspaceID string) (map[
 
 func (v *V1) SetLayerOverride(ctx context.Context, workspaceID, actor, layer, role string, set map[string]perm.Level) error {
 	for p, l := range set {
-		if !perm.Overridable[p] || l < perm.None || l > perm.All || (l == perm.Own && !perm.Scoped(p)) {
+		if !perm.Overridable[p] || !perm.Valid(p, l) {
 			return store.ErrInvalid
 		}
 	}

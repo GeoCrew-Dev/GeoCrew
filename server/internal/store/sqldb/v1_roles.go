@@ -12,11 +12,11 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-// validPermissions accepts known role permissions at levels they can take:
-// own only for scoped ones (protocol 4.2).
+// validPermissions accepts known role permissions at levels they can take
+// (protocol 4.2).
 func validPermissions(ps map[string]perm.Level) error {
 	for p, l := range ps {
-		if !perm.Permissions[p] || l < perm.None || l > perm.All || (l == perm.Own && !perm.Scoped(p)) {
+		if !perm.Permissions[p] || !perm.Valid(p, l) {
 			return store.ErrInvalid
 		}
 	}
@@ -339,8 +339,16 @@ func accessSignature(w perm.Workspace, member string, layers []string) string {
 	for _, p := range perms {
 		fmt.Fprintf(&b, "%d", w.Level(member, p, ""))
 	}
+	over := make([]string, 0, len(perm.Overridable))
+	for p := range perm.Overridable {
+		over = append(over, p)
+	}
+	sort.Strings(over)
 	for _, l := range layers {
-		fmt.Fprintf(&b, ";%s:%d%d%d", l, w.Level(member, perm.ViewLayer, l), w.Level(member, perm.EditRows, l), w.Level(member, perm.DeleteRows, l))
+		fmt.Fprintf(&b, ";%s:", l)
+		for _, p := range over {
+			fmt.Fprintf(&b, "%d", w.Level(member, p, l))
+		}
 	}
 	return b.String()
 }

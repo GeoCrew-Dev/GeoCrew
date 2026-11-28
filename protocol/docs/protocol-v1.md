@@ -103,10 +103,10 @@ GET /api/v1/info
 
 ```
 POST /api/v1/workspaces
-{ "name": "2026 秋季填图", "nickname": "张三", "device": "Galaxy S24" }
+{ "name": "2026 秋季填图", "nickname": "张三", "device": "Galaxy S24", "type": "shared" }
 ```
 
-返回 `{workspace, member, token}`：新工作区、组长自己的成员信息和令牌。创建人就是组长。服务端没有声明 `create` 时返回 `403 forbidden`。
+返回 `{workspace, member, token}`：新工作区、组长自己的成员信息和令牌。创建人就是组长。`type` 是工作区类型（4.8），不写就是 `shared`，不认识的返回 `400 invalid`。服务端没有声明 `create` 时返回 `403 forbidden`。
 
 **加入**：
 
@@ -145,7 +145,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 ### 4.1 身份
 
 - **组长**：每个工作区只有一位，拥有全部权限，不受任何设置限制，可以转让。组长丢了手机时，由服务端管理员用命令行转给别人。
-- **组员**（`member`）：每个成员都有的基础身份，组长可以改它的权限。新工作区里，组员默认有这些权限，大致相当于 v0 的组员：`edit_rows` 和 `delete_rows` 为 `all`，以及 `assign_tasks`、`send_messages`、`view_locations`、`export_data`、`create_view_links`、`create_ai_links`。
+- **组员**（`member`）：每个成员都有的基础身份，组长可以改它的权限。新工作区里，组员的权限按工作区类型填好（4.8），默认的"共享"大致相当于 v0 的组员。
 - **自定义身份**：组长或有"管理身份"权限的人可以新建，比如副组长、采样员、访客。一个人可以有多个身份。
 - 每个身份有一个位置 `position`，数字大的排在上面。组员的位置是 0。
 
@@ -157,10 +157,16 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 | 图层 | `manage_layers` 新建和删除共享图层、`edit_schema` 修改结构和样式、`edit_rows` 编辑要素、`delete_rows` 删除要素、`review` 审核、`assign_tasks` 指派任务 |
 | 交流 | `send_messages` 发消息、`start_rollcall` 发起点名、`delete_messages` 删除别人的消息 |
 | 位置 | `view_locations` 查看组员位置 |
-| 数据 | `export_data` 导出和下载整组数据、`create_view_links` 生成网页查看链接、`create_ai_links` 生成 AI 读写链接 |
+| 数据 | `view_rows` 看哪些行、`keep_rows` 手机上留哪些行、`export_data` 导出和下载整组数据、`create_view_links` 生成网页查看链接、`create_ai_links` 生成 AI 读写链接 |
 | 插件 | `manage_plugins` 安装和启用插件 |
 
-- `edit_rows` 和 `delete_rows` 有三档：`none`、`own`（只限自己建的行）、`all`；其余权限只有开和关，只接受 `true` / `false`，保存身份时服务端拒绝别的值。没写的就是关。
+- 分档的权限，从低到高：
+  - `edit_rows`、`delete_rows`：`none`、`own`（只限自己建的行）、`all`；
+  - `view_rows`：`own`（只看得到自己建的行）、`all`；
+  - `keep_rows`：`none`（手机上不留）、`own`（只留自己建的行）、`team`（在队时看得到的都留，离开后只留自己建的）、`all`（看得到的都留，离开后也留）。
+- 其余权限只有开和关，只接受 `true` / `false`，保存身份时服务端拒绝别的值。
+- 没写的就是关，分档的没写就是最低一档。例外是基础身份 `member`：它没写 `view_rows`、`keep_rows` 时按 `all` 算。
+- `view_rows` 由服务端执行（8.2、9.2）；`keep_rows` 由客户端照做，服务端管不了，见 4.9。
 - `view_layer` 只能按图层设置（4.4）：没有覆盖时，每个人都能看到每个图层。
 - **安全权利**不在清单里，任何设置都关不掉：发紧急求助、回应点名、报外出和返回、退出工作组、开关自己的位置共享。
 
@@ -170,7 +176,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 ### 4.4 图层覆盖
 
-每个图层可以为某些身份单独设置 `view_layer`、`edit_rows`、`delete_rows`。算某人在某个图层上的权限时，按 Discord 的规则：
+每个图层可以为某些身份单独设置 `view_layer`、`view_rows`、`keep_rows`、`edit_rows`、`delete_rows`。算某人在某个图层上的权限时，按 Discord 的规则：
 
 1. 先取他在全局的权限（4.3）。
 2. 组员身份在这个图层上有覆盖的，用覆盖的值替换。
@@ -178,7 +184,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 所以组员身份上的覆盖对所有人都生效，包括副组长：要让某个身份例外，就在那个身份上也设覆盖。某人有采样员（全局可编辑全部）和访客（这个图层上不能编辑）两个身份时，访客的覆盖会把他在这个图层上的编辑权去掉。组长不受图层覆盖限制。
 
-能看到一个图层（`view_layer`），才能编辑或删除它的行。`own` 表示只能动自己建的行，行的创建人是第一次提交这一行的成员。新建行需要 `edit_rows` 至少为 `own`，新行算作创建人自己的行。
+能看到一个图层（`view_layer`），才能编辑或删除它的行；这个图层上 `view_rows` 为 `own` 时，看不到别人建的行，也不能编辑、删除它们（`forbidden`）。`own` 表示只能动自己建的行，行的创建人是第一次提交这一行的成员。新建行需要 `edit_rows` 至少为 `own`，新行算作创建人自己的行。
 
 ### 4.5 上下顺序
 
@@ -195,19 +201,45 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 权限规则的测试样例在 [`protocol/testdata/permissions/cases.json`](../testdata/permissions/cases.json)：一个设好身份、成员和图层覆盖的工作区，加上一组提问和答案。服务端（`server/internal/perm`）和安卓客户端都必须逐条通过；客户端离线时用同一套规则自己判断。
 
+### 4.8 工作区类型
+
+建工作区时选一种类型（3.4 的 `type`），服务端按下表给基础身份填好权限，见 [ADR 0019](../../docs/adr/0019-workspace-types.md)。类型只是一套预设，服务端不另外存：之后组长照常改基础身份和图层覆盖。客户端拿基础身份的权限对照下表的六项，认出是哪种类型，都对不上就是"自定义"；换类型就是按下表改基础身份（5.4）。
+
+| `type` | 类型 | `view_rows` | `keep_rows` | `edit_rows`、`delete_rows` | `export_data` | `create_view_links`、`create_ai_links` |
+|---|---|---|---|---|---|---|
+| `shared` | 共享（默认） | `all` | `all` | `all` | 开 | 开 |
+| `collab` | 协作 | `all` | `team` | `all` | 开 | 开 |
+| `own` | 各自采集 | `own` | `own` | `own` | 开 | 开 |
+| `secret` | 保密 | `all` | `none` | `all` | 关 | 关 |
+
+四种类型的基础身份还都有 `assign_tasks`、`send_messages`、`view_locations`。
+
+### 4.9 手机上留什么
+
+`keep_rows` 按图层算（4.4），客户端照做（[ADR 0019](../../docs/adr/0019-workspace-types.md)、[ADR 0018](../../docs/adr/0018-online-projects.md)）：
+
+- `none`：只在打开时有，关掉时只留没发出的修改和没上传的文件，就是 ADR 0018 的在线工程。
+- `own`：自己建的行常留；别人建的行只在打开时有，关掉就删。
+- `team`、`all`：看得到的都留。
+- 有一个图层不是 `all`，整个工程就放在应用自己的目录里，加密，禁止截屏，和在线工程一样。
+- 离开、被移出、工作区解散后：`none` 的全删；`own`、`team` 的只留自己建的行；`all` 的都留。留下的成为本地工程。
+- **能导出的**：没有 `export_data` 的都不能导出；有的，`none` 不能导出，`own`、`team` 只能导出自己建的行，`all` 能导出看得到的全部。
+- **兜底**：客户端连续 `keep_lease_days` 天（5.1）没有从服务端得到过回应，`team` 的图层先按 `own` 收起；再联系上时，用 `layers` 从 `since=0` 补拉这些图层（8.2）取回。`keep_lease_days` 为 0 时不兜底。
+- 组长改了类型、身份或覆盖后，客户端按 10.4 跟着收起或取回。
+
 ## 5. 工作区、成员与身份的接口
 
 第 4 节的规则落到接口上。下面以 `/api/` 开头的是完整路径，其余的都省略了前缀 `/api/v1/workspaces/{ws}`。每个接口要的权限写在后面；不满足时返回 `403 forbidden`（3.2）。
 
 ### 5.1 工作区
 
-- `GET /api/v1/workspaces/{ws}`：工作区信息 `{id, name, archived_at?, leader, fingerprint, invite_code?, access_version, member_storage}`。
+- `GET /api/v1/workspaces/{ws}`：工作区信息 `{id, name, archived_at?, leader, fingerprint, invite_code?, access_version, keep_lease_days}`。
   - `fingerprint` 是服务端证书的公钥指纹（3.4），组长核对用；服务端没有自己的证书（比如放在反向代理后面）时不带。
   - `invite_code` 只返回给有 `manage_members` 的人。
   - `access_version` 是请求人自己的权限版本（10.2）。
-  - `member_storage` 是成员在手机上保不保存工作区：`local`（保存，新建的工作区都是这个）或 `online`（只有组长保存，别人在线用，见 [ADR 0018](../../docs/adr/0018-online-projects.md)）。客户端照着做，服务端管不了，也不检查。
-- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, member_storage?}`：改名、归档或重新打开、改成员保不保存，要 `manage_workspace`。`member_storage` 只能是 `local` 或 `online`，否则 `400 invalid`。要在线用的工作区，组长建好以后、发出邀请码之前就改。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
-- `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, member_storage}`。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
+  - `keep_lease_days` 是 4.9 的兜底天数，新建的工作区是 3，0 表示不兜底。
+- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, keep_lease_days?}`：改名、归档或重新打开、改兜底天数，要 `manage_workspace`。`keep_lease_days` 是 0 到 365 的整数，否则 `400 invalid`。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
+- `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, view_rows, keep_rows, export_data}`，后三项是基础身份在全局的权限（4.2），客户端据此告诉加入的人能看到什么、手机上留什么（4.8、4.9）。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
 - `POST /invite/reset`：重置邀请码，返回 `{invite_code}`，要 `manage_members`。
 
 ### 5.2 成员
@@ -236,8 +268,8 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 ### 5.5 图层覆盖
 
-- `GET /layers/{layer}/overrides`：`{<身份 ID>: {view_layer?, edit_rows?, delete_rows?}}`，所有能看到这个图层的成员都能读。
-- `PUT /layers/{layer}/overrides/{role}` `{view_layer?, edit_rows?, delete_rows?}`：整体替换这个身份在这个图层上的覆盖，空对象表示去掉覆盖。要能管理这个身份；每一项的值都不能高于自己在全局的那一档（和给身份授权一样，4.5）。基础身份 `member` 上的覆盖对所有人生效，包括排在设置人上面的人（4.4），所以只有组长能设。
+- `GET /layers/{layer}/overrides`：`{<身份 ID>: {view_layer?, view_rows?, keep_rows?, edit_rows?, delete_rows?}}`，所有能看到这个图层的成员都能读。
+- `PUT /layers/{layer}/overrides/{role}` `{view_layer?, view_rows?, keep_rows?, edit_rows?, delete_rows?}`：整体替换这个身份在这个图层上的覆盖，空对象表示去掉覆盖。要能管理这个身份；每一项的值都不能高于自己在全局的那一档（和给身份授权一样，4.5）。基础身份 `member` 上的覆盖对所有人生效，包括排在设置人上面的人（4.4），所以只有组长能设。
 
 ### 5.6 共享图层
 
@@ -464,7 +496,7 @@ GET /api/v1/workspaces/{ws}/changes?since=17&limit=500
 {
   "layers": [ { "id": "4f0e…", "schema_version": 4, "fields": [ … ], "name": { "value": "地质点", "by": "m1", "at": "…", "seq": 20 } } ],
   "rows": [
-    { "layer": "4f0e…", "id": "8d3c…", "conflicted": true,
+    { "layer": "4f0e…", "id": "8d3c…", "owner": "m2", "conflicted": true,
       "fields": { "f1": { "value": "D001", "by": "m2", "at": "2026-11-25T11:50:00Z", "seq": 18 } },
       "deleted": null }
   ],
@@ -478,6 +510,8 @@ GET /api/v1/workspaces/{ws}/changes?since=17&limit=500
 ```
 
 - 行和图层都返回当前的完整状态，每个字段带 6.1 的四项信息；一行多次修改只返回最新状态。已删除的行也返回，带 `deleted`。
+- 行带 `owner`：建这一行的成员（4.4）。
+- 请求人在某个图层上 `view_rows` 为 `own` 时，这个图层上别人建的行、挂在这些行上的附件行，以及它们的冲突都不返回。
 - `seq` 是下次请求应传的 `since`；`more` 为 `true` 时立即继续拉取。
 - 客户端为每一行记下拉到它时的 `seq`，下次修改这一行就用它作 `base_seq`。这样在它之后别人改过的字段，`seq` 一定更大，服务端能认出是并发修改。
 - `base_seq` 只在拉取到这一行的新状态时更新，不能用提交返回的 `seq`：那之前别人可能改过客户端还没拉到的字段，用提交的 `seq` 作基准，这些修改就不再算并发，会被悄悄覆盖。
@@ -525,7 +559,7 @@ POST /api/v1/workspaces/{ws}/conflicts/{id}/resolve
 
 - 提交（8.1）和拉取（8.2）时，附件行外层的 `layer` 写固定的 `attachments`；挂在哪个图层写在 `target_layer` 字段里。
 - 删除附件，就是把附件行的 `deleted` 设为 `true`，和删行一样可以恢复。
-- 权限跟着它挂的那一行走：新建、修改、删除附件行，按对那一行做 `edit_rows` 判断（4.4）；能看到那个图层，才能看到它的附件：拉取时，看不到的图层上的行和附件行都不返回。
+- 权限跟着它挂的那一行走：新建、修改、删除附件行，按对那一行做 `edit_rows` 判断（4.4）；能看到那个图层和那一行（`view_rows`），才能看到它的附件：拉取时，看不到的行和附件行都不返回。
 
 ### 9.2 上传文件
 
@@ -640,9 +674,10 @@ GET /api/v1/workspaces/{ws}/ws
 
 ### 10.4 权限变化后
 
-成员的权限变了以后，他能看到的图层可能跟着变，而按 `since` 增量拉取不会带回原来就有、只是之前看不到的行。所以收到 `access_changed` 后，或者重连时发现 `hello` 里的 `access_version` 和本地保存的不同，客户端：
+成员的权限变了以后，他能看到的图层和行（`view_layer`、`view_rows`）可能跟着变，而按 `since` 增量拉取不会带回原来就有、只是之前看不到的行。所以收到 `access_changed` 后，或者重连时发现 `hello` 里的 `access_version` 和本地保存的不同，客户端：
 
 1. 重新读取自己的权限。
-2. 删掉本地已经看不到的图层上的行和附件行；其中还有待上传的修改，按 4.6 标为"未能提交"，不删。
-3. 对新看到的图层，带上 `layers` 参数从 `since=0` 补拉（8.2），直到 `more` 为 `false`；平时的增量拉取照旧用原来的 `since`。
+2. 删掉本地已经看不到的行和附件行：看不到的图层上的，以及 `view_rows` 变成 `own` 的图层上别人建的；其中还有待上传的修改，按 4.6 标为"未能提交"，不删。
+3. 对新看到的图层、`view_rows` 变成 `all` 的图层，带上 `layers` 参数从 `since=0` 补拉（8.2），直到 `more` 为 `false`；平时的增量拉取照旧用原来的 `since`。
+   `keep_rows` 变了的，按 4.9 收起或取回：放宽了的，同样从 `since=0` 补拉。
 4. 都做完后，保存新的 `access_version`。中途断了，下次连上还会再做一遍。

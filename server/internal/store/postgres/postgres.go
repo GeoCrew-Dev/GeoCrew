@@ -349,4 +349,10 @@ var migrations = []string{
 	CREATE INDEX v1_uploads_updated ON v1_uploads(updated_at);`,
 	// Whether members keep the workspace on their phones (protocol 5.1).
 	`ALTER TABLE v1_workspaces ADD COLUMN member_storage TEXT NOT NULL DEFAULT 'local';`,
+	// Workspace types replace member_storage (protocol 4.8, 4.9; ADR 0019):
+	// members of an online workspace keep nothing, and phones put team-kept
+	// layers away after keep_lease_days without the server.
+	`ALTER TABLE v1_workspaces ADD COLUMN keep_lease_days INTEGER NOT NULL DEFAULT 3;
+	UPDATE v1_roles SET permissions = jsonb_set(permissions::jsonb, '{keep_rows}', '"none"')::text, version = version + 1
+		WHERE id = 'member' AND workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');`,
 }

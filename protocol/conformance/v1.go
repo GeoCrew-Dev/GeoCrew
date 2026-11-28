@@ -246,65 +246,93 @@ func (s *suite) v1Checks() []check {
 			s.v1.invite = reset.InviteCode
 			return nil
 		}},
-		{section: "v1 §5.1", name: "成员保不保存工作区由组长设，凭邀请码可以先看工作区", v1: true, run: func() error {
-			var invite struct {
-				Name          string `json:"name"`
-				MemberStorage string `json:"member_storage"`
+		{section: "v1 §4.8 §5.1", name: "工作区类型填好组员身份，兜底天数由组长设，凭邀请码先看能看、能留、能导出什么", v1: true, run: func() error {
+			type preview struct {
+				Name       string `json:"name"`
+				ViewRows   string `json:"view_rows"`
+				KeepRows   string `json:"keep_rows"`
+				ExportData *bool  `json:"export_data"`
 			}
-			look := func() error {
-				r, err := s.c.do(http.MethodGet, "/api/v1/invites/"+strings.ToLower(s.v1.invite), "", nil, nil)
+			look := func(code string) (preview, error) {
+				var p preview
+				r, err := s.c.do(http.MethodGet, "/api/v1/invites/"+strings.ToLower(code), "", nil, nil)
 				if err != nil {
-					return err
+					return p, err
 				}
 				if err := expect(r, http.StatusOK, ""); err != nil {
-					return fmt.Errorf("凭邀请码看工作区：%w", err)
+					return p, fmt.Errorf("凭邀请码看工作区：%w", err)
 				}
-				return r.json(&invite)
+				return p, r.json(&p)
 			}
-			if err := look(); err != nil {
+			p, err := look(s.v1.invite)
+			if err != nil {
 				return err
 			}
-			if invite.Name == "" || invite.MemberStorage != "local" {
-				return fmt.Errorf("新工作区凭邀请码看到的应有名称、member_storage 为 local：%+v", invite)
+			if p.Name == "" || p.ViewRows != "all" || p.KeepRows != "all" || p.ExportData == nil || !*p.ExportData {
+				return fmt.Errorf("默认的共享工作区凭邀请码看到的应是全看、全留、能导出：%+v", p)
 			}
 			if r, err := s.c.do(http.MethodGet, "/api/v1/invites/NOPE2345", "", nil, nil); err != nil {
 				return err
 			} else if err := expect(r, http.StatusNotFound, "bad_invite"); err != nil {
 				return fmt.Errorf("不存在的邀请码：%w", err)
 			}
-			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.member, map[string]any{"member_storage": "online"}, nil); err != nil {
-				return err
-			} else if err := expect(r, http.StatusForbidden, ""); err != nil {
-				return fmt.Errorf("组员改成员保不保存：%w", err)
+			var ws struct {
+				KeepLeaseDays *int `json:"keep_lease_days"`
 			}
-			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "cloud"}, nil); err != nil {
-				return err
-			} else if err := expect(r, http.StatusBadRequest, "invalid"); err != nil {
-				return fmt.Errorf("member_storage 不是 local 或 online：%w", err)
-			}
-			r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "online"}, nil)
+			r, err := s.c.do(http.MethodGet, v1Path(s.v1.ws, ""), s.v1.member, nil, nil)
 			if err != nil {
 				return err
 			}
-			// Back to the default whatever happens below.
-			defer s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "local"}, nil)
-			var ws struct {
-				MemberStorage string `json:"member_storage"`
-			}
 			if err := expect(r, http.StatusOK, ""); err != nil {
-				return fmt.Errorf("组长改成在线用：%w", err)
+				return err
 			}
 			if err := r.json(&ws); err != nil {
 				return err
 			}
-			if ws.MemberStorage != "online" {
-				return fmt.Errorf("改成在线用后 member_storage 为 %q", ws.MemberStorage)
+			if ws.KeepLeaseDays == nil || *ws.KeepLeaseDays != 3 {
+				return fmt.Errorf("新工作区的 keep_lease_days 应为 3：%v", ws.KeepLeaseDays)
 			}
-			if err := look(); err != nil {
+			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.member, map[string]any{"keep_lease_days": 7}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusForbidden, ""); err != nil {
+				return fmt.Errorf("组员改兜底天数：%w", err)
+			}
+			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"keep_lease_days": 366}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusBadRequest, "invalid"); err != nil {
+				return fmt.Errorf("兜底天数超过 365：%w", err)
+			}
+			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"keep_lease_days": 3}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusOK, ""); err != nil {
+				return fmt.Errorf("组长改兜底天数：%w", err)
+			}
+			body := map[string]any{"name": "一致性检查 保密", "nickname": "组长", "device": "conformance", "type": "secret"}
+			if r, err := s.c.do(http.MethodPost, "/api/v1/workspaces", "", map[string]any{"name": "x", "nickname": "x", "device": "x", "type": "open"}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusBadRequest, "invalid"); err != nil {
+				return fmt.Errorf("不认识的工作区类型：%w", err)
+			}
+			r, err = s.c.do(http.MethodPost, "/api/v1/workspaces", "", body, nil)
+			if err != nil {
 				return err
 			}
-			if invite.MemberStorage != "online" {
-				return fmt.Errorf("改成在线用后凭邀请码看到 member_storage 为 %q", invite.MemberStorage)
+			if err := expect(r, http.StatusCreated, ""); err != nil {
+				return fmt.Errorf("建保密类型的工作区：%w", err)
+			}
+			var secret struct {
+				Workspace struct {
+					InviteCode string `json:"invite_code"`
+				} `json:"workspace"`
+			}
+			if err := r.json(&secret); err != nil {
+				return err
+			}
+			if p, err = look(secret.Workspace.InviteCode); err != nil {
+				return err
+			}
+			if p.ViewRows != "all" || p.KeepRows != "none" || p.ExportData == nil || *p.ExportData {
+				return fmt.Errorf("保密工作区凭邀请码看到的应是全看、不留、不能导出：%+v", p)
 			}
 			return nil
 		}},

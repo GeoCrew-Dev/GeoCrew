@@ -67,7 +67,7 @@ type v1WorkspaceJSON struct {
 	InviteCode    string     `json:"invite_code,omitempty"`
 	Fingerprint   string     `json:"fingerprint,omitempty"`
 	AccessVersion int64      `json:"access_version"`
-	MemberStorage string     `json:"member_storage"`
+	KeepLeaseDays int        `json:"keep_lease_days"`
 }
 
 type v1MemberJSON struct {
@@ -95,7 +95,7 @@ func v1Member(m v1.Member) v1MemberJSON {
 // for those who may manage members (protocol 5.1).
 func (s *Server) v1WorkspaceFor(ctx context.Context, ws v1.Workspace, m v1.Member) (v1WorkspaceJSON, error) {
 	out := v1WorkspaceJSON{ID: ws.ID, Name: ws.Name, Leader: ws.Leader, CreatedAt: ws.CreatedAt.UTC(), Fingerprint: s.Fingerprint,
-		AccessVersion: m.AccessVersion, MemberStorage: ws.MemberStorage}
+		AccessVersion: m.AccessVersion, KeepLeaseDays: ws.KeepLeaseDays}
 	if ws.ArchivedAt != nil {
 		at := ws.ArchivedAt.UTC()
 		out.ArchivedAt = &at
@@ -135,8 +135,12 @@ func (s *Server) v1Create(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "forbidden", "this server does not take new workspaces")
 		return
 	}
-	var req struct{ Name, Nickname, Device string }
+	var req struct{ Name, Nickname, Device, Type string }
 	if !decode(w, r, &req) {
+		return
+	}
+	if _, ok := v1.TypePermissions[req.Type]; req.Type != "" && !ok {
+		writeErr(w, http.StatusBadRequest, "invalid", "type is shared, collab, own or secret")
 		return
 	}
 	name, ok1 := v1Text(req.Name)
@@ -146,13 +150,13 @@ func (s *Server) v1Create(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid", "name, nickname and device are 1 to 64 characters")
 		return
 	}
-	j, err := s.V1.CreateWorkspace(r.Context(), name, nickname, device)
+	j, err := s.V1.CreateWorkspace(r.Context(), name, nickname, device, req.Type)
 	s.v1Answer(w, r, http.StatusCreated, j, err)
 }
 
 // v1Invite is what an invite code is for, shown before joining (protocol
-// 5.1): the workspace's name and whether members keep it on their phones.
-// Limited like joining: it tells whether a code is good.
+// 5.1): the workspace's name and what its base role may see, keep and
+// export. Limited like joining: it tells whether a code is good.
 func (s *Server) v1Invite(w http.ResponseWriter, r *http.Request) {
 	ws, err := s.V1.InviteInfo(r.Context(), r.PathValue("code"))
 	if err == nil && ws.ArchivedAt != nil {
@@ -162,7 +166,23 @@ func (s *Server) v1Invite(w http.ResponseWriter, r *http.Request) {
 		s.v1Fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": ws.Name, "member_storage": ws.MemberStorage})
+	roles, err := s.V1.Roles(r.Context(), ws.ID)
+	if err != nil {
+		s.v1Fail(w, r, err)
+		return
+	}
+	// The base role's own levels, read by the same rules as a newcomer's.
+	newcomer := perm.Workspace{Roles: map[string]perm.Role{}, Members: map[string][]string{"": nil}, Leader: "-"}
+	for _, role := range roles {
+		if role.ID == perm.Base {
+			newcomer.Roles[perm.Base] = perm.Role{Permissions: role.Permissions}
+		}
+	}
+	out := map[string]any{"name": ws.Name}
+	for _, p := range []string{perm.ViewRows, perm.KeepRows, perm.ExportData} {
+		out[p] = perm.Name(p, newcomer.Level("", p, ""))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // v1Join takes an invite code, making a new member, or a transfer code,
@@ -255,7 +275,7 @@ func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name          *string `json:"name"`
 		Archived      *bool   `json:"archived"`
-		MemberStorage *string `json:"member_storage"`
+		KeepLeaseDays *int    `json:"keep_lease_days"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -269,7 +289,7 @@ func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		req.Name = &name
 	}
 	who := v1Who(r)
-	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived, MemberStorage: req.MemberStorage})
+	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived, KeepLeaseDays: req.KeepLeaseDays})
 	if err != nil {
 		s.v1Refused(w, r, err, perm.ManageWorkspace)
 		return
