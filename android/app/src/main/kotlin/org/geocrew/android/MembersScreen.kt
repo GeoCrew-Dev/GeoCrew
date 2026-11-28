@@ -102,8 +102,8 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
         busy = true
         val done = graph.invoke(action, buildJsonObject { put("member", member.id) })
         busy = false
-        if (done !is Outcome.Done) failure = sync.of(done)
-        load()
+        // The list again once it changed; a failure stays said as it is.
+        if (done is Outcome.Done) load() else failure = sync.of(done)
     }
 
     fun issueTransfer(member: Member) = scope.launch {
