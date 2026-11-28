@@ -573,6 +573,20 @@
     <string name="team_key_matches">一致</string>
     <string name="team_fingerprint">服务器指纹</string>
     <string name="unsent">未提交</string>
+    <string name="rejected_title">未能提交</string>
+    <string name="rejected_none">没有未能提交的修改</string>
+    <string name="rejected_retry">重新提交</string>
+    <string name="rejected_retry_all">全部重新提交</string>
+    <string name="rejected_discard">放弃</string>
+    <string name="rejected_discard_title">放弃这条修改？</string>
+    <string name="rejected_discard_body">不再提交，本机的数据不变。</string>
+    <string name="rejected_layer">图层样式或顺序</string>
+    <string name="rejected_layer_gone">图层已被删除</string>
+    <string name="rejected_refused">服务器没有收下</string>
+    <string name="list_separator">、</string>
+    <plurals name="rejected_count">
+        <item quantity="other">%d 条修改</item>
+    </plurals>
     <string name="sync_stale">团队刚改过这个图层，已更新，再试一次</string>
     <string name="sync_name_taken">团队已有这个名字的字段</string>
     <string name="sync_forbidden">没有权限</string>

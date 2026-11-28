@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -74,7 +75,7 @@ import org.geocrew.storage.Workspace
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onConflicts: () -> Unit) {
+fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onConflicts: () -> Unit, onRejected: () -> Unit) {
     var folder by remember { mutableStateOf<String?>(null) }
     var projectId by remember { mutableStateOf<String?>(null) }
     var layers by remember { mutableStateOf<List<LayerInfo>>(emptyList()) }
@@ -298,6 +299,18 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                             leadingContent = { Icon(Icons.Rounded.Warning, null) },
                             colors = clear,
                             modifier = Modifier.clickable(enabled = !busy, onClick = onConflicts),
+                        )
+                    }
+                }
+                // Changes the server refused (protocol v1 4.6), to send again or give up.
+                (team?.number("rejected") ?: 0).takeIf { it > 0 }?.let { refused ->
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.rejected_title)) },
+                            supportingContent = { Text(pluralStringResource(R.plurals.rejected_count, refused, refused)) },
+                            leadingContent = { Icon(Icons.Rounded.CloudOff, null) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy, onClick = onRejected),
                         )
                     }
                 }

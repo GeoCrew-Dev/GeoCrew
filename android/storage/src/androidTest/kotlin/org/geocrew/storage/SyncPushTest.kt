@@ -380,4 +380,54 @@ class SyncPushTest {
         assertEquals(1, output(run(SyncActions.STATUS)).getValue("rejected").jsonPrimitive.int)
         assertEquals(SyncActions.LINKED, (run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}""") as Outcome.Failed).code)
     }
+
+    @Test
+    fun aRefusedChangeIsListedThenSentAgainOrGivenUp() {
+        run(Workspace.CREATE, """{"name": "被拒", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组员", "device": "test"}"""))
+        val project = workspace.current!!
+        val fid = project.target("野外点").store.features().single().fid
+        val row = project.rowId(project.layers.single().id, fid)
+        fun rename(to: String) {
+            run(Editing.START, """{"layer": "野外点"}""")
+            output(run(Editing.VALUES, """{"layer": "野外点", "fid": $fid, "values": {"点名": "$to"}}"""))
+            output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        }
+        fun refused() = output(run(SyncActions.REJECTED)).getValue("rejected").jsonArray.map { it.jsonObject }
+
+        // Refused: listed with why, what and where.
+        server.refuse = row
+        rename("D001-改")
+        output(run(SyncActions.NOW))
+        val listed = refused().single()
+        assertEquals(listOf("forbidden", "feature", "野外点", "D001-改"), listOf("reason", "kind", "layer", "name").map { listed.getValue(it).jsonPrimitive.content })
+        assertEquals(fid, listed.getValue("fid").jsonPrimitive.long)
+        assertEquals(listOf("点名"), listed.getValue("fields").jsonArray.map { it.jsonPrimitive.content })
+
+        // Allowed again, sent again: it goes, as it was.
+        server.refuse = null
+        assertEquals(1, output(run(SyncActions.RETRY, buildJsonObject { put("change", listed.getValue("id")) }.toString())).getValue("retried").jsonPrimitive.int)
+        output(run(SyncActions.NOW))
+        val sent = server.pushes.last().single()
+        assertEquals(row, sent.getValue("row").jsonPrimitive.content)
+        assertEquals(listed.getValue("id"), sent.getValue("id"), "the same change, so the server sees a retry of it")
+        assertTrue(refused().isEmpty())
+
+        // Refused again and given up: it is not sent, and the name here stays.
+        server.refuse = row
+        rename("D001-再改")
+        output(run(SyncActions.NOW))
+        output(run(SyncActions.DISCARD, buildJsonObject { put("change", refused().single().getValue("id")) }.toString()))
+        assertTrue(refused().isEmpty())
+        assertEquals(0, output(run(SyncActions.STATUS)).getValue("rejected").jsonPrimitive.int)
+        val pushes = server.pushes.size
+        server.refuse = null
+        output(run(SyncActions.NOW))
+        assertEquals(pushes, server.pushes.size, "nothing to send")
+        assertEquals("D001-再改", project.target("野外点").store.feature(fid)!!.properties["点名"]?.jsonPrimitive?.content)
+    }
 }

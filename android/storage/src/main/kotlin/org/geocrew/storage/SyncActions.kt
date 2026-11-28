@@ -239,6 +239,34 @@ class SyncActions(
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
+            REJECTED, "Changes not accepted",
+            "The open project's changes the server refused (protocol v1 4.6), kept here and not sent again by themselves: the " +
+                "reason's code (forbidden, unknown_layer, ...), what each is (feature, attachment, layer) and where, and for a " +
+                "feature the fields it changed and whether it moved or deleted it",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            ActionResult.Done(buildJsonObject { put("rejected", Rejected.list(project)) })
+        },
+        SyncAction(
+            RETRY, "Send again",
+            "Puts a change the server refused, or with none given every one, back to be sent at the next sync (sync.now), as " +
+                "it was; one refused for want of a permission goes once the member has it again",
+            Risk.EDIT, RETRY_PARAMS, """{"change": "c2b1"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            ActionResult.Done(buildJsonObject { put("retried", Rejected.retry(project, p.text("change"))) })
+        },
+        SyncAction(
+            DISCARD, "Give up change",
+            "Gives up a change the server refused: it is not sent, and what this phone has stays as it is",
+            Risk.DELETE, DISCARD_PARAMS, """{"change": "c2b1"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            if (!Rejected.discard(project, p.text("change")!!)) return@SyncAction ActionResult.Failed("not_found", "no such refused change")
+            ActionResult.Done(buildJsonObject { put("rejected", Rejected.list(project).size) })
+        },
+        SyncAction(
             RESOLVE, "Settle conflict",
             "Settles [conflict] on the server: [choose] kept leaves the value as it is, lost puts the losing value back (for a " +
                 "refused deletion: deletes the feature). Only the leader and the two members it is between may settle it. A value " +
@@ -399,6 +427,9 @@ class SyncActions(
         const val CONFLICTS = "sync.conflicts"
         const val FILE = "sync.file"
         const val RESOLVE = "sync.resolve"
+        const val REJECTED = "sync.rejected"
+        const val RETRY = "sync.retry"
+        const val DISCARD = "sync.discard"
         const val EDITORS = "sync.editors"
         const val FIELD_RENAME = "sync.field.rename"
         const val FIELD_DELETE = "sync.field.delete"
@@ -465,6 +496,10 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}}}""",
         )
         private val CONFLICTS_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"srs": {"type": "string"}}}""")
+        private val RETRY_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"change": {"type": "string"}}}""")
+        private val DISCARD_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
+        )
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }
 }

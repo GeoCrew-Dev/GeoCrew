@@ -604,6 +604,21 @@
     <string name="team_key_matches">Matches</string>
     <string name="team_fingerprint">Server key</string>
     <string name="unsent">Not sent</string>
+    <string name="rejected_title">Not accepted</string>
+    <string name="rejected_none">Nothing waits</string>
+    <string name="rejected_retry">Send again</string>
+    <string name="rejected_retry_all">Send all again</string>
+    <string name="rejected_discard">Discard</string>
+    <string name="rejected_discard_title">Discard this change?</string>
+    <string name="rejected_discard_body">It is not sent; the data here stays as it is.</string>
+    <string name="rejected_layer">Layer style or order</string>
+    <string name="rejected_layer_gone">The layer was deleted</string>
+    <string name="rejected_refused">Refused by the server</string>
+    <string name="list_separator">", "</string>
+    <plurals name="rejected_count">
+        <item quantity="one">%d change</item>
+        <item quantity="other">%d changes</item>
+    </plurals>
     <string name="sync_stale">The team just changed this layer: it is updated, try again</string>
     <string name="sync_name_taken">The team has a field of that name</string>
     <string name="sync_forbidden">Not allowed</string>
