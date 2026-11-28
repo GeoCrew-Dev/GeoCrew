@@ -246,6 +246,38 @@ func (s *suite) v1Checks() []check {
 			s.v1.invite = reset.InviteCode
 			return nil
 		}},
+		{section: "v1 §5.8", name: "GET /access 给出自己算好的权限：组员和组长各自的", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			var got struct {
+				Leader      *bool          `json:"leader"`
+				Permissions map[string]any `json:"permissions"`
+				Layers      map[string]any `json:"layers"`
+			}
+			for _, c := range []struct {
+				token  string
+				leader bool
+			}{{s.v1.member, false}, {s.v1.leader, true}} {
+				r, err := s.c.do(http.MethodGet, v1Path(s.v1.ws, "/access"), c.token, nil, nil)
+				if err != nil {
+					return err
+				}
+				if err := expect(r, http.StatusOK, ""); err != nil {
+					return err
+				}
+				if err := r.json(&got); err != nil {
+					return err
+				}
+				if got.Leader == nil || *got.Leader != c.leader || got.Permissions["keep_rows"] == nil || got.Permissions["view_rows"] == nil || got.Layers == nil {
+					return fmt.Errorf("leader %v 的 /access 缺项：%+v", c.leader, got)
+				}
+				if c.leader && got.Permissions["manage_members"] != true {
+					return fmt.Errorf("组长的 /access 应有全部权限：%+v", got.Permissions)
+				}
+			}
+			return nil
+		}},
 		{section: "v1 §4.8 §5.1", name: "工作区类型填好组员身份，兜底天数由组长设，凭邀请码先看能看、能留、能导出什么", v1: true, run: func() error {
 			type preview struct {
 				Name       string `json:"name"`

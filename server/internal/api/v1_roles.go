@@ -23,6 +23,46 @@ func (s *Server) v1RoleRoutes(mux *http.ServeMux) {
 	mux.Handle("GET "+ws+"/layers/{layer}/overrides", s.v1Auth(s.v1Overrides))
 	mux.Handle("PUT "+ws+"/layers/{layer}/overrides/{role}", s.v1Auth(s.v1SetOverride))
 	mux.Handle("GET "+ws+"/audit", s.v1Auth(s.v1Audit))
+	mux.Handle("GET "+ws+"/access", s.v1Auth(s.v1MyAccess))
+}
+
+// v1MyAccess is what the caller may do, worked out (protocol 5.8): every
+// permission, and the per-layer ones on each shared layer that is not deleted.
+func (s *Server) v1MyAccess(w http.ResponseWriter, r *http.Request) {
+	who, ws := v1Who(r), r.PathValue("ws")
+	access, err := s.V1.Access(r.Context(), ws)
+	if err != nil {
+		s.v1Fail(w, r, err)
+		return
+	}
+	layers, err := s.V1.Layers(r.Context(), ws)
+	if err != nil {
+		s.v1Fail(w, r, err)
+		return
+	}
+	me := who.Member.ID
+	perms := make(map[string]any, len(perm.Permissions))
+	for p := range perm.Permissions {
+		perms[p] = perm.Name(p, access.Level(me, p, ""))
+	}
+	byLayer := make(map[string]map[string]any, len(layers))
+	for _, l := range layers {
+		if l.Deleted != nil && string(l.Deleted.Value) == "true" {
+			continue
+		}
+		if access.Level(me, perm.ViewLayer, l.ID) == perm.None {
+			byLayer[l.ID] = map[string]any{perm.ViewLayer: false}
+			continue
+		}
+		on := make(map[string]any, len(perm.Overridable))
+		for p := range perm.Overridable {
+			on[p] = perm.Name(p, access.Level(me, p, l.ID))
+		}
+		byLayer[l.ID] = on
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"access_version": who.Member.AccessVersion, "leader": access.Leader == me, "permissions": perms, "layers": byLayer,
+	})
 }
 
 type v1RoleJSON struct {

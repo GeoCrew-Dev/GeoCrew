@@ -282,6 +282,21 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 - 每次修改成员、身份或覆盖后，服务端在实时通道发 `members_changed`；实际权限因此变了的成员，`access_version` 加 1，并收到 `access_changed`（10.2）。
 - 改权限、分配身份、移出成员、吊销设备、转让组长，都记进操作日志：`GET /audit?before=<id>&limit=100` 按时间倒序返回 `[{id, at, by, action, target, detail}]`，只有组长能读。日志不能修改，也不能删除。
 
+### 5.8 自己的权限
+
+- `GET /access`：请求人自己算好的权限，所有成员都能读：
+
+  ```json
+  { "access_version": 7, "leader": false,
+    "permissions": { "edit_rows": "own", "view_rows": "all", "keep_rows": "team", "export_data": true, "send_messages": true },
+    "layers": { "4f0e…": { "view_layer": true, "view_rows": "own", "keep_rows": "team", "edit_rows": "own", "delete_rows": "own" },
+                "9a1c…": { "view_layer": false } } }
+  ```
+
+  - `permissions` 是 4.2 里的每一项，按 4.3 合在一起；`layers` 是每个没删的共享图层上，4.4 能覆盖的那几项。看不到的图层只写 `view_layer: false`。
+  - 组长的 `leader` 为 `true`，样样都是最高一档。
+- 客户端用它决定手机上留什么、能导出什么（4.9），不用自己读身份和覆盖再算。存下来，`access_version` 变了（10.2、10.4）再读。
+
 ## 6. 行与合并
 
 ### 6.1 行

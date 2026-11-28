@@ -114,3 +114,36 @@ func jsonNumber(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
 }
+
+// What a member may do, worked out (protocol 5.8): overall and on each layer,
+// for a member of an individual-collection workspace and for its leader.
+func TestV1MyAccess(t *testing.T) {
+	e := newEnv(t)
+	var leader, member v1JoinedResp
+	e.call("POST", "/api/v1/workspaces", "", map[string]string{"name": "各自", "nickname": "组长", "device": "S24", "type": "own"}, &leader)
+	e.call("POST", "/api/v1/join", "", map[string]string{"invite_code": leader.Workspace.InviteCode, "nickname": "甲", "device": "p"}, &member)
+	ws := "/api/v1/workspaces/" + leader.Workspace.ID
+	layer := map[string]any{"id": v1LayerID, "name": "野外点", "geometry_type": "Point", "crs": "EPSG:4490", "fields": []any{}}
+	e.call("POST", ws+"/layers", leader.Token, layer, nil)
+	type access struct {
+		AccessVersion int64                     `json:"access_version"`
+		Leader        bool                      `json:"leader"`
+		Permissions   map[string]any            `json:"permissions"`
+		Layers        map[string]map[string]any `json:"layers"`
+	}
+	var got access
+	if c := e.call("GET", ws+"/access", member.Token, nil, &got); c != 200 || got.Leader || got.AccessVersion < 1 ||
+		got.Permissions["view_rows"] != "own" || got.Permissions["keep_rows"] != "own" || got.Permissions["export_data"] != true || got.Permissions["manage_members"] != false {
+		t.Fatalf("a member: %d %+v", c, got)
+	}
+	if on := got.Layers[v1LayerID]; on["view_layer"] != true || on["view_rows"] != "own" || on["edit_rows"] != "own" {
+		t.Fatalf("a member on the layer: %+v", on)
+	}
+	e.call("PUT", ws+"/layers/"+v1LayerID+"/overrides/member", leader.Token, map[string]any{"view_layer": false}, nil)
+	if e.call("GET", ws+"/access", member.Token, nil, &got); len(got.Layers[v1LayerID]) != 1 || got.Layers[v1LayerID]["view_layer"] != false {
+		t.Fatalf("a hidden layer: %+v", got.Layers)
+	}
+	if c := e.call("GET", ws+"/access", leader.Token, nil, &got); c != 200 || !got.Leader || got.Permissions["keep_rows"] != "all" || got.Layers[v1LayerID]["view_layer"] != true {
+		t.Fatalf("the leader: %d %+v", c, got)
+	}
+}
