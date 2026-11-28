@@ -289,11 +289,10 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
   ```json
   { "access_version": 7, "leader": false,
     "permissions": { "edit_rows": "own", "view_rows": "all", "keep_rows": "team", "export_data": true, "send_messages": true },
-    "layers": { "4f0e…": { "view_layer": true, "view_rows": "own", "keep_rows": "team", "edit_rows": "own", "delete_rows": "own" },
-                "9a1c…": { "view_layer": false } } }
+    "layers": { "4f0e…": { "view_layer": true, "view_rows": "own", "keep_rows": "team", "edit_rows": "own", "delete_rows": "own" } } }
   ```
 
-  - `permissions` 是 4.2 里的每一项，按 4.3 合在一起；`layers` 是每个没删的共享图层上，4.4 能覆盖的那几项。看不到的图层只写 `view_layer: false`。
+  - `permissions` 是 4.2 里的每一项，按 4.3 合在一起；`layers` 是自己看得到、没删的每个共享图层上，4.4 能覆盖的那几项。看不到的图层不列出，和别处一样当作没有。
   - 组长的 `leader` 为 `true`，样样都是最高一档。
 - 客户端用它决定手机上留什么、能导出什么（4.9），不用自己读身份和覆盖再算。存下来，`access_version` 变了（10.2、10.4）再读。
 

@@ -140,7 +140,7 @@ func TestV1MyAccess(t *testing.T) {
 		t.Fatalf("a member on the layer: %+v", on)
 	}
 	e.call("PUT", ws+"/layers/"+v1LayerID+"/overrides/member", leader.Token, map[string]any{"view_layer": false}, nil)
-	if e.call("GET", ws+"/access", member.Token, nil, &got); len(got.Layers[v1LayerID]) != 1 || got.Layers[v1LayerID]["view_layer"] != false {
+	if got = (access{}); e.call("GET", ws+"/access", member.Token, nil, &got) != 200 || got.Layers[v1LayerID] != nil {
 		t.Fatalf("a hidden layer: %+v", got.Layers)
 	}
 	if c := e.call("GET", ws+"/access", leader.Token, nil, &got); c != 200 || !got.Leader || got.Permissions["keep_rows"] != "all" || got.Layers[v1LayerID]["view_layer"] != true {

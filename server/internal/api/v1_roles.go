@@ -27,7 +27,7 @@ func (s *Server) v1RoleRoutes(mux *http.ServeMux) {
 }
 
 // v1MyAccess is what the caller may do, worked out (protocol 5.8): every
-// permission, and the per-layer ones on each shared layer that is not deleted.
+// permission, and the per-layer ones on each shared layer the caller sees.
 func (s *Server) v1MyAccess(w http.ResponseWriter, r *http.Request) {
 	who, ws := v1Who(r), r.PathValue("ws")
 	access, err := s.V1.Access(r.Context(), ws)
@@ -51,8 +51,7 @@ func (s *Server) v1MyAccess(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if access.Level(me, perm.ViewLayer, l.ID) == perm.None {
-			byLayer[l.ID] = map[string]any{perm.ViewLayer: false}
-			continue
+			continue // a layer one cannot see is not there (protocol 5.5, 8.2)
 		}
 		on := make(map[string]any, len(perm.Overridable))
 		for p := range perm.Overridable {
