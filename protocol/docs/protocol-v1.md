@@ -201,11 +201,13 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 ### 5.1 工作区
 
-- `GET /api/v1/workspaces/{ws}`：工作区信息 `{id, name, archived_at?, leader, fingerprint, invite_code?, access_version}`。
+- `GET /api/v1/workspaces/{ws}`：工作区信息 `{id, name, archived_at?, leader, fingerprint, invite_code?, access_version, member_storage}`。
   - `fingerprint` 是服务端证书的公钥指纹（3.4），组长核对用；服务端没有自己的证书（比如放在反向代理后面）时不带。
   - `invite_code` 只返回给有 `manage_members` 的人。
   - `access_version` 是请求人自己的权限版本（10.2）。
-- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?}`：改名、归档或重新打开，要 `manage_workspace`。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
+  - `member_storage` 是成员在手机上保不保存工作区：`local`（保存，新建的工作区都是这个）或 `online`（只有组长保存，别人在线用，见 [ADR 0018](../../docs/adr/0018-online-projects.md)）。客户端照着做，服务端管不了，也不检查。
+- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, member_storage?}`：改名、归档或重新打开、改成员保不保存，要 `manage_workspace`。`member_storage` 只能是 `local` 或 `online`，否则 `400 invalid`。要在线用的工作区，组长建好以后、发出邀请码之前就改。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
+- `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, member_storage}`。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
 - `POST /invite/reset`：重置邀请码，返回 `{invite_code}`，要 `manage_members`。
 
 ### 5.2 成员

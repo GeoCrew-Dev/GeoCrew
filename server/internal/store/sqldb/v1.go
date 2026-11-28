@@ -63,7 +63,7 @@ func (v *V1) CreateWorkspace(ctx context.Context, name, nickname, device string)
 	if err != nil {
 		return v1.Joined{}, err
 	}
-	ws := v1.Workspace{ID: randHex(8), Name: name, InviteCode: code, Leader: randHex(8), CreatedAt: at}
+	ws := v1.Workspace{ID: randHex(8), Name: name, InviteCode: code, Leader: randHex(8), CreatedAt: at, MemberStorage: v1.StorageLocal}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO v1_workspaces (id, name, invite_code, leader, created_at) VALUES (?,?,?,?,?)`,
 		ws.ID, ws.Name, ws.InviteCode, ws.Leader, fmtV1Time(at)); err != nil {
 		return v1.Joined{}, err
@@ -77,6 +77,15 @@ func (v *V1) CreateWorkspace(ctx context.Context, name, nickname, device string)
 		return v1.Joined{}, err
 	}
 	return j, tx.Commit()
+}
+
+func (v *V1) InviteInfo(ctx context.Context, inviteCode string) (v1.Workspace, error) {
+	code := strings.ToUpper(strings.TrimSpace(inviteCode))
+	ws, err := scanV1Workspace(v.d.db.QueryRowContext(ctx, v1WorkspaceSelect+` WHERE invite_code = ?`, code))
+	if errors.Is(err, store.ErrNotFound) {
+		return v1.Workspace{}, store.ErrBadInvite
+	}
+	return ws, err
 }
 
 func (v *V1) Join(ctx context.Context, inviteCode, nickname, device string) (v1.Joined, error) {
@@ -144,12 +153,12 @@ func (v *V1) addMember(ctx context.Context, tx *Tx, ws v1.Workspace, id, nicknam
 	return v1.Joined{Workspace: ws, Member: m, Device: dev, Token: token}, nil
 }
 
-const v1WorkspaceSelect = `SELECT id, name, invite_code, leader, created_at, archived_at FROM v1_workspaces`
+const v1WorkspaceSelect = `SELECT id, name, invite_code, leader, created_at, archived_at, member_storage FROM v1_workspaces`
 
 func scanV1Workspace(r rowScanner) (v1.Workspace, error) {
 	var ws v1.Workspace
 	var created, archived string
-	err := r.Scan(&ws.ID, &ws.Name, &ws.InviteCode, &ws.Leader, &created, &archived)
+	err := r.Scan(&ws.ID, &ws.Name, &ws.InviteCode, &ws.Leader, &created, &archived, &ws.MemberStorage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ws, store.ErrNotFound
 	}

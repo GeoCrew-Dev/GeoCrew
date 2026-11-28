@@ -27,7 +27,18 @@ type Workspace struct {
 	Leader     string // the leader's member id
 	CreatedAt  time.Time
 	ArchivedAt *time.Time
+	// MemberStorage says whether members keep the workspace on their phones
+	// (StorageLocal) or only the leader does, the others working online
+	// (StorageOnline, protocol 5.1). Clients honour it; the server cannot
+	// see to it.
+	MemberStorage string
 }
+
+// What Workspace.MemberStorage may be.
+const (
+	StorageLocal  = "local"
+	StorageOnline = "online"
+)
 
 // Member is one person in a workspace. Roles are the roles besides the base
 // role perm.Base, sorted. AccessVersion goes up whenever what the member may
@@ -59,10 +70,12 @@ type Joined struct {
 	Token     string
 }
 
-// WorkspaceUpdate renames, archives or reopens a workspace; nil fields stay as they are.
+// WorkspaceUpdate renames, archives or reopens a workspace, or says where
+// members keep it; nil fields stay as they are.
 type WorkspaceUpdate struct {
-	Name     *string
-	Archived *bool
+	Name          *string
+	Archived      *bool
+	MemberStorage *string
 }
 
 // Role is a named set of permissions (protocol 4.1, 5.4). Position orders
@@ -336,6 +349,9 @@ type Store interface {
 	// An unknown code is store.ErrBadInvite; an archived workspace refuses
 	// with store.ErrArchived.
 	Join(ctx context.Context, inviteCode, nickname, device string) (Joined, error)
+	// InviteInfo is the workspace invite code [inviteCode] is for, to show
+	// before joining (protocol 5.1); an unknown code is store.ErrBadInvite.
+	InviteInfo(ctx context.Context, inviteCode string) (Workspace, error)
 	// Authenticate resolves a device token to its member and device. A
 	// revoked device, a removed member, a token of another workspace or no
 	// token at all is store.ErrUnauthorized.

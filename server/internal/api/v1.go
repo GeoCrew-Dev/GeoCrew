@@ -25,6 +25,7 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
 	mux.HandleFunc("POST /api/v1/workspaces", s.limited(joins, s.v1Create))
 	mux.HandleFunc("POST /api/v1/join", s.limited(joins, s.v1Join))
+	mux.HandleFunc("GET /api/v1/invites/{code}", s.limited(joins, s.v1Invite))
 	ws := "/api/v1/workspaces/{ws}"
 	mux.Handle("GET "+ws, s.v1Auth(s.v1Workspace))
 	mux.Handle("PATCH "+ws, s.v1Auth(s.v1UpdateWorkspace))
@@ -66,6 +67,7 @@ type v1WorkspaceJSON struct {
 	InviteCode    string     `json:"invite_code,omitempty"`
 	Fingerprint   string     `json:"fingerprint,omitempty"`
 	AccessVersion int64      `json:"access_version"`
+	MemberStorage string     `json:"member_storage"`
 }
 
 type v1MemberJSON struct {
@@ -92,7 +94,8 @@ func v1Member(m v1.Member) v1MemberJSON {
 // v1WorkspaceFor is the workspace as member sees it: the invite code only
 // for those who may manage members (protocol 5.1).
 func (s *Server) v1WorkspaceFor(ctx context.Context, ws v1.Workspace, m v1.Member) (v1WorkspaceJSON, error) {
-	out := v1WorkspaceJSON{ID: ws.ID, Name: ws.Name, Leader: ws.Leader, CreatedAt: ws.CreatedAt.UTC(), Fingerprint: s.Fingerprint, AccessVersion: m.AccessVersion}
+	out := v1WorkspaceJSON{ID: ws.ID, Name: ws.Name, Leader: ws.Leader, CreatedAt: ws.CreatedAt.UTC(), Fingerprint: s.Fingerprint,
+		AccessVersion: m.AccessVersion, MemberStorage: ws.MemberStorage}
 	if ws.ArchivedAt != nil {
 		at := ws.ArchivedAt.UTC()
 		out.ArchivedAt = &at
@@ -145,6 +148,21 @@ func (s *Server) v1Create(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := s.V1.CreateWorkspace(r.Context(), name, nickname, device)
 	s.v1Answer(w, r, http.StatusCreated, j, err)
+}
+
+// v1Invite is what an invite code is for, shown before joining (protocol
+// 5.1): the workspace's name and whether members keep it on their phones.
+// Limited like joining: it tells whether a code is good.
+func (s *Server) v1Invite(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.V1.InviteInfo(r.Context(), r.PathValue("code"))
+	if err == nil && ws.ArchivedAt != nil {
+		err = store.ErrArchived
+	}
+	if err != nil {
+		s.v1Fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": ws.Name, "member_storage": ws.MemberStorage})
 }
 
 // v1Join takes an invite code, making a new member, or a transfer code,
@@ -235,8 +253,9 @@ func (s *Server) v1Workspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name     *string `json:"name"`
-		Archived *bool   `json:"archived"`
+		Name          *string `json:"name"`
+		Archived      *bool   `json:"archived"`
+		MemberStorage *string `json:"member_storage"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -250,7 +269,7 @@ func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		req.Name = &name
 	}
 	who := v1Who(r)
-	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived})
+	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived, MemberStorage: req.MemberStorage})
 	if err != nil {
 		s.v1Refused(w, r, err, perm.ManageWorkspace)
 		return

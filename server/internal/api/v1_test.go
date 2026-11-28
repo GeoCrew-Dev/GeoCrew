@@ -18,6 +18,7 @@ type v1JoinedResp struct {
 		InviteCode    string  `json:"invite_code"`
 		Fingerprint   string  `json:"fingerprint"`
 		AccessVersion int64   `json:"access_version"`
+		MemberStorage string  `json:"member_storage"`
 	} `json:"workspace"`
 	Member struct {
 		ID       string   `json:"id"`
@@ -30,6 +31,47 @@ type v1JoinedResp struct {
 type v1Error struct {
 	Error      string `json:"error"`
 	Permission string `json:"permission"`
+}
+
+// Where members keep the workspace, set by the leader, and an invite looked at
+// before joining (protocol 5.1).
+func TestV1MemberStorageAndInvite(t *testing.T) {
+	e := newEnv(t)
+	var leader, member v1JoinedResp
+	e.call("POST", "/api/v1/workspaces", "", map[string]string{"name": "保密组", "nickname": "组长", "device": "S24"}, &leader)
+	if leader.Workspace.MemberStorage != "local" {
+		t.Fatalf("a new workspace: %+v", leader.Workspace)
+	}
+	ws := "/api/v1/workspaces/" + leader.Workspace.ID
+	var fail v1Error
+	if c := e.call("PATCH", ws, leader.Token, map[string]any{"member_storage": "cloud"}, &fail); c != 400 || fail.Error != "invalid" {
+		t.Fatalf("another value: %d %+v", c, fail)
+	}
+	if c := e.call("PATCH", ws, leader.Token, map[string]any{"member_storage": "online"}, &leader.Workspace); c != 200 || leader.Workspace.MemberStorage != "online" {
+		t.Fatalf("online: %d %+v", c, leader.Workspace)
+	}
+
+	var invite struct {
+		Name          string `json:"name"`
+		MemberStorage string `json:"member_storage"`
+	}
+	code := leader.Workspace.InviteCode
+	if c := e.call("GET", "/api/v1/invites/"+strings.ToLower(code), "", nil, &invite); c != 200 || invite.Name != "保密组" || invite.MemberStorage != "online" {
+		t.Fatalf("invite: %d %+v", c, invite)
+	}
+	if c := e.call("GET", "/api/v1/invites/NOPE2345", "", nil, &fail); c != 404 || fail.Error != "bad_invite" {
+		t.Fatalf("unknown invite: %d %+v", c, fail)
+	}
+	if c := e.call("POST", "/api/v1/join", "", map[string]string{"invite_code": code, "nickname": "组员", "device": "Mate"}, &member); c != 200 || member.Workspace.MemberStorage != "online" {
+		t.Fatalf("join: %d %+v", c, member.Workspace)
+	}
+	if c := e.call("PATCH", ws, member.Token, map[string]any{"member_storage": "local"}, &fail); c != 403 || fail.Permission != "manage_workspace" {
+		t.Fatalf("a member sets it: %d %+v", c, fail)
+	}
+	e.call("PATCH", ws, leader.Token, map[string]any{"archived": true}, nil)
+	if c := e.call("GET", "/api/v1/invites/"+code, "", nil, &fail); c != 409 || fail.Error != "archived" {
+		t.Fatalf("archived: %d %+v", c, fail)
+	}
 }
 
 func TestV1Info(t *testing.T) {
