@@ -155,6 +155,9 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     created = p["created"]?.jsonPrimitive?.contentOrNull?.let { c -> runCatching { Instant.parse(c) }.getOrNull() },
                     online = p["online"]?.jsonPrimitive?.contentOrNull == "true",
                 )
+            }.also { listed ->
+                // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
+                withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
             }
             is Outcome.Failed -> failure = (if (listed.code == AppGraph.START_FAILED) startText else failedText).format(listed.message)
             else -> failure = failedText.format(listed.toString())

@@ -66,7 +66,16 @@ import org.geocrew.storage.SyncActions
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: () -> Unit, onConflicts: () -> Unit, onRejected: () -> Unit) {
+fun TeamScreen(
+    graph: AppGraph,
+    project: String,
+    onBack: () -> Unit,
+    onMembers: () -> Unit,
+    onConflicts: () -> Unit,
+    onRejected: () -> Unit,
+    // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
+    onGone: () -> Unit,
+) {
     // The team the project syncs with (sync.status), its invite code when this member may invite, and what is under way.
     var team by remember { mutableStateOf<JsonObject?>(null) }
     var invite by remember { mutableStateOf<String?>(null) }
@@ -85,6 +94,8 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
     // Where members keep the team, shown to pick from (the leader) or to read.
     var storageShown by remember { mutableStateOf(false) }
+    // Said, and then home: the online project is gone from the phone.
+    var gone by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -126,6 +137,11 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
         busy = true
         val done = graph.invoke(SyncActions.NOW)
         busy = false
+        // The team let this phone go, and the online project went with it (ADR 0018).
+        if (done is Outcome.Failed && done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED)) {
+            gone = sync.of(done)
+            return@launch
+        }
         failure = when {
             done !is Outcome.Done -> sync.of(done)
             done.output.jsonObject.text("archived") == "true" -> dissolvedText
@@ -145,8 +161,10 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
     // The team left: the project stays here as this phone's own.
     fun leave() = scope.launch {
         busy = true
+        val online = team?.text("online") == "true"
         val done = graph.invoke(SyncActions.LEAVE)
         busy = false
+        if (done is Outcome.Done && online) return@launch onGone()
         // The leader, not known here yet, is told to hand over first; the status then offers it.
         if (done is Outcome.Failed && done.code == SyncActions.OFFLINE) unreachable = true else if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
@@ -155,8 +173,10 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
     // The team let go of on this phone only: the server is not asked, and this phone's member stays there.
     fun leaveHere() = scope.launch {
         busy = true
+        val online = team?.text("online") == "true"
         val done = graph.invoke(SyncActions.LEAVE, buildJsonObject { put("here_only", true) })
         busy = false
+        if (done is Outcome.Done && online) return@launch onGone()
         if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
@@ -406,7 +426,7 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
             text = {
                 Text(
                     listOfNotNull(
-                        stringResource(R.string.team_leave_body),
+                        stringResource(if (team?.text("online") == "true") R.string.team_leave_online_body else R.string.team_leave_body),
                         if (unsent > 0) pluralStringResource(R.plurals.team_leave_unsent, unsent, unsent) else null,
                     ).joinToString("\n"),
                 )
@@ -495,6 +515,13 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
         AppDialog(
             onDismissRequest = { failure = null },
             confirmButton = { TextButton(onClick = { failure = null }) { Text(stringResource(R.string.ok)) } },
+            text = { Text(message) },
+        )
+    }
+    gone?.let { message ->
+        AppDialog(
+            onDismissRequest = onGone,
+            confirmButton = { TextButton(onClick = onGone) { Text(stringResource(R.string.ok)) } },
             text = { Text(message) },
         )
     }

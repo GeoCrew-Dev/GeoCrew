@@ -202,7 +202,8 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Table -> top.name
         else -> null
     }
-    val secure = shownProject != null && graph.isOnline(shownProject)
+    // Looked at again when a sync moves the project in or out of the online ones.
+    val secure = graph.storageMoves.let { shownProject != null && graph.isOnline(shownProject) }
     val activity = LocalActivity.current
     DisposableEffect(secure) {
         val window = activity?.window
@@ -253,6 +254,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 screen.name,
                 onBack = ::pop,
                 onMembers = { push(Screen.Members(screen.name)) },
+                onGone = { stack = listOf(Screen.Home.key) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onRejected = { push(Screen.Rejected(screen.name)) },
             )

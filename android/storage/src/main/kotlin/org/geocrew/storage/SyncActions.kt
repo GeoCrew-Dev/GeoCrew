@@ -152,24 +152,30 @@ class SyncActions(
             NOW, "Sync now",
             "Sends the open project's saved edits to the workspace it syncs with, then brings in the workspace's changes; a share cut " +
                 "short is finished first. Changes come in only while nothing is unsaved (pulled is null then). A dissolved team " +
-                "(archived) takes nothing: its changes still come in",
+                "(archived) takes nothing: its changes still come in. The project then moves where the team says members keep it " +
+                "(moved: online or local, ADR 0018); an online project is deleted once this phone is no longer in the team (removed) " +
+                "or the team is dissolved (dissolved)",
             Risk.SEND, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val online = workspace.isOnline(project.name)
             remote {
                 val client = SyncClient(transport(account.server, account.pin))
                 val info = client.info()
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
-                val archived = keepTeam(project.id, client, account)?.archived == true
-                if (!archived && !project.data(Outbox::linked)) sync.share()
-                val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch)
-                // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
-                val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
-                keepNicknames(sync.project, client, account)
-                ActionResult.Done(
+                val team = keepTeam(project.id, client, account)
+                val archived = team?.archived == true
+                // An online project keeps nothing of a team that ended (ADR 0018).
+                if (archived && online) return@remote letGoOnline(project.id, DISSOLVED, "the team was dissolved: the online project is deleted")
+                val out = try {
+                    if (!archived && !project.data(Outbox::linked)) sync.share()
+                    val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch)
+                    // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
+                    val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
+                    keepNicknames(sync.project, client, account)
                     buildJsonObject {
                         put("sent", pushed.sent)
                         put("rejected", pushed.rejected)
@@ -180,7 +186,17 @@ class SyncActions(
                         if (pulled == null) put("pulled", JsonNull) else put("pulled", pulled.rows)
                         put("layers", pulled?.layers ?: 0)
                         put("archived", archived)
-                    },
+                    }
+                } catch (e: ServerError) {
+                    // No longer in the team (taken out, signed out, the workspace gone): an online project goes.
+                    if (e.code in GONE && online) return@remote letGoOnline(project.id, REMOVED, "this phone is no longer in the team: the online project is deleted")
+                    throw e
+                }
+                // Then where the team says members keep it: the leader on the phone, the others online when the team is so.
+                val wanted = team?.let { it.memberStorage == MemberStorage.ONLINE && it.leader != account.member }
+                val moved = if (wanted != null && wanted != online) workspace.moveCurrent(wanted)?.also { ended += it } else null
+                ActionResult.Done(
+                    if (moved == null) out else JsonObject(out + ("moved" to JsonPrimitive(if (wanted == true) MemberStorage.ONLINE else MemberStorage.LOCAL))),
                     endsUndo = ended.distinct(),
                 )
             }
@@ -218,6 +234,8 @@ class SyncActions(
                         put("leader", team?.leader == it.member)
                         put("archived", team?.archived == true)
                         put("member_storage", team?.memberStorage ?: MemberStorage.LOCAL)
+                        // This phone's project is an online one (ADR 0018): leaving deletes it.
+                        put("online", workspace.isOnline(project.name))
                     }
                     put("waiting", waiting)
                     put("rejected", rejected)
@@ -298,8 +316,7 @@ class SyncActions(
                     // Signed out or the workspace gone: there is no team to end, only this phone to unlink.
                     if (e.code !in GONE) throw e
                 }
-                project.unlink()
-                accounts.remove(project.id)
+                letGo(project, account)
                 ActionResult.Done(buildJsonObject { put("dissolved", account.workspace) })
             }
         },
@@ -404,8 +421,7 @@ class SyncActions(
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             if (p.text("here_only") == "true") {
-                project.unlink()
-                accounts.remove(project.id)
+                letGo(project, account)
                 return@SyncAction ActionResult.Done(buildJsonObject { put("left", account.workspace); put("here_only", true) })
             }
             remote {
@@ -417,8 +433,7 @@ class SyncActions(
                     // Signed out or the workspace gone: this phone is no member there already.
                     if (e.code !in GONE) throw e
                 }
-                project.unlink()
-                accounts.remove(project.id)
+                letGo(project, account)
                 ActionResult.Done(buildJsonObject { put("left", account.workspace) })
             }
         },
@@ -560,6 +575,19 @@ class SyncActions(
         }
     }
 
+    // The team let go of here: a project kept on the phone stays as its own, an online one is deleted (ADR 0018).
+    private fun letGo(project: Project, account: SyncAccount) {
+        if (workspace.isOnline(project.name)) workspace.deleteCurrent() else project.unlink()
+        accounts.remove(project.id)
+    }
+
+    // The open online project deleted, the team being no longer this phone's: a failure [code] that says so.
+    private fun letGoOnline(project: String, code: String, message: String): ActionResult {
+        workspace.deleteCurrent()
+        accounts.remove(project)
+        return ActionResult.Failed(code, message)
+    }
+
     // Who leads the workspace and whether it is archived, kept for the status; null when the server did not say.
     private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
@@ -623,6 +651,12 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+
+        /** A failure: this phone is no longer in the team, and its online project was deleted (ADR 0018). */
+        const val REMOVED = "removed"
+
+        /** A failure: the team was dissolved, and this phone's online project was deleted (ADR 0018). */
+        const val DISSOLVED = "dissolved"
         const val DISSOLVE = "sync.dissolve"
         const val MEMBERS = "sync.members"
         const val MEMBER_STORAGE = "sync.member_storage"
