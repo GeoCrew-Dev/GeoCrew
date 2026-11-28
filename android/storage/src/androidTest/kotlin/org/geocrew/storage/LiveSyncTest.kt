@@ -309,6 +309,14 @@ class LiveSyncTest {
         leader.run(SyncActions.NOW)
         member.run(SyncActions.NOW)
         assertEquals(layers(leader)["丁"], layers(member)["丁"])
+
+        // A name a layer the team deleted has: hidden here, its table is still in the file.
+        leader.run(SyncActions.LAYER_DELETE, """{"layer": "乙"}""")
+        member.run(SyncActions.NOW)
+        leader.run(Workspace.LAYER_RENAME, """{"layer": "丁", "to": "乙"}""")
+        leader.run(SyncActions.NOW)
+        member.run(SyncActions.NOW)
+        assertEquals(layers(leader)["乙"], layers(member)["乙 2"])
     }
 
     @Test
