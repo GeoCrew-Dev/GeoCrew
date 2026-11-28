@@ -273,13 +273,20 @@ internal object Outbox {
 
     /**
      * The table of the rows' ids, made when first needed, with the editor
-     * column a project linked before it was there lacks.
+     * and owner columns a project linked before they were there lacks.
      */
     fun ensureRows(ds: VectorDataset) {
         ds.sql(ProjectFormat.ROWS_SCHEMA)
-        if (rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'editor'").isEmpty()) {
-            ds.sql("ALTER TABLE ${ProjectFormat.ROWS_TABLE} ADD COLUMN editor TEXT")
+        for (column in listOf("editor", "owner")) {
+            if (rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = ${quote(column)}").isEmpty()) {
+                ds.sql("ALTER TABLE ${ProjectFormat.ROWS_TABLE} ADD COLUMN $column TEXT")
+            }
         }
+    }
+
+    /** Row [uuid] was made by member [owner], as the server says (protocol v1 8.2): what keeping one's own rows goes by (4.9). */
+    fun owned(ds: VectorDataset, uuid: String, owner: String) {
+        ds.sql("UPDATE ${ProjectFormat.ROWS_TABLE} SET owner = ${quote(owner)} WHERE uuid = ${quote(uuid)}")
     }
 
     /** Row [uuid] was last edited by member [editor], or by this phone: [ME] until the server says who that was. */

@@ -143,11 +143,12 @@ internal data class Team(
     val access: MyAccess? = null,
 ) {
     /**
-     * Whether [member]'s phone keeps the team's project as an online one
-     * (ADR 0018): someone besides the leader, who may keep some shared layer
-     * not at all (keep_rows none, protocol v1 4.9).
+     * Whether [member]'s phone keeps the team's project in the app's own
+     * files, sealed when closed (ADR 0018): someone besides the leader, who
+     * may keep some shared layer less than all of it (keep_rows none, own or
+     * team; protocol v1 4.9).
      */
-    fun online(member: String): Boolean = member != leader && access?.let { !it.leader && it.leastKept == Level.NONE } == true
+    fun online(member: String): Boolean = member != leader && access?.let { !it.leader && it.leastKept < Level.ALL } == true
 
     companion object {
         /** A base role that matches no workspace type. */

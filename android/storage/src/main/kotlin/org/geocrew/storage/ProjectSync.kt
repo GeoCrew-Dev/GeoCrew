@@ -610,6 +610,7 @@ internal class ProjectSync(
                 changed.isNotEmpty() || moved
             }
         }
+        if (row.owner.isNotEmpty()) project.data { Outbox.owned(it, row.id, row.owner) }
         // A row with fields still to send keeps the base they were edited from: the server must see what changed alongside;
         // and this phone stays its last editor. Otherwise whoever made the row's latest change is.
         if (mine.isEmpty()) {

@@ -139,7 +139,7 @@ class SyncActions(
                 val sync = ProjectSync(project, client, account, changing(ended))
                 val pulled = sync.pull(info.maxPullBatch)
                 keepNicknames(sync.project, client, account)
-                keepTeam(sync.project.id, client, account)
+                keepTeam(sync.project.id, client, account)?.let { keepRules(sync.project, it, account) }
                 ActionResult.Done(
                     buildJsonObject {
                         put("project", sync.project.name)
@@ -171,9 +171,10 @@ class SyncActions(
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
                 val team = keepTeam(project.id, client, account)
+                team?.let { keepRules(project, it, account) }
                 val archived = team?.archived == true
-                // An online project keeps nothing of a team that ended (ADR 0018).
-                if (archived && online) return@remote letGoOnline(project.id, DISSOLVED, "the team was dissolved: the online project is deleted")
+                // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
+                if (archived && online) return@remote letGoOnline(project, DISSOLVED, "the team was dissolved")
                 val out = try {
                     if (!archived && !project.data(Outbox::linked)) sync.share()
                     val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch)
@@ -196,7 +197,7 @@ class SyncActions(
                     // more of the workspace itself first: a request within the sync may answer not_found for its own reasons.
                     val gone = e.code in GONE && online &&
                         runCatching { client.workspace(account.workspace, account.token) }.exceptionOrNull().let { it is ServerError && it.code in GONE }
-                    if (gone) return@remote letGoOnline(project.id, REMOVED, "this phone is no longer in the team: the online project is deleted")
+                    if (gone) return@remote letGoOnline(project, REMOVED, "this phone is no longer in the team")
                     throw e
                 }
                 // Then where the team's settings for this member say: online when some shared layer is kept off the phone.
@@ -318,6 +319,7 @@ class SyncActions(
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            if (workspace.isOnline(project.name)) unsaved()?.let { return@SyncAction it }
             remote {
                 try {
                     SyncClient(transport(account.server, account.pin)).archive(account.workspace, account.token, true)
@@ -459,6 +461,8 @@ class SyncActions(
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            // What may stay moves out of the app's files, which waits for unsaved edits.
+            if (workspace.isOnline(project.name)) unsaved()?.let { return@SyncAction it }
             if (p.text("here_only") == "true") {
                 letGo(project, account)
                 return@SyncAction ActionResult.Done(buildJsonObject { put("left", account.workspace); put("here_only", true) })
@@ -614,17 +618,50 @@ class SyncActions(
         }
     }
 
-    // The team let go of here: a project kept on the phone stays as its own, an online one is deleted (ADR 0018).
+    // The team let go of here: a project kept on the phone stays as its own; one kept in the app keeps what may stay after
+    // the team, as the phone's own, or is deleted when nothing may (ADR 0018, 0019).
     private fun letGo(project: Project, account: SyncAccount) {
-        if (workspace.isOnline(project.name)) workspace.deleteCurrent() else project.unlink()
+        when {
+            !workspace.isOnline(project.name) -> project.unlink()
+            project.data(Keeping::policy)?.keepsAfterLeaving == true -> keepWhatStays(project)
+            else -> workspace.deleteCurrent()
+        }
         accounts.remove(project.id)
     }
 
-    // The open online project deleted, the team being no longer this phone's: a failure [code] that says so.
-    private fun letGoOnline(project: String, code: String, message: String): ActionResult {
+    // The team being no longer this phone's, found at a sync: the open online project keeps what may stay, or is deleted;
+    // a failure [code] that says which (code_kept). Unsaved edits wait for the next sync when something stays.
+    private fun letGoOnline(project: Project, code: String, message: String): ActionResult {
+        if (project.data(Keeping::policy)?.keepsAfterLeaving == true) {
+            unsaved()?.let { return it }
+            keepWhatStays(project)
+            accounts.remove(project.id)
+            return ActionResult.Failed("${code}_kept", "$message: what this member may keep stays as the phone's own project")
+        }
         workspace.deleteCurrent()
-        accounts.remove(project)
-        return ActionResult.Failed(code, message)
+        accounts.remove(project.id)
+        return ActionResult.Failed(code, "$message: the online project is deleted")
+    }
+
+    // What may stay after the team (protocol v1 4.9), taken out of the app's files as the phone's own project.
+    private fun keepWhatStays(project: Project) {
+        project.prune(leaving = true)
+        project.unlink()
+        project.data(Keeping::clear)
+        workspace.moveCurrent(false)
+    }
+
+    // This member's keeping rules written into the project, kept in the app's files, with the server's answer just now
+    // (protocol v1 4.9); one kept on the phone keeps everything and has none.
+    private fun keepRules(project: Project, team: Team, account: SyncAccount) {
+        val access = team.access
+        project.data { ds ->
+            if (team.online(account.member) && access != null) {
+                Keeping.record(ds, account.member, access, team.keepLeaseDays, System.currentTimeMillis())
+            } else {
+                Keeping.clear(ds)
+            }
+        }
     }
 
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
@@ -705,6 +742,10 @@ class SyncActions(
 
         /** A failure: the team was dissolved, and this phone's online project was deleted (ADR 0018). */
         const val DISSOLVED = "dissolved"
+
+        /** Failures: as [REMOVED] and [DISSOLVED], but what this member may keep stays as the phone's own project (ADR 0019). */
+        const val REMOVED_KEPT = "removed_kept"
+        const val DISSOLVED_KEPT = "dissolved_kept"
         const val DISSOLVE = "sync.dissolve"
         const val MEMBERS = "sync.members"
         const val WORKSPACE_TYPE = "sync.workspace_type"

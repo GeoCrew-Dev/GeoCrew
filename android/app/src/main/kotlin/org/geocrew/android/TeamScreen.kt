@@ -141,7 +141,7 @@ fun TeamScreen(
         val done = graph.invoke(SyncActions.NOW)
         busy = false
         // The team let this phone go, and the online project went with it (ADR 0018).
-        if (done is Outcome.Failed && done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED)) {
+        if (done is Outcome.Failed && done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT)) {
             gone = sync.of(done)
             return@launch
         }
