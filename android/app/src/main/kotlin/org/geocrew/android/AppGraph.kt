@@ -108,7 +108,10 @@ class AppGraph(private val app: Application) {
         NativeData.setup(app)
         val folder = root
         // Online projects (ADR 0018) in the app's own files, kept out of backups.
-        val ws = Workspace(Projects(folder, File(app.noBackupFilesDir, "journals"), online = File(app.noBackupFilesDir, "online")))
+        val projects = Projects(folder, File(app.noBackupFilesDir, "journals"), online = File(app.noBackupFilesDir, "online"))
+        // Ones the app left open when it last stopped are put away before anything opens.
+        projects.putAwayLeftovers(except = null)
+        val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
