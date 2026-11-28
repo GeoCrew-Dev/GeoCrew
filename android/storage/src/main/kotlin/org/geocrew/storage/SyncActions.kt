@@ -120,8 +120,9 @@ class SyncActions(
                 if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 val joined = if (transfer != null) client.joinWithTransferCode(transfer, p.text("device")!!) else client.join(invite!!, p.text("nickname")!!, p.text("device")!!)
                 // A team that keeps some layer off members' phones gets an online project; its leader keeps the team's (ADR 0018, 0019).
+                // Not known (the request failed): online to be safe; the next sync moves it out when the team allows.
                 val access = runCatching { client.access(joined.workspace, joined.token) }.getOrNull()
-                val online = Team(joined.leader, archived = false, access = access).online(joined.member)
+                val online = if (access == null) joined.member != joined.leader else Team(joined.leader, archived = false, access = access).online(joined.member)
                 val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en", online)
                 if (opened !is ActionResult.Done) return@remote opened
                 val project = checkNotNull(workspace.current)
@@ -627,7 +628,7 @@ class SyncActions(
         val last = accounts.teamOf(project)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
         val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access
-        val type = if (fresh || last?.type == null) {
+        val type = if ((fresh && access !== last?.access) || last?.type == null) {
             runCatching { WorkspaceTypes.of(client.baseRole(account.workspace, account.token).permissions) ?: Team.CUSTOM }.getOrNull() ?: last?.type
         } else {
             last.type
