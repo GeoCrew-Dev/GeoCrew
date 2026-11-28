@@ -294,17 +294,19 @@ internal class ProjectSync(
     private fun followNames(layers: List<PulledLayer>) {
         val waiting = project.data(Outbox::waiting)
         val names = project.layers.associate { it.id to it.name }
+        // Every table in the file counts, the layers the team deleted (hidden here) too.
+        val tables = project.tableNames
         // id to the team's name, for the layers whose name here is not the team's, nor the team's made one this phone can have.
         val moving = layers.mapNotNull { l ->
             val team = l.name ?: return@mapNotNull null
             val here = names[l.id] ?: return@mapNotNull null
             if (l.deleted || Outbox.NAME in waiting[l.id].orEmpty()) return@mapNotNull null
-            val others = names.filterKeys { it != l.id }.values
-            if (here == team || here == Project.freeName(team, others)) null else l.id to team
+            if (here == team || here == Project.freeName(team, tables - here)) null else l.id to team
         }
         if (moving.isEmpty()) return
-        // The names they go to, worked out first: each free of the layers that stay and of the ones before it.
-        val taken = names.filterKeys { id -> moving.none { it.first == id } }.values.toMutableList()
+        // The names they go to, worked out first: each free of the tables that stay and of the ones before it.
+        val leaving = moving.mapTo(HashSet()) { names.getValue(it.first) }
+        val taken = tables.filterNot { it in leaving }.toMutableList()
         val to = moving.map { (id, team) -> id to Project.freeName(team, taken).also { taken += it } }
         // Nothing is unsaved while a pull comes in; were it, the page would come again with the next pull. The file
         // is opened again between the two steps: the second renames what the first named.

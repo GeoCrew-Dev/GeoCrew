@@ -1124,6 +1124,9 @@ class Project internal constructor(
      */
     fun freeLayerName(wanted: String): String = freeName(wanted, dataset.layers)
 
+    /** The names of every layer's table in the file, the hidden ones' too: names no other layer can have. */
+    internal val tableNames: List<String> get() = dataset.layers
+
     /**
      * Copies layer [sourceLayer] of [source] into the project as new layer
      * [name] (ADR 0002's import): its geometry type, its CRS, the fields
