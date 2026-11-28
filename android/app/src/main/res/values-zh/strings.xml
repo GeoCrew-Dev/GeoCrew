@@ -603,6 +603,7 @@
         <item quantity="other">还有 %d 项没提交，解散后不再提交。</item>
     </plurals>
     <string name="team_dissolve_action">解散</string>
+    <string name="team_not_shared">未共享</string>
     <string name="team_leave_here">只在本机断开</string>
     <string name="team_leave_here_body">服务器上你还是成员。</string>
     <string name="team_leave_here_leader">服务器上你还是组长。</string>
