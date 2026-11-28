@@ -32,6 +32,7 @@ func Run(t *testing.T, open Opener) {
 		{"Authenticate", authenticate},
 		{"Access", access},
 		{"UpdateWorkspace", updateWorkspace},
+		{"MemberStorage", memberStorage},
 		{"RemoveAndLeave", removeAndLeave},
 		{"TransferLeader", transferLeader},
 		{"Devices", devices},
@@ -229,6 +230,51 @@ func access(t *testing.T, open Opener) {
 	}
 	if _, err := s.Access(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("access to an unknown workspace: %v", err)
+	}
+}
+
+// Where members keep the workspace (protocol 5.1): on their phones unless the
+// leader says online, and what an invite code is for, before joining.
+func memberStorage(t *testing.T, open Opener) {
+	ctx := context.Background()
+	tm := newTeam(t, open(t, clock()))
+	s, l, a := tm.s, tm.lead.Member.ID, tm.a.Member.ID
+	if ws, _ := s.Workspace(ctx, tm.ws); ws.MemberStorage != v1.StorageLocal {
+		t.Fatalf("a new workspace keeps %q", ws.MemberStorage)
+	}
+	online, other := v1.StorageOnline, "cloud"
+	if _, err := s.UpdateWorkspace(ctx, tm.ws, a, v1.WorkspaceUpdate{MemberStorage: &online}); !errors.Is(err, store.ErrForbidden) {
+		t.Fatalf("a member sets it: %v", err)
+	}
+	if _, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{MemberStorage: &other}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("another value: %v", err)
+	}
+	ws, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{MemberStorage: &online})
+	if err != nil || ws.MemberStorage != v1.StorageOnline {
+		t.Fatalf("online: %v %+v", err, ws)
+	}
+	if got, _ := s.Workspace(ctx, tm.ws); got.MemberStorage != v1.StorageOnline {
+		t.Fatalf("stored %q", got.MemberStorage)
+	}
+	// Renaming leaves it as it is.
+	name := "改名"
+	if ws, _ := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{Name: &name}); ws.MemberStorage != v1.StorageOnline {
+		t.Fatalf("after a rename %q", ws.MemberStorage)
+	}
+
+	info, err := s.InviteInfo(ctx, " "+strings.ToLower(ws.InviteCode)+" ")
+	if err != nil || info.ID != tm.ws || info.Name != name || info.MemberStorage != v1.StorageOnline {
+		t.Fatalf("invite info: %v %+v", err, info)
+	}
+	if _, err := s.InviteInfo(ctx, "NOPE2345"); !errors.Is(err, store.ErrBadInvite) {
+		t.Fatalf("unknown code: %v", err)
+	}
+	code, _ := s.ResetInvite(ctx, tm.ws, l)
+	if _, err := s.InviteInfo(ctx, ws.InviteCode); !errors.Is(err, store.ErrBadInvite) {
+		t.Fatalf("old code: %v", err)
+	}
+	if info, err := s.InviteInfo(ctx, code); err != nil || info.ID != tm.ws {
+		t.Fatalf("new code: %v %+v", err, info)
 	}
 }
 

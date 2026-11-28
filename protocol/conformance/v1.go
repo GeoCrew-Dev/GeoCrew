@@ -246,5 +246,67 @@ func (s *suite) v1Checks() []check {
 			s.v1.invite = reset.InviteCode
 			return nil
 		}},
+		{section: "v1 §5.1", name: "成员保不保存工作区由组长设，凭邀请码可以先看工作区", v1: true, run: func() error {
+			var invite struct {
+				Name          string `json:"name"`
+				MemberStorage string `json:"member_storage"`
+			}
+			look := func() error {
+				r, err := s.c.do(http.MethodGet, "/api/v1/invites/"+strings.ToLower(s.v1.invite), "", nil, nil)
+				if err != nil {
+					return err
+				}
+				if err := expect(r, http.StatusOK, ""); err != nil {
+					return fmt.Errorf("凭邀请码看工作区：%w", err)
+				}
+				return r.json(&invite)
+			}
+			if err := look(); err != nil {
+				return err
+			}
+			if invite.Name == "" || invite.MemberStorage != "local" {
+				return fmt.Errorf("新工作区凭邀请码看到的应有名称、member_storage 为 local：%+v", invite)
+			}
+			if r, err := s.c.do(http.MethodGet, "/api/v1/invites/NOPE2345", "", nil, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusNotFound, "bad_invite"); err != nil {
+				return fmt.Errorf("不存在的邀请码：%w", err)
+			}
+			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.member, map[string]any{"member_storage": "online"}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusForbidden, ""); err != nil {
+				return fmt.Errorf("组员改成员保不保存：%w", err)
+			}
+			if r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "cloud"}, nil); err != nil {
+				return err
+			} else if err := expect(r, http.StatusBadRequest, "invalid"); err != nil {
+				return fmt.Errorf("member_storage 不是 local 或 online：%w", err)
+			}
+			r, err := s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "online"}, nil)
+			if err != nil {
+				return err
+			}
+			// Back to the default whatever happens below.
+			defer s.c.do(http.MethodPatch, v1Path(s.v1.ws, ""), s.v1.leader, map[string]any{"member_storage": "local"}, nil)
+			var ws struct {
+				MemberStorage string `json:"member_storage"`
+			}
+			if err := expect(r, http.StatusOK, ""); err != nil {
+				return fmt.Errorf("组长改成在线用：%w", err)
+			}
+			if err := r.json(&ws); err != nil {
+				return err
+			}
+			if ws.MemberStorage != "online" {
+				return fmt.Errorf("改成在线用后 member_storage 为 %q", ws.MemberStorage)
+			}
+			if err := look(); err != nil {
+				return err
+			}
+			if invite.MemberStorage != "online" {
+				return fmt.Errorf("改成在线用后凭邀请码看到 member_storage 为 %q", invite.MemberStorage)
+			}
+			return nil
+		}},
 	}
 }

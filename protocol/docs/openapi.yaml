@@ -869,6 +869,29 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
 
+  /api/v1/invites/{code}:
+    get:
+      tags: [v1]
+      operationId: v1Invite
+      summary: What an invite code is for, to show before joining (v1 5.1); rate-limited with joining
+      security: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string }, description: "8 characters, case-insensitive" }
+      responses:
+        "200":
+          description: The workspace's name and whether members keep it on their phones
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, member_storage]
+                properties:
+                  name: { type: string }
+                  member_storage: { type: string, enum: [local, online] }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
   /api/v1/join:
     post:
       tags: [v1]
@@ -920,7 +943,7 @@ paths:
     patch:
       tags: [v1]
       operationId: v1UpdateWorkspace
-      summary: Rename, archive or reopen the workspace; needs manage_workspace (v1 5.1)
+      summary: Rename, archive or reopen the workspace, or say whether members keep it on their phones; needs manage_workspace (v1 5.1)
       requestBody:
         required: true
         content:
@@ -930,6 +953,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 archived: { type: boolean }
+                member_storage: { type: string, enum: [local, online] }
       responses:
         "200":
           description: Workspace
@@ -2015,6 +2039,10 @@ components:
         invite_code: { type: string, description: Only for those with manage_members }
         fingerprint: { type: string, description: "SHA-256 of the server certificate's public key, base64url; absent while the server has no certificate of its own (v1 3.4)" }
         access_version: { type: integer, format: int64, description: The caller's own access version (v1 10.2) }
+        member_storage:
+          type: string
+          enum: [local, online]
+          description: "Whether members keep the workspace on their phones (local) or only the leader does, the others working online (online); clients honour it (v1 5.1)"
 
     V1Member:
       type: object

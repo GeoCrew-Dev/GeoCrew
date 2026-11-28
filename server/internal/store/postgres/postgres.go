@@ -347,4 +347,6 @@ var migrations = []string{
 	);
 	CREATE UNIQUE INDEX v1_uploads_member_file ON v1_uploads(workspace_id, member_id, sha256);
 	CREATE INDEX v1_uploads_updated ON v1_uploads(updated_at);`,
+	// Whether members keep the workspace on their phones (protocol 5.1).
+	`ALTER TABLE v1_workspaces ADD COLUMN member_storage TEXT NOT NULL DEFAULT 'local';`,
 }
