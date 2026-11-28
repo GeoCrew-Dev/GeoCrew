@@ -123,7 +123,9 @@ class SyncActions(
                 val info = client.info()
                 if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 val joined = if (transfer != null) client.joinWithTransferCode(transfer, p.text("device")!!) else client.join(invite!!, p.text("nickname")!!, p.text("device")!!)
-                val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en")
+                // A team whose members keep nothing on the phone gets an online project; its leader keeps the team's (ADR 0018).
+                val online = joined.memberStorage == MemberStorage.ONLINE && joined.member != joined.leader
+                val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en", online)
                 if (opened !is ActionResult.Done) return@remote opened
                 val project = checkNotNull(workspace.current)
                 val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)

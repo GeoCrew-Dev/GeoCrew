@@ -10,6 +10,7 @@ import java.net.URI
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -42,7 +43,11 @@ class LiveSyncTest {
     private class Phone(context: android.content.Context, name: String) {
         val accounts = File(context.noBackupFilesDir, "sync-$name").apply { deleteRecursively() }
         val workspace = Workspace(
-            Projects(File(context.filesDir, "GeoCrew-$name").apply { deleteRecursively() }, File(context.noBackupFilesDir, "journals-$name").apply { deleteRecursively() }),
+            Projects(
+                File(context.filesDir, "GeoCrew-$name").apply { deleteRecursively() },
+                File(context.noBackupFilesDir, "journals-$name").apply { deleteRecursively() },
+                File(context.noBackupFilesDir, "online-$name").apply { deleteRecursively() },
+            ),
         )
         private val registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
@@ -53,7 +58,8 @@ class LiveSyncTest {
         fun run(action: String, params: String = "{}"): JsonObject {
             val done = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
             assertTrue(done is Outcome.Done, "$action: $done")
-            return done.output.jsonObject
+            // Some actions answer with nothing, as closing a project does.
+            return done.output as? JsonObject ?: JsonObject(emptyMap())
         }
 
         // The code [action] fails with.
@@ -379,6 +385,44 @@ class LiveSyncTest {
         assertEquals("local", storage(leader))
         member.run(SyncActions.NOW)
         assertEquals("local", storage(member))
+    }
+
+    @Test
+    fun aMemberOfAnOnlineTeamKeepsTheTeamsRowsOnlyWhileTheProjectIsOpen() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-online-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调在线工程", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        leader.run(Editing.START, """{"layer": "野外点"}""")
+        leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+        leader.run(Editing.SAVE, """{"layer": "野外点"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+            .getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-online-member")
+        val name = member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+            .getValue("project").jsonPrimitive.content
+        val project = checkNotNull(member.workspace.current)
+        assertTrue(project.folder.path.contains("online-live-online-member"), "an online project, in the app's own files")
+        assertEquals(1, project.target("野外点").store.features().size)
+
+        // The member adds a point offline-like, and closes before sending it.
+        member.run(Editing.START, """{"layer": "野外点"}""")
+        member.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "M001"}}""")
+        member.run(Editing.SAVE, """{"layer": "野外点"}""")
+        member.run(Workspace.CLOSE)
+        assertTrue(project.folder.walkTopDown().filter { it.isFile }.all { Sealing.sealed(it) })
+
+        // Opened again: only its own point, until a sync sends it and brings the team's in.
+        member.run(Workspace.OPEN, """{"name": "$name"}""")
+        fun names() = checkNotNull(member.workspace.current).target("野外点").store.features().map { it.properties.getValue("点名").jsonPrimitive.content }.toSet()
+        assertEquals(setOf("M001"), names())
+        member.run(SyncActions.NOW)
+        assertEquals(setOf("D001", "M001"), names())
+        leader.run(SyncActions.NOW)
+        assertEquals(2, checkNotNull(leader.workspace.current).target("野外点").store.features().size)
+        // The leader keeps the team's project on the phone.
+        assertFalse(checkNotNull(leader.workspace.current).folder.path.startsWith(context.noBackupFilesDir.path))
     }
 
     @Test

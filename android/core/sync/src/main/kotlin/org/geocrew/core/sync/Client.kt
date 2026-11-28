@@ -83,7 +83,15 @@ data class ServerInfo(
 )
 
 /** Signed in to a workspace (protocol v1 3.4): who the member is, and the device's token, given only once. */
-data class Joined(val workspace: String, val workspaceName: String, val member: String, val leader: String, val inviteCode: String?, val token: String)
+data class Joined(
+    val workspace: String,
+    val workspaceName: String,
+    val member: String,
+    val leader: String,
+    val inviteCode: String?,
+    val token: String,
+    val memberStorage: String = MemberStorage.LOCAL,
+)
 
 /**
  * Where the upload of a file stands (protocol v1 9.2): the workspace has the
@@ -431,7 +439,10 @@ class SyncClient(private val transport: Transport) {
 
     private fun joined(o: JsonObject): Joined {
         val ws = o.obj("workspace")
-        return Joined(ws.text("id").orEmpty(), ws.text("name").orEmpty(), o.obj("member").text("id").orEmpty(), ws.text("leader").orEmpty(), ws.text("invite_code"), o.text("token").orEmpty())
+        return Joined(
+            ws.text("id").orEmpty(), ws.text("name").orEmpty(), o.obj("member").text("id").orEmpty(), ws.text("leader").orEmpty(),
+            ws.text("invite_code"), o.text("token").orEmpty(), ws.text("member_storage") ?: MemberStorage.LOCAL,
+        )
     }
 
     private fun layerOf(o: JsonObject) = PulledLayer(
