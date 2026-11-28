@@ -340,7 +340,7 @@ fun TeamScreen(
                 item {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_type)) },
-                        supportingContent = { Text(stringResource(workspaceTypeName(team?.text("type")))) },
+                        supportingContent = { Text(team?.text("type")?.let { stringResource(workspaceTypeName(it)) } ?: "—") },
                         leadingContent = { Icon(Icons.Rounded.Tune, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy) { typeShown = true },
