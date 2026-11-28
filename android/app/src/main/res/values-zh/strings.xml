@@ -587,6 +587,14 @@
     <plurals name="rejected_count">
         <item quantity="other">%d 条修改</item>
     </plurals>
+    <string name="team_leave">离开团队</string>
+    <string name="team_leave_title">离开团队？</string>
+    <string name="team_leave_body">工程留在本机，不再和团队同步。</string>
+    <plurals name="team_leave_unsent">
+        <item quantity="other">还有 %d 项没提交，离开后不再提交。</item>
+    </plurals>
+    <string name="team_leave_action">离开</string>
+    <string name="sync_leader_stays">组长要先把团队转给别人才能离开</string>
     <string name="sync_stale">团队刚改过这个图层，已更新，再试一次</string>
     <string name="sync_name_taken">团队已有这个名字的字段</string>
     <string name="sync_forbidden">没有权限</string>

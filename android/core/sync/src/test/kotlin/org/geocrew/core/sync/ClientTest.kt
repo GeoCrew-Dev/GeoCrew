@@ -97,6 +97,15 @@ class ClientTest {
     }
 
     @Test
+    fun aMemberLeavesAndTheLeaderMustHandOverFirst() {
+        val fake = Fake(listOf(Reply(204, ""), Reply(409, """{"error": "leader_must_transfer", "message": "the leader must hand over before leaving"}""")))
+        val client = SyncClient(fake)
+        client.removeMember("w1", "t2", "m2")
+        assertEquals("DELETE" to "/api/v1/workspaces/w1/members/m2", fake.sent[0].first to fake.sent[0].second)
+        assertEquals("leader_must_transfer", assertFailsWith<ServerError> { client.removeMember("w1", "t1", "m1") }.code)
+    }
+
+    @Test
     fun theMembersAreListedByIdAndNickname() {
         val fake = Fake(
             listOf(

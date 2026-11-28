@@ -54,6 +54,8 @@ class SyncPushTest {
         private val uploads = mutableMapOf<String, Triple<String, Long, ByteArrayOutputStream>>()
         val events = mutableListOf<String>()
         var refuseUploads = false
+        var leaderStays = false // the member leaving is the leader, who must hand over first
+        val left = mutableListOf<String>()
 
         override fun sendBytes(method: String, path: String, token: String?, body: ByteArray): Reply {
             val id = path.substringAfter("/uploads/").substringBefore("?")
@@ -81,6 +83,12 @@ class SyncPushTest {
                     assertEquals("t1", token)
                     layers += o!!
                     Reply(200, buildJsonObject { put("id", o.getValue("id")); put("geometry_type", o.getValue("geometry_type")); put("crs", o.getValue("crs")); put("fields", o.getValue("fields")); put("schema_version", 1); put("seq", ++seq) }.toString())
+                }
+                method == "DELETE" && path.contains("/members/") -> if (leaderStays) {
+                    Reply(409, """{"error": "leader_must_transfer", "message": "the leader must hand over before leaving"}""")
+                } else {
+                    left += path.substringAfterLast("/")
+                    Reply(204, "")
                 }
                 path.endsWith("/uploads") && refuseUploads -> Reply(403, """{"error": "forbidden", "message": "edit_rows is required"}""")
                 path.endsWith("/uploads") -> {
@@ -379,6 +387,38 @@ class SyncPushTest {
         assertEquals(pushesSoFar, server.pushes.size, "nothing more to send")
         assertEquals(1, output(run(SyncActions.STATUS)).getValue("rejected").jsonPrimitive.int)
         assertEquals(SyncActions.LINKED, (run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}""") as Outcome.Failed).code)
+    }
+
+    @Test
+    fun aMemberLeavesAndTheProjectStaysAsItsOwn() {
+        run(Workspace.CREATE, """{"name": "离开", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+
+        // The leader hands over first: nothing changes here.
+        server.leaderStays = true
+        assertEquals(SyncActions.LEADER_MUST_TRANSFER, (run(SyncActions.LEAVE) as Outcome.Failed).code)
+        assertTrue(output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+
+        // A member leaves: the server takes it out; here the project is this phone's own, its edits not recorded.
+        server.leaderStays = false
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D002", 114.4)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.LEAVE))
+        assertEquals(listOf("m1"), server.left)
+        assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+        assertEquals(SyncActions.NOT_LINKED, (run(SyncActions.NOW) as Outcome.Failed).code)
+        assertEquals(2, workspace.current!!.target("野外点").store.features().size, "the features stay")
+        assertTrue(workspace.current!!.outbox.isEmpty())
+
+        // Shared with a team again, it goes whole: both points, the one never sent too.
+        val pushes = server.pushes.size
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        assertEquals(2, server.pushes.drop(pushes).flatten().count { it.getValue("layer").jsonPrimitive.content != "layers" })
     }
 
     @Test

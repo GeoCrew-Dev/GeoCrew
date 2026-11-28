@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dns
@@ -92,6 +93,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     var busy by remember { mutableStateOf(false) }
     var shownInvite by remember { mutableStateOf<String?>(null) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var leaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -141,6 +143,15 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
         val done = graph.invoke(SyncActions.NOW)
         busy = false
         failure = if (done is Outcome.Done) renamedFields(context, done.output.jsonObject) else sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    // The team left: the project stays here as this phone's own.
+    fun leave() = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.LEAVE)
+        busy = false
+        if (done !is Outcome.Done) failure = sync.of(done)
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
@@ -323,10 +334,42 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                         modifier = Modifier.clickable(enabled = !busy) { showInvite() },
                     )
                 }
+                // Leaving is a right no setting takes away (protocol v1 5.2); the project stays here.
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.team_leave), color = MaterialTheme.colorScheme.error) },
+                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) { leaving = true },
+                    )
+                }
             }
         }
     }
 
+    if (leaving) {
+        // What has not reached the team yet does not after leaving: said, with how much.
+        val unsent = listOf("waiting", "rejected", "files", "structure").sumOf { team?.number(it) ?: 0 }
+        AppDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.team_leave_title)) },
+            text = {
+                Text(
+                    listOfNotNull(
+                        stringResource(R.string.team_leave_body),
+                        if (unsent > 0) pluralStringResource(R.plurals.team_leave_unsent, unsent, unsent) else null,
+                    ).joinToString("\n"),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    leave()
+                }) { Text(stringResource(R.string.team_leave_action), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     if (sharing) {
         ShareDialog(
             project = project,

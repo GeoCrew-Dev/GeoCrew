@@ -67,6 +67,7 @@ internal class SyncTexts(
     private val notUploaded: String,
     private val stale: String,
     private val nameTaken: String,
+    private val leaderStays: String,
     private val failed: String,
 ) {
     fun of(outcome: Outcome): String = when ((outcome as? Outcome.Failed)?.code) {
@@ -84,6 +85,7 @@ internal class SyncTexts(
         SyncActions.NOT_UPLOADED -> notUploaded
         SyncActions.STALE -> stale
         SyncActions.NAME_TAKEN -> nameTaken
+        SyncActions.LEADER_MUST_TRANSFER -> leaderStays
         else -> failed.format((outcome as? Outcome.Failed)?.message ?: outcome.toString())
     }
 }
@@ -104,6 +106,7 @@ internal fun syncTexts() = SyncTexts(
     notUploaded = stringResource(R.string.attachment_not_uploaded),
     stale = stringResource(R.string.sync_stale),
     nameTaken = stringResource(R.string.sync_name_taken),
+    leaderStays = stringResource(R.string.sync_leader_stays),
     failed = stringResource(R.string.action_failed),
 )
 
