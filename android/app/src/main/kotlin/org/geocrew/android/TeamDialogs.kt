@@ -4,14 +4,19 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -153,13 +160,15 @@ fun ShareDialog(project: String, onDismiss: () -> Unit, onShare: (server: String
     )
 }
 
-/** Joining a team workspace: the server's address, the invite code and the user's nickname. */
+/** Joining a team workspace: the server's address, and the invite code with the user's nickname, or a transfer code. */
 @Composable
-fun JoinDialog(onDismiss: () -> Unit, onJoin: (server: String, code: String, nickname: String) -> Unit) {
+fun JoinDialog(onDismiss: () -> Unit, onJoin: (server: String, code: String, nickname: String?) -> Unit) {
     var server by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
-    val ready = usable(server) && code.isNotBlank() && nickname.isNotBlank() && nickname.trim().length <= 32
+    // An invite code makes a new member; a transfer code (protocol v1 5.3) signs the member in again on this phone.
+    var transfer by remember { mutableStateOf(false) }
+    val ready = usable(server) && code.isNotBlank() && (transfer || (nickname.isNotBlank() && nickname.trim().length <= 32))
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
@@ -167,18 +176,33 @@ fun JoinDialog(onDismiss: () -> Unit, onJoin: (server: String, code: String, nic
         title = { Text(stringResource(R.string.team_join)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false to R.string.team_invite, true to R.string.team_transfer_code).forEachIndexed { i, (isTransfer, label) ->
+                        SegmentedButton(selected = transfer == isTransfer, onClick = { transfer = isTransfer }, shape = SegmentedButtonDefaults.itemShape(i, 2)) {
+                            Text(stringResource(label))
+                        }
+                    }
+                }
                 ServerField(server) { server = it }
                 OutlinedTextField(
                     code, { code = it.uppercase() },
-                    label = { Text(stringResource(R.string.team_invite)) },
+                    label = { Text(stringResource(if (transfer) R.string.team_transfer_code else R.string.team_invite)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
                 )
-                OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true)
+                if (!transfer) {
+                    OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true)
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onJoin(address(server), code.trim(), nickname.trim()) }, enabled = ready) { Text(stringResource(R.string.team_join_action)) }
+            TextButton(
+                onClick = {
+                    // A transfer code may be typed with spaces or dashes between its groups.
+                    if (transfer) onJoin(address(server), code.filter { it.isLetterOrDigit() }, null) else onJoin(address(server), code.trim(), nickname.trim())
+                },
+                enabled = ready,
+            ) { Text(stringResource(R.string.team_join_action)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
@@ -229,6 +253,38 @@ fun KeyDialog(fingerprint: String, onDismiss: () -> Unit, onConfirm: () -> Unit)
         text = { Text(grouped(fingerprint), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.team_key_matches)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * A transfer code (protocol v1 5.3), large, with what the other phone needs
+ * besides: the server and, for a key pinned here, its fingerprint to check.
+ */
+@Composable
+fun TransferDialog(code: String, until: String?, server: String, fingerprint: String?, unsent: Int, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    AppDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Smartphone, null) },
+        title = { Text(stringResource(R.string.team_transfer)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(grouped(code), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
+                Text(server, style = MaterialTheme.typography.bodyMedium)
+                fingerprint?.let {
+                    Column {
+                        Text(stringResource(R.string.team_fingerprint), style = MaterialTheme.typography.labelMedium)
+                        Text(grouped(it), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+                    }
+                }
+                until?.let { Text(stringResource(R.string.team_transfer_until, it), style = MaterialTheme.typography.bodyMedium) }
+                if (unsent > 0) {
+                    Text(pluralStringResource(R.plurals.team_transfer_unsent, unsent, unsent), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text(stringResource(R.string.copy)) } },
     )
 }
 

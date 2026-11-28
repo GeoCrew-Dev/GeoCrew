@@ -239,6 +239,27 @@ class SyncActions(
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
+            TRANSFER, "Transfer code",
+            "A one-time code for this phone's member to sign in on another phone (protocol v1 5.3; sync.join with " +
+                "transfer_code there): it lasts ten minutes and serves once, a new one ending the last. With the server's address " +
+                "and the key pinned for it, which the other phone needs too",
+            Risk.SEND, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val issued = SyncClient(transport(account.server, account.pin)).transferCode(account.workspace, account.token, account.member)
+                ActionResult.Done(
+                    buildJsonObject {
+                        put("code", issued.code)
+                        issued.expiresAt?.let { put("expires_at", it.toString()) }
+                        put("server", account.server)
+                        account.pin?.let { put("fingerprint", it) }
+                    },
+                )
+            }
+        },
+        SyncAction(
             LEAVE, "Leave team",
             "Leaves the team the open project syncs with (protocol v1 5.2), a right no setting takes away: the project stays here " +
                 "as this phone's own, and what it had still to send is not sent. The leader hands over first (leader_must_transfer)",
@@ -449,6 +470,7 @@ class SyncActions(
         const val RESOLVE = "sync.resolve"
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
+        const val TRANSFER = "sync.transfer_code"
 
         /** A failure: the leader leaves only once someone else leads (protocol v1 5.2). */
         const val LEADER_MUST_TRANSFER = "leader_must_transfer"

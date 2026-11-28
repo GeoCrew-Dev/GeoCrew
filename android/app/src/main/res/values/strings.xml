@@ -619,6 +619,13 @@
         <item quantity="one">%d change</item>
         <item quantity="other">%d changes</item>
     </plurals>
+    <string name="team_transfer">Switch phones</string>
+    <string name="team_transfer_code">Transfer code</string>
+    <string name="team_transfer_until">Valid until %1$s, once</string>
+    <plurals name="team_transfer_unsent">
+        <item quantity="one">%d item not sent yet: sync first</item>
+        <item quantity="other">%d items not sent yet: sync first</item>
+    </plurals>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and no longer syncs with the team.</string>
