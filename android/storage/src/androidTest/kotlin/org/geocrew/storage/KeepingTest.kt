@@ -1,0 +1,132 @@
+package org.geocrew.storage
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionResult
+import org.geocrew.core.action.Caller
+import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.sync.Level
+import org.geocrew.core.sync.MyAccess
+import org.geocrew.core.sync.Workspace as Rules
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+// What a team's project keeps on the phone while closed, by its keeping rules (protocol v1 4.9, ADR 0019).
+@RunWith(AndroidJUnit4::class)
+class KeepingTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val online = File(context.noBackupFilesDir, "online-keep-test")
+    private lateinit var workspace: Workspace
+    private lateinit var registry: ActionRegistry
+
+    @Before
+    fun setUp() {
+        NativeData.setup(context)
+        online.deleteRecursively()
+        workspace = Workspace(Projects(File(context.filesDir, "GeoCrew-keep-test").apply { deleteRecursively() }, File(context.noBackupFilesDir, "journals-keep-test"), online))
+        registry = ActionRegistry().apply { workspace.actions.forEach(::register) }
+    }
+
+    private fun run(action: String, params: String = "{}"): JsonObject {
+        val done = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+        assertTrue(done is Outcome.Done, "$action: $done")
+        return done.output as? JsonObject ?: JsonObject(emptyMap())
+    }
+
+    // A team's project in the app's files with D1 made by this member, D2 and D3 by another, all sent; and D4 still to send.
+    private fun teamProject(name: String): String {
+        assertTrue(workspace.createAndOpen(name, "zh", online = true) is ActionResult.Done)
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val project = checkNotNull(workspace.current)
+        project.data { Outbox.ensureRows(it) }
+        project.link("w1")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((i, point) in listOf("D1", "D2", "D3").withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.${i + 1}, 30.6]}, "properties": {"点名": "$point"}}""")
+        }
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        project.data { ds ->
+            ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE}")
+            ds.sql("UPDATE ${ProjectFormat.ROWS_TABLE} SET owner = 'other'")
+            val d1 = rows(ds, "SELECT (fid + 0) AS f FROM 野外点 WHERE 点名 = 'D1'").single()["f"]
+            ds.sql("UPDATE ${ProjectFormat.ROWS_TABLE} SET owner = 'me' WHERE fid = $d1")
+        }
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.9, 30.6]}, "properties": {"点名": "D4"}}""")
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        return project.layers.single { it.name == "野外点" }.id
+    }
+
+    private fun rules(layer: String, level: Level, contact: Long = System.currentTimeMillis(), lease: Int = 3) {
+        val access = MyAccess(1, false, mapOf(Rules.KEEP_ROWS to level), mapOf(layer to mapOf(Rules.KEEP_ROWS to level)))
+        checkNotNull(workspace.current).data { Keeping.record(it, "me", access, lease, contact) }
+    }
+
+    private fun points(): Set<String> =
+        checkNotNull(workspace.current).target("野外点").store.features().map { it.properties.getValue("点名").jsonPrimitive.content }.toSet()
+
+    private fun closeAndOpen(name: String) {
+        run(Workspace.CLOSE)
+        run(Workspace.OPEN, """{"name": "$name"}""")
+    }
+
+    @Test
+    fun keepingOnesOwnLeavesOthersRowsBehindWhenClosed() {
+        val layer = teamProject("只留自己的")
+        rules(layer, Level.OWN)
+        closeAndOpen("只留自己的")
+        assertEquals(setOf("D1", "D4"), points(), "one's own, and what is still to send")
+    }
+
+    @Test
+    fun teamKeptRowsStayUntilTheLeaseRunsOut() {
+        val layer = teamProject("在队全留")
+        rules(layer, Level.TEAM)
+        closeAndOpen("在队全留")
+        assertEquals(setOf("D1", "D2", "D3", "D4"), points())
+
+        // Four days without the server on a three-day lease: put away to one's own.
+        rules(checkNotNull(workspace.current).layers.single { it.name == "野外点" }.id, Level.TEAM, System.currentTimeMillis() - 4 * 24 * 3600_000L)
+        closeAndOpen("在队全留")
+        assertEquals(setOf("D1", "D4"), points())
+    }
+
+    @Test
+    fun noLeaseKeepsTeamRowsHoweverLong() {
+        val layer = teamProject("不收起")
+        rules(layer, Level.TEAM, System.currentTimeMillis() - 40 * 24 * 3600_000L, lease = 0)
+        closeAndOpen("不收起")
+        assertEquals(setOf("D1", "D2", "D3", "D4"), points())
+    }
+
+    @Test
+    fun leavingKeepsOnlyOnesOwnSentRows() {
+        val layer = teamProject("离开")
+        rules(layer, Level.TEAM)
+        checkNotNull(workspace.current).prune(leaving = true)
+        checkNotNull(workspace.current).data(Keeping::clear)
+        // As the phone's own project now: closing keeps everything it has.
+        rules(layer, Level.ALL)
+        closeAndOpen("离开")
+        assertEquals(setOf("D1"), points())
+    }
+
+    @Test
+    fun aLayerKeptNowhereKeepsOnlyWhatIsStillToSend() {
+        val layer = teamProject("不留")
+        rules(layer, Level.NONE)
+        closeAndOpen("不留")
+        assertEquals(setOf("D4"), points())
+    }
+}

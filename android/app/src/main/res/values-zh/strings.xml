@@ -598,6 +598,8 @@
     <string name="sync_moved_local">工程已存到本机</string>
     <string name="sync_removed_online">已不在团队，在线工程已删除</string>
     <string name="sync_dissolved_online">团队已解散，在线工程已删除</string>
+    <string name="sync_removed_kept">已不在团队，工程里只留下你自己采的</string>
+    <string name="sync_dissolved_kept">团队已解散，工程里只留下你自己采的</string>
     <string name="team_leave_online_body">在线工程会从本机删除。</string>
     <string name="online_opened_offline">连不上服务器，只能看到你还没发出的</string>
     <string name="saved_offline">已保存，有信号时上传</string>

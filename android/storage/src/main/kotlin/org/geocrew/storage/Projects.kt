@@ -31,6 +31,7 @@ import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.sync.Level
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
 import org.geocrew.nativelib.VectorDataset
@@ -163,6 +164,8 @@ class Projects(private val root: File, private val journals: File, online: File?
             fixFeatureCounts(ds, rows(ds, "SELECT table_name FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["table_name"] })
             val id = about.getValue("id")!!
             val project = Project(name, file.parentFile!!, ds, id, readLayers(ds), File(journals, "$id-${pathKey(file)}"))
+            // Long without the server: team-kept rows go now, not only when it closes (protocol v1 4.9).
+            if (online && Keeping.policy(ds)?.leaseOver(System.currentTimeMillis()) == true) project.prune()
             if (snapshot && !online) project.snapshotFailure = runCatching { project.snapshot() }.exceptionOrNull()?.let { it.message ?: it.toString() }
             return project
         } catch (e: Exception) {
@@ -1456,25 +1459,36 @@ class Project internal constructor(
     }
 
     /**
-     * What an online project keeps while it is closed (ADR 0018): the rows
-     * with changes still to send, refused ones too, and the attachments those
-     * rows and changes need, with the files still to upload. Every other
-     * feature, its row id, the conflicts and what a pull brings again go, and
-     * the next pull starts over; the file is compacted, so nothing deleted
-     * stays in it.
+     * What a team's project kept off the phone keeps while it is closed (ADR
+     * 0018, 0019; protocol v1 4.9), layer by layer as its [Keeping] rules say
+     * at [now]: on a layer kept nowhere, only the rows with changes still to
+     * send, refused ones too; on one keeping one's own, those and the rows
+     * this member made; on the others, everything. With [leaving] the phone
+     * left the team: team-kept layers keep one's own rows, and changes still
+     * to send keep nothing more. The attachments the rows still here need stay
+     * with their files, and the files still to upload. Whenever rows go, the
+     * conflicts and what a pull brings again go too, the next pull starts
+     * over, and the file is compacted, so nothing deleted stays in it. A
+     * project without rules keeps only what it has to send.
      */
-    internal fun prune() {
+    internal fun prune(now: Long = System.currentTimeMillis(), leaving: Boolean = false) {
         val ds = dataset
         fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        val policy = Keeping.policy(ds)
+        if (policy != null && !policy.puts(now, leaving)) return
         val keep = HashSet<String>()
-        if (has(ProjectFormat.OUTBOX_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE}").mapNotNullTo(keep) { it["row"] }
-        if (has(ProjectFormat.SENDING_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE}").mapNotNullTo(keep) { it["row"] }
+        if (!leaving && has(ProjectFormat.OUTBOX_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE}").mapNotNullTo(keep) { it["row"] }
+        if (!leaving && has(ProjectFormat.SENDING_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE}").mapNotNullTo(keep) { it["row"] }
         val tables = rows(ds, "SELECT table_name, id FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { r -> r["id"]?.let { it to r["table_name"].orEmpty() } }
         if (has(ProjectFormat.ROWS_TABLE)) {
+            val owners = rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
             for ((layerId, table) in tables) {
+                val level = policy?.level(layerId, now, leaving) ?: Level.NONE
+                if (level >= Level.TEAM) continue
+                val mine = policy?.member.takeIf { level == Level.OWN }
                 // As (fid + 0): GDAL takes a column named fid for the feature id and leaves it out of the fields.
-                val gone = rows(ds, "SELECT (fid + 0) AS row_fid, uuid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)}")
-                    .filter { it["uuid"] !in keep }.mapNotNull { it["row_fid"] }
+                val gone = rows(ds, "SELECT (fid + 0) AS row_fid, uuid${if (owners) ", owner" else ""} FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)}")
+                    .filter { it["uuid"] !in keep && (mine == null || it["owner"] != mine) }.mapNotNull { it["row_fid"] }
                 val map = AttachmentTables.mapping(layerId)
                 for (chunk in gone.chunked(500)) {
                     val fids = chunk.joinToString()
@@ -1503,13 +1517,18 @@ class Project internal constructor(
         }
         ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.PULLED_KEY)}")
         ds.sql("VACUUM")
-        // Only the files still to upload stay.
-        val uploads = if (has(ProjectFormat.UPLOADS_TABLE)) {
-            rows(ds, "SELECT sha, type FROM ${ProjectFormat.UPLOADS_TABLE}").mapNotNull { r ->
+        // Only the files still to upload stay, and those of the attachments still here.
+        val uploads = HashSet<String>()
+        if (has(ProjectFormat.UPLOADS_TABLE)) {
+            rows(ds, "SELECT sha, type FROM ${ProjectFormat.UPLOADS_TABLE}").mapNotNullTo(uploads) { r ->
                 r["sha"]?.let { AttachmentFiles.fileOf(attachments, it, r["type"].orEmpty()).name }
-            }.toSet()
-        } else {
-            emptySet()
+            }
+        }
+        if (has(AttachmentTables.TABLE)) {
+            for (r in rows(ds, "SELECT file, thumb, type FROM ${AttachmentTables.TABLE}")) {
+                r["file"]?.let { uploads += AttachmentFiles.fileOf(attachments, it, r["type"].orEmpty()).name }
+                r["thumb"]?.let { uploads += AttachmentFiles.fileOf(attachments, it, "image/jpeg").name }
+            }
         }
         attachments.listFiles().orEmpty().filter { it.isFile && it.name !in uploads }.forEach { it.delete() }
     }

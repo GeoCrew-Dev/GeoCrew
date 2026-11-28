@@ -385,14 +385,55 @@ class LiveSyncTest {
         assertEquals("forbidden", member.failure(SyncActions.WORKSPACE_TYPE, """{"type": "shared"}"""))
         assertEquals("collab", leader.run(SyncActions.WORKSPACE_TYPE, """{"type": "collab"}""").getValue("type").jsonPrimitive.content)
         assertEquals("collab", type(leader))
-        assertEquals("local", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        // Collaborative still keeps the project in the app's files (team-kept rows); shared takes it out.
+        assertFalse("moved" in member.run(SyncActions.NOW))
         assertEquals("collab", type(member))
+        leader.run(SyncActions.WORKSPACE_TYPE, """{"type": "shared"}""")
+        assertEquals("local", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertEquals("shared", type(member))
 
         // The keep lease is the leader's to set.
         assertEquals("forbidden", member.failure(SyncActions.KEEP_LEASE, """{"days": 7}"""))
         assertEquals(14, leader.run(SyncActions.KEEP_LEASE, """{"days": 14}""").getValue("keep_lease_days").jsonPrimitive.content.toInt())
         member.run(SyncActions.NOW)
         assertEquals(14, member.run(SyncActions.STATUS).getValue("keep_lease_days").jsonPrimitive.content.toInt())
+    }
+
+    @Test
+    fun aMemberOfACollaborativeTeamKeepsOnlyTheirOwnRowsAfterLeaving() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-collab-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调协作", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        leader.run(Editing.START, """{"layer": "野外点"}""")
+        leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+        leader.run(Editing.SAVE, """{"layer": "野外点"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "type": "collab"}""")
+            .getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-collab-member")
+        val seen = member.run(SyncActions.INVITE_PREVIEW, """{"server": "$base", "invite_code": "$invite"}""")
+        assertEquals("team", seen.getValue("keep_rows").jsonPrimitive.content)
+        val name = member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+            .getValue("project").jsonPrimitive.content
+        assertTrue(member.workspace.isOnline(name), "kept in the app's files while in the team")
+        member.run(Editing.START, """{"layer": "野外点"}""")
+        member.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "M001"}}""")
+        member.run(Editing.SAVE, """{"layer": "野外点"}""")
+        member.run(SyncActions.NOW)
+        fun names() = checkNotNull(member.workspace.current).target("野外点").store.features().map { it.properties.getValue("点名").jsonPrimitive.content }.toSet()
+        assertEquals(setOf("D001", "M001"), names())
+
+        // Closed and opened while in the team: the team's rows stay, offline too.
+        member.run(Workspace.CLOSE)
+        member.run(Workspace.OPEN, """{"name": "$name"}""")
+        assertEquals(setOf("D001", "M001"), names())
+
+        // Left: what this member made stays, as the phone's own project.
+        member.run(SyncActions.LEAVE)
+        assertFalse(member.workspace.isOnline(name))
+        assertEquals(setOf("M001"), names())
+        assertEquals(false, member.run(SyncActions.STATUS).getValue("linked").jsonPrimitive.content.toBoolean())
     }
 
     @Test

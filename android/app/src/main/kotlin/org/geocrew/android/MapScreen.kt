@@ -1454,7 +1454,7 @@ fun MapScreen(
             is Outcome.Failed -> when {
                 offlineSaid != null && done.code == SyncActions.OFFLINE ->
                     scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                done.code == SyncActions.REMOVED || done.code == SyncActions.DISSOLVED -> gone = syncFailures.of(done)
+                done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
                 else -> failure = syncFailures.of(done)
             }
             else -> failure = syncFailures.of(done)

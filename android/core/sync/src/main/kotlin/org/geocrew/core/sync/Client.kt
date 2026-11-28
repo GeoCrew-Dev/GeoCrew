@@ -157,7 +157,7 @@ data class PulledLayer(
 )
 
 /** A row as a pull gives it: every field with who set it, when and at which seq. */
-data class PulledRow(val layer: String, val id: String, val fields: Map<String, FieldValue>, val deleted: Boolean, val conflicted: Boolean)
+data class PulledRow(val layer: String, val id: String, val fields: Map<String, FieldValue>, val deleted: Boolean, val conflicted: Boolean, val owner: String = "")
 
 /** A conflict record (protocol v1 6.5) and where it is. */
 data class PulledConflict(val id: String, val layer: String, val row: String, val seq: Long, val resolved: Boolean, val conflict: Conflict)
@@ -457,6 +457,7 @@ class SyncClient(private val transport: Transport) {
                     fields = (x["fields"] as? JsonObject).orEmpty().mapValues { (_, f) -> fieldValueOf(f.jsonObject) },
                     deleted = (x["deleted"] as? JsonObject)?.let { fieldValueOf(it).value == JsonPrimitive(true) } == true,
                     conflicted = (x["conflicted"] as? JsonPrimitive)?.booleanOrNull == true,
+                    owner = x.text("owner").orEmpty(),
                 )
             },
             conflicts = o.array("conflicts").map { pulledConflictOf(it.jsonObject) },

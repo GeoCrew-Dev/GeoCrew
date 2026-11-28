@@ -631,6 +631,8 @@
     <string name="sync_moved_local">The project is kept on this phone now</string>
     <string name="sync_removed_online">No longer in the team: the online project was deleted</string>
     <string name="sync_dissolved_online">The team was dissolved: the online project was deleted</string>
+    <string name="sync_removed_kept">No longer in the team: the project keeps only what you collected</string>
+    <string name="sync_dissolved_kept">The team was dissolved: the project keeps only what you collected</string>
     <string name="team_leave_online_body">The online project is deleted from this phone.</string>
     <string name="online_opened_offline">Cannot reach the server: only what you have not sent yet shows</string>
     <string name="saved_offline">Saved; it goes once there is signal</string>
