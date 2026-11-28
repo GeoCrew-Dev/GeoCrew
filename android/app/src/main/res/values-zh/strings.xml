@@ -593,6 +593,14 @@
     <plurals name="team_transfer_unsent">
         <item quantity="other">还有 %d 项没提交，先同步</item>
     </plurals>
+    <string name="team_members">成员</string>
+    <string name="team_leader_tag">组长</string>
+    <string name="team_me_tag">我</string>
+    <string name="team_hand_over_to">把组长转给%1$s？</string>
+    <string name="team_issue_transfer">生成转移码</string>
+    <string name="team_remove">移出</string>
+    <string name="team_remove_title">移出%1$s？</string>
+    <string name="team_remove_body">移出后不能再同步。</string>
     <string name="team_hand_over">转让组长</string>
     <string name="team_hand_over_action">转让</string>
     <string name="team_no_members">还没有别的成员</string>

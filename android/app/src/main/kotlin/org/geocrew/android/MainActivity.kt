@@ -99,6 +99,7 @@ private sealed interface Screen {
     data class Project(val name: String) : Screen { override val key = "project:$name" }
     data class ProjectSettings(val name: String) : Screen { override val key = "project-settings:$name" }
     data class Team(val name: String) : Screen { override val key = "project-team:$name" }
+    data class Members(val name: String) : Screen { override val key = "project-members:$name" }
     data class Conflicts(val name: String) : Screen { override val key = "project-conflicts:$name" }
     data class Rejected(val name: String) : Screen { override val key = "project-rejected:$name" }
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
@@ -111,6 +112,7 @@ private sealed interface Screen {
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             key.startsWith("project-settings:") -> ProjectSettings(key.removePrefix("project-settings:"))
             key.startsWith("project-team:") -> Team(key.removePrefix("project-team:"))
+            key.startsWith("project-members:") -> Members(key.removePrefix("project-members:"))
             key.startsWith("project-conflicts:") -> Conflicts(key.removePrefix("project-conflicts:"))
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
@@ -227,9 +229,11 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 graph,
                 screen.name,
                 onBack = ::pop,
+                onMembers = { push(Screen.Members(screen.name)) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onRejected = { push(Screen.Rejected(screen.name)) },
             )
+            is Screen.Members -> MembersScreen(graph, screen.name, onBack = ::pop)
             is Screen.Conflicts -> ConflictsScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
             is Screen.Rejected -> RejectedScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
             is Screen.Layers -> LayersScreen(
