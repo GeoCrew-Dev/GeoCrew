@@ -272,6 +272,46 @@ class LiveSyncTest {
     }
 
     @Test
+    fun layerNamesGoWithTheTeam() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-names-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调图层名", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "甲", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "乙", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-names-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        fun layers(phone: Phone) = phone.workspace.current!!.layers.associate { it.name to it.id }
+        assertEquals(layers(leader), layers(member))
+
+        // Two names swapped, by way of a third.
+        leader.run(Workspace.LAYER_RENAME, """{"layer": "甲", "to": "临时"}""")
+        leader.run(Workspace.LAYER_RENAME, """{"layer": "乙", "to": "甲"}""")
+        leader.run(Workspace.LAYER_RENAME, """{"layer": "临时", "to": "乙"}""")
+        leader.run(SyncActions.NOW)
+        member.run(SyncActions.NOW)
+        assertEquals(layers(leader), layers(member))
+
+        // A name a layer of the member's own has: made one the phone can have, and it stays so.
+        member.run(Workspace.LAYER_CREATE, """{"name": "丙", "language": "zh"}""")
+        leader.run(Workspace.LAYER_RENAME, """{"layer": "甲", "to": "丙"}""")
+        leader.run(SyncActions.NOW)
+        member.run(SyncActions.NOW)
+        val renamed = layers(leader).getValue("丙")
+        assertEquals(renamed, layers(member)["丙 2"])
+        member.run(SyncActions.NOW)
+        assertEquals(renamed, layers(member)["丙 2"])
+
+        // A layer made after sharing and styled before it went is made there all the same.
+        leader.run(Workspace.LAYER_CREATE, """{"name": "丁", "language": "zh"}""")
+        leader.run(Workspace.LAYER_STYLE, """{"layer": "丁", "style": {"color": "#e53935"}}""")
+        leader.run(SyncActions.NOW)
+        member.run(SyncActions.NOW)
+        assertEquals(layers(leader)["丁"], layers(member)["丁"])
+    }
+
+    @Test
     fun theLeaderHandsOverAndThenLeaves() {
         val base = server ?: return
         NativeData.setup(context)
