@@ -56,6 +56,8 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 		l, ok := layers[layer]
 		return ok && acc.Level(actor, perm.ViewLayer, layer) > perm.None && !isDeleted(l)
 	}
+	// ownOnly is true on layers where actor sees only the rows they made (view_rows own).
+	ownOnly := func(layer string) bool { return acc.Level(actor, perm.ViewRows, layer) != perm.All }
 	out := v1.Pulled{Layers: []v1.Layer{}, Rows: []v1.Row{}, Conflicts: []v1.Conflict{}, Seq: upto, More: more}
 	for _, l := range layers {
 		// Deleted layers come too, so clients hide them; hidden ones do not.
@@ -71,19 +73,23 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 		return v1.Pulled{}, err
 	}
 	defer rows.Close()
+	var byOwner []int // attachments in out.Rows whose target row's maker decides, looked up once the cursor is done
 	for rows.Next() {
 		r, err := scanRow(rows)
 		if err != nil {
 			return v1.Pulled{}, err
 		}
 		if r.Layer == v1.TableAttachments {
-			// An attachment goes where its target layer goes (protocol 9.1).
+			// An attachment goes where its target row goes (protocol 9.1).
 			if target := jsonString(r.Fields["target_layer"].Value); sees(target) && wanted(target) {
+				if ownOnly(target) {
+					byOwner = append(byOwner, len(out.Rows))
+				}
 				out.Rows = append(out.Rows, r)
 			}
 			continue
 		}
-		if !sees(r.Layer) || !wanted(r.Layer) {
+		if !sees(r.Layer) || !wanted(r.Layer) || (ownOnly(r.Layer) && r.Owner != actor) {
 			continue
 		}
 		r.Fields = liveFields(layers[r.Layer], r.Fields) // a deleted field is no longer returned (protocol 7.3)
@@ -91,6 +97,36 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 	}
 	if err := rows.Err(); err != nil {
 		return v1.Pulled{}, err
+	}
+	rows.Close()
+	owners := map[string]string{} // row -> its maker, read once per pull
+	ownerOf := func(row string) (string, error) {
+		o, ok := owners[row]
+		if !ok {
+			var err error
+			if o, err = v.rowOwner(ctx, workspaceID, row); err != nil {
+				return "", err
+			}
+			owners[row] = o
+		}
+		return o, nil
+	}
+	if len(byOwner) > 0 {
+		drop := map[int]bool{}
+		for _, i := range byOwner {
+			o, err := ownerOf(jsonString(out.Rows[i].Fields["target_row"].Value))
+			if err != nil {
+				return v1.Pulled{}, err
+			}
+			drop[i] = o != actor
+		}
+		kept := out.Rows[:0]
+		for i, r := range out.Rows {
+			if !drop[i] {
+				kept = append(kept, r)
+			}
+		}
+		out.Rows = kept
 	}
 
 	// Read the conflicts first: SQLite runs on one connection, so the lookups
@@ -113,36 +149,57 @@ func (v *V1) Pull(ctx context.Context, workspaceID, actor string, since int64, l
 	if err := cs.Err(); err != nil {
 		return v1.Pulled{}, err
 	}
-	targets := map[string]string{} // attachment row -> target layer, read once per pull
+	type target struct{ layer, row string }
+	targets := map[string]target{} // attachment row -> the row it hangs on, read once per pull
 	for _, c := range conflicts {
-		layer := c.Layer
+		layer, row := c.Layer, c.Row
 		switch layer {
 		case v1.TableLayers:
-			layer = c.Row
+			layer, row = c.Row, ""
 		case v1.TableAttachments:
 			t, ok := targets[c.Row]
 			if !ok {
-				if t, err = v.attachmentTarget(ctx, workspaceID, c.Row); err != nil {
+				if t.layer, t.row, err = v.attachmentTarget(ctx, workspaceID, c.Row); err != nil {
 					return v1.Pulled{}, err
 				}
 				targets[c.Row] = t
 			}
-			layer = t
+			layer, row = t.layer, t.row
 		}
-		if sees(layer) && wanted(layer) {
-			out.Conflicts = append(out.Conflicts, c)
+		if !sees(layer) || !wanted(layer) {
+			continue
 		}
+		if row != "" && ownOnly(layer) {
+			o, err := ownerOf(row)
+			if err != nil {
+				return v1.Pulled{}, err
+			}
+			if o != actor {
+				continue
+			}
+		}
+		out.Conflicts = append(out.Conflicts, c)
 	}
 	return out, nil
 }
 
-// attachmentTarget reads which layer an attachment row belongs to.
-func (v *V1) attachmentTarget(ctx context.Context, workspaceID, id string) (string, error) {
+// attachmentTarget reads which layer and row an attachment row belongs to.
+func (v *V1) attachmentTarget(ctx context.Context, workspaceID, id string) (layer, row string, err error) {
 	r, err := scanRow(v.d.db.QueryRowContext(ctx, `SELECT `+rowCols+` FROM v1_rows WHERE workspace_id = ? AND id = ?`, workspaceID, id))
 	if errors.Is(err, store.ErrNotFound) {
+		return "", "", nil
+	}
+	return jsonString(r.Fields["target_layer"].Value), jsonString(r.Fields["target_row"].Value), err
+}
+
+// rowOwner is who made row id, "" when there is no such row.
+func (v *V1) rowOwner(ctx context.Context, workspaceID, id string) (string, error) {
+	var owner string
+	err := v.d.db.QueryRowContext(ctx, `SELECT owner FROM v1_rows WHERE workspace_id = ? AND id = ?`, workspaceID, id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return jsonString(r.Fields["target_layer"].Value), err
+	return owner, err
 }
 
 func (v *V1) int64s(ctx context.Context, q string, args ...any) ([]int64, error) {

@@ -76,18 +76,18 @@ func (v *V1) UpdateWorkspace(ctx context.Context, workspaceID, actor string, u v
 			ws.ArchivedAt = nil
 		}
 	}
-	if u.MemberStorage != nil {
-		if *u.MemberStorage != v1.StorageLocal && *u.MemberStorage != v1.StorageOnline {
+	if u.KeepLeaseDays != nil {
+		if *u.KeepLeaseDays < 0 || *u.KeepLeaseDays > v1.MaxKeepLeaseDays {
 			return v1.Workspace{}, store.ErrInvalid
 		}
-		ws.MemberStorage = *u.MemberStorage
+		ws.KeepLeaseDays = *u.KeepLeaseDays
 	}
 	archived := ""
 	if ws.ArchivedAt != nil {
 		archived = fmtV1Time(*ws.ArchivedAt)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE v1_workspaces SET name = ?, archived_at = ?, member_storage = ? WHERE id = ?`,
-		ws.Name, archived, ws.MemberStorage, ws.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE v1_workspaces SET name = ?, archived_at = ?, keep_lease_days = ? WHERE id = ?`,
+		ws.Name, archived, ws.KeepLeaseDays, ws.ID); err != nil {
 		return v1.Workspace{}, err
 	}
 	return ws, tx.Commit()

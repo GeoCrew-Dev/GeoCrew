@@ -17,16 +17,22 @@ type Level int
 const (
 	None Level = iota
 	Own        // only rows the member created
+	Team       // keep_rows: every visible row while in the workspace, own rows after
 	All
 )
 
-// UnmarshalJSON reads false, true, "none", "own" or "all".
+// levelNames are the protocol's names, indexed by Level.
+var levelNames = [...]string{"none", "own", "team", "all"}
+
+// UnmarshalJSON reads false, true, "none", "own", "team" or "all".
 func (l *Level) UnmarshalJSON(b []byte) error {
 	switch string(b) {
 	case "false", `"none"`:
 		*l = None
 	case `"own"`:
 		*l = Own
+	case `"team"`:
+		*l = Team
 	case "true", `"all"`:
 		*l = All
 	default:
@@ -35,25 +41,43 @@ func (l *Level) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Scoped reports whether perm takes the levels none, own and all; the others
-// are on or off.
-func Scoped(perm string) bool { return perm == EditRows || perm == DeleteRows }
+// Scoped reports whether perm takes named levels; the others are on or off.
+func Scoped(perm string) bool {
+	return perm == EditRows || perm == DeleteRows || perm == ViewRows || perm == KeepRows
+}
 
-// MarshalPermissions writes permissions the way the protocol does: "none",
-// "own" or "all" for scoped ones, true or false for the rest.
+// Valid reports whether perm may take level (protocol v1 4.2): edit_rows and
+// delete_rows none, own or all; view_rows own or all; keep_rows any of none,
+// own, team and all; the rest none or all.
+func Valid(perm string, l Level) bool {
+	switch perm {
+	case EditRows, DeleteRows:
+		return l == None || l == Own || l == All
+	case ViewRows:
+		return l == Own || l == All
+	case KeepRows:
+		return l >= None && l <= All
+	}
+	return l == None || l == All
+}
+
+// Name is how the protocol writes l for perm.
+func Name(perm string, l Level) any {
+	if Scoped(perm) {
+		return levelNames[l]
+	}
+	return l == All
+}
+
+// MarshalPermissions writes permissions the way the protocol does: names for
+// scoped ones, true or false for the rest.
 func MarshalPermissions(ps map[string]Level) ([]byte, error) {
 	out := make(map[string]any, len(ps))
 	for p, l := range ps {
-		switch {
-		case l < None || l > All:
+		if !Valid(p, l) {
 			return nil, fmt.Errorf("permission %s: level %d", p, l)
-		case Scoped(p):
-			out[p] = [...]string{"none", "own", "all"}[l]
-		case l == Own:
-			return nil, fmt.Errorf("permission %s is on or off, not own", p)
-		default:
-			out[p] = l == All
 		}
+		out[p] = Name(p, l)
 	}
 	return json.Marshal(out)
 }
@@ -82,6 +106,10 @@ const (
 	CreateViewLinks   = "create_view_links"
 	CreateAILinks     = "create_ai_links"
 	ManagePlugins     = "manage_plugins"
+	// ViewRows is Own when the member sees only the rows they created.
+	ViewRows = "view_rows"
+	// KeepRows is what the member's phone keeps (protocol v1 4.9); clients honour it.
+	KeepRows = "keep_rows"
 	// ViewLayer can only be set per layer; without an override everyone sees every layer.
 	ViewLayer = "view_layer"
 )
@@ -93,10 +121,15 @@ var Permissions = map[string]bool{
 	ManageLayers: true, EditSchema: true, EditRows: true, DeleteRows: true, Review: true, AssignTasks: true,
 	SendMessages: true, StartRollcall: true, DeleteMessages: true, ViewLocations: true,
 	ExportData: true, CreateViewLinks: true, CreateAILinks: true, ManagePlugins: true,
+	ViewRows: true, KeepRows: true,
 }
 
 // Overridable lists the permissions a layer override may set.
-var Overridable = map[string]bool{ViewLayer: true, EditRows: true, DeleteRows: true}
+var Overridable = map[string]bool{ViewLayer: true, ViewRows: true, KeepRows: true, EditRows: true, DeleteRows: true}
+
+// baseDefault is what the base role has of these when it does not say:
+// workspaces made before view_rows and keep_rows existed see and keep everything.
+var baseDefault = map[string]Level{ViewRows: All, KeepRows: All}
 
 // Safety rights belong to everyone and no setting can take them away.
 var Safety = map[string]bool{
@@ -141,7 +174,11 @@ func (w Workspace) Level(member, perm, layer string) Level {
 		v = All
 	}
 	for _, r := range w.rolesOf(member) {
-		if l := w.Roles[r].Permissions[perm]; l > v {
+		l, ok := w.Roles[r].Permissions[perm]
+		if !ok && r == Base {
+			l = baseDefault[perm]
+		}
+		if l > v {
 			v = l
 		}
 	}
@@ -176,10 +213,19 @@ func (w Workspace) Has(member, perm string) bool {
 	return w.Level(member, perm, "") > None
 }
 
-// CanTouchRow reports whether member may edit (EditRows) or delete (DeleteRows)
-// a row on layer created by owner. Seeing the layer is required too.
-func (w Workspace) CanTouchRow(member, perm, layer, owner string) bool {
+// CanSeeRow reports whether member sees a row on layer created by owner: the
+// layer, and the row unless view_rows is own and someone else made it.
+func (w Workspace) CanSeeRow(member, layer, owner string) bool {
 	if w.Level(member, ViewLayer, layer) == None {
+		return false
+	}
+	return w.Level(member, ViewRows, layer) == All || owner == member
+}
+
+// CanTouchRow reports whether member may edit (EditRows) or delete (DeleteRows)
+// a row on layer created by owner. Seeing the row is required too.
+func (w Workspace) CanTouchRow(member, perm, layer, owner string) bool {
+	if !w.CanSeeRow(member, layer, owner) {
 		return false
 	}
 	switch w.Level(member, perm, layer) {

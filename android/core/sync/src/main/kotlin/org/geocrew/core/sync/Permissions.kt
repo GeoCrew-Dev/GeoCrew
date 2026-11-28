@@ -4,12 +4,19 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** How far a permission reaches: plain permissions are [NONE] or [ALL]; edit_rows and delete_rows also take [OWN] (rows one created). */
+/**
+ * How far a permission reaches: plain permissions are [NONE] or [ALL]; edit_rows,
+ * delete_rows, view_rows and keep_rows also take [OWN] (rows one created), and
+ * keep_rows [TEAM] (every visible row while in the workspace, own rows after).
+ */
 enum class Level {
-    NONE, OWN, ALL;
+    NONE, OWN, TEAM, ALL;
+
+    /** How the protocol writes this level of a named-level permission. */
+    val wire: String get() = name.lowercase()
 
     companion object {
-        /** false, true, "none", "own" or "all", as the protocol writes a level. */
+        /** false, true, "none", "own", "team" or "all", as the protocol writes a level. */
         fun of(json: JsonElement): Level {
             val p = json as? JsonPrimitive ?: throw IllegalArgumentException("permission level $json")
             if (!p.isString) return when (p.booleanOrNull) {
@@ -20,6 +27,7 @@ enum class Level {
             return when (p.content) {
                 "none" -> NONE
                 "own" -> OWN
+                "team" -> TEAM
                 "all" -> ALL
                 else -> throw IllegalArgumentException("permission level $json")
             }
@@ -55,7 +63,10 @@ data class Workspace(
         if (member == leader) return Level.ALL
         if (member !in members) return Level.NONE
         var v = if (perm == VIEW_LAYER) Level.ALL else Level.NONE
-        for (r in rolesOf(member)) roles[r]?.permissions?.get(perm)?.let { if (it > v) v = it }
+        for (r in rolesOf(member)) {
+            val l = roles[r]?.permissions?.get(perm) ?: if (r == BASE) BASE_DEFAULT[perm] else null
+            if (l != null && l > v) v = l
+        }
         if (layer == null) return v
         val overrides = layers[layer].orEmpty()
         overrides[BASE]?.get(perm)?.let { v = it }
@@ -68,11 +79,15 @@ data class Workspace(
     fun has(member: String, perm: String): Boolean =
         if (perm in SAFETY) member in members || member == leader else level(member, perm) > Level.NONE
 
-    /** Whether [member] may edit (edit_rows) or delete (delete_rows) a row on [layer] created by [owner]; seeing the layer is needed too. */
+    /** Whether [member] sees a row on [layer] made by [owner]: the layer, and the row unless view_rows is own and someone else made it. */
+    fun canSeeRow(member: String, layer: String, owner: String): Boolean =
+        level(member, VIEW_LAYER, layer) != Level.NONE && (level(member, VIEW_ROWS, layer) == Level.ALL || owner == member)
+
+    /** Whether [member] may edit (edit_rows) or delete (delete_rows) a row on [layer] made by [owner]; seeing the row is needed too. */
     fun canTouchRow(member: String, perm: String, layer: String, owner: String): Boolean {
-        if (level(member, VIEW_LAYER, layer) == Level.NONE) return false
+        if (!canSeeRow(member, layer, owner)) return false
         return when (level(member, perm, layer)) {
-            Level.ALL -> true
+            Level.ALL, Level.TEAM -> true
             Level.OWN -> owner == member
             Level.NONE -> false
         }
@@ -123,12 +138,18 @@ data class Workspace(
         const val MANAGE_ROLES = "manage_roles"
         const val EDIT_ROWS = "edit_rows"
         const val DELETE_ROWS = "delete_rows"
+        const val VIEW_ROWS = "view_rows"
+        const val KEEP_ROWS = "keep_rows"
+        const val EXPORT_DATA = "export_data"
 
         /** Set per layer only; without an override everyone sees every layer. */
         const val VIEW_LAYER = "view_layer"
 
         /** The permissions a layer override may set. */
-        val OVERRIDABLE = setOf(VIEW_LAYER, EDIT_ROWS, DELETE_ROWS)
+        val OVERRIDABLE = setOf(VIEW_LAYER, VIEW_ROWS, KEEP_ROWS, EDIT_ROWS, DELETE_ROWS)
+
+        /** What the base role has of these when it does not say: workspaces made before them see and keep everything. */
+        private val BASE_DEFAULT = mapOf(VIEW_ROWS to Level.ALL, KEEP_ROWS to Level.ALL)
 
         /** Rights every member has, which no setting takes away. */
         val SAFETY = setOf("send_sos", "answer_rollcall", "report_outing", "leave", "share_location")

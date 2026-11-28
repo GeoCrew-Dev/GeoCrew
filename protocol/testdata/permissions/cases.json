@@ -1,5 +1,5 @@
 {
-  "about": "Protocol v1 permission rules (protocol/docs/protocol-v1.md, 工作区、成员与权限; ADR 0009). One workspace and questions about it. Shared by the Go server and the Android client; both must give exactly `expect`. `perm` without `layer` asks whether the member holds it at all; with `layer` it asks for the level on that layer (true when not none).",
+  "about": "Protocol v1 permission rules (protocol/docs/protocol-v1.md, 工作区、成员与权限; ADR 0009). One workspace and questions about it. Shared by the Go server and the Android client; both must give exactly `expect`. `perm` without `layer` asks whether the member holds it at all; with `layer` it asks for the level on that layer (true when not none). `expect_level` instead of `expect` asks for the level itself, by its protocol name. `see` asks whether the member sees a row on `layer` made by `owner`.",
   "workspace": {
     "leader": "lead",
     "roles": {
@@ -28,6 +28,14 @@
       "routes": {
         "member": { "delete_rows": "none" },
         "guest":  { "edit_rows": "none" }
+      },
+      "private": {
+        "member":  { "view_rows": "own", "keep_rows": "team" },
+        "sampler": { "view_rows": "all" }
+      },
+      "notes": {
+        "member": { "keep_rows": "none" },
+        "deputy": { "keep_rows": "own" }
       }
     }
   },
@@ -67,7 +75,7 @@
     { "name": "not without manage_roles", "who": "smp", "override": { "role": "guest", "set": { "edit_rows": "all" } }, "expect": false },
     { "name": "not above the level one holds", "who": "chief", "override": { "role": "guest", "set": { "edit_rows": "all" } }, "expect": false },
     { "name": "at the level one holds", "who": "chief", "override": { "role": "guest", "set": { "edit_rows": "own" } }, "expect": true },
-    { "name": "only view_layer, edit_rows and delete_rows can be overridden", "who": "dep", "override": { "role": "sampler", "set": { "export_data": true } }, "expect": false },
+    { "name": "permissions that are not per layer cannot be overridden", "who": "dep", "override": { "role": "sampler", "set": { "export_data": true } }, "expect": false },
     { "name": "only the leader sets overrides on the base role", "who": "dep", "override": { "role": "member", "set": { "view_layer": false } }, "expect": false },
     { "name": "the leader sets overrides on the base role", "who": "lead", "override": { "role": "member", "set": { "view_layer": false } }, "expect": true },
 
@@ -75,6 +83,28 @@
     { "name": "nobody manages the leader", "who": "dep", "manage_member": "lead", "expect": false },
     { "name": "nobody manages themselves", "who": "dep", "manage_member": "dep", "expect": false },
     { "name": "not without the permission", "who": "smp", "manage_member": "gst", "expect": false },
-    { "name": "the leader manages anyone else", "who": "lead", "manage_member": "dep", "expect": true }
+    { "name": "the leader manages anyone else", "who": "lead", "manage_member": "dep", "expect": true },
+
+    { "name": "rows: a base role that says nothing sees every row", "who": "mem", "perm": "view_rows", "layer": "points", "expect_level": "all" },
+    { "name": "keep: a base role that says nothing keeps every row", "who": "mem", "perm": "keep_rows", "expect_level": "all" },
+    { "name": "a role that says nothing about keeping adds nothing", "who": "gst", "perm": "keep_rows", "layer": "private", "expect_level": "team" },
+    { "name": "a base-role override narrows members to their own rows", "who": "mem", "perm": "view_rows", "layer": "private", "expect_level": "own" },
+    { "name": "a role's override widens it again", "who": "smp", "perm": "view_rows", "layer": "private", "expect_level": "all" },
+    { "name": "keep levels include team", "who": "mem", "perm": "keep_rows", "layer": "private", "expect_level": "team" },
+    { "name": "a layer kept nowhere", "who": "mem", "perm": "keep_rows", "layer": "notes", "expect_level": "none" },
+    { "name": "a role's override lifts keeping to own", "who": "dep", "perm": "keep_rows", "layer": "notes", "expect_level": "own" },
+    { "name": "the leader keeps everything", "who": "lead", "perm": "keep_rows", "layer": "notes", "expect_level": "all" },
+    { "name": "the leader sees every row", "who": "lead", "perm": "view_rows", "layer": "private", "expect_level": "all" },
+
+    { "name": "seeing own rows only: one's own row", "who": "dep", "see": { "layer": "private", "owner": "dep" }, "expect": true },
+    { "name": "seeing own rows only: not someone else's", "who": "dep", "see": { "layer": "private", "owner": "mem" }, "expect": false },
+    { "name": "seeing all rows", "who": "smp", "see": { "layer": "private", "owner": "mem" }, "expect": true },
+    { "name": "no rows of a hidden layer", "who": "mem", "see": { "layer": "samples", "owner": "mem" }, "expect": false },
+    { "name": "editing a row one cannot see, even with edit_rows all", "who": "dep", "row": { "perm": "edit_rows", "layer": "private", "owner": "mem" }, "expect": false },
+    { "name": "editing one's own row there", "who": "dep", "row": { "perm": "edit_rows", "layer": "private", "owner": "dep" }, "expect": true },
+    { "name": "editing a row one sees", "who": "smp", "row": { "perm": "edit_rows", "layer": "private", "owner": "mem" }, "expect": true },
+
+    { "name": "granting keep_rows team while keeping all", "who": "dep", "grant": { "role": "guest", "perm": "keep_rows", "level": "team" }, "expect": true },
+    { "name": "view_rows and keep_rows can be overridden per layer", "who": "dep", "override": { "role": "sampler", "set": { "view_rows": "own", "keep_rows": "none" } }, "expect": true }
   ]
 }

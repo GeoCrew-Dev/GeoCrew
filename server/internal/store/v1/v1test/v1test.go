@@ -32,7 +32,8 @@ func Run(t *testing.T, open Opener) {
 		{"Authenticate", authenticate},
 		{"Access", access},
 		{"UpdateWorkspace", updateWorkspace},
-		{"MemberStorage", memberStorage},
+		{"WorkspaceTypes", workspaceTypes},
+		{"OwnRows", ownRows},
 		{"RemoveAndLeave", removeAndLeave},
 		{"TransferLeader", transferLeader},
 		{"Devices", devices},
@@ -87,7 +88,7 @@ type team struct {
 func newTeam(t *testing.T, s v1.Store) team {
 	t.Helper()
 	ctx := context.Background()
-	lead, err := s.CreateWorkspace(ctx, "队", "lead", "lead phone")
+	lead, err := s.CreateWorkspace(ctx, "队", "lead", "lead phone", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,11 +117,11 @@ func createAndJoin(t *testing.T, open Opener) {
 	ctx := context.Background()
 	s := open(t, clock())
 	for _, bad := range [][3]string{{"", "a", "d"}, {"w", " ", "d"}, {"w", "a", ""}, {strings.Repeat("名", 65), "a", "d"}} {
-		if _, err := s.CreateWorkspace(ctx, bad[0], bad[1], bad[2]); !errors.Is(err, store.ErrInvalid) {
+		if _, err := s.CreateWorkspace(ctx, bad[0], bad[1], bad[2], ""); !errors.Is(err, store.ErrInvalid) {
 			t.Fatalf("create %q: %v", bad, err)
 		}
 	}
-	lead, err := s.CreateWorkspace(ctx, " 野外一组 ", "组长", "Galaxy S24")
+	lead, err := s.CreateWorkspace(ctx, " 野外一组 ", "组长", "Galaxy S24", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,11 +174,11 @@ func createAndJoin(t *testing.T, open Opener) {
 func authenticate(t *testing.T, open Opener) {
 	ctx := context.Background()
 	s := open(t, clock())
-	a, err := s.CreateWorkspace(ctx, "甲", "a", "phone a")
+	a, err := s.CreateWorkspace(ctx, "甲", "a", "phone a", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := s.CreateWorkspace(ctx, "乙", "b", "phone b")
+	b, err := s.CreateWorkspace(ctx, "乙", "b", "phone b", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func authenticate(t *testing.T, open Opener) {
 func access(t *testing.T, open Opener) {
 	ctx := context.Background()
 	s := open(t, clock())
-	lead, err := s.CreateWorkspace(ctx, "w", "lead", "p")
+	lead, err := s.CreateWorkspace(ctx, "w", "lead", "p", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,37 +234,62 @@ func access(t *testing.T, open Opener) {
 	}
 }
 
-// Where members keep the workspace (protocol 5.1): on their phones unless the
-// leader says online, and what an invite code is for, before joining.
-func memberStorage(t *testing.T, open Opener) {
+// Workspace types and the keep lease (protocol 4.8, 5.1): the type fills the
+// base role in, the lease is the leader's to change, and an invite code tells
+// which workspace it is for before joining.
+func workspaceTypes(t *testing.T, open Opener) {
 	ctx := context.Background()
-	tm := newTeam(t, open(t, clock()))
-	s, l, a := tm.s, tm.lead.Member.ID, tm.a.Member.ID
-	if ws, _ := s.Workspace(ctx, tm.ws); ws.MemberStorage != v1.StorageLocal {
-		t.Fatalf("a new workspace keeps %q", ws.MemberStorage)
+	s := open(t, clock())
+	for typ, want := range v1.TypePermissions {
+		j, err := s.CreateWorkspace(ctx, "w", "lead", "p", typ)
+		if err != nil {
+			t.Fatal(typ, err)
+		}
+		w, err := s.Access(ctx, j.Workspace.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := w.Roles[perm.Base].Permissions
+		if len(got) != len(want) || j.Workspace.KeepLeaseDays != v1.DefaultKeepLeaseDays {
+			t.Fatalf("%s: %v, lease %d", typ, got, j.Workspace.KeepLeaseDays)
+		}
+		for p, l := range want {
+			if got[p] != l {
+				t.Fatalf("%s: %s = %d, want %d", typ, p, got[p], l)
+			}
+		}
 	}
-	online, other := v1.StorageOnline, "cloud"
-	if _, err := s.UpdateWorkspace(ctx, tm.ws, a, v1.WorkspaceUpdate{MemberStorage: &online}); !errors.Is(err, store.ErrForbidden) {
-		t.Fatalf("a member sets it: %v", err)
-	}
-	if _, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{MemberStorage: &other}); !errors.Is(err, store.ErrInvalid) {
-		t.Fatalf("another value: %v", err)
-	}
-	ws, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{MemberStorage: &online})
-	if err != nil || ws.MemberStorage != v1.StorageOnline {
-		t.Fatalf("online: %v %+v", err, ws)
-	}
-	if got, _ := s.Workspace(ctx, tm.ws); got.MemberStorage != v1.StorageOnline {
-		t.Fatalf("stored %q", got.MemberStorage)
-	}
-	// Renaming leaves it as it is.
-	name := "改名"
-	if ws, _ := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{Name: &name}); ws.MemberStorage != v1.StorageOnline {
-		t.Fatalf("after a rename %q", ws.MemberStorage)
+	if _, err := s.CreateWorkspace(ctx, "w", "lead", "p", "open"); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("an unknown type: %v", err)
 	}
 
+	tm := newTeam(t, s)
+	l, a := tm.lead.Member.ID, tm.a.Member.ID
+	days := 14
+	if _, err := s.UpdateWorkspace(ctx, tm.ws, a, v1.WorkspaceUpdate{KeepLeaseDays: &days}); !errors.Is(err, store.ErrForbidden) {
+		t.Fatalf("a member sets the lease: %v", err)
+	}
+	for _, bad := range []int{-1, v1.MaxKeepLeaseDays + 1} {
+		if _, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{KeepLeaseDays: &bad}); !errors.Is(err, store.ErrInvalid) {
+			t.Fatalf("%d days: %v", bad, err)
+		}
+	}
+	for _, d := range []int{0, days} {
+		if ws, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{KeepLeaseDays: &d}); err != nil || ws.KeepLeaseDays != d {
+			t.Fatalf("%d days: %v %+v", d, err, ws)
+		}
+	}
+	name := "改名"
+	if ws, _ := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{Name: &name}); ws.KeepLeaseDays != days {
+		t.Fatalf("after a rename %d", ws.KeepLeaseDays)
+	}
+	if got, _ := s.Workspace(ctx, tm.ws); got.KeepLeaseDays != days {
+		t.Fatalf("stored %d", got.KeepLeaseDays)
+	}
+
+	ws, _ := s.Workspace(ctx, tm.ws)
 	info, err := s.InviteInfo(ctx, " "+strings.ToLower(ws.InviteCode)+" ")
-	if err != nil || info.ID != tm.ws || info.Name != name || info.MemberStorage != v1.StorageOnline {
+	if err != nil || info.ID != tm.ws || info.Name != name {
 		t.Fatalf("invite info: %v %+v", err, info)
 	}
 	if _, err := s.InviteInfo(ctx, "NOPE2345"); !errors.Is(err, store.ErrBadInvite) {
@@ -275,6 +301,68 @@ func memberStorage(t *testing.T, open Opener) {
 	}
 	if info, err := s.InviteInfo(ctx, code); err != nil || info.ID != tm.ws {
 		t.Fatalf("new code: %v %+v", err, info)
+	}
+}
+
+// Seeing only one's own rows (view_rows own; protocol 4.4, 8.2, 9.2): a member
+// pulls, edits and downloads only what they made; the leader sees everything.
+func ownRows(t *testing.T, open Opener) {
+	ctx := context.Background()
+	s := open(t, clock())
+	lead, err := s.CreateWorkspace(ctx, "各自采集", "lead", "p", v1.TypeOwn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ja, _ := s.Join(ctx, lead.Workspace.InviteCode, "a", "p")
+	jb, _ := s.Join(ctx, lead.Workspace.InviteCode, "b", "p")
+	ws, l, a, b := lead.Workspace.ID, lead.Member.ID, ja.Member.ID, jb.Member.ID
+	t0 := time.Date(2026, 11, 26, 7, 0, 0, 0, time.UTC)
+	if _, err := s.CreateLayer(ctx, ws, l, geoPoints()); err != nil {
+		t.Fatal(err)
+	}
+	rowA, rowB := uuid(60), uuid(61)
+	for i, c := range []struct{ who, row string }{{a, rowA}, {b, rowB}} {
+		if r := pushOne(t, s, ws, c.who, t0, v1.Change{ID: uuid(600 + i), Layer: layerA, Row: c.row,
+			Set: map[string]merge.Edit{"f1": edit(`"p"`, t0)}}); r.Status != v1.Applied {
+			t.Fatal(r)
+		}
+	}
+	photo := map[string]merge.Edit{
+		"target_layer": edit(`"`+layerA+`"`, t0), "target_row": edit(`"`+rowB+`"`, t0),
+		"file": edit(`"`+photoSHA+`"`, t0), "thumb": edit(`null`, t0), "type": edit(`"image/jpeg"`, t0),
+		"size": edit(`4`, t0), "name": edit(`"b.jpg"`, t0), "meta": edit(`{}`, t0),
+	}
+	if r := pushOne(t, s, ws, b, t0, v1.Change{ID: uuid(610), Layer: v1.TableAttachments, Row: uuid(62), Set: photo}); r.Status != v1.Applied {
+		t.Fatalf("b's photo: %+v", r)
+	}
+	if got := rowIDs(pullAll(t, s, ws, a, 0, 0, nil)...); strings.Join(got, ",") != rowA {
+		t.Fatalf("a pulls %v, want only a's row", got)
+	}
+	if got := rowIDs(pullAll(t, s, ws, b, 0, 0, nil)...); strings.Join(got, ",") != rowB+","+uuid(62) {
+		t.Fatalf("b pulls %v, want b's row and photo", got)
+	}
+	if got := rowIDs(pullAll(t, s, ws, l, 0, 0, nil)...); len(got) != 3 {
+		t.Fatalf("the leader pulls %v", got)
+	}
+	// a cannot edit b's row, even when the base role edits all rows.
+	if err := s.SetLayerOverride(ctx, ws, l, layerA, perm.Base, map[string]perm.Level{perm.EditRows: perm.All}); err != nil {
+		t.Fatal(err)
+	}
+	if r := pushOne(t, s, ws, a, t0, v1.Change{ID: uuid(620), Layer: layerA, Row: rowB, Set: map[string]merge.Edit{"f1": edit(`"x"`, t0)}}); r.Status != v1.Rejected || r.Error != v1.RejectForbidden {
+		t.Fatalf("a edits b's row: %+v", r)
+	}
+	if visible, _, err := s.FileAccess(ctx, ws, a, photoSHA); err != nil || visible {
+		t.Fatalf("a reaches b's photo: %v %v", visible, err)
+	}
+	if visible, _, err := s.FileAccess(ctx, ws, b, photoSHA); err != nil || !visible {
+		t.Fatalf("b misses their own photo: %v %v", visible, err)
+	}
+	// Seeing all rows again brings b's back to a.
+	if err := s.SetLayerOverride(ctx, ws, l, layerA, perm.Base, map[string]perm.Level{perm.ViewRows: perm.All}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowIDs(pullAll(t, s, ws, a, 0, 0, nil)...); len(got) != 3 {
+		t.Fatalf("a pulls %v once rows are shared", got)
 	}
 }
 

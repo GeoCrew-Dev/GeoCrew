@@ -34,8 +34,12 @@ func TestSharedCases(t *testing.T) {
 				Role string
 				Set  map[string]Level
 			} `json:"override"`
-			ManageMember string `json:"manage_member"`
-			Expect       bool   `json:"expect"`
+			See *struct {
+				Layer, Owner string
+			} `json:"see"`
+			ManageMember string  `json:"manage_member"`
+			Expect       bool    `json:"expect"`
+			ExpectLevel  *string `json:"expect_level"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
@@ -47,8 +51,16 @@ func TestSharedCases(t *testing.T) {
 	w := file.Workspace
 	for _, c := range file.Cases {
 		t.Run(c.Name, func(t *testing.T) {
+			if c.ExpectLevel != nil {
+				if got := levelNames[w.Level(c.Who, c.Perm, c.Layer)]; got != *c.ExpectLevel {
+					t.Fatalf("got %s, want %s", got, *c.ExpectLevel)
+				}
+				return
+			}
 			var got bool
 			switch {
+			case c.See != nil:
+				got = w.CanSeeRow(c.Who, c.See.Layer, c.See.Owner)
 			case c.Row != nil:
 				got = w.CanTouchRow(c.Who, c.Row.Perm, c.Row.Layer, c.Row.Owner)
 			case c.ManageRole != nil:
@@ -74,7 +86,7 @@ func TestSharedCases(t *testing.T) {
 }
 
 func TestLevelJSON(t *testing.T) {
-	for in, want := range map[string]Level{`false`: None, `"none"`: None, `"own"`: Own, `true`: All, `"all"`: All} {
+	for in, want := range map[string]Level{`false`: None, `"none"`: None, `"own"`: Own, `"team"`: Team, `true`: All, `"all"`: All} {
 		var l Level
 		if err := json.Unmarshal([]byte(in), &l); err != nil || l != want {
 			t.Fatalf("%s: got %v, %v", in, l, err)

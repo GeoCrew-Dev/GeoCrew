@@ -123,7 +123,15 @@ class SharedCasesTest {
         for (case in cases) {
             val name = case.getValue("name").jsonPrimitive.content
             val who = case.getValue("who").jsonPrimitive.content
+            case["expect_level"]?.let { want ->
+                val got = workspace.level(who, case.getValue("perm").jsonPrimitive.content, case["layer"]?.jsonPrimitive?.content)
+                assertEquals(want.jsonPrimitive.content, got.wire, name)
+                continue
+            }
             val got = when {
+                "see" in case -> case.getValue("see").jsonObject.let { s ->
+                    workspace.canSeeRow(who, s.getValue("layer").jsonPrimitive.content, s.getValue("owner").jsonPrimitive.content)
+                }
                 "row" in case -> case.getValue("row").jsonObject.let { r ->
                     workspace.canTouchRow(who, r.getValue("perm").jsonPrimitive.content, r.getValue("layer").jsonPrimitive.content, r.getValue("owner").jsonPrimitive.content)
                 }

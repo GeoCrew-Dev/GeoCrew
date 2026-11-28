@@ -859,6 +859,7 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 nickname: { type: string, minLength: 1, maxLength: 32 }
                 device: { type: string, minLength: 1, maxLength: 64, description: Device name shown to people }
+                type: { type: string, enum: [shared, collab, own, secret], default: shared, description: "Workspace type; fills the base role's permissions (v1 4.8)" }
       responses:
         "201":
           description: Created; the token is shown only here
@@ -879,15 +880,17 @@ paths:
         - { name: code, in: path, required: true, schema: { type: string }, description: "8 characters, case-insensitive" }
       responses:
         "200":
-          description: The workspace's name and whether members keep it on their phones
+          description: The workspace's name and what the base role may see, keep and export (v1 4.2, 4.9)
           content:
             application/json:
               schema:
                 type: object
-                required: [name, member_storage]
+                required: [name, view_rows, keep_rows, export_data]
                 properties:
                   name: { type: string }
-                  member_storage: { type: string, enum: [local, online] }
+                  view_rows: { type: string, enum: [own, all] }
+                  keep_rows: { type: string, enum: [none, own, team, all] }
+                  export_data: { type: boolean }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
@@ -943,7 +946,7 @@ paths:
     patch:
       tags: [v1]
       operationId: v1UpdateWorkspace
-      summary: Rename, archive or reopen the workspace, or say whether members keep it on their phones; needs manage_workspace (v1 5.1)
+      summary: Rename, archive or reopen the workspace, or change the keep lease; needs manage_workspace (v1 5.1)
       requestBody:
         required: true
         content:
@@ -953,7 +956,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 archived: { type: boolean }
-                member_storage: { type: string, enum: [local, online] }
+                keep_lease_days: { type: integer, minimum: 0, maximum: 365 }
       responses:
         "200":
           description: Workspace
@@ -2029,7 +2032,7 @@ components:
 
     V1Workspace:
       type: object
-      required: [id, name, leader, created_at, access_version]
+      required: [id, name, leader, created_at, access_version, keep_lease_days]
       properties:
         id: { type: string }
         name: { type: string }
@@ -2039,10 +2042,11 @@ components:
         invite_code: { type: string, description: Only for those with manage_members }
         fingerprint: { type: string, description: "SHA-256 of the server certificate's public key, base64url; absent while the server has no certificate of its own (v1 3.4)" }
         access_version: { type: integer, format: int64, description: The caller's own access version (v1 10.2) }
-        member_storage:
-          type: string
-          enum: [local, online]
-          description: "Whether members keep the workspace on their phones (local) or only the leader does, the others working online (online); clients honour it (v1 5.1)"
+        keep_lease_days:
+          type: integer
+          minimum: 0
+          maximum: 365
+          description: "Days without a server answer after which phones put team-kept layers away to own rows; 0 turns it off (v1 4.9)"
 
     V1Member:
       type: object
@@ -2110,7 +2114,7 @@ components:
       properties:
         layer: { type: string }
         id: { type: string }
-        owner: { type: string }
+        owner: { type: string, description: The member who created the row (v1 4.4) }
         conflicted: { type: boolean }
         fields:
           type: object
@@ -2154,11 +2158,11 @@ components:
 
     V1Permissions:
       type: object
-      description: "edit_rows and delete_rows take none, own or all; the rest true or false (v1 4.2)"
+      description: "edit_rows and delete_rows take none, own or all; view_rows own or all; keep_rows none, own, team or all; the rest true or false (v1 4.2)"
       additionalProperties:
         oneOf:
           - { type: boolean }
-          - { type: string, enum: [none, own, all] }
+          - { type: string, enum: [none, own, team, all] }
 
     V1Role:
       type: object
@@ -2174,5 +2178,7 @@ components:
       type: object
       properties:
         view_layer: { type: boolean }
+        view_rows: { type: string, enum: [own, all] }
+        keep_rows: { type: string, enum: [none, own, team, all] }
         edit_rows: { type: string, enum: [none, own, all] }
         delete_rows: { type: string, enum: [none, own, all] }

@@ -27,17 +27,16 @@ type Workspace struct {
 	Leader     string // the leader's member id
 	CreatedAt  time.Time
 	ArchivedAt *time.Time
-	// MemberStorage says whether members keep the workspace on their phones
-	// (StorageLocal) or only the leader does, the others working online
-	// (StorageOnline, protocol 5.1). Clients honour it; the server cannot
-	// see to it.
-	MemberStorage string
+	// KeepLeaseDays is how many days without an answer from the server
+	// phones wait before putting team-kept layers away to their own rows; 0
+	// turns it off (protocol 4.9, 5.1).
+	KeepLeaseDays int
 }
 
-// What Workspace.MemberStorage may be.
+// DefaultKeepLeaseDays and MaxKeepLeaseDays bound Workspace.KeepLeaseDays.
 const (
-	StorageLocal  = "local"
-	StorageOnline = "online"
+	DefaultKeepLeaseDays = 3
+	MaxKeepLeaseDays     = 365
 )
 
 // Member is one person in a workspace. Roles are the roles besides the base
@@ -70,12 +69,12 @@ type Joined struct {
 	Token     string
 }
 
-// WorkspaceUpdate renames, archives or reopens a workspace, or says where
-// members keep it; nil fields stay as they are.
+// WorkspaceUpdate renames, archives or reopens a workspace, or changes its
+// keep lease; nil fields stay as they are.
 type WorkspaceUpdate struct {
 	Name          *string
 	Archived      *bool
-	MemberStorage *string
+	KeepLeaseDays *int
 }
 
 // Role is a named set of permissions (protocol 4.1, 5.4). Position orders
@@ -323,18 +322,34 @@ var ErrLeaderMustTransfer = errors.New("the leader must hand over before leaving
 // TransferCodeTTL is how long a transfer code works (protocol 5.3).
 const TransferCodeTTL = 10 * time.Minute
 
-// DefaultBasePermissions are what the base role may do in a new workspace,
-// about what a member could do in v0 (protocol 4.1). The leader can change them.
-var DefaultBasePermissions = map[string]perm.Level{
-	perm.EditRows:        perm.All,
-	perm.DeleteRows:      perm.All,
-	perm.AssignTasks:     perm.All,
-	perm.SendMessages:    perm.All,
-	perm.ViewLocations:   perm.All,
-	perm.ExportData:      perm.All,
-	perm.CreateViewLinks: perm.All,
-	perm.CreateAILinks:   perm.All,
+// Workspace types (protocol 4.8, ADR 0019).
+const (
+	TypeShared = "shared"
+	TypeCollab = "collab"
+	TypeOwn    = "own"
+	TypeSecret = "secret"
+)
+
+// TypePermissions is what each workspace type gives the base role in a new
+// workspace (protocol 4.8). The leader can change them afterwards.
+var TypePermissions = map[string]map[string]perm.Level{
+	TypeShared: typePermissions(perm.All, perm.All, perm.All, perm.All, perm.All),
+	TypeCollab: typePermissions(perm.All, perm.Team, perm.All, perm.All, perm.All),
+	TypeOwn:    typePermissions(perm.Own, perm.Own, perm.Own, perm.All, perm.All),
+	TypeSecret: typePermissions(perm.All, perm.None, perm.All, perm.None, perm.None),
 }
+
+func typePermissions(view, keep, edit, export, links perm.Level) map[string]perm.Level {
+	return map[string]perm.Level{
+		perm.ViewRows: view, perm.KeepRows: keep, perm.EditRows: edit, perm.DeleteRows: edit,
+		perm.ExportData: export, perm.CreateViewLinks: links, perm.CreateAILinks: links,
+		perm.AssignTasks: perm.All, perm.SendMessages: perm.All, perm.ViewLocations: perm.All,
+	}
+}
+
+// DefaultBasePermissions are what the base role may do in a new shared
+// workspace, the default type: about what a member could do in v0.
+var DefaultBasePermissions = TypePermissions[TypeShared]
 
 // BaseRoleName is the base role's name; clients may show their own wording for it.
 const BaseRoleName = "组员"
@@ -342,9 +357,10 @@ const BaseRoleName = "组员"
 // Store is the protocol v1 storage contract. Implementations must be safe for
 // concurrent use.
 type Store interface {
-	// CreateWorkspace creates a workspace with its base role and makes the
-	// creator its leader, signed in on their first device.
-	CreateWorkspace(ctx context.Context, name, nickname, device string) (Joined, error)
+	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
+	// its base role and makes the creator its leader, signed in on their first
+	// device. An unknown type is store.ErrInvalid.
+	CreateWorkspace(ctx context.Context, name, nickname, device, typ string) (Joined, error)
 	// Join adds a new member, with only the base role, on their first device.
 	// An unknown code is store.ErrBadInvite; an archived workspace refuses
 	// with store.ErrArchived.

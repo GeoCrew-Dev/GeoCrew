@@ -237,10 +237,21 @@ func (v *V1) FileAccess(ctx context.Context, workspaceID, actor, sha256 string) 
 			continue
 		}
 		target := jsonString(fields["target_layer"].Value)
-		if l, ok := layers[target]; ok && !isDeleted(l) && acc.Level(actor, perm.ViewLayer, target) > perm.None {
-			visible = true
-			break
+		if l, ok := layers[target]; !ok || isDeleted(l) || acc.Level(actor, perm.ViewLayer, target) == perm.None {
+			continue
 		}
+		if acc.Level(actor, perm.ViewRows, target) != perm.All {
+			// Only the files of one's own rows (protocol 9.2, view_rows own).
+			owner, err := v.rowOwner(ctx, workspaceID, jsonString(fields["target_row"].Value))
+			if err != nil {
+				return false, false, err
+			}
+			if owner != actor {
+				continue
+			}
+		}
+		visible = true
+		break
 	}
 	if !visible {
 		return false, false, nil
