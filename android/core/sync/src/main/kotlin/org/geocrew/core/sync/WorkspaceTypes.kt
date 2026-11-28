@@ -1,0 +1,57 @@
+package org.geocrew.core.sync
+
+/**
+ * Workspace types (protocol v1 4.8, ADR 0019): each a preset for the base
+ * role's permissions, the same table the server fills a new workspace in by.
+ * A workspace is of a type while its base role matches the preset on the
+ * permissions the table names; otherwise it is custom ([of] gives null).
+ */
+object WorkspaceTypes {
+    const val SHARED = "shared"
+    const val COLLAB = "collab"
+    const val OWN = "own"
+    const val SECRET = "secret"
+
+    /** The types in the order they are offered; [SHARED] is the default. */
+    val ALL = listOf(SHARED, COLLAB, OWN, SECRET)
+
+    private fun preset(view: Level, keep: Level, edit: Level, export: Level, links: Level) = mapOf(
+        Workspace.VIEW_ROWS to view, Workspace.KEEP_ROWS to keep, Workspace.EDIT_ROWS to edit, Workspace.DELETE_ROWS to edit,
+        Workspace.EXPORT_DATA to export, CREATE_VIEW_LINKS to links, CREATE_AI_LINKS to links,
+    )
+
+    /** What each type sets on the base role; the base role's other permissions stay as they are. */
+    val PRESETS: Map<String, Map<String, Level>> = mapOf(
+        SHARED to preset(Level.ALL, Level.ALL, Level.ALL, Level.ALL, Level.ALL),
+        COLLAB to preset(Level.ALL, Level.TEAM, Level.ALL, Level.ALL, Level.ALL),
+        OWN to preset(Level.OWN, Level.OWN, Level.OWN, Level.ALL, Level.ALL),
+        SECRET to preset(Level.ALL, Level.NONE, Level.ALL, Level.NONE, Level.NONE),
+    )
+
+    /** The type a base role with [permissions] is of, or null for a custom one. A base role that does not say sees and keeps all (4.2). */
+    fun of(permissions: Map<String, Level>): String? = PRESETS.entries.firstOrNull { (_, preset) ->
+        preset.all { (perm, level) -> (permissions[perm] ?: absent(perm)) == level }
+    }?.key
+
+    /** The base role's [permissions] made type [type]: the preset's permissions set, the others kept. */
+    fun applied(permissions: Map<String, Level>, type: String): Map<String, Level> =
+        permissions + requireNotNull(PRESETS[type]) { "workspace type $type" }
+
+    private fun absent(perm: String) = if (perm == Workspace.VIEW_ROWS || perm == Workspace.KEEP_ROWS) Level.ALL else Level.NONE
+
+    private const val CREATE_VIEW_LINKS = "create_view_links"
+    private const val CREATE_AI_LINKS = "create_ai_links"
+}
+
+/**
+ * What this member may do, worked out by the server (protocol v1 5.8): every
+ * permission overall, and the per-layer ones on each shared layer the member
+ * sees; [version] is the access_version it was worked out at.
+ */
+data class MyAccess(val version: Long, val leader: Boolean, val permissions: Map<String, Level>, val layers: Map<String, Map<String, Level>>) {
+    /** The level of [perm] on [layer], or overall when the layer is not listed (one the member does not see is not there). */
+    fun level(perm: String, layer: String? = null): Level = layer?.let { layers[it]?.get(perm) } ?: permissions[perm] ?: Level.NONE
+
+    /** The least this phone may keep of any shared layer, or overall (protocol v1 4.9). */
+    val leastKept: Level get() = (layers.values.mapNotNull { it[Workspace.KEEP_ROWS] } + level(Workspace.KEEP_ROWS)).min()
+}

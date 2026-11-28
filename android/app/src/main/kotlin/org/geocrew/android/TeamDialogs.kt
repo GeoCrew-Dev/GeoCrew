@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,8 @@ import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -154,14 +157,15 @@ internal fun transferCode(typed: String): String =
 
 private fun usable(typed: String): Boolean = address(typed).substringAfter("://").isNotBlank()
 
-/** Sharing project [project] with a new team workspace on a server: its address, the workspace's name and the user's nickname. */
+/** Sharing project [project] with a new team workspace on a server: its address, the workspace's name, its type and the user's nickname. */
 @Composable
-fun ShareDialog(project: String, onDismiss: () -> Unit, onShare: (server: String, name: String, nickname: String, keepLocal: Boolean) -> Unit) {
+fun ShareDialog(project: String, onDismiss: () -> Unit, onShare: (server: String, name: String, nickname: String, type: String) -> Unit) {
     var server by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(project) }
     var nickname by remember { mutableStateOf("") }
-    // Whether members keep the project on their phones; off, they work online (ADR 0018).
-    var keepLocal by remember { mutableStateOf(true) }
+    // What members see, keep on their phones and export (ADR 0019); shared unless the leader picks another.
+    var type by remember { mutableStateOf("shared") }
+    var picking by remember { mutableStateOf(false) }
     val ready = usable(server) && name.isNotBlank() && nickname.isNotBlank() && nickname.trim().length <= 32
     AppDialog(
         onDismissRequest = onDismiss,
@@ -173,16 +177,97 @@ fun ShareDialog(project: String, onDismiss: () -> Unit, onShare: (server: String
                 ServerField(server) { server = it }
                 OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.team_workspace_name)) }, singleLine = true)
                 OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true)
-                Row(Modifier.fillMaxWidth().toggleable(keepLocal, role = Role.Switch) { keepLocal = it }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.team_member_storage), Modifier.weight(1f))
-                    Switch(checked = keepLocal, onCheckedChange = null)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { picking = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.team_type), Modifier.weight(1f))
+                    Text(stringResource(workspaceTypeName(type)), color = MaterialTheme.colorScheme.primary)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onShare(address(server), name.trim(), nickname.trim(), keepLocal) }, enabled = ready) { Text(stringResource(R.string.team_share_action)) }
+            TextButton(onClick = { onShare(address(server), name.trim(), nickname.trim(), type) }, enabled = ready) { Text(stringResource(R.string.team_share_action)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (picking) TypeDialog(type, onDismiss = { picking = false }, onPick = { type = it; picking = false })
+}
+
+/** The workspace types (protocol v1 4.8), in the order they are offered; shared is the default. */
+val WORKSPACE_TYPES = listOf("shared", "collab", "own", "secret")
+
+/** A workspace type's name (one of [WORKSPACE_TYPES], or custom). */
+fun workspaceTypeName(type: String?): Int = when (type) {
+    "shared" -> R.string.team_type_shared
+    "collab" -> R.string.team_type_collab
+    "own" -> R.string.team_type_own
+    "secret" -> R.string.team_type_secret
+    else -> R.string.team_type_custom
+}
+
+private fun typeTerms(type: String): Int = when (type) {
+    "shared" -> R.string.team_type_shared_terms
+    "collab" -> R.string.team_type_collab_terms
+    "own" -> R.string.team_type_own_terms
+    else -> R.string.team_type_secret_terms
+}
+
+/** The workspace types to pick from, [current] marked; with [onPick] null they are only shown. */
+@Composable
+fun TypeDialog(current: String?, onDismiss: () -> Unit, onPick: ((String) -> Unit)?) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Tune, null) },
+        title = { Text(stringResource(R.string.team_type)) },
+        text = {
+            Column {
+                for (type in WORKSPACE_TYPES) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .selectable(selected = current == type, enabled = onPick != null, role = Role.RadioButton) { onPick?.invoke(type) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == type, onClick = null, enabled = onPick != null)
+                        Column(Modifier.padding(start = 16.dp)) {
+                            Text(stringResource(workspaceTypeName(type)))
+                            Text(stringResource(typeTerms(type)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(if (onPick == null) R.string.ok else R.string.cancel)) } },
+    )
+}
+
+/** The days without the server after which members' phones put team-kept rows away, 0 for never; [onSet] null shows it only. */
+@Composable
+fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
+    var typed by remember { mutableStateOf(days.toString()) }
+    val value = typed.trim().toIntOrNull()?.takeIf { it in 0..365 }
+    AppDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Timer, null) },
+        title = { Text(stringResource(R.string.team_lease)) },
+        text = {
+            OutlinedTextField(
+                typed, { typed = it.filter(Char::isDigit).take(3) },
+                label = { Text(stringResource(R.string.team_lease_days)) },
+                singleLine = true,
+                enabled = onSet != null,
+                isError = value == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = {
+            if (onSet == null) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+            } else {
+                TextButton(onClick = { value?.let(onSet) }, enabled = value != null) { Text(stringResource(R.string.ok)) }
+            }
+        },
+        dismissButton = if (onSet == null) null else ({ TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }),
     )
 }
 
@@ -345,38 +430,14 @@ fun HandOverDialog(members: List<Pair<String, String>>, onDismiss: () -> Unit, o
     )
 }
 
-/** Where members keep the team ([online]: they do not), to pick from, for the leader; null shows it only. */
+/** What joining team [name] means for this phone, said before joining it ([lines]: string resources; ADR 0018, 0019). */
 @Composable
-fun MemberStorageDialog(online: Boolean, onDismiss: () -> Unit, onPick: ((online: Boolean) -> Unit)?) {
-    AppDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.team_member_storage)) },
-        text = {
-            Column {
-                for ((choice, label) in listOf(false to R.string.team_member_storage_local, true to R.string.team_member_storage_online)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected = online == choice, enabled = onPick != null, role = Role.RadioButton) { onPick?.invoke(choice) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = online == choice, onClick = null, enabled = onPick != null)
-                        Text(stringResource(label), Modifier.padding(start = 16.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(if (onPick == null) R.string.ok else R.string.cancel)) } },
-    )
-}
-
-/** A team whose members keep nothing on their phones, said before joining it (ADR 0018). */
-@Composable
-fun OnlineTeamDialog(name: String, onDismiss: () -> Unit, onJoin: () -> Unit) {
+fun JoinTermsDialog(name: String, lines: List<Int>, onDismiss: () -> Unit, onJoin: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.CloudQueue, null) },
         title = { Text(name) },
-        text = { Text(stringResource(R.string.team_online_join)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { lines.forEach { Text(stringResource(it)) } } },
         confirmButton = { TextButton(onClick = onJoin) { Text(stringResource(R.string.team_join_action)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

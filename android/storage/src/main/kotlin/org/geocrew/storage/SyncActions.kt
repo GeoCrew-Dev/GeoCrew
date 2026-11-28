@@ -20,7 +20,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.KeyChanged
-import org.geocrew.core.sync.MemberStorage
+import org.geocrew.core.sync.WorkspaceTypes
 import org.geocrew.core.sync.Pins
 import org.geocrew.core.sync.Received
 import org.geocrew.core.sync.ServerError
@@ -65,7 +65,8 @@ class SyncActions(
             SHARE, "Share project",
             "Creates a team workspace for the open project on the server at [server] (taking only the key [pin] when given), with " +
                 "the user as its leader ([nickname], on [device]), sends it the project's layers and features, and syncs the project with it from then on; gives the invite code. " +
-                "With [member_storage] online, members keep nothing on their phones and work online (ADR 0018)",
+                "[type] is the workspace type, which says what members see, keep on their phones and export (protocol v1 4.8, ADR 0019): " +
+                "shared (the default), collab, own or secret",
             Risk.SEND, SHARE_PARAMS, """{"server": "https://geo.example.org", "nickname": "张三", "device": "Galaxy S24"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -79,16 +80,11 @@ class SyncActions(
                 if ("create" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server takes no new workspaces")
                 // Every layer is checked before the workspace is made: none is left behind for a project that cannot go.
                 ProjectSync.specs(project)
-                val joined = client.create(p.text("name")?.takeIf { it.isNotBlank() } ?: project.name, p.text("nickname")!!, p.text("device")!!)
+                val type = p.text("type") ?: WorkspaceTypes.SHARED
+                val joined = client.create(p.text("name")?.takeIf { it.isNotBlank() } ?: project.name, p.text("nickname")!!, p.text("device")!!, type)
                 val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)
                 accounts.put(project.id, account)
-                // Members to work online (ADR 0018): said before anyone has the invite code.
-                val storage = if (p.text("member_storage") == MemberStorage.ONLINE) {
-                    client.setMemberStorage(joined.workspace, joined.token, MemberStorage.ONLINE).memberStorage
-                } else {
-                    MemberStorage.LOCAL
-                }
-                accounts.putTeam(project.id, Team(joined.member, archived = false, memberStorage = storage))
+                accounts.putTeam(project.id, Team(joined.member, archived = false, type = type))
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.share()
@@ -123,8 +119,9 @@ class SyncActions(
                 val info = client.info()
                 if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 val joined = if (transfer != null) client.joinWithTransferCode(transfer, p.text("device")!!) else client.join(invite!!, p.text("nickname")!!, p.text("device")!!)
-                // A team whose members keep nothing on the phone gets an online project; its leader keeps the team's (ADR 0018).
-                val online = joined.memberStorage == MemberStorage.ONLINE && joined.member != joined.leader
+                // A team that keeps some layer off members' phones gets an online project; its leader keeps the team's (ADR 0018, 0019).
+                val access = runCatching { client.access(joined.workspace, joined.token) }.getOrNull()
+                val online = Team(joined.leader, archived = false, access = access).online(joined.member)
                 val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en", online)
                 if (opened !is ActionResult.Done) return@remote opened
                 val project = checkNotNull(workspace.current)
@@ -152,8 +149,8 @@ class SyncActions(
             NOW, "Sync now",
             "Sends the open project's saved edits to the workspace it syncs with, then brings in the workspace's changes; a share cut " +
                 "short is finished first. Changes come in only while nothing is unsaved (pulled is null then). A dissolved team " +
-                "(archived) takes nothing: its changes still come in. The project then moves where the team says members keep it " +
-                "(moved: online or local, ADR 0018); an online project is deleted once this phone is no longer in the team (removed) " +
+                "(archived) takes nothing: its changes still come in. The project then moves where the team's settings for this member " +
+                "say (moved: online or local, ADR 0018, 0019); an online project is deleted once this phone is no longer in the team (removed) " +
                 "or the team is dissolved (dissolved)",
             Risk.SEND, NO_PARAMS, "{}",
         ) { _ ->
@@ -195,11 +192,11 @@ class SyncActions(
                     if (gone) return@remote letGoOnline(project.id, REMOVED, "this phone is no longer in the team: the online project is deleted")
                     throw e
                 }
-                // Then where the team says members keep it: the leader on the phone, the others online when the team is so.
-                val wanted = team?.let { it.memberStorage == MemberStorage.ONLINE && it.leader != account.member }
+                // Then where the team's settings for this member say: online when some shared layer is kept off the phone.
+                val wanted = team?.online(account.member)
                 val moved = if (wanted != null && wanted != online) workspace.moveCurrent(wanted)?.also { ended += it } else null
                 ActionResult.Done(
-                    if (moved == null) out else JsonObject(out + ("moved" to JsonPrimitive(if (wanted == true) MemberStorage.ONLINE else MemberStorage.LOCAL))),
+                    if (moved == null) out else JsonObject(out + ("moved" to JsonPrimitive(if (wanted == true) MOVED_ONLINE else MOVED_LOCAL))),
                     endsUndo = ended.distinct(),
                 )
             }
@@ -236,7 +233,9 @@ class SyncActions(
                         val team = accounts.teamOf(project.id)
                         put("leader", team?.leader == it.member)
                         put("archived", team?.archived == true)
-                        put("member_storage", team?.memberStorage ?: MemberStorage.LOCAL)
+                        // The workspace type (custom when the base role matches none), null when not known yet; the keep lease.
+                        if (team?.type == null) put("type", JsonNull) else put("type", team.type)
+                        put("keep_lease_days", team?.keepLeaseDays ?: 3)
                         // This phone's project is an online one (ADR 0018): leaving deletes it.
                         put("online", workspace.isOnline(project.name))
                     }
@@ -324,30 +323,60 @@ class SyncActions(
             }
         },
         SyncAction(
-            MEMBER_STORAGE, "Where members keep the team",
-            "Whether members keep the team the open project syncs with on their phones (local, the default) or only the leader " +
-                "does and the others work online (online; protocol v1 5.1, ADR 0018), for one who may change the workspace " +
-                "(manage_workspace). Members' phones follow at their next sync",
-            Risk.SETTINGS, STORAGE_PARAMS, """{"member_storage": "online"}""",
+            WORKSPACE_TYPE, "Workspace type",
+            "Makes the team the open project syncs with of workspace type [type] (protocol v1 4.8, ADR 0019): shared, collab, own " +
+                "or secret, which set what members see, keep on their phones and export; the base role's other permissions stay. " +
+                "Only the leader may (forbidden). Members' phones follow at their next sync",
+            Risk.SETTINGS, TYPE_PARAMS, """{"type": "collab"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val type = p.text("type")!!
             remote {
-                val ws = SyncClient(transport(account.server, account.pin)).setMemberStorage(account.workspace, account.token, p.text("member_storage")!!)
-                accounts.putTeam(project.id, Team(ws.leader, ws.archived, ws.memberStorage))
-                ActionResult.Done(buildJsonObject { put("member_storage", ws.memberStorage) })
+                val client = SyncClient(transport(account.server, account.pin))
+                val base = client.baseRole(account.workspace, account.token)
+                val now = client.setBaseRole(account.workspace, account.token, WorkspaceTypes.applied(base.permissions, type), base.version)
+                val kept = WorkspaceTypes.of(now.permissions) ?: Team.CUSTOM
+                accounts.teamOf(project.id)?.let { accounts.putTeam(project.id, it.copy(type = kept)) }
+                ActionResult.Done(buildJsonObject { put("type", kept) })
+            }
+        },
+        SyncAction(
+            KEEP_LEASE, "Keep lease",
+            "The days members' phones go without reaching the server before they put the team's layers kept only while in the " +
+                "team (keep_rows team) away to their own rows, 0 for never (protocol v1 4.9), for one who may change the workspace " +
+                "(manage_workspace)",
+            Risk.SETTINGS, LEASE_PARAMS, """{"days": 14}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val days = p.text("days")!!.toInt()
+            remote {
+                val ws = SyncClient(transport(account.server, account.pin)).setKeepLease(account.workspace, account.token, days)
+                val team = accounts.teamOf(project.id)?.copy(leader = ws.leader, archived = ws.archived, keepLeaseDays = ws.keepLeaseDays)
+                    ?: Team(ws.leader, ws.archived, ws.keepLeaseDays)
+                accounts.putTeam(project.id, team)
+                ActionResult.Done(buildJsonObject { put("keep_lease_days", ws.keepLeaseDays) })
             }
         },
         SyncAction(
             INVITE_PREVIEW, "Look at an invite",
             "What invite code [invite_code] on the server at [server] (taking only the key [pin] when given) is for, before " +
-                "joining (protocol v1 5.1): the workspace's name and whether members keep it on their phones (member_storage)",
+                "joining (protocol v1 5.1): the workspace's name and what a new member sees (view_rows), keeps on the phone " +
+                "(keep_rows) and may export (export_data), overall: a layer may be stricter",
             Risk.VIEW, PREVIEW_PARAMS, """{"server": "https://geo.example.org", "invite_code": "K7QX2MPA"}""",
         ) { p ->
             val server = p.text("server")!!.trim()
             remote {
                 val preview = SyncClient(transport(server, p.text("pin")?.takeIf { it.isNotBlank() })).invite(p.text("invite_code")!!)
-                ActionResult.Done(buildJsonObject { put("name", preview.name); put("member_storage", preview.memberStorage) })
+                ActionResult.Done(
+                    buildJsonObject {
+                        put("name", preview.name)
+                        put("view_rows", preview.viewRows.wire)
+                        put("keep_rows", preview.keepRows.wire)
+                        put("export_data", preview.exportData)
+                    },
+                )
             }
         },
         SyncAction(
@@ -409,7 +438,7 @@ class SyncActions(
             if (member == account.member) return@SyncAction ActionResult.Failed(BAD_REQUEST, "the lead goes to another member")
             remote {
                 val ws = SyncClient(transport(account.server, account.pin)).handOver(account.workspace, account.token, member)
-                accounts.putTeam(project.id, Team(ws.leader, ws.archived, ws.memberStorage))
+                accounts.putTeam(project.id, accounts.teamOf(project.id)?.copy(leader = ws.leader, archived = ws.archived) ?: Team(ws.leader, ws.archived))
                 ActionResult.Done(buildJsonObject { put("leader", ws.leader) })
             }
         },
@@ -591,10 +620,19 @@ class SyncActions(
         return ActionResult.Failed(code, message)
     }
 
-    // Who leads the workspace and whether it is archived, kept for the status; null when the server did not say.
+    // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
+    // not say. This member's access is worked out again only when its version moved, and the type with it.
     private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
-        return Team(ws.leader, ws.archived, ws.memberStorage).also { accounts.putTeam(project, it) }
+        val last = accounts.teamOf(project)
+        val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
+        val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access
+        val type = if (fresh || last?.type == null) {
+            runCatching { WorkspaceTypes.of(client.baseRole(account.workspace, account.token).permissions) ?: Team.CUSTOM }.getOrNull() ?: last?.type
+        } else {
+            last.type
+        }
+        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access).also { accounts.putTeam(project, it) }
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
@@ -662,10 +700,15 @@ class SyncActions(
         const val DISSOLVED = "dissolved"
         const val DISSOLVE = "sync.dissolve"
         const val MEMBERS = "sync.members"
-        const val MEMBER_STORAGE = "sync.member_storage"
+        const val WORKSPACE_TYPE = "sync.workspace_type"
+        const val KEEP_LEASE = "sync.keep_lease"
         const val INVITE_PREVIEW = "sync.invite_preview"
         const val HAND_OVER = "sync.hand_over"
         const val REMOVE_MEMBER = "sync.remove_member"
+
+        /** Where sync.now moved the project (moved): into the app as an online one, or out to the phone's folder. */
+        const val MOVED_ONLINE = "online"
+        const val MOVED_LOCAL = "local"
 
         /** A failure: the action gives out a credential, so only the user runs it. */
         const val USER_ONLY = "user_only"
@@ -713,7 +756,7 @@ class SyncActions(
         private val SHARE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "nickname", "device"],
                 "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "name": {"type": "string"}, "nickname": {"type": "string"},
-                "device": {"type": "string"}, "member_storage": {"enum": ["local", "online"]}}}""",
+                "device": {"type": "string"}, "type": {"enum": ["shared", "collab", "own", "secret"]}}}""",
         )
         private val JOIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "device"],
@@ -748,8 +791,11 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
         )
         private val LEAVE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"here_only": {"type": "boolean"}}}""")
-        private val STORAGE_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["member_storage"], "properties": {"member_storage": {"enum": ["local", "online"]}}}""",
+        private val TYPE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"enum": ["shared", "collab", "own", "secret"]}}}""",
+        )
+        private val LEASE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["days"], "properties": {"days": {"type": "integer", "minimum": 0, "maximum": 365}}}""",
         )
         private val PREVIEW_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "invite_code"], "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}}}""",

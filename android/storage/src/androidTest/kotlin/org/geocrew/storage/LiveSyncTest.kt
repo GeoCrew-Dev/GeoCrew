@@ -359,32 +359,40 @@ class LiveSyncTest {
     }
 
     @Test
-    fun theLeaderSaysWhereMembersKeepTheTeam() {
+    fun theLeaderSetsTheWorkspaceTypeAndMembersFollow() {
         val base = server ?: return
         NativeData.setup(context)
         val leader = Phone(context, "live-storage-leader")
         leader.run(Workspace.CREATE, """{"name": "联调在线", "language": "zh"}""")
         leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
-        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "type": "secret"}""")
             .getValue("invite_code").jsonPrimitive.content
-        fun storage(phone: Phone) = phone.run(SyncActions.STATUS).getValue("member_storage").jsonPrimitive.content
-        assertEquals("online", storage(leader))
+        fun type(phone: Phone) = phone.run(SyncActions.STATUS).getValue("type").jsonPrimitive.content
+        assertEquals("secret", type(leader))
 
-        // Looked at before joining: the name, and that members keep nothing.
+        // Looked at before joining: the name, and that members keep nothing and export nothing.
         val member = Phone(context, "live-storage-member")
         val seen = member.run(SyncActions.INVITE_PREVIEW, """{"server": "$base", "invite_code": "$invite"}""")
         assertEquals("联调在线", seen.getValue("name").jsonPrimitive.content)
-        assertEquals("online", seen.getValue("member_storage").jsonPrimitive.content)
+        assertEquals("none", seen.getValue("keep_rows").jsonPrimitive.content)
+        assertEquals("false", seen.getValue("export_data").jsonPrimitive.content)
         assertEquals("bad_invite", member.failure(SyncActions.INVITE_PREVIEW, """{"server": "$base", "invite_code": "NOPE2345"}"""))
         member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
-        assertEquals("online", storage(member))
+        assertEquals("secret", type(member))
+        assertTrue(member.workspace.isOnline(checkNotNull(member.workspace.current).name))
 
         // Only the leader changes it; members see the change at their next sync.
-        assertEquals("forbidden", member.failure(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}"""))
-        assertEquals("local", leader.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}""").getValue("member_storage").jsonPrimitive.content)
-        assertEquals("local", storage(leader))
+        assertEquals("forbidden", member.failure(SyncActions.WORKSPACE_TYPE, """{"type": "shared"}"""))
+        assertEquals("collab", leader.run(SyncActions.WORKSPACE_TYPE, """{"type": "collab"}""").getValue("type").jsonPrimitive.content)
+        assertEquals("collab", type(leader))
+        assertEquals("local", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
+        assertEquals("collab", type(member))
+
+        // The keep lease is the leader's to set.
+        assertEquals("forbidden", member.failure(SyncActions.KEEP_LEASE, """{"days": 7}"""))
+        assertEquals(14, leader.run(SyncActions.KEEP_LEASE, """{"days": 14}""").getValue("keep_lease_days").jsonPrimitive.content.toInt())
         member.run(SyncActions.NOW)
-        assertEquals("local", storage(member))
+        assertEquals(14, member.run(SyncActions.STATUS).getValue("keep_lease_days").jsonPrimitive.content.toInt())
     }
 
     @Test
@@ -397,7 +405,7 @@ class LiveSyncTest {
         leader.run(Editing.START, """{"layer": "野外点"}""")
         leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
         leader.run(Editing.SAVE, """{"layer": "野外点"}""")
-        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "type": "secret"}""")
             .getValue("invite_code").jsonPrimitive.content
         val member = Phone(context, "live-online-member")
         val name = member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
@@ -441,7 +449,7 @@ class LiveSyncTest {
         assertFalse(online(member))
 
         // Online now: the member's project moves into the app's own files at its next sync, the leader's stays.
-        leader.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "online"}""")
+        leader.run(SyncActions.WORKSPACE_TYPE, """{"type": "secret"}""")
         assertEquals("online", member.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
         assertTrue(online(member))
         // A snapshot made while it was kept on the phone did not come along: it is a whole copy of the team's rows.
@@ -459,7 +467,7 @@ class LiveSyncTest {
         assertTrue(online(leader))
 
         // Back to keeping it: the old leader's comes out again.
-        member.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}""")
+        member.run(SyncActions.WORKSPACE_TYPE, """{"type": "shared"}""")
         assertEquals("local", leader.run(SyncActions.NOW).getValue("moved").jsonPrimitive.content)
         assertFalse(online(leader))
     }
@@ -471,7 +479,7 @@ class LiveSyncTest {
         val leader = Phone(context, "live-gone-leader")
         leader.run(Workspace.CREATE, """{"name": "联调删除", "language": "zh"}""")
         leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
-        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "type": "secret"}""")
             .getValue("invite_code").jsonPrimitive.content
         fun join(name: String): Phone = Phone(context, "live-gone-$name").also {
             it.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "$name", "device": "$name", "language": "zh"}""")

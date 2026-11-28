@@ -131,7 +131,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     var joiningBusy by remember { mutableStateOf(false) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     // A team whose members keep nothing on their phones, by name, and the join it waits to go on with.
-    var onlineTeam by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var onlineTeam by remember { mutableStateOf<Triple<String, List<Int>, () -> Unit>?>(null) }
     val sync = syncTexts()
     var failure by remember { mutableStateOf<String?>(null) }
     val failedText = stringResource(R.string.action_failed)
@@ -281,9 +281,21 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                         // A server from before the preview does not know it: the join goes on as it did then.
                         seen is Outcome.Failed && seen.code == "not_found" -> join(pin)
                         seen !is Outcome.Done -> failure = sync.of(seen)
-                        (seen.output.jsonObject["member_storage"] as? JsonPrimitive)?.contentOrNull == "online" ->
-                            onlineTeam = ((seen.output.jsonObject["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()) to { join(pin) }
-                        else -> join(pin)
+                        else -> {
+                            // What the team keeps from this phone, said first when it is less than all of it (ADR 0018, 0019).
+                            val o = seen.output.jsonObject
+                            fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
+                            val lines = listOfNotNull(
+                                R.string.team_join_sees_own.takeIf { text("view_rows") == "own" },
+                                when (text("keep_rows")) {
+                                    "none" -> R.string.team_online_join
+                                    "own" -> R.string.team_join_keeps_own
+                                    "team" -> R.string.team_join_keeps_team
+                                    else -> null
+                                },
+                            )
+                            if (lines.isEmpty()) join(pin) else onlineTeam = Triple(text("name").orEmpty(), lines) { join(pin) }
+                        }
                     }
                 }
                 // The server's key first: one no certificate authority vouches for is checked with the leader, then pinned.
@@ -306,8 +318,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     keyToCheck?.let { (fingerprint, go) ->
         KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
     }
-    onlineTeam?.let { (name, go) ->
-        OnlineTeamDialog(name, onDismiss = { onlineTeam = null }, onJoin = { onlineTeam = null; go() })
+    onlineTeam?.let { (name, lines, go) ->
+        JoinTermsDialog(name, lines, onDismiss = { onlineTeam = null }, onJoin = { onlineTeam = null; go() })
     }
     if (joiningBusy) {
         // Joining brings the whole workspace in: it takes a while, and nothing else should start meanwhile.
