@@ -19,6 +19,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.sync.HttpTransport
+import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.WorkspaceTypes
 import org.geocrew.core.sync.Pins
@@ -120,9 +121,14 @@ class SyncActions(
                 if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 val joined = if (transfer != null) client.joinWithTransferCode(transfer, p.text("device")!!) else client.join(invite!!, p.text("nickname")!!, p.text("device")!!)
                 // A team that keeps some layer off members' phones gets an online project; its leader keeps the team's (ADR 0018, 0019).
-                // Not known (the request failed): online to be safe; the next sync moves it out when the team allows.
+                // Not known (the request failed): the invite's preview of what members keep says, when there is one; the next
+                // sync moves the project where the team's settings for this member say.
                 val access = runCatching { client.access(joined.workspace, joined.token) }.getOrNull()
-                val online = if (access == null) joined.member != joined.leader else Team(joined.leader, archived = false, access = access).online(joined.member)
+                val online = when {
+                    joined.member == joined.leader -> false
+                    access != null -> Team(joined.leader, archived = false, access = access).online(joined.member)
+                    else -> invite != null && runCatching { client.invite(invite).keepRows == Level.NONE }.getOrDefault(false)
+                }
                 val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en", online)
                 if (opened !is ActionResult.Done) return@remote opened
                 val project = checkNotNull(workspace.current)
