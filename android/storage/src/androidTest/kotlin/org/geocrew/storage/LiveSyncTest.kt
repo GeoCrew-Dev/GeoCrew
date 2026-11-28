@@ -55,6 +55,13 @@ class LiveSyncTest {
             assertTrue(done is Outcome.Done, "$action: $done")
             return done.output.jsonObject
         }
+
+        // The code [action] fails with.
+        fun failure(action: String, params: String = "{}"): String {
+            val done = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+            assertTrue(done is Outcome.Failed, "$action: $done")
+            return done.code
+        }
     }
 
     @Test
@@ -209,6 +216,26 @@ class LiveSyncTest {
         call(base, checkNotNull(SyncAccounts(leader.accounts).of(leader.workspace.current!!.id)), "POST", "/layers/$spring/restore", null)
         member.run(SyncActions.NOW)
         assertTrue(member.workspace.current!!.layers.any { it.name == "泉点" })
+    }
+
+    @Test
+    fun aMemberLeavesAndTheLeaderHandsOverFirst() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-leave-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调离开", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-leave-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        val account = checkNotNull(SyncAccounts(leader.accounts).of(leader.workspace.current!!.id))
+        fun members() = SyncClient(HttpTransport(base)).members(account.workspace, account.token).map { it.nickname }.toSet()
+        assertEquals(setOf("组长", "组员"), members())
+
+        member.run(SyncActions.LEAVE)
+        assertEquals(setOf("组长"), members())
+        assertEquals("false", member.run(SyncActions.STATUS).getValue("linked").jsonPrimitive.content)
+        assertEquals(SyncActions.LEADER_MUST_TRANSFER, leader.failure(SyncActions.LEAVE))
     }
 
     // The leader of [account]'s workspace lets every member [permission] (protocol v1 4.1, 5.x: PATCH /roles/member).

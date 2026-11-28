@@ -264,6 +264,15 @@ class SyncClient(private val transport: Transport) {
         return layerOf(call("POST", "/api/v1/workspaces/${segment(workspace)}/layers/${segment(layer)}/schema", token, body))
     }
 
+    /**
+     * Takes member [member] out of workspace [workspace] (protocol v1 5.2):
+     * one's own member, to leave, a right no setting takes away. The leader
+     * hands over first: a [ServerError] leader_must_transfer otherwise.
+     */
+    fun removeMember(workspace: String, token: String, member: String) {
+        request("DELETE", "/api/v1/workspaces/${segment(workspace)}/members/${segment(member)}", token, null)
+    }
+
     /** The layer as it is now that a stale refusal brings (protocol v1 5.6, 7.3); null for another refusal. */
     fun layerIn(error: ServerError): PulledLayer? = (error.body?.get("layer") as? JsonObject)?.let(::layerOf)
 

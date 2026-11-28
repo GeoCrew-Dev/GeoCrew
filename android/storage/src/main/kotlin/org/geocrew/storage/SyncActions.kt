@@ -239,6 +239,26 @@ class SyncActions(
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
+            LEAVE, "Leave team",
+            "Leaves the team the open project syncs with (protocol v1 5.2), a right no setting takes away: the project stays here " +
+                "as this phone's own, and what it had still to send is not sent. The leader hands over first (leader_must_transfer)",
+            Risk.DELETE, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                try {
+                    SyncClient(transport(account.server, account.pin)).removeMember(account.workspace, account.token, account.member)
+                } catch (e: ServerError) {
+                    // Signed out or the workspace gone: this phone is no member there already.
+                    if (e.code !in GONE) throw e
+                }
+                project.unlink()
+                accounts.remove(project.id)
+                ActionResult.Done(buildJsonObject { put("left", account.workspace) })
+            }
+        },
+        SyncAction(
             REJECTED, "Changes not accepted",
             "The open project's changes the server refused (protocol v1 4.6), kept here and not sent again by themselves: the " +
                 "reason's code (forbidden, unknown_layer, ...), what each is (feature, attachment, layer) and where, and for a " +
@@ -428,6 +448,13 @@ class SyncActions(
         const val FILE = "sync.file"
         const val RESOLVE = "sync.resolve"
         const val REJECTED = "sync.rejected"
+        const val LEAVE = "sync.leave"
+
+        /** A failure: the leader leaves only once someone else leads (protocol v1 5.2). */
+        const val LEADER_MUST_TRANSFER = "leader_must_transfer"
+
+        // Refusals that say this phone is no member of the workspace any more.
+        private val GONE = setOf("unauthorized", "not_found")
         const val RETRY = "sync.retry"
         const val DISCARD = "sync.discard"
         const val EDITORS = "sync.editors"

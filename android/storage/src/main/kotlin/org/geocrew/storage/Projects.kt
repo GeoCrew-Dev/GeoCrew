@@ -1273,6 +1273,23 @@ class Project internal constructor(
         dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(Outbox.WORKSPACE_KEY)}, ${quote(workspace)})")
     }
 
+    /**
+     * The project no longer linked to a workspace: it left the team (protocol
+     * v1 5.2) and stays here as this phone's own. What it kept for syncing
+     * goes (row ids, what it had to send, conflicts, the team's structure),
+     * so that shared with a team again it goes whole; the layers the team
+     * deleted stay hidden.
+     */
+    internal fun unlink() {
+        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)})")
+        for (table in listOf(
+            ProjectFormat.ROWS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.CONFLICTS_TABLE,
+            ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.LAYER_SCHEMA_TABLE, ProjectFormat.UPLOADS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE,
+        )) {
+            dataset.sql("DROP TABLE IF EXISTS $table")
+        }
+    }
+
     /** What the project has to send its workspace, oldest edit first: row id, layer id, field id, value (JSON) and edit time. */
     internal val outbox: List<Map<String, String?>> get() = Outbox.pending(dataset)
 
