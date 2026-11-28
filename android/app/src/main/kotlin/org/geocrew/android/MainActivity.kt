@@ -98,6 +98,7 @@ private sealed interface Screen {
     data class Files(val folder: String = "") : Screen { override val key = if (folder.isEmpty()) "files" else "files:$folder" }
     data class Project(val name: String) : Screen { override val key = "project:$name" }
     data class ProjectSettings(val name: String) : Screen { override val key = "project-settings:$name" }
+    data class Team(val name: String) : Screen { override val key = "project-team:$name" }
     data class Conflicts(val name: String) : Screen { override val key = "project-conflicts:$name" }
     data class Rejected(val name: String) : Screen { override val key = "project-rejected:$name" }
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
@@ -109,6 +110,7 @@ private sealed interface Screen {
         fun of(key: String): Screen = when {
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             key.startsWith("project-settings:") -> ProjectSettings(key.removePrefix("project-settings:"))
+            key.startsWith("project-team:") -> Team(key.removePrefix("project-team:"))
             key.startsWith("project-conflicts:") -> Conflicts(key.removePrefix("project-conflicts:"))
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
@@ -215,11 +217,13 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 graph, screen.name, onBack = ::pop,
                 onSettings = { push(Screen.Settings) },
                 onProjectSettings = { push(Screen.ProjectSettings(screen.name)) },
+                onTeam = { push(Screen.Team(screen.name)) },
                 onLayers = { push(Screen.Layers(screen.name)) },
                 onFiles = { push(Screen.Files()) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
             )
-            is Screen.ProjectSettings -> ProjectSettingsScreen(
+            is Screen.ProjectSettings -> ProjectSettingsScreen(graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) })
+            is Screen.Team -> TeamScreen(
                 graph,
                 screen.name,
                 onBack = ::pop,

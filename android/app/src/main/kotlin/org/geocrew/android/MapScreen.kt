@@ -166,6 +166,7 @@ fun MapScreen(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onProjectSettings: () -> Unit,
+    onTeam: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
@@ -1484,6 +1485,7 @@ fun MapScreen(
             MapTool.EXPORT -> exporting = true
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
+            MapTool.TEAM -> onTeam()
             MapTool.CLOSE_PROJECT -> requestLeave()
         }
     }
