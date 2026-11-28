@@ -626,6 +626,10 @@
         <item quantity="one">%d item not sent yet: sync first</item>
         <item quantity="other">%d items not sent yet: sync first</item>
     </plurals>
+    <string name="team_member_storage">Members keep the project</string>
+    <string name="team_member_storage_local">On their phones</string>
+    <string name="team_member_storage_online">Online only</string>
+    <string name="team_online_join">The project is not kept on this phone. It comes from the server when opened.</string>
     <string name="team_members">Members</string>
     <string name="team_leader_tag">Leader</string>
     <string name="team_me_tag">Me</string>

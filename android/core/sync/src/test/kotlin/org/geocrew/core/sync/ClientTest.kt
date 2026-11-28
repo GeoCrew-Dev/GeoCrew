@@ -112,6 +112,25 @@ class ClientTest {
     }
 
     @Test
+    fun whereMembersKeepTheWorkspaceIsSetAndLookedAtBeforeJoining() {
+        val fake = Fake(
+            listOf(
+                Reply(200, """{"id": "w1", "name": "保密组", "leader": "m1", "member_storage": "online", "access_version": 2}"""),
+                Reply(200, """{"name": "保密组", "member_storage": "online"}"""),
+                Reply(404, """{"error": "bad_invite", "message": "invalid invite code"}"""),
+            ),
+        )
+        val client = SyncClient(fake)
+        assertEquals(MemberStorage.ONLINE, client.setMemberStorage("w1", "t1", MemberStorage.ONLINE).memberStorage)
+        assertEquals("PATCH" to "/api/v1/workspaces/w1", fake.sent[0].first to fake.sent[0].second)
+        assertEquals("""{"member_storage":"online"}""", fake.sent[0].third)
+        assertEquals(InvitePreview("保密组", MemberStorage.ONLINE), client.invite(" K7QX2MPA "))
+        assertEquals("GET" to "/api/v1/invites/K7QX2MPA", fake.sent[1].first to fake.sent[1].second)
+        assertEquals(null, fake.tokens[1])
+        assertEquals("bad_invite", assertFailsWith<ServerError> { client.invite("NOPE2345") }.code)
+    }
+
+    @Test
     fun theLeaderHandsOver() {
         val fake = Fake(
             listOf(

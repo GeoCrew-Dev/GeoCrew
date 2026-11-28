@@ -353,6 +353,35 @@ class LiveSyncTest {
     }
 
     @Test
+    fun theLeaderSaysWhereMembersKeepTheTeam() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-storage-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调在线", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator", "member_storage": "online"}""")
+            .getValue("invite_code").jsonPrimitive.content
+        fun storage(phone: Phone) = phone.run(SyncActions.STATUS).getValue("member_storage").jsonPrimitive.content
+        assertEquals("online", storage(leader))
+
+        // Looked at before joining: the name, and that members keep nothing.
+        val member = Phone(context, "live-storage-member")
+        val seen = member.run(SyncActions.INVITE_PREVIEW, """{"server": "$base", "invite_code": "$invite"}""")
+        assertEquals("联调在线", seen.getValue("name").jsonPrimitive.content)
+        assertEquals("online", seen.getValue("member_storage").jsonPrimitive.content)
+        assertEquals("bad_invite", member.failure(SyncActions.INVITE_PREVIEW, """{"server": "$base", "invite_code": "NOPE2345"}"""))
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        assertEquals("online", storage(member))
+
+        // Only the leader changes it; members see the change at their next sync.
+        assertEquals("forbidden", member.failure(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}"""))
+        assertEquals("local", leader.run(SyncActions.MEMBER_STORAGE, """{"member_storage": "local"}""").getValue("member_storage").jsonPrimitive.content)
+        assertEquals("local", storage(leader))
+        member.run(SyncActions.NOW)
+        assertEquals("local", storage(member))
+    }
+
+    @Test
     fun theLeaderHandsOverAndThenLeaves() {
         val base = server ?: return
         NativeData.setup(context)

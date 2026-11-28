@@ -126,6 +126,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     var joining by remember { mutableStateOf(false) }
     var joiningBusy by remember { mutableStateOf(false) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // A team whose members keep nothing on their phones, by name, and the join it waits to go on with.
+    var onlineTeam by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val sync = syncTexts()
     var failure by remember { mutableStateOf<String?>(null) }
     val failedText = stringResource(R.string.action_failed)
@@ -257,13 +259,30 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                         else -> failure = sync.of(joined)
                     }
                 }
+                // An invite looked at first: a team whose members keep nothing on their phones is said so before joining
+                // (ADR 0018). A transfer code is for a member who joined already.
+                fun look(pin: String?) = scope.launch {
+                    if (nickname == null) {
+                        join(pin)
+                        return@launch
+                    }
+                    joiningBusy = true
+                    val seen = graph.invoke(SyncActions.INVITE_PREVIEW, buildJsonObject { put("server", server); pin?.let { put("pin", it) }; put("invite_code", code) })
+                    joiningBusy = false
+                    when {
+                        seen !is Outcome.Done -> failure = sync.of(seen)
+                        (seen.output.jsonObject["member_storage"] as? JsonPrimitive)?.contentOrNull == "online" ->
+                            onlineTeam = ((seen.output.jsonObject["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()) to { join(pin) }
+                        else -> join(pin)
+                    }
+                }
                 // The server's key first: one no certificate authority vouches for is checked with the leader, then pinned.
                 scope.launch {
                     when (val key = checkKey(graph, server)) {
-                        KeyCheck.Vouched -> join(null)
+                        KeyCheck.Vouched -> look(null)
                         is KeyCheck.Ask -> {
                             joiningBusy = false
-                            keyToCheck = key.fingerprint to { join(key.fingerprint) }
+                            keyToCheck = key.fingerprint to { look(key.fingerprint) }
                         }
                         is KeyCheck.Failed -> {
                             joiningBusy = false
@@ -276,6 +295,9 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     }
     keyToCheck?.let { (fingerprint, go) ->
         KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
+    }
+    onlineTeam?.let { (name, go) ->
+        OnlineTeamDialog(name, onDismiss = { onlineTeam = null }, onJoin = { onlineTeam = null; go() })
     }
     if (joiningBusy) {
         // Joining brings the whole workspace in: it takes a while, and nothing else should start meanwhile.

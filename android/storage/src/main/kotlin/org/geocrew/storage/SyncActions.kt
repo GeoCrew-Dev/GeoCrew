@@ -20,6 +20,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.KeyChanged
+import org.geocrew.core.sync.MemberStorage
 import org.geocrew.core.sync.Pins
 import org.geocrew.core.sync.Received
 import org.geocrew.core.sync.ServerError
@@ -63,7 +64,8 @@ class SyncActions(
         SyncAction(
             SHARE, "Share project",
             "Creates a team workspace for the open project on the server at [server] (taking only the key [pin] when given), with " +
-                "the user as its leader ([nickname], on [device]), sends it the project's layers and features, and syncs the project with it from then on; gives the invite code",
+                "the user as its leader ([nickname], on [device]), sends it the project's layers and features, and syncs the project with it from then on; gives the invite code. " +
+                "With [member_storage] online, members keep nothing on their phones and work online (ADR 0018)",
             Risk.SEND, SHARE_PARAMS, """{"server": "https://geo.example.org", "nickname": "张三", "device": "Galaxy S24"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -80,7 +82,13 @@ class SyncActions(
                 val joined = client.create(p.text("name")?.takeIf { it.isNotBlank() } ?: project.name, p.text("nickname")!!, p.text("device")!!)
                 val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)
                 accounts.put(project.id, account)
-                accounts.putTeam(project.id, Team(joined.member, archived = false))
+                // Members to work online (ADR 0018): said before anyone has the invite code.
+                val storage = if (p.text("member_storage") == MemberStorage.ONLINE) {
+                    client.setMemberStorage(joined.workspace, joined.token, MemberStorage.ONLINE).memberStorage
+                } else {
+                    MemberStorage.LOCAL
+                }
+                accounts.putTeam(project.id, Team(joined.member, archived = false, memberStorage = storage))
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.share()
@@ -207,6 +215,7 @@ class SyncActions(
                         val team = accounts.teamOf(project.id)
                         put("leader", team?.leader == it.member)
                         put("archived", team?.archived == true)
+                        put("member_storage", team?.memberStorage ?: MemberStorage.LOCAL)
                     }
                     put("waiting", waiting)
                     put("rejected", rejected)
@@ -293,6 +302,33 @@ class SyncActions(
             }
         },
         SyncAction(
+            MEMBER_STORAGE, "Where members keep the team",
+            "Whether members keep the team the open project syncs with on their phones (local, the default) or only the leader " +
+                "does and the others work online (online; protocol v1 5.1, ADR 0018), for one who may change the workspace " +
+                "(manage_workspace). Members' phones follow at their next sync",
+            Risk.SETTINGS, STORAGE_PARAMS, """{"member_storage": "online"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val ws = SyncClient(transport(account.server, account.pin)).setMemberStorage(account.workspace, account.token, p.text("member_storage")!!)
+                accounts.putTeam(project.id, Team(ws.leader, ws.archived, ws.memberStorage))
+                ActionResult.Done(buildJsonObject { put("member_storage", ws.memberStorage) })
+            }
+        },
+        SyncAction(
+            INVITE_PREVIEW, "Look at an invite",
+            "What invite code [invite_code] on the server at [server] (taking only the key [pin] when given) is for, before " +
+                "joining (protocol v1 5.1): the workspace's name and whether members keep it on their phones (member_storage)",
+            Risk.VIEW, PREVIEW_PARAMS, """{"server": "https://geo.example.org", "invite_code": "K7QX2MPA"}""",
+        ) { p ->
+            val server = p.text("server")!!.trim()
+            remote {
+                val preview = SyncClient(transport(server, p.text("pin")?.takeIf { it.isNotBlank() })).invite(p.text("invite_code")!!)
+                ActionResult.Done(buildJsonObject { put("name", preview.name); put("member_storage", preview.memberStorage) })
+            }
+        },
+        SyncAction(
             MEMBERS, "Team members",
             "The members of the team the open project syncs with, as the server lists them now: id and nickname, which one is " +
                 "this phone's (me) and which one leads",
@@ -351,7 +387,7 @@ class SyncActions(
             if (member == account.member) return@SyncAction ActionResult.Failed(BAD_REQUEST, "the lead goes to another member")
             remote {
                 val ws = SyncClient(transport(account.server, account.pin)).handOver(account.workspace, account.token, member)
-                accounts.putTeam(project.id, Team(ws.leader, ws.archived))
+                accounts.putTeam(project.id, Team(ws.leader, ws.archived, ws.memberStorage))
                 ActionResult.Done(buildJsonObject { put("leader", ws.leader) })
             }
         },
@@ -525,7 +561,7 @@ class SyncActions(
     // Who leads the workspace and whether it is archived, kept for the status; null when the server did not say.
     private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
-        return Team(ws.leader, ws.archived).also { accounts.putTeam(project, it) }
+        return Team(ws.leader, ws.archived, ws.memberStorage).also { accounts.putTeam(project, it) }
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
@@ -587,6 +623,8 @@ class SyncActions(
         const val TRANSFER = "sync.transfer_code"
         const val DISSOLVE = "sync.dissolve"
         const val MEMBERS = "sync.members"
+        const val MEMBER_STORAGE = "sync.member_storage"
+        const val INVITE_PREVIEW = "sync.invite_preview"
         const val HAND_OVER = "sync.hand_over"
         const val REMOVE_MEMBER = "sync.remove_member"
 
@@ -636,7 +674,7 @@ class SyncActions(
         private val SHARE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "nickname", "device"],
                 "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "name": {"type": "string"}, "nickname": {"type": "string"},
-                "device": {"type": "string"}}}""",
+                "device": {"type": "string"}, "member_storage": {"enum": ["local", "online"]}}}""",
         )
         private val JOIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "device"],
@@ -671,6 +709,12 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
         )
         private val LEAVE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"here_only": {"type": "boolean"}}}""")
+        private val STORAGE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["member_storage"], "properties": {"member_storage": {"enum": ["local", "online"]}}}""",
+        )
+        private val PREVIEW_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["server", "invite_code"], "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}}}""",
+        )
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",

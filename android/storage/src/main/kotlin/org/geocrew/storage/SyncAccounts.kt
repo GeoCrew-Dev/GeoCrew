@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.geocrew.core.sync.MemberStorage
 
 /**
  * The workspace a project syncs with, on server [server], and how this phone
@@ -57,13 +58,20 @@ internal class SyncAccounts(private val dir: File) {
         if (!file.isFile) return null
         val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
         val leader = (o["leader"] as? JsonPrimitive)?.contentOrNull ?: return null
-        return Team(leader, (o["archived"] as? JsonPrimitive)?.contentOrNull == "true")
+        val storage = (o["member_storage"] as? JsonPrimitive)?.contentOrNull ?: MemberStorage.LOCAL
+        return Team(leader, (o["archived"] as? JsonPrimitive)?.contentOrNull == "true", storage)
     }
 
     fun putTeam(project: String, team: Team) {
         dir.mkdirs()
         val part = File(dir, "${team(project).name}.part")
-        part.writeText(buildJsonObject { put("leader", team.leader); put("archived", team.archived) }.toString())
+        part.writeText(
+            buildJsonObject {
+                put("leader", team.leader)
+                put("archived", team.archived)
+                put("member_storage", team.memberStorage)
+            }.toString(),
+        )
         check(part.renameTo(team(project))) { "cannot keep the team" }
     }
 
@@ -95,5 +103,8 @@ internal class SyncAccounts(private val dir: File) {
     private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
 }
 
-/** A workspace's leader (a member id) and whether it is archived: the team dissolved (protocol v1 5.1). */
-internal data class Team(val leader: String, val archived: Boolean)
+/**
+ * A workspace's leader (a member id), whether it is archived (the team
+ * dissolved) and where members keep it, [MemberStorage] (protocol v1 5.1).
+ */
+internal data class Team(val leader: String, val archived: Boolean, val memberStorage: String = MemberStorage.LOCAL)

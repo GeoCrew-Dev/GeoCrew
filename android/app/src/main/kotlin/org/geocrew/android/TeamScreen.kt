@@ -9,12 +9,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
@@ -81,6 +83,8 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
     var successors by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     // A transfer code issued: the code, until when, the server and its pinned key.
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
+    // Where members keep the team, shown to pick from (the leader) or to read.
+    var storageShown by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -188,7 +192,16 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
         team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
     }
 
-    fun share(server: String, name: String, nickname: String, pin: String?) = scope.launch {
+    // Where members keep the team, set by the leader (ADR 0018).
+    fun setStorage(online: Boolean) = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.MEMBER_STORAGE, buildJsonObject { put("member_storage", if (online) "online" else "local") })
+        busy = false
+        if (done !is Outcome.Done) failure = sync.of(done)
+        team = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output?.jsonObject
+    }
+
+    fun share(server: String, name: String, nickname: String, keepLocal: Boolean, pin: String?) = scope.launch {
         busy = true
         val params = buildJsonObject {
             put("server", server)
@@ -196,6 +209,7 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
             put("name", name)
             put("nickname", nickname)
             put("device", deviceName())
+            if (!keepLocal) put("member_storage", "online")
         }
         val done = graph.invoke(SyncActions.SHARE, params)
         busy = false
@@ -210,13 +224,13 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
     }
 
     // The server's key first: one no certificate authority vouches for is checked with the leader's, then pinned.
-    fun checkThenShare(server: String, name: String, nickname: String) = scope.launch {
+    fun checkThenShare(server: String, name: String, nickname: String, keepLocal: Boolean) = scope.launch {
         busy = true
         val key = checkKey(graph, server)
         busy = false
         when (key) {
-            KeyCheck.Vouched -> share(server, name, nickname, null)
-            is KeyCheck.Ask -> keyToCheck = key.fingerprint to { share(server, name, nickname, key.fingerprint) }
+            KeyCheck.Vouched -> share(server, name, nickname, keepLocal, null)
+            is KeyCheck.Ask -> keyToCheck = key.fingerprint to { share(server, name, nickname, keepLocal, key.fingerprint) }
             is KeyCheck.Failed -> failure = sync.of(key.outcome)
         }
     }
@@ -298,6 +312,17 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
                             modifier = Modifier.clickable(enabled = !busy, onClick = onRejected),
                         )
                     }
+                }
+                // Where members keep the team (ADR 0018): the leader picks, the others see it.
+                item {
+                    val online = team?.text("member_storage") == "online"
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.team_member_storage)) },
+                        supportingContent = { Text(stringResource(if (online) R.string.team_member_storage_online else R.string.team_member_storage_local)) },
+                        leadingContent = { Icon(if (online) Icons.Rounded.CloudQueue else Icons.Rounded.PhoneAndroid, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) { storageShown = true },
+                    )
                 }
                 item {
                     ListItem(
@@ -446,9 +471,9 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
         ShareDialog(
             project = project,
             onDismiss = { sharing = false },
-            onShare = { server, name, nickname ->
+            onShare = { server, name, nickname, keepLocal ->
                 sharing = false
-                checkThenShare(server, name, nickname)
+                checkThenShare(server, name, nickname, keepLocal)
             },
         )
     }
@@ -456,6 +481,16 @@ fun TeamScreen(graph: AppGraph, project: String, onBack: () -> Unit, onMembers: 
         KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
     }
     shownInvite?.let { code -> InviteDialog(code, onDismiss = { shownInvite = null }) }
+    if (storageShown) {
+        val online = team?.text("member_storage") == "online"
+        // Only the leader of a team still open changes it; the others read it.
+        val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
+        MemberStorageDialog(
+            online = online,
+            onDismiss = { storageShown = false },
+            onPick = if (leads) { choice -> storageShown = false; if (choice != online) setStorage(choice) } else null,
+        )
+    }
     failure?.let { message ->
         AppDialog(
             onDismissRequest = { failure = null },
