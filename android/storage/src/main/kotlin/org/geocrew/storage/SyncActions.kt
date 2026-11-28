@@ -341,11 +341,18 @@ class SyncActions(
         SyncAction(
             LEAVE, "Leave team",
             "Leaves the team the open project syncs with (protocol v1 5.2), a right no setting takes away: the project stays here " +
-                "as this phone's own, and what it had still to send is not sent. The leader hands over first (leader_must_transfer)",
-            Risk.DELETE, NO_PARAMS, "{}",
-        ) { _ ->
+                "as this phone's own, and what it had still to send is not sent. The leader hands over first (leader_must_transfer). " +
+                "With [here_only] the server is not asked: for one that cannot be reached any more, this phone lets go of the team " +
+                "and stays a member there",
+            Risk.DELETE, LEAVE_PARAMS, """{"here_only": true}""",
+        ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            if (p.text("here_only") == "true") {
+                project.unlink()
+                accounts.remove(project.id)
+                return@SyncAction ActionResult.Done(buildJsonObject { put("left", account.workspace); put("here_only", true) })
+            }
             remote {
                 try {
                     SyncClient(transport(account.server, account.pin)).removeMember(account.workspace, account.token, account.member)
@@ -645,6 +652,7 @@ class SyncActions(
         private val DISCARD_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["change"], "properties": {"change": {"type": "string"}}}""",
         )
+        private val LEAVE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"here_only": {"type": "boolean"}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
         )

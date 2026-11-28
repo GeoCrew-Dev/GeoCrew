@@ -390,6 +390,26 @@ class SyncPushTest {
     }
 
     @Test
+    fun aServerGoneIsLetGoOfOnThisPhoneOnly() {
+        var down = false
+        registry = ActionRegistry().apply {
+            workspace.actions.forEach(::register)
+            SyncActions(workspace, File(context.noBackupFilesDir, "sync-test-gone").apply { deleteRecursively() }) { _, _ ->
+                if (down) Transport { _, _, _, _ -> throw IOException("connection refused") } else server
+            }.actions.forEach(::register)
+        }
+        run(Workspace.CREATE, """{"name": "停机", "language": "zh"}""")
+        output(run(SyncActions.SHARE, """{"server": "https://fake", "nickname": "组长", "device": "test"}"""))
+        down = true
+        assertEquals(SyncActions.OFFLINE, (run(SyncActions.LEAVE) as Outcome.Failed).code)
+        assertTrue(output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+
+        assertEquals("true", output(run(SyncActions.LEAVE, """{"here_only": true}""")).getValue("here_only").jsonPrimitive.content)
+        assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+        assertTrue(server.left.isEmpty(), "the server is not asked")
+    }
+
+    @Test
     fun aMemberLeavesAndTheProjectStaysAsItsOwn() {
         run(Workspace.CREATE, """{"name": "离开", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

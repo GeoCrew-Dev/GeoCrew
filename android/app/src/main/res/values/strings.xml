@@ -637,6 +637,8 @@
         <item quantity="other">%d items not sent yet will not be sent.</item>
     </plurals>
     <string name="team_dissolve_action">Dissolve</string>
+    <string name="team_leave_here">Leave on this phone only</string>
+    <string name="team_leave_here_body">The server still lists you as a member.</string>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and no longer syncs with the team.</string>
