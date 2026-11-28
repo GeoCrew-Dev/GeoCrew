@@ -55,7 +55,19 @@ data class Reply(val status: Int, val body: String)
 class ServerError(val status: Int, val code: String, message: String, val body: JsonObject?) : Exception(message)
 
 /** A workspace (protocol v1 5.1): its name, its leader's member id, whether it is archived, and the invite code for those who may invite. */
-data class WorkspaceInfo(val name: String, val leader: String, val archived: Boolean, val inviteCode: String?)
+data class WorkspaceInfo(val name: String, val leader: String, val archived: Boolean, val inviteCode: String?, val memberStorage: String = MemberStorage.LOCAL)
+
+/** Whether members keep a workspace on their phones (protocol v1 5.1, ADR 0018). */
+object MemberStorage {
+    /** They do, as the leader does: the default. */
+    const val LOCAL = "local"
+
+    /** Only the leader does; the others work online. */
+    const val ONLINE = "online"
+}
+
+/** What an invite code is for, looked at before joining (protocol v1 5.1): the workspace's name and where members keep it. */
+data class InvitePreview(val name: String, val memberStorage: String)
 
 /** A one-time transfer code (protocol v1 5.3), good until [expiresAt]. */
 data class TransferCode(val code: String, val expiresAt: Instant?)
@@ -195,8 +207,20 @@ class SyncClient(private val transport: Transport) {
     fun handOver(workspace: String, token: String, member: String): WorkspaceInfo =
         workspaceInfo(call("POST", "/api/v1/workspaces/${segment(workspace)}/leader", token, buildJsonObject { put("member", member) }))
 
-    private fun workspaceInfo(o: JsonObject) =
-        WorkspaceInfo(o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"))
+    private fun workspaceInfo(o: JsonObject) = WorkspaceInfo(
+        o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"),
+        o.text("member_storage") ?: MemberStorage.LOCAL,
+    )
+
+    /** Whether members keep the workspace on their phones, [MemberStorage] (protocol v1 5.1; manage_workspace); the workspace then. */
+    fun setMemberStorage(workspace: String, token: String, value: String): WorkspaceInfo =
+        workspaceInfo(call("PATCH", "/api/v1/workspaces/${segment(workspace)}", token, buildJsonObject { put("member_storage", value) }))
+
+    /** What invite code [code] is for, before joining (protocol v1 5.1): a [ServerError] bad_invite or archived otherwise. */
+    fun invite(code: String): InvitePreview {
+        val o = call("GET", "/api/v1/invites/${segment(code.trim())}", null, null)
+        return InvitePreview(o.text("name").orEmpty(), o.text("member_storage") ?: MemberStorage.LOCAL)
+    }
 
     /**
      * Archives workspace [workspace], or with [archived] false reopens it
