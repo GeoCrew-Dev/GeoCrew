@@ -239,7 +239,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
   - `access_version` 是请求人自己的权限版本（10.2）。
   - `keep_lease_days` 是 4.9 的兜底天数，新建的工作区是 3，0 表示不兜底。
 - `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, keep_lease_days?}`：改名、归档或重新打开、改兜底天数，要 `manage_workspace`。`keep_lease_days` 是 0 到 365 的整数，否则 `400 invalid`。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
-- `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, view_rows, keep_rows, export_data}`，后三项是基础身份在全局的权限（4.2），客户端据此告诉加入的人能看到什么、手机上留什么（4.8、4.9）。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
+- `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, view_rows, keep_rows, export_data}`，后三项是基础身份在全局的权限（4.2），客户端据此告诉加入的人能看到什么、手机上留什么（4.8、4.9）。图层覆盖（4.4）可能让某些图层更严，加入后按实际的权限算。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
 - `POST /invite/reset`：重置邀请码，返回 `{invite_code}`，要 `manage_members`。
 
 ### 5.2 成员
