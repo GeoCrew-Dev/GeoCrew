@@ -77,6 +77,8 @@ class ChatActionsTest {
     private val server = FakeServer()
     private lateinit var registry: ActionRegistry
     private lateinit var workspace: Workspace
+    private lateinit var chat: ChatActions
+    private val chatFiles = File(context.cacheDir, "chat-files")
 
     @Before
     fun setUp() {
@@ -86,7 +88,9 @@ class ChatActionsTest {
         workspace = Workspace(Projects(root, File(context.noBackupFilesDir, "journals-chat").apply { deleteRecursively() }))
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
-            ChatActions(workspace, accountsDir, File(context.cacheDir, "chat-files").apply { deleteRecursively() }) { _, _ -> server }.actions.forEach(::register)
+            chat = ChatActions(workspace, accountsDir, chatFiles.apply { deleteRecursively() }) { _, _ -> server }
+            chat.actions.forEach(::register)
+            SyncActions(workspace, accountsDir, transport = { _, _ -> server }, forgetTeam = chat::forget).actions.forEach(::register)
         }
     }
 
@@ -149,5 +153,30 @@ class ChatActionsTest {
         assertTrue(ai !is Outcome.Done, ai.toString())
         assertTrue(run(ChatActions.DISCARD, """{"id": "${waiting.getValue("id").jsonPrimitive.content}"}""") is Outcome.Done)
         assertEquals(listOf("到了" to false, "" to false, "好" to false), texts())
+    }
+
+    // A team's chat goes from the phone with the team (ADR 0022); an online project's received files go when it is put away.
+    @Test
+    fun aTeamsChatGoesWithIt() {
+        run(Workspace.CREATE, """{"name": "离队", "language": "zh"}""")
+        val id = workspace.current!!.id
+        SyncAccounts(accountsDir).put(id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        // One waiting with its file, one received.
+        val photo = File(context.cacheDir, "照片.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        server.offline = true
+        assertTrue(output(run(ChatActions.SEND, """{"channel": "lobby", "files": [{"path": "${photo.path}", "type": "image/jpeg"}]}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        photo.delete()
+        val folder = chatFiles.listFiles().orEmpty().single { it.isDirectory }
+        val waiting = folder.listFiles().orEmpty().single()
+        val received = File(folder, "ab".repeat(32)).apply { writeBytes(byteArrayOf(7)) }
+
+        // Put away: what was received goes, what still has to go stays.
+        chat.putAway(id)
+        assertTrue(waiting.isFile && !received.exists())
+
+        // Left: the files and the waiting message go too.
+        assertTrue(run(SyncActions.LEAVE, """{"here_only": true}""") is Outcome.Done)
+        assertTrue(!folder.exists(), "the team's chat files are gone")
+        assertTrue(accountsDir.listFiles().orEmpty().none { it.name.endsWith(".chat.json") }, "the waiting messages are gone")
     }
 }
