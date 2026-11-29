@@ -37,7 +37,12 @@ func (s *Server) v1AIRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT "+ws+"/ai", s.v1Auth(s.v1SetAI))
 	mux.Handle("PUT "+ws+"/ai/quotas/{member}", s.v1Auth(s.v1SetAIQuota))
 	mux.Handle("POST "+ws+"/ai/chat/completions", s.v1Auth(s.v1AIChat))
+	mux.Handle("PUT "+ws+"/ai/logging", s.v1Auth(s.v1SetAILogging))
+	mux.Handle("GET "+ws+"/ai/logs", s.v1Auth(s.v1AILogs))
 }
+
+// liveAIChanged tells the team to read GET /ai again (protocol 13.3).
+const liveAIChanged = "ai_changed"
 
 // aiMonth is the month use counts to, on the server's clock in UTC (protocol 13.1).
 func aiMonth(t time.Time) string { return t.UTC().Format("2006-01") }
@@ -55,15 +60,23 @@ type aiMemberUse struct {
 	Tokens        int64  `json:"tokens"`
 }
 
+// aiLogging is the leader's record as everyone is told it (protocol 13.3).
+type aiLogging struct {
+	Enabled bool       `json:"enabled"`
+	Days    int        `json:"days"`
+	Since   *time.Time `json:"since"`
+}
+
 type aiView struct {
-	Enabled       bool    `json:"enabled"`
-	Host          string  `json:"host"`
-	Model         string  `json:"model"`
-	MonthlyTokens *int64  `json:"monthly_tokens"`
-	Used          aiUsed  `json:"used"`
-	BaseURL       *string `json:"base_url,omitempty"`
-	KeySet        *bool   `json:"key_set,omitempty"`
-	MaxTokens     *int    `json:"max_tokens,omitempty"`
+	Enabled       bool      `json:"enabled"`
+	Host          string    `json:"host"`
+	Model         string    `json:"model"`
+	MonthlyTokens *int64    `json:"monthly_tokens"`
+	Used          aiUsed    `json:"used"`
+	Logging       aiLogging `json:"logging"`
+	BaseURL       *string   `json:"base_url,omitempty"`
+	KeySet        *bool     `json:"key_set,omitempty"`
+	MaxTokens     *int      `json:"max_tokens,omitempty"`
 	// TeamMonthly is the team's quota, for the leader, whose own MonthlyTokens may differ.
 	TeamMonthly *teamQuota    `json:"team_monthly_tokens,omitempty"`
 	Members     []aiMemberUse `json:"members,omitempty"`
@@ -91,7 +104,8 @@ func (s *Server) v1AIView(ctx context.Context, wsID, member string) (aiView, err
 	}
 	out := aiView{
 		Enabled: set.Enabled && set.Key != "", Host: aiHost(set.BaseURL), Model: set.Model, MonthlyTokens: set.QuotaOf(member),
-		Used: aiUsed{month, byMember[member].Requests, byMember[member].Tokens},
+		Used:    aiUsed{month, byMember[member].Requests, byMember[member].Tokens},
+		Logging: aiLogging{set.LogEnabled, set.LogDays, set.LogSince},
 	}
 	if member == ws.Leader {
 		keySet := set.Key != ""
@@ -290,6 +304,18 @@ func (s *Server) v1AIChat(w http.ResponseWriter, r *http.Request) {
 	if err := s.V1.AddAIUse(context.WithoutCancel(ctx), wsID, member, month, tokens); err != nil {
 		s.logger().Warn("ai: usage", "err", err)
 	}
+	// The leader's record, when on (protocol 13.3); every answer says whether it was kept.
+	logged := "0"
+	if set.LogEnabled {
+		kept, err := s.V1.AddAILog(context.WithoutCancel(ctx), wsID, member, aiLogRequest(in), reply)
+		if err != nil {
+			s.logger().Warn("ai: record", "err", err)
+		}
+		if kept {
+			logged = "1"
+		}
+	}
+	w.Header().Set("X-GeoCrew-AI-Logged", logged)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write(reply)

@@ -1,6 +1,9 @@
 package v1
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // The team's AI model service (protocol v1 section 13, ADR 0011): one
 // OpenAI-compatible service the members' assistants ask through the server.
@@ -16,6 +19,11 @@ type AISettings struct {
 	MonthlyTokens *int64
 	MaxTokens     int
 	Quotas        map[string]int64
+	// The leader's record of what members ask (protocol 13.3): whether it is
+	// on, how many days it keeps, and since when it has been on (nil when off).
+	LogEnabled bool
+	LogDays    int
+	LogSince   *time.Time
 }
 
 // QuotaOf is member's monthly tokens: their own quota, else the team's; nil for no limit.
@@ -43,10 +51,24 @@ type AIUse struct {
 	Tokens   int64
 }
 
-// Bounds of a reply's tokens (protocol 13.1).
+// AILog is one question a member asked and the model's answer, kept while
+// the leader's record was on (protocol 13.3). Request and Reply are JSON.
+type AILog struct {
+	ID      string
+	Member  string
+	At      time.Time
+	Request []byte
+	Reply   []byte
+}
+
+// Bounds of a reply's tokens (protocol 13.1) and of the record (13.3).
 const (
 	DefaultAIMaxTokens = 1024
 	MaxAIMaxTokens     = 8192
+	DefaultAILogDays   = 7
+	MaxAILogDays       = 30
+	DefaultAILogPage   = 50
+	MaxAILogPage       = 200
 )
 
 // AI is the storage of protocol section 13.
@@ -65,4 +87,18 @@ type AI interface {
 	AIUsage(ctx context.Context, workspaceID, month string) ([]AIUse, error)
 	// AddAIUse counts one request of member's, and its tokens, to month.
 	AddAIUse(ctx context.Context, workspaceID, member, month string, tokens int64) error
+	// SetAILogging turns the record on or off and sets the days it keeps
+	// (0 for DefaultAILogDays); only the leader may (store.ErrForbidden), not
+	// in an archived workspace (store.ErrArchived), days out of range is
+	// store.ErrInvalid. Turning it off deletes what it kept. It is audited.
+	// changed tells whether anything changed, for telling the team.
+	SetAILogging(ctx context.Context, workspaceID, actor string, enabled bool, days int) (s AISettings, changed bool, err error)
+	// AddAILog keeps one question and answer of member's if the record is
+	// on at that moment, and tells whether it did.
+	AddAILog(ctx context.Context, workspaceID, member string, request, reply []byte) (bool, error)
+	// AILogs is the record newest first, of member only when not "", after
+	// the entry before (none when that is gone), at most limit entries.
+	AILogs(ctx context.Context, workspaceID, member, before string, limit int) ([]AILog, error)
+	// PruneAILogs deletes what every workspace's record has kept longer than its days, as of now.
+	PruneAILogs(ctx context.Context, now time.Time) (int64, error)
 }
