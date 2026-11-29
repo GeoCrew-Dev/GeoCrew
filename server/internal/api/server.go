@@ -33,7 +33,7 @@ type Server struct {
 	Hub     *realtime.Hub
 	// Live is protocol v1's realtime channel (section 10).
 	Live *realtime.V1Hub
-	Log     *slog.Logger
+	Log  *slog.Logger
 	// Push delivers notices to registered device endpoints; nil disables
 	// push (the "push" capability is then not advertised).
 	Push *push.Sender
