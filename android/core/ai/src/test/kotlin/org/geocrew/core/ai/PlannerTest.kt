@@ -62,6 +62,17 @@ class PlannerTest {
     }
 
     @Test
+    fun offlineCommandsNeedNoModel() {
+        val withUndo = specs + ActionSpec("app.undo", "Undo", "Takes back", schema("""{"type": "object", "properties": {"scope": {"type": "string"}}}"""), Risk.EDIT, Stability.PREVIEW)
+        val undo = OfflineCommands.match(" 撤销。", withUndo)!!
+        assertEquals("app.undo", undo.steps.single().action)
+        assertEquals("project", undo.steps.single().params["scope"]!!.jsonPrimitive.content)
+        assertEquals("app.undo", OfflineCommands.match("Undo!", withUndo)!!.steps.single().action)
+        assertEquals(null, OfflineCommands.match("撤销那个点", withUndo), "only the phrases themselves")
+        assertEquals(null, OfflineCommands.match("同步", withUndo), "an action that is not there")
+    }
+
+    @Test
     fun wordsUnknownToolsAndRefusals() {
         assertEquals(Plan.Say("哪个图层？"), Planner(ModelClient(config, Fake(200, """{"choices": [{"message": {"content": "哪个图层？"}}]}"""))).plan("删掉它", specs, ""))
         val unknown = Fake(200, """{"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "app__secret", "arguments": "{}"}}]}}]}""")

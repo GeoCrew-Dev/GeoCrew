@@ -891,4 +891,5 @@
     <string name="ai_action_chat_send">Send message</string>
     <string name="ai_action_app_undo">Undo</string>
     <string name="ai_action_app_redo">Redo</string>
+    <string name="ai_offline_only">Without a model service the assistant knows a few words only: undo, redo, save, sync.</string>
 </resources>
