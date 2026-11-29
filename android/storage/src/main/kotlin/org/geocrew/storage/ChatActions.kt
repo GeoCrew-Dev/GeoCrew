@@ -97,7 +97,7 @@ class ChatActions(
                 put("me", c.account.member)
             })
         },
-        ChatAction(SEND, "Send message", "Sends a message to [channel]: [text], members @-mentioned in [mentions], [files] from this phone (a voice message is audio/mp4 with duration_ms), " +
+        ChatAction(SEND, "Send message", "Sends a message to [channel]: [text], members @-mentioned in [mentions], [files] from this phone (a voice message is audio/mp4 with duration_ms; a photo or video may bring a JPEG thumb_path), " +
             "a [place] or a [feature], replying to [reply_to]. Without signal it waits on the phone and goes later (queued)", Risk.SEND, SEND_PARAMS) { p, c ->
             val channel = p.text("channel")!!
             val kept = (p["files"] as? JsonArray).orEmpty().map { keep(c.project, it.jsonObject) }
@@ -201,7 +201,7 @@ class ChatActions(
     private fun upload(c: Context, fs: List<MessageFile>) {
         val sync = SyncClient(transport(c.account.server, c.account.pin))
         for (f in fs) {
-            for ((sha, type) in listOfNotNull(f.sha256 to f.type, f.thumb?.let { it to "image/jpeg" })) {
+            for ((sha, type) in listOfNotNull(f.thumb?.let { it to "image/jpeg" }, f.sha256 to f.type)) {
                 val file = fileOf(c.project, sha)
                 if (!file.exists()) continue
                 // A minute per file, then again the next time.
@@ -287,9 +287,18 @@ class ChatActions(
         check(part.renameTo(f) || (f.delete() && part.renameTo(f))) { "cannot keep the waiting messages" }
     }
 
-    // Copies a file to send into the project's chat files under its hash: it stays while the message waits.
+    // A file to send, and its thumbnail when it has one (a JPEG, protocol v1 11.3), copied into the project's chat files
+    // under their hashes: they stay while the message waits.
     private fun keep(project: String, o: JsonObject): MessageFile {
         val source = File(o.text("path") ?: throw IllegalArgumentException("a file has a path"))
+        val sha = store(project, source)
+        val thumb = o.text("thumb_path")?.let { store(project, File(it)) }
+        return MessageFile(sha, o.text("type") ?: "application/octet-stream", fileOf(project, sha).length(), (o.text("name") ?: source.name).take(255),
+            thumb = thumb, durationMs = (o["duration_ms"] as? JsonPrimitive)?.longOrNull)
+    }
+
+    // [source] copied into [project]'s chat files under its hash, which it gives.
+    private fun store(project: String, source: File): String {
         val folder = folderOf(project).apply { mkdirs() }
         val part = File(folder, ".part-" + UUID.randomUUID())
         val digest = MessageDigest.getInstance("SHA-256")
@@ -298,8 +307,7 @@ class ChatActions(
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             val target = fileOf(project, sha)
             if (!target.exists()) check(part.renameTo(target)) { "cannot keep the file" }
-            return MessageFile(sha, o.text("type") ?: "application/octet-stream", target.length(), (o.text("name") ?: source.name).take(255),
-                durationMs = (o["duration_ms"] as? JsonPrimitive)?.longOrNull)
+            return sha
         } finally {
             part.delete()
         }
@@ -383,7 +391,7 @@ class ChatActions(
             "\"channel\"",
             """$CH, "text": {"type": "string", "maxLength": 2000}, "mentions": {"type": "array", "items": {"type": "string"}},
                 "files": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["path", "type"], "properties": {"path": {"type": "string"},
-                "type": {"type": "string"}, "name": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0, "maximum": 120000}}}},
+                "type": {"type": "string"}, "name": {"type": "string"}, "thumb_path": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0, "maximum": 120000}}}},
                 "place": {"type": "object", "required": ["lon", "lat"], "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}}},
                 "feature": {"type": "object", "required": ["layer", "row"], "properties": {"layer": {"type": "string"}, "row": {"type": "string"}}},
                 "reply_to": {"type": "string"}""",
