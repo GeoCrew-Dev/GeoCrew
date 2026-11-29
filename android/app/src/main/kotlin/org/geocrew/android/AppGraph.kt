@@ -43,6 +43,9 @@ import org.maplibre.android.camera.CameraPosition
  */
 data class Zoom(val layer: String, val fid: Long? = null, val bounds: List<Double>? = null)
 
+/** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
+data class WebLink(val server: String, val code: String)
+
 /** The application: it keeps the app's parts for as long as the process lives. */
 class GeoCrewApplication : Application() {
     val graph by lazy { AppGraph(this) }
@@ -65,6 +68,12 @@ class AppGraph(private val app: Application) {
 
     /** What the map shows when it comes back, as asked from the layers page or a table; it is taken once. */
     var zoomTo: Zoom? = null
+
+    /** A web console login the phone was asked for by its QR code, until a team project takes it. */
+    var webLink by mutableStateOf<WebLink?>(null)
+
+    /** The code a team project's map is to ask about, once it shows: taken once. */
+    var webLoginCode: String? = null
 
     /** A word for the file manager to show once, such as how many files came from another app. */
     var notice by mutableStateOf<String?>(null)

@@ -79,6 +79,13 @@
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- The web console's QR code (protocol v1 12.1), as the phone's camera app opens it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geocrew" android:host="web-login" />
+            </intent-filter>
         </activity>
         <service
             android:name=".TrackService"

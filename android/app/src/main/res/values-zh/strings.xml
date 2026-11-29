@@ -782,4 +782,6 @@
     <string name="web_login_allow">同意</string>
     <string name="web_login_done">“%1$s”已经登录。</string>
     <string name="web_login_bad_code">码不对或已经过期，看看电脑上显示的码。</string>
+    <string name="web_login_pick_project">用哪个团队的工程登录？</string>
+    <string name="web_login_no_team">这台手机上没有用这个服务器的团队工程。先加入团队。</string>
 </resources>

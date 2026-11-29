@@ -324,6 +324,9 @@ fun MapScreen(
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
+    // A code from the web console's QR code, brought here by the link.
+    var webLoginCode by remember { mutableStateOf(graph.webLoginCode.also { graph.webLoginCode = null }) }
+    LaunchedEffect(Unit) { if (webLoginCode != null) webLogin = true }
     var choosingBasemap by remember { mutableStateOf(false) }
     var editingToolbar by remember { mutableStateOf(false) }
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
@@ -1957,7 +1960,10 @@ fun MapScreen(
             onDismiss = { choosingBasemap = false },
         )
     }
-    if (webLogin) WebLoginDialog(graph) { webLogin = false }
+    if (webLogin) WebLoginDialog(graph, webLoginCode.orEmpty()) {
+        webLogin = false
+        webLoginCode = null
+    }
     if (converting) {
         CoordinateConvertDialog(
             graph = graph,

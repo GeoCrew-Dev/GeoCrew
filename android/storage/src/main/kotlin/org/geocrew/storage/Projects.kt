@@ -89,6 +89,13 @@ class Projects(private val root: File, private val journals: File, online: File?
      * Reads project [name] without opening it for editing: its layers, how many
      * features they have, its size and when it was made.
      */
+    /** The id project [name] was given when made, read without opening it; null when it cannot be read. */
+    fun idOf(name: String): String? = if (!gpkg(name).isFile) null else runCatching {
+        VectorDataset.open(gpkg(name).path).use { ds ->
+            rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = 'id'").firstOrNull()?.get("value")
+        }
+    }.getOrNull()
+
     fun summary(name: String): Summary? = if (!gpkg(name).isFile) null else runCatching {
         VectorDataset.open(gpkg(name).path).use { ds ->
             val present = ds.layers.toSet()

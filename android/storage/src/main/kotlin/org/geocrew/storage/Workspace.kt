@@ -45,6 +45,11 @@ class Workspace(private val projects: Projects) {
         checkNotNull(current) { "no project is open" }.target(layer)
     }
 
+    /** Each project's name with the id it was made with; the open one's from the open project. */
+    internal fun projectIds(): Map<String, String> = projects.list().mapNotNull { name ->
+        (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
+    }.toMap()
+
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 

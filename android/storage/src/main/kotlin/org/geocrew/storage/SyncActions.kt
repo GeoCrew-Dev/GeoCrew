@@ -304,6 +304,16 @@ class SyncActions(
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
+            TEAMS_ON, "Team projects on a server",
+            "The projects on this phone that sync with a workspace on the server at [server], by name: where a link from that " +
+                "server, as a web login's QR code, belongs",
+            Risk.VIEW, SERVER_PARAMS, """{"server": "https://geo.example.org"}""",
+        ) { p ->
+            val server = sameServer(p.text("server")!!)
+            val names = workspace.projectIds().filterValues { id -> accounts.of(id)?.let { sameServer(it.server) == server } == true }.keys.sorted()
+            ActionResult.Done(buildJsonObject { putJsonArray("projects") { names.forEach { add(JsonPrimitive(it)) } } })
+        },
+        SyncAction(
             WEB_LOGIN_DEVICE, "Web login device",
             "The computer a web console login [code] is for (protocol v1 12.1): its browser and system, to show before letting it in. " +
                 "The login signs the computer in as this phone's member, so only the user asks for it, on screen",
@@ -852,6 +862,7 @@ class SyncActions(
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
+        const val TEAMS_ON = "sync.teams_on"
         const val WEB_LOGIN = "sync.web_login"
 
         /** A failure: the web login code is wrong, used or out of time (protocol v1 12.1). */
@@ -968,6 +979,17 @@ class SyncActions(
         private val PREVIEW_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "invite_code"], "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}}}""",
         )
+        private val SERVER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["server"], "properties": {"server": {"type": "string"}}}""")
+
+        // A server's address as two links to it compare: no slash at the end, the scheme and host in lower case.
+        private fun sameServer(s: String): String {
+            val t = s.trim().trimEnd('/')
+            val at = t.indexOf("://")
+            if (at < 0) return t.lowercase()
+            val end = t.indexOf('/', at + 3).let { if (it < 0) t.length else it }
+            return t.substring(0, end).lowercase() + t.substring(end)
+        }
+
         private val WEB_LOGIN_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["code"], "properties": {"code": {"type": "string", "minLength": 8, "maxLength": 12}}}""")
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
         private val MEMBER_PARAMS = schema(

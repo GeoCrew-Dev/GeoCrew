@@ -33,11 +33,12 @@ import org.geocrew.storage.SyncActions
 /**
  * Signing in on a computer (protocol v1 12.1): the code the team's web page
  * shows, then which computer it is, then the user's yes. The computer then
- * acts as this member, a device of theirs that can be revoked.
+ * acts as this member, a device of theirs that can be revoked. [code0] is
+ * the code from the page's QR code, when it was scanned.
  */
 @Composable
-fun WebLoginDialog(graph: AppGraph, onDismiss: () -> Unit) {
-    var code by remember { mutableStateOf("") }
+fun WebLoginDialog(graph: AppGraph, code0: String = "", onDismiss: () -> Unit) {
+    var code by remember { mutableStateOf(code0) }
     var device by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
