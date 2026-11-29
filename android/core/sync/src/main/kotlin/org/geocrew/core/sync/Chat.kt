@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -38,8 +39,8 @@ const val MAX_MESSAGE_TEXT = 2000
 
 /**
  * A channel as this member sees it (11.1). [member] is the other side of a
- * direct message; [viewRoles] and [sendRoles] are only known to those who
- * manage channels, null there meaning everyone.
+ * direct message; [viewRoles] and [sendRoles] are only told to those who
+ * manage channels ([rolesKnown]), null there meaning everyone.
  */
 data class Channel(
     val id: String,
@@ -53,6 +54,7 @@ data class Channel(
     val version: Long,
     val viewRoles: List<String>? = null,
     val sendRoles: List<String>? = null,
+    val rolesKnown: Boolean = false,
 ) {
     val isDirect get() = kind == "dm"
 }
@@ -239,6 +241,7 @@ internal fun channelOf(o: JsonObject) = Channel(
     version = o.long("version"),
     viewRoles = o.strings("view_roles"),
     sendRoles = o.strings("send_roles"),
+    rolesKnown = "view_roles" in o,
 )
 
 internal fun messageOf(o: JsonObject) = Message(
@@ -263,7 +266,7 @@ internal fun messageOf(o: JsonObject) = Message(
     reactions = (o["reactions"] as? JsonObject)?.mapValues { (_, v) -> (v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.orEmpty(),
 )
 
-private fun kotlinx.serialization.json.JsonObjectBuilder.fileJson(f: MessageFile) {
+private fun JsonObjectBuilder.fileJson(f: MessageFile) {
     put("sha256", f.sha256)
     put("type", f.type)
     put("size", f.size)
@@ -272,7 +275,7 @@ private fun kotlinx.serialization.json.JsonObjectBuilder.fileJson(f: MessageFile
     f.durationMs?.let { put("duration_ms", it) }
 }
 
-private fun kotlinx.serialization.json.JsonObjectBuilder.refJson(r: MessageRef) {
+private fun JsonObjectBuilder.refJson(r: MessageRef) {
     put("kind", r.kind)
     r.lon?.let { put("lon", it) }
     r.lat?.let { put("lat", it) }
