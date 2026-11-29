@@ -39,15 +39,15 @@ func (s *Server) v1ChatRoutes(mux *http.ServeMux) {
 }
 
 type v1ChannelJSON struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Name      string    `json:"name,omitempty"`
-	Member    string    `json:"member,omitempty"`
-	CanSend   bool      `json:"can_send"`
-	LastSeq   int64     `json:"last_seq"`
-	ReadSeq   int64     `json:"read_seq"`
-	Unread    int       `json:"unread"`
-	Version   int64     `json:"version"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	Member  string `json:"member,omitempty"`
+	CanSend bool   `json:"can_send"`
+	LastSeq int64  `json:"last_seq"`
+	ReadSeq int64  `json:"read_seq"`
+	Unread  int    `json:"unread"`
+	Version int64  `json:"version"`
 }
 
 // v1Channel is c as its member sees it; the role lists only for those who
