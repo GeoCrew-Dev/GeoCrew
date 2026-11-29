@@ -86,6 +86,8 @@ fun TeamScreen(
     var busy by remember { mutableStateOf(false) }
     var shownInvite by remember { mutableStateOf<String?>(null) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // What the share dialog had, should the user go back to it from checking the server's key.
+    var shareDraft by remember { mutableStateOf<ShareDraft?>(null) }
     var leaving by remember { mutableStateOf(false) }
     // The leader ends the team rather than leaving it: the workspace archived.
     var dissolving by remember { mutableStateOf(false) }
@@ -550,15 +552,18 @@ fun TeamScreen(
     if (sharing) {
         ShareDialog(
             project = project,
-            onDismiss = { sharing = false },
+            onDismiss = { sharing = false; shareDraft = null },
+            draft = shareDraft,
             onShare = { server, name, nickname, type ->
                 sharing = false
+                shareDraft = ShareDraft(server, name, nickname, type)
                 checkThenShare(server, name, nickname, type)
             },
         )
     }
     keyToCheck?.let { (fingerprint, go) ->
-        KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
+        // Not checked yet: back to what was filled in, not to nothing.
+        KeyDialog(fingerprint, onDismiss = { keyToCheck = null; sharing = shareDraft != null }, onConfirm = { keyToCheck = null; shareDraft = null; go() })
     }
     shownInvite?.let { code -> InviteDialog(code, onDismiss = { shownInvite = null }) }
     // Only the leader of a team still open changes these; the others read them.
