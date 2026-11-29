@@ -56,7 +56,7 @@ internal object FieldConstraints {
         make(dataset)
         val where = "table_name = ${quote(layer)} AND column_name = ${quote(field)}"
         val old = tiedTo(dataset, layer, field)
-        if (name == null && old != null && typeOf(dataset, old) != type) return
+        if (name == null && old != null && typeOf(dataset, old).let { it != null && it != type }) return
         dataset.sql("UPDATE $COLUMNS SET constraint_name = NULL WHERE $where")
         old?.let { dropUnused(dataset, it) }
         if (name != null) {
