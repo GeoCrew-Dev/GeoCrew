@@ -395,7 +395,7 @@ func (v *V1) Audit(ctx context.Context, workspaceID, actor string, before int64,
 	}
 	return out, rows.Err()
 }
-
+
 func (v *V1) AddDevice(ctx context.Context, workspaceID, actor, device string) (v1.Joined, error) {
 	device, err := clean(device, 64)
 	if err != nil {
