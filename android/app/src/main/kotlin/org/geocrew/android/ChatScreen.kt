@@ -468,7 +468,11 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                 })
             }
         })
-        withContext(Dispatchers.IO) { file.delete() }
+        withContext(Dispatchers.IO) {
+            file.delete()
+            // A picked file's own folder goes with it.
+            file.parentFile?.takeIf { it.parentFile?.name == "outgoing" }?.delete()
+        }
         if (done is Outcome.Done) load() else failure = failed(done)
     }
 

@@ -5,4 +5,6 @@
     <external-path name="geocrew" path="GeoCrew/" />
     <external-path name="storage" path="." />
     <external-files-path name="own" path="GeoCrew/" />
+    <!-- A chat message's file, copied under its own name to open in another app. -->
+    <cache-path name="chat" path="chat-open/" />
 </paths>
