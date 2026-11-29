@@ -183,7 +183,10 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     // The team's model service, when the open project's team has one on (protocol v1 13): looked for in the
     // background, as a server out of reach would keep the offline commands waiting.
     var team by remember { mutableStateOf<TeamService?>(null) }
-    val teamLookup = remember { scope.async(Dispatchers.IO) { teamService(graph).also { found -> team = found } } }
+    val teamLookup = remember {
+        // A lookup that fails is no team service: the user's own, or the offline commands, still answer.
+        scope.async(Dispatchers.IO) { runCatching { teamService(graph) }.getOrNull().also { found -> team = found } }
+    }
     val usable = team != null || settings.config != null
 
     fun ask() = scope.launch {
