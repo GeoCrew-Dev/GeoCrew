@@ -47,6 +47,7 @@ class ChatTest {
         assertNull(chs[0].viewRoles, "null is everyone")
         assertEquals(emptyList(), chs[0].sendRoles, "empty is the leader alone")
         assertTrue(chs[1].isDirect && chs[1].member == "b" && !chs[1].canSend)
+        assertTrue(chs[0].rolesKnown && !chs[1].rolesKnown, "told the lists, or not")
 
         val sent = chat.send("w", "t", LOBBY, OutgoingMessage("m2", text = "到了", mentions = listOf("b"), files = listOf(MessageFile("9f86", "audio/mp4", 48213, "语音.m4a", durationMs = 6400)), ref = MessageRef.place(116.4, 39.9)))
         val body = Json.parseToJsonElement(fake.sent[1].third!!).jsonObject
