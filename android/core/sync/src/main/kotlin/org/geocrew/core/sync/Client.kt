@@ -362,6 +362,11 @@ class SyncClient(private val transport: Transport) {
             }),
         )
 
+    /** Role [role] deleted, taken from every member and override (protocol v1 5.4; manage_roles). */
+    fun deleteRole(workspace: String, token: String, role: String) {
+        request("DELETE", "/api/v1/workspaces/${segment(workspace)}/roles/${segment(role)}", token, null)
+    }
+
     /** Member [member]'s roles besides the base role set to [roles] (protocol v1 5.2; manage_members). */
     fun setMemberRoles(workspace: String, token: String, member: String, roles: List<String>) {
         call("PATCH", "/api/v1/workspaces/${segment(workspace)}/members/${segment(member)}", token, buildJsonObject {

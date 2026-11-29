@@ -309,14 +309,21 @@ class SyncActions(
                 val client = SyncClient(transport(account.server, account.pin))
                 val member = client.members(account.workspace, account.token).firstOrNull { it.id == p.text("member") }
                     ?: return@remote ActionResult.Failed(GONE_MEMBER, "no such member")
-                var preset = client.roles(account.workspace, account.token).firstOrNull { it.readOnly }
+                val presets = client.roles(account.workspace, account.token).filter { it.readOnly }
+                var preset = presets.firstOrNull()
                 if (on && preset == null) {
                     preset = client.createRole(account.workspace, account.token, p.text("name")?.trim()?.ifEmpty { null } ?: "Read only", 1, emptyMap(), Rules.READ_ONLY)
+                    // A server from before layer defaults (protocol v1 4.4) makes a role that restricts nothing: taken back, and said.
+                    if (!preset.readOnly) {
+                        runCatching { client.deleteRole(account.workspace, account.token, preset.id) }
+                        return@remote ActionResult.Failed(UNSUPPORTED, "the server is too old for read-only members")
+                    }
                 }
                 val next = when {
                     preset == null -> member.roles
                     on -> (member.roles + preset.id).distinct()
-                    else -> member.roles - preset.id
+                    // Every read-only role goes, should there be more than one.
+                    else -> member.roles - presets.map { it.id }.toSet()
                 }
                 if (next != member.roles) client.setMemberRoles(account.workspace, account.token, member.id, next)
                 ActionResult.Done(buildJsonObject { put("member", member.id); put("read_only", on) })
