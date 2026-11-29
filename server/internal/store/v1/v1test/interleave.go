@@ -37,7 +37,8 @@ func interleave(t *testing.T, open Opener, seed int64) {
 	in := v1.LayerInput{ID: layer, Name: "交错", GeometryType: "Point", CRS: "EPSG:4490", Fields: []v1.FieldDef{
 		{ID: "f1", Name: "甲", Type: "string"}, {ID: "f2", Name: "乙", Type: "integer"}, {ID: "f3", Name: "丙", Type: "string"},
 	}}
-	if _, err := s.CreateLayer(ctx, tm.ws, tm.lead.Member.ID, in); err != nil {
+	lay, err := s.CreateLayer(ctx, tm.ws, tm.lead.Member.ID, in)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,6 +89,12 @@ func interleave(t *testing.T, open Opener, seed int64) {
 
 	for step := 0; step < 1500; step++ {
 		now = now.Add(time.Duration(1+rng.Intn(90)) * time.Second)
+		// Halfway, the leader deletes a field the phones go on editing: those edits are kept as conflicts.
+		if step == 750 {
+			if _, err := s.ChangeSchema(ctx, tm.ws, tm.lead.Member.ID, layer, lay.SchemaVersion, []v1.SchemaOp{{Op: "delete_field", ID: "f3"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		p := phones[rng.Intn(len(phones))]
 		waiting := func(row string) *pending {
 			pd := p.pending[row]
@@ -166,7 +173,8 @@ func interleave(t *testing.T, open Opener, seed int64) {
 					t.Fatal(err)
 				}
 				for f, e := range c.Set {
-					if !sameJSON(after.Fields[f].Value, e.Value) && !recorded(res.Conflicts, merge.KindValue, f, e.Value) {
+					if !sameJSON(after.Fields[f].Value, e.Value) && !recorded(res.Conflicts, merge.KindValue, f, e.Value) &&
+						!recorded(res.Conflicts, merge.KindDeletedField, f, e.Value) {
 						t.Fatalf("step %d: %s's %s=%s on %s vanished", step, p.member, f, e.Value, c.Row)
 					}
 				}
@@ -187,6 +195,10 @@ func interleave(t *testing.T, open Opener, seed int64) {
 				if c.Delete != nil && string(c.Delete.Value) == "true" && !isTrue(after.Deleted) &&
 					!recorded(res.Conflicts, merge.KindDeleteRejected, "", c.Delete.Value) {
 					t.Fatalf("step %d: %s's delete of %s vanished", step, p.member, c.Row)
+				}
+				// A restore always takes.
+				if c.Delete != nil && string(c.Delete.Value) == "false" && isTrue(after.Deleted) {
+					t.Fatalf("step %d: %s's restore of %s did not take", step, p.member, c.Row)
 				}
 				// A row it made: the seq that made it is a base, nobody having changed it before (protocol 8.2).
 				if c.BaseSeq == 0 {
@@ -258,7 +270,8 @@ func interleave(t *testing.T, open Opener, seed int64) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Status == v1.Applied && !sameJSON(after.Fields[k.Field].Value, k.Lost.Value) && !recorded(res.Conflicts, merge.KindValue, k.Field, k.Lost.Value) {
+			if res.Status == v1.Applied && !sameJSON(after.Fields[k.Field].Value, k.Lost.Value) && !recorded(res.Conflicts, merge.KindValue, k.Field, k.Lost.Value) &&
+				!recorded(res.Conflicts, merge.KindDeletedField, k.Field, k.Lost.Value) {
 				t.Fatalf("step %d: %s=%s put back by resolving %s vanished", step, k.Field, k.Lost.Value, k.ID)
 			}
 		}
@@ -281,6 +294,18 @@ func interleave(t *testing.T, open Opener, seed int64) {
 	}
 	for id, k := range made {
 		got, ok := kept[id]
+		if !ok && k.Kind == merge.KindDeletedField {
+			// A pull leaves deleted fields out, and their conflicts with them (protocol 8.2): the row still keeps them.
+			_, open, err := s.Row(ctx, tm.ws, k.Row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, o := range open {
+				if o.ID == id {
+					got, ok = o, true
+				}
+			}
+		}
 		if !ok || got.Kind != k.Kind || got.Field != k.Field || (k.Lost != nil && (got.Lost == nil || !sameJSON(got.Lost.Value, k.Lost.Value))) {
 			t.Fatalf("conflict %s (%s on %s) is not as made in a pull: %+v", id, k.Kind, k.Row, got)
 		}
@@ -288,7 +313,7 @@ func interleave(t *testing.T, open Opener, seed int64) {
 	if pushes < 150 || edits < 500 {
 		t.Fatalf("only %d pushes of %d edits: the test did not exercise much", pushes, edits)
 	}
-	for _, kind := range []string{merge.KindValue, merge.KindDeleteRejected, merge.KindDeleteOverridden} {
+	for _, kind := range []string{merge.KindValue, merge.KindDeleteRejected, merge.KindDeleteOverridden, merge.KindDeletedField} {
 		if kinds[kind] == 0 {
 			t.Errorf("no %s conflict came up; the interleaving is too tame (%v)", kind, kinds)
 		}
