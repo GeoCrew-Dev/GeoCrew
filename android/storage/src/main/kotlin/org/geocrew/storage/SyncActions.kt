@@ -258,6 +258,41 @@ class SyncActions(
             remote { ActionResult.Done(SyncClient(transport(account.server, account.pin)).setTeamAI(account.workspace, account.token, p)) }
         },
         SyncAction(
+            TEAM_AI_LOGGING, "Keep what members ask",
+            "Turns the leader's record of what members ask the team's AI on or off ([enabled]) and how many [days] it keeps (1 to 30); " +
+                "the leader only. The team is told; turning it off deletes the record. Only the user does this, on screen",
+            Risk.SETTINGS, TEAM_AI_LOGGING_PARAMS, """{"enabled": true, "days": 7}""", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote { ActionResult.Done(SyncClient(transport(account.server, account.pin)).setTeamAILogging(account.workspace, account.token, p)) }
+        },
+        SyncAction(
+            TEAM_AI_LOGS, "What members asked",
+            "The leader's record of what members asked the team's AI, newest first, 50 at a time after [before]: each entry's id, " +
+                "member, nickname, time, what was sent and the answer. Members' own words, so only the user reads them, on screen",
+            Risk.VIEW, TEAM_AI_LOGS_PARAMS, "{}", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val client = SyncClient(transport(account.server, account.pin))
+                val entries = client.teamAILogs(account.workspace, account.token, p.text("before"))
+                val names = runCatching { client.members(account.workspace, account.token).associate { it.id to it.nickname } }
+                    .getOrElse { accounts.nicknames(project.id) }
+                ActionResult.Done(
+                    buildJsonObject {
+                        putJsonArray("entries") {
+                            for (e in entries) {
+                                val o = e as? JsonObject ?: continue
+                                add(JsonObject(o + ("nickname" to JsonPrimitive(names[o.text("member")] ?: ""))))
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        SyncAction(
             STATUS, "Sync status",
             "Whether the open project syncs with a workspace, which, and how many changes wait to be sent or were refused",
             Risk.VIEW, NO_PARAMS, "{}",
@@ -749,11 +784,11 @@ class SyncActions(
      * an action: it is the assistant's own way to its model, which runs no
      * action itself, and it holds no lock while the model thinks.
      */
-    fun teamAIPost(projectId: String, body: String): Pair<Int, String> {
+    fun teamAIPost(projectId: String, body: String): TeamAIAnswer {
         val account = accounts.of(projectId) ?: throw IOException("the project syncs with no workspace")
         val reply = transport(account.server, account.pin)
             .send("POST", "/api/v1/workspaces/${URLEncoder.encode(account.workspace, "UTF-8")}/ai/chat/completions", account.token, body)
-        return reply.status to reply.body
+        return TeamAIAnswer(reply.status, reply.body, reply.headers["x-geocrew-ai-logged"] == "1")
     }
 
     // A realtime message with the members' nicknames put in: a position's, and each of hello's positions.
@@ -899,6 +934,8 @@ class SyncActions(
         const val TRANSFER = "sync.transfer_code"
         const val TEAM_AI = "sync.team_ai"
         const val TEAM_AI_SET = "sync.team_ai_set"
+        const val TEAM_AI_LOGGING = "sync.team_ai_logging"
+        const val TEAM_AI_LOGS = "sync.team_ai_logs"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
         const val TEAMS_ON = "sync.teams_on"
         const val WEB_LOGIN = "sync.web_login"
@@ -1038,8 +1075,16 @@ class SyncActions(
                 "properties": {"enabled": {"type": "boolean"}, "base_url": {"type": "string"}, "model": {"type": "string"}, "key": {"type": "string"},
                 "monthly_tokens": {"type": "integer", "minimum": 0}, "max_tokens": {"type": "integer", "minimum": 1, "maximum": 8192}}}""",
         )
+        private val TEAM_AI_LOGGING_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["enabled"],
+                "properties": {"enabled": {"type": "boolean"}, "days": {"type": "integer", "minimum": 1, "maximum": 30}}}""",
+        )
+        private val TEAM_AI_LOGS_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"before": {"type": "string"}}}""")
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }
 }
+
+/** The team's model's answer through its server (protocol v1 13.2): its status and body, and whether the leader's record kept it (13.3). */
+data class TeamAIAnswer(val status: Int, val body: String, val kept: Boolean)
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

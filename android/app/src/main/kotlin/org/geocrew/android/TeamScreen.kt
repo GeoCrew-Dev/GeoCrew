@@ -100,6 +100,7 @@ fun TeamScreen(
     var leaseShown by remember { mutableStateOf(false) }
     // The team's AI model service as the server tells it, once asked for (protocol v1 13).
     var teamAi by remember { mutableStateOf<JsonObject?>(null) }
+    var aiRecord by remember { mutableStateOf(false) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -545,15 +546,17 @@ fun TeamScreen(
     val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
     teamAi?.let { ai ->
         val leadsHere = team?.text("leader") == "true" && team?.text("archived") != "true"
-        TeamAiDialog(ai, leadsHere, onDismiss = { teamAi = null }, onSave = { settings ->
+        TeamAiDialog(ai, leadsHere, onDismiss = { teamAi = null }, onLogs = { aiRecord = true }, onSave = { settings, record ->
             scope.launch {
                 busy = true
-                val done = graph.invoke(SyncActions.TEAM_AI_SET, settings)
+                var done = graph.invoke(SyncActions.TEAM_AI_SET, settings)
+                if (done is Outcome.Done && record != null) done = graph.invoke(SyncActions.TEAM_AI_LOGGING, record)
                 busy = false
                 if (done is Outcome.Done) teamAi = null else failure = sync.of(done)
             }
         })
     }
+    if (aiRecord) AiRecordDialog(graph, onDismiss = { aiRecord = false })
     if (typeShown) {
         val current = team?.text("type")
         TypeDialog(

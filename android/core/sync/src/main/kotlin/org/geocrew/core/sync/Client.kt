@@ -44,8 +44,8 @@ fun interface Transport {
         throw UnsupportedOperationException("this transport fetches no files")
 }
 
-/** A server's answer: HTTP [status] and the [body] as text. */
-data class Reply(val status: Int, val body: String)
+/** A server's answer: HTTP [status], the [body] as text, and GeoCrew's own [headers] (`x-geocrew-*`, names in lower case). */
+data class Reply(val status: Int, val body: String, val headers: Map<String, String> = emptyMap())
 
 /**
  * A refusal (protocol v1 3.2): HTTP [status], the machine [code] to act on,
@@ -299,6 +299,15 @@ class SyncClient(private val transport: Transport) {
 
     /** The team's AI model service as this member may know it, and their use this month (protocol v1 13.1). */
     fun teamAI(workspace: String, token: String): JsonObject = call("GET", "/api/v1/workspaces/${segment(workspace)}/ai", token, null)
+
+    /** Turns the leader's record of what members ask the team's model on or off, and its days (protocol v1 13.3). */
+    fun setTeamAILogging(workspace: String, token: String, logging: JsonObject): JsonObject =
+        call("PUT", "/api/v1/workspaces/${segment(workspace)}/ai/logging", token, logging)
+
+    /** The leader's record, newest first, after the entry [before] when there is one (protocol v1 13.3). */
+    fun teamAILogs(workspace: String, token: String, before: String?, limit: Int = 50): JsonArray =
+        request("GET", "/api/v1/workspaces/${segment(workspace)}/ai/logs?limit=$limit" + (before?.let { "&before=" + segment(it) } ?: ""), token, null)
+            as? JsonArray ?: throw IOException("the server's record is not a list")
 
     /** Sets the team's AI model service; the leader only (protocol v1 13.1). */
     fun setTeamAI(workspace: String, token: String, settings: JsonObject): JsonObject =
@@ -648,7 +657,10 @@ class HttpTransport(private val base: String, private val pin: String? = null, p
             }
             val status = c.responseCode
             val stream = if (status >= 400) c.errorStream else c.inputStream
-            return Reply(status, stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty())
+            val ours = c.headerFields.orEmpty().entries
+                .filter { (k, v) -> k != null && k.lowercase().startsWith("x-geocrew-") && v.isNotEmpty() }
+                .associate { (k, v) -> k.lowercase() to v.first() }
+            return Reply(status, stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty(), ours)
         } finally {
             c.disconnect()
         }

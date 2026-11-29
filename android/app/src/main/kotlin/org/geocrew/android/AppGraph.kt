@@ -177,7 +177,7 @@ class AppGraph(private val app: Application) {
      * (protocol v1 13.2): the request and the answer as the service gave it.
      * Blocking: call it off the main thread.
      */
-    fun teamAIPost(projectId: String, body: String): Pair<Int, String> =
+    fun teamAIPost(projectId: String, body: String): org.geocrew.storage.TeamAIAnswer =
         sync?.teamAIPost(projectId, body) ?: throw java.io.IOException("the workspace has not started")
 
     /** Runs an action for the user, off the main thread, once the workspace is ready. */

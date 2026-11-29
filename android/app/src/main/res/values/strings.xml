@@ -908,4 +908,21 @@
     <string name="ai_team_key_kept">Leave empty to keep the key</string>
     <string name="ai_team_monthly">Tokens per person per month</string>
     <string name="ai_team_no_limit">Empty for no limit</string>
+    <plurals name="ai_logged">
+        <item quantity="one">The team leader can see what you type here. It is kept for %d day.</item>
+        <item quantity="other">The team leader can see what you type here. It is kept for %d days.</item>
+    </plurals>
+    <plurals name="ai_log_status">
+        <item quantity="one">Keeping what members type to the AI, for %d day.</item>
+        <item quantity="other">Keeping what members type to the AI, for %d days.</item>
+    </plurals>
+    <string name="ai_logged_now">The team leader has started keeping what members type to the AI.</string>
+    <string name="ai_log_on">Keep what members type to the AI</string>
+    <string name="ai_log_days">Days to keep (1 to 30)</string>
+    <string name="ai_log_off_deletes">Saving deletes everything kept so far.</string>
+    <string name="ai_log_view">See what members typed</string>
+    <string name="ai_log_title">What members typed to the AI</string>
+    <string name="ai_log_empty">Nothing yet</string>
+    <string name="ai_log_more">Earlier</string>
+    <string name="ai_log_did">Asked the AI to: %1$s</string>
 </resources>
