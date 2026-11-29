@@ -245,16 +245,8 @@ class ChatActions(
     // A project's chat files, apart from other projects', so that each team's can go with it.
     private fun folderOf(project: String) = File(files, safe(project))
 
-    // File [sha] of [project]'s chat. One kept loose, as the app did before folders, moves into the project's.
-    private fun fileOf(project: String, sha: String): File {
-        val file = File(folderOf(project), sha)
-        val loose = File(files, sha)
-        if (!file.exists() && loose.isFile) {
-            file.parentFile?.mkdirs()
-            loose.renameTo(file)
-        }
-        return file
-    }
+    // File [sha] of [project]'s chat.
+    private fun fileOf(project: String, sha: String) = File(folderOf(project), sha)
 
     /**
      * Everything of [project]'s chat on this phone deleted: its files and the
@@ -264,6 +256,8 @@ class ChatActions(
         folderOf(project).deleteRecursively()
         queueFile(project).delete()
         File(queueFile(project).path + ".part").delete()
+        // Kept loose by builds from before folders, whose team no one can tell: they go too, fetched again when needed.
+        files.listFiles().orEmpty().filter { it.isFile }.forEach { it.delete() }
     }
 
     /**
