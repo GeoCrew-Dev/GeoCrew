@@ -24,15 +24,15 @@ func (v *V1) SetAILogging(ctx context.Context, workspaceID, actor string, enable
 	if ws.ArchivedAt != nil {
 		return v1.AISettings{}, false, store.ErrArchived
 	}
-	if days == 0 {
-		days = v1.DefaultAILogDays
-	}
-	if days < 1 || days > v1.MaxAILogDays {
-		return v1.AISettings{}, false, store.ErrInvalid
-	}
 	s, err := v.aiSettings(ctx, tx, ws.ID)
 	if err != nil {
 		return v1.AISettings{}, false, err
+	}
+	if days == 0 {
+		days = s.LogDays // left out, the days stay as they were (7 at first)
+	}
+	if days < 1 || days > v1.MaxAILogDays {
+		return v1.AISettings{}, false, store.ErrInvalid
 	}
 	if s.LogEnabled == enabled && s.LogDays == days {
 		return s, false, tx.Commit()
@@ -69,7 +69,7 @@ func (v *V1) SetAILogging(ctx context.Context, workspaceID, actor string, enable
 func (v *V1) AddAILog(ctx context.Context, workspaceID, member string, request, reply []byte) (bool, error) {
 	// Kept only if the record is on as it is written: one turned off a moment ago keeps nothing more.
 	res, err := v.d.db.ExecContext(ctx, `INSERT INTO v1_ai_logs (workspace_id, id, member_id, at, request, reply)
-		SELECT workspace_id, ?, ?, ?, ?, ? FROM v1_ai WHERE workspace_id = ? AND log_enabled = 1`,
+		SELECT workspace_id, CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT) FROM v1_ai WHERE workspace_id = ? AND log_enabled = 1`,
 		randHex(12), member, fmtV1Time(v.clock()), string(request), string(reply), workspaceID)
 	if err != nil {
 		return false, err

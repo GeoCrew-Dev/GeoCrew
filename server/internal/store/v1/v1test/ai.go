@@ -188,6 +188,10 @@ func aiLogs(t *testing.T, open Opener) {
 	if kept, _ := s.AddAILog(ctx, tm.ws, a, []byte(`{}`), []byte(`{}`)); kept {
 		t.Fatal("kept while off")
 	}
+	if got, _, _ = s.SetAILogging(ctx, tm.ws, l, true, 0); got.LogDays != 2 {
+		t.Fatalf("days kept across off: %+v", got)
+	}
+	s.SetAILogging(ctx, tm.ws, l, false, 0)
 	log, _ := s.Audit(ctx, tm.ws, l, 0, 0)
 	n = 0
 	for _, e := range log {
@@ -195,7 +199,7 @@ func aiLogs(t *testing.T, open Opener) {
 			n++
 		}
 	}
-	if n != 3 {
+	if n != 5 { // on, days, off, on again, off again
 		t.Fatalf("audited %d times: %+v", n, log)
 	}
 	yes := true
