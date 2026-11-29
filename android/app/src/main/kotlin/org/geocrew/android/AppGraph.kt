@@ -46,6 +46,9 @@ data class Zoom(val layer: String, val fid: Long? = null, val bounds: List<Doubl
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
 data class WebLink(val server: String, val code: String)
 
+/** An invite's QR code (protocol v1 3.4): the server, the invite code, and the key to pin when it has one. */
+data class JoinLink(val server: String, val code: String, val pin: String?)
+
 /** The application: it keeps the app's parts for as long as the process lives. */
 class GeoCrewApplication : Application() {
     val graph by lazy { AppGraph(this) }
@@ -71,6 +74,9 @@ class AppGraph(private val app: Application) {
 
     /** A web console login the phone was asked for by its QR code, until a team project takes it. */
     var webLink by mutableStateOf<WebLink?>(null)
+
+    /** An invite scanned with the camera, until the home screen takes it into its join dialog. */
+    var joinLink by mutableStateOf<JoinLink?>(null)
 
     /** A web login code for team project (first) to ask about, once its map shows: taken once. */
     var webLoginFor by mutableStateOf<Pair<String, String>?>(null)

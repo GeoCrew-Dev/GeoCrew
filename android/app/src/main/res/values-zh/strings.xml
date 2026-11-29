@@ -799,4 +799,10 @@
     <string name="lan_running">团队服务器运行中</string>
     <string name="lan_running_text">附近的队友在和这台手机同步</string>
     <string name="lan_server_name">同勘局域网</string>
+    <string name="lan_share_how">把这个工程放进局域网工作区，你当组长，队友再加入。</string>
+    <string name="lan_share">放进局域网工作区</string>
+    <string name="lan_invite_how">队友用手机相机扫这个码；或者点"加入团队"，输入地址和邀请码：</string>
+    <string name="lan_invite_code">邀请码：%1$s</string>
+    <string name="lan_not_inviting">这个工程已经在局域网工作区里。</string>
+    <string name="lan_other_team">这个工程已经在别的团队里。打开一个自己的工程，再开局域网工作区。</string>
 </resources>

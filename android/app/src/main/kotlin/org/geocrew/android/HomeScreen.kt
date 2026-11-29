@@ -129,6 +129,14 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     var creating by remember { mutableStateOf(false) }
     // Joining a team's workspace makes a project of it and opens it (ADR 0008).
     var joining by remember { mutableStateOf(false) }
+    // An invite scanned with the camera: its address and code fill the join dialog, and its key counts as checked.
+    var scanned by remember { mutableStateOf<JoinLink?>(null) }
+    LaunchedEffect(graph.joinLink) {
+        val link = graph.joinLink ?: return@LaunchedEffect
+        graph.joinLink = null
+        scanned = link
+        joining = true
+    }
     var joiningBusy by remember { mutableStateOf(false) }
     var keyToCheck by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     // A team whose members keep nothing on their phones, by name, and the join it waits to go on with.
@@ -241,7 +249,12 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     }
     if (joining) {
         JoinDialog(
-            onDismiss = { joining = false },
+            server0 = scanned?.server.orEmpty(),
+            code0 = scanned?.code.orEmpty(),
+            onDismiss = {
+                joining = false
+                scanned = null
+            },
             onJoin = { server, code, nickname ->
                 joining = false
                 joiningBusy = true
@@ -302,7 +315,10 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                 scope.launch {
                     when (val key = checkKey(graph, server)) {
                         KeyCheck.Vouched -> look(null)
-                        is KeyCheck.Ask -> {
+                        // The key the scanned invite named is the one checked: nothing to ask.
+                        is KeyCheck.Ask -> if (scanned?.pin != null && scanned?.pin == key.fingerprint && scanned?.server == server) {
+                            look(key.fingerprint)
+                        } else {
                             joiningBusy = false
                             keyToCheck = key.fingerprint to { look(key.fingerprint) }
                         }

@@ -27,6 +27,7 @@
 | [0021](0021-lan-workspaces.md) | 局域网工作区：没有服务器时，组长手机当服务端 | 已采纳 |
 | [0022](0022-chat.md) | 聊天：工作区里的频道和私信 | 已采纳 |
 | [0023](0023-web-console-stack.md) | 网页端的技术栈：Preact、Vite、MapLibre GL JS | 已采纳 |
+| [0024](0024-qr-codes.md) | 手机上的二维码：ZXing 的 core 库 | 已采纳 |
 
 状态说明：
 
