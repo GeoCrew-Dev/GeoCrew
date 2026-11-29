@@ -26,26 +26,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.ai.ModelClient
 import org.geocrew.core.ai.ModelConfig
 import org.geocrew.core.ai.ModelError
+import org.geocrew.core.ai.ModelTransport
 import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.storage.SyncActions
 
 /**
  * The model service the user brings (ADR 0011): its address, the model and
@@ -96,8 +102,9 @@ class AiSettings(context: Context) {
 
     private fun month(): String = java.time.YearMonth.now().toString()
 
-    fun agree() {
-        agreedHost = host
+    /** The user agreed to their words going to [service]: a host, or the team's by its host. */
+    fun agree(service: String) {
+        agreedHost = service
         prefs.edit().putString(AGREED, agreedHost).apply()
     }
 
@@ -158,6 +165,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     var plan by remember { mutableStateOf<Plan?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    // Where words would go, to be agreed to first: the service's host, and whether it is the team's.
+    var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val scope = rememberCoroutineScope()
     val failures = failures()
     val offline = stringResource(R.string.ai_offline)
@@ -165,10 +174,17 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     val unclear = stringResource(R.string.ai_unclear)
     val doneText = stringResource(R.string.ai_done)
     val noModel = stringResource(R.string.ai_no_model)
-    val config = settings.config
+    val quotaUsedUp = stringResource(R.string.ai_quota_used_up)
+    val teamOff = stringResource(R.string.ai_team_off)
     val context = LocalContext.current
     // A step as the user reads it: the action's name in their language where the app has one, else its own.
     fun label(s: Step): String = ACTION_LABELS[s.action]?.let(context::getString) ?: s.name
+
+    // The team's model service, when the open project's team has one on (protocol v1 13): looked for in the
+    // background, as a server out of reach would keep the offline commands waiting.
+    var team by remember { mutableStateOf<TeamService?>(null) }
+    val teamLookup = remember { scope.async(Dispatchers.IO) { teamService(graph).also { found -> team = found } } }
+    val usable = team != null || settings.config != null
 
     fun ask() = scope.launch {
         failure = null
@@ -179,11 +195,21 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             plan = it
             return@launch
         }
-        if (config == null) {
+        busy = true
+        val t = teamLookup.await()
+        val own = settings.config
+        if (t == null && own == null) {
+            busy = false
             failure = noModel
             return@launch
         }
-        busy = true
+        // Words go to a service only once the user agreed to that one (ADR 0011: data may leave the country).
+        val agreeTo = if (t != null) TEAM_PREFIX + t.host else settings.host
+        if (settings.agreedHost != agreeTo) {
+            busy = false
+            notice = (t?.host ?: settings.host) to (t != null)
+            return@launch
+        }
         val asked = withContext(Dispatchers.IO) {
             runCatching {
                 // Where the user is: the open project and its layers, so the model names them as they are.
@@ -193,17 +219,26 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                     val layers = (about?.get("layers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
                     if (layers.isNotEmpty()) append("Layers: ").append(layers.joinToString(", "))
                 }
-                val planner = Planner(ModelClient(config!!))
+                // The team's service through its server, whose model and key the server fills in; else the user's own.
+                val client = if (t != null) {
+                    ModelClient(ModelConfig(TEAM_URL, "", t.model), ModelTransport { _, _, body -> graph.teamAIPost(t.project, body) })
+                } else {
+                    ModelClient(own!!)
+                }
+                val planner = Planner(client)
                 planner.plan(said.trim(), graph.registry.specs(), where).also {
-                    withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
+                    // The team's use is counted by its server; the user's own here.
+                    if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
                 }
             }
         }
         busy = false
         asked.onSuccess { plan = it }.onFailure { e ->
-            failure = when (e) {
-                is ModelError -> refused
-                is IOException -> offline
+            failure = when {
+                e is ModelError && e.status == 429 && t != null -> quotaUsedUp
+                e is ModelError && e.status == 409 && t != null -> teamOff
+                e is ModelError -> refused
+                e is IOException -> offline
                 // Not the network: said plainly, and kept in the log for whoever looks into it.
                 else -> unclear.also { android.util.Log.w("GeoCrew", "AI request failed", e) }
             }
@@ -230,15 +265,20 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         result = doneText + "\n" + lines.joinToString("\n")
     }
 
-    // Words go to the service only once the user agreed to that service (ADR 0011: data may leave the country).
-    if (config != null && settings.agreedHost != settings.host) {
+    notice?.let { (host, viaTeam) ->
         AppDialog(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { notice = null },
             icon = { Icon(Icons.Rounded.AutoAwesome, null) },
             title = { Text(stringResource(R.string.map_ai)) },
-            text = { Text(stringResource(R.string.ai_notice, settings.host)) },
-            confirmButton = { TextButton(onClick = { settings.agree() }) { Text(stringResource(R.string.ai_agree)) } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+            text = { Text(stringResource(if (viaTeam) R.string.ai_notice_team else R.string.ai_notice, host)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    settings.agree(if (viaTeam) TEAM_PREFIX + host else host)
+                    notice = null
+                    ask()
+                }) { Text(stringResource(R.string.ai_agree)) }
+            },
+            dismissButton = { TextButton(onClick = { notice = null }) { Text(stringResource(R.string.cancel)) } },
         )
         return
     }
@@ -249,7 +289,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         title = { Text(stringResource(R.string.map_ai)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (config == null) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
+                if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
+                team?.let { Text(stringResource(R.string.ai_using_team, it.model), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 OutlinedTextField(
                     said, { said = it.take(500) },
                     label = { Text(stringResource(R.string.ai_ask)) },
@@ -286,12 +327,99 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         },
         dismissButton = {
             Row {
-                if (config == null && plan !is Plan.Do) TextButton(onClick = onSettings) { Text(stringResource(R.string.ai_set_model)) }
+                if (!usable && plan !is Plan.Do) TextButton(onClick = onSettings) { Text(stringResource(R.string.ai_set_model)) }
                 TextButton(onClick = { if (plan is Plan.Do) plan = null else onDismiss() }) {
                     Text(stringResource(if (plan is Plan.Do) R.string.cancel else R.string.close))
                 }
             }
         },
+    )
+}
+
+/** The team's model service the assistant asks through the team's server (protocol v1 13): for which project, its host and model. */
+private data class TeamService(val project: String, val host: String, val model: String)
+
+// Agreeing to the team's service is agreeing to it through the team's server: kept apart from the user's own service.
+private const val TEAM_PREFIX = "team:"
+
+// The team's service has no address of the phone's: its server knows it. The client needs one all the same.
+private const val TEAM_URL = "https://team.invalid/v1"
+
+// The open project's team's model service when it is on; null for none, or no team, or no answer.
+private suspend fun teamService(graph: AppGraph): TeamService? {
+    val about = (graph.invoke(org.geocrew.storage.Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject ?: return null
+    if (about["linked"] != JsonPrimitive(true)) return null
+    val project = (about["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+    val ai = (graph.invoke(SyncActions.TEAM_AI) as? Outcome.Done)?.output as? JsonObject ?: return null
+    if (ai["enabled"] != JsonPrimitive(true)) return null
+    return TeamService(project, (ai["host"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (ai["model"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+}
+
+/**
+ * The team's model service on the team page (protocol v1 13.1): its model
+ * and this member's use; the leader sets the address, model, key and each
+ * member's monthly tokens. The key is written, never read back.
+ */
+@Composable
+fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onSave: (JsonObject) -> Unit) {
+    fun text(o: JsonObject?, key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
+    val used = current["used"] as? JsonObject
+    var enabled by remember { mutableStateOf(text(current, "enabled") == "true" || text(current, "key_set") == "true") }
+    var baseUrl by remember { mutableStateOf(text(current, "base_url") ?: "https://") }
+    var model by remember { mutableStateOf(text(current, "model").orEmpty()) }
+    var key by remember { mutableStateOf("") }
+    var monthly by remember { mutableStateOf(text(current, "monthly_tokens").orEmpty()) }
+    val keySet = text(current, "key_set") == "true"
+    AppDialog(
+        onDismissRequest = onDismiss,
+        twoPane = leads,
+        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+        title = { Text(stringResource(R.string.ai_team_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val calls = text(used, "requests")?.toIntOrNull() ?: 0
+                val tokens = text(used, "tokens")?.toIntOrNull() ?: 0
+                val limit = text(current, "monthly_tokens")?.toLongOrNull()?.let { "，" + stringResource(R.string.ai_team_limit, it) } ?: ""
+                Text(
+                    when {
+                        text(current, "enabled") != "true" -> stringResource(R.string.ai_team_none)
+                        else -> text(current, "model").orEmpty() + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens) + limit
+                    },
+                )
+                if (leads) {
+                    Text(stringResource(R.string.ai_team_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.ai_team_on), modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(enabled, { enabled = it })
+                    }
+                    OutlinedTextField(baseUrl, { baseUrl = it }, label = { Text(stringResource(R.string.ai_model_address)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(model, { model = it }, label = { Text(stringResource(R.string.ai_model_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(key, { key = it }, label = { Text(stringResource(R.string.ai_model_key)) }, singleLine = true,
+                        placeholder = { if (keySet) Text(stringResource(R.string.ai_team_key_kept)) },
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(monthly, { v -> monthly = v.filter { it.isDigit() }.take(12) }, label = { Text(stringResource(R.string.ai_team_monthly)) },
+                        placeholder = { Text(stringResource(R.string.ai_team_no_limit)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            if (leads) {
+                TextButton(enabled = safeAddress(baseUrl.trim()) && model.isNotBlank() && (!enabled || keySet || key.isNotBlank()), onClick = {
+                    onSave(buildJsonObject {
+                        put("enabled", enabled)
+                        put("base_url", baseUrl.trim())
+                        put("model", model.trim())
+                        if (key.isNotBlank()) put("key", key.trim())
+                        monthly.toLongOrNull()?.let { put("monthly_tokens", it) }
+                    })
+                }) { Text(stringResource(R.string.save)) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+            }
+        },
+        dismissButton = if (leads) ({ TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }) else null,
     )
 }
 

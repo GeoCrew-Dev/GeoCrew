@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -97,6 +98,8 @@ fun TeamScreen(
     // Where members keep the team, shown to pick from (the leader) or to read.
     var typeShown by remember { mutableStateOf(false) }
     var leaseShown by remember { mutableStateOf(false) }
+    // The team's AI model service as the server tells it, once asked for (protocol v1 13).
+    var teamAi by remember { mutableStateOf<JsonObject?>(null) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -359,6 +362,22 @@ fun TeamScreen(
                         )
                     }
                 }
+                // The team's AI model service: asked for when wanted, as the invite code is.
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.ai_team_title)) },
+                        leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy) {
+                            scope.launch {
+                                busy = true
+                                val done = graph.invoke(SyncActions.TEAM_AI)
+                                busy = false
+                                if (done is Outcome.Done) teamAi = done.output.jsonObject else failure = sync.of(done)
+                            }
+                        },
+                    )
+                }
                 item {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_members)) },
@@ -524,6 +543,17 @@ fun TeamScreen(
     shownInvite?.let { code -> InviteDialog(code, onDismiss = { shownInvite = null }) }
     // Only the leader of a team still open changes these; the others read them.
     val leads = team?.text("leader") == "true" && team?.text("archived") != "true"
+    teamAi?.let { ai ->
+        val leadsHere = team?.text("leader") == "true" && team?.text("archived") != "true"
+        TeamAiDialog(ai, leadsHere, onDismiss = { teamAi = null }, onSave = { settings ->
+            scope.launch {
+                busy = true
+                val done = graph.invoke(SyncActions.TEAM_AI_SET, settings)
+                busy = false
+                if (done is Outcome.Done) teamAi = null else failure = sync.of(done)
+            }
+        })
+    }
     if (typeShown) {
         val current = team?.text("type")
         TypeDialog(

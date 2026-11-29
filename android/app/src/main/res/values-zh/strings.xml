@@ -853,4 +853,16 @@
         <item quantity="one">本月 %1$d 次，%2$d 个 token</item>
         <item quantity="other">本月 %1$d 次，%2$d 个 token</item>
     </plurals>
+    <string name="ai_notice_team">你在这里说的话，连同这个工程和图层的名字，会经团队的服务器发给 %1$s。这个服务在境外时，数据会出境。</string>
+    <string name="ai_using_team">用的是团队的模型服务（%1$s）</string>
+    <string name="ai_quota_used_up">你这个月的 AI 额度用完了，找组长加。</string>
+    <string name="ai_team_off">团队的模型服务没开。</string>
+    <string name="ai_team_title">团队的 AI 模型服务</string>
+    <string name="ai_team_none">团队还没开模型服务。</string>
+    <string name="ai_team_limit">额度 %1$d 个 token</string>
+    <string name="ai_team_how">队友经团队的服务器用它。Key 只存在服务器上，存好后谁也看不到。</string>
+    <string name="ai_team_on">开启</string>
+    <string name="ai_team_key_kept">不改就留空</string>
+    <string name="ai_team_monthly">每人每月的 token 数</string>
+    <string name="ai_team_no_limit">留空表示不限</string>
 </resources>

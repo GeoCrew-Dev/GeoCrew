@@ -896,4 +896,16 @@
         <item quantity="one">this month %1$d request, %2$d tokens</item>
         <item quantity="other">this month %1$d requests, %2$d tokens</item>
     </plurals>
+    <string name="ai_notice_team">What you type here, with the names of this project and its layers, goes through the team server to %1$s. If that service is abroad, the data leaves the country.</string>
+    <string name="ai_using_team">Using the team model service (%1$s)</string>
+    <string name="ai_quota_used_up">Your AI allowance for this month is used up. Ask the leader.</string>
+    <string name="ai_team_off">The team model service is off.</string>
+    <string name="ai_team_title">Team AI model service</string>
+    <string name="ai_team_none">The team has no model service on.</string>
+    <string name="ai_team_limit">allowance %1$d tokens</string>
+    <string name="ai_team_how">Teammates use it through the team server. The key stays on the server and is never shown again.</string>
+    <string name="ai_team_on">On</string>
+    <string name="ai_team_key_kept">Leave empty to keep the key</string>
+    <string name="ai_team_monthly">Tokens per person per month</string>
+    <string name="ai_team_no_limit">Empty for no limit</string>
 </resources>

@@ -297,6 +297,13 @@ class SyncClient(private val transport: Transport) {
         call("PATCH", "/api/v1/workspaces/${segment(workspace)}", token, buildJsonObject { put("archived", archived) })
     }
 
+    /** The team's AI model service as this member may know it, and their use this month (protocol v1 13.1). */
+    fun teamAI(workspace: String, token: String): JsonObject = call("GET", "/api/v1/workspaces/${segment(workspace)}/ai", token, null)
+
+    /** Sets the team's AI model service; the leader only (protocol v1 13.1). */
+    fun setTeamAI(workspace: String, token: String, settings: JsonObject): JsonObject =
+        call("PUT", "/api/v1/workspaces/${segment(workspace)}/ai", token, settings)
+
     /** The workspace's invite code, for those who may invite (manage_members); null for the others (protocol v1 5.1). */
     fun inviteCode(workspace: String, token: String): String? =
         call("GET", "/api/v1/workspaces/${segment(workspace)}", token, null).text("invite_code")
