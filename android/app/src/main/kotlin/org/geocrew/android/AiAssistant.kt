@@ -371,7 +371,9 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onS
     var baseUrl by remember { mutableStateOf(text(current, "base_url") ?: "https://") }
     var model by remember { mutableStateOf(text(current, "model").orEmpty()) }
     var key by remember { mutableStateOf("") }
-    var monthly by remember { mutableStateOf(text(current, "monthly_tokens").orEmpty()) }
+    // The team's allowance: the leader is told it apart from their own, which may differ (protocol v1 13.1);
+    // a server from before that tells only their own.
+    var monthly by remember { mutableStateOf((if ("team_monthly_tokens" in current) text(current, "team_monthly_tokens") else text(current, "monthly_tokens")).orEmpty()) }
     val keySet = text(current, "key_set") == "true"
     AppDialog(
         onDismissRequest = onDismiss,
