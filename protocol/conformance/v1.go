@@ -246,6 +246,28 @@ func (s *suite) v1Checks() []check {
 			s.v1.invite = reset.InviteCode
 			return nil
 		}},
+		{section: "v1 §10.1 §10.2", name: "实时通道：带令牌升级成 WebSocket，第一条是 hello（自己、序号、权限版本、在线的人）；令牌不对不升级", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			status, hello, err := s.c.wsFirst(v1Path(s.v1.ws, "/ws"), s.v1.member)
+			if err != nil {
+				return err
+			}
+			if status != http.StatusSwitchingProtocols {
+				return fmt.Errorf("升级实时通道返回 %d", status)
+			}
+			online, _ := hello["online"].([]any)
+			if hello["type"] != "hello" || hello["member"] == nil || hello["seq"] == nil || hello["access_version"] == nil || len(online) == 0 {
+				return fmt.Errorf("第一条不是完整的 hello：%v", hello)
+			}
+			if status, _, err := s.c.wsFirst(v1Path(s.v1.ws, "/ws"), "wrong"); err != nil {
+				return err
+			} else if status != http.StatusUnauthorized {
+				return fmt.Errorf("令牌不对时返回 %d，应为 401", status)
+			}
+			return nil
+		}},
 		{section: "v1 §5.8", name: "GET /access 给出自己算好的权限：组员和组长各自的", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err

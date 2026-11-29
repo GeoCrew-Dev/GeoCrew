@@ -1460,6 +1460,20 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/ws:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1Realtime
+      summary: The realtime channel, a WebSocket (v1 10); a browser may give the token as access_token in the query instead
+      parameters:
+        - { name: access_token, in: query, required: false, schema: { type: string }, description: For clients that cannot set headers; never logged }
+      responses:
+        "101":
+          description: "Switched to WebSocket: JSON text messages, hello first; closed with 4401 once the device is revoked or the member removed"
+        "401": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/access:
     parameters:
       - $ref: "#/components/parameters/ws"

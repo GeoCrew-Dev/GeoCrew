@@ -19,13 +19,13 @@ import (
 
 func (s *Server) v1RowRoutes(mux *http.ServeMux) {
 	ws := "/api/v1/workspaces/{ws}"
-	mux.Handle("POST "+ws+"/layers", s.v1Auth(s.v1CreateLayer))
-	mux.Handle("DELETE "+ws+"/layers/{layer}", s.v1Auth(s.v1DeleteLayer))
-	mux.Handle("POST "+ws+"/layers/{layer}/restore", s.v1Auth(s.v1RestoreLayer))
-	mux.Handle("POST "+ws+"/layers/{layer}/schema", s.v1Auth(s.v1ChangeSchema))
-	mux.Handle("POST "+ws+"/rows", s.v1Auth(s.v1Push))
+	mux.Handle("POST "+ws+"/layers", s.v1Auth(s.v1Notify(liveChanges, s.v1CreateLayer)))
+	mux.Handle("DELETE "+ws+"/layers/{layer}", s.v1Auth(s.v1Notify(liveChanges, s.v1DeleteLayer)))
+	mux.Handle("POST "+ws+"/layers/{layer}/restore", s.v1Auth(s.v1Notify(liveChanges, s.v1RestoreLayer)))
+	mux.Handle("POST "+ws+"/layers/{layer}/schema", s.v1Auth(s.v1Notify(liveChanges, s.v1ChangeSchema)))
+	mux.Handle("POST "+ws+"/rows", s.v1Auth(s.v1Notify(liveChanges, s.v1Push)))
 	mux.Handle("GET "+ws+"/changes", s.v1Auth(s.v1Pull))
-	mux.Handle("POST "+ws+"/conflicts/{conflict}/resolve", s.v1Auth(s.v1Resolve))
+	mux.Handle("POST "+ws+"/conflicts/{conflict}/resolve", s.v1Auth(s.v1Notify(liveChanges, s.v1Resolve)))
 }
 
 // v1Layer is a layer as protocol 8.2 shows it: the schema, and each merged

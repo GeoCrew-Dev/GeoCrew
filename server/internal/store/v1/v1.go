@@ -379,6 +379,8 @@ type Store interface {
 	// Access returns what package perm needs to decide what members may do:
 	// the leader, the roles and each current member's roles.
 	Access(ctx context.Context, workspaceID string) (perm.Workspace, error)
+	// Seq is the workspace's latest seq (protocol 10.2, hello).
+	Seq(ctx context.Context, workspaceID string) (int64, error)
 
 	// The calls below act for actor, a current member, and check what actor
 	// may do with package perm: store.ErrForbidden when not allowed,

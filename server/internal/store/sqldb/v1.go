@@ -290,6 +290,15 @@ func (v *V1) memberRoles(ctx context.Context, q querier, workspaceID string) (ma
 	return out, rows.Err()
 }
 
+func (v *V1) Seq(ctx context.Context, workspaceID string) (int64, error) {
+	var seq int64
+	err := v.d.db.QueryRowContext(ctx, `SELECT last_seq FROM v1_workspaces WHERE id = ?`, workspaceID).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, store.ErrNotFound
+	}
+	return seq, err
+}
+
 func (v *V1) Access(ctx context.Context, workspaceID string) (perm.Workspace, error) {
 	ws, err := v.Workspace(ctx, workspaceID)
 	if err != nil {

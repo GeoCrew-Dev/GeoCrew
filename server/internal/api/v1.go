@@ -28,7 +28,8 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/invites/{code}", s.limited(joins, s.v1Invite))
 	ws := "/api/v1/workspaces/{ws}"
 	mux.Handle("GET "+ws, s.v1Auth(s.v1Workspace))
-	mux.Handle("PATCH "+ws, s.v1Auth(s.v1UpdateWorkspace))
+	mux.Handle("PATCH "+ws, s.v1Auth(s.v1Notify(liveWorkspace, s.v1UpdateWorkspace)))
+	mux.Handle("GET "+ws+"/ws", s.v1Auth(s.v1Realtime))
 	mux.Handle("POST "+ws+"/invite/reset", s.v1Auth(s.v1ResetInvite))
 	s.v1RowRoutes(mux)
 	s.v1MemberRoutes(mux)

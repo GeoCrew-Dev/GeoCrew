@@ -17,11 +17,11 @@ import (
 func (s *Server) v1RoleRoutes(mux *http.ServeMux) {
 	ws := "/api/v1/workspaces/{ws}"
 	mux.Handle("GET "+ws+"/roles", s.v1Auth(s.v1Roles))
-	mux.Handle("POST "+ws+"/roles", s.v1Auth(s.v1CreateRole))
-	mux.Handle("PATCH "+ws+"/roles/{role}", s.v1Auth(s.v1UpdateRole))
-	mux.Handle("DELETE "+ws+"/roles/{role}", s.v1Auth(s.v1DeleteRole))
+	mux.Handle("POST "+ws+"/roles", s.v1Auth(s.v1Notify(liveAccess, s.v1CreateRole)))
+	mux.Handle("PATCH "+ws+"/roles/{role}", s.v1Auth(s.v1Notify(liveAccess, s.v1UpdateRole)))
+	mux.Handle("DELETE "+ws+"/roles/{role}", s.v1Auth(s.v1Notify(liveAccess, s.v1DeleteRole)))
 	mux.Handle("GET "+ws+"/layers/{layer}/overrides", s.v1Auth(s.v1Overrides))
-	mux.Handle("PUT "+ws+"/layers/{layer}/overrides/{role}", s.v1Auth(s.v1SetOverride))
+	mux.Handle("PUT "+ws+"/layers/{layer}/overrides/{role}", s.v1Auth(s.v1Notify(liveAccess, s.v1SetOverride)))
 	mux.Handle("GET "+ws+"/audit", s.v1Auth(s.v1Audit))
 	mux.Handle("GET "+ws+"/access", s.v1Auth(s.v1MyAccess))
 }

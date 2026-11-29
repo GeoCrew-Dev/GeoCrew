@@ -1398,6 +1398,12 @@ func pull(t *testing.T, open Opener) {
 	if err != nil || all.More || len(all.Layers) != 2 || all.Layers[0].ID != layerA || len(all.Rows) != 3 || all.Seq != 5 {
 		t.Fatalf("everything: %v %+v", err, all)
 	}
+	if seq, err := s.Seq(ctx, tm.ws); err != nil || seq != all.Seq {
+		t.Fatalf("the latest seq: %d %v, want %d", seq, err, all.Seq)
+	}
+	if _, err := s.Seq(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the seq of no workspace: %v", err)
+	}
 	if again, _ := s.Pull(ctx, tm.ws, a, all.Seq, 0, nil); len(again.Rows)+len(again.Layers) != 0 || again.Seq != all.Seq {
 		t.Fatalf("nothing new: %+v", again)
 	}
