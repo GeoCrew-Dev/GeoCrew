@@ -1053,12 +1053,13 @@ class SyncActions(
         }
     }
 
-    // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
-    // not say. This member's access is worked out again only when its version moved, and the type with it.
     // A server of a protocol newer than this app's (protocol v1 3.3): asked nothing more, the app to be updated first.
     private fun newerProtocol(info: ServerInfo): ActionResult.Failed? =
         if (info.protocol > PROTOCOL) ActionResult.Failed(APP_TOO_OLD, "the server speaks protocol v${info.protocol}, this app v$PROTOCOL: update the app") else null
 
+    // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
+    // not say. This member's access is worked out again only when its version moved, and the type with it; the server's
+    // [serverVersion] when given, else the one kept.
     private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
         val last = accounts.teamOf(project)
