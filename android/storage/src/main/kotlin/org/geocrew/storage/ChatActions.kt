@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -100,7 +101,9 @@ class ChatActions(
             // Behind others still waiting: in order, or the conversation reads wrong.
             if (queued.isNotEmpty()) {
                 putQueue(c.project, queued + outgoingJson(channel, out))
-                return@ChatAction flush(c).let { ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", it.left > 0) }) }
+                flush(c)
+                val waits = queue(c.project).any { it.text("id") == out.id }
+                return@ChatAction ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", waits) })
             }
             try {
                 val m = deliver(c, channel, out)
@@ -270,6 +273,8 @@ class ChatActions(
         override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW)
 
         override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+            // A path on the phone could name any file the app can read, its sign-ins among them: only the user, on screen, attaches.
+            if (caller != Caller.USER && params["files"] != null) return ActionResult.Failed(USER_ONLY, "only the user attaches files, on screen")
             val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return ActionResult.Failed(NOT_LINKED, "the project is no team's")
             val c = Context(project.id, account, ChatClient(transport(account.server, account.pin)))
@@ -310,6 +315,7 @@ class ChatActions(
         const val NOT_LINKED = "not_linked"
         const val OFFLINE = "offline"
         const val EMPTY = "empty"
+        const val USER_ONLY = "user_only"
         const val INVALID = "invalid"
         const val NOT_FOUND = "not_found"
         const val NOT_UPLOADED_YET = "not_uploaded"
@@ -418,6 +424,7 @@ internal fun messageJson(m: Message, names: Map<String, String>, me: String) = b
 private fun outgoingJson(channel: String, m: OutgoingMessage) = buildJsonObject {
     put("id", m.id)
     put("channel", channel)
+    put("at", Instant.now().toString())
     put("text", m.text)
     putJsonArray("mentions") { m.mentions.forEach { add(JsonPrimitive(it)) } }
     putJsonArray("files") { m.files.forEach { add(fileJson(it)) } }

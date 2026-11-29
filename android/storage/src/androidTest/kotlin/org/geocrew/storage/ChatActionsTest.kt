@@ -135,10 +135,17 @@ class ChatActionsTest {
         // The refused one stays, marked, until discarded; a flush does not send it again.
         val waiting = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.last().jsonObject
         assertEquals("forbidden", waiting.getValue("failed").jsonPrimitive.content)
+        assertTrue(waiting.getValue("at").jsonPrimitive.content.isNotEmpty())
         server.refuse = null
         output(run(ChatActions.FLUSH))
         assertEquals(2, server.messages.size)
+        // A new one goes at once, the refused one still waiting before it.
+        assertEquals(false, output(run(ChatActions.SEND, """{"channel": "lobby", "text": "好"}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        assertEquals(3, server.messages.size)
+        // Only the user attaches files from the phone.
+        val ai = runBlocking { registry.invoke(Caller.AI, ChatActions.SEND, Json.parseToJsonElement("""{"channel": "lobby", "files": [{"path": "/etc/hosts", "type": "text/plain"}]}""").jsonObject) }
+        assertTrue(ai !is Outcome.Done, ai.toString())
         assertTrue(run(ChatActions.DISCARD, """{"id": "${waiting.getValue("id").jsonPrimitive.content}"}""") is Outcome.Done)
-        assertEquals(listOf("到了" to false, "" to false), texts())
+        assertEquals(listOf("到了" to false, "" to false, "好" to false), texts())
     }
 }
