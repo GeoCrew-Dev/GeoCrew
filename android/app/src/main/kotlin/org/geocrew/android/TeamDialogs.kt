@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -369,6 +370,33 @@ fun KeyDialog(fingerprint: String, onDismiss: () -> Unit, onConfirm: () -> Unit)
         title = { Text(stringResource(R.string.team_check_key)) },
         text = { Text(grouped(fingerprint), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.team_key_matches)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * The server shows a key other than the one pinned (ADR 0014): the key it had
+ * and the one it shows now ([now], null while it is read), to check with the
+ * leader; the new one is taken only when the user says it matches.
+ */
+@Composable
+fun KeyChangedDialog(before: String?, now: String?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Key, null) },
+        title = { Text(stringResource(R.string.team_key_changed_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.team_key_changed_body))
+                before?.let { Text(stringResource(R.string.team_key_before, grouped(it)), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+                if (now == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(stringResource(R.string.team_key_now, grouped(now)), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = now != null, onClick = onConfirm) { Text(stringResource(R.string.team_key_matches)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -173,11 +173,13 @@ class SyncPushTest {
     fun theServerKeyCheckedIsPinnedAndAChangedKeyRefused() {
         val pins = mutableListOf<String?>()
         var changed = false
+        // The key the server shows: after the change, "another-key".
+        val shown = { if (changed) "another-key" else "the-key" }
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
-            SyncActions(workspace, File(context.noBackupFilesDir, "sync-test-pin").apply { deleteRecursively() }, { ServerKey("the-key", trusted = false) }) { _, pin ->
+            SyncActions(workspace, File(context.noBackupFilesDir, "sync-test-pin").apply { deleteRecursively() }, { ServerKey(shown(), trusted = false) }) { _, pin ->
                 pins += pin
-                if (changed) Transport { _, _, _, _ -> throw KeyChanged("another-key") } else server
+                if (pin != shown()) Transport { _, _, _, _ -> throw KeyChanged(shown()) } else server
             }.actions.forEach(::register)
         }
         assertEquals("the-key", output(run(SyncActions.KEY, """{"server": "https://fake"}""")).getValue("fingerprint").jsonPrimitive.content)
@@ -188,6 +190,16 @@ class SyncPushTest {
         assertEquals(listOf<String?>("the-key"), pins.distinct(), "every call takes only the pinned key")
         changed = true
         assertEquals(SyncActions.KEY_CHANGED, (run(SyncActions.NOW) as Outcome.Failed).code)
+
+        // The new key is taken only as the one the user checked, and only if the server shows it (ADR 0014).
+        assertEquals(SyncActions.KEY_CHANGED, (run(SyncActions.REPIN, """{"fingerprint": "a-key-nobody-shows"}""") as Outcome.Failed).code)
+        assertEquals("the-key", output(run(SyncActions.STATUS)).getValue("fingerprint").jsonPrimitive.content)
+        assertEquals(1, output(run(SyncActions.REPIN, """{"fingerprint": "another-key"}""")).getValue("projects").jsonPrimitive.content.toInt())
+        assertEquals("another-key", output(run(SyncActions.STATUS)).getValue("fingerprint").jsonPrimitive.content)
+        output(run(SyncActions.NOW))
+        // Not the AI's to do: it would change whom the phone trusts.
+        val ai = runBlocking { registry.invoke(Caller.AI, SyncActions.REPIN, Json.parseToJsonElement("""{"fingerprint": "another-key"}""").jsonObject) }
+        assertTrue(ai !is Outcome.Done, ai.toString())
     }
 
     @Test

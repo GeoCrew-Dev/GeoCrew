@@ -932,4 +932,9 @@
     <string name="layer_read_only">Read only</string>
     <string name="layer_read_only_title">%1$s: read only</string>
     <string name="layer_read_only_switch">Members can look but not change it</string>
+    <string name="team_key_changed_title">The server ID code changed</string>
+    <string name="team_key_changed_body">Ask the team leader for the new ID code. Syncing goes on only if it is the same as the one below.</string>
+    <string name="team_key_before">Before: %1$s</string>
+    <string name="team_key_now">Now: %1$s</string>
+    <string name="map_key_check">Check it</string>
 </resources>
