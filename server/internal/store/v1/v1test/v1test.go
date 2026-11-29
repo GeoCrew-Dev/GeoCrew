@@ -47,6 +47,7 @@ func Run(t *testing.T, open Opener) {
 		{"PushLayerProps", pushLayerProps},
 		{"Pull", pull},
 		{"Resolve", resolve},
+		{"NothingIsLost", nothingIsLost},
 		{"Attachments", attachments},
 		{"Uploads", uploads},
 		{"Chat", chat},
