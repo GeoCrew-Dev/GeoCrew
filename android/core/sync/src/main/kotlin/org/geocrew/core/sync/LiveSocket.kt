@@ -55,12 +55,20 @@ class LiveSocket internal constructor(private val socket: Socket?, input: InputS
             mask?.let { m -> for (i in payload.indices) payload[i] = (payload[i].toInt() xor m[i % 4].toInt()).toByte() }
             when (op) {
                 OP_TEXT, OP_CONTINUATION -> {
-                    if (op == OP_TEXT) text = true
+                    if (op == OP_TEXT) {
+                        text = true
+                        message.reset()
+                    }
+                    if (!text) continue // the rest of a binary message
                     message.write(payload)
                     if (message.size() > MAX_MESSAGE) throw IOException("a message over $MAX_MESSAGE bytes")
                     if (fin && text) return message.toString(Charsets.UTF_8.name())
                 }
-                OP_BINARY -> text = false // none in the protocol: skipped
+                OP_BINARY -> {
+                    // None in the protocol: skipped, with its continuations.
+                    text = false
+                    message.reset()
+                }
                 OP_PING -> frame(OP_PONG, payload)
                 OP_PONG -> {}
                 OP_CLOSE -> {
