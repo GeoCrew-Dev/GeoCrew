@@ -82,12 +82,15 @@ func (v *V1) UpdateWorkspace(ctx context.Context, workspaceID, actor string, u v
 		}
 		ws.KeepLeaseDays = *u.KeepLeaseDays
 	}
+	if u.MemberDMs != nil {
+		ws.MemberDMs = *u.MemberDMs
+	}
 	archived := ""
 	if ws.ArchivedAt != nil {
 		archived = fmtV1Time(*ws.ArchivedAt)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE v1_workspaces SET name = ?, archived_at = ?, keep_lease_days = ? WHERE id = ?`,
-		ws.Name, archived, ws.KeepLeaseDays, ws.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE v1_workspaces SET name = ?, archived_at = ?, keep_lease_days = ?, member_dms = ? WHERE id = ?`,
+		ws.Name, archived, ws.KeepLeaseDays, boolInt(ws.MemberDMs), ws.ID); err != nil {
 		return v1.Workspace{}, err
 	}
 	return ws, tx.Commit()

@@ -19,7 +19,7 @@ import (
 
 // v1Capabilities are the v1 features served so far (protocol 3.3): rows,
 // merge and conflicts with members and permissions (sections 4-8).
-var v1Capabilities = []string{"sync"}
+var v1Capabilities = []string{"sync", "chat"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
@@ -35,6 +35,7 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1MemberRoutes(mux)
 	s.v1RoleRoutes(mux)
 	s.v1FileRoutes(mux)
+	s.v1ChatRoutes(mux)
 }
 
 type v1Limits struct {
@@ -69,6 +70,7 @@ type v1WorkspaceJSON struct {
 	Fingerprint   string     `json:"fingerprint,omitempty"`
 	AccessVersion int64      `json:"access_version"`
 	KeepLeaseDays int        `json:"keep_lease_days"`
+	MemberDMs     bool       `json:"member_dms"`
 }
 
 type v1MemberJSON struct {
@@ -96,7 +98,7 @@ func v1Member(m v1.Member) v1MemberJSON {
 // for those who may manage members (protocol 5.1).
 func (s *Server) v1WorkspaceFor(ctx context.Context, ws v1.Workspace, m v1.Member) (v1WorkspaceJSON, error) {
 	out := v1WorkspaceJSON{ID: ws.ID, Name: ws.Name, Leader: ws.Leader, CreatedAt: ws.CreatedAt.UTC(), Fingerprint: s.Fingerprint,
-		AccessVersion: m.AccessVersion, KeepLeaseDays: ws.KeepLeaseDays}
+		AccessVersion: m.AccessVersion, KeepLeaseDays: ws.KeepLeaseDays, MemberDMs: ws.MemberDMs}
 	if ws.ArchivedAt != nil {
 		at := ws.ArchivedAt.UTC()
 		out.ArchivedAt = &at
@@ -277,6 +279,7 @@ func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		Name          *string `json:"name"`
 		Archived      *bool   `json:"archived"`
 		KeepLeaseDays *int    `json:"keep_lease_days"`
+		MemberDMs     *bool   `json:"member_dms"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -290,7 +293,7 @@ func (s *Server) v1UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		req.Name = &name
 	}
 	who := v1Who(r)
-	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived, KeepLeaseDays: req.KeepLeaseDays})
+	ws, err := s.V1.UpdateWorkspace(r.Context(), r.PathValue("ws"), who.Member.ID, v1.WorkspaceUpdate{Name: req.Name, Archived: req.Archived, KeepLeaseDays: req.KeepLeaseDays, MemberDMs: req.MemberDMs})
 	if err != nil {
 		s.v1Refused(w, r, err, perm.ManageWorkspace)
 		return

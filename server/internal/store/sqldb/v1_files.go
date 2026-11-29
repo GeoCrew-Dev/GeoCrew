@@ -7,7 +7,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/GeoCrew-Dev/GeoCrew/server/internal/merge"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/perm"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
@@ -59,7 +58,8 @@ func (v *V1) StartUpload(ctx context.Context, workspaceID, actor, sha256 string,
 	if err != nil {
 		return v1.Upload{}, false, err
 	}
-	if !editsSomewhere(acc, actor, layers) {
+	// Files of rows, and those a message carries (protocol 9.2, 11.4).
+	if !editsSomewhere(acc, actor, layers) && !acc.Has(actor, perm.SendMessages) {
 		return v1.Upload{}, false, store.ErrForbidden
 	}
 	var n int
@@ -204,54 +204,9 @@ func (v *V1) FileAccess(ctx context.Context, workspaceID, actor, sha256 string) 
 	if _, ok := acc.Members[actor]; !ok {
 		return false, false, nil
 	}
-	layers, err := v.layerMap(ctx, v.d.db, workspaceID)
+	visible, err := v.fileVisible(ctx, v.d.db, workspaceID, acc, actor, sha256)
 	if err != nil {
 		return false, false, err
-	}
-	// The hash in the row's text narrows the search; the fields decide.
-	rows, err := v.d.db.QueryContext(ctx, `SELECT fields FROM v1_rows WHERE workspace_id = ? AND layer_id = ? AND fields LIKE ?`,
-		workspaceID, v1.TableAttachments, "%"+sha256+"%")
-	if err != nil {
-		return false, false, err
-	}
-	var all []string
-	for rows.Next() {
-		var f string
-		if err := rows.Scan(&f); err != nil {
-			rows.Close()
-			return false, false, err
-		}
-		all = append(all, f)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return false, false, err
-	}
-	visible := false
-	for _, f := range all {
-		var fields map[string]merge.Field
-		if json.Unmarshal([]byte(f), &fields) != nil {
-			continue
-		}
-		if jsonString(fields["file"].Value) != sha256 && jsonString(fields["thumb"].Value) != sha256 {
-			continue
-		}
-		target := jsonString(fields["target_layer"].Value)
-		if l, ok := layers[target]; !ok || isDeleted(l) || acc.Level(actor, perm.ViewLayer, target) == perm.None {
-			continue
-		}
-		if acc.Level(actor, perm.ViewRows, target) != perm.All {
-			// Only the files of one's own rows (protocol 9.2, view_rows own).
-			owner, err := v.rowOwner(ctx, workspaceID, jsonString(fields["target_row"].Value))
-			if err != nil {
-				return false, false, err
-			}
-			if owner != actor {
-				continue
-			}
-		}
-		visible = true
-		break
 	}
 	if !visible {
 		return false, false, nil
@@ -259,4 +214,11 @@ func (v *V1) FileAccess(ctx context.Context, workspaceID, actor, sha256 string) 
 	var n int
 	err = v.d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, workspaceID, sha256).Scan(&n)
 	return true, n > 0, err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

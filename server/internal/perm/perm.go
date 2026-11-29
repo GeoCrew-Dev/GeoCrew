@@ -101,6 +101,7 @@ const (
 	SendMessages      = "send_messages"
 	StartRollcall     = "start_rollcall"
 	DeleteMessages    = "delete_messages"
+	ManageChannels    = "manage_channels"
 	ViewLocations     = "view_locations"
 	ExportData        = "export_data"
 	CreateViewLinks   = "create_view_links"
@@ -119,7 +120,7 @@ const (
 var Permissions = map[string]bool{
 	ManageMembers: true, ManageRoles: true, ManageWorkspace: true, ManageSettings: true, PostAnnouncements: true,
 	ManageLayers: true, EditSchema: true, EditRows: true, DeleteRows: true, Review: true, AssignTasks: true,
-	SendMessages: true, StartRollcall: true, DeleteMessages: true, ViewLocations: true,
+	SendMessages: true, StartRollcall: true, DeleteMessages: true, ManageChannels: true, ViewLocations: true,
 	ExportData: true, CreateViewLinks: true, CreateAILinks: true, ManagePlugins: true,
 	ViewRows: true, KeepRows: true,
 }
