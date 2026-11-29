@@ -2043,6 +2043,10 @@ paths:
       responses:
         "200":
           description: The service's answer as it gave it
+          headers:
+            X-GeoCrew-AI-Logged:
+              description: "1 when the leader's record kept this question and answer, 0 when not (v1 13.3)"
+              schema: { type: string, enum: ["0", "1"] }
           content:
             application/json:
               schema: { type: object }
