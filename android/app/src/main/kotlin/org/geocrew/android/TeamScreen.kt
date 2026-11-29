@@ -352,7 +352,7 @@ fun TeamScreen(
                         val days = team?.text("keep_lease_days")?.toIntOrNull() ?: 3
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.team_lease)) },
-                            supportingContent = { Text(if (days == 0) stringResource(R.string.team_lease_off) else pluralStringResource(R.plurals.team_lease_count, days, days)) },
+                            supportingContent = { Text(if (days == 0) stringResource(R.string.team_lease_off) else pluralStringResource(R.plurals.team_lease_after, days, days)) },
                             leadingContent = { Icon(Icons.Rounded.Timer, null) },
                             colors = clear,
                             modifier = Modifier.clickable(enabled = !busy) { leaseShown = true },
@@ -441,7 +441,13 @@ fun TeamScreen(
             text = {
                 Text(
                     listOfNotNull(
-                        stringResource(if (team?.text("online") == "true") R.string.team_leave_online_body else R.string.team_leave_body),
+                        stringResource(
+                            when {
+                                team?.text("online") != "true" -> R.string.team_leave_body
+                                team?.text("keeps_after_leaving") == "true" -> R.string.team_leave_keeps_own
+                                else -> R.string.team_leave_online_body
+                            },
+                        ),
                         if (unsent > 0) pluralStringResource(R.plurals.team_leave_unsent, unsent, unsent) else null,
                     ).joinToString("\n"),
                 )
