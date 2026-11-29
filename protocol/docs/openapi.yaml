@@ -1962,6 +1962,61 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/ai/logging:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    put:
+      tags: [v1]
+      operationId: v1SetAILogging
+      summary: Turn the record of what members ask on or off and set how many days it keeps; the leader only; turning it off deletes it (v1 13.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                days: { type: integer, minimum: 1, maximum: 30, default: 7 }
+      responses:
+        "200":
+          description: The service
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AI" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/ai/logs:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1AILogs
+      summary: What members asked and what the model answered while the record was on, newest first; the leader only (v1 13.3)
+      parameters:
+        - { name: member, in: query, schema: { type: string } }
+        - { name: before, in: query, schema: { type: string }, description: The id of the last entry of the page before }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: The entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, member, at, request, reply]
+                  properties:
+                    id: { type: string }
+                    member: { type: string }
+                    at: { type: string, format: date-time }
+                    request: { type: object, description: "The messages sent and the names of the tools offered" }
+                    reply: { type: object, description: "The model's answer as it came" }
+        "403": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/ai/chat/completions:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2770,7 +2825,7 @@ components:
 
     V1AI:
       type: object
-      required: [enabled, host, model, monthly_tokens, used]
+      required: [enabled, host, model, monthly_tokens, used, logging]
       properties:
         enabled: { type: boolean }
         host: { type: string, description: "The service's host name, for telling the user where words go" }
@@ -2782,6 +2837,13 @@ components:
             month: { type: string }
             requests: { type: integer }
             tokens: { type: integer, format: int64 }
+        logging:
+          type: object
+          description: "Whether the leader keeps a record of what members ask (v1 13.3); shown to everyone"
+          properties:
+            enabled: { type: boolean }
+            days: { type: integer }
+            since: { type: [string, "null"], format: date-time }
         base_url: { type: string, description: The leader only }
         key_set: { type: boolean, description: The leader only; the key itself is never given }
         max_tokens: { type: integer, description: The leader only }
