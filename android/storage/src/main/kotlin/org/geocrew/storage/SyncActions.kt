@@ -256,8 +256,10 @@ class SyncActions(
                         // The workspace type (custom when the base role matches none), null when not known yet; the keep lease.
                         if (team?.type == null) put("type", JsonNull) else put("type", team.type)
                         put("keep_lease_days", team?.keepLeaseDays ?: 3)
-                        // This phone's project is an online one (ADR 0018): leaving deletes it.
+                        // This phone's project is kept in the app (ADR 0018): leaving deletes it, or keeps one's own rows
+                        // when the team's rules let some stay (keeps_after_leaving, ADR 0019).
                         put("online", workspace.isOnline(project.name))
+                        if (workspace.isOnline(project.name)) put("keeps_after_leaving", project.data(Keeping::policy)?.keepsAfterLeaving == true)
                     }
                     put("waiting", waiting)
                     put("rejected", rejected)

@@ -255,7 +255,7 @@ fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Timer, null) },
-        title = { Text(stringResource(R.string.team_lease)) },
+        title = { Text(stringResource(R.string.team_lease_title)) },
         text = {
             OutlinedTextField(
                 typed, { typed = it.filter(Char::isDigit).take(3) },
