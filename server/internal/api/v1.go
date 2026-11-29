@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GeoCrew-Dev/GeoCrew/server/internal/webui"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/perm"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/webui"
 )
 
 // Protocol v1 (protocol/docs/protocol-v1.md), served next to v0 while the
