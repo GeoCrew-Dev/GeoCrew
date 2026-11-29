@@ -193,4 +193,19 @@ class ChatActionsTest {
         assertTrue(run(Workspace.CLOSE) is Outcome.Done)
         assertTrue(!inFolder.exists(), "closing the online project put its chat away")
     }
+
+    // A photo goes with its small picture (protocol v1 11.3): the picture up first, then the photo, then the message naming both.
+    @Test
+    fun aPhotoGoesWithItsThumbnail() {
+        run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        val photo = File(context.cacheDir, "露头.jpg").apply { writeBytes(byteArrayOf(1, 1, 2, 3)) }
+        val thumb = File(context.cacheDir, ".thumb-1.jpg").apply { writeBytes(byteArrayOf(9, 9)) }
+        assertEquals(false, output(run(ChatActions.SEND, """{"channel": "lobby", "files": [{"path": "${photo.path}", "type": "image/jpeg", "thumb_path": "${thumb.path}"}]}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+        val sent = server.messages.single().getValue("files").jsonArray.single().jsonObject
+        assertEquals(sha(byteArrayOf(1, 1, 2, 3)) to sha(byteArrayOf(9, 9)), sent.getValue("sha256").jsonPrimitive.content to sent.getValue("thumb").jsonPrimitive.content)
+        assertEquals(setOf(sha(byteArrayOf(1, 1, 2, 3)), sha(byteArrayOf(9, 9))), server.files.keys)
+        assertEquals(listOf("file", "file", "message"), server.events)
+    }
 }

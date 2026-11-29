@@ -2,14 +2,19 @@ package org.geocrew.android
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Image
@@ -18,7 +23,11 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -455,8 +464,10 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
         if (done is Outcome.Done) load() else failure = failed(done)
     }
 
-    // A file of this phone's to send, as a path; the chat keeps its own copy by hash, so this one goes after.
+    // A file of this phone's to send, as a path, a photo or video with a small picture of it; the chat keeps its own
+    // copies by hash, so these go after.
     fun sendFile(file: File, type: String, name: String, durationMs: Long? = null) = scope.launch {
+        val thumb = withContext(Dispatchers.IO) { thumbnailOf(file, type) }
         val done = graph.invoke(ChatActions.SEND, buildJsonObject {
             put("channel", channel)
             putJsonArray("files") {
@@ -464,11 +475,13 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                     put("path", file.path)
                     put("type", type)
                     put("name", name)
+                    thumb?.let { put("thumb_path", it.path) }
                     durationMs?.let { put("duration_ms", it) }
                 })
             }
         })
         withContext(Dispatchers.IO) {
+            thumb?.delete()
             file.delete()
             // A picked file's own folder goes with it.
             file.parentFile?.takeIf { it.parentFile?.name == "outgoing" }?.delete()
@@ -486,6 +499,10 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
     }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { sendPicked(it) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendPicked(it) }
+
+    // Where a message's file [sha] is on the phone, fetched the first time; null when it cannot be had now.
+    suspend fun pathOf(sha: String): String? =
+        (graph.invoke(ChatActions.FILE, buildJsonObject { put("sha256", sha) }) as? Outcome.Done)?.output?.jsonObject?.text("path")
 
     // A file of a message: fetched once, then played, shown, or opened in another app.
     fun openFile(f: JsonObject) {
@@ -663,7 +680,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, player.playing, onPlace, ::openFile, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, ::openFile, ::pathOf, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -729,7 +746,10 @@ private fun JsonObject.reactors(e: String): List<String> =
     ((this["reactions"] as? JsonObject)?.get(e) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
 @Composable
-private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit, onFile: (JsonObject) -> Unit, onReact: (String, Boolean) -> Unit, modifier: Modifier) {
+private fun Bubble(
+    m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit, onFile: (JsonObject) -> Unit,
+    pathOf: suspend (String) -> String?, onReact: (String, Boolean) -> Unit, modifier: Modifier,
+) {
     val mine = m.text("mine") == "true"
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -768,6 +788,12 @@ private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, playing: S
                         type.startsWith("image/") -> Icons.Rounded.Image
                         type.startsWith("video/") -> Icons.Rounded.Movie
                         else -> Icons.Rounded.AttachFile
+                    }
+                    // A photo or video with a small picture: the picture itself, to tap for the whole.
+                    val thumb = f.text("thumb")?.takeIf { seconds == null && (type.startsWith("image/") || type.startsWith("video/")) }
+                    if (thumb != null) {
+                        Thumb(thumb, video = type.startsWith("video/"), pathOf) { if (m.text("pending") == null) onFile(f) }
+                        continue
                     }
                     Row(
                         Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = m.text("pending") == null) { onFile(f) }.padding(vertical = 6.dp),
@@ -845,3 +871,42 @@ private fun handOut(context: Context, file: File, name: String): File? = runCatc
     val folder = File(context.cacheDir, "chat-open").apply { mkdirs() }
     file.copyTo(File(folder, name.replace(SEPARATORS, "_").ifBlank { file.name }), overwrite = true)
 }.getOrNull()
+
+// A message's photo or video as its small picture ([sha]), fetched once; a plain sign until it has come.
+@Composable
+private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
+    val picture by produceState<ImageBitmap?>(null, sha) {
+        value = pathOf(sha)?.let { path -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() } }
+    }
+    Box(
+        Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val shown = picture
+        if (shown != null) {
+            Image(shown, null, Modifier.widthIn(max = 240.dp).heightIn(max = 240.dp), contentScale = ContentScale.Fit)
+        } else {
+            Box(Modifier.size(160.dp, 120.dp).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Icon(if (video) Icons.Rounded.Movie else Icons.Rounded.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (video && shown != null) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(40.dp))
+    }
+}
+
+// A small JPEG of a photo or video to send with it (protocol v1 11.3), next to it; null for other files or when it cannot be made.
+private fun thumbnailOf(file: File, type: String): File? = runCatching {
+    val size = android.util.Size(THUMB_PX, THUMB_PX)
+    val bitmap = when {
+        type.startsWith("image/") -> ThumbnailUtils.createImageThumbnail(file, size, null)
+        type.startsWith("video/") -> ThumbnailUtils.createVideoThumbnail(file, size, null)
+        else -> return null
+    }
+    val out = File(file.parentFile, ".thumb-" + UUID.randomUUID() + ".jpg")
+    out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+    bitmap.recycle()
+    out
+}.getOrNull()
+
+// The longer side of a message's small picture, in pixels, as for attachments (protocol v1 9.3).
+private const val THUMB_PX = 640
