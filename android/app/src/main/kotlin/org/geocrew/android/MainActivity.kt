@@ -106,6 +106,10 @@ private sealed interface Screen {
     data class Conflicts(val name: String) : Screen { override val key = "project-conflicts:$name" }
     data class Rejected(val name: String) : Screen { override val key = "project-rejected:$name" }
     data class Layers(val name: String) : Screen { override val key = "project-layers:$name" }
+    data class Chat(val name: String) : Screen { override val key = "project-chat:$name" }
+
+    // A conversation: the channel's id has no "/", its title (any character) comes last.
+    data class Conversation(val name: String, val channel: String, val title: String) : Screen { override val key = "project-conversation:$name/$channel/$title" }
 
     // The layer's name comes last: it may hold any character, the project's no "/".
     data class Table(val name: String, val layer: String) : Screen { override val key = "project-table:$name/$layer" }
@@ -119,6 +123,8 @@ private sealed interface Screen {
             key.startsWith("project-conflicts:") -> Conflicts(key.removePrefix("project-conflicts:"))
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
+            key.startsWith("project-chat:") -> Chat(key.removePrefix("project-chat:"))
+            key.startsWith("project-conversation:") -> key.removePrefix("project-conversation:").split("/", limit = 3).let { Conversation(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             key.startsWith("project-table:") -> key.removePrefix("project-table:").split("/", limit = 2).let { Table(it[0], it.getOrElse(1) { "" }) }
             key == Permissions.key -> Permissions
             key == Settings.key -> Settings
@@ -200,6 +206,8 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Rejected -> top.name
         is Screen.Layers -> top.name
         is Screen.Table -> top.name
+        is Screen.Chat -> top.name
+        is Screen.Conversation -> top.name
         else -> null
     }
     // Looked at again when a sync moves the project in or out of the online ones.
@@ -247,6 +255,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onLayers = { push(Screen.Layers(screen.name)) },
                 onFiles = { push(Screen.Files()) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
+                onChat = { push(Screen.Chat(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) })
             is Screen.Team -> TeamScreen(
@@ -267,6 +276,11 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onZoomTo = { backToMap(Zoom("", bounds = it)) },
                 onAddFile = { push(Screen.Files()) },
+            )
+            is Screen.Chat -> ChatListScreen(graph, screen.name, onBack = ::pop, onOpen = { channel, title -> push(Screen.Conversation(screen.name, channel, title)) })
+            is Screen.Conversation -> ConversationScreen(
+                graph, screen.name, screen.channel, screen.title, onBack = ::pop,
+                onPlace = { lon, lat -> backToMap(Zoom("", bounds = listOf(lon, lat, lon, lat))) },
             )
             is Screen.Table -> AttributeTableScreen(graph, screen.name, screen.layer, onBack = ::pop, onFeature = { backToMap(Zoom(screen.layer, it)) })
         }

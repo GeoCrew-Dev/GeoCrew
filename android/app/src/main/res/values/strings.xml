@@ -763,4 +763,46 @@
     <string name="tool_share_position">Share my location</string>
     <string name="tool_stop_sharing_position">Stop sharing my location</string>
     <string name="sharing_position_on">Sharing my location</string>
+    <string name="chat_title">Chat</string>
+    <string name="chat_lobby">Lobby</string>
+    <string name="chat_new_direct">Message a teammate</string>
+    <string name="chat_new_channel">New channel</string>
+    <string name="chat_channel_name">Channel name</string>
+    <string name="chat_leader_only">Only the leader posts</string>
+    <string name="chat_leader_only_here">Only the leader can post here</string>
+    <string name="chat_cannot_send">You cannot post here</string>
+    <string name="chat_no_one">No teammates yet</string>
+    <string name="chat_rename">Rename</string>
+    <string name="chat_delete_channel">Delete channel</string>
+    <string name="chat_delete_channel_title">Delete %1$s?</string>
+    <string name="chat_delete_channel_text">All its messages are deleted too.</string>
+    <string name="chat_hint">Message</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_send_place">Send my location</string>
+    <string name="chat_emoji">Emoji</string>
+    <string name="chat_reply">Reply</string>
+    <string name="chat_replying">Replying to %1$s</string>
+    <string name="chat_edit">Edit</string>
+    <string name="chat_editing">Editing your message</string>
+    <string name="chat_deleted">Message deleted</string>
+    <string name="chat_edited">edited</string>
+    <string name="chat_sending">Not sent yet</string>
+    <string name="chat_not_sent">Could not send</string>
+    <string name="chat_discard">Do not send</string>
+    <string name="chat_place">Location</string>
+    <string name="chat_feature">A point on the map</string>
+    <string name="chat_hidden">You cannot see this</string>
+    <string name="chat_earlier">Earlier messages</string>
+    <string name="chat_empty">No messages yet</string>
+    <string name="chat_too_late">Messages can only be changed in the first 5 minutes</string>
+    <string name="chat_name_taken">There is already a channel with this name</string>
+    <string name="chat_say_something">Write something first</string>
+    <plurals name="chat_waiting">
+        <item quantity="one">%d message not sent yet</item>
+        <item quantity="other">%d messages not sent yet</item>
+    </plurals>
+    <plurals name="chat_voice">
+        <item quantity="one">Voice, %d second</item>
+        <item quantity="other">Voice, %d seconds</item>
+    </plurals>
 </resources>

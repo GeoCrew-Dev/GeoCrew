@@ -1,0 +1,638 @@
+package org.geocrew.android
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.text.format.DateUtils
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.SentimentSatisfied
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import org.geocrew.core.action.Outcome
+import org.geocrew.storage.ChatActions
+import org.geocrew.storage.SyncActions
+import org.geocrew.storage.Workspace
+
+// The team's chat (ADR 0022): its channels and direct messages, and one conversation. Everything goes through the chat
+// actions (ADR 0010); the realtime channel says when something new came.
+
+/** The emoji a message can get as a reaction (protocol v1 11.3). */
+private val REACTIONS = listOf("👍", "✅", "❓", "❤️")
+
+/** Emoji to put in a message's text. */
+private val EMOJI = listOf("👍", "👌", "🙏", "👋", "😀", "😂", "😅", "🤔", "😮", "😢", "❤️", "🔥", "✅", "❌", "❓", "⚠️", "📍", "🚗", "⛰️", "☔", "☀️", "🌧️", "🍚", "💧")
+
+/** The id of the open project, for its realtime channel; null when it cannot open. */
+private suspend fun openTeam(graph: AppGraph, project: String): String? {
+    val opened = graph.open(project)
+    if (opened !is Outcome.Done) return null
+    return (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.text("id")
+}
+
+@Composable
+private fun chatFailures(): (Outcome) -> String {
+    val sync = syncTexts()
+    val tooLate = stringResource(R.string.chat_too_late)
+    val nameTaken = stringResource(R.string.chat_name_taken)
+    val empty = stringResource(R.string.chat_say_something)
+    return { outcome ->
+        when ((outcome as? Outcome.Failed)?.code) {
+            "too_late" -> tooLate
+            "name_taken" -> nameTaken
+            ChatActions.EMPTY -> empty
+            else -> sync.of(outcome)
+        }
+    }
+}
+
+/** A channel's name as shown: the lobby in the user's language. */
+@Composable
+private fun channelName(o: JsonObject): String =
+    if (o.text("id") == "lobby") stringResource(R.string.chat_lobby) else o.text("name").orEmpty()
+
+/**
+ * The team's chat: the lobby, the channels and the direct messages, with how
+ * many are unread. The leader makes channels; anyone starts a direct message
+ * with a teammate.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen: (channel: String, title: String) -> Unit) {
+    var channels by remember { mutableStateOf<List<JsonObject>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf<List<JsonObject>?>(null) }
+    var making by remember { mutableStateOf(false) }
+    var menuOf by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<JsonObject?>(null) }
+    var deleting by remember { mutableStateOf<JsonObject?>(null) }
+    val scope = rememberCoroutineScope()
+    val failed = chatFailures()
+    val lobby = stringResource(R.string.chat_lobby)
+
+    suspend fun load() {
+        busy = true
+        val done = graph.invoke(ChatActions.CHANNELS)
+        busy = false
+        if (done is Outcome.Done) channels = done.output.jsonArray.map { it.jsonObject } else failure = failed(done)
+    }
+
+    fun act(action: String, params: JsonObject, then: (JsonObject?) -> Unit = {}) = scope.launch {
+        busy = true
+        val done = graph.invoke(action, params)
+        busy = false
+        if (done is Outcome.Done) {
+            then(done.output as? JsonObject)
+            load()
+        } else {
+            failure = failed(done)
+        }
+    }
+
+    LaunchedEffect(project) {
+        val id = openTeam(graph, project) ?: return@LaunchedEffect run { failure = failed(Outcome.Failed(ChatActions.NO_PROJECT, "")) }
+        load()
+        graph.followTeam(id) { m ->
+            when (m.text("type")) {
+                "hello" -> {
+                    graph.invoke(ChatActions.FLUSH)
+                    withContext(Dispatchers.Main) { load() }
+                }
+                "message", "message_changed", "channels_changed", "access_changed" -> withContext(Dispatchers.Main) { load() }
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.chat_title)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = {
+                    if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(24.dp), strokeWidth = 3.dp)
+                    IconButton(onClick = {
+                        scope.launch {
+                            val done = graph.invoke(SyncActions.MEMBERS)
+                            if (done is Outcome.Done) {
+                                choosing = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }.filter { it.text("me") != "true" }
+                            } else {
+                                failure = failed(done)
+                            }
+                        }
+                    }) { Icon(Icons.Rounded.PersonAdd, stringResource(R.string.chat_new_direct)) }
+                    IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AddComment, stringResource(R.string.chat_new_channel)) }
+                },
+            )
+        },
+    ) { padding ->
+        val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
+        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            items(channels.orEmpty(), key = { it.text("id").orEmpty() }) { ch ->
+                val id = ch.text("id").orEmpty()
+                val direct = ch.text("kind") == "dm"
+                val name = if (id == "lobby") lobby else ch.text("name").orEmpty()
+                val unread = ch.long("unread")
+                val waiting = ch.long("waiting")
+                Box {
+                    ListItem(
+                        headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = listOfNotNull(
+                            stringResource(R.string.chat_leader_only).takeIf { ch.text("announce") == "true" },
+                            pluralStringResource(R.plurals.chat_waiting, waiting.toInt(), waiting.toInt()).takeIf { waiting > 0 },
+                        ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { s -> { Text(s) } },
+                        leadingContent = { Icon(if (direct) Icons.Rounded.Person else if (ch.text("announce") == "true") Icons.Rounded.Campaign else Icons.Rounded.Forum, null) },
+                        trailingContent = if (unread > 0) ({ Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) else null,
+                        colors = clear,
+                        modifier = Modifier.combinedClickable(
+                            onClick = { onOpen(id, name) },
+                            // Channels other than the lobby can be renamed or deleted, by those allowed.
+                            onLongClick = { if (!direct && id != "lobby") menuOf = id },
+                        ),
+                    )
+                    DropdownMenu(expanded = menuOf == id, onDismissRequest = { menuOf = null }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_rename)) }, onClick = { menuOf = null; renaming = ch })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_delete_channel)) }, onClick = { menuOf = null; deleting = ch })
+                    }
+                }
+            }
+        }
+    }
+
+    choosing?.let { members ->
+        AppDialog(
+            onDismissRequest = { choosing = null },
+            confirmButton = { TextButton(onClick = { choosing = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.chat_new_direct)) },
+            text = {
+                Column {
+                    if (members.isEmpty()) Text(stringResource(R.string.chat_no_one))
+                    for (m in members) {
+                        ListItem(
+                            headlineContent = { Text(m.text("nickname").orEmpty()) },
+                            leadingContent = { Icon(Icons.Rounded.Person, null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                choosing = null
+                                act(ChatActions.DIRECT, buildJsonObject { put("member", m.text("id").orEmpty()) }) { ch ->
+                                    ch?.let { onOpen(it.text("id").orEmpty(), it.text("name").orEmpty()) }
+                                }
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (making || renaming != null) {
+        val start = renaming?.text("name").orEmpty()
+        var name by remember { mutableStateOf(start) }
+        var leaderOnly by remember { mutableStateOf(false) }
+        val done = { making = false; renaming = null }
+        AppDialog(
+            onDismissRequest = done,
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && name.trim().length <= 32, onClick = {
+                    val r = renaming
+                    done()
+                    if (r == null) {
+                        act(ChatActions.CHANNEL_CREATE, buildJsonObject { put("name", name.trim()); put("announce", leaderOnly) })
+                    } else {
+                        act(ChatActions.CHANNEL_RENAME, buildJsonObject { put("channel", r.text("id").orEmpty()); put("name", name.trim()) })
+                    }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = done) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(if (renaming == null) R.string.chat_new_channel else R.string.chat_rename)) },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(R.string.chat_channel_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (renaming == null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { leaderOnly = !leaderOnly }) {
+                            Checkbox(leaderOnly, { leaderOnly = it })
+                            Text(stringResource(R.string.chat_leader_only))
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    deleting?.let { ch ->
+        AppDialog(
+            onDismissRequest = { deleting = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    act(ChatActions.CHANNEL_DELETE, buildJsonObject { put("channel", ch.text("id").orEmpty()) })
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.chat_delete_channel_title, ch.text("name").orEmpty())) },
+            text = { Text(stringResource(R.string.chat_delete_channel_text)) },
+        )
+    }
+
+    failure?.let { FailureDialog(it) { failure = null } }
+}
+
+@Composable
+private fun FailureDialog(text: String, onDismiss: () -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        text = { Text(text) },
+    )
+}
+
+/**
+ * One channel or direct message: its messages, newest at the bottom, and a
+ * box to write in. A message gets reactions, a reply, a copy; one's own can
+ * be changed in its first five minutes, or deleted. A place in a message
+ * opens on the map. Without signal a message waits, marked, and goes later.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ConversationScreen(graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit, onPlace: (lon: Double, lat: Double) -> Unit) {
+    val messages = remember { mutableStateListOf<JsonObject>() }
+    var more by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<JsonObject?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var text by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<JsonObject?>(null) }
+    var editing by remember { mutableStateOf<JsonObject?>(null) }
+    var menuOf by remember { mutableStateOf<String?>(null) }
+    var emoji by remember { mutableStateOf(false) }
+    var me by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val failed = chatFailures()
+    val list = rememberLazyListState()
+    val locate = mayLocate(context)
+    val phone by rememberPhonePosition(locate)
+
+    // The newest page, as the server and this phone have it; read up to its last message.
+    suspend fun load() {
+        val done = graph.invoke(ChatActions.MESSAGES, buildJsonObject { put("channel", channel) })
+        if (done !is Outcome.Done) {
+            failure = failed(done)
+            return
+        }
+        val o = done.output.jsonObject
+        messages.clear()
+        messages.addAll(o["messages"]?.jsonArray.orEmpty().map { it.jsonObject })
+        more = o.text("more") == "true"
+        me = o.text("me")
+        if (messages.isNotEmpty()) list.scrollToItem(messages.size - 1)
+        messages.lastOrNull { it.text("pending") == null }?.long("seq")?.takeIf { it > 0 }?.let { seq ->
+            graph.invoke(ChatActions.READ, buildJsonObject { put("channel", channel); put("seq", seq) })
+        }
+        info = (graph.invoke(ChatActions.CHANNELS) as? Outcome.Done)?.output?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.text("id") == channel }
+    }
+
+    // Older messages, put above.
+    fun earlier() = scope.launch {
+        val first = messages.firstOrNull { it.text("pending") == null }?.long("seq") ?: return@launch
+        val done = graph.invoke(ChatActions.MESSAGES, buildJsonObject { put("channel", channel); put("before", first) })
+        if (done is Outcome.Done) {
+            val o = done.output.jsonObject
+            messages.addAll(0, o["messages"]?.jsonArray.orEmpty().map { it.jsonObject })
+            more = o.text("more") == "true"
+        }
+    }
+
+    fun act(action: String, params: JsonObject) = scope.launch {
+        val done = graph.invoke(action, params)
+        if (done is Outcome.Done) load() else failure = failed(done)
+    }
+
+    fun send(extra: JsonObject = JsonObject(emptyMap())) = scope.launch {
+        val edit = editing
+        if (edit != null) {
+            editing = null
+            val said = text.trim()
+            text = ""
+            act(ChatActions.EDIT, buildJsonObject { put("channel", channel); put("message", edit.text("id").orEmpty()); put("text", said) })
+            return@launch
+        }
+        val params = buildJsonObject {
+            put("channel", channel)
+            if (text.isNotBlank()) put("text", text.trim())
+            replyTo?.text("id")?.let { put("reply_to", it) }
+            for ((k, v) in extra) put(k, v)
+        }
+        text = ""
+        replyTo = null
+        val done = graph.invoke(ChatActions.SEND, params)
+        if (done is Outcome.Done) load() else failure = failed(done)
+    }
+
+    LaunchedEffect(project, channel) {
+        val id = openTeam(graph, project) ?: return@LaunchedEffect run { failure = failed(Outcome.Failed(ChatActions.NO_PROJECT, "")) }
+        load()
+        graph.followTeam(id) { m ->
+            when (m.text("type")) {
+                "hello" -> {
+                    graph.invoke(ChatActions.FLUSH)
+                    withContext(Dispatchers.Main) { load() }
+                }
+                "message", "message_changed" -> if (m.text("channel") == channel) withContext(Dispatchers.Main) { load() }
+                "access_changed", "channels_changed" -> withContext(Dispatchers.Main) { load() }
+            }
+        }
+    }
+
+    val canSend = info?.text("can_send") != "false"
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+            )
+        },
+        bottomBar = {
+            Column(Modifier.navigationBarsPadding().imePadding()) {
+                HorizontalDivider()
+                if (!canSend) {
+                    Text(
+                        stringResource(if (info?.text("announce") == "true") R.string.chat_leader_only_here else R.string.chat_cannot_send),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                    return@Column
+                }
+                (replyTo ?: editing)?.let { about ->
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (editing != null) stringResource(R.string.chat_editing) else stringResource(R.string.chat_replying, about.text("author_name").orEmpty()),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = {
+                            if (editing != null) text = ""
+                            replyTo = null
+                            editing = null
+                        }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+                    }
+                }
+                if (emoji) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            EMOJI.chunked(8).forEach { row ->
+                                Row {
+                                    row.forEach { e ->
+                                        Text(e, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clickable { text += e }.padding(8.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { emoji = !emoji }) { Icon(Icons.Rounded.SentimentSatisfied, stringResource(R.string.chat_emoji)) }
+                    if (editing == null) {
+                        IconButton(enabled = phone != null, onClick = {
+                            phone?.let { p -> send(buildJsonObject { putJsonObject("place") { put("lon", p.longitude); put("lat", p.latitude) } }) }
+                        }) { Icon(Icons.Rounded.Place, stringResource(R.string.chat_send_place)) }
+                    }
+                    TextField(
+                        text, { text = it.take(2000) },
+                        placeholder = { Text(stringResource(R.string.chat_hint)) },
+                        maxLines = 5,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(enabled = text.isNotBlank(), onClick = { send() }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send)) }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
+            if (more) item { TextButton(onClick = { earlier() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.chat_earlier)) } }
+            if (messages.isEmpty()) item { Text(stringResource(R.string.chat_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp)) }
+            items(messages, key = { it.text("id").orEmpty() }) { m ->
+                val id = m.text("id").orEmpty()
+                Box {
+                    Bubble(m, messages, me, onPlace, onReact = { e, on ->
+                        act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
+                    }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
+                    DropdownMenu(expanded = menuOf == id, onDismissRequest = { menuOf = null }) {
+                        if (m.text("pending") != null) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_discard)) }, onClick = {
+                                menuOf = null
+                                act(ChatActions.DISCARD, buildJsonObject { put("id", id) })
+                            })
+                            return@DropdownMenu
+                        }
+                        if (m.text("deleted") == "true") return@DropdownMenu
+                        Row(Modifier.padding(horizontal = 8.dp)) {
+                            for (e in REACTIONS) {
+                                val mine = me != null && m.reactors(e).contains(me)
+                                Text(e, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clip(CircleShape).clickable {
+                                    menuOf = null
+                                    act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", !mine) })
+                                }.padding(8.dp))
+                            }
+                        }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_reply)) }, onClick = { menuOf = null; replyTo = m; editing = null })
+                        if (m.text("text").orEmpty().isNotEmpty()) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.copy)) }, onClick = {
+                                menuOf = null
+                                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", m.text("text")))
+                            })
+                        }
+                        if (m.text("mine") == "true") {
+                            if (editable(m)) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.chat_edit)) }, onClick = {
+                                    menuOf = null
+                                    editing = m
+                                    replyTo = null
+                                    text = m.text("text").orEmpty()
+                                })
+                            }
+                            DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = {
+                                menuOf = null
+                                act(ChatActions.DELETE, buildJsonObject { put("channel", channel); put("message", id) })
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    failure?.let { FailureDialog(it) { failure = null } }
+}
+
+// Within five minutes of sending, as the server allows (protocol v1 11.3); a little less, for the clocks.
+private fun editable(m: JsonObject): Boolean {
+    val at = m.text("at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return false
+    return Duration.between(at, Instant.now()) < Duration.ofMinutes(4).plusSeconds(45)
+}
+
+// The members who gave a message emoji [e].
+private fun JsonObject.reactors(e: String): List<String> =
+    ((this["reactions"] as? JsonObject)?.get(e) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+@Composable
+private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, onPlace: (Double, Double) -> Unit, onReact: (String, Boolean) -> Unit, modifier: Modifier) {
+    val mine = m.text("mine") == "true"
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+    ) {
+        if (!mine) Text(m.text("author_name").orEmpty(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp))
+        Surface(
+            color = if (mine) colors.primaryContainer else colors.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+            modifier = modifier.widthIn(max = 300.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                if (m.text("deleted") == "true") {
+                    Text(stringResource(R.string.chat_deleted), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    return@Column
+                }
+                m.text("reply_to")?.let { r ->
+                    val quoted = all.firstOrNull { it.text("id") == r }
+                    Text(
+                        quoted?.let { "${it.text("author_name").orEmpty()}：${it.text("text").orEmpty().ifEmpty { "…" }}" } ?: "…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+                m.text("text")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                for (f in m["files"]?.jsonArray.orEmpty().map { it.jsonObject }) {
+                    val seconds = (f["duration_ms"] as? JsonPrimitive)?.longOrNull?.let { ((it + 999) / 1000).toInt() }
+                    Text(
+                        if (seconds != null) pluralStringResource(R.plurals.chat_voice, seconds, seconds) else f.text("name").orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                (m["ref"] as? JsonObject)?.let { ref ->
+                    val lon = (ref["lon"] as? JsonPrimitive)?.doubleOrNull
+                    val lat = (ref["lat"] as? JsonPrimitive)?.doubleOrNull
+                    when {
+                        ref.text("hidden") == "true" -> Text(stringResource(R.string.chat_hidden), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        lon != null && lat != null -> AssistChip(onClick = { onPlace(lon, lat) }, label = { Text(stringResource(R.string.chat_place)) }, leadingIcon = { Icon(Icons.Rounded.Place, null) })
+                        else -> Text(stringResource(R.string.chat_feature), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(
+                            m.text("at")?.let { runCatching { DateUtils.formatDateTime(context, Instant.parse(it).toEpochMilli(), DateUtils.FORMAT_SHOW_TIME) }.getOrNull() },
+                            stringResource(R.string.chat_edited).takeIf { m.text("edited") == "true" },
+                            stringResource(R.string.chat_not_sent).takeIf { m.text("failed") != null },
+                            stringResource(R.string.chat_sending).takeIf { m.text("pending") != null && m.text("failed") == null },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (m.text("failed") != null) colors.error else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        val reactions = (m["reactions"] as? JsonObject).orEmpty().filterValues { (it as? JsonArray)?.isNotEmpty() == true }
+        if (reactions.isNotEmpty()) {
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (e in reactions.keys) {
+                    val names = m.reactors(e)
+                    val gave = me != null && me in names
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (gave) colors.secondaryContainer else colors.surfaceContainer,
+                        modifier = Modifier.clickable { onReact(e, !gave) },
+                    ) { Text("$e ${names.size}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)) }
+                }
+            }
+        }
+    }
+}
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.longOrNull ?: 0

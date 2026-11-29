@@ -720,4 +720,46 @@
     <string name="tool_share_position">共享我的位置</string>
     <string name="tool_stop_sharing_position">停止共享我的位置</string>
     <string name="sharing_position_on">正在共享我的位置</string>
+    <string name="chat_title">聊天</string>
+    <string name="chat_lobby">大厅</string>
+    <string name="chat_new_direct">找队友私聊</string>
+    <string name="chat_new_channel">新建频道</string>
+    <string name="chat_channel_name">频道名称</string>
+    <string name="chat_leader_only">只有组长能发</string>
+    <string name="chat_leader_only_here">这里只有组长能发消息</string>
+    <string name="chat_cannot_send">你不能在这里发消息</string>
+    <string name="chat_no_one">还没有队友</string>
+    <string name="chat_rename">改名</string>
+    <string name="chat_delete_channel">删除频道</string>
+    <string name="chat_delete_channel_title">删除“%1$s”？</string>
+    <string name="chat_delete_channel_text">里面的消息也会全部删掉。</string>
+    <string name="chat_hint">说点什么</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_send_place">发送我的位置</string>
+    <string name="chat_emoji">表情</string>
+    <string name="chat_reply">回复</string>
+    <string name="chat_replying">回复 %1$s</string>
+    <string name="chat_edit">修改</string>
+    <string name="chat_editing">正在修改你的消息</string>
+    <string name="chat_deleted">消息已删除</string>
+    <string name="chat_edited">改过</string>
+    <string name="chat_sending">还没发出</string>
+    <string name="chat_not_sent">没能发出</string>
+    <string name="chat_discard">不发了</string>
+    <string name="chat_place">位置</string>
+    <string name="chat_feature">地图上的一个点</string>
+    <string name="chat_hidden">你看不到这项内容</string>
+    <string name="chat_earlier">更早的消息</string>
+    <string name="chat_empty">还没有消息</string>
+    <string name="chat_too_late">消息发出 5 分钟后就不能再改了</string>
+    <string name="chat_name_taken">已经有同名的频道了</string>
+    <string name="chat_say_something">先写点内容</string>
+    <plurals name="chat_waiting">
+        <item quantity="one">%d 条还没发出</item>
+        <item quantity="other">%d 条还没发出</item>
+    </plurals>
+    <plurals name="chat_voice">
+        <item quantity="one">语音 %d 秒</item>
+        <item quantity="other">语音 %d 秒</item>
+    </plurals>
 </resources>
