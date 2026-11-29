@@ -1479,6 +1479,8 @@ fun MapScreen(
         launch {
             for (r in reminders) {
                 delay(LIVE_SETTLE_MS)
+                // Another action under way would make the sync give way: it waits for it instead.
+                while (busy.isLocked) delay(LIVE_SETTLE_MS)
                 syncNow(quiet = true).join()
             }
         }
