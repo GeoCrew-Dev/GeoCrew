@@ -1987,6 +1987,7 @@ paths:
               schema: { $ref: "#/components/schemas/V1AI" }
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
   /api/v1/workspaces/{ws}/ai/logs:
     parameters:
@@ -2015,6 +2016,7 @@ paths:
                     at: { type: string, format: date-time }
                     request: { type: object, description: "The messages sent and the names of the tools offered" }
                     reply: { type: object, description: "The model's answer as it came" }
+        "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
   /api/v1/workspaces/{ws}/ai/chat/completions:
@@ -2840,6 +2842,7 @@ components:
         logging:
           type: object
           description: "Whether the leader keeps a record of what members ask (v1 13.3); shown to everyone"
+          required: [enabled, days, since]
           properties:
             enabled: { type: boolean }
             days: { type: integer }
