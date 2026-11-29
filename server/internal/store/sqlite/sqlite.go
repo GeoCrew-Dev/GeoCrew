@@ -378,4 +378,30 @@ var migrations = []string{
 		seq          INTEGER NOT NULL,
 		PRIMARY KEY (workspace_id, channel_id, member_id)
 	);`,
+	// The team's AI model service (protocol 13): its settings, members' own
+	// quotas and each member's use a month. Conversations are not kept.
+	`CREATE TABLE v1_ai (
+		workspace_id   TEXT PRIMARY KEY REFERENCES v1_workspaces(id),
+		enabled        INTEGER NOT NULL,
+		base_url       TEXT NOT NULL,
+		model          TEXT NOT NULL,
+		api_key        TEXT NOT NULL,
+		monthly_tokens INTEGER,
+		max_tokens     INTEGER NOT NULL,
+		updated_at     TEXT NOT NULL
+	);
+	CREATE TABLE v1_ai_quotas (
+		workspace_id   TEXT NOT NULL REFERENCES v1_workspaces(id),
+		member_id      TEXT NOT NULL,
+		monthly_tokens INTEGER NOT NULL,
+		PRIMARY KEY (workspace_id, member_id)
+	);
+	CREATE TABLE v1_ai_usage (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		member_id    TEXT NOT NULL,
+		month        TEXT NOT NULL,
+		requests     INTEGER NOT NULL,
+		tokens       INTEGER NOT NULL,
+		PRIMARY KEY (workspace_id, member_id, month)
+	);`,
 }

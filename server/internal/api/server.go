@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/blob"
@@ -57,6 +58,16 @@ type Server struct {
 	JoinPerMinute int
 	// Metrics, when set, counts requests by route pattern; see MetricsHandler.
 	Metrics *metrics.Registry
+	// AIAllowPrivate lets the team's model service be on this machine or a
+	// private network, over http too (protocol 13.4): a model on the team's
+	// own network. Off, only https to public addresses.
+	AIAllowPrivate bool
+	// AIClient, when set, asks the model services instead of the guarded
+	// client (tests).
+	AIClient *http.Client
+	aiOnce   sync.Once
+	aiHTTP   *http.Client
+
 	// LANOnly refuses requests from addresses outside the local network: a
 	// leader's phone serving its hotspot is not to be found from the mobile
 	// network it is also on (ADR 0021).

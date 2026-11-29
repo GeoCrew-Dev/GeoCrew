@@ -20,9 +20,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/netguard"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
 )
 
@@ -133,7 +133,7 @@ func New(t Targets, o Options) *Sender {
 	s := &Sender{targets: t, log: o.Log, allowPrivate: o.AllowPrivate, queue: make(chan job, o.Queue)}
 	tr := o.Transport
 	if tr == nil {
-		dialer := &net.Dialer{Timeout: 5 * time.Second, Control: s.checkDial}
+		dialer := &net.Dialer{Timeout: 5 * time.Second, Control: netguard.Control(s.allowPrivate, "push endpoint")}
 		tr = &http.Transport{
 			DialContext:         dialer.DialContext,
 			TLSHandshakeTimeout: 5 * time.Second,
@@ -247,28 +247,6 @@ func (s *Sender) post(ctx context.Context, endpoint string, body []byte, keys Ke
 
 // checkDial refuses connections to non-public addresses unless allowed. It
 // runs after DNS resolution, so a public name pointing inside is refused too.
-func (s *Sender) checkDial(network, address string, _ syscall.RawConn) error {
-	if s.allowPrivate {
-		return nil
-	}
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || !public(ip) {
-		return fmt.Errorf("push endpoint address %s is not public", host)
-	}
-	return nil
-}
-
-func public(ip net.IP) bool {
-	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() || ip.IsUnspecified() || ip.IsInterfaceLocalMulticast() ||
-		// Carrier-grade NAT, 100.64.0.0/10.
-		(ip.To4() != nil && ip.To4()[0] == 100 && ip.To4()[1]&0xC0 == 64))
-}
-
 // ErrEndpoint describes why an endpoint URL was refused.
 var ErrEndpoint = errors.New("invalid push endpoint")
 
@@ -291,7 +269,7 @@ func (s *Sender) CheckEndpoint(raw string) error {
 	default:
 		return fmt.Errorf("%w: must use https", ErrEndpoint)
 	}
-	if ip := net.ParseIP(u.Hostname()); ip != nil && !s.allowPrivate && !public(ip) {
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !s.allowPrivate && !netguard.Public(ip) {
 		return fmt.Errorf("%w: address is not public", ErrEndpoint)
 	}
 	if strings.EqualFold(u.Hostname(), "localhost") && !s.allowPrivate {

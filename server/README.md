@@ -91,6 +91,8 @@ docker compose pull && docker compose up -d
 | `-join-per-minute` | `GEOCREW_JOIN_PER_MINUTE` | `10` | 每个客户端地址每分钟可尝试新建 / 加入的次数，防止猜测邀请码 |
 | `-push` | `GEOCREW_PUSH` | `true` | 向组员登记的推送地址发通知（UnifiedPush） |
 | `-push-allow-private` | `GEOCREW_PUSH_ALLOW_PRIVATE` | `false` | 允许推送地址在内网、本机或用 http（推送分发器和服务端在同一局域网时打开） |
+| `-ai-allow-private` | `GEOCREW_AI_ALLOW_PRIVATE` | `false` | 允许团队的模型服务在内网、本机或用 http（局域网里自己跑模型时打开），见协议 v1 13.4 |
+| `-lan-only` | `GEOCREW_LAN_ONLY` | `false` | 只回答本机、私有地址和链路本地地址的请求（组长手机当服务端时用，ADR 0021） |
 | `-backup-dir` | `GEOCREW_BACKUP_DIR` | 空 | 定时备份放到这个目录（只用于 SQLite），空表示不定时备份 |
 | `-backup-every` | `GEOCREW_BACKUP_EVERY` | `24h` | 定时备份间隔，至少 `10m` |
 | `-backup-keep` | `GEOCREW_BACKUP_KEEP` | `7` | 保留最近几份数据库快照 |

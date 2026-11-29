@@ -585,6 +585,7 @@ func (s *suite) checks() []check {
 	checks = append(checks, s.v1RowChecks()...)
 	checks = append(checks, s.v1ChatChecks()...)
 	checks = append(checks, s.v1WebChecks()...)
+	checks = append(checks, s.v1AIChecks()...)
 	checks = append(checks, s.v1RoleChecks()...)
 	checks = append(checks, s.v1MemberChecks()...)
 	checks = append(checks, s.v1FileChecks()...)

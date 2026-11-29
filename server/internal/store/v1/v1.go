@@ -314,6 +314,8 @@ const (
 	AuditTransferCode   = "transfer_code"      // a transfer code was issued for Target
 	AuditTransferUsed   = "transfer_code_used" // Target is the device it signed in
 	AuditWebLogin       = "web_login"          // Target is the browser's device (protocol 12.1)
+	AuditAISettings     = "ai_settings"        // the team's model service (protocol 13.1)
+	AuditAIQuota        = "ai_quota"           // Target is the member
 	AuditCreateRole     = "create_role"
 	AuditUpdateRole     = "update_role"
 	AuditDeleteRole     = "delete_role"
@@ -364,6 +366,8 @@ const BaseRoleName = "组员"
 type Store interface {
 	// Chat is protocol section 11.
 	Chat
+	// AI is protocol section 13.
+	AI
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first
