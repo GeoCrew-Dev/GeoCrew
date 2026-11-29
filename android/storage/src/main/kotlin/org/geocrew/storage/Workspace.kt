@@ -269,8 +269,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field); put("range", range?.toJson() ?: JsonNull) })
         },
         WorkspaceAction(
+            FIELD_OPTIONS, "Set field options",
+            "Lets a text field of a layer of the open project take only one of options, in that order, or nothing; with none, " +
+                "any text. Kept as a GeoPackage enum constraint; values already there stay. Not for a field the team has yet",
+            Risk.EDIT, FIELD_OPTIONS_PARAMS, """{"layer": "野外点", "field": "岩性", "options": ["花岗岩", "灰岩", "砂岩"]}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            val options = p["options"]?.jsonArray?.map { it.jsonPrimitive.content }
+            shared(project, layer, field, by = null)?.let { return@WorkspaceAction it }
+            val kept = project.setFieldOptions(layer, field, options)
+            ActionResult.Done(
+                buildJsonObject {
+                    put("layer", layer)
+                    put("field", field)
+                    put("options", kept?.let { JsonArray(it.map(::JsonPrimitive)) } ?: JsonNull)
+                },
+            )
+        },
+        WorkspaceAction(
             LAYER_INFO, "Layer info",
-            "A layer of the open project: its fields with their types and ranges, and how many features it has, as edited. In a " +
+            "A layer of the open project: its fields with their types, ranges and options, and how many features it has, as edited. In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
             Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
@@ -628,11 +648,12 @@ class Workspace(private val projects: Projects) {
         return ActionResult.Done(about(next), endsUndo = ended)
     }
 
-    // A field as actions give it: its name, its type, and its range when it has one.
+    // A field as actions give it: its name, its type, and its range or options when it has them.
     private fun fieldJson(f: Field): JsonObject = buildJsonObject {
         put("name", f.name)
         put("type", f.type.name.lowercase())
         f.range?.let { put("range", it.toJson()) }
+        f.options?.let { put("options", JsonArray(it.map(::JsonPrimitive))) }
     }
 
     // A change to [layer]'s fields: every layer stops being edited, with nothing unsaved, and the project's file is
@@ -647,17 +668,19 @@ class Workspace(private val projects: Projects) {
         return ended
     }
 
-    // A field (or with none, the layer) the team's workspace has, in a linked project: renamed or deleted with the team
-    // only, online (protocol v1 7.3), by the sync actions. One added here and not sent yet is its own.
-    private fun shared(project: Project, layer: String, field: String?): ActionResult.Failed? {
+    // A field (or with none, the layer) the team's workspace has, in a linked project: changed with the team only,
+    // online (protocol v1 7.3), [by] the sync actions. One added here and not sent yet is its own.
+    private fun shared(
+        project: Project,
+        layer: String,
+        field: String?,
+        by: String? = if (field == null) SyncActions.LAYER_DELETE else "${SyncActions.FIELD_RENAME} or ${SyncActions.FIELD_DELETE}",
+    ): ActionResult.Failed? {
         val id = project.layers.firstOrNull { it.name == layer }?.id ?: return null
         val unsent = project.data { ds -> if (Outbox.linked(ds)) SharedSchema.unsent(ds, project) else null } ?: return null
         if (id in unsent.layers || (field != null && project.fieldIds(layer)[field] in unsent.fields[id].orEmpty())) return null
-        val instead = when {
-            field == null -> SyncActions.LAYER_DELETE
-            else -> "${SyncActions.FIELD_RENAME} or ${SyncActions.FIELD_DELETE}"
-        }
-        return ActionResult.Failed(ONLINE_ONLY, "the team has ${if (field == null) "layer $layer" else "field $field of $layer"}: it changes with the team, by $instead")
+        val how = by?.let { ", by $it" } ?: ", not from here yet"
+        return ActionResult.Failed(ONLINE_ONLY, "the team has ${if (field == null) "layer $layer" else "field $field of $layer"}: it changes with the team$how")
     }
 
     /**
@@ -825,6 +848,7 @@ class Workspace(private val projects: Projects) {
         const val FIELD_RENAME = "layer.field.rename"
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
+        const val FIELD_OPTIONS = "layer.field.options"
         const val LAYER_INFO = "layer.info"
         const val LAYER_CREATE = "layer.create"
         const val CRS_DESCRIBE = "crs.describe"
@@ -884,6 +908,10 @@ class Workspace(private val projects: Projects) {
         private val FIELD_RANGE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "min": {"type": "number"}, "max": {"type": "number"}}}""",
+        )
+        private val FIELD_OPTIONS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}}}""",
         )
         private val EXPORT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["format"], "properties": {"format": {"enum": ${ExportFormat.entries.joinToString(prefix = "[", postfix = "]") { "\"${it.id}\"" }}}, """ +

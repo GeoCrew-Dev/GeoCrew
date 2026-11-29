@@ -946,4 +946,12 @@
     <string name="snapshot_copy">Save as a new project</string>
     <string name="snapshot_copy_title">Save %1$s as a new project?</string>
     <string name="snapshot_copy_body">A team project cannot go back to an earlier day. That day is saved as a new project of your own, not shared with the team; this one stays as it is.</string>
+    <string name="field_options">Dropdown list</string>
+    <string name="field_options_title">Dropdown list of “%1$s”</string>
+    <string name="field_options_lines">Choices, one per line</string>
+    <plurals name="field_options_count">
+        <item quantity="one">%d choice</item>
+        <item quantity="other">%d choices</item>
+    </plurals>
+    <string name="field_option_other">Not in the list</string>
 </resources>

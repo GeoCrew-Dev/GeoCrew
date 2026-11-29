@@ -900,4 +900,11 @@
     <string name="snapshot_copy">另存为新工程</string>
     <string name="snapshot_copy_title">把 %1$s 的样子另存为新工程？</string>
     <string name="snapshot_copy_body">团队的工程不能退回到以前的样子。那天的样子会存成你自己的一个新工程，不和团队共享；这个工程不变。</string>
+    <string name="field_options">下拉列表</string>
+    <string name="field_options_title">「%1$s」的下拉列表</string>
+    <string name="field_options_lines">选项，每行一个</string>
+    <plurals name="field_options_count">
+        <item quantity="other">%d 个选项</item>
+    </plurals>
+    <string name="field_option_other">不在列表里</string>
 </resources>

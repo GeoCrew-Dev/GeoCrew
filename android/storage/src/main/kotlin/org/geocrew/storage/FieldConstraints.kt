@@ -6,24 +6,28 @@ import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.nativelib.VectorDataset
 
 /**
- * Fields' value ranges, kept as GeoPackage keeps them (ADR 0004): a range
- * constraint in gpkg_data_column_constraints, tied to its column in
- * gpkg_data_columns. This is the schema extension, which GDAL reads as a
- * range field domain and QGIS shows. The two tables are made, and the
- * extension registered, with the first range.
+ * Fields' value ranges and options, kept as GeoPackage keeps them (ADR 0004):
+ * a range or enum constraint in gpkg_data_column_constraints, tied to its
+ * column in gpkg_data_columns. This is the schema extension, which GDAL reads
+ * as a range or coded field domain and QGIS shows. The two tables are made,
+ * and the extension registered, with the first constraint.
  *
- * A range is named after what it holds, "[0, 90]" or "[0, ∞)", so columns
- * with the same range share it and a renamed field leaves no stale name; a
- * range no column uses any more goes. Ranges made elsewhere keep their names.
+ * A constraint is named after what it holds, "[0, 90]", "[0, ∞)" or
+ * "{花岗岩, 灰岩}", so columns with the same one share it and a renamed field
+ * leaves no stale name; one no column uses any more goes. Constraints made
+ * elsewhere keep their names.
  *
  * GDAL rewrites a column's row when it renames the column, from what it read
- * when the file was opened: a range set since would be lost, so renames go
- * through [renamingColumn] and [renamingTable], which tie the ranges again.
+ * when the file was opened: a constraint set since would be lost, so renames
+ * go through [renamingColumn] and [renamingTable], which tie them again.
  */
-internal object FieldRanges {
+internal object FieldConstraints {
     private const val COLUMNS = "gpkg_data_columns"
     private const val CONSTRAINTS = "gpkg_data_column_constraints"
     private const val SCHEMA = "http://www.geopackage.org/spec/#extension_schema"
+
+    // How much of its options an enum constraint's name holds.
+    private const val OPTIONS_NAME = 60
 
     /** The ranges of [layer]'s fields by field name; none when the file has none, or is no GeoPackage. */
     fun of(dataset: VectorDataset, layer: String): Map<String, ValueRange> {
@@ -41,14 +45,22 @@ internal object FieldRanges {
 
     /** Gives field [field] of [layer] [range], or with null none; a range left unused goes. */
     fun set(dataset: VectorDataset, layer: String, field: String, range: ValueRange?) {
-        if (range == null && !made(dataset)) return
+        tieTo(dataset, layer, field, "range", range?.let { { named(dataset, it) } })
+    }
+
+    // Ties field [field] of [layer] to the constraint of [type] [name] makes, once the tables are there and the one it
+    // had has gone if unused; with null, to none of [type], another kind staying. A column has one constraint: a range
+    // takes the place of options, or the other way round.
+    private fun tieTo(dataset: VectorDataset, layer: String, field: String, type: String, name: (() -> String)?) {
+        if (name == null && !made(dataset)) return
         make(dataset)
         val where = "table_name = ${quote(layer)} AND column_name = ${quote(field)}"
         val old = tiedTo(dataset, layer, field)
+        if (name == null && old != null && typeOf(dataset, old) != type) return
         dataset.sql("UPDATE $COLUMNS SET constraint_name = NULL WHERE $where")
         old?.let { dropUnused(dataset, it) }
-        if (range != null) {
-            tie(dataset, layer, field, named(dataset, range))
+        if (name != null) {
+            tie(dataset, layer, field, name())
         } else {
             // A row left with nothing in it goes.
             dataset.sql(
@@ -57,7 +69,29 @@ internal object FieldRanges {
         }
     }
 
-    /** Renames field [from] of [layer] to [to] by [rename], its range staying with it. */
+    /**
+     * The options of [layer]'s fields by field name, in their order: enum
+     * constraints, the values without what they stand for. None when the
+     * file has none, or is no GeoPackage.
+     */
+    fun options(dataset: VectorDataset, layer: String): Map<String, List<String>> {
+        val found = runCatching {
+            if (!made(dataset)) return emptyMap()
+            rows(
+                dataset,
+                "SELECT dc.column_name AS field, c.value AS value FROM $COLUMNS dc JOIN $CONSTRAINTS c ON c.constraint_name = dc.constraint_name " +
+                    "AND c.constraint_type = 'enum' WHERE dc.table_name = ${quote(layer)} AND c.value IS NOT NULL ORDER BY c.rowid",
+            )
+        }.getOrDefault(emptyList())
+        return found.mapNotNull { row -> row["field"]?.let { field -> row["value"]?.let { field to it } } }.groupBy({ it.first }, { it.second })
+    }
+
+    /** Gives field [field] of [layer] [options], in that order, or with null (or none) none; options left unused go. */
+    fun setOptions(dataset: VectorDataset, layer: String, field: String, options: List<String>?) {
+        tieTo(dataset, layer, field, "enum", options?.takeIf { it.isNotEmpty() }?.let { { namedOptions(dataset, it) } })
+    }
+
+    /** Renames field [from] of [layer] to [to] by [rename], its range or options staying with it. */
     fun renamingColumn(dataset: VectorDataset, layer: String, from: String, to: String, rename: () -> Unit) {
         val name = if (made(dataset)) tiedTo(dataset, layer, from) else null
         rename()
@@ -66,7 +100,7 @@ internal object FieldRanges {
         name?.let { tie(dataset, layer, to, it) }
     }
 
-    /** Field [field] of [layer] is about to go: its row goes, and its range if no other column uses it. */
+    /** Field [field] of [layer] is about to go: its row goes, and its range or options if no other column uses them. */
     fun columnDropped(dataset: VectorDataset, layer: String, field: String) {
         if (!made(dataset)) return
         val name = tiedTo(dataset, layer, field)
@@ -74,7 +108,7 @@ internal object FieldRanges {
         name?.let { dropUnused(dataset, it) }
     }
 
-    /** Renames layer [from] to [to] by [rename], its fields' ranges staying with them. */
+    /** Renames layer [from] to [to] by [rename], its fields' ranges and options staying with them. */
     fun renamingTable(dataset: VectorDataset, from: String, to: String, rename: () -> Unit) {
         val tied = if (made(dataset)) {
             rows(dataset, "SELECT column_name, constraint_name FROM $COLUMNS WHERE table_name = ${quote(from)} AND constraint_name IS NOT NULL")
@@ -87,7 +121,7 @@ internal object FieldRanges {
         for (row in tied) tie(dataset, to, row["column_name"] ?: continue, row["constraint_name"] ?: continue)
     }
 
-    /** Drops layer [layer] by [drop]; once it is gone, so are its rows and the ranges no other layer uses. */
+    /** Drops layer [layer] by [drop]; once it is gone, so are its rows and the constraints no other layer uses. */
     fun droppingTable(dataset: VectorDataset, layer: String, drop: () -> Unit) {
         // Noted first: GDAL may take the layer's rows with it.
         val names = if (made(dataset)) {
@@ -101,6 +135,10 @@ internal object FieldRanges {
         dataset.sql("DELETE FROM $COLUMNS WHERE table_name = ${quote(layer)}")
         names.forEach { dropUnused(dataset, it) }
     }
+
+    // The type of constraint [name]: range, enum, or one made elsewhere (glob).
+    private fun typeOf(dataset: VectorDataset, name: String): String? =
+        rows(dataset, "SELECT constraint_type FROM $CONSTRAINTS WHERE constraint_name = ${quote(name)} LIMIT 1").firstOrNull()?.get("constraint_type")
 
     // The constraint field [field] of [layer] is tied to, if any.
     private fun tiedTo(dataset: VectorDataset, layer: String, field: String): String? =
@@ -172,9 +210,34 @@ internal object FieldRanges {
         }
     }
 
+    // The name of an enum constraint holding [options] in that order: the one already there, or a new one, one row
+    // for each option. Written as sets are, cut short past a few; no slash, which GDAL's JSON takes for a path.
+    private fun namedOptions(dataset: VectorDataset, options: List<String>): String {
+        val joined = options.joinToString(", ")
+        val base = "{" + (if (joined.length <= OPTIONS_NAME) joined else joined.take(OPTIONS_NAME - 1) + "…") + "}"
+        var name = base
+        var n = 1
+        while (true) {
+            val found = rows(dataset, "SELECT constraint_type, value FROM $CONSTRAINTS WHERE constraint_name = ${quote(name)} ORDER BY rowid")
+            if (found.isEmpty()) {
+                for (option in options) {
+                    dataset.sql(
+                        "INSERT INTO $CONSTRAINTS (constraint_name, constraint_type, value, min, min_is_inclusive, max, max_is_inclusive, description) " +
+                            "VALUES (${quote(name)}, 'enum', ${quote(option)}, NULL, NULL, NULL, NULL, NULL)",
+                    )
+                }
+                return name
+            }
+            // Made elsewhere for something else, or the same options in another order: the next one along.
+            if (found.all { it["constraint_type"] == "enum" } && found.map { it["value"] } == options) return name
+            name = "$base ${++n}"
+        }
+    }
+
+    // A constraint no column uses goes: a range's row, or an enum's rows. Others made elsewhere stay.
     private fun dropUnused(dataset: VectorDataset, name: String) {
         dataset.sql(
-            "DELETE FROM $CONSTRAINTS WHERE constraint_name = ${quote(name)} AND constraint_type = 'range' " +
+            "DELETE FROM $CONSTRAINTS WHERE constraint_name = ${quote(name)} AND constraint_type IN ('range', 'enum') " +
                 "AND NOT EXISTS (SELECT 1 FROM $COLUMNS WHERE constraint_name = ${quote(name)})",
         )
     }

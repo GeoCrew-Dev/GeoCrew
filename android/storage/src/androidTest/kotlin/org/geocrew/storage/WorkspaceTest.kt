@@ -312,6 +312,67 @@ class WorkspaceTest {
         assertEquals(ValueRange(0.0, 360.0), ranges("产状点")["走向"])
     }
 
+    // A text field's options are a GeoPackage enum constraint (ADR 0004): GDAL reads them as a coded field domain, edits
+    // keep to them from when they are set, fields with the same options share them, and they follow their field and layer.
+    @Test
+    fun fieldOptionsAreGeoPackageEnums() {
+        run(Workspace.CREATE, """{"name": "选项", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "围岩", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "倾角", "type": "real"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        fun options(layer: String) = output(run(Workspace.LAYER_INFO, """{"layer": "$layer"}""")).getValue("fields").jsonArray
+            .associate { f -> f.jsonObject.getValue("name").jsonPrimitive.content to f.jsonObject["options"]?.jsonArray?.map { it.jsonPrimitive.content } }
+        fun set(layer: String, field: String, options: String) = run(Workspace.FIELD_OPTIONS, """{"layer": "$layer", "field": "$field", "options": $options}""")
+        val kept = output(set("野外点", "岩性", """["花岗岩", " 灰岩 ", "", "花岗岩"]""")).getValue("options").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("花岗岩", "灰岩"), kept, "blank and repeated ones go, while the layer is being edited")
+        assertIs<Outcome.Done>(set("野外点", "围岩", """["花岗岩", "灰岩"]"""))
+        assertIs<Outcome.Failed>(set("野外点", "倾角", """["30"]"""), "only text fields")
+        assertEquals(listOf("花岗岩", "灰岩"), options("野外点")["岩性"])
+        assertNull(options("野外点")["点名"])
+        assertIs<Outcome.Done>(run(Workspace.FIELD_RANGE, """{"layer": "野外点", "field": "岩性"}"""), "no range for a text field")
+        assertEquals(listOf("花岗岩", "灰岩"), options("野外点")["岩性"], "leaves its options as they are")
+
+        assertIs<Outcome.Failed>(run(Editing.ADD, """{"layer": "野外点", "properties": {"岩性": "砂岩"}}"""), "kept to at once")
+        assertIs<Outcome.Done>(run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "D001", "岩性": "灰岩"}}"""))
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+
+        val path = File(root, "工程/选项/选项.gpkg").path
+        fun constraints() = VectorDataset.open(path).use { ds ->
+            Json.parseToJsonElement(ds.sql("SELECT DISTINCT constraint_name FROM gpkg_data_column_constraints ORDER BY constraint_name")).jsonArray
+                .map { it.jsonObject.getValue("properties").jsonObject.getValue("constraint_name").jsonPrimitive.content }
+        }
+        assertEquals(listOf("{花岗岩, 灰岩}"), constraints(), "fields with the same options share them")
+        // GDAL reads them as a coded field domain, which is how QGIS gets them.
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("vector", "info", "--format", "json", path))).jsonObject
+        val rock = info.getValue("layers").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "野外点" }
+            .getValue("fields").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "岩性" }
+        assertEquals("{花岗岩, 灰岩}", rock["domainName"]?.jsonPrimitive?.content, info.toString())
+        val domain = info["domains"]?.jsonObject?.get("{花岗岩, 灰岩}")?.jsonObject ?: error("no domain in ${info["domains"]}")
+        assertEquals("coded", domain["type"]?.jsonPrimitive?.content, domain.toString())
+        assertEquals(setOf("花岗岩", "灰岩"), domain["codedValues"]?.jsonObject?.keys, domain.toString())
+
+        assertIs<Outcome.Done>(run(Workspace.FIELD_RENAME, """{"layer": "野外点", "field": "岩性", "to": "岩石"}"""))
+        assertEquals(listOf("花岗岩", "灰岩"), options("野外点")["岩石"], "they follow their field")
+        assertIs<Outcome.Done>(run(Workspace.LAYER_CREATE, """{"name": "泉点", "like": "野外点"}"""))
+        assertEquals(listOf("花岗岩", "灰岩"), options("泉点")["岩石"], "a layer made like it has them too")
+
+        assertIs<Outcome.Done>(set("野外点", "围岩", """["灰岩", "花岗岩"]"""))
+        assertEquals(listOf("灰岩", "花岗岩"), options("野外点")["围岩"], "in their order")
+        assertEquals(listOf("{灰岩, 花岗岩}", "{花岗岩, 灰岩}"), constraints())
+        assertIs<Outcome.Done>(set("野外点", "围岩", "[]"), "none: any text")
+        assertNull(options("野外点")["围岩"])
+        assertEquals(listOf("{花岗岩, 灰岩}"), constraints(), "options no field uses go")
+        run(Editing.START, """{"layer": "野外点"}""")
+        assertIs<Outcome.Done>(run(Editing.ADD, """{"layer": "野外点", "properties": {"围岩": "砂岩"}}"""))
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+
+        run(Workspace.CLOSE)
+        assertIs<Outcome.Done>(run(Workspace.OPEN, """{"name": "选项"}"""), "the project opens as before")
+        assertEquals(listOf("花岗岩", "灰岩"), options("泉点")["岩石"])
+    }
+
     @Test
     fun aLayerSaysItsFieldsAndCount() {
         run(Workspace.CREATE, """{"name": "信息", "language": "zh"}""")

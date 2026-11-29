@@ -112,10 +112,20 @@ data class ValueRange(val min: Double? = null, val max: Double? = null, val minI
     }
 }
 
-/** A field of a layer; with a [range], a number field takes only the numbers in it. */
-data class Field(val name: String, val type: FieldType, val range: ValueRange? = null) {
-    /** Whether the field takes [value]: one of its type, and within its range. */
-    fun accepts(value: JsonElement): Boolean = type.accepts(value) && range?.accepts(value) != false
+/**
+ * A field of a layer; with a [range], a number field takes only the numbers in
+ * it, and with [options] a text field only one of them, or nothing.
+ */
+data class Field(val name: String, val type: FieldType, val range: ValueRange? = null, val options: List<String>? = null) {
+    /** Whether the field takes [value]: one of its type, within its range, and one of its options. */
+    fun accepts(value: JsonElement): Boolean = type.accepts(value) && range?.accepts(value) != false && inOptions(value)
+
+    /** Whether [value] is one of the field's options, or nothing; with no options, anything is. */
+    fun inOptions(value: JsonElement): Boolean {
+        val list = options ?: return true
+        if (value is JsonNull) return true
+        return value is JsonPrimitive && value.isString && value.content in list
+    }
 }
 
 /**
