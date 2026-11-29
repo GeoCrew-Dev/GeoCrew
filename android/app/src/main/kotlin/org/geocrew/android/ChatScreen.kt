@@ -872,11 +872,18 @@ private fun handOut(context: Context, file: File, name: String): File? = runCatc
     file.copyTo(File(folder, name.replace(SEPARATORS, "_").ifBlank { file.name }), overwrite = true)
 }.getOrNull()
 
-// A message's photo or video as its small picture ([sha]), fetched once; a plain sign until it has come.
+// A message's photo or video as its small picture ([sha]), fetched once; a plain sign until it has come, asked again a
+// while later when it could not be had (no signal, or not sent up yet).
 @Composable
 private fun Thumb(sha: String, video: Boolean, pathOf: suspend (String) -> String?, onClick: () -> Unit) {
     val picture by produceState<ImageBitmap?>(null, sha) {
-        value = pathOf(sha)?.let { path -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() } }
+        repeat(THUMB_TRIES) {
+            pathOf(sha)?.let { path -> withContext(Dispatchers.IO) { decodeSmall(path) } }?.let {
+                value = it
+                return@produceState
+            }
+            delay(THUMB_RETRY_MS)
+        }
     }
     Box(
         Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
@@ -908,5 +915,19 @@ private fun thumbnailOf(file: File, type: String): File? = runCatching {
     out
 }.getOrNull()
 
+// A picture read no larger than about [max] pixels on its longer side, whatever size a sender gave it; null if it is none.
+private fun decodeSmall(path: String, max: Int = 2 * THUMB_PX): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > max) sample *= 2
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}
+
 // The longer side of a message's small picture, in pixels, as for attachments (protocol v1 9.3).
 private const val THUMB_PX = 640
+
+// How often, and how far apart, a small picture that could not be had is asked for again.
+private const val THUMB_TRIES = 30
+private const val THUMB_RETRY_MS = 10_000L
