@@ -1,6 +1,6 @@
 # 同勘 GeoCrew 协同协议 v1（草案）
 
-> 状态：草案，M2 期间逐节写，M3 实现。依据 [ADR 0008](../../docs/adr/0008-sync-and-merge.md)（同步与合并）和 [ADR 0009](../../docs/adr/0009-roles-and-permissions.md)（身份与权限）。v1 不兼容 v0，v0 的客户端不再支持；[v0 文档](protocol-v0.md)在 v1 写完之前只作参考。v1 的接口在 M3 实现时逐个写进 [`openapi.yaml`](openapi.yaml)（标签 `v1`），和 v0 的并存；已经写进去的有信息、建工作区、加入、工作区、成员、设备、身份、图层覆盖、操作日志、共享图层、结构变更、提交、拉取、处理冲突（2026-11-28），能力里声明了 `sync`；附件文件的上传和下载（9.2）也已写进去。
+> 状态：草案，M2 期间逐节写，M3 实现。依据 [ADR 0008](../../docs/adr/0008-sync-and-merge.md)（同步与合并）和 [ADR 0009](../../docs/adr/0009-roles-and-permissions.md)（身份与权限）。v1 不兼容 v0，v0 的客户端不再支持；[v0 文档](protocol-v0.md)在 v1 写完之前只作参考。v1 的接口在 M3 实现时逐个写进 [`openapi.yaml`](openapi.yaml)（标签 `v1`），和 v0 的并存；已经写进去的有信息、建工作区、加入、工作区、成员、设备、身份、图层覆盖、操作日志、共享图层、结构变更、提交、拉取、处理冲突（2026-11-28），能力里声明了 `sync`；附件文件的上传和下载（9.2）也已写进去；聊天（第 11 节）的接口 2026-11-29 写进去。
 
 ## 1. 和 v0 的主要区别
 
@@ -19,6 +19,7 @@
 | 提交、拉取与冲突处理（第 8 节） | 已写 |
 | 附件：附件行、分块上传、断点续传、先传缩略图（第 9 节） | 已写 |
 | 实时通道：提醒、位置共享、权限变化后的处理（第 10 节） | 已写 |
+| 聊天：频道、私信、消息、已读（第 11 节） | 已写 |
 
 ## 3. 基本约定
 
@@ -93,6 +94,7 @@ GET /api/v1/info
 | `create` | 接受新建工作区。运维可以关掉，只留管理员用命令行创建 |
 | `files` | 附件（第 9 节） |
 | `realtime` | 实时通道（第 10 节） |
+| `chat` | 聊天（第 11 节） |
 | `gdal` | 服务端带 GDAL 辅助程序（[ADR 0013](../../docs/adr/0013-server-gdal-helper.md)），可以做坐标转换和多格式导出。某个平台上辅助程序不可用时，服务端不声明这一项，依赖它的功能隐藏 |
 
 其余能力随对应的章节补上。
@@ -155,7 +157,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 |---|---|
 | 工作组 | `manage_members` 管理成员、`manage_roles` 管理身份、`manage_workspace` 修改工作组（改名、归档）、`manage_settings` 修改共享设置、`post_announcements` 发公告 |
 | 图层 | `manage_layers` 新建和删除共享图层、`edit_schema` 修改结构和样式、`edit_rows` 编辑要素、`delete_rows` 删除要素、`review` 审核、`assign_tasks` 指派任务 |
-| 交流 | `send_messages` 发消息、`start_rollcall` 发起点名、`delete_messages` 删除别人的消息 |
+| 交流 | `send_messages` 发消息、`start_rollcall` 发起点名、`delete_messages` 删除别人的消息、`manage_channels` 管理频道（11.1） |
 | 位置 | `view_locations` 查看组员位置 |
 | 数据 | `view_rows` 看哪些行、`keep_rows` 手机上留哪些行、`export_data` 导出和下载整组数据、`create_view_links` 生成网页查看链接、`create_ai_links` 生成 AI 读写链接 |
 | 插件 | `manage_plugins` 安装和启用插件 |
@@ -212,7 +214,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 | `own` | 各自采集 | `own` | `own` | `own` | 开 | 开 |
 | `secret` | 保密 | `all` | `none` | `all` | 关 | 关 |
 
-四种类型的基础身份还都有 `assign_tasks`、`send_messages`、`view_locations`。
+四种类型的基础身份还都有 `assign_tasks`、`send_messages`、`view_locations`。`own`（各自采集）还把工作区设置 `member_dms` 设为 `false`，组员之间不能私信（11.2）；其余类型为 `true`。
 
 ### 4.9 手机上留什么
 
@@ -238,7 +240,8 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
   - `invite_code` 只返回给有 `manage_members` 的人。
   - `access_version` 是请求人自己的权限版本（10.2）。
   - `keep_lease_days` 是 4.9 的兜底天数，新建的工作区是 3，0 表示不兜底。
-- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, keep_lease_days?}`：改名、归档或重新打开、改兜底天数，要 `manage_workspace`。`keep_lease_days` 是 0 到 365 的整数，否则 `400 invalid`。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
+  - `member_dms`：组员之间能不能私信（11.2）。
+- `PATCH /api/v1/workspaces/{ws}` `{name?, archived?, keep_lease_days?, member_dms?}`：改名、归档或重新打开、改兜底天数、开关组员之间的私信，要 `manage_workspace`。`keep_lease_days` 是 0 到 365 的整数，否则 `400 invalid`。归档期间不能修改的范围和 v0 相同：提交、上传、改设置、发言都返回 `409 archived`；读取、拉取、实时通道和成员管理照常。
 - `GET /api/v1/invites/{code}`：凭邀请码先看一眼工作区，再决定加不加入：`{name, view_rows, keep_rows, export_data}`，后三项是基础身份在全局的权限（4.2），客户端据此告诉加入的人能看到什么、手机上留什么（4.8、4.9）。图层覆盖（4.4）可能让某些图层更严，加入后按实际的权限算。不用令牌，和加入一起限流（`429 rate_limited`）。邀请码不存在或已经重置时 `404 bad_invite`，工作区已归档时 `409 archived`。
 - `POST /invite/reset`：重置邀请码，返回 `{invite_code}`，要 `manage_members`。
 
@@ -601,7 +604,7 @@ POST /api/v1/workspaces/{ws}/uploads
 - 返回 `200`。文件已经有了，是 `{ "exists": true }`，不用再传。
 - 同一个成员对同一个文件已有没传完的上传，返回那一次的 `upload` 和已经收到的 `offset`，从那里接着传。所以客户端不用自己记 `upload`，应用重启后再调一次就能续上。
 - 超过 `max_file_size`（3.3）返回 `413 too_large`。
-- 需要在某个图层上有 `edit_rows`（至少 `own`）。
+- 需要在某个图层上有 `edit_rows`（至少 `own`），或者有 `send_messages`（发消息带的文件，11.4）。
 
 **传一块**：
 
@@ -623,7 +626,7 @@ PUT /api/v1/workspaces/{ws}/uploads/{upload}?offset=1048576
 GET /api/v1/workspaces/{ws}/files/{sha256}
 ```
 
-支持 `Range`，可以断点续传；`ETag` 就是哈希，可以长期缓存。只有引用这个文件的附件行里，至少有一条是请求人能看到的，才返回文件，否则返回 `404 not_found`。请求人能看到引用它的附件行、但文件还没传上来时，返回 `404 not_uploaded`。共享设置里引用的文件，所有成员都能下载。
+支持 `Range`，可以断点续传；`ETag` 就是哈希，可以长期缓存。只有引用这个文件的附件行里，至少有一条是请求人能看到的，或者请求人能看到的消息里引用了它（11.4），才返回文件，否则返回 `404 not_found`。请求人能看到引用它的附件行、但文件还没传上来时，返回 `404 not_uploaded`。共享设置里引用的文件，所有成员都能下载。
 
 ### 9.3 先传缩略图
 
@@ -695,3 +698,106 @@ GET /api/v1/workspaces/{ws}/ws
 3. 对新看到的图层、`view_rows` 变成 `all` 的图层，带上 `layers` 参数从 `since=0` 补拉（8.2），直到 `more` 为 `false`；平时的增量拉取照旧用原来的 `since`。
    `keep_rows` 变了的，按 4.9 收起或取回：放宽了的，同样从 `since=0` 补拉。
 4. 都做完后，保存新的 `access_version`。中途断了，下次连上还会再做一遍。
+
+## 11. 聊天
+
+工作区里的聊天：频道、私信和消息，见 [ADR 0022](../../docs/adr/0022-chat.md)。服务端声明能力 `chat`（3.3）才有这一节。下面的路径同第 5 节，省略了前缀 `/api/v1/workspaces/{ws}`。
+
+### 11.1 频道
+
+- **大厅**：每个工作区建好就有一个大厅，`id` 为 `lobby`，名称"大厅"，所有成员都能看、能说。不能删除；有 `manage_channels` 的人可以改名。
+- **频道** `{id, kind, name, view_roles, send_roles, version}`：
+  - `kind`：`channel` 是频道，`dm` 是私信（11.2）。
+  - `view_roles`：谁能看，身份 ID 的列表；`null` 表示全体。
+  - `send_roles`：谁能说；`null` 表示能看的人都能说；空列表 `[]` 表示只有组长能说，就是公告频道。
+  - 成员有列表里的任一身份就算有。基础身份 `member` 列进去，等于全体。
+  - 组长看得到、能说所有频道；私信不在此列（11.2）。
+  - 发言还要有 `send_messages`（4.2）。
+- `GET /channels`：我能看的频道和我的私信，`[{id, kind, name, member, can_send, last_seq, read_seq, unread, view_roles, send_roles, version}]`。
+  - `member` 只在私信里有，是对方的成员 ID；`name` 只在频道里有。
+  - `can_send`：我现在能不能在这里发消息。
+  - `last_seq` 是这里最新一条消息的序号；`read_seq` 是我读到的序号（11.5）；`unread` 是 `read_seq` 之后别人发的、没删的消息条数。
+  - `view_roles`、`send_roles` 只给有 `manage_channels` 的人。
+- `POST /channels` `{id, name, view_roles?, send_roles?}`：建频道，要 `manage_channels`。
+  - `id` 是客户端生成的 UUID；同一个 `id` 重发，返回原来的频道。
+  - 名字 1 到 32 个字，同一工作区里不能重名（去掉首尾空格，不分大小写），重名返回 `409 name_taken`。
+  - 列表里有不存在的身份返回 `400 invalid`。
+- `PATCH /channels/{id}` `{name?, view_roles?, send_roles?, base_version}`：改频道，要 `manage_channels`。
+  - `base_version` 和当前的 `version` 不同时，返回 `409 stale`，带上当前的频道。
+  - 大厅只能改名。
+- `DELETE /channels/{id}`：删除频道和它的全部消息，要 `manage_channels`。大厅和私信不能删（`400 invalid`）。
+- 删除身份（5.4）时，各频道列表里的这个身份一并去掉。
+- 频道建了、改了、删了，服务端在实时通道发 `channels_changed`（11.7）。
+
+### 11.2 私信
+
+- 两个成员之间的私信是一个 `kind` 为 `dm` 的频道，只有这两个人看得到。频道设置、`manage_channels` 都不管私信，组长也看不到别人的私信。
+- `POST /dms` `{member}`：我和 `member` 的私信，没有就建，有了就返回原来的；两人之间只有一个。不能和自己私信（`400 invalid`），`member` 不是成员返回 `404 not_found`。
+- 工作区设置 `member_dms`（5.1）为 `false` 时，组员之间不能私信：私信的一方必须是组长，或者有 `manage_members` 的人，否则建私信、在私信里发消息都返回 `403 forbidden`。已有的私信照样能看。
+- 一方离开或被移出工作区后，私信留给另一方，只能看，不能再发（`can_send` 为 `false`）。
+- 在私信里发消息也要 `send_messages`。
+
+### 11.3 消息
+
+消息：
+
+```json
+{ "id": "6f1c…", "seq": 128, "channel": "lobby", "author": "m2", "at": "2026-11-29T08:00:00Z",
+  "text": "D012 这里有个断层，@m3 过来看看", "mentions": ["m3"],
+  "files": [ { "sha256": "9f86…", "type": "audio/mp4", "size": 48213, "name": "语音.m4a", "duration_ms": 6400 } ],
+  "ref": { "kind": "feature", "layer": "4f0e…", "row": "8d3c…" },
+  "reply_to": "2b7a…", "edited_at": null,
+  "reactions": { "👍": ["m1", "m3"] } }
+```
+
+- `id` 是客户端生成的 UUID；`seq` 是服务端给的序号，整个工作区的消息共用一个递增序号；`at` 是服务端收到的时间。
+- `text`：最多 2000 个字。`mentions` 是消息里 @ 到的成员 ID，都要是成员，否则 `400 invalid`。
+- `files`：最多 9 个，每个 `{sha256, type, size, name, thumb?, duration_ms?}`，文件先按 9.2 传完（11.4）。
+  - 图片、视频带缩略图的，`thumb` 写缩略图的哈希。
+  - **语音**：`type` 为 `audio/mp4`，带 `duration_ms`，最长 2 分钟（120000），超过返回 `400 invalid`。
+- `ref`：消息里的位置或要素，`{kind: "place", lon, lat}`（WGS84 经纬度），或 `{kind: "feature", layer, row}`。
+  - 看的人看不到那一行时（`view_layer`、`view_rows`，4.4），服务端给他的只有 `{kind: "feature", hidden: true}`。
+- `reply_to`：回复的是同一个频道里的哪一条。
+- `text`、`files`、`ref` 至少要有一样。
+- 删除了的消息只留 `id`、`seq`、`channel`、`author`、`at` 和 `deleted: true`。
+- `reactions`：表情回应，每个表情后面是回应的成员。表情只限 👍 ✅ ❓ ❤️。
+
+接口：
+
+- `GET /channels/{id}/messages?before=<seq>&after=<seq>&limit=50`：`{messages, more}`，按 `seq` 升序。
+  - 带 `before` 取它前面最近的一页，往上翻；带 `after` 取它后面的，补上新的；都不带取最新的一页。
+  - `limit` 默认 50，最多 200。`more` 为 `true` 表示这个方向还有。
+  - 看不到这个频道返回 `404 not_found`。
+- `POST /channels/{id}/messages` `{id, text?, mentions?, files?, ref?, reply_to?}`：发消息，返回这条消息，`201`。
+  - 同一个 `id` 重发，返回原来那条，`200`。没信号时排队的消息靠这一点不会重复。
+  - 要能看、能说这个频道（11.1、11.2），否则 `403 forbidden`；工作区已归档返回 `409 archived`。
+  - 文件还没传完返回 `409 not_uploaded`，带上 `sha256`。
+- `PATCH /channels/{id}/messages/{message}` `{text}`：改文字，只有作者能改（`403 forbidden`），而且要在发出后 5 分钟内，超过返回 `409 too_late`。服务端记下 `edited_at`。
+- `DELETE /channels/{id}/messages/{message}`：作者随时能删；有 `delete_messages` 的人能删频道里别人的；私信里只有作者能删。
+- `PUT /channels/{id}/messages/{message}/reactions/{emoji}`：加上我的表情回应；`DELETE` 同一路径去掉。`emoji` 按 URL 编码；不在那几个里返回 `400 invalid`。要能看这个频道。
+
+### 11.4 文件
+
+- 开始上传（9.2）也给有 `send_messages` 的人用：发消息带的图片、视频、语音和文件，和附件走同一套上传，同样按哈希只存一份。
+- 下载（9.2）：请求人能看到的消息里引用了这个文件，也能下载。删除了的消息不再算。
+
+### 11.5 已读
+
+- `PUT /channels/{id}/read` `{seq}`：我在这个频道读到了 `seq`。只往前不往后，小于已记下的不变。
+- 已读位置存在服务端，换手机、用网页端都接得上。`GET /channels` 里的 `read_seq`、`unread` 由它算出。
+
+### 11.6 点名、求助、外出报备
+
+ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限制（安全权利，4.2）。这一版还没有，和 ADR 0020 的"指挥"一步一起写。
+
+### 11.7 实时通道里的聊天
+
+第 10 节的实时通道再加三种消息：
+
+| `type` | 方向 | 内容 |
+|---|---|---|
+| `message` | 服务端→客户端 | `{channel, message}`：新消息。只发给能看这个频道的在线成员，私信只发给那两个人；发的人自己的其他设备也收到。`ref` 已按收的人处理（11.3） |
+| `message_changed` | 服务端→客户端 | `{channel, message}`：消息改了、删了，或者表情回应变了 |
+| `channels_changed` | 服务端→客户端 | 频道建了、改了、删了，或者有了新私信；客户端重新读 `GET /channels` |
+
+不在线时错过的，下次读 `GET /channels` 比较 `last_seq`，再用 `after` 补上。被 @、收到私信时的推送提醒，以后和推送一起写。

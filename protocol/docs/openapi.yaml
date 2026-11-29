@@ -957,6 +957,7 @@ paths:
                 name: { type: string, minLength: 1, maxLength: 64 }
                 archived: { type: boolean }
                 keep_lease_days: { type: integer, minimum: 0, maximum: 365 }
+                member_dms: { type: boolean }
       responses:
         "200":
           description: Workspace
@@ -1497,6 +1498,262 @@ paths:
                     type: object
                     additionalProperties: { $ref: "#/components/schemas/V1Override" }
         "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListChannels
+      summary: The channels the caller sees and the caller's direct messages, with read positions (v1 11.1, 11.5)
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/V1Channel" } }
+        "401": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1CreateChannel
+      summary: Add a channel; the same id again gives the channel made before; needs manage_channels (v1 11.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                name: { type: string, minLength: 1, maxLength: 32 }
+                view_roles: { type: [array, "null"], items: { type: string }, description: "Roles that see it; null for everyone" }
+                send_roles: { type: [array, "null"], items: { type: string }, description: "Roles that may speak; null for all who see it, empty for the leader only" }
+      responses:
+        "201":
+          description: The new channel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Channel" }
+        "200":
+          description: The channel made before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Channel" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels/{channel}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: channel, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [v1]
+      operationId: v1UpdateChannel
+      summary: Rename a channel or change who sees it and who speaks; the lobby only renames; needs manage_channels (v1 11.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base_version]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 32 }
+                view_roles: { type: [array, "null"], items: { type: string } }
+                send_roles: { type: [array, "null"], items: { type: string } }
+                base_version: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: The channel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Channel" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [v1]
+      operationId: v1DeleteChannel
+      summary: Delete a channel with its messages; not the lobby nor a direct message; needs manage_channels (v1 11.1)
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/dms:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    post:
+      tags: [v1]
+      operationId: v1DirectMessages
+      summary: The caller's direct messages with a member, made the first time (v1 11.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [member]
+              properties:
+                member: { type: string }
+      responses:
+        "200":
+          description: The direct message channel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Channel" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels/{channel}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: channel, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1ListMessages
+      summary: A page of a channel's messages, oldest first (v1 11.3)
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: integer, format: int64 }, description: The page right before this seq }
+        - { name: after, in: query, required: false, schema: { type: integer, format: int64 }, description: The messages after this seq }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, more]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/V1Message" } }
+                  more: { type: boolean }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [v1]
+      operationId: v1PostMessage
+      summary: Send a message; the same id again gives the message sent before (v1 11.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: A UUID the client makes }
+                text: { type: string, maxLength: 2000 }
+                mentions: { type: array, items: { type: string } }
+                files: { type: array, maxItems: 9, items: { $ref: "#/components/schemas/V1MessageFile" } }
+                ref: { $ref: "#/components/schemas/V1MessageRef" }
+                reply_to: { type: string }
+      responses:
+        "201":
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "200":
+          description: The message sent before with this id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels/{channel}/messages/{message}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: channel, in: path, required: true, schema: { type: string } }
+      - { name: message, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [v1]
+      operationId: v1EditMessage
+      summary: Change a message's text, by its author within five minutes (v1 11.3)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [v1]
+      operationId: v1DeleteMessage
+      summary: Delete a message; its author may, and in a channel those with delete_messages (v1 11.3)
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels/{channel}/messages/{message}/reactions/{emoji}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: channel, in: path, required: true, schema: { type: string } }
+      - { name: message, in: path, required: true, schema: { type: string } }
+      - { name: emoji, in: path, required: true, schema: { type: string, enum: ["👍", "✅", "❓", "❤️"] }, description: URL-encoded }
+    put:
+      tags: [v1]
+      operationId: v1React
+      summary: Add the caller's reaction to a message (v1 11.3)
+      responses:
+        "200":
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [v1]
+      operationId: v1Unreact
+      summary: Take the caller's reaction back (v1 11.3)
+      responses:
+        "200":
+          description: The message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1Message" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/channels/{channel}/read:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: channel, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1MarkRead
+      summary: How far the caller has read in a channel; it only moves forward (v1 11.5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seq]
+              properties:
+                seq: { type: integer, format: int64 }
+      responses:
+        "204": { description: Kept }
+        "404": { $ref: "#/components/responses/Error" }
 
   /api/v1/workspaces/{ws}/audit:
     parameters:
@@ -2085,6 +2342,7 @@ components:
           minimum: 0
           maximum: 365
           description: "Days without a server answer after which phones put team-kept layers away to own rows; 0 turns it off (v1 4.9)"
+        member_dms: { type: boolean, description: "Whether members may send each other direct messages; false keeps direct messages to those with the leader or manage_members (v1 11.2)" }
 
     V1Member:
       type: object
@@ -2211,6 +2469,65 @@ components:
         position: { type: integer }
         permissions: { $ref: "#/components/schemas/V1Permissions" }
         version: { type: integer, format: int64 }
+
+    V1Channel:
+      type: object
+      required: [id, kind, can_send, last_seq, read_seq, unread, version]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [channel, dm] }
+        name: { type: string, description: "A channel's; none for a direct message" }
+        member: { type: string, description: "The other member, in a direct message" }
+        can_send: { type: boolean }
+        last_seq: { type: integer, format: int64 }
+        read_seq: { type: integer, format: int64 }
+        unread: { type: integer }
+        view_roles: { type: [array, "null"], items: { type: string }, description: Only for those with manage_channels }
+        send_roles: { type: [array, "null"], items: { type: string }, description: Only for those with manage_channels }
+        version: { type: integer, format: int64 }
+
+    V1MessageFile:
+      type: object
+      required: [sha256, type, size, name]
+      properties:
+        sha256: { type: string }
+        type: { type: string, description: "MIME type; a voice message is audio/mp4 with duration_ms" }
+        size: { type: integer, format: int64 }
+        name: { type: string }
+        thumb: { type: string, description: "The thumbnail's SHA-256, for photos and videos" }
+        duration_ms: { type: integer, maximum: 120000, description: "A voice message's length, two minutes at most" }
+
+    V1MessageRef:
+      type: object
+      required: [kind]
+      description: "A place {kind: place, lon, lat} or a feature {kind: feature, layer, row}; a feature the reader cannot see comes as {kind: feature, hidden: true}"
+      properties:
+        kind: { type: string, enum: [place, feature] }
+        lon: { type: number }
+        lat: { type: number }
+        layer: { type: string }
+        row: { type: string }
+        hidden: { type: boolean }
+
+    V1Message:
+      type: object
+      required: [id, seq, channel, author, at]
+      properties:
+        id: { type: string }
+        seq: { type: integer, format: int64 }
+        channel: { type: string }
+        author: { type: string }
+        at: { type: string, format: date-time }
+        text: { type: string }
+        mentions: { type: array, items: { type: string } }
+        files: { type: array, items: { $ref: "#/components/schemas/V1MessageFile" } }
+        ref: { $ref: "#/components/schemas/V1MessageRef" }
+        reply_to: { type: string }
+        edited_at: { type: [string, "null"], format: date-time }
+        deleted: { type: boolean }
+        reactions:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
 
     V1Override:
       type: object
