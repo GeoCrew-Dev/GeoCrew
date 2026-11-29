@@ -719,4 +719,5 @@
     <string name="failure_nothing">没有可以撤销或重做的了</string>
     <string name="tool_share_position">共享我的位置</string>
     <string name="tool_stop_sharing_position">停止共享我的位置</string>
+    <string name="sharing_position_on">正在共享我的位置</string>
 </resources>
