@@ -714,8 +714,10 @@ internal class ProjectSync(
     }
 }
 
-// A field's options as the team has them, as text (protocol v1 7.2); none for none.
-internal fun optionsOf(f: FieldDef): List<String>? = f.options?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.ifEmpty { null }
+// A field's options as the team has them, as text (protocol v1 7.2), as this phone keeps them: blank and repeated ones
+// left out (another client may send them); none for none.
+internal fun optionsOf(f: FieldDef): List<String>? =
+    f.options?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()?.ifEmpty { null } }?.distinct()?.ifEmpty { null }
 
 // A text field's options as the team takes them.
 internal fun optionsJson(options: List<String>?): JsonArray? = options?.let { JsonArray(it.map(::JsonPrimitive)) }
