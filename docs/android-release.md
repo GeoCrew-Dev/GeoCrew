@@ -5,15 +5,22 @@
 ## 发布一个版本
 
 1. 确认 `main` 上的 CI 都通过。
-2. 打标签并推上去：正式版 `android-v0.1.0`，预发布 `android-v0.1.0-rc.1`（预发布的后缀里要有数字，用来算 `versionCode`；次版本号和修订号不超过 99）。
+2. 打标签并推上去，版本号就是 `android/version.properties` 里的 `version`（主版本不超过 20，次版本号和修订号不超过 99）：
 
    ```
    git tag android-v0.1.0 && git push origin android-v0.1.0
    ```
 
-3. 工作流用标签里的版本号编出 `geocrew-android-<版本>.apk`，核对签名和版本号，生成 `SHA256SUMS`，用 `android/` 下的提交写更新说明，发到 GitHub Releases。带后缀的标记成预发布，应用不会提示。
+3. 工作流用标签里的版本号编出 `geocrew-android-<版本>.apk`，核对签名和版本号，生成 `SHA256SUMS`，用 `android/` 下的提交写更新说明，发到 GitHub Releases。想让大家看到中文的更新说明，发布后在 GitHub 上把正文改写成中文。
+4. 马上把 `android/version.properties` 的 `version` 改成下一个版本（如 `0.1.1` 或 `0.2.0`），之后的每日构建就是它的预发布。不改的话，当晚的每日构建会失败并提醒。
 
-版本号在编译时用 `-Pgeocrew.version` 传入；不传或不是正式的版本号（如默认的 `0.1.0-dev`）就是开发构建，`versionCode` 为 1。
+版本号在编译时用 `-Pgeocrew.version` 传入；不传就是开发构建（`0.1.0-dev`，`versionCode` 为 1）。正式包只带手机用的 arm64 库；要在模拟器上试正式包，编译时加 `-Pgeocrew.emulator=true`。
+
+## 每日构建
+
+`main` 有新的提交时，同一个工作流每天北京时间凌晨 2 点自动编一个每日构建：版本号是 `version.properties` 的版本加 `-nightly.N`（如 `0.1.0-nightly.12`），作为预发布发布，只留最近 7 个。没有新提交就不编；还没设签名密钥时也不编，只在运行记录里留一句提示。在 Actions 页面可以手动运行它，立刻出一个。
+
+应用里默认只提示正式版；在设置里打开「接收每日构建」后才提示每日构建（protocol/docs/releases.md 4.1）。安卓的预发布只用每日构建，不再用 `rc`。
 
 ## 签名密钥
 
