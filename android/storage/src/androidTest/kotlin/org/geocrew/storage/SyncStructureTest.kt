@@ -381,10 +381,12 @@ class SyncStructureTest {
 
         server.change(layerId) {
             val i = indexOfFirst { it.text("id") == rock }
-            this[i] = JsonObject(this[i] + ("options" to buildJsonArray { add(JsonPrimitive("砂岩")) }))
+            // Another client's, with an option twice and a blank one.
+            this[i] = JsonObject(this[i] + ("options" to buildJsonArray { add(JsonPrimitive("砂岩")); add(JsonPrimitive("砂岩")); add(JsonPrimitive(" ")) }))
         }
         output(run(SyncActions.NOW))
         assertEquals(listOf("砂岩"), options("岩性"), "another member's come in")
+        output(run(SyncActions.NOW))
 
         // A field added here goes with its options.
         addField("颜色")
