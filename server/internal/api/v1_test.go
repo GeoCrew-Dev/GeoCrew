@@ -177,7 +177,7 @@ func TestV1JoinAndWorkspace(t *testing.T) {
 	}
 
 	// A member with manage_members sees the invite code.
-	role, err := store.CreateRole(context.Background(), leader.Workspace.ID, leader.Member.ID, "副组长", 10, map[string]perm.Level{perm.ManageMembers: perm.All})
+	role, err := store.CreateRole(context.Background(), leader.Workspace.ID, leader.Member.ID, "副组长", 10, map[string]perm.Level{perm.ManageMembers: perm.All}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

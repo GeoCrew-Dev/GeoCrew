@@ -23,6 +23,17 @@ func validPermissions(ps map[string]perm.Level) error {
 	return nil
 }
 
+// validDefaults accepts a role's layer defaults: the items a layer override
+// may set, at levels they can take (protocol 4.4, 5.4).
+func validDefaults(ds map[string]perm.Level) error {
+	for p, l := range ds {
+		if !perm.Overridable[p] || !perm.Valid(p, l) {
+			return store.ErrInvalid
+		}
+	}
+	return nil
+}
+
 func copyPermissions(ps map[string]perm.Level) map[string]perm.Level {
 	out := make(map[string]perm.Level, len(ps))
 	for p, l := range ps {
@@ -40,7 +51,7 @@ func (v *V1) Roles(ctx context.Context, workspaceID string) ([]v1.Role, error) {
 
 // roles lists the workspace's roles, most senior first, or only id when it is not "".
 func (v *V1) roles(ctx context.Context, q querier, workspaceID, id string) ([]v1.Role, error) {
-	query, args := `SELECT id, name, position, permissions, version FROM v1_roles WHERE workspace_id = ?`, []any{workspaceID}
+	query, args := `SELECT id, name, position, permissions, layer_defaults, version FROM v1_roles WHERE workspace_id = ?`, []any{workspaceID}
 	if id != "" {
 		query, args = query+` AND id = ?`, append(args, id)
 	}
@@ -52,11 +63,14 @@ func (v *V1) roles(ctx context.Context, q querier, workspaceID, id string) ([]v1
 	out := []v1.Role{}
 	for rows.Next() {
 		var r v1.Role
-		var perms string
-		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &perms, &r.Version); err != nil {
+		var perms, defaults string
+		if err := rows.Scan(&r.ID, &r.Name, &r.Position, &perms, &defaults, &r.Version); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(perms), &r.Permissions); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(defaults), &r.LayerDefaults); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -75,12 +89,12 @@ func (v *V1) role(ctx context.Context, q querier, workspaceID, id string) (v1.Ro
 	return rs[0], nil
 }
 
-func (v *V1) CreateRole(ctx context.Context, workspaceID, actor, name string, position int, perms map[string]perm.Level) (v1.Role, error) {
+func (v *V1) CreateRole(ctx context.Context, workspaceID, actor, name string, position int, perms, layerDefaults map[string]perm.Level) (v1.Role, error) {
 	name, err := clean(name, 32)
 	if err != nil {
 		return v1.Role{}, err
 	}
-	if position <= 0 || validPermissions(perms) != nil {
+	if position <= 0 || validPermissions(perms) != nil || validDefaults(layerDefaults) != nil {
 		return v1.Role{}, store.ErrInvalid
 	}
 	tx, ws, acc, err := v.begin(ctx, workspaceID)
@@ -96,13 +110,23 @@ func (v *V1) CreateRole(ctx context.Context, workspaceID, actor, name string, po
 			return v1.Role{}, store.ErrForbidden
 		}
 	}
-	r := v1.Role{ID: randHex(8), Name: name, Position: position, Permissions: copyPermissions(perms), Version: 1}
+	// Layer defaults as layer overrides: none above what actor holds (protocol 5.5).
+	for p, l := range layerDefaults {
+		if acc.Level(actor, p, "") < l {
+			return v1.Role{}, store.ErrForbidden
+		}
+	}
+	r := v1.Role{ID: randHex(8), Name: name, Position: position, Permissions: copyPermissions(perms), LayerDefaults: copyPermissions(layerDefaults), Version: 1}
 	b, err := perm.MarshalPermissions(r.Permissions)
 	if err != nil {
 		return v1.Role{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO v1_roles (workspace_id, id, name, position, permissions, version) VALUES (?,?,?,?,?,?)`,
-		ws.ID, r.ID, r.Name, r.Position, string(b), r.Version); err != nil {
+	d, err := perm.MarshalPermissions(r.LayerDefaults)
+	if err != nil {
+		return v1.Role{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO v1_roles (workspace_id, id, name, position, permissions, layer_defaults, version) VALUES (?,?,?,?,?,?,?)`,
+		ws.ID, r.ID, r.Name, r.Position, string(b), string(d), r.Version); err != nil {
 		return v1.Role{}, err
 	}
 	if err := v.audit(ctx, tx, ws.ID, actor, v1.AuditCreateRole, r.ID, map[string]any{"name": r.Name}, v.clock()); err != nil {
@@ -129,8 +153,9 @@ func (v *V1) UpdateRole(ctx context.Context, workspaceID, actor, id string, u v1
 	}
 	next := cur
 	if id == perm.Base {
-		if u.Name != nil || u.Position != nil {
-			return v1.Role{}, store.ErrInvalid // the base role keeps its name and place
+		// The base role keeps its name and place, and has no layer defaults: its permissions are its defaults.
+		if u.Name != nil || u.Position != nil || u.LayerDefaults != nil {
+			return v1.Role{}, store.ErrInvalid
 		}
 		// Everyone holds the base role, people ranked above actor included,
 		// so only the leader may change it (as with its layer overrides).
@@ -165,17 +190,34 @@ func (v *V1) UpdateRole(ctx context.Context, workspaceID, actor, id string, u v1
 		}
 		next.Permissions = copyPermissions(u.Permissions)
 	}
+	if u.LayerDefaults != nil {
+		if validDefaults(u.LayerDefaults) != nil {
+			return v1.Role{}, store.ErrInvalid
+		}
+		for p := range union(cur.LayerDefaults, u.LayerDefaults) {
+			old, oldSet := cur.LayerDefaults[p]
+			nw, newSet := u.LayerDefaults[p]
+			if (old != nw || oldSet != newSet) && acc.Level(actor, p, "") < max(old, nw) {
+				return v1.Role{}, store.ErrForbidden
+			}
+		}
+		next.LayerDefaults = copyPermissions(u.LayerDefaults)
+	}
 	next.Version++
 	b, err := perm.MarshalPermissions(next.Permissions)
 	if err != nil {
 		return v1.Role{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE v1_roles SET name = ?, position = ?, permissions = ?, version = ? WHERE workspace_id = ? AND id = ?`,
-		next.Name, next.Position, string(b), next.Version, ws.ID, id); err != nil {
+	d, err := perm.MarshalPermissions(next.LayerDefaults)
+	if err != nil {
+		return v1.Role{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE v1_roles SET name = ?, position = ?, permissions = ?, layer_defaults = ?, version = ? WHERE workspace_id = ? AND id = ?`,
+		next.Name, next.Position, string(b), string(d), next.Version, ws.ID, id); err != nil {
 		return v1.Role{}, err
 	}
 	after := copyAccess(acc)
-	after.Roles[id] = perm.Role{Position: next.Position, Permissions: next.Permissions}
+	after.Roles[id] = perm.Role{Position: next.Position, Permissions: next.Permissions, LayerDefaults: next.LayerDefaults}
 	if err := v.bumpChanged(ctx, tx, ws.ID, acc, after); err != nil {
 		return v1.Role{}, err
 	}

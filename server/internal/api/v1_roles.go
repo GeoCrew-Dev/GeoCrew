@@ -65,16 +65,21 @@ func (s *Server) v1MyAccess(w http.ResponseWriter, r *http.Request) {
 }
 
 type v1RoleJSON struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Position    int             `json:"position"`
-	Permissions json.RawMessage `json:"permissions"`
-	Version     int64           `json:"version"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Position      int             `json:"position"`
+	Permissions   json.RawMessage `json:"permissions"`
+	LayerDefaults json.RawMessage `json:"layer_defaults"`
+	Version       int64           `json:"version"`
 }
 
 func v1Role(r v1.Role) (v1RoleJSON, error) {
 	ps, err := perm.MarshalPermissions(r.Permissions)
-	return v1RoleJSON{r.ID, r.Name, r.Position, ps, r.Version}, err
+	if err != nil {
+		return v1RoleJSON{}, err
+	}
+	ds, err := perm.MarshalPermissions(r.LayerDefaults)
+	return v1RoleJSON{r.ID, r.Name, r.Position, ps, ds, r.Version}, err
 }
 
 func (s *Server) v1Roles(w http.ResponseWriter, r *http.Request) {
@@ -104,9 +109,10 @@ func (s *Server) v1WriteRole(w http.ResponseWriter, r *http.Request, status int,
 
 func (s *Server) v1CreateRole(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name        string          `json:"name"`
-		Position    *int            `json:"position"`
-		Permissions json.RawMessage `json:"permissions"`
+		Name          string          `json:"name"`
+		Position      *int            `json:"position"`
+		Permissions   json.RawMessage `json:"permissions"`
+		LayerDefaults json.RawMessage `json:"layer_defaults"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -115,11 +121,15 @@ func (s *Server) v1CreateRole(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ds, ok := v1Levels(w, req.LayerDefaults)
+	if !ok {
+		return
+	}
 	if req.Position == nil {
 		writeErr(w, http.StatusBadRequest, "invalid", "position is required")
 		return
 	}
-	role, err := s.V1.CreateRole(r.Context(), r.PathValue("ws"), v1Who(r).Member.ID, req.Name, *req.Position, ps)
+	role, err := s.V1.CreateRole(r.Context(), r.PathValue("ws"), v1Who(r).Member.ID, req.Name, *req.Position, ps, ds)
 	if err != nil {
 		s.v1Refused(w, r, err, perm.ManageRoles)
 		return
@@ -131,10 +141,11 @@ func (s *Server) v1CreateRole(w http.ResponseWriter, r *http.Request) {
 // since answers 409 stale with the role as it is now (protocol 5.4).
 func (s *Server) v1UpdateRole(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name        *string         `json:"name"`
-		Position    *int            `json:"position"`
-		Permissions json.RawMessage `json:"permissions"`
-		BaseVersion *int64          `json:"base_version"`
+		Name          *string         `json:"name"`
+		Position      *int            `json:"position"`
+		Permissions   json.RawMessage `json:"permissions"`
+		LayerDefaults json.RawMessage `json:"layer_defaults"`
+		BaseVersion   *int64          `json:"base_version"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -143,12 +154,20 @@ func (s *Server) v1UpdateRole(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ds, ok := v1Levels(w, req.LayerDefaults)
+	if !ok {
+		return
+	}
+	// Given, even as {}, they replace the role's; left out, they stay.
+	if ds == nil && len(req.LayerDefaults) > 0 && string(req.LayerDefaults) != "null" {
+		ds = map[string]perm.Level{}
+	}
 	if req.BaseVersion == nil {
 		writeErr(w, http.StatusBadRequest, "invalid", "base_version is required")
 		return
 	}
 	role, err := s.V1.UpdateRole(r.Context(), r.PathValue("ws"), v1Who(r).Member.ID, r.PathValue("role"),
-		v1.RoleUpdate{Name: req.Name, Position: req.Position, Permissions: ps}, *req.BaseVersion)
+		v1.RoleUpdate{Name: req.Name, Position: req.Position, Permissions: ps, LayerDefaults: ds}, *req.BaseVersion)
 	if errors.Is(err, store.ErrStale) {
 		current, merr := v1Role(role)
 		if merr != nil {

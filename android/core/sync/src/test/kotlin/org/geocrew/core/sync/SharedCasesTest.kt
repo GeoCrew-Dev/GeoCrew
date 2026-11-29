@@ -113,7 +113,7 @@ class SharedCasesTest {
             leader = ws.getValue("leader").jsonPrimitive.content,
             roles = ws.getValue("roles").jsonObject.mapValues { (_, r) ->
                 val role = r.jsonObject
-                Role(role.getValue("position").jsonPrimitive.int, levels(role.getValue("permissions").jsonObject))
+                Role(role.getValue("position").jsonPrimitive.int, levels(role.getValue("permissions").jsonObject), levels(role["layer_defaults"]?.jsonObject ?: JsonObject(emptyMap())))
             },
             members = ws.getValue("members").jsonObject.mapValues { (_, roles) -> roles.jsonArray.map { it.jsonPrimitive.content } },
             layers = ws.getValue("layers").jsonObject.mapValues { (_, byRole) -> byRole.jsonObject.mapValues { (_, set) -> levels(set.jsonObject) } },

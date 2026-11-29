@@ -145,6 +145,9 @@ var Safety = map[string]bool{
 type Role struct {
 	Position    int              `json:"position"`
 	Permissions map[string]Level `json:"permissions"`
+	// LayerDefaults act as the role's override on every layer that has none
+	// of its own for an item, layers made later too (protocol v1 4.4).
+	LayerDefaults map[string]Level `json:"layer_defaults,omitempty"`
 }
 
 // Workspace is what the rules need to know about one workspace.
@@ -162,7 +165,8 @@ func (w Workspace) rolesOf(member string) []string {
 // Level gives member's level of perm, on layer if it is not "".
 // Layer overrides work as in Discord: the base role's override replaces the
 // combined role permissions; if other roles of the member override the same
-// permission, the highest of those overrides replaces it again.
+// permission, the highest of those overrides replaces it again. A role's
+// layer defaults count as its override where it has none on the layer.
 func (w Workspace) Level(member, perm, layer string) Level {
 	if member == w.Leader {
 		return All
@@ -192,7 +196,11 @@ func (w Workspace) Level(member, perm, layer string) Level {
 	}
 	found, best := false, None
 	for _, r := range w.Members[member] {
-		if l, ok := overrides[r][perm]; ok {
+		l, ok := overrides[r][perm]
+		if !ok {
+			l, ok = w.Roles[r].LayerDefaults[perm]
+		}
+		if ok {
 			found = true
 			if l > best {
 				best = l

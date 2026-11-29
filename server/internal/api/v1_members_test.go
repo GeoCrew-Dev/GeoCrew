@@ -34,7 +34,7 @@ func TestV1MembersAndDevices(t *testing.T) {
 	if c := e.call("PATCH", ws+"/members/"+a.Member.ID, a.Token, map[string]any{}, nil); c != 400 {
 		t.Fatalf("nothing to change: %d", c)
 	}
-	role, err := store.CreateRole(context.Background(), leader.Workspace.ID, leader.Member.ID, "副组长", 10, map[string]perm.Level{perm.ManageMembers: perm.All})
+	role, err := store.CreateRole(context.Background(), leader.Workspace.ID, leader.Member.ID, "副组长", 10, map[string]perm.Level{perm.ManageMembers: perm.All}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

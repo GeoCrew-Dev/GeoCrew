@@ -89,7 +89,9 @@ type Role struct {
 	Name        string
 	Position    int
 	Permissions map[string]perm.Level
-	Version     int64
+	// LayerDefaults are the role's override on every layer without one of its own (protocol 4.4).
+	LayerDefaults map[string]perm.Level
+	Version       int64
 }
 
 // RoleUpdate changes a role; nil fields stay. Permissions, when set,
@@ -98,6 +100,8 @@ type RoleUpdate struct {
 	Name        *string
 	Position    *int
 	Permissions map[string]perm.Level
+	// LayerDefaults, when not nil, replaces the role's layer defaults; empty clears them.
+	LayerDefaults map[string]perm.Level
 }
 
 // Geometry types a layer can have (protocol 7.1); None is a table without geometry.
@@ -440,7 +444,7 @@ type Store interface {
 	// CreateRole adds a role. Actor needs manage_roles; the position must be
 	// above 0 and below actor's rank, and actor must hold every permission at
 	// the level given. Unknown permissions and levels are store.ErrInvalid.
-	CreateRole(ctx context.Context, workspaceID, actor, name string, position int, perms map[string]perm.Level) (Role, error)
+	CreateRole(ctx context.Context, workspaceID, actor, name string, position int, perms, layerDefaults map[string]perm.Level) (Role, error)
 	// UpdateRole changes a role actor can manage (perm's CanManageRole). The
 	// base role only takes Permissions, and only from the leader. Permissions actor does not hold at
 	// the old and new level cannot be changed. When baseVersion is not the

@@ -48,6 +48,7 @@ func Run(t *testing.T, open Opener) {
 		{"Pull", pull},
 		{"Resolve", resolve},
 		{"NothingIsLost", nothingIsLost},
+		{"ReadOnlyRole", readOnlyRole},
 		{"Attachments", attachments},
 		{"Uploads", uploads},
 		{"Chat", chat},
@@ -714,7 +715,7 @@ func roles(t *testing.T, open Opener) {
 	}
 
 	deputyPerms := map[string]perm.Level{perm.ManageMembers: perm.All, perm.ManageRoles: perm.All, perm.EditRows: perm.All, perm.ExportData: perm.All}
-	if _, err := s.CreateRole(ctx, tm.ws, a, "副组长", 30, deputyPerms); !errors.Is(err, store.ErrForbidden) {
+	if _, err := s.CreateRole(ctx, tm.ws, a, "副组长", 30, deputyPerms, nil); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("a member makes a role: %v", err)
 	}
 	for _, bad := range []struct {
@@ -728,11 +729,11 @@ func roles(t *testing.T, open Opener) {
 		{"x", 5, map[string]perm.Level{perm.ViewLayer: perm.None}}, // per layer only
 		{"x", 5, map[string]perm.Level{perm.SendMessages: perm.Own}},
 	} {
-		if _, err := s.CreateRole(ctx, tm.ws, l, bad.name, bad.pos, bad.perms); !errors.Is(err, store.ErrInvalid) {
+		if _, err := s.CreateRole(ctx, tm.ws, l, bad.name, bad.pos, bad.perms, nil); !errors.Is(err, store.ErrInvalid) {
 			t.Fatalf("role %+v: %v", bad, err)
 		}
 	}
-	deputy, err := s.CreateRole(ctx, tm.ws, l, "副组长", 30, deputyPerms)
+	deputy, err := s.CreateRole(ctx, tm.ws, l, "副组长", 30, deputyPerms, nil)
 	if err != nil || deputy.ID == "" || deputy.Version != 1 || deputy.Permissions[perm.ManageRoles] != perm.All {
 		t.Fatalf("create: %v %+v", err, deputy)
 	}
@@ -753,13 +754,13 @@ func roles(t *testing.T, open Opener) {
 	}
 
 	// The deputy works below their own place, with what they hold.
-	if _, err := s.CreateRole(ctx, tm.ws, a, "并列", 30, nil); !errors.Is(err, store.ErrForbidden) {
+	if _, err := s.CreateRole(ctx, tm.ws, a, "并列", 30, nil, nil); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("a role at the deputy's own place: %v", err)
 	}
-	if _, err := s.CreateRole(ctx, tm.ws, a, "插件", 10, map[string]perm.Level{perm.ManagePlugins: perm.All}); !errors.Is(err, store.ErrForbidden) {
+	if _, err := s.CreateRole(ctx, tm.ws, a, "插件", 10, map[string]perm.Level{perm.ManagePlugins: perm.All}, nil); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("a permission the deputy lacks: %v", err)
 	}
-	sampler, err := s.CreateRole(ctx, tm.ws, a, "采样员", 20, map[string]perm.Level{perm.EditRows: perm.All})
+	sampler, err := s.CreateRole(ctx, tm.ws, a, "采样员", 20, map[string]perm.Level{perm.EditRows: perm.All}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1033,11 +1034,11 @@ func overrides(t *testing.T, open Opener) {
 	if _, err := s.CreateLayer(ctx, tm.ws, l, geoPoints()); err != nil {
 		t.Fatal(err)
 	}
-	guest, err := s.CreateRole(ctx, tm.ws, l, "访客", 5, nil)
+	guest, err := s.CreateRole(ctx, tm.ws, l, "访客", 5, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mapper, err := s.CreateRole(ctx, tm.ws, l, "制图", 10, map[string]perm.Level{perm.EditSchema: perm.All})
+	mapper, err := s.CreateRole(ctx, tm.ws, l, "制图", 10, map[string]perm.Level{perm.EditSchema: perm.All}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
