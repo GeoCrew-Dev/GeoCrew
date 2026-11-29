@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -45,6 +47,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.Workspace
 
 /** A member of the team as sync.members lists them: who it is, and whether it leads or is this phone's. */
 private data class Member(val id: String, val nickname: String, val leader: Boolean, val me: Boolean)
@@ -67,6 +70,8 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     var removing by remember { mutableStateOf<Member?>(null) }
     // A transfer code issued for a member: the code, until when, the server and its pinned key.
     var transfer by remember { mutableStateOf<JsonObject?>(null) }
+    // Who is on now, as the team's realtime channel says while this page is open (protocol v1 10.2); unknown till it does.
+    var online by remember { mutableStateOf<Set<String>?>(null) }
     val scope = rememberCoroutineScope()
     val sync = syncTexts()
     val texts = FailureTexts(
@@ -95,6 +100,25 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
             return@LaunchedEffect
         }
         load()
+        val id = (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.text("id") ?: return@LaunchedEffect
+        graph.followTeam(id) { m ->
+            when (m.text("type")) {
+                "hello" -> {
+                    val now = m["online"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+                    withContext(Dispatchers.Main) { online = now }
+                }
+                "presence" -> {
+                    val who = m.text("member") ?: return@followTeam
+                    val on = m["online"] == JsonPrimitive(true)
+                    withContext(Dispatchers.Main) {
+                        online = online.orEmpty().let { if (on) it + who else it - who }
+                        // Someone not on the list yet, as from a server that does not say who joined: the list again.
+                        if (on && members?.none { it.id == who } == true) load()
+                    }
+                }
+                "members_changed" -> withContext(Dispatchers.Main) { load() }
+            }
+        }
     }
 
     // An action on one member, then the list as the server has it after.
@@ -135,8 +159,12 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                     supportingContent = listOfNotNull(
                         stringResource(R.string.team_leader_tag).takeIf { member.leader },
                         stringResource(R.string.team_me_tag).takeIf { member.me },
+                        stringResource(R.string.team_online_tag).takeIf { online?.contains(member.id) == true },
                     ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { tags -> { Text(tags) } },
-                    leadingContent = { Icon(Icons.Rounded.Person, null) },
+                    // On now: the person in the theme's colour, else muted.
+                    leadingContent = {
+                        Icon(Icons.Rounded.Person, null, tint = if (online?.contains(member.id) == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
                     trailingContent = if (leads && !member.me) {
                         {
                             Box(contentAlignment = Alignment.Center) {

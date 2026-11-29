@@ -623,6 +623,7 @@
     <string name="team_members">成员</string>
     <string name="team_leader_tag">组长</string>
     <string name="team_me_tag">我</string>
+    <string name="team_online_tag">在线</string>
     <string name="team_hand_over_to">把组长转给%1$s？</string>
     <string name="team_issue_transfer">生成换机码</string>
     <string name="team_remove">移出</string>
