@@ -64,8 +64,14 @@ export function Console({ session, onSignedOut }) {
           update(true)
           break
         case 'changes':
-        case 'access_changed':
           update(true)
+          break
+        case 'access_changed':
+          // What this member sees changed: rows of layers no longer theirs never come as gone (protocol 10.4),
+          // so the console starts over from nothing.
+          team.current = { seq: 0, layers: {}, rows: {} }
+          setVersion((v) => v + 1)
+          update(false)
           break
         case 'members_changed':
           members(ws).then(setNames).catch(() => {})

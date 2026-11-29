@@ -82,6 +82,13 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
         }
         for (const kind of ['fill', 'line', 'point']) m.setLayoutProperty(`${src}-${kind}`, 'visibility', visible[l.id] === false ? 'none' : 'visible')
       })
+      // Layers gone (deleted, or no longer this member's to see) leave the map.
+      const keep = new Set(shown.map((l) => `layer-${l.id}`))
+      for (const src of Object.keys(m.getStyle().sources)) {
+        if (keep.has(src)) continue
+        for (const kind of ['fill', 'line', 'point']) if (m.getLayer(`${src}-${kind}`)) m.removeLayer(`${src}-${kind}`)
+        m.removeSource(src)
+      }
       if (!fitted.current && !bounds.isEmpty()) {
         fitted.current = true
         m.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 })
