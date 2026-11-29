@@ -501,7 +501,7 @@ fun LayersScreen(
             put("field", field)
             putJsonArray("options") { options.forEach { add(it) } }
         }
-        when (val done = graph.invoke(Workspace.FIELD_OPTIONS, params)) {
+        when (val done = withTeam(Workspace.FIELD_OPTIONS, params)) {
             is Outcome.Done -> loads++
             else -> failure = texts.of(done)
         }
@@ -1270,5 +1270,6 @@ private fun fieldIcon(type: String): ImageVector = when (type) {
 private val TEAM_ACTIONS = mapOf(
     Workspace.FIELD_RENAME to SyncActions.FIELD_RENAME,
     Workspace.FIELD_DELETE to SyncActions.FIELD_DELETE,
+    Workspace.FIELD_OPTIONS to SyncActions.FIELD_OPTIONS,
     Workspace.LAYER_DELETE to SyncActions.LAYER_DELETE,
 )

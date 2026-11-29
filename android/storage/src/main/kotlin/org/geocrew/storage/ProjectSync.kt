@@ -5,6 +5,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.edit.Attachment
+import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
@@ -408,16 +410,26 @@ internal class ProjectSync(
      * stale, and the layer comes in as it is now, to do it again on; a name
      * another field there has is name_taken.
      */
-    fun changeField(layer: String, field: String, to: String?) {
+    fun changeField(layer: String, field: String, to: String?) = changeSchema(layer, field) { layerId, version, id ->
+        if (to == null) {
+            client.deleteField(account.workspace, account.token, layerId, version, id)
+        } else {
+            client.renameField(account.workspace, account.token, layerId, version, id, to)
+        }
+    }
+
+    /** Field [field] of shared layer [layer] given [options], or with null none, with the team, as [changeField] changes one. */
+    fun setOptions(layer: String, field: String, options: List<String>?) = changeSchema(layer, field) { layerId, version, id ->
+        client.setOptions(account.workspace, account.token, layerId, version, id, options)
+    }
+
+    // A change of field [field] of shared layer [layer] by [call] (the layer's id, the version the phone has, the field's id).
+    private fun changeSchema(layer: String, field: String, call: (String, Long, String) -> PulledLayer) {
         val l = project.layers.single { it.name == layer }
         val id = project.fieldIds(layer).getValue(field)
         val version = project.data { SharedSchema.of(it, l.id) }?.version ?: 0
         val now = try {
-            if (to == null) {
-                client.deleteField(account.workspace, account.token, l.id, version, id)
-            } else {
-                client.renameField(account.workspace, account.token, l.id, version, id, to)
-            }
+            call(l.id, version, id)
         } catch (e: ServerError) {
             if (e.code == SyncActions.STALE) client.layerIn(e)?.let { restructure(listOf(it)) }
             throw e
@@ -435,15 +447,17 @@ internal class ProjectSync(
         }
     }
 
-    // Whether layer [l]'s fields here are other than the team's: one gone there, one new or renamed there, or one of this
-    // phone's own with a name one of the team's has.
+    // Whether layer [l]'s fields here are other than the team's: one gone there, one new or renamed there, one of this
+    // phone's own with a name one of the team's has, or a text field's options changed there.
     private fun differs(l: PulledLayer): Boolean {
-        val ids = project.fieldIds(project.layers.first { it.id == l.id }.name) // name -> id
+        val layer = project.layers.first { it.id == l.id }.name
+        val ids = project.fieldIds(layer) // name -> id
         val team = l.fields.associateBy { it.id }
         val before = project.data { SharedSchema.of(it, l.id) }?.fields.orEmpty()
         return before.any { it.id !in team && it.id in ids.values } ||
             l.fields.any { f -> ids.none { (name, id) -> id == f.id && name == SharedSchema.localName(f.name) } } ||
-            ids.any { (name, id) -> id !in team && l.fields.any { SharedSchema.sameName(it.name, name) } }
+            ids.any { (name, id) -> id !in team && l.fields.any { SharedSchema.sameName(it.name, name) } } ||
+            project.target(layer).store.fields.any { f -> f.type == FieldType.STRING && ids[f.name]?.let(team::get)?.let { optionsOf(it) != f.options } == true }
     }
 
     // Layer [l]'s fields here made the team's, as [restructure] has it, while the project's file is being changed.
@@ -454,11 +468,11 @@ internal class ProjectSync(
         for (gone in project.data { SharedSchema.of(it, l.id) }?.fields.orEmpty().filter { it.id !in team }) {
             project.fieldIds(layer).entries.firstOrNull { it.value == gone.id }?.let { project.deleteField(layer, it.key) }
         }
-        val types = project.target(layer).store.fields.associate { it.name to it.type }
+        val mineNow = project.target(layer).store.fields.associateBy { it.name }
         for (f in l.fields) {
             val ids = project.fieldIds(layer)
             val mine = ids.entries.firstOrNull { (name, id) -> id !in team && SharedSchema.sameName(name, f.name) }?.key ?: continue
-            if (f.id !in ids.values && sameKind(types[mine], f)) {
+            if (f.id !in ids.values && sameKind(mineNow[mine], f)) {
                 project.data { project.adoptFieldId(layer, l.id, mine, f.id) }
             } else {
                 giveUp(layer, mine, l.fields)
@@ -474,11 +488,21 @@ internal class ProjectSync(
         // New there: added with their ids.
         val have = project.fieldIds(layer).values.toSet()
         for (f in l.fields) if (f.id !in have) project.addField(layer, SharedSchema.localName(f.name), SharedSchema.localType(f.type), f.id)
+        // Options, for text fields: as the team has them.
+        val names = project.fieldIds(layer).entries.associate { (name, id) -> id to name }
+        val now = project.target(layer).store.fields.associateBy { it.name }
+        for (f in l.fields) {
+            // A field just added here is not among the store's yet, nor GDAL's till the file opens again: written as such.
+            val name = names[f.id] ?: continue
+            if (SharedSchema.localType(f.type) == FieldType.STRING && now[name]?.options != optionsOf(f)) {
+                project.data { ds -> FieldConstraints.setOptions(ds, layer, name, optionsOf(f)) }
+            }
+        }
     }
 
-    // Whether a field of this phone's of [type] and the team's [f] are one (protocol v1 7.4): of one type, with no options.
-    private fun sameKind(type: FieldType?, f: FieldDef): Boolean =
-        type != null && SharedSchema.remoteType(type) == f.type && f.options.isNullOrEmpty()
+    // Whether this phone's field [mine] and the team's [f] are one (protocol v1 7.4): of one type, with the same options.
+    private fun sameKind(mine: Field?, f: FieldDef): Boolean =
+        mine != null && SharedSchema.remoteType(mine.type) == f.type && mine.options == optionsOf(f)
 
     // Field [field] of [layer], this phone's own, takes a name no field of the layer has, here or in [team]: "岩性 2"…
     private fun giveUp(layer: String, field: String, team: List<FieldDef>) {
@@ -534,9 +558,9 @@ internal class ProjectSync(
     private fun sendFields(layer: Project.Layer, remote: SharedSchema.Layer) {
         var known = remote
         repeat(3) {
-            val types = project.target(layer.name).store.fields.associate { it.name to it.type }
+            val fields = project.target(layer.name).store.fields.associateBy { it.name }
             val adds = project.fieldIds(layer.name).filter { (_, id) -> known.fields.none { it.id == id } }
-                .map { (name, id) -> FieldDef(id, name, SharedSchema.remoteType(types[name] ?: FieldType.STRING)) }
+                .map { (name, id) -> FieldDef(id, name, SharedSchema.remoteType(fields[name]?.type ?: FieldType.STRING), optionsJson(fields[name]?.options)) }
             if (adds.isEmpty()) return
             val theirs = try {
                 val l = client.addFields(account.workspace, account.token, layer.id, known.version, adds)
@@ -547,7 +571,7 @@ internal class ProjectSync(
             }
             val mine = adds.firstOrNull { SharedSchema.sameName(it.name, theirs.name) } ?: return
             known = known.copy(fields = known.fields.filter { it.id != theirs.id } + theirs)
-            if (theirs.id !in project.fieldIds(layer.name).values && sameKind(types[mine.name], theirs)) {
+            if (theirs.id !in project.fieldIds(layer.name).values && sameKind(fields[mine.name], theirs)) {
                 // One field made twice offline: this phone's values go into the team's.
                 project.data {
                     project.adoptFieldId(layer.name, layer.id, mine.name, theirs.id)
@@ -680,7 +704,7 @@ internal class ProjectSync(
             val fields = project.target(layer.name).store.fields.mapNotNull { f ->
                 val id = ids[f.name] ?: return@mapNotNull null
                 val type = SharedSchema.remoteType(f.type)
-                FieldDef(id, f.name, type)
+                FieldDef(id, f.name, type, optionsJson(f.options))
             }
             return LayerSpec(
                 layer.id, layer.name, geometry, layer.srs ?: Crs.LONGITUDE_LATITUDE, fields,
@@ -689,3 +713,9 @@ internal class ProjectSync(
         }
     }
 }
+
+// A field's options as the team has them, as text (protocol v1 7.2); none for none.
+internal fun optionsOf(f: FieldDef): List<String>? = f.options?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }?.ifEmpty { null }
+
+// A text field's options as the team takes them.
+internal fun optionsJson(options: List<String>?): JsonArray? = options?.let { JsonArray(it.map(::JsonPrimitive)) }

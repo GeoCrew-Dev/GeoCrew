@@ -23,7 +23,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Action
@@ -32,6 +34,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Level
@@ -806,6 +809,34 @@ class SyncActions(
             Risk.DELETE, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "备注"}""",
         ) { p -> changeField(p.text("layer")!!, p.text("field")!!, null) },
         SyncAction(
+            FIELD_OPTIONS, "Set shared field options",
+            "Lets a text field of a layer the open project shares with its team take only one of options, there and here " +
+                "(protocol v1 7.3), online only; with none, any text. The team having changed the layer meanwhile fails stale",
+            Risk.EDIT, FIELD_OPTIONS_PARAMS, """{"layer": "野外点", "field": "岩性", "options": ["花岗岩", "灰岩"]}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            unsaved()?.let { return@SyncAction it }
+            val layer = p.text("layer")!!
+            val field = p.text("field")!!
+            val found = project.target(layer).store.fields.firstOrNull { it.name == field } ?: throw IllegalArgumentException("$layer has no field $field")
+            require(found.type == FieldType.STRING) { "only text fields have options, and $field is ${found.type.name.lowercase()}" }
+            val options = p["options"]?.jsonArray?.map { it.jsonPrimitive.content.trim() }?.filter { it.isNotEmpty() }?.distinct()?.ifEmpty { null }
+            val ended = ArrayList<String>()
+            val done = remote {
+                ProjectSync(project, SyncClient(transport(account.server, account.pin)), account, changing(ended)).setOptions(layer, field, options)
+                ActionResult.Done(
+                    buildJsonObject {
+                        put("layer", layer)
+                        put("field", field)
+                        put("options", optionsJson(options) ?: JsonNull)
+                    },
+                    endsUndo = ended.distinct(),
+                )
+            }
+            if (done is ActionResult.Failed) done.copy(endsUndo = ended.distinct()) else done
+        },
+        SyncAction(
             LAYER_DELETE, "Delete shared layer",
             "Deletes a layer the open project shares with its team, there (where it can be restored) and here with all its " +
                 "features, online only; here it cannot be undone. No layer may have unsaved edits",
@@ -1143,6 +1174,7 @@ class SyncActions(
         const val EDITORS = "sync.editors"
         const val FIELD_RENAME = "sync.field.rename"
         const val FIELD_DELETE = "sync.field.delete"
+        const val FIELD_OPTIONS = "sync.field.options"
         const val LAYER_DELETE = "sync.layer.delete"
 
         /** [RESOLVE]'s choices (protocol v1 8.3): keep the value as it is, or take the one that lost. */
@@ -1202,6 +1234,10 @@ class SyncActions(
         private val FIELD_RENAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "to"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "to": {"type": "string"}}}""",
+        )
+        private val FIELD_OPTIONS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}}}""",
         )
         private val FIELD_DELETE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
