@@ -304,6 +304,32 @@ class SyncActions(
             ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
         },
         SyncAction(
+            WEB_LOGIN_DEVICE, "Web login device",
+            "The computer a web console login [code] is for (protocol v1 12.1): its browser and system, to show before letting it in. " +
+                "The login signs the computer in as this phone's member, so only the user asks for it, on screen",
+            Risk.VIEW, WEB_LOGIN_PARAMS, """{"code": "K7QX-2MPA"}""", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val device = SyncClient(transport(account.server, account.pin)).webLoginDevice(account.workspace, account.token, p.text("code")!!)
+                ActionResult.Done(buildJsonObject { put("device", device) })
+            }
+        },
+        SyncAction(
+            WEB_LOGIN, "Sign in on a computer",
+            "Lets the computer showing web console login [code] in as this phone's member, as a new device of theirs that can be " +
+                "revoked like any other (protocol v1 12.1). Only the user asks for it, on screen",
+            Risk.SETTINGS, WEB_LOGIN_PARAMS, """{"code": "K7QX-2MPA"}""", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                val device = SyncClient(transport(account.server, account.pin)).approveWebLogin(account.workspace, account.token, p.text("code")!!)
+                ActionResult.Done(buildJsonObject { put("device", device) })
+            }
+        },
+        SyncAction(
             TRANSFER, "Transfer code",
             "A one-time code for this phone's member, or with [member] (an id from sync.members) for one who lost their phone, " +
                 "issued by the leader, to sign in on another phone (protocol v1 5.3; sync.join with transfer_code there): it lasts " +
@@ -825,6 +851,11 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+        const val WEB_LOGIN_DEVICE = "sync.web_login_device"
+        const val WEB_LOGIN = "sync.web_login"
+
+        /** A failure: the web login code is wrong, used or out of time (protocol v1 12.1). */
+        const val BAD_CODE = "bad_code"
 
         /** A failure: this phone is no longer in the team, and its online project was deleted (ADR 0018). */
         const val REMOVED = "removed"
@@ -937,6 +968,7 @@ class SyncActions(
         private val PREVIEW_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server", "invite_code"], "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}}}""",
         )
+        private val WEB_LOGIN_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["code"], "properties": {"code": {"type": "string", "minLength": 8, "maxLength": 12}}}""")
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",

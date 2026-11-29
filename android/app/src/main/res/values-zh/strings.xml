@@ -773,4 +773,13 @@
     <string name="chat_stays_in_app">这个团队的文件只能在同勘里看</string>
     <string name="permission_mic">麦克风</string>
     <string name="permission_mic_body">给队友发语音消息。</string>
+    <string name="web_login_title">在电脑上登录</string>
+    <string name="web_login_how">在电脑的浏览器里打开团队服务器的地址，输入网页上显示的码。</string>
+    <string name="web_login_code">电脑上显示的码</string>
+    <string name="web_login_next">下一步</string>
+    <string name="web_login_confirm">让“%1$s”用你的身份登录？</string>
+    <string name="web_login_warning">只在你自己的电脑上同意。以后可以在团队的设备列表里让它退出。</string>
+    <string name="web_login_allow">同意</string>
+    <string name="web_login_done">“%1$s”已经登录。</string>
+    <string name="web_login_bad_code">码不对或已经过期，看看电脑上显示的码。</string>
 </resources>
