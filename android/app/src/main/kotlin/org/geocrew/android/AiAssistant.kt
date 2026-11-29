@@ -77,6 +77,25 @@ class AiSettings(context: Context) {
         prefs.edit().putString(BASE_URL, this.baseUrl).putString(MODEL, this.model).putString(KEY, this.key).apply()
     }
 
+    /** This month's requests to the model service and the tokens they took, as the service counted them (ADR 0011). */
+    var monthUse by mutableStateOf(readUse())
+        private set
+
+    /** One request done: counted to this month; a new month starts from nothing. */
+    fun recordUse(tokens: Int) {
+        val now = month()
+        val (m, calls, total) = monthUse
+        monthUse = if (m == now) Triple(now, calls + 1, total + tokens) else Triple(now, 1, tokens)
+        prefs.edit().putString(USE_MONTH, monthUse.first).putInt(USE_CALLS, monthUse.second).putLong(USE_TOKENS, monthUse.third.toLong()).apply()
+    }
+
+    private fun readUse(): Triple<String, Int, Int> {
+        val m = prefs.getString(USE_MONTH, "").orEmpty()
+        return if (m != month()) Triple(month(), 0, 0) else Triple(m, prefs.getInt(USE_CALLS, 0), prefs.getLong(USE_TOKENS, 0).toInt())
+    }
+
+    private fun month(): String = java.time.YearMonth.now().toString()
+
     fun agree() {
         agreedHost = host
         prefs.edit().putString(AGREED, agreedHost).apply()
@@ -87,6 +106,9 @@ class AiSettings(context: Context) {
         const val MODEL = "model"
         const val KEY = "key"
         const val AGREED = "agreed_host"
+        const val USE_MONTH = "use_month"
+        const val USE_CALLS = "use_calls"
+        const val USE_TOKENS = "use_tokens"
     }
 }
 
@@ -171,7 +193,10 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                     val layers = (about?.get("layers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
                     if (layers.isNotEmpty()) append("Layers: ").append(layers.joinToString(", "))
                 }
-                Planner(ModelClient(config!!)).plan(said.trim(), graph.registry.specs(), where)
+                val planner = Planner(ModelClient(config!!))
+                planner.plan(said.trim(), graph.registry.specs(), where).also {
+                    withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
+                }
             }
         }
         busy = false

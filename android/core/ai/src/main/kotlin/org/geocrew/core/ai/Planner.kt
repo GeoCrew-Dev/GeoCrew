@@ -27,6 +27,10 @@ sealed interface Plan {
  * yes, so a misunderstanding is caught before it does anything.
  */
 class Planner(private val client: ModelClient) {
+    /** What the last request cost, as the service said: prompt and reply tokens; null when it did not say. */
+    var usage: Pair<Int, Int>? = null
+        private set
+
     /** The actions the AI may call as tools: open to it, by names the API takes. */
     fun tools(specs: List<ActionSpec>): List<Tool> = open(specs).map { s ->
         Tool(toolName(s.id), "${s.name}. ${s.description}".take(1024), s.params)
@@ -43,6 +47,7 @@ class Planner(private val client: ModelClient) {
             listOf(ChatMessage.System(SYSTEM), ChatMessage.System("Where the user is now:\n$context"), ChatMessage.User(said)),
             tools(specs),
         )
+        usage = reply.promptTokens?.let { it to (reply.replyTokens ?: 0) }
         if (reply.calls.isEmpty()) return Plan.Say(reply.text ?: "")
         val steps = reply.calls.map { c ->
             val spec = byTool[c.name] ?: return Plan.Unclear(c.name)

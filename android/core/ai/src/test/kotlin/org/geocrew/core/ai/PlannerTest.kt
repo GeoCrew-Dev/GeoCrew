@@ -46,7 +46,9 @@ class PlannerTest {
                 {"id": "c1", "type": "function", "function": {"name": "layer__create", "arguments": "{\"name\": \"采样点\"}"}}]}}],
                 "usage": {"prompt_tokens": 120, "completion_tokens": 9}}""",
         )
-        val plan = Planner(ModelClient(config, fake)).plan("新建一个采样点图层", specs, "Project: 秋季填图")
+        val planner = Planner(ModelClient(config, fake))
+        val plan = planner.plan("新建一个采样点图层", specs, "Project: 秋季填图")
+        assertEquals(120 to 9, planner.usage, "what the service said it took")
         assertEquals("https://models.example/v1/chat/completions", fake.url)
         assertEquals("Bearer sk-test", fake.headers["Authorization"])
         val body = fake.body!!

@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -165,7 +166,13 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 ListItem(
                     colors = clear,
                     headlineContent = { Text(stringResource(R.string.ai_model_title)) },
-                    supportingContent = { Text(graph.ai.model.ifEmpty { stringResource(R.string.key_not_set) }) },
+                    supportingContent = {
+                        val (_, calls, tokens) = graph.ai.monthUse
+                        Text(
+                            if (graph.ai.model.isEmpty()) stringResource(R.string.key_not_set)
+                            else graph.ai.model + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens),
+                        )
+                    },
                     leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
                     modifier = Modifier.clickable { askAi = true },
                 )
