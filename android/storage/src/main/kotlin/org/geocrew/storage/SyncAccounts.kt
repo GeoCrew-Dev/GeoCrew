@@ -120,6 +120,25 @@ internal class SyncAccounts(private val dir: File) {
         check(part.renameTo(members(project))) { "cannot keep the members" }
     }
 
+    /**
+     * Every account on [server] that pinned [old] pins [new] now (ADR 0014):
+     * the key the leader confirmed, for each of this phone's projects with
+     * that server. How many changed.
+     */
+    fun repin(server: String, old: String, new: String): Int {
+        var n = 0
+        // An account's own file: the project's safe name and .json, no other dot (members, team and chat files have two).
+        for (f in dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") && it.name.count { c -> c == '.' } == 1 }) {
+            val project = f.name.removeSuffix(".json")
+            val account = of(project) ?: continue
+            if (account.server == server && account.pin == old) {
+                put(project, account.copy(pin = new))
+                n++
+            }
+        }
+        return n
+    }
+
     private fun file(project: String) = File(dir, safe(project) + ".json")
 
     private fun members(project: String) = File(dir, safe(project) + ".members.json")

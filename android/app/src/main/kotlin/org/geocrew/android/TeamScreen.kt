@@ -100,6 +100,8 @@ fun TeamScreen(
     var leaseShown by remember { mutableStateOf(false) }
     // The team's AI model service as the server tells it, once asked for (protocol v1 13).
     var teamAi by remember { mutableStateOf<JsonObject?>(null) }
+    // The server's key changed (ADR 0014): the key it shows now, once read; "" while it is read.
+    var newKey by remember { mutableStateOf<String?>(null) }
     var aiRecord by remember { mutableStateOf(false) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
@@ -147,6 +149,22 @@ fun TeamScreen(
         // The team let this phone go, and the online project went with it (ADR 0018).
         if (done is Outcome.Failed && done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT)) {
             gone = sync.of(done)
+            return@launch
+        }
+        // The server shows another key: what it shows now, to check with the leader (ADR 0014).
+        if (done is Outcome.Failed && done.code == SyncActions.KEY_CHANGED) {
+            val server = team?.text("server")
+            if (server != null) {
+                newKey = ""
+                when (val key = checkKey(graph, server)) {
+                    is KeyCheck.Ask -> {
+                        newKey = key.fingerprint
+                        return@launch
+                    }
+                    else -> newKey = null
+                }
+            }
+            failure = sync.of(done)
             return@launch
         }
         failure = when {
@@ -557,6 +575,17 @@ fun TeamScreen(
         })
     }
     if (aiRecord) AiRecordDialog(graph, onDismiss = { aiRecord = false })
+    newKey?.let { key ->
+        KeyChangedDialog(team?.text("fingerprint"), key.ifEmpty { null }, onDismiss = { newKey = null }, onConfirm = {
+            newKey = null
+            scope.launch {
+                busy = true
+                val done = graph.invoke(SyncActions.REPIN, buildJsonObject { put("fingerprint", key) })
+                busy = false
+                if (done is Outcome.Done) syncNow() else failure = sync.of(done)
+            }
+        })
+    }
     if (typeShown) {
         val current = team?.text("type")
         TypeDialog(

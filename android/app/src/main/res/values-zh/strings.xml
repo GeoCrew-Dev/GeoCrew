@@ -887,4 +887,9 @@
     <string name="layer_read_only">只读</string>
     <string name="layer_read_only_title">「%1$s」只读</string>
     <string name="layer_read_only_switch">组员只能看，不能改</string>
+    <string name="team_key_changed_title">服务器身份码变了</string>
+    <string name="team_key_changed_body">先问组长新的身份码，和下面的一样才能继续同步。</string>
+    <string name="team_key_before">原来的：%1$s</string>
+    <string name="team_key_now">现在的：%1$s</string>
+    <string name="map_key_check">去核对</string>
 </resources>

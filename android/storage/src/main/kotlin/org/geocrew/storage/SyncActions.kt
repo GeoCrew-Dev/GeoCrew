@@ -82,6 +82,25 @@ class SyncActions(
             }
         },
         SyncAction(
+            REPIN, "Take the server's new key",
+            "The server of the open project's team shows a key other than the one pinned (key_changed): once the user has " +
+                "checked the new [fingerprint] with the leader, it is pinned instead, for every project of this phone on that " +
+                "server, and only if the server shows that very key now. Only the user does this, on screen (ADR 0014)",
+            Risk.SETTINGS, REPIN_PARAMS, """{"fingerprint": "q3V2…"}""", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val wanted = p.text("fingerprint")!!.trim()
+            val old = account.pin ?: return@SyncAction ActionResult.Failed(BAD_REQUEST, "no key is pinned for this server")
+            remote {
+                // What the server shows now, read without sending anything: it must be the key the user checked.
+                val seen = keyOf(account.server).fingerprint
+                if (seen != wanted) return@remote ActionResult.Failed(KEY_CHANGED, "the server shows $seen, not the key checked")
+                val changed = accounts.repin(account.server, old, wanted)
+                ActionResult.Done(buildJsonObject { put("fingerprint", wanted); put("projects", changed) })
+            }
+        },
+        SyncAction(
             SHARE, "Share project",
             "Creates a team workspace for the open project on the server at [server] (taking only the key [pin] when given), with " +
                 "the user as its leader ([nickname], on [device]), sends it the project's layers and features, and syncs the project with it from then on; gives the invite code. " +
@@ -1020,6 +1039,7 @@ class SyncActions(
 
         /** The type of [follow]'s own message when a connection drops; never a server's (protocol v1 10.2). */
         const val LIVE_LOST = "geocrew.connection_lost"
+        const val REPIN = "sync.repin"
         const val MEMBER_READ_ONLY = "sync.member_read_only"
         const val LAYER_READ_ONLY = "sync.layer_read_only"
         const val LAYER_READ_ONLY_STATE = "sync.layer_read_only_state"
@@ -1106,6 +1126,9 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["server", "device"],
                 "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}, "transfer_code": {"type": "string"},
                 "nickname": {"type": "string"}, "device": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val REPIN_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["fingerprint"], "properties": {"fingerprint": {"type": "string", "minLength": 16, "maxLength": 128}}}""",
         )
         private val KEY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["server"], "properties": {"server": {"type": "string"}}}""",

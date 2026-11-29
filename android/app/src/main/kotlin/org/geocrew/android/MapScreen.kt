@@ -361,6 +361,8 @@ fun MapScreen(
     val syncedText = stringResource(R.string.team_synced)
     val dissolvedText = stringResource(R.string.sync_archived)
     val sentOnlyText = stringResource(R.string.team_sent_only)
+    val keyChangedText = stringResource(R.string.sync_key_changed)
+    val keyCheckText = stringResource(R.string.map_key_check)
     val viewText = stringResource(R.string.conflicts_view)
     val missingFileText = stringResource(R.string.attachment_missing)
     var exporting by remember { mutableStateOf(false) }
@@ -1509,6 +1511,11 @@ fun MapScreen(
             }
             is Outcome.Failed -> when {
                 done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
+                // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
+                done.code == SyncActions.KEY_CHANGED -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
+                }
                 quiet -> {}
                 offlineSaid != null && done.code == SyncActions.OFFLINE ->
                     scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
