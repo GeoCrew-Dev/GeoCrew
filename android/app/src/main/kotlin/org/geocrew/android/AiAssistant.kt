@@ -167,6 +167,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     var failure by remember { mutableStateOf<String?>(null) }
     // Where words would go, to be agreed to first: the service's host, and whether it is the team's.
     var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // The leader turned the record on after this sheet looked (protocol v1 13.3): told as soon as an answer says so.
+    var recordNow by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val failures = failures()
     val offline = stringResource(R.string.ai_offline)
@@ -206,13 +208,15 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             failure = noModel
             return@launch
         }
-        // Words go to a service only once the user agreed to that one (ADR 0011: data may leave the country).
-        val agreeTo = if (t != null) TEAM_PREFIX + t.host else settings.host
+        // Words go to a service only once the user agreed to that one (ADR 0011: data may leave the country),
+        // and, through the team, agreed again each time the leader starts keeping them (protocol v1 13.3).
+        val agreeTo = if (t != null) t.agreement() else settings.host
         if (settings.agreedHost != agreeTo) {
             busy = false
             notice = (t?.host ?: settings.host) to (t != null)
             return@launch
         }
+        var kept = false
         val asked = withContext(Dispatchers.IO) {
             runCatching {
                 // Where the user is: the open project and its layers, so the model names them as they are.
@@ -224,7 +228,9 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                 }
                 // The team's service through its server, whose model and key the server fills in; else the user's own.
                 val client = if (t != null) {
-                    ModelClient(ModelConfig(TEAM_URL, "", t.model), ModelTransport { _, _, body -> graph.teamAIPost(t.project, body) })
+                    ModelClient(ModelConfig(TEAM_URL, "", t.model), ModelTransport { _, _, body ->
+                        graph.teamAIPost(t.project, body).also { kept = kept || it.kept }.let { it.status to it.body }
+                    })
                 } else {
                     ModelClient(own!!)
                 }
@@ -236,6 +242,13 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             }
         }
         busy = false
+        // Kept by a record this sheet did not know of: look again, and say so.
+        if (t != null && kept && t.logDays == null) {
+            val now = withContext(Dispatchers.IO) { runCatching { teamService(graph) }.getOrNull() }
+            team = now
+            recordNow = now?.logDays ?: 0
+            now?.let { settings.agree(it.agreement()) }
+        }
         asked.onSuccess { plan = it }.onFailure { e ->
             failure = when {
                 e is ModelError && e.status == 429 && t != null -> quotaUsedUp
@@ -273,15 +286,30 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             onDismissRequest = { notice = null },
             icon = { Icon(Icons.Rounded.AutoAwesome, null) },
             title = { Text(stringResource(R.string.map_ai)) },
-            text = { Text(stringResource(if (viaTeam) R.string.ai_notice_team else R.string.ai_notice, host)) },
+            text = {
+                val days = team?.logDays?.takeIf { viaTeam }
+                Text(stringResource(if (viaTeam) R.string.ai_notice_team else R.string.ai_notice, host) +
+                    (days?.let { "\n\n" + pluralStringResource(R.plurals.ai_logged, it, it) } ?: ""))
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    settings.agree(if (viaTeam) TEAM_PREFIX + host else host)
+                    settings.agree(team?.takeIf { viaTeam }?.agreement() ?: host)
                     notice = null
                     ask()
                 }) { Text(stringResource(R.string.ai_agree)) }
             },
             dismissButton = { TextButton(onClick = { notice = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+        return
+    }
+
+    recordNow?.let { days ->
+        AppDialog(
+            onDismissRequest = { recordNow = null },
+            icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+            title = { Text(stringResource(R.string.map_ai)) },
+            text = { Text(stringResource(R.string.ai_logged_now) + if (days > 0) "\n\n" + pluralStringResource(R.plurals.ai_logged, days, days) else "") },
+            confirmButton = { TextButton(onClick = { recordNow = null }) { Text(stringResource(R.string.ok)) } },
         )
         return
     }
@@ -294,6 +322,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
                 team?.let { Text(stringResource(R.string.ai_using_team, it.model), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                // Shown the whole time the leader keeps what is said here (ADR 0011).
+                team?.logDays?.let { Text(pluralStringResource(R.plurals.ai_logged, it, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
                     said, { said = it.take(500) },
                     label = { Text(stringResource(R.string.ai_ask)) },
@@ -339,8 +369,14 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     )
 }
 
-/** The team's model service the assistant asks through the team's server (protocol v1 13): for which project, its host and model. */
-private data class TeamService(val project: String, val host: String, val model: String)
+/**
+ * The team's model service the assistant asks through the team's server (protocol v1 13): for which project, its
+ * host and model, and, while the leader keeps what members ask (13.3), the days it keeps and since when.
+ */
+private data class TeamService(val project: String, val host: String, val model: String, val logDays: Int? = null, val logSince: String? = null) {
+    // What the user agrees to: this service through the team, and the record as it stands when it is on.
+    fun agreement() = TEAM_PREFIX + host + (logSince?.let { "|record:$it" } ?: "")
+}
 
 // Agreeing to the team's service is agreeing to it through the team's server: kept apart from the user's own service.
 private const val TEAM_PREFIX = "team:"
@@ -355,7 +391,11 @@ private suspend fun teamService(graph: AppGraph): TeamService? {
     val project = (about["id"] as? JsonPrimitive)?.contentOrNull ?: return null
     val ai = (graph.invoke(SyncActions.TEAM_AI) as? Outcome.Done)?.output as? JsonObject ?: return null
     if (ai["enabled"] != JsonPrimitive(true)) return null
-    return TeamService(project, (ai["host"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (ai["model"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+    val logging = (ai["logging"] as? JsonObject)?.takeIf { it["enabled"] == JsonPrimitive(true) }
+    return TeamService(
+        project, (ai["host"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (ai["model"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        logging?.let { (it["days"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 7 }, logging?.let { (it["since"] as? JsonPrimitive)?.contentOrNull ?: "" },
+    )
 }
 
 /**
@@ -364,7 +404,7 @@ private suspend fun teamService(graph: AppGraph): TeamService? {
  * member's monthly tokens. The key is written, never read back.
  */
 @Composable
-fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onSave: (JsonObject) -> Unit) {
+fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onLogs: () -> Unit, onSave: (JsonObject, JsonObject?) -> Unit) {
     fun text(o: JsonObject?, key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
     val used = current["used"] as? JsonObject
     var enabled by remember { mutableStateOf(text(current, "enabled") == "true" || text(current, "key_set") == "true") }
@@ -375,6 +415,13 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onS
     // a server from before that tells only their own.
     var monthly by remember { mutableStateOf((if ("team_monthly_tokens" in current) text(current, "team_monthly_tokens") else text(current, "monthly_tokens")).orEmpty()) }
     val keySet = text(current, "key_set") == "true"
+    // The leader's record (protocol v1 13.3); a server from before has none.
+    val logging = current["logging"] as? JsonObject
+    val wasLogging = text(logging, "enabled") == "true"
+    val wasDays = text(logging, "days")?.toIntOrNull() ?: 7
+    var logOn by remember { mutableStateOf(wasLogging) }
+    var logDays by remember { mutableStateOf(wasDays.toString()) }
+    val days = logDays.toIntOrNull()?.takeIf { it in 1..30 }
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = leads,
@@ -391,6 +438,7 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onS
                         else -> text(current, "model").orEmpty() + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens) + limit
                     },
                 )
+                if (wasLogging) Text(pluralStringResource(if (leads) R.plurals.ai_log_status else R.plurals.ai_logged, wasDays, wasDays), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 if (leads) {
                     Text(stringResource(R.string.ai_team_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,19 +454,41 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onS
                     OutlinedTextField(monthly, { v -> monthly = v.filter { it.isDigit() }.take(12) }, label = { Text(stringResource(R.string.ai_team_monthly)) },
                         placeholder = { Text(stringResource(R.string.ai_team_no_limit)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    if (logging != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.ai_log_on), modifier = Modifier.weight(1f))
+                            androidx.compose.material3.Switch(logOn, { logOn = it })
+                        }
+                        if (logOn) {
+                            OutlinedTextField(logDays, { v -> logDays = v.filter { it.isDigit() }.take(2) }, label = { Text(stringResource(R.string.ai_log_days)) },
+                                singleLine = true, isError = days == null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        } else if (wasLogging) {
+                            Text(stringResource(R.string.ai_log_off_deletes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (wasLogging) TextButton(onClick = onLogs) { Text(stringResource(R.string.ai_log_view)) }
+                    }
                 }
             }
         },
         confirmButton = {
             if (leads) {
-                TextButton(enabled = safeAddress(baseUrl.trim()) && model.isNotBlank() && (!enabled || keySet || key.isNotBlank()), onClick = {
+                TextButton(enabled = safeAddress(baseUrl.trim()) && model.isNotBlank() && (!enabled || keySet || key.isNotBlank()) && (!logOn || days != null), onClick = {
+                    val record = if (logging != null && (logOn != wasLogging || (logOn && days != wasDays))) {
+                        buildJsonObject {
+                            put("enabled", logOn)
+                            if (logOn) days?.let { put("days", it) }
+                        }
+                    } else {
+                        null
+                    }
                     onSave(buildJsonObject {
                         put("enabled", enabled)
                         put("base_url", baseUrl.trim())
                         put("model", model.trim())
                         if (key.isNotBlank()) put("key", key.trim())
                         monthly.toLongOrNull()?.let { put("monthly_tokens", it) }
-                    })
+                    }, record)
                 }) { Text(stringResource(R.string.save)) }
             } else {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
@@ -429,7 +499,7 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onS
 }
 
 // The actions people most often ask for, by their names in the user's language; the rest by their own names.
-private val ACTION_LABELS = mapOf(
+internal val ACTION_LABELS = mapOf(
     "layer.create" to R.string.ai_action_layer_create,
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,

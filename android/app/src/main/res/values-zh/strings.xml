@@ -865,4 +865,19 @@
     <string name="ai_team_key_kept">不改就留空</string>
     <string name="ai_team_monthly">每人每月的 token 数</string>
     <string name="ai_team_no_limit">留空表示不限</string>
+    <plurals name="ai_logged">
+        <item quantity="other">组长能看到你在这里说的话，保存 %d 天。</item>
+    </plurals>
+    <plurals name="ai_log_status">
+        <item quantity="other">正在记下大家对 AI 说的话，保存 %d 天。</item>
+    </plurals>
+    <string name="ai_logged_now">组长开始记下大家对 AI 说的话了。</string>
+    <string name="ai_log_on">记下大家对 AI 说的话</string>
+    <string name="ai_log_days">保存几天（1 到 30）</string>
+    <string name="ai_log_off_deletes">保存后，已经记下的会全部删掉。</string>
+    <string name="ai_log_view">看大家说了什么</string>
+    <string name="ai_log_title">大家对 AI 说的话</string>
+    <string name="ai_log_empty">还没有</string>
+    <string name="ai_log_more">更早的</string>
+    <string name="ai_log_did">让 AI 做：%1$s</string>
 </resources>
