@@ -44,8 +44,10 @@ func (s *Server) v1Realtime(w http.ResponseWriter, r *http.Request) {
 		Sees: access.Has(me, perm.ViewLocations), Send: make(chan []byte, 64),
 	}
 	c.Close = func(code int, reason string) {
-		cancel()
+		// The close frame first: cancelling first lets the read loop drop the socket without it, and the phone
+		// would not hear 4401 (10.1).
 		conn.Close(websocket.StatusCode(code), reason)
+		cancel()
 	}
 	s.Live.Join(ws, c, func(online []string, positions []json.RawMessage) []byte {
 		b, _ := json.Marshal(map[string]any{
