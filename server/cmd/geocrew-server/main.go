@@ -156,6 +156,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 
 		DisableCreate: cfg.DisableCreate,
 		TrustProxy:    cfg.TrustProxy,
+		LANOnly:       cfg.LANOnly,
 		JoinPerMinute: cfg.JoinPerMinute,
 	}
 	var metricsSrv *http.Server
