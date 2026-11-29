@@ -1,0 +1,61 @@
+package org.geocrew.core.sync
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// protocol/docs/releases.md: versions compared as section 1 has it, a component's newest release found as section 3.
+class ReleasesTest {
+    private fun v(text: String) = ReleaseVersion.of(text)!!
+
+    @Test
+    fun versionsCompareByNumberThenSuffix() {
+        assertTrue(v("0.10.0") > v("0.9.9"))
+        assertTrue(v("1.0.0") > v("1.0.0-rc.2"), "a release after its candidates")
+        assertTrue(v("1.0.0-rc.2") > v("1.0.0-rc.1"))
+        assertEquals(v("0.3.0"), v("v0.3.0"))
+        assertEquals("0.3.0-rc.1", v("0.3.0-rc.1").toString())
+        assertNull(ReleaseVersion.of("dev"), "a development build")
+        assertNull(ReleaseVersion.of("9f2c1ab"))
+    }
+
+    private fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false) =
+        """{"tag_name": "$tag", "name": "$tag", "draft": $draft, "prerelease": $prerelease, "body": "notes of $tag",
+            "html_url": "https://example.org/$tag", "assets": [{"name": "SHA256SUMS", "browser_download_url": "https://example.org/$tag/SHA256SUMS"}]}"""
+
+    @Test
+    fun theNewestOfTheComponentIsFound() {
+        val page = listOf(
+            release("server-v0.9.0"), release("android-v0.2.0"), release("android-v0.3.0", draft = true),
+            release("android-v0.2.1-rc.1", prerelease = true), release("android-v0.1.5"), release("v0.4.0"),
+        ).joinToString(prefix = "[", postfix = "]")
+        val newest = Releases.newest(page, "android-v")!!
+        assertEquals(v("0.2.0"), newest.version, "no draft, no prerelease, no other component's, no bare v in a list")
+        assertEquals("notes of android-v0.2.0", newest.notes)
+        assertEquals("https://example.org/android-v0.2.0/SHA256SUMS", newest.files["SHA256SUMS"])
+        assertNull(Releases.newest("[${release("server-v1.0.0")}]", "android-v"))
+        assertEquals(v("0.4.0"), Releases.newest(release("v0.4.0"), "android-v")?.version, "a single release may be tagged v")
+        assertNull(Releases.newest("""{"message": "API rate limit exceeded"}""", "android-v"))
+    }
+
+    @Test
+    fun pagesAreReadTillOneHasTheComponent() {
+        val pages = mapOf(
+            "https://feed/1" to Reply(200, "[${release("server-v0.9.0")}]", mapOf("link" to """<https://feed/2>; rel="next", <https://feed/9>; rel="last"""")),
+            "https://feed/2" to Reply(200, "[${release("android-v0.2.0")}]"),
+        )
+        val read = mutableListOf<String>()
+        val found = Releases.find("https://feed/1", "android-v") { url -> read += url; pages.getValue(url) }
+        assertEquals(v("0.2.0"), found?.version)
+        assertEquals(listOf("https://feed/1", "https://feed/2"), read)
+        assertNull(Releases.find("https://feed/x", "android-v") { Reply(404, "") }, "nothing released yet")
+    }
+
+    @Test
+    fun sumsAreReadAsSha256sumWritesThem() {
+        val hash = "a".repeat(64)
+        val sums = Releases.sums("$hash  geocrew-android-0.2.0.apk\n${"B".repeat(64)} *SHA-other\n\nnot a line\n")
+        assertEquals(mapOf("geocrew-android-0.2.0.apk" to hash, "SHA-other" to "b".repeat(64)), sums)
+    }
+}

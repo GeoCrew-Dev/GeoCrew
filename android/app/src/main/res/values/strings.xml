@@ -954,4 +954,23 @@
         <item quantity="other">%d choices</item>
     </plurals>
     <string name="field_option_other">Not in the list</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_looking">Looking…</string>
+    <string name="update_newest">This is the newest version</string>
+    <string name="update_no_answer">Could not reach the release page. Try again later</string>
+    <string name="update_banner">New version %1$s</string>
+    <string name="update_look">See</string>
+    <string name="update_title">GeoCrew %1$s</string>
+    <string name="update_size">Download: %1$d MB</string>
+    <string name="update_download">Download and install</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_open_page">Open the release page</string>
+    <string name="update_not_here">This version cannot be updated from here. Download it from the release page</string>
+    <string name="update_changed">The download came out wrong and was deleted. Try again later</string>
+    <string name="update_not_ours">The download is not a newer GeoCrew from the same maker, so it was not installed</string>
+    <string name="update_failed">The download stopped. Try again later</string>
+    <string name="update_allow_first">Allow GeoCrew to install apps, then tap Install again</string>
+    <string name="update_auto">Check for updates</string>
+    <string name="update_auto_body">Once a day, when GeoCrew opens</string>
 </resources>

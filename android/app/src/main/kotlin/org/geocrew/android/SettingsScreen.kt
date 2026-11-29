@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -126,6 +127,18 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = settings::setDynamic) },
                     modifier = Modifier.clickable { settings.setDynamic(!settings.dynamicColor) },
                 )
+            }
+            if (graph.updates.checks) {
+                item {
+                    ListItem(
+                        colors = clear,
+                        headlineContent = { Text(stringResource(R.string.update_auto)) },
+                        supportingContent = { Text(stringResource(R.string.update_auto_body)) },
+                        leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
+                        trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = graph.updates::changeAuto) },
+                        modifier = Modifier.clickable { graph.updates.changeAuto(!graph.updates.auto) },
+                    )
+                }
             }
             item { SectionHeader(stringResource(R.string.settings_language)) }
             item {

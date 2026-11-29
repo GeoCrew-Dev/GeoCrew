@@ -50,6 +50,11 @@ fun versionCodeOf(version: String): Int? {
     return ((major * 100 + minor) * 100 + patch) * 100 + n
 }
 
+// Where the app looks for its updates (protocol/docs/releases.md section 3): -Pgeocrew.updateFeed for a mirror's.
+// -Pgeocrew.store=true for a build a store or F-Droid updates: it never looks.
+val updateFeed = providers.gradleProperty("geocrew.updateFeed").getOrElse("https://api.github.com/repos/GeoCrew-Dev/GeoCrew/releases?per_page=100")
+val forStore = providers.gradleProperty("geocrew.store").map { it.toBoolean() }.getOrElse(false)
+
 // The release key, from the environment (the release workflow's secrets, docs/android-release.md); without it a
 // release build is unsigned.
 val releaseKeystore = providers.environmentVariable("GEOCREW_KEYSTORE").orNull
@@ -65,6 +70,8 @@ android {
         versionCode = appVersionCode ?: 1
         versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // 64-bit only (ADR 0002)
+        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
+        buildConfigField("boolean", "CHECK_UPDATES", (!forStore).toString())
     }
     signingConfigs {
         if (releaseKeystore != null) {
@@ -84,7 +91,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     sourceSets["main"].jniLibs.srcDir(lanServerOut)
     // The LAN server is run as a program from the native library folder, so it has to be there as a file (ADR 0021).
     packaging {
@@ -112,6 +122,7 @@ dependencies {
     implementation(files(nativeAar))
     implementation(project(":storage"))
     implementation(project(":core:files"))
+    implementation(project(":core:sync"))
     implementation(project(":core:ai"))
     testImplementation(kotlin("test-junit"))
     implementation(libs.maplibre)
