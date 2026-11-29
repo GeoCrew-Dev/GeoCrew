@@ -45,7 +45,12 @@ fun WebLoginDialog(graph: AppGraph, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val sync = syncTexts()
     val badCode = stringResource(R.string.web_login_bad_code)
-    fun failed(o: Outcome) = if ((o as? Outcome.Failed)?.code == SyncActions.BAD_CODE || (o as? Outcome.Failed)?.code == "not_found") badCode else sync.of(o)
+    // A server without web login answers the route with not_found: it does not have it, the code may be right.
+    fun failed(o: Outcome) = when ((o as? Outcome.Failed)?.code) {
+        SyncActions.BAD_CODE -> badCode
+        "not_found" -> sync.of(Outcome.Failed(SyncActions.UNSUPPORTED, ""))
+        else -> sync.of(o)
+    }
     val typed = code.filter { it.isLetterOrDigit() }.uppercase()
 
     fun run(action: String, then: (String) -> Unit) = scope.launch {
