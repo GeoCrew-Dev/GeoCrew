@@ -164,5 +164,13 @@ data class Workspace(
 
         /** Rights every member has, which no setting takes away. */
         val SAFETY = setOf("send_sos", "answer_rollcall", "report_outing", "leave", "share_location")
+
+        /**
+         * The read-only preset (ADR 0009, protocol v1 4.4): a role with no
+         * permissions of its own whose layer defaults take editing and deleting
+         * away on every layer; also what "layer read-only" puts on the base role
+         * of one layer.
+         */
+        val READ_ONLY = mapOf(EDIT_ROWS to Level.NONE, DELETE_ROWS to Level.NONE)
     }
 }

@@ -190,7 +190,21 @@ class ClientTest {
     }
 
     @Test
-    fun theMembersAreListedByIdAndNickname() {
+    fun theReadOnlyPresetIsKnownByWhatItIsNotByItsName() {
+        val fake = Fake(
+            listOf(
+                Reply(200, """[{"id": "r1", "name": "访客", "position": 1, "permissions": {}, "layer_defaults": {"edit_rows": "none", "delete_rows": "none"}, "version": 1},
+                    {"id": "r2", "name": "只读", "position": 2, "permissions": {"export_data": true}, "layer_defaults": {"edit_rows": "none", "delete_rows": "none"}, "version": 1},
+                    {"id": "member", "name": "组员", "position": 0, "permissions": {"edit_rows": "all"}, "layer_defaults": {}, "version": 3}]"""),
+            ),
+        )
+        val roles = SyncClient(fake).roles("w1", "t1")
+        assertEquals(listOf(true, false, false), roles.map { it.readOnly }, "no permissions of its own, and the read-only defaults")
+        assertEquals(mapOf(Workspace.EDIT_ROWS to Level.NONE, Workspace.DELETE_ROWS to Level.NONE), roles[0].layerDefaults)
+    }
+
+    @Test
+    fun theMembersAreListedByIdNicknameAndRoles() {
         val fake = Fake(
             listOf(
                 Reply(200, """[{"id": "m1", "nickname": "张三", "roles": ["leader"], "joined_at": "2026-11-28T00:00:00Z"}, {"id": "m2", "nickname": "李四", "roles": [], "joined_at": "2026-11-28T00:00:00Z"}]"""),
@@ -198,7 +212,7 @@ class ClientTest {
             ),
         )
         val client = SyncClient(fake)
-        assertEquals(listOf(Member("m1", "张三"), Member("m2", "李四")), client.members("w 1", "t1"))
+        assertEquals(listOf(Member("m1", "张三", listOf("leader")), Member("m2", "李四")), client.members("w 1", "t1"))
         assertEquals("GET" to "/api/v1/workspaces/w%201/members", fake.sent[0].first to fake.sent[0].second)
         assertEquals("t1", fake.tokens[0])
         assertFailsWith<java.io.IOException>("an answer of another shape") { client.members("w1", "t1") }

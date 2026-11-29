@@ -106,7 +106,16 @@ data class Joined(
 data class UploadStart(val exists: Boolean, val upload: String, val offset: Long, val chunkSize: Long)
 
 /** A member as the workspace lists them (protocol v1 5.2): the id conflict records and fields name, and their nickname. */
-data class Member(val id: String, val nickname: String)
+data class Member(val id: String, val nickname: String, val roles: List<String> = emptyList())
+
+/**
+ * A role of the workspace as the server lists it (protocol v1 5.4): its
+ * [permissions] and [layerDefaults] (4.4). [readOnly] tells the read-only
+ * preset (ADR 0009) by what it is, whatever it is called.
+ */
+data class RoleInfo(val id: String, val name: String, val permissions: Map<String, Level>, val layerDefaults: Map<String, Level>, val version: Long) {
+    val readOnly: Boolean get() = id != Workspace.BASE && permissions.values.none { it != Level.NONE } && layerDefaults == Workspace.READ_ONLY
+}
 
 /** A field of a shared layer (protocol v1 7.2), by the stable id rows use. */
 data class FieldDef(val id: String, val name: String, val type: String, val options: JsonArray? = null)
@@ -330,8 +339,53 @@ class SyncClient(private val transport: Transport) {
     fun members(workspace: String, token: String): List<Member> {
         val listed = request("GET", "/api/v1/workspaces/${segment(workspace)}/members", token, null) as? JsonArray
             ?: throw IOException("the server's member list is not a JSON array")
-        return listed.mapNotNull { it as? JsonObject }.map { Member(it.text("id").orEmpty(), it.text("nickname").orEmpty()) }
+        return listed.mapNotNull { it as? JsonObject }.map { o ->
+            Member(o.text("id").orEmpty(), o.text("nickname").orEmpty(), (o["roles"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+        }
     }
+
+    /** The workspace's roles, which every member may read (protocol v1 5.4). */
+    fun roles(workspace: String, token: String): List<RoleInfo> {
+        val listed = request("GET", "/api/v1/workspaces/${segment(workspace)}/roles", token, null) as? JsonArray
+            ?: throw IOException("the server's role list is not a JSON array")
+        return listed.mapNotNull { it as? JsonObject }.map(::roleOf)
+    }
+
+    /** A new role named [name] at [position], with [permissions] and [layerDefaults] (protocol v1 5.4; manage_roles). */
+    fun createRole(workspace: String, token: String, name: String, position: Int, permissions: Map<String, Level>, layerDefaults: Map<String, Level>): RoleInfo =
+        roleOf(
+            call("POST", "/api/v1/workspaces/${segment(workspace)}/roles", token, buildJsonObject {
+                put("name", name)
+                put("position", position)
+                put("permissions", levelsJson(permissions))
+                put("layer_defaults", levelsJson(layerDefaults))
+            }),
+        )
+
+    /** Member [member]'s roles besides the base role set to [roles] (protocol v1 5.2; manage_members). */
+    fun setMemberRoles(workspace: String, token: String, member: String, roles: List<String>) {
+        call("PATCH", "/api/v1/workspaces/${segment(workspace)}/members/${segment(member)}", token, buildJsonObject {
+            putJsonArray("roles") { roles.forEach { add(JsonPrimitive(it)) } }
+        })
+    }
+
+    /** Layer [layer]'s overrides, by role and permission (protocol v1 5.5). */
+    fun layerOverrides(workspace: String, token: String, layer: String): Map<String, Map<String, Level>> =
+        call("GET", "/api/v1/workspaces/${segment(workspace)}/layers/${segment(layer)}/overrides", token, null).entries
+            .mapNotNull { (role, set) -> (set as? JsonObject)?.let { role to levelsOf(it) } }.toMap()
+
+    /** Role [role]'s overrides on layer [layer] replaced by [set]; empty takes them away (protocol v1 5.5). */
+    fun setLayerOverride(workspace: String, token: String, layer: String, role: String, set: Map<String, Level>) {
+        request("PUT", "/api/v1/workspaces/${segment(workspace)}/layers/${segment(layer)}/overrides/${segment(role)}", token, levelsJson(set))
+    }
+
+    private fun roleOf(o: JsonObject) = RoleInfo(
+        o.text("id").orEmpty(), o.text("name").orEmpty(), levelsOf(o["permissions"] as? JsonObject), levelsOf(o["layer_defaults"] as? JsonObject), o.long("version"),
+    )
+
+    private fun levelsOf(o: JsonObject?) = o.orEmpty().entries.mapNotNull { (k, v) -> runCatching { Level.of(v) }.getOrNull()?.let { k to it } }.toMap()
+
+    private fun levelsJson(levels: Map<String, Level>) = buildJsonObject { levels.forEach { (p, l) -> put(p, Level.json(p, l)) } }
 
     /** Begins the upload of the file [sha256], or picks up this member's unfinished one of it (protocol v1 9.2). */
     fun startUpload(workspace: String, token: String, sha256: String, size: Long, type: String): UploadStart {

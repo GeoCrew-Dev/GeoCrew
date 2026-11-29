@@ -49,8 +49,8 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 
-/** A member of the team as sync.members lists them: who it is, and whether it leads or is this phone's. */
-private data class Member(val id: String, val nickname: String, val leader: Boolean, val me: Boolean)
+/** A member of the team as sync.members lists them: who it is, whether it leads or is this phone's, and whether it only looks (ADR 0009). */
+private data class Member(val id: String, val nickname: String, val leader: Boolean, val me: Boolean, val readOnly: Boolean = false)
 
 /**
  * The team's members, as the server lists them now (protocol v1 5.2), from
@@ -89,7 +89,7 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
             return
         }
         members = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }.map {
-            Member(it.text("id").orEmpty(), it.text("nickname").orEmpty(), it.text("leader") == "true", it.text("me") == "true")
+            Member(it.text("id").orEmpty(), it.text("nickname").orEmpty(), it.text("leader") == "true", it.text("me") == "true", it.text("read_only") == "true")
         }
     }
 
@@ -121,6 +121,15 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 SyncActions.LIVE_LOST -> withContext(Dispatchers.Main) { online = null }
             }
         }
+    }
+
+    // The read-only preset on one member, or off (ADR 0009); the role is made the first time, under the name the user reads.
+    val readOnlyName = stringResource(R.string.role_read_only)
+    fun readOnly(member: Member, on: Boolean) = scope.launch {
+        busy = true
+        val done = graph.invoke(SyncActions.MEMBER_READ_ONLY, buildJsonObject { put("member", member.id); put("on", on); put("name", readOnlyName) })
+        busy = false
+        if (done is Outcome.Done) load() else failure = sync.of(done)
     }
 
     // An action on one member, then the list as the server has it after.
@@ -161,6 +170,7 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                     supportingContent = listOfNotNull(
                         stringResource(R.string.team_leader_tag).takeIf { member.leader },
                         stringResource(R.string.team_me_tag).takeIf { member.me },
+                        stringResource(R.string.role_read_only).takeIf { member.readOnly },
                         stringResource(R.string.team_online_tag).takeIf { online?.contains(member.id) == true },
                     ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { tags -> { Text(tags) } },
                     // On now: the person in the theme's colour, else muted.
@@ -175,6 +185,10 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.team_hand_over)) },
                                         onClick = { menuOf = null; handingTo = member },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(if (member.readOnly) R.string.team_unset_read_only else R.string.team_set_read_only)) },
+                                        onClick = { menuOf = null; readOnly(member, !member.readOnly) },
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.team_issue_transfer)) },
