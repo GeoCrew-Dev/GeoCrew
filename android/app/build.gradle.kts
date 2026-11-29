@@ -81,6 +81,7 @@ dependencies {
     implementation(files(nativeAar))
     implementation(project(":storage"))
     implementation(project(":core:files"))
+    implementation(project(":core:ai"))
     testImplementation(kotlin("test-junit"))
     implementation(libs.maplibre)
     implementation(libs.okhttp)
