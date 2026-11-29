@@ -375,3 +375,29 @@ func (h *V1Hub) closeClient(c *V1Client, code int, reason string) {
 		c.Close(code, reason)
 	}
 }
+
+// SendEach sends each connection in ws what msg gives its member; nothing
+// when msg gives nil. msg runs once per member, outside the hub's lock.
+func (h *V1Hub) SendEach(ws string, msg func(member string) []byte) {
+	h.mu.Lock()
+	var members []string
+	if r := h.rooms[ws]; r != nil {
+		members = h.onlineLocked(r)
+	}
+	h.mu.Unlock()
+	out := make(map[string][]byte, len(members))
+	for _, m := range members {
+		if b := msg(m); b != nil {
+			out[m] = b
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if r := h.rooms[ws]; r != nil {
+		for c := range r.clients {
+			if b, ok := out[c.Member]; ok {
+				h.sendLocked(ws, c, b)
+			}
+		}
+	}
+}

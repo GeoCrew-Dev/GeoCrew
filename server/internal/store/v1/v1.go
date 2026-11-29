@@ -31,6 +31,9 @@ type Workspace struct {
 	// phones wait before putting team-kept layers away to their own rows; 0
 	// turns it off (protocol 4.9, 5.1).
 	KeepLeaseDays int
+	// MemberDMs is whether members may send each other direct messages; when
+	// false one side must lead or manage members (protocol 11.2).
+	MemberDMs bool
 }
 
 // DefaultKeepLeaseDays and MaxKeepLeaseDays bound Workspace.KeepLeaseDays.
@@ -75,6 +78,7 @@ type WorkspaceUpdate struct {
 	Name          *string
 	Archived      *bool
 	KeepLeaseDays *int
+	MemberDMs     *bool
 }
 
 // Role is a named set of permissions (protocol 4.1, 5.4). Position orders
@@ -357,6 +361,9 @@ const BaseRoleName = "组员"
 // Store is the protocol v1 storage contract. Implementations must be safe for
 // concurrent use.
 type Store interface {
+	// Chat is protocol section 11.
+	Chat
+
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first
 	// device. An unknown type is store.ErrInvalid.

@@ -331,4 +331,51 @@ var migrations = []string{
 		WHERE id = 'member' AND workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');
 	UPDATE v1_members SET access_version = access_version + 1
 		WHERE workspace_id IN (SELECT id FROM v1_workspaces WHERE member_storage = 'online');`,
+	// Chat (protocol 11, ADR 0022): channels and direct messages, their
+	// messages numbered per workspace, reactions and read positions.
+	`ALTER TABLE v1_workspaces ADD COLUMN member_dms INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE v1_workspaces ADD COLUMN last_message_seq INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_channels (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		kind         TEXT NOT NULL,
+		name         TEXT NOT NULL,
+		name_key     TEXT NOT NULL,
+		view_roles   TEXT,
+		send_roles   TEXT,
+		member_a     TEXT NOT NULL DEFAULT '',
+		member_b     TEXT NOT NULL DEFAULT '',
+		version      INTEGER NOT NULL,
+		created_at   TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, id)
+	);
+	CREATE UNIQUE INDEX v1_channels_name ON v1_channels(workspace_id, name_key) WHERE kind = 'channel';
+	CREATE TABLE v1_messages (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		channel_id   TEXT NOT NULL,
+		seq          INTEGER NOT NULL,
+		author       TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		body         TEXT NOT NULL,
+		edited_at    TEXT NOT NULL DEFAULT '',
+		deleted      INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (workspace_id, id)
+	);
+	CREATE INDEX v1_messages_seq ON v1_messages(workspace_id, channel_id, seq);
+	CREATE TABLE v1_reactions (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		message_id   TEXT NOT NULL,
+		emoji        TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, message_id, emoji, member_id)
+	);
+	CREATE TABLE v1_reads (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		channel_id   TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		seq          INTEGER NOT NULL,
+		PRIMARY KEY (workspace_id, channel_id, member_id)
+	);`,
 }

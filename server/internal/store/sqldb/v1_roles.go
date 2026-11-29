@@ -220,6 +220,9 @@ func (v *V1) DeleteRole(ctx context.Context, workspaceID, actor, id string) erro
 			return err
 		}
 	}
+	if err := v.dropChannelRole(ctx, tx, ws.ID, id); err != nil {
+		return err
+	}
 	after := copyAccess(acc)
 	delete(after.Roles, id)
 	for m, rs := range after.Members {

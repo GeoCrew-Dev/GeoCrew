@@ -49,6 +49,7 @@ func Run(t *testing.T, open Opener) {
 		{"Resolve", resolve},
 		{"Attachments", attachments},
 		{"Uploads", uploads},
+		{"Chat", chat},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
@@ -1818,7 +1819,7 @@ func uploads(t *testing.T, open Opener) {
 		t.Fatalf("still there: %+v", old)
 	}
 
-	// Uploading needs edit_rows somewhere, and an open workspace.
+	// Uploading needs edit_rows somewhere or send_messages, and an open workspace.
 	pending, _, err := s.StartUpload(ctx, tm.ws, a, other, 3, "audio/mp4")
 	if err != nil {
 		t.Fatal(err)
@@ -1828,11 +1829,12 @@ func uploads(t *testing.T, open Opener) {
 		none[p] = lv
 	}
 	delete(none, perm.EditRows)
+	delete(none, perm.SendMessages)
 	if _, err := s.UpdateRole(ctx, tm.ws, l, perm.Base, v1.RoleUpdate{Permissions: none}, 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.StartUpload(ctx, tm.ws, b, other, 3, "audio/mp4"); !errors.Is(err, store.ErrForbidden) {
-		t.Fatalf("upload without edit_rows: %v", err)
+		t.Fatalf("upload without edit_rows or send_messages: %v", err)
 	}
 	yes := true
 	if _, err := s.UpdateWorkspace(ctx, tm.ws, l, v1.WorkspaceUpdate{Archived: &yes}); err != nil {
