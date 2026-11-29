@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Folder
@@ -67,6 +68,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val context = LocalContext.current
     val settings = graph.settings
     var askKey by remember { mutableStateOf(false) }
+    var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
     // How much the map's tile cache holds; read again after it is cleared.
@@ -158,6 +160,16 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     modifier = Modifier.clickable { askCache = true },
                 )
             }
+            item { SectionHeader(stringResource(R.string.map_ai)) }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.ai_model_title)) },
+                    supportingContent = { Text(graph.ai.model.ifEmpty { stringResource(R.string.key_not_set) }) },
+                    leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+                    modifier = Modifier.clickable { askAi = true },
+                )
+            }
             item { SectionHeader(stringResource(R.string.settings_storage)) }
             item {
                 ListItem(
@@ -235,6 +247,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             confirmButton = { TextButton(onClick = { cacheFailed = false }) { Text(stringResource(R.string.ok)) } },
         )
     }
+    if (askAi) AiModelDialog(graph.ai) { askAi = false }
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {
             TiandituKey.write(context, it)

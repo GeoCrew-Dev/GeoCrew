@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "geocrew-android"
-include(":app", ":core:action", ":core:edit", ":core:files", ":core:layers", ":core:project", ":core:sync", ":storage")
+include(":app", ":core:action", ":core:ai", ":core:edit", ":core:files", ":core:layers", ":core:project", ":core:sync", ":storage")
