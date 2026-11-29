@@ -2,6 +2,16 @@ package org.geocrew.storage
 
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +31,8 @@ import org.geocrew.core.action.Stability
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.KeyChanged
+import org.geocrew.core.sync.LiveRefused
+import org.geocrew.core.sync.LiveSocket
 import org.geocrew.core.sync.WorkspaceTypes
 import org.geocrew.core.sync.Pins
 import org.geocrew.core.sync.Received
@@ -608,6 +620,59 @@ class SyncActions(
     // The fields of this phone's that sync gave other names, the team having theirs (protocol v1 7.4), to tell the user.
     private fun JsonObjectBuilder.renamed(sync: ProjectSync) = putJsonArray("renamed") {
         for (r in sync.renamed) add(buildJsonObject { put("layer", r.layer); put("from", r.from); put("to", r.to) })
+    }
+
+    /**
+     * Follows the realtime channel (protocol v1 section 10) of team project
+     * [project] until cancelled, handing each message to [onMessage]: after a
+     * connection drops it tries again in 1, 2, 4... seconds, a minute at most,
+     * with some jitter, from 1 again once a hello came. It ends when the
+     * project syncs with no workspace, or the server says this phone is no
+     * longer in (401, 4401). Data itself is pulled: the channel only reminds.
+     */
+    suspend fun follow(project: String, onMessage: suspend (JsonObject) -> Unit) = withContext(Dispatchers.IO) {
+        var wait = 1_000L
+        while (isActive) {
+            val account = accounts.of(project) ?: return@withContext
+            val socket = try {
+                runInterruptible { LiveSocket.open(account.server, account.workspace, account.token, account.pin) }
+            } catch (e: LiveRefused) {
+                if (e.status == 401 || e.status == 403 || e.status == 404) return@withContext
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (socket != null) {
+                coroutineScope {
+                    // A read blocked on the socket ends only when it closes: being cancelled closes it.
+                    val watch = launch {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            socket.close()
+                        }
+                    }
+                    try {
+                        while (isActive) {
+                            val text = socket.receive() ?: break
+                            val message = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
+                            if (message.text("type") == "hello") wait = 1_000L
+                            onMessage(message)
+                        }
+                    } catch (e: IOException) {
+                        // Dropped: tried again below.
+                    } finally {
+                        watch.cancel()
+                        socket.close()
+                    }
+                }
+                if (socket.closeCode == LiveSocket.GONE) return@withContext
+            }
+            delay(wait + Random.nextLong(wait / 4 + 1))
+            wait = (wait * 2).coerceAtMost(60_000L)
+        }
     }
 
     // Fields changed for sync (protocol v1 7.4), the project opened again after; the undo histories that end go into [ended].

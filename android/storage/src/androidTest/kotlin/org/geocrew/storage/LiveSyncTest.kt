@@ -12,6 +12,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -49,10 +50,11 @@ class LiveSyncTest {
                 File(context.noBackupFilesDir, "online-$name").apply { deleteRecursively() },
             ),
         )
+        val sync = SyncActions(workspace, accounts)
         private val registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
-            SyncActions(workspace, accounts).actions.forEach(::register)
+            sync.actions.forEach(::register)
         }
 
         fun run(action: String, params: String = "{}"): JsonObject {
@@ -397,6 +399,35 @@ class LiveSyncTest {
         assertEquals(14, leader.run(SyncActions.KEEP_LEASE, """{"days": 14}""").getValue("keep_lease_days").jsonPrimitive.content.toInt())
         member.run(SyncActions.NOW)
         assertEquals(14, member.run(SyncActions.STATUS).getValue("keep_lease_days").jsonPrimitive.content.toInt())
+    }
+
+    @Test
+    fun aMemberHearsOfTheTeamsChangesOverTheRealtimeChannel() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-realtime-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调实时", "language": "zh"}""")
+        leader.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-realtime-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "组员", "device": "emulator 2", "language": "zh"}""")
+        val heard = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        runBlocking {
+            val following = launch(kotlinx.coroutines.Dispatchers.IO) {
+                member.sync.follow(checkNotNull(member.workspace.current).id) { heard.send(it.getValue("type").jsonPrimitive.content) }
+            }
+            kotlinx.coroutines.withTimeout(20_000) {
+                while (heard.receive() != "hello") {}
+                leader.run(Editing.START, """{"layer": "野外点"}""")
+                leader.run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+                leader.run(Editing.SAVE, """{"layer": "野外点"}""")
+                leader.run(SyncActions.NOW)
+                while (heard.receive() != "changes") {}
+            }
+            following.cancel()
+            following.join()
+        }
+        assertEquals(1, member.run(SyncActions.NOW).getValue("pulled").jsonPrimitive.content.toInt())
     }
 
     @Test

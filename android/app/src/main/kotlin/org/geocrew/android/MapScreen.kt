@@ -102,6 +102,8 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -1415,7 +1417,8 @@ fun MapScreen(
     // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
     // new layers too, open for editing like the others.
     // With [offlineSaid], a server out of reach is said so in a line, not as a failure: an online project's save or opening.
-    fun syncNow(offlineSaid: String? = null) = once {
+    // [quiet]: a sync the realtime channel asked for, which says only what is worth saying and no failure but losing the team.
+    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = once {
         when (val done = graph.invoke(SyncActions.NOW)) {
             is Outcome.Done -> {
                 (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
@@ -1445,6 +1448,8 @@ fun MapScreen(
                 ).joinToString(" · ")
                 // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
                 val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                if (quiet && !archived && moved == null && renamed == null && received == 0) return@once
                 scope.launch {
                     if (open == 0) {
                         snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
@@ -1455,12 +1460,32 @@ fun MapScreen(
                 }
             }
             is Outcome.Failed -> when {
+                done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
+                quiet -> {}
                 offlineSaid != null && done.code == SyncActions.OFFLINE ->
                     scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
                 else -> failure = syncFailures.of(done)
             }
-            else -> failure = syncFailures.of(done)
+            else -> if (!quiet) failure = syncFailures.of(done)
+        }
+    }
+
+    // The team's realtime channel while the map is in front (protocol v1 10): when the team changed something, or this
+    // phone's access did, it comes in quietly; reminders close together make one sync.
+    LaunchedEffect(projectId, linked, inFront) {
+        val id = projectId
+        if (!linked || !inFront || id == null) return@LaunchedEffect
+        val reminders = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            for (r in reminders) {
+                delay(LIVE_SETTLE_MS)
+                syncNow(quiet = true).join()
+            }
+        }
+        graph.followTeam(id) { message ->
+            when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
+                "hello", "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
+            }
         }
     }
 
@@ -2235,6 +2260,8 @@ private data class Move(val layer: String, val fid: Long, val to: String, val lo
 private data class Draft(val layer: String, val longitude: Double, val latitude: Double, val values: JsonObject)
 
 // The map layers that draw the lines and areas of the features source.
+// How long a reminder from the realtime channel waits for others to come with it before the sync.
+private const val LIVE_SETTLE_MS = 800L
 private const val FEATURE_LINE = "geocrew-points-line"
 private const val FEATURE_FILL = "geocrew-points-fill"
 
