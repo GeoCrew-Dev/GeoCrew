@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDownCircle
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
@@ -290,6 +291,7 @@ fun LayersScreen(
     var renamingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var deletingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var rangingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
+    var optionsField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var saveFirst by remember { mutableStateOf<FieldChange?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var loads by remember { mutableIntStateOf(0) }
@@ -487,6 +489,19 @@ fun LayersScreen(
             max?.let { put("max", it) }
         }
         when (val done = graph.invoke(Workspace.FIELD_RANGE, params)) {
+            is Outcome.Done -> loads++
+            else -> failure = texts.of(done)
+        }
+    }
+
+    // A text field's options are set at once too, like a range; values already there stay.
+    fun setOptions(layer: String, field: String, options: List<String>) = scope.launch {
+        val params = buildJsonObject {
+            put("layer", layer)
+            put("field", field)
+            putJsonArray("options") { options.forEach { add(it) } }
+        }
+        when (val done = graph.invoke(Workspace.FIELD_OPTIONS, params)) {
             is Outcome.Done -> loads++
             else -> failure = texts.of(done)
         }
@@ -755,13 +770,15 @@ fun LayersScreen(
                 fields = layer.fields,
                 detail = { field ->
                     val kind = field.range?.let { stringResource(R.string.field_type_range, typeName(field.type), rangeText(it)) } ?: typeName(field.type)
-                    listOfNotNull(kind, unsentText.takeIf { field.unsent }).joinToString(" · ")
+                    val options = field.options?.let { pluralStringResource(R.plurals.field_options_count, it.size, it.size) }
+                    listOfNotNull(kind, options, unsentText.takeIf { field.unsent }).joinToString(" · ")
                 },
                 icon = { fieldIcon(it.type) },
                 menu = { field ->
                     FieldMenu(
                         onRename = { renamingField = layer to field },
                         onRange = if (field.type in NUMBER_TYPES) ({ rangingField = layer to field }) else null,
+                        onOptions = if (field.type == "string") ({ optionsField = layer to field }) else null,
                         onDelete = { deletingField = layer to field },
                     )
                 },
@@ -946,6 +963,12 @@ fun LayersScreen(
             setRange(layer.name, field.name, min, max)
         }
     }
+    optionsField?.let { (layer, field) ->
+        OptionsDialog(field, onDismiss = { optionsField = null }) { options ->
+            optionsField = null
+            setOptions(layer.name, field.name, options)
+        }
+    }
     renamingField?.let { (layer, field) ->
         RenameFieldDialog(
             current = field.name,
@@ -1021,9 +1044,13 @@ fun LayersScreen(
     }
 }
 
-/** What can be done to a field from its row: rename it, set the numbers it takes ([onRange], for number fields), delete it. */
+/**
+ * What can be done to a field from its row: rename it, set the numbers it takes
+ * ([onRange], for number fields) or the texts to pick from ([onOptions], for
+ * text fields), delete it.
+ */
 @Composable
-private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onDelete: () -> Unit) {
+private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (() -> Unit)?, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.files_more)) }
@@ -1043,6 +1070,16 @@ private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onDelete: ()
                     onClick = {
                         open = false
                         onRange()
+                    },
+                )
+            }
+            if (onOptions != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.field_options)) },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowDropDownCircle, null) },
+                    onClick = {
+                        open = false
+                        onOptions()
                     },
                 )
             }
@@ -1101,6 +1138,30 @@ private fun RangeDialog(field: FormField, onDismiss: () -> Unit, onSave: (min: D
                 enabled = (low != start?.min || high != start?.max) && minProblem == null && maxProblem == null,
             ) { Text(stringResource(R.string.save)) }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The texts [field] takes, one per line, in that order; with none, any text. */
+@Composable
+private fun OptionsDialog(field: FormField, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
+    val start = field.options.orEmpty()
+    var text by remember { mutableStateOf(start.joinToString("\n")) }
+    val options = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    AppDialog(
+        onDismissRequest = onDismiss,
+        twoPane = true,
+        title = { Text(stringResource(R.string.field_options_title, field.name)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(stringResource(R.string.field_options_lines)) },
+                minLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(options) }, enabled = options != start) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

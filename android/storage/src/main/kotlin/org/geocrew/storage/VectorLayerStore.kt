@@ -23,7 +23,7 @@ import org.geocrew.nativelib.VectorDataset
 /**
  * Layer [layer] of an open [dataset] as the store of an edit buffer
  * (ADR 0005). The fields and capabilities are read once, when this is made;
- * the fields' ranges each time, as they can change while the layer is edited.
+ * the fields' ranges and options each time, as they can change while the layer is edited.
  * With [layerId], a project layer's id, its features keep attachments (ADR 0004).
  * VectorDataset does not report whether a layer takes new features, so that
  * follows random writes: both or neither for GeoPackage and Shapefile.
@@ -38,8 +38,11 @@ class VectorLayerStore(private val dataset: VectorDataset, private val layer: St
 
     override val fields: List<Field>
         get() {
-            val ranges = FieldRanges.of(dataset, layer)
-            return if (ranges.isEmpty()) plain else plain.map { f -> ranges[f.name]?.let { f.copy(range = it) } ?: f }
+            val ranges = FieldConstraints.of(dataset, layer)
+            // Options for text fields only: GeoCrew keeps no others.
+            val options = FieldConstraints.options(dataset, layer)
+            if (ranges.isEmpty() && options.isEmpty()) return plain
+            return plain.map { f -> f.copy(range = ranges[f.name], options = options[f.name]?.takeIf { f.type == FieldType.STRING }) }
         }
 
     override val capabilities: Capabilities = info.getValue("capabilities").jsonObject.let { caps ->

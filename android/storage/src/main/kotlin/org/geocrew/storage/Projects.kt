@@ -968,7 +968,10 @@ class Project internal constructor(
         val fieldTemplates = listOf("POINT", "LINESTRING", "POLYGON").mapNotNull(Templates::forGeometry).map { it.id }
         val kept = if (source.template in fieldTemplates) template.id else null
         addLayer(dataset, name, geometry, source.srs ?: "EPSG:4490", kept, fields)
-        for (f in fields) f.range?.let { FieldRanges.set(dataset, name, f.name, it) }
+        for (f in fields) {
+            f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
+            f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
+        }
         layers = readLayers(dataset)
         val made = layers.single { it.name == name }
         val style = styles[source.id]
@@ -1271,7 +1274,7 @@ class Project internal constructor(
         val id = layers.single { it.name == layer }.id
         val table = ProjectFormat.identifier(layer)
         changing {
-            FieldRanges.renamingColumn(dataset, layer, field, to) {
+            FieldConstraints.renamingColumn(dataset, layer, field, to) {
                 // SQLite takes column names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(field, ignoreCase = true)) "geocrew_" + UUID.randomUUID().toString().replace("-", "") else field
                 if (via != field) dataset.sql("ALTER TABLE $table RENAME COLUMN ${ProjectFormat.identifier(field)} TO ${ProjectFormat.identifier(via)}")
@@ -1299,7 +1302,7 @@ class Project internal constructor(
         val fieldId = Outbox.fieldIds(dataset, layer)[field]
         changing {
             fieldId?.let { Outbox.forgetField(dataset, id, it) }
-            FieldRanges.columnDropped(dataset, layer, field)
+            FieldConstraints.columnDropped(dataset, layer, field)
             dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} DROP COLUMN ${ProjectFormat.identifier(field)}")
             dataset.sql("DELETE FROM ${ProjectFormat.FIELDS_TABLE} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, null)
@@ -1316,7 +1319,23 @@ class Project internal constructor(
         require(layers.any { it.name == layer }) { "there is no layer $layer" }
         val found = VectorLayerStore(dataset, layer).fields.firstOrNull { it.name == field } ?: throw IllegalArgumentException("$layer has no field $field")
         require(range == null || found.type in NUMBERS) { "only number fields have ranges, and $field is ${found.type.name.lowercase()}" }
-        changing { FieldRanges.set(dataset, layer, field, range) }
+        changing { FieldConstraints.set(dataset, layer, field, range) }
+    }
+
+    /**
+     * Lets text field [field] of [layer] take only one of [options], in that
+     * order, or nothing; with null or none, any text (ADR 0004: a GeoPackage
+     * enum constraint, which GDAL and QGIS read). Blank and repeated options
+     * go. Edits keep to it from then on; values already in the layer stay.
+     * Saved at once, not undone, like a range. The options as kept.
+     */
+    fun setFieldOptions(layer: String, field: String, options: List<String>?): List<String>? {
+        require(layers.any { it.name == layer }) { "there is no layer $layer" }
+        val found = VectorLayerStore(dataset, layer).fields.firstOrNull { it.name == field } ?: throw IllegalArgumentException("$layer has no field $field")
+        require(found.type == FieldType.STRING) { "only text fields have options, and $field is ${found.type.name.lowercase()}" }
+        val kept = options?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.ifEmpty { null }
+        changing { FieldConstraints.setOptions(dataset, layer, field, kept) }
+        return kept
     }
 
     // [change] all or nothing: a column renamed or dropped without GeoCrew's rows would leave them pointing nowhere.
@@ -1428,7 +1447,10 @@ class Project internal constructor(
         val source = layers.firstOrNull { it.name == like } ?: throw IllegalArgumentException("there is no layer $like")
         val fields = VectorLayerStore(dataset, like).fields.filter { it.type != FieldType.OTHER } // fields GeoCrew cannot edit stay behind
         addLayer(dataset, name, source.geometry ?: "POINT", source.srs ?: "EPSG:4490", source.template, fields)
-        for (f in fields) f.range?.let { FieldRanges.set(dataset, name, f.name, it) }
+        for (f in fields) {
+            f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
+            f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
+        }
         layers = readLayers(dataset)
         // Its style too, so a feature moved across keeps its look.
         styles[source.id]?.let { style ->
@@ -1450,7 +1472,7 @@ class Project internal constructor(
         // All or nothing: a table renamed without GeoCrew's rows would drop out of the project.
         dataset.begin()
         try {
-            FieldRanges.renamingTable(dataset, layer, to) {
+            FieldConstraints.renamingTable(dataset, layer, to) {
                 // SQLite takes table names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(layer, ignoreCase = true)) "geocrew_renaming" else layer
                 if (via != layer) dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} RENAME TO ${ProjectFormat.identifier(via)}")
@@ -1474,7 +1496,7 @@ class Project internal constructor(
     fun deleteLayer(layer: String) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         AttachmentTables.droppingTable(dataset, found.id) {
-            FieldRanges.droppingTable(dataset, layer) { dataset.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
+            FieldConstraints.droppingTable(dataset, layer) { dataset.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
         }
         dataset.sql("DELETE FROM ${ProjectFormat.FIELDS_TABLE} WHERE table_name = ${quote(layer)}")
         dataset.sql("DELETE FROM ${ProjectFormat.LAYERS_TABLE} WHERE table_name = ${quote(layer)}")

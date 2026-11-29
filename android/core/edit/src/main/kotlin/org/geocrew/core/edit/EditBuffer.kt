@@ -374,7 +374,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return slot
     }
 
-    // The fields as the store has them now: a field's range can change while its layer is being edited.
+    // The fields as the store has them now: a field's range or options can change while its layer is being edited.
     private fun checkValues(values: JsonObject) {
         val fields = store.fields.associateBy { it.name }
         for ((name, value) in values) {
@@ -382,6 +382,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             require(field.type.accepts(value)) { "field $name (${field.type.name.lowercase()}) does not take $value" }
             val range = field.range
             require(range == null || range.accepts(value)) { "field $name takes numbers ${range?.describe()}, not $value" }
+            require(field.inOptions(value)) { "field $name takes one of ${field.options}, not $value" }
         }
     }
 

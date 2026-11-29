@@ -37,7 +37,11 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -98,9 +102,9 @@ import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 
 /** A field of a layer, as layer.features describes it. */
-data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false) {
+data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null) {
     /** The field as the edit buffer checks values against it. */
-    fun field(): Field = Field(name, FieldType.of(type), range)
+    fun field(): Field = Field(name, FieldType.of(type), range, options)
 }
 
 /** What is wrong with a value as typed: a string resource and the numbers that go into it. */
@@ -552,8 +556,9 @@ fun FeatureForm(
 
 /**
  * The input for [field]'s value, [text] as a form keeps it: a switch for a yes
- * or no, else a text field that says what is wrong with what is typed. A date
- * is typed or chosen ([onPick]); a date and time is chosen, and can be cleared.
+ * or no, a list to pick from for a text field with options, else a text field
+ * that says what is wrong with what is typed. A date is typed or chosen
+ * ([onPick]); a date and time is chosen, and can be cleared.
  */
 @Composable
 internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Unit, onPick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
@@ -562,6 +567,11 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
             Text(field.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Switch(checked = text == "true" || text == "1", onCheckedChange = { onChange(it.toString()) })
         }
+        return
+    }
+    val options = field.options
+    if (field.type == "string" && options != null) {
+        OptionInput(field.name, options, text, onChange, modifier)
         return
     }
     val problem = valueProblem(field, text)
@@ -590,6 +600,49 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
         keyboardOptions = KeyboardOptions(keyboardType = keyboard(field.type)),
         modifier = modifier,
     )
+}
+
+/**
+ * One of [options] picked for field [name], or none ([text] cleared). A value
+ * from before that is not one of them shows as it is, and stays unless another
+ * is picked.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OptionInput(name: String, options: List<String>, text: String, onChange: (String) -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(name) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            supportingText = if (text.isNotEmpty() && text !in options) ({ Text(stringResource(R.string.field_option_other)) }) else null,
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (option in options) {
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    trailingIcon = if (option == text) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    onClick = {
+                        open = false
+                        onChange(option)
+                    },
+                )
+            }
+            if (text.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.clear)) },
+                    onClick = {
+                        open = false
+                        onChange("")
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** Chooses [field]'s date, or its date and then its time, from [text]; [onPick] gets the value as a form keeps it. */
