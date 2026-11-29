@@ -2,6 +2,7 @@ package org.geocrew.storage
 
 import java.io.File
 import java.io.IOException
+import java.net.URLEncoder
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -234,6 +235,27 @@ class SyncActions(
                 val code = SyncClient(transport(account.server, account.pin)).inviteCode(account.workspace, account.token)
                 ActionResult.Done(buildJsonObject { if (code == null) put("invite_code", JsonNull) else put("invite_code", code) })
             }
+        },
+        SyncAction(
+            TEAM_AI, "Team AI service",
+            "The open project's team's AI model service (protocol v1 13): whether it is on, the service's host, the model, " +
+                "this member's monthly tokens and use; the leader also sees its address and everyone's use",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote { ActionResult.Done(SyncClient(transport(account.server, account.pin)).teamAI(account.workspace, account.token)) }
+        },
+        SyncAction(
+            TEAM_AI_SET, "Set team AI service",
+            "Sets the team's AI model service, the leader only: [enabled], an OpenAI-compatible [base_url] (https, up to /v1), " +
+                "the [model], the [key] (left out to keep it), each member's [monthly_tokens] (left out for no limit). The key goes to " +
+                "the server and stays there, so only the user does this, on screen",
+            Risk.SETTINGS, TEAM_AI_PARAMS, """{"enabled": true, "base_url": "https://api.example.com/v1", "model": "some-model"}""", userOnly = true,
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote { ActionResult.Done(SyncClient(transport(account.server, account.pin)).setTeamAI(account.workspace, account.token, p)) }
         },
         SyncAction(
             STATUS, "Sync status",
@@ -720,6 +742,20 @@ class SyncActions(
         }
     }
 
+    /**
+     * Asks the team's model service through the server for project
+     * [projectId] (protocol v1 13.2): [body] is an OpenAI-compatible chat
+     * completions request, the answer its status and body as they came. Not
+     * an action: it is the assistant's own way to its model, which runs no
+     * action itself, and it holds no lock while the model thinks.
+     */
+    fun teamAIPost(projectId: String, body: String): Pair<Int, String> {
+        val account = accounts.of(projectId) ?: throw IOException("the project syncs with no workspace")
+        val reply = transport(account.server, account.pin)
+            .send("POST", "/api/v1/workspaces/${URLEncoder.encode(account.workspace, "UTF-8")}/ai/chat/completions", account.token, body)
+        return reply.status to reply.body
+    }
+
     // A realtime message with the members' nicknames put in: a position's, and each of hello's positions.
     private fun named(project: String, message: JsonObject): JsonObject {
         fun withName(o: JsonObject, names: Map<String, String>): JsonObject =
@@ -861,6 +897,8 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+        const val TEAM_AI = "sync.team_ai"
+        const val TEAM_AI_SET = "sync.team_ai_set"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
         const val TEAMS_ON = "sync.teams_on"
         const val WEB_LOGIN = "sync.web_login"
@@ -994,6 +1032,11 @@ class SyncActions(
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
+        )
+        private val TEAM_AI_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["enabled", "base_url", "model"],
+                "properties": {"enabled": {"type": "boolean"}, "base_url": {"type": "string"}, "model": {"type": "string"}, "key": {"type": "string"},
+                "monthly_tokens": {"type": "integer", "minimum": 0}, "max_tokens": {"type": "integer", "minimum": 1, "maximum": 8192}}}""",
         )
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {}}""")
     }

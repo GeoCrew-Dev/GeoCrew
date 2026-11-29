@@ -172,6 +172,14 @@ class AppGraph(private val app: Application) {
             registry.invoke(caller, action, params)
         }
 
+    /**
+     * Asks the team's model service through the server of project [projectId]
+     * (protocol v1 13.2): the request and the answer as the service gave it.
+     * Blocking: call it off the main thread.
+     */
+    fun teamAIPost(projectId: String, body: String): Pair<Int, String> =
+        sync?.teamAIPost(projectId, body) ?: throw java.io.IOException("the workspace has not started")
+
     /** Runs an action for the user, off the main thread, once the workspace is ready. */
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
