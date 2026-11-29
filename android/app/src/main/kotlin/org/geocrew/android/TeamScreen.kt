@@ -549,10 +549,10 @@ fun TeamScreen(
         TeamAiDialog(ai, leadsHere, onDismiss = { teamAi = null }, onLogs = { aiRecord = true }, onSave = { settings, record ->
             scope.launch {
                 busy = true
-                var done = graph.invoke(SyncActions.TEAM_AI_SET, settings)
-                if (done is Outcome.Done && record != null) done = graph.invoke(SyncActions.TEAM_AI_LOGGING, record)
+                var done = settings?.let { graph.invoke(SyncActions.TEAM_AI_SET, it) }
+                if ((done == null || done is Outcome.Done) && record != null) done = graph.invoke(SyncActions.TEAM_AI_LOGGING, record)
                 busy = false
-                if (done is Outcome.Done) teamAi = null else failure = sync.of(done)
+                if (done == null || done is Outcome.Done) teamAi = null else failure = sync.of(done)
             }
         })
     }

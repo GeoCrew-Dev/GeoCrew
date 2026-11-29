@@ -210,8 +210,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         }
         // Words go to a service only once the user agreed to that one (ADR 0011: data may leave the country),
         // and, through the team, agreed again each time the leader starts keeping them (protocol v1 13.3).
-        val agreeTo = if (t != null) t.agreement() else settings.host
-        if (settings.agreedHost != agreeTo) {
+        val agreed = if (t != null) t.agreedBy(settings.agreedHost) else settings.agreedHost == settings.host
+        if (!agreed) {
             busy = false
             notice = (t?.host ?: settings.host) to (t != null)
             return@launch
@@ -246,8 +246,10 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         if (t != null && kept && t.logDays == null) {
             val now = withContext(Dispatchers.IO) { runCatching { teamService(graph) }.getOrNull() }
             team = now
-            recordNow = now?.logDays ?: 0
-            now?.let { settings.agree(it.agreement()) }
+            now?.logDays?.let { days ->
+                recordNow = days
+                settings.agree(now.agreement())
+            }
         }
         asked.onSuccess { plan = it }.onFailure { e ->
             failure = when {
@@ -308,7 +310,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             onDismissRequest = { recordNow = null },
             icon = { Icon(Icons.Rounded.AutoAwesome, null) },
             title = { Text(stringResource(R.string.map_ai)) },
-            text = { Text(stringResource(R.string.ai_logged_now) + if (days > 0) "\n\n" + pluralStringResource(R.plurals.ai_logged, days, days) else "") },
+            text = { Text(stringResource(R.string.ai_logged_now) + "\n\n" + pluralStringResource(R.plurals.ai_logged, days, days)) },
             confirmButton = { TextButton(onClick = { recordNow = null }) { Text(stringResource(R.string.ok)) } },
         )
         return
@@ -376,6 +378,9 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
 private data class TeamService(val project: String, val host: String, val model: String, val logDays: Int? = null, val logSince: String? = null) {
     // What the user agrees to: this service through the team, and the record as it stands when it is on.
     fun agreement() = TEAM_PREFIX + host + (logSince?.let { "|record:$it" } ?: "")
+
+    // With no record on, agreeing to this service while one was on still holds.
+    fun agreedBy(agreed: String) = agreed == agreement() || (logSince == null && agreed.startsWith("$TEAM_PREFIX$host|record:"))
 }
 
 // Agreeing to the team's service is agreeing to it through the team's server: kept apart from the user's own service.
@@ -404,7 +409,7 @@ private suspend fun teamService(graph: AppGraph): TeamService? {
  * member's monthly tokens. The key is written, never read back.
  */
 @Composable
-fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onLogs: () -> Unit, onSave: (JsonObject, JsonObject?) -> Unit) {
+fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onLogs: () -> Unit, onSave: (JsonObject?, JsonObject?) -> Unit) {
     fun text(o: JsonObject?, key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
     val used = current["used"] as? JsonObject
     var enabled by remember { mutableStateOf(text(current, "enabled") == "true" || text(current, "key_set") == "true") }
@@ -482,13 +487,18 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
                     } else {
                         null
                     }
-                    onSave(buildJsonObject {
+                    val service = buildJsonObject {
                         put("enabled", enabled)
                         put("base_url", baseUrl.trim())
                         put("model", model.trim())
                         if (key.isNotBlank()) put("key", key.trim())
                         monthly.toLongOrNull()?.let { put("monthly_tokens", it) }
-                    }, record)
+                    }
+                    // The service is saved again only when it changed: the team's log notes each time it is.
+                    val same = enabled == (text(current, "enabled") == "true" || keySet) && baseUrl.trim() == text(current, "base_url") &&
+                        model.trim() == text(current, "model") && key.isBlank() &&
+                        monthly == (if ("team_monthly_tokens" in current) text(current, "team_monthly_tokens") else text(current, "monthly_tokens")).orEmpty()
+                    onSave(service.takeUnless { same && record != null }, record)
                 }) { Text(stringResource(R.string.save)) }
             } else {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
