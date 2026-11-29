@@ -132,10 +132,13 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     var joining by remember { mutableStateOf(false) }
     // An invite scanned with the camera: its address and code fill the join dialog, and its key counts as checked.
     var scanned by remember { mutableStateOf<JoinLink?>(null) }
+    // What the join dialog had (server, code, nickname, null for a transfer code), to go back to from checking the key.
+    var joinDraft by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
     LaunchedEffect(graph.joinLink) {
         val link = graph.joinLink ?: return@LaunchedEffect
         graph.joinLink = null
         scanned = link
+        joinDraft = null
         joining = true
     }
     var joiningBusy by remember { mutableStateOf(false) }
@@ -182,7 +185,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
             TopAppBar(
                 title = { Text(stringResource(R.string.projects_title)) },
                 actions = {
-                    IconButton(onClick = { joining = true }) { Icon(Icons.Rounded.GroupAdd, stringResource(R.string.team_join)) }
+                    IconButton(onClick = { joinDraft = null; joining = true }) { Icon(Icons.Rounded.GroupAdd, stringResource(R.string.team_join)) }
                     IconButton(onClick = onFiles) { Icon(Icons.Rounded.Folder, stringResource(R.string.files)) }
                     IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.settings)) }
                     IconButton(onClick = onAbout) { Icon(Icons.Rounded.Info, stringResource(R.string.about)) }
@@ -251,14 +254,18 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     }
     if (joining) {
         JoinDialog(
-            server0 = scanned?.server.orEmpty(),
-            code0 = scanned?.code.orEmpty(),
+            server0 = joinDraft?.first ?: scanned?.server.orEmpty(),
+            code0 = joinDraft?.second ?: scanned?.code.orEmpty(),
             onDismiss = {
                 joining = false
                 scanned = null
+                joinDraft = null
             },
+            nickname0 = joinDraft?.third.orEmpty(),
+            transfer0 = joinDraft != null && joinDraft?.third == null,
             onJoin = { server, code, nickname ->
                 joining = false
+                joinDraft = Triple(server, code, nickname)
                 joiningBusy = true
                 fun join(pin: String?) = scope.launch {
                     joiningBusy = true
@@ -334,7 +341,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         )
     }
     keyToCheck?.let { (fingerprint, go) ->
-        KeyDialog(fingerprint, onDismiss = { keyToCheck = null }, onConfirm = { keyToCheck = null; go() })
+        // Not checked yet: back to what was filled in, not to nothing.
+        KeyDialog(fingerprint, onDismiss = { keyToCheck = null; joining = joinDraft != null }, onConfirm = { keyToCheck = null; joinDraft = null; go() })
     }
     onlineTeam?.let { (name, lines, go) ->
         JoinTermsDialog(name, lines, onDismiss = { onlineTeam = null }, onJoin = { onlineTeam = null; go() })

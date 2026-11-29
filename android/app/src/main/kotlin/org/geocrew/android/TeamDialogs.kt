@@ -166,12 +166,18 @@ private fun usable(typed: String): Boolean = address(typed).substringAfter("://"
 
 /** Sharing project [project] with a new team workspace on a server: its address, the workspace's name, its type and the user's nickname. */
 @Composable
-fun ShareDialog(project: String, onDismiss: () -> Unit, onShare: (server: String, name: String, nickname: String, type: String) -> Unit) {
-    var server by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf(project) }
-    var nickname by remember { mutableStateOf("") }
+fun ShareDialog(
+    project: String,
+    onDismiss: () -> Unit,
+    draft: ShareDraft? = null,
+    onShare: (server: String, name: String, nickname: String, type: String) -> Unit,
+) {
+    // What was filled in before, when it comes back (the server's key not taken yet).
+    var server by remember { mutableStateOf(draft?.server.orEmpty()) }
+    var name by remember { mutableStateOf(draft?.name ?: project) }
+    var nickname by remember { mutableStateOf(draft?.nickname.orEmpty()) }
     // What members see, keep on their phones and export (ADR 0019); shared unless the leader picks another.
-    var type by remember { mutableStateOf("shared") }
+    var type by remember { mutableStateOf(draft?.type ?: "shared") }
     var picking by remember { mutableStateOf(false) }
     val ready = usable(server) && name.isNotBlank() && nickname.isNotBlank() && nickname.trim().length <= 32
     AppDialog(
@@ -280,12 +286,19 @@ fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
 
 /** Joining a team workspace: the server's address, and the invite code with the user's nickname, or a transfer code. */
 @Composable
-fun JoinDialog(server0: String = "", code0: String = "", onDismiss: () -> Unit, onJoin: (server: String, code: String, nickname: String?) -> Unit) {
+fun JoinDialog(
+    server0: String = "",
+    code0: String = "",
+    onDismiss: () -> Unit,
+    nickname0: String = "",
+    transfer0: Boolean = false,
+    onJoin: (server: String, code: String, nickname: String?) -> Unit,
+) {
     var server by remember { mutableStateOf(server0) }
     var code by remember { mutableStateOf(code0) }
-    var nickname by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf(nickname0) }
     // An invite code makes a new member; a transfer code (protocol v1 5.3) signs the member in again on this phone.
-    var transfer by remember { mutableStateOf(false) }
+    var transfer by remember { mutableStateOf(transfer0) }
     val ready = usable(server) && code.isNotBlank() && (transfer || (nickname.isNotBlank() && nickname.trim().length <= 32))
     AppDialog(
         onDismissRequest = onDismiss,
@@ -336,6 +349,9 @@ private fun ServerField(value: String, onChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
     )
 }
+
+/** What the share dialog had filled in, to come back to it as it was. */
+data class ShareDraft(val server: String, val name: String, val nickname: String, val type: String)
 
 /** What sharing or joining on a server needs first about its key (ADR 0014, protocol v1 3.4). */
 internal sealed interface KeyCheck {
