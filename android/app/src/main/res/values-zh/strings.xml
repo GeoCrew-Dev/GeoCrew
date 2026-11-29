@@ -937,4 +937,7 @@
     <string name="update_notes">更新说明</string>
     <string name="update_no_notes">这个版本没有写更新说明</string>
     <string name="update_ignore">不再提示这个版本</string>
+    <string name="update_nightly">接收每日构建</string>
+    <string name="update_nightly_body">每天夜里编出的测试版本，可能不稳定。连着 Wi-Fi 时直接下载。关掉后要等下一个正式版才换回去</string>
+    <string name="update_downloaded">新版本 %1$s 已经下好</string>
 </resources>

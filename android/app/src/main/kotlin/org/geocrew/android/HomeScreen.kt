@@ -219,7 +219,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
             shown.isEmpty() -> Column(Modifier.padding(padding)) {
                 graph.updates.toTell?.let { release ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        UpdateBanner(release.version.toString(), onClick = onUpdate)
+                        UpdateBanner(release.version.toString(), graph.updates.ready != null, onClick = onUpdate)
                     }
                 }
                 EmptyProjects(Modifier.weight(1f), onCreate = { creating = true })
@@ -241,7 +241,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                 ) {
                     graph.updates.toTell?.let { release ->
                         item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
-                            UpdateBanner(release.version.toString(), onClick = onUpdate)
+                            UpdateBanner(release.version.toString(), graph.updates.ready != null, onClick = onUpdate)
                         }
                     }
                     items(shown, key = { it.name }) { project ->
@@ -530,12 +530,12 @@ private fun nameProblemText(problem: NameProblem): String = when (problem) {
     NameProblem.CHARACTER -> stringResource(R.string.name_character)
 }
 
-/** A newer GeoCrew, [version], over the projects: tapped, what is new in it and installing it. */
+/** A newer GeoCrew, [version], over the projects, [downloaded] already or not: tapped, what is new in it and installing it. */
 @Composable
-private fun UpdateBanner(version: String, onClick: () -> Unit) {
+private fun UpdateBanner(version: String, downloaded: Boolean, onClick: () -> Unit) {
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         ListItem(
-            headlineContent = { Text(stringResource(R.string.update_banner, version)) },
+            headlineContent = { Text(stringResource(if (downloaded) R.string.update_downloaded else R.string.update_banner, version)) },
             leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
             trailingContent = { Text(stringResource(R.string.update_look), color = MaterialTheme.colorScheme.primary) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),

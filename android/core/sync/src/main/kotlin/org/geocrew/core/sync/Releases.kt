@@ -91,11 +91,12 @@ object Releases {
 
     /**
      * The newest release of the component whose tags start with [prefix]
-     * (android-v) in feed page [body]: drafts and prereleases skipped. In a
+     * (android-v) in feed page [body]: drafts skipped, and prereleases but
+     * for nightly builds on the [nightly] channel (releases.md 4.1). In a
      * single release, a tag of only v counts too. Null for none here, or a
      * body that is no feed.
      */
-    fun newest(body: String, prefix: String): Release? {
+    fun newest(body: String, prefix: String, nightly: Boolean = false): Release? {
         val json = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return null
         val single = json is JsonObject
         val items = when (json) {
@@ -104,7 +105,7 @@ object Releases {
             else -> return null
         }
         return items.mapNotNull { o ->
-            if (o.flag("draft") || o.flag("prerelease")) return@mapNotNull null
+            if (o.flag("draft")) return@mapNotNull null
             val tag = o.text("tag_name") ?: return@mapNotNull null
             val bare = when {
                 tag.startsWith(prefix) -> tag.removePrefix(prefix)
@@ -112,6 +113,7 @@ object Releases {
                 else -> return@mapNotNull null
             }
             val version = ReleaseVersion.of(bare) ?: return@mapNotNull null
+            if (o.flag("prerelease") && !(nightly && version.nightly)) return@mapNotNull null
             val assets = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.text("name") != null }
             val files = assets.mapNotNull { a -> a.text("browser_download_url")?.let { a.text("name")!! to it } }.toMap()
             val sizes = assets.mapNotNull { a -> (a["size"] as? JsonPrimitive)?.longOrNull?.let { a.text("name")!! to it } }.toMap()
@@ -149,14 +151,14 @@ object Releases {
      * until a page has one, at most [PAGES]. Null when there is none yet,
      * the feed answering 404 too.
      */
-    fun find(feed: String, prefix: String, get: (String) -> Reply): Release? {
+    fun find(feed: String, prefix: String, nightly: Boolean = false, get: (String) -> Reply): Release? {
         var url: String? = feed
         repeat(PAGES) {
             val page = url ?: return null
             val reply = get(page)
             if (reply.status == 404) return null
             check(reply.status in 200..299) { "the update feed answered ${reply.status}" }
-            newest(reply.body, prefix)?.let { return it }
+            newest(reply.body, prefix, nightly)?.let { return it }
             url = nextPage(reply.headers.entries.firstOrNull { it.key.equals("Link", ignoreCase = true) }?.value)
         }
         return null

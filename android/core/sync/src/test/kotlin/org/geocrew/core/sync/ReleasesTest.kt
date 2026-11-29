@@ -40,6 +40,11 @@ class ReleasesTest {
         assertEquals("2026-11-29T03:00:00Z", newest.published)
         assertEquals("https://example.org/android-v0.2.0/SHA256SUMS", newest.files["SHA256SUMS"])
         assertNull(Releases.newest("[${release("server-v1.0.0")}]", "android-v"))
+        // The nightly channel takes nightly builds too, and no other prerelease (releases.md 4.1).
+        val nightlies = page.dropLast(1) + ", " + release("android-v0.2.1-nightly.3", prerelease = true) + "]"
+        assertEquals(v("0.2.0"), Releases.newest(nightlies, "android-v")?.version, "not on the release channel")
+        assertEquals(v("0.2.1-nightly.3"), Releases.newest(nightlies, "android-v", nightly = true)?.version)
+        assertEquals(v("0.2.0"), Releases.newest(page, "android-v", nightly = true)?.version, "an rc is no nightly build")
         assertEquals(v("0.4.0"), Releases.newest(release("v0.4.0"), "android-v")?.version, "a single release may be tagged v")
         assertNull(Releases.newest("""{"message": "API rate limit exceeded"}""", "android-v"))
     }

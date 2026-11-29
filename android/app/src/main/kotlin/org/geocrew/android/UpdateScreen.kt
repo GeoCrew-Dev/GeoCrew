@@ -1,7 +1,6 @@
 package org.geocrew.android
 
 import android.content.Intent
-import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +49,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.launch
 
 /**
  * A newer GeoCrew (protocol/docs/releases.md): this build's version and the
@@ -73,14 +69,23 @@ fun UpdateScreen(updates: Updates, onBack: () -> Unit) {
         return
     }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var progress by remember { mutableStateOf<Float?>(null) }
-    var apk by remember { mutableStateOf<File?>(null) }
-    var problem by remember { mutableStateOf<Int?>(null) }
     var allowFirst by remember { mutableStateOf(false) }
-    val busy = progress != null && apk == null && problem == null
+    val progress = updates.progress
+    val apk = updates.ready
+    val problem = when (updates.problem) {
+        Updates.Reason.NOT_HERE -> R.string.update_not_here
+        Updates.Reason.CHANGED -> R.string.update_changed
+        Updates.Reason.NOT_OURS -> R.string.update_not_ours
+        null -> if (updates.cut) R.string.update_failed else null
+    }
     fun install(file: File) {
         allowFirst = !updates.install(context, file)
+    }
+    // Downloaded while the page is open: on to the installer.
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(apk) {
+        if (apk != null && waited) install(apk)
+        waited = false
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -130,7 +135,7 @@ fun UpdateScreen(updates: Updates, onBack: () -> Unit) {
                 Checkbox(checked = updates.ignored == release.version.toString(), onCheckedChange = { updates.ignore(release, it) })
                 Text(stringResource(R.string.update_ignore))
             }
-            progress?.takeIf { busy }?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+            progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
             problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (allowFirst) Text(stringResource(R.string.update_allow_first), color = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,26 +143,10 @@ fun UpdateScreen(updates: Updates, onBack: () -> Unit) {
                 when {
                     file != null -> Button(onClick = { install(file) }) { Text(stringResource(R.string.update_install)) }
                     problem != R.string.update_not_here -> Button(
-                        enabled = !busy,
+                        enabled = progress == null,
                         onClick = {
-                            problem = null
-                            progress = 0f
-                            scope.launch {
-                                try {
-                                    val got = updates.download(release) { p -> scope.launch { progress = p } }
-                                    apk = got
-                                    install(got)
-                                } catch (e: Updates.Problem) {
-                                    problem = when (e.reason) {
-                                        Updates.Reason.NOT_HERE -> R.string.update_not_here
-                                        Updates.Reason.CHANGED -> R.string.update_changed
-                                        Updates.Reason.NOT_OURS -> R.string.update_not_ours
-                                    }
-                                } catch (e: IOException) {
-                                    Log.w("GeoCrew", "update download failed", e)
-                                    problem = R.string.update_failed
-                                }
-                            }
+                            waited = true
+                            updates.startDownload(release)
                         },
                     ) { Text(stringResource(R.string.update_download)) }
                 }
