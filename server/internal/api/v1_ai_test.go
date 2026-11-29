@@ -177,6 +177,7 @@ func TestV1TeamAIGuardsTheServersNetwork(t *testing.T) {
 type rawReply struct {
 	status int
 	body   string
+	header http.Header
 }
 
 // rawCall is a request whose answer is read as it came, to look for what must not be in it.
@@ -195,5 +196,5 @@ func rawCall(t *testing.T, e *env, method, path, token string, body any) rawRepl
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	return rawReply{resp.StatusCode, string(b)}
+	return rawReply{resp.StatusCode, string(b), resp.Header}
 }

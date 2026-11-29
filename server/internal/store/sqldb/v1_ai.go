@@ -21,15 +21,20 @@ func (v *V1) AISettings(ctx context.Context, workspaceID string) (v1.AISettings,
 }
 
 func (v *V1) aiSettings(ctx context.Context, q querier, workspaceID string) (v1.AISettings, error) {
-	s := v1.AISettings{MaxTokens: v1.DefaultAIMaxTokens, Quotas: map[string]int64{}}
-	var enabled int
+	s := v1.AISettings{MaxTokens: v1.DefaultAIMaxTokens, Quotas: map[string]int64{}, LogDays: v1.DefaultAILogDays}
+	var enabled, logEnabled int
 	var monthly sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT enabled, base_url, model, api_key, monthly_tokens, max_tokens FROM v1_ai WHERE workspace_id = ?`, workspaceID).
-		Scan(&enabled, &s.BaseURL, &s.Model, &s.Key, &monthly, &s.MaxTokens)
+	var since sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT enabled, base_url, model, api_key, monthly_tokens, max_tokens, log_enabled, log_days, log_since FROM v1_ai WHERE workspace_id = ?`, workspaceID).
+		Scan(&enabled, &s.BaseURL, &s.Model, &s.Key, &monthly, &s.MaxTokens, &logEnabled, &s.LogDays, &since)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return s, err
 	}
-	s.Enabled = enabled != 0
+	s.Enabled, s.LogEnabled = enabled != 0, logEnabled != 0
+	if since.Valid && s.LogEnabled {
+		t := parseTime(since.String)
+		s.LogSince = &t
+	}
 	if monthly.Valid {
 		m := monthly.Int64
 		s.MonthlyTokens = &m

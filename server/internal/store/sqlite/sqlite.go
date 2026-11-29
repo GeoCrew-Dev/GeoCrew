@@ -404,4 +404,19 @@ var migrations = []string{
 		tokens       INTEGER NOT NULL,
 		PRIMARY KEY (workspace_id, member_id, month)
 	);`,
+	// The leader's record of what members ask (protocol 13.3): off unless
+	// the leader turns it on, kept for log_days.
+	`ALTER TABLE v1_ai ADD COLUMN log_enabled INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE v1_ai ADD COLUMN log_days INTEGER NOT NULL DEFAULT 7;
+	ALTER TABLE v1_ai ADD COLUMN log_since TEXT;
+	CREATE TABLE v1_ai_logs (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		request      TEXT NOT NULL,
+		reply        TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, id)
+	);
+	CREATE INDEX v1_ai_logs_at ON v1_ai_logs (workspace_id, at);`,
 }
