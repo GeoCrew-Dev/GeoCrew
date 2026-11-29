@@ -70,10 +70,21 @@ class ChatActions(
                 for (ch in c.chat.channels(c.account.workspace, c.account.token)) add(channelJson(ch, names, queued.count { it.text("channel") == ch.id }))
             })
         },
-        ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending", Risk.VIEW, PAGE) { p, c ->
+        ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending; without signal only those, and offline", Risk.VIEW, PAGE) { p, c ->
             val channel = p.text("channel")!!
-            val page = c.chat.messages(c.account.workspace, c.account.token, channel, p.long("before"), p.long("after"), (p.long("limit") ?: 50).toInt())
             val names = accounts.nicknames(c.project)
+            val page = try {
+                c.chat.messages(c.account.workspace, c.account.token, channel, p.long("before"), p.long("after"), (p.long("limit") ?: 50).toInt())
+            } catch (e: IOException) {
+                // No signal: the ones waiting on this phone are all there is to show, said to be offline.
+                if (p.long("before") != null) throw e
+                return@ChatAction ActionResult.Done(buildJsonObject {
+                    putJsonArray("messages") { queue(c.project).filter { it.text("channel") == channel }.forEach { add(pendingJson(it, c.account.member, names)) } }
+                    put("more", false)
+                    put("me", c.account.member)
+                    put("offline", true)
+                })
+            }
             ActionResult.Done(buildJsonObject {
                 putJsonArray("messages") {
                     page.messages.forEach { add(messageJson(it, names, c.account.member)) }

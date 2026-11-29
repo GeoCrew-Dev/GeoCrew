@@ -119,6 +119,8 @@ class ChatActionsTest {
         assertTrue(output(run(ChatActions.SEND, """{"channel": "lobby", "files": [{"path": "${voice.path}", "type": "audio/mp4", "duration_ms": 3000}]}""")).getValue("queued").jsonPrimitive.content.toBoolean())
         assertTrue(output(run(ChatActions.SEND, """{"channel": "lobby", "text": "收到吗"}""")).getValue("queued").jsonPrimitive.content.toBoolean())
         voice.delete() // the phone kept its own copy
+        val offline = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}"""))
+        assertEquals(true to 2, offline.getValue("offline").jsonPrimitive.content.toBoolean() to offline.getValue("messages").jsonArray.size)
         server.offline = false
         assertEquals(listOf("到了" to false, "" to true, "收到吗" to true), texts())
         assertEquals(2, run(ChatActions.CHANNELS).let { (it as Outcome.Done).output.jsonArray.single().jsonObject.getValue("waiting").jsonPrimitive.content.toInt() })

@@ -359,8 +359,12 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             return
         }
         val o = done.output.jsonObject
+        val got = o["messages"]?.jsonArray.orEmpty().map { it.jsonObject }
+        // No signal: what was shown stays, the waiting ones after it.
+        val kept = if (o.text("offline") == "true") messages.filter { it.text("pending") == null } else emptyList()
         messages.clear()
-        messages.addAll(o["messages"]?.jsonArray.orEmpty().map { it.jsonObject })
+        messages.addAll(kept + got)
+        if (o.text("offline") == "true") return
         more = o.text("more") == "true"
         me = o.text("me")
         if (messages.isNotEmpty()) list.scrollToItem(messages.size - 1)
@@ -497,6 +501,8 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                     Bubble(m, messages, me, onPlace, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
+                    // Opened by the bubble, on its side.
+                    Box(Modifier.align(if (m.text("mine") == "true") Alignment.TopEnd else Alignment.TopStart).padding(horizontal = 12.dp)) {
                     DropdownMenu(expanded = menuOf == id, onDismissRequest = { menuOf = null }) {
                         if (m.text("pending") != null) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.chat_discard)) }, onClick = {
@@ -536,6 +542,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                                 act(ChatActions.DELETE, buildJsonObject { put("channel", channel); put("message", id) })
                             })
                         }
+                    }
                     }
                 }
             }
