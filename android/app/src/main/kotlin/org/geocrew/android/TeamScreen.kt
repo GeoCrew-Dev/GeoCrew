@@ -305,7 +305,7 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.GroupAdd, null) },
                         trailingContent = progress,
                         colors = clear,
-                        modifier = Modifier.clickable(enabled = !busy && team != null) { sharing = true },
+                        modifier = Modifier.clickable(enabled = !busy && team != null) { shareDraft = null; sharing = true },
                     )
                 }
             } else {
