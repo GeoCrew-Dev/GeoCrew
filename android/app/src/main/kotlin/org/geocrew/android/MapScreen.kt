@@ -325,8 +325,16 @@ fun MapScreen(
     var converting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
-    var webLoginCode by remember { mutableStateOf(graph.webLoginCode.also { graph.webLoginCode = null }) }
-    LaunchedEffect(Unit) { if (webLoginCode != null) webLogin = true }
+    var webLoginCode by remember { mutableStateOf<String?>(null) }
+    // Taken by this project's map only, whether it was showing already or opens for it; nothing suspends before it
+    // is taken, so clearing the key cannot cancel it.
+    LaunchedEffect(graph.webLoginFor) {
+        val (forProject, code) = graph.webLoginFor ?: return@LaunchedEffect
+        if (forProject != project) return@LaunchedEffect
+        graph.webLoginFor = null
+        webLoginCode = code
+        webLogin = true
+    }
     var choosingBasemap by remember { mutableStateOf(false) }
     var editingToolbar by remember { mutableStateOf(false) }
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
