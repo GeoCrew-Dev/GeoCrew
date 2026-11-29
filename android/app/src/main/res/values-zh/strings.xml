@@ -848,4 +848,5 @@
     <string name="ai_action_chat_send">发消息</string>
     <string name="ai_action_app_undo">撤销</string>
     <string name="ai_action_app_redo">重做</string>
+    <string name="ai_offline_only">没设模型服务时，助手只听得懂几个词：撤销、重做、保存、同步。</string>
 </resources>

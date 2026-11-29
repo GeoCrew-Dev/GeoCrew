@@ -42,6 +42,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.ai.ModelClient
 import org.geocrew.core.ai.ModelConfig
 import org.geocrew.core.ai.ModelError
+import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
@@ -141,16 +142,26 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     val refused = stringResource(R.string.ai_refused)
     val unclear = stringResource(R.string.ai_unclear)
     val doneText = stringResource(R.string.ai_done)
+    val noModel = stringResource(R.string.ai_no_model)
     val config = settings.config
     val context = LocalContext.current
     // A step as the user reads it: the action's name in their language where the app has one, else its own.
     fun label(s: Step): String = ACTION_LABELS[s.action]?.let(context::getString) ?: s.name
 
     fun ask() = scope.launch {
-        busy = true
         failure = null
         result = null
         plan = null
+        // A few short commands need no model: no signal, no service, nothing sent (ADR 0011).
+        OfflineCommands.match(said, graph.registry.specs())?.let {
+            plan = it
+            return@launch
+        }
+        if (config == null) {
+            failure = noModel
+            return@launch
+        }
+        busy = true
         val asked = withContext(Dispatchers.IO) {
             runCatching {
                 // Where the user is: the open project and its layers, so the model names them as they are.
@@ -213,10 +224,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         title = { Text(stringResource(R.string.map_ai)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (config == null) {
-                    Text(stringResource(R.string.ai_no_model))
-                    return@Column
-                }
+                if (config == null) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     said, { said = it.take(500) },
                     label = { Text(stringResource(R.string.ai_ask)) },
@@ -247,14 +255,16 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         },
         confirmButton = {
             when {
-                config == null -> TextButton(onClick = onSettings) { Text(stringResource(R.string.ai_set_model)) }
                 plan is Plan.Do -> TextButton(enabled = !busy, onClick = { run((plan as Plan.Do).steps) }) { Text(stringResource(R.string.ai_run)) }
                 else -> TextButton(enabled = !busy && said.isNotBlank(), onClick = { ask() }) { Text(stringResource(R.string.ai_send)) }
             }
         },
         dismissButton = {
-            TextButton(onClick = { if (plan is Plan.Do) plan = null else onDismiss() }) {
-                Text(stringResource(if (plan is Plan.Do) R.string.cancel else R.string.close))
+            Row {
+                if (config == null && plan !is Plan.Do) TextButton(onClick = onSettings) { Text(stringResource(R.string.ai_set_model)) }
+                TextButton(onClick = { if (plan is Plan.Do) plan = null else onDismiss() }) {
+                    Text(stringResource(if (plan is Plan.Do) R.string.cancel else R.string.close))
+                }
             }
         },
     )
