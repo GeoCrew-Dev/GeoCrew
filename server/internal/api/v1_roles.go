@@ -154,13 +154,10 @@ func (s *Server) v1UpdateRole(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Given, even as {} (an empty map, which clears them), they replace the role's; left out, they stay.
 	ds, ok := v1Levels(w, req.LayerDefaults)
 	if !ok {
 		return
-	}
-	// Given, even as {}, they replace the role's; left out, they stay.
-	if ds == nil && len(req.LayerDefaults) > 0 && string(req.LayerDefaults) != "null" {
-		ds = map[string]perm.Level{}
 	}
 	if req.BaseVersion == nil {
 		writeErr(w, http.StatusBadRequest, "invalid", "base_version is required")
