@@ -50,6 +50,7 @@ func Run(t *testing.T, open Opener) {
 		{"Attachments", attachments},
 		{"Uploads", uploads},
 		{"Chat", chat},
+		{"AddDevice", addDevice},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}

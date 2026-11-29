@@ -313,6 +313,7 @@ const (
 	AuditRevokeDevice   = "revoke_device"
 	AuditTransferCode   = "transfer_code"      // a transfer code was issued for Target
 	AuditTransferUsed   = "transfer_code_used" // Target is the device it signed in
+	AuditWebLogin       = "web_login"          // Target is the browser's device (protocol 12.1)
 	AuditCreateRole     = "create_role"
 	AuditUpdateRole     = "update_role"
 	AuditDeleteRole     = "delete_role"
@@ -425,6 +426,9 @@ type Store interface {
 	// JoinWithTransferCode signs a new device in as the code's member, with
 	// their roles and rows. An unknown, used or expired code is store.ErrBadInvite.
 	JoinWithTransferCode(ctx context.Context, code, device string) (Joined, error)
+	// AddDevice signs a new device in for actor, a current member, as a phone
+	// approving a browser's login does (protocol 12.1); it is audited.
+	AddDevice(ctx context.Context, workspaceID, actor, device string) (Joined, error)
 
 	// Roles lists the workspace's roles, most senior first.
 	Roles(ctx context.Context, workspaceID string) ([]Role, error)

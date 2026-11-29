@@ -395,3 +395,33 @@ func (v *V1) Audit(ctx context.Context, workspaceID, actor string, before int64,
 	}
 	return out, rows.Err()
 }
+
+func (v *V1) AddDevice(ctx context.Context, workspaceID, actor, device string) (v1.Joined, error) {
+	device, err := clean(device, 64)
+	if err != nil {
+		return v1.Joined{}, err
+	}
+	tx, ws, _, err := v.begin(ctx, workspaceID)
+	if err != nil {
+		return v1.Joined{}, err
+	}
+	defer tx.Rollback()
+	m, err := v.member(ctx, tx, ws.ID, actor)
+	if errors.Is(err, store.ErrNotFound) {
+		return v1.Joined{}, store.ErrForbidden
+	}
+	if err != nil {
+		return v1.Joined{}, err
+	}
+	at := v.clock()
+	token := randHex(24)
+	dev := v1.Device{ID: randHex(8), MemberID: m.ID, Name: device, CreatedAt: at}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO v1_devices (workspace_id, id, member_id, name, token_hash, created_at) VALUES (?,?,?,?,?,?)`,
+		ws.ID, dev.ID, m.ID, device, hashToken(token), fmtV1Time(at)); err != nil {
+		return v1.Joined{}, err
+	}
+	if err := v.audit(ctx, tx, ws.ID, m.ID, v1.AuditWebLogin, dev.ID, map[string]any{"device": device}, at); err != nil {
+		return v1.Joined{}, err
+	}
+	return v1.Joined{Workspace: ws, Member: m, Device: dev, Token: token}, tx.Commit()
+}
