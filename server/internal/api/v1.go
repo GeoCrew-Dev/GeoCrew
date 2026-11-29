@@ -226,6 +226,10 @@ func (s *Server) v1Join(w http.ResponseWriter, r *http.Request) {
 		j, err = s.V1.Join(r.Context(), req.InviteCode, nickname, device)
 	}
 	s.v1Answer(w, r, http.StatusOK, j, err)
+	// The team hears of the new member, or of a member's new device (protocol 10.2).
+	if err == nil {
+		s.Live.MembersChanged(j.Workspace.ID)
+	}
 }
 
 type v1CtxKey struct{}

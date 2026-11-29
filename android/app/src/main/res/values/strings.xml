@@ -656,6 +656,7 @@
     <string name="team_members">Members</string>
     <string name="team_leader_tag">Leader</string>
     <string name="team_me_tag">Me</string>
+    <string name="team_online_tag">Online</string>
     <string name="team_hand_over_to">Hand the lead to %1$s?</string>
     <string name="team_issue_transfer">Make a phone change code</string>
     <string name="team_remove">Remove</string>

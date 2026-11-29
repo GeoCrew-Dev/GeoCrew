@@ -66,6 +66,9 @@ func TestV1Realtime(t *testing.T) {
 	if p := next(lc, "presence"); p["member"] != member.Member.ID || p["online"] != true {
 		t.Fatalf("presence: %v", p)
 	}
+	// Someone new joins: the team is told to read the members again.
+	e.call("POST", "/api/v1/join", "", map[string]string{"invite_code": leader.Workspace.InviteCode, "nickname": "乙", "device": "q"}, nil)
+	next(lc, "members_changed")
 
 	// The member's position reaches the leader, on the server's clock and with the member said.
 	now := time.Now().UTC()
