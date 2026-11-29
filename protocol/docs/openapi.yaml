@@ -1755,6 +1755,126 @@ paths:
         "204": { description: Kept }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/web/logins:
+    post:
+      tags: [v1]
+      operationId: v1WebLoginStart
+      summary: A login code for a browser, which a member's phone then approves (v1 12.1)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device]
+              properties:
+                device: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "201":
+          description: The pending login
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, code, expires_at]
+                properties:
+                  id: { type: string, description: The browser's own secret for claiming the login }
+                  code: { type: string, description: The code the phone approves }
+                  expires_at: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /api/v1/web/logins/{id}/claim:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [v1]
+      operationId: v1WebLoginClaim
+      summary: The login once a phone approved it, setting the session cookie; 202 while waiting (v1 12.1, 12.2)
+      security: []
+      responses:
+        "200":
+          description: Signed in; the session cookie is set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workspace, member]
+                properties:
+                  workspace: { type: string }
+                  member: { type: string }
+        "202":
+          description: Not approved yet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [waiting] }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/web/session:
+    get:
+      tags: [v1]
+      operationId: v1WebSession
+      summary: Who the browser's session is (v1 12.2)
+      responses:
+        "200":
+          description: The session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workspace, member, nickname]
+                properties:
+                  workspace: { type: string }
+                  member: { type: string }
+                  nickname: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/web/logout:
+    post:
+      tags: [v1]
+      operationId: v1WebLogout
+      summary: Revoke the browser's device and clear its session cookie (v1 12.2)
+      responses:
+        "204": { description: Signed out }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/web-logins:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    post:
+      tags: [v1]
+      operationId: v1WebLoginApprove
+      summary: A member's phone approves a browser's login code, adding a device for the member (v1 12.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: The browser's new device
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device]
+                properties:
+                  device:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      device: { type: string }
+                      created_at: { type: string, format: date-time }
+        "404": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/audit:
     parameters:
       - $ref: "#/components/parameters/ws"
