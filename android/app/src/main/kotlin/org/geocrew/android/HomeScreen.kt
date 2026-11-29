@@ -77,7 +77,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,8 +109,10 @@ private data class ProjectEntry(
     val lines: Long? = null,
     val areas: Long? = null,
     val created: Instant?,
-    // A team's online project (ADR 0018): nothing of it is told, no map of it kept.
+    // A team's project kept in the app (ADR 0018): nothing of it is told, no map of it kept, unless it keeps rows while
+    // closed ([kept]): then its card has its counts and a picture, sealed until shown here.
     val online: Boolean = false,
+    val kept: Boolean = false,
 )
 
 /**
@@ -163,6 +164,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     bytes = p["bytes"]?.jsonPrimitive?.longOrNull,
                     created = p["created"]?.jsonPrimitive?.contentOrNull?.let { c -> runCatching { Instant.parse(c) }.getOrNull() },
                     online = p["online"]?.jsonPrimitive?.contentOrNull == "true",
+                    kept = p["kept"]?.jsonPrimitive?.contentOrNull == "true",
                 )
             }.also { listed ->
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
@@ -220,7 +222,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(shown, key = { it.name }) { project ->
-                        ProjectCard(project, graph.thumbnail(project.name), onClick = { onOpen(project.name) })
+                        ProjectCard(project, picture(graph, project), onClick = { onOpen(project.name) })
                     }
                 }
             }
@@ -355,10 +357,18 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     }
 }
 
+// Where a card's picture comes from: the file of an ordinary project's, the sealed one of a team's kept in the app that
+// keeps rows, none for one that keeps nothing (ADR 0018).
+private fun picture(graph: AppGraph, project: ProjectEntry): (suspend () -> ImageBitmap?)? = when {
+    !project.online -> { -> BitmapFactory.decodeFile(graph.thumbnail(project.name).path)?.asImageBitmap() }
+    project.kept -> { -> graph.cardPicture(project.name)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+    else -> null
+}
+
 @Composable
-private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> Unit) {
+private fun ProjectCard(project: ProjectEntry, picture: (suspend () -> ImageBitmap?)?, onClick: () -> Unit) {
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Thumbnail(thumbnail.takeUnless { project.online }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), if (project.online) Icons.Rounded.CloudQueue else Icons.Rounded.Map)
+        Thumbnail(project, picture, Modifier.fillMaxWidth().aspectRatio(16f / 9f), if (project.online && !project.kept) Icons.Rounded.CloudQueue else Icons.Rounded.Map)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
@@ -374,7 +384,12 @@ private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> U
                 project.layers?.let { pluralStringResource(R.plurals.layers_count, it, it) },
                 project.bytes?.let { Formatter.formatShortFileSize(context, it) },
             )
-            val shown = if (project.online) listOf(stringResource(R.string.project_online)) else contents
+            // One kept in the app says so after what it has; one that keeps nothing tells only that.
+            val shown = when {
+                project.online && !project.kept -> listOf(stringResource(R.string.project_online))
+                project.online -> contents + stringResource(R.string.project_online)
+                else -> contents
+            }
             if (shown.isNotEmpty()) {
                 Text(shown.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -389,11 +404,11 @@ private fun ProjectCard(project: ProjectEntry, thumbnail: File, onClick: () -> U
     }
 }
 
-/** The project's map as it was last left; a plain sign ([sign]) until it has been left once, or with none ([file] null). */
+/** The project's map as it was last left, read by [load]; a plain sign ([sign]) until it has been left once, or with none ([load] null). */
 @Composable
-private fun Thumbnail(file: File?, modifier: Modifier, sign: ImageVector = Icons.Rounded.Map) {
-    val picture by produceState<ImageBitmap?>(null, file) {
-        value = file?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
+private fun Thumbnail(project: ProjectEntry, load: (suspend () -> ImageBitmap?)?, modifier: Modifier, sign: ImageVector = Icons.Rounded.Map) {
+    val picture by produceState<ImageBitmap?>(null, project) {
+        value = load?.let { withContext(Dispatchers.IO) { runCatching { it() }.getOrNull() } }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         val shown = picture

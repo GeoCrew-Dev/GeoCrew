@@ -19,6 +19,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.edit.EditTarget
@@ -48,6 +49,12 @@ class Projects(private val root: File, private val journals: File, online: File?
 
     // Online projects: out of the user's folder, and of backups in the app.
     private val onlineDir = online?.let { File(it, ProjectFormat.PROJECTS) }
+
+    // What the home screen shows of an online project that keeps rows while closed: its card's counts and picture, sealed
+    // like the project (ADR 0018, 2026-11-29). Apart from the project's folder, which moves out whole when it stops being online.
+    private val cardsDir = online?.let { File(it, CARDS) }
+    private fun cardFile(name: String) = File(cardsDir, "$name.json" + Sealing.SUFFIX)
+    private fun pictureFile(name: String) = File(cardsDir, "$name.jpg" + Sealing.SUFFIX)
 
     /** Where exported copies go, next to the projects. */
     val exports: File get() = File(root, EXPORTS)
@@ -92,6 +99,40 @@ class Projects(private val root: File, private val journals: File, online: File?
      * Reads project [name] without opening it for editing: its layers, how many
      * features they have, its size and when it was made.
      */
+    /**
+     * What the card of online project [name] tells while it is closed, as it
+     * was put away: null for one that keeps nothing, or none recorded yet.
+     */
+    fun card(name: String): Summary? = cardFile(name).takeIf { isOnline(name) && it.isFile }?.let { f ->
+        runCatching {
+            val o = Json.parseToJsonElement(String(Sealing.read(f), Charsets.UTF_8)).jsonObject
+            fun n(key: String) = (o[key] as? JsonPrimitive)?.longOrNull ?: 0L
+            Summary(n("layers").toInt(), n("features"), n("bytes"), (o["created"] as? JsonPrimitive)?.contentOrNull, n("points"), n("lines"), n("areas"))
+        }.getOrNull()
+    }
+
+    /** The picture of online project [name]'s map for its card, as JPEG bytes; null when it may keep none, or has none yet. */
+    fun cardPicture(name: String): ByteArray? =
+        pictureFile(name).takeIf { isOnline(name) && it.isFile }?.let { runCatching { Sealing.read(it) }.getOrNull() }
+
+    /**
+     * [jpeg], a picture of online project [name]'s map as it was left,
+     * sealed for its card, and deleted plain. Whether it may stay is told when
+     * the project is put away, by what the member keeps.
+     */
+    fun keepCardPicture(name: String, jpeg: File) {
+        try {
+            if (isOnline(name) && cardsDir != null) Sealing.write(jpeg.readBytes(), pictureFile(name))
+        } finally {
+            jpeg.delete()
+        }
+    }
+
+    private fun forgetCard(name: String) {
+        cardFile(name).delete()
+        pictureFile(name).delete()
+    }
+
     /** The id project [name] was given when made, read without opening it; null when it cannot be read. */
     fun idOf(name: String): String? = if (!gpkg(name).isFile) null else runCatching {
         VectorDataset.open(gpkg(name).path).use { ds ->
@@ -199,9 +240,35 @@ class Projects(private val root: File, private val journals: File, online: File?
             project.close()
             return
         }
-        if (!project.closed) {
+        // A card keeps the counts and the picture only while every layer keeps rows once closed: one that keeps none of
+        // some layer's would show what must not stay (ADR 0018, 2026-11-29).
+        val wasOpen = !project.closed
+        val keeps = wasOpen && runCatching {
+            project.data(Keeping::policy)?.let { p -> project.layers.none { p.level(it.id, System.currentTimeMillis()) == Level.NONE } }
+        }.getOrNull() == true
+        if (wasOpen) {
             project.prune()
             project.close()
+        }
+        if (keeps) {
+            summary(project.name)?.let { s ->
+                runCatching {
+                    Sealing.write(
+                        buildJsonObject {
+                            put("layers", s.layers)
+                            put("features", s.features)
+                            put("bytes", s.bytes)
+                            s.created?.let { put("created", it) }
+                            put("points", s.points)
+                            put("lines", s.lines)
+                            put("areas", s.areas)
+                        }.toString().toByteArray(Charsets.UTF_8),
+                        cardFile(project.name),
+                    )
+                }.onFailure { Log.w("GeoCrew", "cannot keep the card of ${project.name}", it) }
+            }
+        } else if (wasOpen) {
+            forgetCard(project.name)
         }
         project.journals.deleteRecursively()
         // No snapshots either, should one have come along: each is a whole copy of the team's rows.
@@ -225,6 +292,8 @@ class Projects(private val root: File, private val journals: File, online: File?
             .first { !File(dir, it).exists() }
         val to = File(if (online) checkNotNull(onlineDir) { "no place for online projects" } else dir, name)
         require(!to.exists()) { "there is already a project called ${project.name} there" }
+        // Out of the app's files, its card is an ordinary one again; into them, one is made when it is put away.
+        forgetCard(project.name)
         project.close()
         project.journals.deleteRecursively()
         if (!online) {
@@ -254,6 +323,7 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun delete(project: Project) {
         require(isOnline(project.name)) { "${project.name} is no online project" }
+        forgetCard(project.name)
         project.close()
         project.journals.deleteRecursively()
         project.folder.deleteRecursively()
@@ -337,6 +407,9 @@ class Projects(private val root: File, private val journals: File, online: File?
 
         // The folders of export copies of online projects, in the app's own files.
         private const val EXPORT_COPY = "export-copy-"
+
+        // Beside the online projects: the cards of those that keep rows while closed.
+        private const val CARDS = "cards"
 
         /** The folder in the GeoCrew folder where files other apps open with GeoCrew or share to it are put. */
         const val IMPORTS = "导入"

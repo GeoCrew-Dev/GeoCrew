@@ -208,6 +208,17 @@ class AppGraph(private val app: Application) {
     /** The picture of [project]'s map from when it was last left, for its card on the home screen. */
     fun thumbnail(project: String): File = File(app.filesDir, "thumbnails/$project.jpg")
 
+    /**
+     * The picture of online [project]'s map for its card, kept sealed while
+     * it is closed (ADR 0018, 2026-11-29); null when it keeps none. Blocking.
+     */
+    fun cardPicture(project: String): ByteArray? = workspace?.cardPicture(project)
+
+    /** [jpeg], a picture of online [project]'s map as it was left, kept sealed for its card; the file goes. Blocking. */
+    fun keepCardPicture(project: String, jpeg: File) {
+        workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
+    }
+
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
 
