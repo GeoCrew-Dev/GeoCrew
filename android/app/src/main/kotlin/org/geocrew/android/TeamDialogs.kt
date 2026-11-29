@@ -78,6 +78,7 @@ internal class SyncTexts(
     private val badInvite: String,
     private val signedOut: String,
     private val unsupported: String,
+    private val appTooOld: String,
     private val mixed: String,
     private val notLinked: String,
     private val archived: String,
@@ -100,6 +101,7 @@ internal class SyncTexts(
         "bad_invite" -> badInvite
         "unauthorized" -> signedOut
         SyncActions.UNSUPPORTED -> unsupported
+        SyncActions.APP_TOO_OLD -> appTooOld
         SyncActions.MIXED -> mixed
         SyncActions.NOT_LINKED -> notLinked
         "archived" -> archived
@@ -125,6 +127,7 @@ internal fun syncTexts() = SyncTexts(
     badInvite = stringResource(R.string.sync_bad_invite),
     signedOut = stringResource(R.string.sync_signed_out),
     unsupported = stringResource(R.string.sync_unsupported),
+    appTooOld = stringResource(R.string.sync_app_too_old),
     mixed = stringResource(R.string.sync_mixed),
     notLinked = stringResource(R.string.sync_not_linked),
     archived = stringResource(R.string.sync_archived),

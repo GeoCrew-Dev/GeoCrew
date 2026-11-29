@@ -53,6 +53,15 @@ class ReleasesTest {
     }
 
     @Test
+    fun anAppAndAServerGoTogetherOfOneSeries() {
+        assertEquals(true, Releases.sameSeries("0.3.2", "0.3.0"), "patches mix")
+        assertEquals(false, Releases.sameSeries("0.3.2", "0.4.0"), "before 1.0 a minor apart does not")
+        assertEquals(true, Releases.sameSeries("1.2.0", "1.5.1"), "after it, one major")
+        assertEquals(false, Releases.sameSeries("1.2.0", "2.0.0"))
+        assertNull(Releases.sameSeries("0.3.0", "dev"), "a development server says nothing")
+    }
+
+    @Test
     fun sumsAreReadAsSha256sumWritesThem() {
         val hash = "a".repeat(64)
         val sums = Releases.sums("$hash  geocrew-android-0.2.0.apk\n${"B".repeat(64)} *SHA-other\n\nnot a line\n")

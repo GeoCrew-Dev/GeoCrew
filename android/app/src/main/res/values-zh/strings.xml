@@ -926,4 +926,6 @@
     <string name="update_allow_first">请允许同勘安装应用，再点一次「安装」</string>
     <string name="update_auto">自动检查更新</string>
     <string name="update_auto_body">每天打开时查一次</string>
+    <string name="sync_app_too_old">服务器比这台手机上的同勘新，先升级同勘</string>
+    <string name="team_update_together">服务器是 %1$s，这台手机是 %2$s。请全组升级到同一版本</string>
 </resources>

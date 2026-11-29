@@ -52,6 +52,7 @@ class SyncStructureTest {
         val rows = mutableListOf<Pair<Long, String>>()
         var seq = 0L
         var refuse = false // as for a member without edit_schema
+        var protocol = 1
 
         fun json(l: Layer) = buildJsonObject {
             put("id", l.id)
@@ -76,7 +77,9 @@ class SyncStructureTest {
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
             val o = body?.let { Json.parseToJsonElement(it).jsonObject }
             return when {
-                path == "/api/v1/info" -> Reply(200, """{"protocol": 1, "capabilities": ["sync", "create"], "limits": {"max_push_batch": 100, "max_pull_batch": 1000, "max_file_size": 1}}""")
+                path == "/api/v1/info" ->
+                    Reply(200, """{"protocol": $protocol, "version": "0.1.0", "capabilities": ["sync", "create"], "limits": {"max_push_batch": 100, "max_pull_batch": 1000, "max_file_size": 1}}""")
+                method == "GET" && path == "/api/v1/workspaces/w1" -> Reply(200, """{"id": "w1", "name": "组", "leader": "m1", "access_version": 1}""")
                 path == "/api/v1/workspaces" -> Reply(201, """{"workspace": {"id": "w1", "name": "组", "leader": "m1", "invite_code": "K7QX2MPA"}, "member": {"id": "m1"}, "token": "t1"}""")
                 path.endsWith("/schema") -> schema(path.substringAfter("/layers/").substringBefore("/schema"), o!!)
                 method == "DELETE" && path.contains("/layers/") -> {
@@ -346,6 +349,19 @@ class SyncStructureTest {
         assertEquals(1, server.layers.getValue(layerId).fields.count { it.text("name").trim() == "岩性" })
         assertEquals(JsonArray(emptyList()), now.getValue("renamed"))
         assertEquals(0, structure())
+    }
+
+    // The server's version is kept for the team page (releases.md section 6); one of a newer protocol is asked nothing
+    // more (protocol v1 3.3).
+    @Test
+    fun theServersVersionIsKeptAndANewerProtocolStopsTheSync() {
+        shared("版本")
+        output(run(SyncActions.NOW))
+        assertEquals("0.1.0", output(run(SyncActions.STATUS))["server_version"]?.jsonPrimitive?.content)
+        server.protocol = 2
+        val pushes = server.pushes.size
+        assertEquals(SyncActions.APP_TOO_OLD, (run(SyncActions.NOW) as Outcome.Failed).code)
+        assertEquals(pushes, server.pushes.size, "nothing sent")
     }
 
     // Options are of a field's kind (protocol v1 7.4): a field made twice offline with other options keeps two names.
