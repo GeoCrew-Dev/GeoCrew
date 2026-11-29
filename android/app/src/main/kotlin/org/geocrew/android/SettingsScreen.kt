@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
@@ -137,6 +138,16 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
                         trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = graph.updates::changeAuto) },
                         modifier = Modifier.clickable { graph.updates.changeAuto(!graph.updates.auto) },
+                    )
+                }
+                item {
+                    ListItem(
+                        colors = clear,
+                        headlineContent = { Text(stringResource(R.string.update_nightly)) },
+                        supportingContent = { Text(stringResource(R.string.update_nightly_body)) },
+                        leadingContent = { Icon(Icons.Rounded.Science, null) },
+                        trailingContent = { Switch(checked = graph.updates.nightly, onCheckedChange = graph.updates::changeNightly) },
+                        modifier = Modifier.clickable { graph.updates.changeNightly(!graph.updates.nightly) },
                     )
                 }
             }

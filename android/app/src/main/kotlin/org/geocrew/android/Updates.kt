@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -17,7 +18,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,11 +33,12 @@ import org.geocrew.core.sync.Reply
 /**
  * The app's own updates, as protocol/docs/releases.md has them (sections 3
  * and 4): once a day, when the app opens, the newest android-v release on
- * the update feed, offered when it is newer than this build. Downloaded, it
- * is checked against the release's SHA256SUMS and for being this app's newer
- * version signed by the same key (or one it handed over to), then handed to
- * the system installer, where the user says yes. Debug and development
- * builds, and builds for a store, never look.
+ * the update feed, offered when it is newer than this build; nightly builds
+ * too when the user takes them, downloaded at once on Wi-Fi (4.1).
+ * Downloaded, it is checked against the release's SHA256SUMS and for being
+ * this app's newer version signed by the same key (or one it handed over
+ * to), then handed to the system installer, where the user says yes. Debug
+ * and development builds, and builds for a store, never look.
  */
 class Updates(private val app: Application) {
     private val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
@@ -41,9 +46,18 @@ class Updates(private val app: Application) {
     private val info = app.packageManager.getPackageInfo(app.packageName, 0)
     private val installed: ReleaseVersion? = ReleaseVersion.of(info.versionName.orEmpty())
 
-    // An update downloaded in an earlier run was installed or given up: its file goes.
+    // Downloads carry on whatever page is open.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val dir = File(app.cacheDir, DIR)
+
+    // A checked download of an earlier run still past this build stays to be installed; one installed, given up or cut
+    // short goes.
     init {
-        File(app.cacheDir, DIR).deleteRecursively()
+        dir.listFiles()?.forEach { f ->
+            val version = ReleaseVersion.of(f.name.removePrefix("geocrew-android-").removeSuffix(".apk"))
+            val mine = installed
+            if (!f.name.endsWith(".apk") || version == null || mine == null || version <= mine) f.deleteRecursively()
+        }
     }
 
     /** Whether this build looks for updates at all: a release's, versionCode 1 being a development build's. */
@@ -64,6 +78,26 @@ class Updates(private val app: Application) {
     /** The newer release to tell of on the home page: none when the user said not to be told of it. */
     val toTell: Release? get() = newer?.takeIf { it.version.toString() != ignored }
 
+    /** Whether nightly builds are offered too (releases.md 4.1); off unless the user turns it on. */
+    var nightly by mutableStateOf(prefs.getBoolean(NIGHTLY, false))
+        private set
+
+    /** How far the download of [newer] is, 0 to 1, while it goes on; null otherwise. */
+    var progress by mutableStateOf<Float?>(null)
+        private set
+
+    /** [newer]'s APK, downloaded and checked, to install. */
+    var ready by mutableStateOf<File?>(null)
+        private set
+
+    /** Why the last download of [newer] is not to be installed; null when nothing stood in the way. */
+    var problem by mutableStateOf<Reason?>(null)
+        private set
+
+    /** Whether the last download stopped with the network. */
+    var cut by mutableStateOf(false)
+        private set
+
     /** This build's version, as its About page says it. */
     val current: String = info.versionName.orEmpty()
 
@@ -77,6 +111,13 @@ class Updates(private val app: Application) {
         ignored = version
     }
 
+    /** Nightly builds offered too, or not: the next look, made at once, says which is newest. */
+    fun changeNightly(on: Boolean) {
+        prefs.edit { putBoolean(NIGHTLY, on) }
+        nightly = on
+        scope.launch { runCatching { check() }.onSuccess { fetchOnWifi() } }
+    }
+
     fun changeAuto(on: Boolean) {
         prefs.edit { putBoolean(AUTO, on) }
         auto = on
@@ -87,7 +128,42 @@ class Updates(private val app: Application) {
         if (!checks || !auto) return
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(CHECKED, 0) < DAY_MS) return
-        runCatching { check() }.onSuccess { prefs.edit { putLong(CHECKED, now) } }
+        runCatching { check() }.onSuccess {
+            prefs.edit { putLong(CHECKED, now) }
+            fetchOnWifi()
+        }
+    }
+
+    // A nightly build found, on a network that does not count the data (Wi-Fi): downloaded at once (releases.md 4.1).
+    private fun fetchOnWifi() {
+        val release = newer ?: return
+        if (!nightly || !release.version.nightly || ready != null || !unmetered()) return
+        startDownload(release)
+    }
+
+    private fun unmetered(): Boolean {
+        val connectivity = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        return connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
+    }
+
+    /** Downloads [release] in the background, [progress] showing how far, then [ready], [problem] or [cut]. */
+    fun startDownload(release: Release) {
+        if (progress != null) return
+        problem = null
+        cut = false
+        progress = 0f
+        scope.launch {
+            try {
+                ready = download(release) { p -> scope.launch { if (progress != null) progress = p } }
+            } catch (e: Problem) {
+                problem = e.reason
+            } catch (e: IOException) {
+                Log.w("GeoCrew", "update download failed", e)
+                cut = true
+            } finally {
+                progress = null
+            }
+        }
     }
 
     /** A look by hand: as [check], and a version set not to be told of is told of again. */
@@ -102,10 +178,22 @@ class Updates(private val app: Application) {
 
     /** Looks now: the release newer than this build, or null when this one is the newest. Throws when the feed cannot be read. */
     suspend fun check(): Release? {
-        val found = withContext(Dispatchers.IO) { Releases.find(BuildConfig.UPDATE_FEED, PREFIX) { get(it, FEED_TYPE) } }
+        val found = withContext(Dispatchers.IO) { Releases.find(BuildConfig.UPDATE_FEED, PREFIX, nightly) { get(it, FEED_TYPE) } }
         val mine = installed
-        newer = found?.takeIf { mine != null && it.version > mine }
-        return newer
+        val next = found?.takeIf { mine != null && it.version > mine }
+        // Its APK when one came down before; another's (a nightly build after the channel was turned off) goes.
+        val apk = next?.let { File(dir, apkName(it)) }
+        val have = withContext(Dispatchers.IO) {
+            if (progress == null) dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
+            apk?.takeIf { it.isFile && ours(it) }
+        }
+        if (next != newer) {
+            problem = null
+            cut = false
+        }
+        newer = next
+        ready = have
+        return next
     }
 
     /** What stood in the way of an update. */
@@ -134,8 +222,10 @@ class Updates(private val app: Application) {
         val reply = get(sums)
         if (reply.status !in 200..299) throw IOException("SHA256SUMS: ${reply.status}")
         val expected = Releases.sums(reply.body)[name] ?: throw Problem(Reason.NOT_HERE)
-        val dir = File(app.cacheDir, DIR).apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, name)
+        dir.deleteRecursively()
+        dir.mkdirs()
+        // Under another name till it is checked: a file by the APK's name is one to install.
+        val file = File(dir, "$name.part")
         val digest = MessageDigest.getInstance("SHA-256")
         val total = release.sizes[name] ?: -1L
         var done = 0L
@@ -191,7 +281,7 @@ class Updates(private val app: Application) {
             file.delete()
             throw Problem(problem)
         }
-        file
+        File(dir, name).also { check(file.renameTo(it)) { "cannot keep $name" } }
     }
 
     /**
@@ -241,6 +331,7 @@ class Updates(private val app: Application) {
         private const val AUTO = "auto"
         private const val CHECKED = "checked"
         private const val IGNORED = "ignored"
+        private const val NIGHTLY = "nightly"
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val TRIES = 5
         private const val FEED_TYPE = "application/vnd.github+json"

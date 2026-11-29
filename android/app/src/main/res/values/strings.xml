@@ -984,4 +984,7 @@
     <string name="update_notes">What is new</string>
     <string name="update_no_notes">No notes for this version</string>
     <string name="update_ignore">Do not tell me of this version again</string>
+    <string name="update_nightly">Take nightly builds</string>
+    <string name="update_nightly_body">Test versions built every night, which can break. Downloaded at once on Wi-Fi. Turned off, a nightly build stays until the next release</string>
+    <string name="update_downloaded">New version %1$s is downloaded</string>
 </resources>
