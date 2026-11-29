@@ -176,7 +176,7 @@ class Editing(
             if (layer == to) return ActionResult.Failed("same-layer", "the feature is in $to already")
             val source = buffers[layer] ?: return ActionResult.Failed("not-editing", "layer $layer is not being edited")
             val target = buffers[to] ?: return ActionResult.Failed("not-editing", "layer $to is not being edited")
-            if (scopeOf(layer) != scopeOf(to)) return ActionResult.Failed("unsupported", "moving needs one undo history for both layers")
+            if (scopeOf(layer) != scopeOf(to)) return ActionResult.Failed(MOVE_APART, "moving needs one undo history for both layers")
             val from = targets.getValue(layer)
             val into = targets.getValue(to)
             if (fid >= 0 && !from.store.capabilities.delete) return ActionResult.Failed("read-only", "layer $layer does not allow deleting its features")
@@ -273,6 +273,9 @@ class Editing(
     }
 
     companion object {
+        /** A failure: the two layers keep separate undo histories, so a feature cannot move between them. */
+        const val MOVE_APART = "move_apart"
+
         const val START = "layer.edit.start"
         const val SAVE = "layer.edit.save"
         const val DISCARD = "layer.edit.discard"

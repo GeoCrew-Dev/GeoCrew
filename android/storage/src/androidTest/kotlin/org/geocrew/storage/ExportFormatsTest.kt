@@ -86,7 +86,7 @@ class ExportFormatsTest {
         val gpx = export("""{"format": "gpx", "layer": "野外点"}""").readText()
         assertTrue(gpx.contains("""<wpt lat="30.6" lon="114.3"><name>D001</name><desc>花岗岩, "露头"</desc></wpt>""") || gpx.contains("<name>D001</name>"), gpx)
         assertTrue(export("""{"format": "gpx", "layer": "断层"}""").readText().contains("<trk><name>F1</name><trkseg>"))
-        assertEquals("unsupported", (run(Workspace.EXPORT, """{"format": "gpx", "layer": "地块"}""") as Outcome.Failed).code, "GPX has no areas")
+        assertEquals(Workspace.GPX_SHAPES, (run(Workspace.EXPORT, """{"format": "gpx", "layer": "地块"}""") as Outcome.Failed).code, "GPX has no areas")
 
         val dxf = export("""{"format": "dxf", "layer": "断层"}""").readText()
         assertTrue(dxf.contains("ENTITIES") && dxf.contains("LWPOLYLINE") || dxf.contains("POLYLINE"), dxf.take(200))

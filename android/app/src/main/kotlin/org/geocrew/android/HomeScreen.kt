@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import android.util.Log
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -134,7 +135,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     var onlineTeam by remember { mutableStateOf<Triple<String, List<Int>, () -> Unit>?>(null) }
     val sync = syncTexts()
     var failure by remember { mutableStateOf<String?>(null) }
-    val failedText = stringResource(R.string.action_failed)
+    val said = failures()
     val startText = stringResource(R.string.start_failed)
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val grid = rememberLazyGridState()
@@ -159,8 +160,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
                 withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
             }
-            is Outcome.Failed -> failure = (if (listed.code == AppGraph.START_FAILED) startText else failedText).format(listed.message)
-            else -> failure = failedText.format(listed.toString())
+            is Outcome.Failed -> failure = if (listed.code == AppGraph.START_FAILED) startText.also { Log.w("GeoCrew", "start failed: ${listed.message}") } else said.of(listed)
+            else -> failure = said.of(listed)
         }
     }
 
@@ -232,8 +233,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                             withContext(Dispatchers.IO) { graph.thumbnail(name).delete() }
                             onOpen(name)
                         }
-                        is Outcome.Failed -> failure = failedText.format(created.message)
-                        else -> failure = failedText.format(created.toString())
+                        else -> failure = said.of(created)
                     }
                 }
             },

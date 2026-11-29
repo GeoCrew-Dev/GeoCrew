@@ -345,7 +345,7 @@ fun MapScreen(
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
-        failed = stringResource(R.string.action_failed),
+        failed = failures(),
         start = stringResource(R.string.start_failed),
         empty = stringResource(R.string.failure_empty),
         crs = stringResource(R.string.failure_crs),

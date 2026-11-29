@@ -64,7 +64,7 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
     var failure by remember { mutableStateOf<String?>(null) }
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
-        failed = stringResource(R.string.action_failed),
+        failed = failures(),
         start = stringResource(R.string.start_failed),
         sync = syncTexts(),
     )

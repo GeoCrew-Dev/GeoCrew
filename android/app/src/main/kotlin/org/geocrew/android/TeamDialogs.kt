@@ -92,7 +92,7 @@ internal class SyncTexts(
     private val dissolved: String,
     private val removedKept: String,
     private val dissolvedKept: String,
-    private val failed: String,
+    private val failed: Failures,
 ) {
     fun of(outcome: Outcome): String = when ((outcome as? Outcome.Failed)?.code) {
         SyncActions.OFFLINE -> offline
@@ -114,7 +114,7 @@ internal class SyncTexts(
         SyncActions.DISSOLVED -> dissolved
         SyncActions.REMOVED_KEPT -> removedKept
         SyncActions.DISSOLVED_KEPT -> dissolvedKept
-        else -> failed.format((outcome as? Outcome.Failed)?.message ?: outcome.toString())
+        else -> failed.of(outcome)
     }
 }
 
@@ -139,7 +139,7 @@ internal fun syncTexts() = SyncTexts(
     dissolved = stringResource(R.string.sync_dissolved_online),
     removedKept = stringResource(R.string.sync_removed_kept),
     dissolvedKept = stringResource(R.string.sync_dissolved_kept),
-    failed = stringResource(R.string.action_failed),
+    failed = failures(),
 )
 
 // A server's address as typed, https:// in front when no scheme is given. A Chinese keyboard may type full-width
