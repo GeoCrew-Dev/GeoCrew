@@ -1226,7 +1226,7 @@ fun MapScreen(
     fun requestMove(layer: String, fid: Long, to: String) {
         val feature = collections[layer]?.get("features")?.jsonArray?.map { it.jsonObject }
             ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid } ?: return
-        // A value goes along when the other layer has a field of that name that takes it (its type, its range), as the move itself decides.
+        // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
         val takes = formFields(collections[to]).associate { it.name to it.field() }
         val lost = (feature["properties"] as? JsonObject).orEmpty()
             .filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys.toList()
@@ -1242,6 +1242,16 @@ fun MapScreen(
                 failure = texts.of(made)
                 return@once
             }
+        }
+        // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
+        val feature = collections[like]?.get("features")?.jsonArray?.map { it.jsonObject }
+            ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid }
+        val takes = formFields(collections[like]).associate { it.name to it.field() }
+        val lost = (feature?.get("properties") as? JsonObject).orEmpty()
+            .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
+        if (lost.isNotEmpty()) {
+            dropping = Move(like, fid, name, lost)
+            return@once
         }
         if (!startEditing(like) || !startEditing(name)) return@once
         if (act(Editing.MOVE, buildJsonObject { put("layer", like); put("fid", fid); put("to", name) })) {
