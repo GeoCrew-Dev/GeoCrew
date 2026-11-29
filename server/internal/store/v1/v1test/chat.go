@@ -78,6 +78,9 @@ func chat(t *testing.T, open Opener) {
 	if again, created, err := s.CreateChannel(ctx, ws, l, v1.ChannelInput{ID: uuid(1), Name: "外业"}); err != nil || created || again.ID != field.ID {
 		t.Fatalf("the same id again: %v %v %+v", err, created, again)
 	}
+	if _, _, err := s.CreateChannel(ctx, ws, l, v1.ChannelInput{ID: "a/b", Name: "斜杠"}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("an id no path can name: %v", err)
+	}
 	if _, _, err := s.CreateChannel(ctx, ws, l, v1.ChannelInput{ID: uuid(2), Name: " 外业 "}); !errors.Is(err, v1.ErrNameTaken) {
 		t.Fatalf("the same name: %v", err)
 	}
@@ -166,8 +169,14 @@ func chat(t *testing.T, open Opener) {
 	if err := s.MarkRead(ctx, ws, b, v1.Lobby, 1); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := channelByID(t, s, ws, b, v1.Lobby); got.Unread != 0 || got.ReadSeq != 1000 {
-		t.Fatalf("after reading: %+v", got)
+	if got, _ := channelByID(t, s, ws, b, v1.Lobby); got.Unread != 0 || got.ReadSeq != got.LastSeq {
+		t.Fatalf("after reading, not past the newest: %+v", got)
+	}
+	if _, _, err := s.PostMessage(ctx, ws, a, v1.Lobby, v1.MessageInput{ID: uuid(132), Text: "还在吗"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := channelByID(t, s, ws, b, v1.Lobby); got.Unread != 1 {
+		t.Fatalf("a message after reading far ahead: %+v", got)
 	}
 	if err := s.MarkRead(ctx, ws, b, field.ID, 1); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("b reads where b cannot see: %v", err)
@@ -180,6 +189,10 @@ func chat(t *testing.T, open Opener) {
 		t.Fatalf("not uploaded: %v", err)
 	}
 	uploaded(t, s, ws, a, voiceSHA)
+	wrong := []v1.MessageFile{{SHA256: voiceSHA, Type: "image/jpeg", Size: 3, Name: "x.jpg"}}
+	if _, _, err := s.PostMessage(ctx, ws, a, v1.Lobby, v1.MessageInput{ID: uuid(144), Files: wrong}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("a file said to be what it is not: %v", err)
+	}
 	if _, _, err := s.PostMessage(ctx, ws, b, v1.Lobby, v1.MessageInput{ID: uuid(141), Files: voice}); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("b sends a file b may not have: %v", err)
 	}
@@ -355,6 +368,18 @@ func chat(t *testing.T, open Opener) {
 	}
 	if _, _, err := s.PostMessage(ctx, ws, l, v1.Lobby, v1.MessageInput{ID: uuid(170), Text: "x"}); !errors.Is(err, store.ErrArchived) {
 		t.Fatalf("archived: %v", err)
+	}
+	if _, err := s.React(ctx, ws, b, v1.Lobby, hello.ID, "✅", true); !errors.Is(err, store.ErrArchived) {
+		t.Fatalf("a reaction when archived: %v", err)
+	}
+	if _, err := s.DeleteMessage(ctx, ws, a, v1.Lobby, hello.ID); !errors.Is(err, store.ErrArchived) {
+		t.Fatalf("a delete when archived: %v", err)
+	}
+	if err := s.DeleteChannel(ctx, ws, l, news.ID); !errors.Is(err, store.ErrArchived) {
+		t.Fatalf("a channel delete when archived: %v", err)
+	}
+	if _, _, err := s.Messages(ctx, ws, b, v1.Lobby, 0, 0, 0); err != nil {
+		t.Fatalf("reading when archived: %v", err)
 	}
 
 	// Members of a "keep your own" workspace do not message each other.
