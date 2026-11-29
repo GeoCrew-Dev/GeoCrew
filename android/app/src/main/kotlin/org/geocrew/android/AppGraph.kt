@@ -76,6 +76,7 @@ class AppGraph(private val app: Application) {
     }
     private var workspace: Workspace? = null
     private var workspaceRoot: File? = null
+    private var sync: SyncActions? = null
 
     /** Whether projects can go in /sdcard/GeoCrew, read and written by path (ADR 0002). */
     val hasAllFilesAccess: Boolean get() = Environment.isExternalStorageManager()
@@ -127,10 +128,19 @@ class AppGraph(private val app: Application) {
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage.
-        SyncActions(ws, File(app.noBackupFilesDir, "sync")).actions.forEach(registry::register)
+        sync = SyncActions(ws, File(app.noBackupFilesDir, "sync")).also { it.actions.forEach(registry::register) }
         workspaceRoot = folder
         workspace = ws
         return ws
+    }
+
+    /**
+     * Follows team project [project]'s realtime channel (protocol v1 10) until
+     * cancelled, each message to [onMessage]; nothing when the workspace cannot start.
+     */
+    suspend fun followTeam(project: String, onMessage: suspend (JsonObject) -> Unit) {
+        withContext(Dispatchers.IO) { runCatching { start() } }
+        sync?.follow(project, onMessage)
     }
 
     /** Runs an action for the user, off the main thread, once the workspace is ready. */
