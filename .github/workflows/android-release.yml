@@ -1,38 +1,97 @@
 name: Android release
 
-# Push a tag like android-v0.1.0 to publish: the signed APK, SHA256SUMS, and
-# release notes from the Conventional Commits under android/ since the
-# previous android tag. The app's update check reads exactly these files
-# (protocol/docs/releases.md). The release key comes from the repository's
-# secrets, as docs/android-release.md says; without them nothing is published.
+# Publishes the Android app (protocol/docs/releases.md):
+# - a release: push a tag like android-v0.1.0;
+# - a nightly build: every night when main has something new since the last
+#   Android tag, of the version main is heading for (android/version.properties),
+#   android-v0.1.0-nightly.12, as a prerelease; the last seven are kept.
+# Each is the signed APK, SHA256SUMS, and release notes from the Conventional
+# Commits under android/ since the previous Android tag. The release key comes
+# from the repository's secrets (docs/android-release.md): without them a
+# pushed tag fails, and nightly builds wait.
 on:
   push:
     tags: ["android-v*.*.*"]
+  schedule:
+    - cron: "0 18 * * *" # 02:00 in China
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.event_name == 'push' && github.ref || 'nightly' }}
+
 jobs:
-  release:
+  meta:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      nightly: ${{ steps.meta.outputs.nightly }}
+      skip: ${{ steps.meta.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: meta
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         run: |
-          version="${GITHUB_REF_NAME#android-v}"
-          # A versionCode is made of it (releases.md section 4): a prerelease needs a number, 0.1.0-rc.1.
-          # Its last number at most 98, and parts that keep the versionCode within an Int.
-          if ! [[ "$version" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9A-Za-z.]*[^0-9][0-9]{1,2})?$ ]] || [[ "$version" =~ -.*99$ ]]; then
-            echo "::error::$GITHUB_REF_NAME: tag a release as android-v0.1.0, or android-v0.1.0-rc.1 for a prerelease"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#android-v}"
+            nightly=false
+          else
+            base=$(sed -n 's/^version=//p' android/version.properties | tr -d '\r')
+            if git rev-parse -q --verify "refs/tags/android-v$base" >/dev/null; then
+              echo "::error::android-v$base is out: raise android/version.properties to the next version"
+              exit 1
+            fi
+            # Only when something went in since the last Android tag, released or nightly.
+            last=$(git describe --tags --abbrev=0 --match 'android-v*' HEAD 2>/dev/null || true)
+            if [ -n "$last" ] && git diff --quiet "$last" HEAD -- android server protocol; then
+              echo "nothing new since $last"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$HAS_KEY" != true ]; then
+              echo "::notice::no release key yet (docs/android-release.md): no nightly build"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            n=$(git tag -l "android-v$base-nightly.*" | sed "s/^android-v$base-nightly\.//" | sort -n | tail -n 1)
+            version="$base-nightly.$(( ${n:-0} + 1 ))"
+            tag="android-v$version"
+            nightly=true
+          fi
+          # A versionCode is made of it (releases.md section 4): a release, or a nightly build of one.
+          if ! [[ "$version" =~ ^([0-9]|1[0-9]|20)\.[0-9]{1,2}\.[0-9]{1,2}(-nightly\.([1-9][0-9]{0,3}))?$ ]] || [ "${BASH_REMATCH[3]:-0}" -gt 9998 ]; then
+            echo "::error::$tag: tag a release as android-v0.1.0; nightly builds are android-v0.1.0-nightly.12"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "nightly=$nightly"
+            if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: meta
+    if: needs.meta.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Put the release key in place
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -61,7 +120,6 @@ jobs:
         run: bash scripts/fetch-native.sh
       - name: Build the signed APK
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
           GEOCREW_KEYSTORE: ${{ runner.temp }}/release.jks
           GEOCREW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GEOCREW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -80,13 +138,26 @@ jobs:
           (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
       - name: Release notes
         working-directory: .
-        run: .github/scripts/changelog.sh "$GITHUB_REF_NAME" android > notes.md && cat notes.md
+        run: |
+          # A nightly build's tag is made with its release; here, for the notes, it is put on this commit first.
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag "$TAG" "$GITHUB_SHA"
+          .github/scripts/changelog.sh "$TAG" android > notes.md && cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
-          name: 同勘安卓 ${{ steps.meta.outputs.version }}
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: 同勘安卓 ${{ env.VERSION }}
           body_path: notes.md
-          prerelease: ${{ steps.meta.outputs.prerelease }}
+          prerelease: ${{ needs.meta.outputs.prerelease }}
           files: android/dist/*
+      - name: Keep the last seven nightly builds
+        if: needs.meta.outputs.nightly == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' \
+            | grep -E '^android-v[0-9.]+-nightly\.[0-9]+$' | sort -V -r | tail -n +8 \
+            | while read -r old; do gh release delete "$old" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
       - name: Forget the release key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"

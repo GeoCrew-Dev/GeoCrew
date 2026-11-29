@@ -36,24 +36,28 @@ val lanServerBuilds = mapOf("arm64-v8a" to "arm64").map { (abi, arch) ->
 
 // The version, from -Pgeocrew.version (the release workflow gives the tag's), and its versionCode as
 // protocol/docs/releases.md (section 4) has it, so that a newer version always installs over an older one. Without it,
-// or with one that is no release (0.1.0-dev), a development build: versionCode 1, and no update check.
-val appVersion = providers.gradleProperty("geocrew.version").getOrElse("0.1.0-dev")
+// a development build of the version main is heading for (android/version.properties), 0.1.0-dev: versionCode 1, and
+// no update check.
+val nextVersion = rootProject.file("version.properties").readLines().firstNotNullOfOrNull { Regex("""version=(.+)""").matchEntire(it.trim())?.groupValues?.get(1) }
+val appVersion = providers.gradleProperty("geocrew.version").getOrElse("${nextVersion ?: "0.0.0"}-dev")
 val appVersionCode = versionCodeOf(appVersion)
 
 fun versionCodeOf(version: String): Int? {
-    val m = Regex("""(\d+)\.(\d+)\.(\d+)(-.+)?""").matchEntire(version) ?: return null
+    val m = Regex("""(\d+)\.(\d+)\.(\d+)(-nightly\.(\d+))?""").matchEntire(version) ?: return null
     val (major, minor, patch) = (1..3).map { m.groupValues[it].toInt() }
-    if (minor > 99 || patch > 99) return null
-    val suffix = m.groupValues[4]
-    // A final release 99; a prerelease the number in its suffix, rc.2 -> 2.
-    val n = if (suffix.isEmpty()) 99 else Regex("""\d+""").findAll(suffix).lastOrNull()?.value?.toIntOrNull()?.takeIf { it <= 98 } ?: return null
-    return ((major * 100 + minor) * 100 + patch) * 100 + n
+    if (major > 20 || minor > 99 || patch > 99) return null
+    // A release 9999; a nightly build the number after nightly., 12 for -nightly.12 (releases.md 4.1).
+    val n = if (m.groupValues[4].isEmpty()) 9999 else m.groupValues[5].toIntOrNull()?.takeIf { it in 1..9998 } ?: return null
+    return ((major * 100 + minor) * 100 + patch) * 10000 + n
 }
 
 // Where the app looks for its updates (protocol/docs/releases.md section 3): -Pgeocrew.updateFeed for a mirror's.
 // -Pgeocrew.store=true for a build a store or F-Droid updates: it never looks.
 val updateFeed = providers.gradleProperty("geocrew.updateFeed").getOrElse("https://api.github.com/repos/GeoCrew-Dev/GeoCrew/releases?per_page=100")
 val forStore = providers.gradleProperty("geocrew.store").map { it.toBoolean() }.getOrElse(false)
+
+// The emulator's x86_64 libraries go into a release only with -Pgeocrew.emulator=true, to try a release there.
+val forEmulator = providers.gradleProperty("geocrew.emulator").map { it.toBoolean() }.getOrElse(false)
 
 // The release key, from the environment (the release workflow's secrets, docs/android-release.md); without it a
 // release build is unsigned.
@@ -69,7 +73,6 @@ android {
         targetSdk = 36
         versionCode = appVersionCode ?: 1
         versionName = appVersion
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // 64-bit only (ADR 0002)
         buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
         buildConfigField("boolean", "CHECK_UPDATES", (!forStore).toString())
     }
@@ -83,9 +86,17 @@ android {
             }
         }
     }
+    // 64-bit only (ADR 0002). A release is for phones: x86_64 is for the emulator, and would make every download a third
+    // bigger.
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
-        release { signingConfig = signingConfigs.findByName("release") }
+        debug {
+            applicationIdSuffix = ".debug"
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            ndk { abiFilters += listOf("arm64-v8a") + (if (forEmulator) listOf("x86_64") else emptyList()) }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

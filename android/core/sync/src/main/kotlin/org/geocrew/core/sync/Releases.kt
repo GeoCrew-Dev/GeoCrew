@@ -11,7 +11,8 @@ import kotlinx.serialization.json.longOrNull
 /**
  * A version as protocol/docs/releases.md (section 1) compares them: major,
  * minor and patch as numbers; with the same numbers one with a [suffix]
- * (0.3.0-rc.1) comes before one without, and two suffixes go as strings.
+ * (0.3.0-nightly.12) comes before one without, and two suffixes go part by
+ * part as semantic versioning has it: nightly.9 before nightly.10.
  */
 data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val suffix: String? = null) : Comparable<ReleaseVersion> {
     override fun compareTo(other: ReleaseVersion): Int {
@@ -21,8 +22,29 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val su
             suffix == other.suffix -> 0
             suffix == null -> 1
             other.suffix == null -> -1
-            else -> suffix.compareTo(other.suffix)
+            else -> comparePre(suffix, other.suffix)
         }
+    }
+
+    /** Whether this is a nightly build's (releases.md 4.1): nightly.12. */
+    val nightly: Boolean get() = suffix?.startsWith("nightly.") == true
+
+    // Two suffixes' dot-separated parts one by one: numbers as numbers and before words; with equal parts, the shorter first.
+    private fun comparePre(a: String, b: String): Int {
+        val ap = a.split('.')
+        val bp = b.split('.')
+        for (i in 0 until minOf(ap.size, bp.size)) {
+            val x = ap[i].toLongOrNull()
+            val y = bp[i].toLongOrNull()
+            val c = when {
+                x != null && y != null -> x.compareTo(y)
+                x != null -> -1
+                y != null -> 1
+                else -> ap[i].compareTo(bp[i])
+            }
+            if (c != 0) return c
+        }
+        return ap.size.compareTo(bp.size)
     }
 
     override fun toString(): String = "$major.$minor.$patch" + (suffix?.let { "-$it" } ?: "")

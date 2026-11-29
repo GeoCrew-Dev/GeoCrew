@@ -15,6 +15,7 @@ package update
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -260,10 +261,35 @@ func Compare(a, b string) int {
 		return 1
 	case pb.pre == "":
 		return -1
-	case pa.pre < pb.pre:
-		return -1
 	}
-	return 1
+	return comparePre(pa.pre, pb.pre)
+}
+
+// comparePre orders two pre-release suffixes as semantic versioning does
+// (releases.md section 1): their dot-separated parts one by one, numbers
+// as numbers and before words (rc.9 before rc.10), and with equal parts
+// the shorter suffix first.
+func comparePre(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, xErr := strconv.Atoi(as[i])
+		y, yErr := strconv.Atoi(bs[i])
+		switch {
+		case xErr == nil && yErr == nil:
+			if x != y {
+				return cmp.Compare(x, y)
+			}
+		case xErr == nil:
+			return -1
+		case yErr == nil:
+			return 1
+		default:
+			if c := strings.Compare(as[i], bs[i]); c != 0 {
+				return c
+			}
+		}
+	}
+	return cmp.Compare(len(as), len(bs))
 }
 
 // Newer reports whether latest is a newer release than current. A
