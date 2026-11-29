@@ -44,5 +44,5 @@
 
 ## 发布
 
-- 标签带组件前缀：`server-v0.3.0`、`android-v0.3.0`。
+- 标签带组件前缀：`server-v0.3.0`、`android-v0.3.0`。安卓的签名密钥和发布步骤见 [docs/android-release.md](docs/android-release.md)。
 - 更新检查读 GitHub 的发布列表，每个组件只取带自己前缀的版本，见 `protocol/docs/releases.md`。

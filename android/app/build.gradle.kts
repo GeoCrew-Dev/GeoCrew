@@ -34,6 +34,26 @@ val lanServerBuilds = mapOf("arm64-v8a" to "arm64").map { (abi, arch) ->
     }
 }
 
+// The version, from -Pgeocrew.version (the release workflow gives the tag's), and its versionCode as
+// protocol/docs/releases.md (section 4) has it, so that a newer version always installs over an older one. Without it,
+// or with one that is no release (0.1.0-dev), a development build: versionCode 1, and no update check.
+val appVersion = providers.gradleProperty("geocrew.version").getOrElse("0.1.0-dev")
+val appVersionCode = versionCodeOf(appVersion)
+
+fun versionCodeOf(version: String): Int? {
+    val m = Regex("""(\d+)\.(\d+)\.(\d+)(-.+)?""").matchEntire(version) ?: return null
+    val (major, minor, patch) = (1..3).map { m.groupValues[it].toInt() }
+    if (minor > 99 || patch > 99) return null
+    val suffix = m.groupValues[4]
+    // A final release 99; a prerelease the number in its suffix, rc.2 -> 2.
+    val n = if (suffix.isEmpty()) 99 else Regex("""\d+""").findAll(suffix).lastOrNull()?.value?.toIntOrNull()?.takeIf { it <= 98 } ?: return null
+    return ((major * 100 + minor) * 100 + patch) * 100 + n
+}
+
+// The release key, from the environment (the release workflow's secrets, docs/android-release.md); without it a
+// release build is unsigned.
+val releaseKeystore = providers.environmentVariable("GEOCREW_KEYSTORE").orNull
+
 android {
     namespace = "org.geocrew.android"
     compileSdk = 36
@@ -42,12 +62,23 @@ android {
         applicationId = "org.geocrew.android"
         minSdk = 31 // ADR 0002
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-dev"
+        versionCode = appVersionCode ?: 1
+        versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // 64-bit only (ADR 0002)
+    }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("GEOCREW_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("GEOCREW_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("GEOCREW_KEY_PASSWORD").get()
+            }
+        }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        release { signingConfig = signingConfigs.findByName("release") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
