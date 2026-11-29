@@ -6,6 +6,7 @@ import java.net.URI
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -137,7 +138,7 @@ class ModelClient(private val config: ModelConfig, private val transport: ModelT
         is ChatMessage.Tool -> buildJsonObject { put("role", "tool"); put("tool_call_id", m.callId); put("content", m.result) }
         is ChatMessage.Assistant -> buildJsonObject {
             put("role", "assistant")
-            put("content", m.text?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            put("content", m.text?.let(::JsonPrimitive) ?: JsonNull)
             if (m.calls.isNotEmpty()) {
                 put("tool_calls", buildJsonArray {
                     for (c in m.calls) addJsonObject {

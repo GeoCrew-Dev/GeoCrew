@@ -291,10 +291,9 @@ private val ACTION_LABELS = mapOf(
     "app.redo" to R.string.ai_action_app_redo,
 )
 
-// A step's parameters as a short line for the card: name and value, the long ones cut.
-private fun paramsText(params: JsonObject): String = params.entries.joinToString(" · ") { (k, v) ->
-    val text = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
-    "$k: ${text.take(40)}"
+// A step's values as a short line for the card, the long ones cut: the step's label says what they are.
+private fun paramsText(params: JsonObject): String = params.values.joinToString(" · ") { v ->
+    ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()).take(40)
 }
 
 // An address the key may go to: https, or plain http to this phone or a private network (a team's own model nearby).
