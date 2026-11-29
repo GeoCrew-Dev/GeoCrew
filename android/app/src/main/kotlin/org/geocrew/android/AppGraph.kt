@@ -89,7 +89,7 @@ class AppGraph(private val app: Application) {
     /** Whether the permission screen has something to ask: it is left out once each permission is granted or skipped. */
     fun needsPermissions(context: Context): Boolean =
         (!hasAllFilesAccess && !settings.ownFolderChosen) || (!hasLocation(context) && !settings.locationAsked) ||
-            (!mayUseCamera(context) && !settings.cameraAsked) || (!notificationsShown(context) && !settings.notificationsAsked) ||
+            (!mayUseCamera(context) && !settings.cameraAsked) || (!mayRecord(context) && !settings.micAsked) || (!notificationsShown(context) && !settings.notificationsAsked) ||
             (!unrestricted(context) && !settings.batteryAsked && !settings.batteryPrompted)
 
     /**

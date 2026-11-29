@@ -1,5 +1,28 @@
 package org.geocrew.android
 
+import android.Manifest
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.putJsonArray
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.format.DateUtils
@@ -57,6 +80,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -350,6 +374,26 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
     val list = rememberLazyListState()
     val locate = mayLocate(context)
     val phone by rememberPhonePosition(locate)
+    var attaching by remember { mutableStateOf(false) }
+    var recordingSince by remember { mutableStateOf<Long?>(null) }
+    var recordedMs by remember { mutableLongStateOf(0L) }
+    var viewing by remember { mutableStateOf<JsonObject?>(null) }
+    val recorder = remember { VoiceRecorder(context) }
+    val player = remember { VoicePlayer() }
+    DisposableEffect(Unit) { onDispose { recorder.cancel(); player.stop() } }
+    val micFailed = stringResource(R.string.chat_mic_failed)
+    val tooShort = stringResource(R.string.chat_too_short)
+    val voiceName = stringResource(R.string.chat_voice_name)
+    val stayInApp = stringResource(R.string.chat_stays_in_app)
+    val openText = stringResource(R.string.attachment_open_with)
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { graph.settings.markMicAsked() }
+    LaunchedEffect(recordingSince) {
+        val since = recordingSince ?: return@LaunchedEffect
+        while (true) {
+            recordedMs = SystemClock.elapsedRealtime() - since
+            delay(200)
+        }
+    }
 
     // The newest page, as the server and this phone have it; read up to its last message.
     suspend fun load() {
@@ -409,6 +453,54 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
         replyTo = null
         val done = graph.invoke(ChatActions.SEND, params)
         if (done is Outcome.Done) load() else failure = failed(done)
+    }
+
+    // A file of this phone's to send, as a path; the chat keeps its own copy by hash, so this one goes after.
+    fun sendFile(file: File, type: String, name: String, durationMs: Long? = null) = scope.launch {
+        val done = graph.invoke(ChatActions.SEND, buildJsonObject {
+            put("channel", channel)
+            putJsonArray("files") {
+                add(buildJsonObject {
+                    put("path", file.path)
+                    put("type", type)
+                    put("name", name)
+                    durationMs?.let { put("duration_ms", it) }
+                })
+            }
+        })
+        withContext(Dispatchers.IO) { file.delete() }
+        if (done is Outcome.Done) load() else failure = failed(done)
+    }
+
+    // What another app gave, copied in first.
+    fun sendPicked(uri: Uri?) {
+        uri ?: return
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) { copyIn(context, uri) }
+            if (picked == null) failure = failed(Outcome.Failed("", "")) else sendFile(picked.first, picked.second, picked.first.name)
+        }
+    }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { sendPicked(it) }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendPicked(it) }
+
+    // A file of a message: fetched once, then played, shown, or opened in another app.
+    fun openFile(f: JsonObject) {
+        scope.launch {
+            val done = graph.invoke(ChatActions.FILE, buildJsonObject { put("sha256", f.text("sha256").orEmpty()) })
+            if (done !is Outcome.Done) {
+                failure = failed(done)
+                return@launch
+            }
+            val path = done.output.jsonObject.text("path").orEmpty()
+            val type = f.text("type").orEmpty()
+            when {
+                f["duration_ms"] != null -> player.toggle(f.text("sha256").orEmpty(), path)
+                type.startsWith("image/") -> viewing = buildJsonObject { put("path", path); put("name", f.text("name").orEmpty()) }
+                // A team's online project keeps its files in the app (ADR 0018).
+                graph.isOnline(project) -> failure = stayInApp
+                else -> withContext(Dispatchers.IO) { handOut(context, File(path), f.text("name").orEmpty()) }?.let { openWith(context, it, openText) }
+            }
+        }
     }
 
     LaunchedEffect(project, channel) {
@@ -477,17 +569,86 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { emoji = !emoji }) { Icon(Icons.Rounded.SentimentSatisfied, stringResource(R.string.chat_emoji)) }
                     if (editing == null) {
-                        IconButton(enabled = phone != null, onClick = {
-                            phone?.let { p -> send(buildJsonObject { putJsonObject("place") { put("lon", p.longitude); put("lat", p.latitude) } }) }
-                        }) { Icon(Icons.Rounded.Place, stringResource(R.string.chat_send_place)) }
+                        Box {
+                            IconButton(onClick = { attaching = true }) { Icon(Icons.Rounded.AddCircleOutline, stringResource(R.string.chat_attach)) }
+                            DropdownMenu(expanded = attaching, onDismissRequest = { attaching = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_pick_photo)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                                    onClick = {
+                                        attaching = false
+                                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_pick_file)) },
+                                    leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                                    onClick = { attaching = false; pickFile.launch(arrayOf("*/*")) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_send_place)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Place, null) },
+                                    enabled = phone != null,
+                                    onClick = {
+                                        attaching = false
+                                        phone?.let { p -> send(buildJsonObject { putJsonObject("place") { put("lon", p.longitude); put("lat", p.latitude) } }) }
+                                    },
+                                )
+                            }
+                        }
                     }
-                    TextField(
-                        text, { text = it.take(2000) },
-                        placeholder = { Text(stringResource(R.string.chat_hint)) },
-                        maxLines = 5,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(enabled = text.isNotBlank(), onClick = { send() }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send)) }
+                    val since = recordingSince
+                    if (since != null) {
+                        Text(
+                            stringResource(R.string.chat_release_to_send, (recordedMs / 1000).toInt()),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 16.dp),
+                        )
+                    } else {
+                        TextField(
+                            text, { text = it.take(2000) },
+                            placeholder = { Text(stringResource(R.string.chat_hint)) },
+                            maxLines = 5,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (text.isBlank() && editing == null) {
+                        // Hold to talk: let go to send; a moment is too short to count.
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .background(if (since != null) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onPress = {
+                                        if (!mayRecord(context)) {
+                                            askMic.launch(Manifest.permission.RECORD_AUDIO)
+                                            return@detectTapGestures
+                                        }
+                                        if (!recorder.start()) {
+                                            failure = micFailed
+                                            return@detectTapGestures
+                                        }
+                                        recordingSince = SystemClock.elapsedRealtime()
+                                        tryAwaitRelease()
+                                        recordingSince = null
+                                        val got = recorder.stop()
+                                        if (got == null) {
+                                            failure = tooShort
+                                        } else {
+                                            sendFile(got.first, "audio/mp4", voiceName, got.second)
+                                        }
+                                    })
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Mic, stringResource(R.string.chat_hold_to_talk),
+                                tint = if (since != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        IconButton(enabled = text.isNotBlank(), onClick = { send() }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send)) }
+                    }
                 }
             }
         },
@@ -498,7 +659,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, onPlace, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, ::openFile, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -549,6 +710,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
         }
     }
 
+    viewing?.let { PhotoViewer(it, handOut = false) { viewing = null } }
     failure?.let { FailureDialog(it) { failure = null } }
 }
 
@@ -563,7 +725,7 @@ private fun JsonObject.reactors(e: String): List<String> =
     ((this["reactions"] as? JsonObject)?.get(e) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
 @Composable
-private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, onPlace: (Double, Double) -> Unit, onReact: (String, Boolean) -> Unit, modifier: Modifier) {
+private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit, onFile: (JsonObject) -> Unit, onReact: (String, Boolean) -> Unit, modifier: Modifier) {
     val mine = m.text("mine") == "true"
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -596,10 +758,26 @@ private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, onPlace: (
                 m.text("text")?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 for (f in m["files"]?.jsonArray.orEmpty().map { it.jsonObject }) {
                     val seconds = (f["duration_ms"] as? JsonPrimitive)?.longOrNull?.let { ((it + 999) / 1000).toInt() }
-                    Text(
-                        if (seconds != null) pluralStringResource(R.plurals.chat_voice, seconds, seconds) else f.text("name").orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    val type = f.text("type").orEmpty()
+                    val icon = when {
+                        seconds != null -> if (playing == f.text("sha256")) Icons.Rounded.Stop else Icons.Rounded.PlayArrow
+                        type.startsWith("image/") -> Icons.Rounded.Image
+                        type.startsWith("video/") -> Icons.Rounded.Movie
+                        else -> Icons.Rounded.AttachFile
+                    }
+                    Row(
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = m.text("pending") == null) { onFile(f) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, modifier = Modifier.size(20.dp))
+                        Text(
+                            if (seconds != null) pluralStringResource(R.plurals.chat_voice, seconds, seconds) else f.text("name").orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
                 (m["ref"] as? JsonObject)?.let { ref ->
                     val lon = (ref["lon"] as? JsonPrimitive)?.doubleOrNull
@@ -643,3 +821,23 @@ private fun Bubble(m: JsonObject, all: List<JsonObject>, me: String?, onPlace: (
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.longOrNull ?: 0
+
+// Names of files as they come: no folder in them.
+private val SEPARATORS = Regex("[/\\\\]")
+
+// What another app gave (a photo, a video, a file) copied into the cache under its own name, with its type; null when it cannot be read.
+private fun copyIn(context: Context, uri: Uri): Pair<File, String>? = runCatching {
+    val resolver = context.contentResolver
+    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        ?.replace(SEPARATORS, "_")?.takeIf { it.isNotBlank() } ?: "file"
+    val folder = File(context.cacheDir, "outgoing/" + UUID.randomUUID()).apply { mkdirs() }
+    val target = File(folder, name)
+    checkNotNull(resolver.openInputStream(uri)).use { input -> target.outputStream().use { input.copyTo(it) } }
+    target to (resolver.getType(uri) ?: "application/octet-stream")
+}.getOrNull()
+
+// A message's file copied where other apps may be handed it, under its own name.
+private fun handOut(context: Context, file: File, name: String): File? = runCatching {
+    val folder = File(context.cacheDir, "chat-open").apply { mkdirs() }
+    file.copyTo(File(folder, name.replace(SEPARATORS, "_").ifBlank { file.name }), overwrite = true)
+}.getOrNull()

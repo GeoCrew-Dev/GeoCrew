@@ -762,4 +762,15 @@
         <item quantity="one">语音 %d 秒</item>
         <item quantity="other">语音 %d 秒</item>
     </plurals>
+    <string name="chat_attach">添加</string>
+    <string name="chat_pick_photo">照片或视频</string>
+    <string name="chat_pick_file">文件</string>
+    <string name="chat_hold_to_talk">按住说话</string>
+    <string name="chat_release_to_send">松开发送 · %1$d 秒</string>
+    <string name="chat_too_short">时间太短。说话时一直按住按钮。</string>
+    <string name="chat_mic_failed">麦克风正被占用，请再试一次。</string>
+    <string name="chat_voice_name">语音</string>
+    <string name="chat_stays_in_app">这个团队的文件只能在同勘里看</string>
+    <string name="permission_mic">麦克风</string>
+    <string name="permission_mic_body">给队友发语音消息。</string>
 </resources>

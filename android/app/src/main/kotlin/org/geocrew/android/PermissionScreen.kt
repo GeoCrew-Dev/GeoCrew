@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
@@ -82,6 +83,10 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
         graph.settings.markCameraAsked()
         answered++
     }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        graph.settings.markMicAsked()
+        answered++
+    }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         graph.settings.markNotificationsAsked()
         answered++
@@ -90,6 +95,7 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
     val files = remember(resumed, answered) { graph.hasAllFilesAccess }
     val located = remember(resumed, answered) { graph.hasLocation(context) }
     val filming = remember(resumed, answered) { mayUseCamera(context) }
+    val speaking = remember(resumed, answered) { mayRecord(context) }
     val notified = remember(resumed, answered) { notificationsShown(context) }
     val free = remember(resumed, answered) { unrestricted(context) }
     // What was not granted is skipped: asked for when first needed, and the screen does not come up for it again.
@@ -98,6 +104,7 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
         if (!files) graph.settings.chooseOwnFolder()
         if (!located) graph.settings.markLocationAsked()
         if (!filming) graph.settings.markCameraAsked()
+        if (!speaking) graph.settings.markMicAsked()
         if (!notified) graph.settings.markNotificationsAsked()
         if (!free) graph.settings.markBatteryAsked()
         onDone()
@@ -151,6 +158,14 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
         )
         Spacer(Modifier.height(12.dp))
         PermissionCard(
+            icon = Icons.Rounded.Mic,
+            title = stringResource(R.string.permission_mic),
+            body = stringResource(R.string.permission_mic_body),
+            granted = speaking,
+            onGrant = { mic.launch(Manifest.permission.RECORD_AUDIO) },
+        )
+        Spacer(Modifier.height(12.dp))
+        PermissionCard(
             icon = Icons.Rounded.Notifications,
             title = stringResource(R.string.permission_notifications),
             body = stringResource(R.string.permission_notifications_body),
@@ -181,7 +196,7 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
         )
     }
     // All granted, the screen goes on; else it skips what is left, saying where that can be granted later.
-    val all = files && located && filming && notified && free
+    val all = files && located && filming && speaking && notified && free
     val actions: @Composable () -> Unit = {
         if (all) {
             Button(onClick = { leave() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {

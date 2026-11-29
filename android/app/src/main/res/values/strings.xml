@@ -805,4 +805,15 @@
         <item quantity="one">Voice, %d second</item>
         <item quantity="other">Voice, %d seconds</item>
     </plurals>
+    <string name="chat_attach">Add</string>
+    <string name="chat_pick_photo">Photo or video</string>
+    <string name="chat_pick_file">File</string>
+    <string name="chat_hold_to_talk">Hold to talk</string>
+    <string name="chat_release_to_send">Let go to send · %1$d s</string>
+    <string name="chat_too_short">Too short. Hold the button while you talk.</string>
+    <string name="chat_mic_failed">The microphone is busy. Try again.</string>
+    <string name="chat_voice_name">Voice message</string>
+    <string name="chat_stays_in_app">Files of this team can only be viewed in GeoCrew</string>
+    <string name="permission_mic">Microphone</string>
+    <string name="permission_mic_body">Send voice messages to your team.</string>
 </resources>
