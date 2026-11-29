@@ -122,7 +122,8 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                             look = Look.LOOKING
                             scope.launch {
                                 look = runCatching { updates.checkByHand() }.fold({ if (it != null) Look.NEWER else Look.NEWEST }, { Look.FAILED })
-                                if (look == Look.NEWER) onUpdate()
+                                // No answer now, but one found before: that one, as it was.
+                                if (look == Look.NEWER || (look == Look.FAILED && updates.newer != null)) onUpdate()
                             }
                         },
                     )
