@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fdfcff;
+  --fg: #1a1c1e;
+  --muted: #5e6166;
+  --card: #eef0f4;
+  --accent: #2f5fa8;
+  --on-accent: #ffffff;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --fg: #e3e2e6;
+    --muted: #a8abb2;
+    --card: #1e2128;
+    --accent: #a9c7ff;
+    --on-accent: #0a305f;
+  }
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+.login {
+  max-width: 420px;
+  margin: 8vh auto;
+  padding: 32px;
+  background: var(--card);
+  border-radius: 24px;
+  text-align: center;
+}
+.login h1 {
+  margin-top: 0;
+  font-size: 1.6rem;
+}
+.login ol {
+  text-align: left;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.qr {
+  width: 220px;
+  height: 220px;
+  margin: 16px auto;
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px;
+}
+.qr svg {
+  width: 100%;
+  height: 100%;
+}
+.code {
+  font: 600 2rem ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  letter-spacing: 0.15em;
+  margin: 8px 0;
+}
+.note {
+  color: var(--muted);
+  min-height: 1.4em;
+}
+.home header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  background: var(--card);
+}
+button {
+  font: inherit;
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}

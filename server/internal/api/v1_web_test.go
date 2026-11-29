@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/webui"
 	"github.com/coder/websocket"
 )
 
@@ -134,5 +135,22 @@ func TestV1WebLogin(t *testing.T) {
 	req.AddCookie(cookie)
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the old cookie after logout: %v %v", err, resp.StatusCode)
+	}
+}
+
+// The console's page at /: never cached, and said plainly when the server was built without it (ADR 0023).
+func TestConsolePage(t *testing.T) {
+	e := newEnv(t)
+	resp, err := http.Get(e.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	want := http.StatusNotFound
+	if webui.Built() {
+		want = http.StatusOK
+	}
+	if resp.StatusCode != want || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("page: %d %q", resp.StatusCode, resp.Header.Get("Cache-Control"))
 	}
 }
