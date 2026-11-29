@@ -849,4 +849,8 @@
     <string name="ai_action_app_undo">撤销</string>
     <string name="ai_action_app_redo">重做</string>
     <string name="ai_offline_only">没设模型服务时，助手只听得懂几个词：撤销、重做、保存、同步。</string>
+    <plurals name="ai_month_use">
+        <item quantity="one">本月 %1$d 次，%2$d 个 token</item>
+        <item quantity="other">本月 %1$d 次，%2$d 个 token</item>
+    </plurals>
 </resources>
