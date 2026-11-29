@@ -115,6 +115,20 @@ func TestV1TeamAI(t *testing.T) {
 	if members, _ := lead["members"].([]any); len(members) != 2 {
 		t.Fatalf("the leader sees everyone's use: %v", lead)
 	}
+	// The leader with a quota of their own is still told the team's.
+	if st := e.call("PUT", ws+"/ai/quotas/"+leader.Member.ID, leader.Token, map[string]any{"monthly_tokens": 0}, nil); st != 200 {
+		t.Fatalf("leader's quota: %d", st)
+	}
+	e.call("GET", ws+"/ai", leader.Token, nil, &lead)
+	if lead["monthly_tokens"] != float64(0) || lead["team_monthly_tokens"] != float64(1000) {
+		t.Fatalf("the team's quota for the leader: %v", lead)
+	}
+	if raw := rawCall(t, e, "GET", ws+"/ai", member.Token, nil); strings.Contains(raw.body, "team_monthly_tokens") {
+		t.Fatalf("a member is told the team's quota field: %s", raw.body)
+	}
+	if st := e.call("PUT", ws+"/ai/quotas/"+leader.Member.ID, leader.Token, map[string]any{"monthly_tokens": nil}, nil); st != 200 {
+		t.Fatalf("leader's quota back: %d", st)
+	}
 
 	// The service failing: a 502, without the key.
 	model.mu.Lock()
