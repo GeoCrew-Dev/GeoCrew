@@ -155,7 +155,7 @@ class SyncActions(
                 ProjectSync.specs(project)
                 val type = p.text("type") ?: WorkspaceTypes.SHARED
                 val joined = client.create(p.text("name")?.takeIf { it.isNotBlank() } ?: project.name, p.text("nickname")!!, p.text("device")!!, type)
-                val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)
+                val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin, project.folder.canonicalPath)
                 accounts.put(project.id, account)
                 accounts.putTeam(project.id, Team(joined.member, archived = false, type = type))
                 val ended = ArrayList<String>()
@@ -204,7 +204,7 @@ class SyncActions(
                 val opened = workspace.createAndOpen(joined.workspaceName, p.text("language") ?: "en", online)
                 if (opened !is ActionResult.Done) return@remote opened
                 val project = checkNotNull(workspace.current)
-                val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin)
+                val account = SyncAccount(server, joined.workspace, joined.member, joined.token, pin, project.folder.canonicalPath)
                 accounts.put(project.id, account)
                 project.link(joined.workspace)
                 val ended = ArrayList(opened.endsUndo)
@@ -922,6 +922,27 @@ class SyncActions(
         val reply = transport(account.server, account.pin)
             .send("POST", "/api/v1/workspaces/${URLEncoder.encode(account.workspace, "UTF-8")}/ai/chat/completions", account.token, body)
         return TeamAIAnswer(reply.status, reply.body, reply.headers["x-geocrew-ai-logged"] == "1")
+    }
+
+    /**
+     * Project [project] as it is opened (ADR 0008, 19th supplement): a copy
+     * of a team's project - its id signed in for another folder that still
+     * holds it - becomes a plain project of its own, with a new id and no
+     * sync state; a project that moved takes its sign-in along. Returns the
+     * project to go on with.
+     */
+    fun adopt(project: Project): Project {
+        val account = accounts.of(project.id) ?: return project
+        val here = project.folder.canonicalPath
+        val recorded = account.path
+        if (recorded == here) return project
+        val there = recorded?.let(::File)
+        // The original still where it was signed in: this is the copy. A sealed original (ADR 0018) is there too.
+        val gpkg = there?.let { File(it, it.name + ".gpkg") }
+        val original = gpkg != null && (if (gpkg.isFile) Projects.idIn(gpkg) == project.id else File(gpkg.path + Sealing.SUFFIX).isFile)
+        if (original) return workspace.detach(project)
+        accounts.put(project.id, account.copy(path = here))
+        return project
     }
 
     // A realtime message with the members' nicknames put in: a position's, and each of hello's positions.
