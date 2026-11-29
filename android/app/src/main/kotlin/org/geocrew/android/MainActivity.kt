@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +47,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.Outcome
 import org.geocrew.storage.Projects
+import org.geocrew.storage.SyncActions
 
 /** The app's only activity (ADR 0016): every screen is a Compose destination inside it. */
 class MainActivity : ComponentActivity() {
@@ -64,6 +74,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             received = receivedUris(this, intent)
             finishTrackIfAsked(intent)
+            takeWebLogin(intent)
         }
         setContent { GeoCrewTheme(graph.settings) { App(graph, resumed, received, onReceived = { received = emptyList() }) } }
     }
@@ -74,6 +85,17 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         receivedUris(this, intent).takeIf { it.isNotEmpty() }?.let { received = it }
         finishTrackIfAsked(intent)
+        takeWebLogin(intent)
+    }
+
+    // The web console's QR code, scanned with the camera (protocol v1 12.1): its server and code, for the app to take.
+    private fun takeWebLogin(intent: Intent) {
+        val data = intent.data ?: return
+        if (data.scheme != "geocrew" || data.host != "web-login") return
+        val server = data.getQueryParameter("server")?.takeIf { it.isNotBlank() } ?: return
+        val code = data.getQueryParameter("code")?.takeIf { it.isNotBlank() } ?: return
+        intent.data = null
+        graph.webLink = WebLink(server, code)
     }
 
     // The track notification's "end": the track pauses and the map asks where it goes. Taken once.
@@ -191,6 +213,53 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     LaunchedEffect(finishing) {
         val track = graph.tracks.track.value
         if (finishing && track != null && top == Screen.Home) push(Screen.Project(track.projectName))
+    }
+
+    // The web console's QR code (protocol v1 12.1): the team project on its server opens and asks; with several,
+    // the user picks one; with none, the phone says so.
+    var linkChoices by remember { mutableStateOf<Pair<WebLink, List<String>>?>(null) }
+    var linkNowhere by remember { mutableStateOf(false) }
+    fun openFor(name: String, link: WebLink) {
+        graph.webLoginCode = link.code
+        stack = listOf(Screen.Home.key, Screen.Project(name).key)
+    }
+    LaunchedEffect(graph.webLink, top is Screen.Permissions) {
+        val link = graph.webLink ?: return@LaunchedEffect
+        if (top is Screen.Permissions) return@LaunchedEffect
+        val done = graph.invoke(SyncActions.TEAMS_ON, buildJsonObject { put("server", link.server) })
+        // Taken only now: clearing it changes this effect's key, which would cancel the lookup.
+        graph.webLink = null
+        val names = ((done as? Outcome.Done)?.output as? JsonObject)?.get("projects")?.jsonArray.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        when (names.size) {
+            0 -> linkNowhere = true
+            1 -> openFor(names.single(), link)
+            else -> linkChoices = link to names
+        }
+    }
+    linkChoices?.let { (link, names) ->
+        AppDialog(
+            onDismissRequest = { linkChoices = null },
+            confirmButton = { TextButton(onClick = { linkChoices = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.web_login_pick_project)) },
+            text = {
+                Column {
+                    for (name in names) {
+                        TextButton(onClick = {
+                            linkChoices = null
+                            openFor(name, link)
+                        }) { Text(name) }
+                    }
+                }
+            },
+        )
+    }
+    if (linkNowhere) {
+        AppDialog(
+            onDismissRequest = { linkNowhere = false },
+            confirmButton = { TextButton(onClick = { linkNowhere = false }) { Text(stringResource(R.string.ok)) } },
+            title = { Text(stringResource(R.string.web_login_title)) },
+            text = { Text(stringResource(R.string.web_login_no_team)) },
+        )
     }
 
     // The map asks about unsaved edits before it goes, so it handles back itself.

@@ -825,4 +825,6 @@
     <string name="web_login_allow">Allow</string>
     <string name="web_login_done">%1$s is signed in.</string>
     <string name="web_login_bad_code">That code is wrong or has run out. Check the code on the computer.</string>
+    <string name="web_login_pick_project">Which team project?</string>
+    <string name="web_login_no_team">No team project on this phone uses that server. Join the team first.</string>
 </resources>
