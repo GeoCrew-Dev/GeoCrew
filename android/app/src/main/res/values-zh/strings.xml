@@ -897,4 +897,7 @@
     </plurals>
     <string name="layer_deleted_title">团队删掉的图层</string>
     <string name="layer_restore">恢复</string>
+    <string name="snapshot_copy">另存为新工程</string>
+    <string name="snapshot_copy_title">把 %1$s 的样子另存为新工程？</string>
+    <string name="snapshot_copy_body">团队的工程不能退回到以前的样子。那天的样子会存成你自己的一个新工程，不和团队共享；这个工程不变。</string>
 </resources>

@@ -134,11 +134,34 @@ class Projects(private val root: File, private val journals: File, online: File?
     }
 
     /** The id project [name] was given when made, read without opening it; null when it cannot be read. */
-    fun idOf(name: String): String? = if (!gpkg(name).isFile) null else runCatching {
-        VectorDataset.open(gpkg(name).path).use { ds ->
-            rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = 'id'").firstOrNull()?.get("value")
-        }
-    }.getOrNull()
+    fun idOf(name: String): String? = idIn(gpkg(name))
+
+    /**
+     * [project] made a project of its own (ADR 0008, 19th supplement): a new
+     * id, and none of a team's sync state, its data as it is. Opened again.
+     */
+    internal fun detach(project: Project): Project {
+        project.unlink()
+        project.data(Keeping::clear)
+        project.data { ds -> ds.sql("UPDATE ${ProjectFormat.PROJECT_TABLE} SET value = ${quote(UUID.randomUUID().toString())} WHERE key = 'id'") }
+        return reopen(project)
+    }
+
+    /**
+     * Project [name] made of [project]'s snapshot of [day], in the GeoCrew
+     * folder, as a project of its own (ADR 0008, 19th supplement): a team's
+     * project is not put back in place. Opened.
+     */
+    internal fun fromSnapshot(project: Project, day: String, name: String): Project {
+        val snapshot = File(project.snapshots, "$day.gpkg")
+        require(SNAPSHOT_NAME.matches(snapshot.name) && snapshot.isFile) { "there is no snapshot $day" }
+        ProjectFormat.nameProblem(name)?.let { throw IllegalArgumentException(it.message) }
+        val folder = File(dir, name)
+        require(!folder.exists() && onlineDir?.let { File(it, name).exists() } != true) { "there is already a project called $name" }
+        check(folder.mkdirs()) { "cannot make the folder $folder" }
+        snapshot.copyTo(File(folder, "$name.gpkg"))
+        return detach(open(name, snapshot = false))
+    }
 
     fun summary(name: String): Summary? = if (!gpkg(name).isFile) null else runCatching {
         VectorDataset.open(gpkg(name).path).use { ds ->
@@ -402,6 +425,13 @@ class Projects(private val root: File, private val journals: File, online: File?
     }
 
     companion object {
+        /** The id of the project in GeoPackage [file], read without opening it as a project; null when it cannot be read. */
+        internal fun idIn(file: File): String? = if (!file.isFile) null else runCatching {
+            VectorDataset.open(file.path).use { ds ->
+                rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = 'id'").firstOrNull()?.get("value")
+            }
+        }.getOrNull()
+
         /** The folder in the GeoCrew folder where exports (and map screenshots) go. */
         const val EXPORTS = "导出"
 

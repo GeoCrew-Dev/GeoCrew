@@ -28,6 +28,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.ServerKey
@@ -153,7 +154,10 @@ class SyncPushTest {
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
-            SyncActions(workspace, accounts) { _, _ -> server }.actions.forEach(::register)
+            SyncActions(workspace, accounts) { _, _ -> server }.also {
+                it.actions.forEach(::register)
+                workspace.afterOpen = it::adopt
+            }
         }
     }
 
@@ -501,5 +505,42 @@ class SyncPushTest {
         output(run(SyncActions.NOW))
         assertEquals(pushes, server.pushes.size, "nothing to send")
         assertEquals("D001-再改", project.target("野外点").store.feature(fid)!!.properties["点名"]?.jsonPrimitive?.content)
+    }
+
+    // A copy of a team's project syncs as nobody (ADR 0008, 19th supplement): the one signed in keeps the team; a project
+    // that moved takes its sign-in along; a team's snapshot becomes a project of its own instead of being put back.
+    @Test
+    fun aCopyOfATeamsProjectIsItsOwnAndASnapshotIsCopiedNotRestored() {
+        run(Workspace.CREATE, """{"name": "原件", "language": "zh"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        val id = workspace.current!!.id
+        run(Workspace.CLOSE)
+
+        // A copied folder: opened, it is a project of its own, the original keeps the team.
+        val projects = File(root, ProjectFormat.PROJECTS)
+        File(projects, "原件").copyRecursively(File(projects, "副本").apply { mkdirs() })
+        File(projects, "副本/原件.gpkg").renameTo(File(projects, "副本/副本.gpkg"))
+        output(run(Workspace.OPEN, """{"name": "副本"}"""))
+        assertTrue(workspace.current!!.id != id, "a new id")
+        assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+        output(run(Workspace.OPEN, """{"name": "原件"}"""))
+        assertEquals(id, workspace.current!!.id)
+        assertEquals(true, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+
+        // A team's project is not put back in place; its snapshot opens as a new project, not linked.
+        val day = output(run(Workspace.SNAPSHOTS)).getValue("days").jsonArray.first().jsonPrimitive.content
+        assertEquals(Workspace.TEAM_PROJECT, (run(Workspace.RESTORE, """{"day": "$day"}""") as Outcome.Failed).code)
+        val copied = output(run(Workspace.SNAPSHOT_COPY, """{"day": "$day"}"""))
+        assertEquals("原件 $day", copied.getValue("name").jsonPrimitive.content)
+        assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+        assertTrue(workspace.current!!.id != id)
+
+        // Moved: the sign-in goes with it.
+        run(Workspace.CLOSE)
+        assertTrue(File(projects, "原件").renameTo(File(projects, "搬过")))
+        File(projects, "搬过/原件.gpkg").renameTo(File(projects, "搬过/搬过.gpkg"))
+        output(run(Workspace.OPEN, """{"name": "搬过"}"""))
+        assertEquals(id, workspace.current!!.id)
+        assertEquals(true, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
     }
 }

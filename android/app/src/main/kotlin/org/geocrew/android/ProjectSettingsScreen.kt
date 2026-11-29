@@ -65,7 +65,7 @@ import org.geocrew.storage.Workspace
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onTeam: () -> Unit) {
+fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onTeam: () -> Unit, onOpenProject: (String) -> Unit) {
     var folder by remember { mutableStateOf<String?>(null) }
     var projectId by remember { mutableStateOf<String?>(null) }
     var layers by remember { mutableStateOf<List<LayerInfo>>(emptyList()) }
@@ -75,6 +75,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
     // The days with a snapshot (ADR 0004), newest first, and the one about to be restored.
     var snapshots by remember { mutableStateOf<List<String>>(emptyList()) }
     var restoring by remember { mutableStateOf<String?>(null) }
+    var copying by remember { mutableStateOf<String?>(null) }
     // Where the project stands with its team, for the row that opens the team's page.
     var team by remember { mutableStateOf<JsonObject?>(null) }
     val scope = rememberCoroutineScope()
@@ -159,7 +160,14 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 ListItem(
                     headlineContent = { Text(dayText(day)) },
                     leadingContent = { Icon(Icons.Rounded.History, null) },
-                    trailingContent = { TextButton(onClick = { restoring = day }) { Text(stringResource(R.string.snapshot_restore)) } },
+                    // A team's project is not put back in place: its snapshot becomes a new project (ADR 0008).
+                    trailingContent = {
+                        if (team.flag("linked")) {
+                            TextButton(onClick = { copying = day }) { Text(stringResource(R.string.snapshot_copy)) }
+                        } else {
+                            TextButton(onClick = { restoring = day }) { Text(stringResource(R.string.snapshot_restore)) }
+                        }
+                    },
                     colors = clear,
                 )
             }
@@ -175,6 +183,28 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 )
             }
         }
+    }
+
+    copying?.let { day ->
+        AppDialog(
+            onDismissRequest = { copying = null },
+            icon = { Icon(Icons.Rounded.History, null) },
+            title = { Text(stringResource(R.string.snapshot_copy_title, dayText(day))) },
+            text = { Text(stringResource(R.string.snapshot_copy_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    copying = null
+                    scope.launch {
+                        // The new project opens on its map.
+                        when (val done = graph.invoke(Workspace.SNAPSHOT_COPY, buildJsonObject { put("day", day) })) {
+                            is Outcome.Done -> (done.output as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }?.let(onOpenProject)
+                            else -> failure = texts.of(done)
+                        }
+                    }
+                }) { Text(stringResource(R.string.snapshot_copy)) }
+            },
+            dismissButton = { TextButton(onClick = { copying = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     restoring?.let { day ->
