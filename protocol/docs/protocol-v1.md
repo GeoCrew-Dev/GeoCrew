@@ -449,6 +449,7 @@ POST /api/v1/workspaces/{ws}/layers/{layer}/schema
 }
 ```
 
+- `set_options` 带上新的 `options` 替换原来的；不带 `options` 就是去掉选项。
 - `rename_field`、`set_options`、`delete_field` 只能在线做：服务端的 `schema_version` 不等于 `base_version` 时返回 409 `stale`，响应的 `layer` 是图层现在的样子（5.6 建图层时结构不同也这样）；客户端更新本地结构后，让用户在新结构上重做，不自动重发。
 - 只含 `add_field` 的请求不比对版本，服务端把字段加到现在的结构上。字段 ID 由新增的一方生成，新增和别人同时做的任何结构变更都不冲突，所以连上工作区的工程离线时也可以加字段：客户端先在本地加上，下次同步时这样提交，排在用到它的行之前。
 - 重发同一个 `add_field`（ID、名字、类型、选项都相同）不报错，也不改结构；同一个 ID 定义不同，或者被删掉的字段用过这个 ID，返回 409 `id_taken`。

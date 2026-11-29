@@ -271,14 +271,14 @@ class Workspace(private val projects: Projects) {
         WorkspaceAction(
             FIELD_OPTIONS, "Set field options",
             "Lets a text field of a layer of the open project take only one of options, in that order, or nothing; with none, " +
-                "any text. Kept as a GeoPackage enum constraint; values already there stay. Not for a field the team has yet",
+                "any text. Kept as a GeoPackage enum constraint; values already there stay. A field the team has changes with it",
             Risk.EDIT, FIELD_OPTIONS_PARAMS, """{"layer": "野外点", "field": "岩性", "options": ["花岗岩", "灰岩", "砂岩"]}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
             val field = p.getValue("field").jsonPrimitive.content
             val options = p["options"]?.jsonArray?.map { it.jsonPrimitive.content }
-            shared(project, layer, field, by = null)?.let { return@WorkspaceAction it }
+            shared(project, layer, field, by = SyncActions.FIELD_OPTIONS)?.let { return@WorkspaceAction it }
             val kept = project.setFieldOptions(layer, field, options)
             ActionResult.Done(
                 buildJsonObject {
@@ -674,13 +674,12 @@ class Workspace(private val projects: Projects) {
         project: Project,
         layer: String,
         field: String?,
-        by: String? = if (field == null) SyncActions.LAYER_DELETE else "${SyncActions.FIELD_RENAME} or ${SyncActions.FIELD_DELETE}",
+        by: String = if (field == null) SyncActions.LAYER_DELETE else "${SyncActions.FIELD_RENAME} or ${SyncActions.FIELD_DELETE}",
     ): ActionResult.Failed? {
         val id = project.layers.firstOrNull { it.name == layer }?.id ?: return null
         val unsent = project.data { ds -> if (Outbox.linked(ds)) SharedSchema.unsent(ds, project) else null } ?: return null
         if (id in unsent.layers || (field != null && project.fieldIds(layer)[field] in unsent.fields[id].orEmpty())) return null
-        val how = by?.let { ", by $it" } ?: ", not from here yet"
-        return ActionResult.Failed(ONLINE_ONLY, "the team has ${if (field == null) "layer $layer" else "field $field of $layer"}: it changes with the team$how")
+        return ActionResult.Failed(ONLINE_ONLY, "the team has ${if (field == null) "layer $layer" else "field $field of $layer"}: it changes with the team, by $by")
     }
 
     /**

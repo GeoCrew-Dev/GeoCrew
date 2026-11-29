@@ -134,6 +134,10 @@ class SyncStructureTest {
                         fields.removeAll { it.text("id") == op.text("id") }
                         gone += op.text("id")
                     }
+                    "set_options" -> {
+                        val i = fields.indexOfFirst { it.text("id") == op.text("id") }
+                        fields[i] = JsonObject(fields[i] - "options" + (op["options"]?.let { mapOf("options" to it) } ?: emptyMap()))
+                    }
                     else -> {
                         val f = op.getValue("field").jsonObject
                         val had = fields.firstOrNull { it.text("id") == f.text("id") }
@@ -343,6 +347,55 @@ class SyncStructureTest {
         assertEquals(JsonArray(emptyList()), now.getValue("renamed"))
         assertEquals(0, structure())
     }
+
+    // Options are of a field's kind (protocol v1 7.4): a field made twice offline with other options keeps two names.
+    @Test
+    fun aFieldWithOtherOptionsGivesItsNameUp() {
+        shared("同名异选项")
+        addField("岩性")
+        output(run(Workspace.FIELD_OPTIONS, """{"layer": "野外点", "field": "岩性", "options": ["花岗岩"]}"""))
+        server.change(layerId) { add(JsonObject(field("fD", "岩性", "string") + ("options" to buildJsonArray { add(JsonPrimitive("灰岩")) }))) }
+        output(run(SyncActions.NOW))
+        assertEquals("fD", ids()["岩性"])
+        assertEquals(listOf("灰岩"), options("岩性"), "the team's, with its options")
+        assertEquals(listOf("花岗岩"), options("岩性 2"))
+        val mine = server.layers.getValue(layerId).fields.last()
+        assertEquals("岩性 2", mine.text("name"))
+        assertEquals(buildJsonArray { add(JsonPrimitive("花岗岩")) }, mine["options"], "this phone's went with its options")
+    }
+
+    // A text field's options change with the team, online, and the team's come in (protocol v1 7.2, 7.3).
+    @Test
+    fun optionsChangeWithTheTeam() {
+        shared("改选项", "岩性")
+        val rock = ids().getValue("岩性")
+        val set = """{"layer": "野外点", "field": "岩性", "options": ["花岗岩", "灰岩"]}"""
+        assertEquals(Workspace.ONLINE_ONLY, (run(Workspace.FIELD_OPTIONS, set) as Outcome.Failed).code)
+        output(run(SyncActions.FIELD_OPTIONS, set))
+        fun theirs() = server.layers.getValue(layerId).fields.single { it.text("id") == rock }["options"]
+        assertEquals(buildJsonArray { add(JsonPrimitive("花岗岩")); add(JsonPrimitive("灰岩")) }, theirs())
+        assertEquals(listOf("花岗岩", "灰岩"), options("岩性"))
+        output(run(SyncActions.FIELD_OPTIONS, """{"layer": "野外点", "field": "岩性"}"""))
+        assertNull(theirs(), "none: taken off there")
+        assertNull(options("岩性"))
+
+        server.change(layerId) {
+            val i = indexOfFirst { it.text("id") == rock }
+            this[i] = JsonObject(this[i] + ("options" to buildJsonArray { add(JsonPrimitive("砂岩")) }))
+        }
+        output(run(SyncActions.NOW))
+        assertEquals(listOf("砂岩"), options("岩性"), "another member's come in")
+
+        // A field added here goes with its options.
+        addField("颜色")
+        output(run(Workspace.FIELD_OPTIONS, """{"layer": "野外点", "field": "颜色", "options": ["红", "灰"]}"""))
+        output(run(SyncActions.NOW))
+        assertEquals(buildJsonArray { add(JsonPrimitive("红")); add(JsonPrimitive("灰")) }, server.layers.getValue(layerId).fields.single { it.text("name") == "颜色" }["options"])
+    }
+
+    // Field [name]'s options here.
+    private fun options(name: String) = output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("fields").jsonArray.map { it.jsonObject }
+        .single { it.text("name") == name }["options"]?.jsonArray?.map { it.jsonPrimitive.content }
 
     @Test
     fun aFieldOfAnotherTypeGivesItsNameUp() {

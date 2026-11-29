@@ -462,6 +462,19 @@ class SyncClient(private val transport: Transport) {
     fun renameField(workspace: String, token: String, layer: String, baseVersion: Long, field: String, name: String): PulledLayer =
         changeSchema(workspace, token, layer, baseVersion, listOf(buildJsonObject { put("op", "rename_field"); put("id", field); put("name", name) }))
 
+    /** Gives field [field] of shared layer [layer] [options], or with null none (protocol v1 7.3), as [renameField] renames one. */
+    fun setOptions(workspace: String, token: String, layer: String, baseVersion: Long, field: String, options: List<String>?): PulledLayer =
+        changeSchema(
+            workspace, token, layer, baseVersion,
+            listOf(
+                buildJsonObject {
+                    put("op", "set_options")
+                    put("id", field)
+                    options?.let { put("options", JsonArray(it.map(::JsonPrimitive))) }
+                },
+            ),
+        )
+
     /** Deletes field [field] of shared layer [layer] (protocol v1 7.3), as [renameField] renames one; its values stay in the server's history. */
     fun deleteField(workspace: String, token: String, layer: String, baseVersion: Long, field: String): PulledLayer =
         changeSchema(workspace, token, layer, baseVersion, listOf(buildJsonObject { put("op", "delete_field"); put("id", field) }))
