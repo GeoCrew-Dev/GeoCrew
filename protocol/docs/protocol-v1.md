@@ -21,6 +21,7 @@
 | 实时通道：提醒、位置共享、权限变化后的处理（第 10 节） | 已写 |
 | 聊天：频道、私信、消息、已读（第 11 节） | 已写 |
 | 网页端：在电脑上登录、会话 Cookie（第 12 节） | 已写 |
+| 团队的 AI 模型服务：设置、额度、代问（第 13 节） | 已写 |
 
 ## 3. 基本约定
 
@@ -97,6 +98,7 @@ GET /api/v1/info
 | `realtime` | 实时通道（第 10 节） |
 | `chat` | 聊天（第 11 节） |
 | `web` | 网页端（第 12 节） |
+| `ai` | 团队的 AI 模型服务（第 13 节） |
 | `gdal` | 服务端带 GDAL 辅助程序（[ADR 0013](../../docs/adr/0013-server-gdal-helper.md)），可以做坐标转换和多格式导出。某个平台上辅助程序不可用时，服务端不声明这一项，依赖它的功能隐藏 |
 
 其余能力随对应的章节补上。
@@ -842,3 +844,45 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
 
 - `/api/v1/` 下的回应都带 `Cache-Control: no-store`：在线工程（[ADR 0018](../../docs/adr/0018-online-projects.md)）和"不留"的数据（4.9）不能进浏览器的缓存。
 - 网页不用浏览器的本地数据库存工作区的数据，每次打开都从服务端读。
+
+## 13. 团队的 AI 模型服务
+
+团队可以在服务端放一个共享的模型服务，组员的 AI 助手经服务端去问它（[ADR 0011](../../docs/adr/0011-ai.md)）。Key 只存在服务端，不下发到手机；每人每月有额度。服务端声明能力 `ai` 才有这一节。下面的路径同第 5 节，省略了前缀 `/api/v1/workspaces/{ws}`。
+
+### 13.1 设置
+
+- 只有组长能设：设置决定组员说的话发给谁，有 `manage_workspace` 也不行。
+- `PUT /ai` `{enabled, base_url, model, key?, monthly_tokens, max_tokens?}`：
+  - `base_url`：兼容 OpenAI 接口的服务地址，到 `/v1` 这一级，比如 `https://api.example.com/v1`。服务端问的是 `<base_url>/chat/completions`。
+  - `key`：服务的 Key。不写就保留原来的，空字符串清掉。
+  - `monthly_tokens`：每人每月最多用多少 token，`null` 表示不限。
+  - `max_tokens`：一次回答最多多少 token，默认 1024，最多 8192。
+  - 地址的限制见 13.4；不合要求、`model` 为空、开启时没有 Key，都返回 `400 invalid`。
+  - 返回和 `GET /ai` 一样的内容。记进操作日志（`ai_settings`，带服务的主机名和模型，不带 Key）。
+- `PUT /ai/quotas/{member}` `{monthly_tokens}`：给某个成员单独定额度，`null` 表示跟着 `monthly_tokens`，`0` 表示这个人不能用。只有组长能设，记进操作日志（`ai_quota`）。
+- `GET /ai`：所有成员都能读，`{enabled, host, model, monthly_tokens, used}`：
+  - `host` 是服务的主机名：手机第一次用前要告诉用户，说的话会经团队的服务器发到这里（ADR 0011，境外时数据出境）。
+  - `monthly_tokens` 是请求人自己的额度，`used` 是请求人本月用了多少 `{month, requests, tokens}`，`month` 形如 `2026-11`，按服务端的时间（UTC）。
+  - 组长看到的还有 `base_url`、`key_set`（有没有设 Key，Key 本身谁也读不到）和 `members: [{member, monthly_tokens, requests, tokens}]`，即每个成员本月的用量和单独的额度。
+
+### 13.2 问模型
+
+- `POST /ai/chat/completions`：请求体和 OpenAI 的 chat completions 一样，服务端只转发 `messages`、`tools`、`tool_choice`、`max_tokens`、`temperature`、`top_p`，`model` 和 Key 由服务端填，`max_tokens` 不超过 13.1 的上限，不支持 `stream`。
+  - 成功时原样返回服务的回答（`200`）。
+  - 没开、没设好：`409 ai_off`；工作区已归档：`409 archived`。
+  - 请求人本月用量已到额度：`429 quota_exceeded`。
+  - 服务出错、超时、回答不对：`502 upstream`，`message` 里带服务的状态码，不带 Key。
+  - 请求体超过 1 MB 返回 `413 too_large`；服务等 120 秒没回答算出错。
+- 成功的回答里有 `usage` 时，把 `prompt_tokens` 和 `completion_tokens` 加进请求人本月的用量；请求次数加 1。没有 `usage` 时只记次数。
+- 额度在问之前查：用量没到额度就放行，所以最后一次可能超出一点。
+
+### 13.3 记什么
+
+- 服务端只记用量：每人每月的请求次数和 token 数。
+- 不记说了什么、模型回答了什么。看对话内容、保留期限（ADR 0011）以后再做，做之前要先通知全组。
+
+### 13.4 地址的限制
+
+- `base_url` 必须是 `https://`；连接时检查服务的地址，本机、私有地址（RFC 1918、RFC 4193）、链路本地地址和运营商共享地址（100.64.0.0/10）一律不连，免得组长借服务端去访问服务端所在的内网。
+- 不跟随重定向。
+- 运维可以用参数 `-ai-allow-private` 放开：这时也允许 `http://` 和上面这些地址，比如局域网里自己跑的模型（[ADR 0021](../../docs/adr/0021-lan-workspaces.md)）。
