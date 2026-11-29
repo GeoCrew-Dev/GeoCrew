@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/webui"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/perm"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
@@ -37,6 +38,10 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1FileRoutes(mux)
 	s.v1ChatRoutes(mux)
 	s.v1WebRoutes(mux, joins)
+	// The web console itself, at the same address (ADR 0020, 0023).
+	page := webui.Handler()
+	mux.Handle("GET /{$}", page)
+	mux.Handle("GET /assets/", page)
 }
 
 type v1Limits struct {

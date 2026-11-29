@@ -1,0 +1,3 @@
+# Built from server/web (ADR 0023); only the placeholder is kept.
+dist/*
+!dist/.gitkeep

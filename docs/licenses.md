@@ -39,6 +39,10 @@
 | coder/websocket | ISC | 服务端 |
 | pgx | MIT | 服务端 |
 | modernc.org/sqlite | BSD-3-Clause | 服务端 |
+| Preact | MIT | 网页端，编进服务端，见 ADR 0023 |
+| MapLibre GL JS | BSD-3-Clause | 网页端的地图，编进服务端；网页的开源许可页附版权声明和许可证全文，见 ADR 0023 |
+| qrcode-generator | MIT | 网页端登录页的二维码，见 ADR 0023 |
+| Vite、@preact/preset-vite | MIT | 只在构建网页端时用，不随程序发布 |
 
 服务端的间接依赖（golang.org/x 系列、google/uuid、modernc 系列等）都是 BSD 或 MIT 类许可，发布前用工具生成完整清单。
 

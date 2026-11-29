@@ -45,6 +45,15 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # Only the version part decides: every server-v… tag contains "-".
           if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+      # The web console goes into every binary (ADR 0023).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/web/package-lock.json
+      - name: Build the web console
+        working-directory: server/web
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Build binaries
         env:
           VERSION: ${{ steps.meta.outputs.version }}
