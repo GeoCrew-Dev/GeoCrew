@@ -127,6 +127,10 @@ func (s *Server) v1WebLoginApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := s.V1.AddDevice(r.Context(), r.PathValue("ws"), who.Member.ID, login.device)
 	if err != nil {
+		// Not approved after all: the code stands for another try.
+		s.web.mu.Lock()
+		s.web.byCode[code] = login
+		s.web.mu.Unlock()
 		s.v1Fail(w, r, err)
 		return
 	}
