@@ -59,6 +59,7 @@ func (s *Server) v1WebRoutes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/web/session", s.v1WebSession)
 	mux.HandleFunc("POST /api/v1/web/logout", s.v1WebLogout)
 	mux.Handle("POST /api/v1/workspaces/{ws}/web-logins", s.v1Auth(s.v1WebLoginApprove))
+	mux.Handle("GET /api/v1/workspaces/{ws}/web-logins/{code}", s.v1Auth(s.v1WebLoginPreview))
 }
 
 func randomText(n int, alphabet string) string {
@@ -140,6 +141,25 @@ func (s *Server) v1WebLoginApprove(w http.ResponseWriter, r *http.Request) {
 	// The member's other devices hear of the new one.
 	s.Live.MembersChanged(j.Workspace.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"device": map[string]any{"id": j.Device.ID, "device": j.Device.Name, "created_at": j.Device.CreatedAt.UTC()}})
+}
+
+// v1WebLoginPreview tells the phone which browser a code is for, before it is approved.
+func (s *Server) v1WebLoginPreview(w http.ResponseWriter, r *http.Request) {
+	code := normalizeLoginCode(r.PathValue("code"))
+	s.web.mu.Lock()
+	s.web.sweep(time.Now())
+	login := s.web.byCode[code]
+	var device string
+	var expires time.Time
+	if login != nil {
+		device, expires = login.device, login.expires
+	}
+	s.web.mu.Unlock()
+	if login == nil {
+		writeErr(w, http.StatusNotFound, "bad_code", "the login code is wrong, used or out of time")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"device": device, "expires_at": expires.UTC()})
 }
 
 func (s *Server) v1WebLoginClaim(w http.ResponseWriter, r *http.Request) {

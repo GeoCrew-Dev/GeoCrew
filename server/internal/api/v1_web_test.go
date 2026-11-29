@@ -66,6 +66,13 @@ func TestV1WebLogin(t *testing.T) {
 	if st := e.call("POST", ws+"/web-logins", member.Token, map[string]string{"code": "WRONGCOD"}, &fail); st != http.StatusNotFound || fail["error"] != "bad_code" {
 		t.Fatalf("a wrong code: %d %v", st, fail)
 	}
+	var preview map[string]any
+	if st := e.call("GET", ws+"/web-logins/"+strings.ToLower(code), member.Token, nil, &preview); st != http.StatusOK || preview["device"] != "Windows · Chrome" {
+		t.Fatalf("preview: %d %v", st, preview)
+	}
+	if st := e.call("GET", ws+"/web-logins/"+code, "", nil, &fail); st != http.StatusUnauthorized {
+		t.Fatalf("preview without a token: %d", st)
+	}
 	var approved map[string]any
 	lower := strings.ToLower(code[:4]) + "-" + code[4:]
 	if st := e.call("POST", ws+"/web-logins", member.Token, map[string]string{"code": lower}, &approved); st != http.StatusOK {
