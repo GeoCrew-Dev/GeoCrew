@@ -752,7 +752,7 @@ GET /api/v1/workspaces/{ws}/ws
 
 - `id` 是客户端生成的 UUID；`seq` 是服务端给的序号，整个工作区的消息共用一个递增序号；`at` 是服务端收到的时间。
 - `text`：最多 2000 个字。`mentions` 是消息里 @ 到的成员 ID，都要是看得到这个频道的成员（私信里只能是对方），否则 `400 invalid`。
-- `files`：最多 9 个，每个 `{sha256, type, size, name, thumb?, duration_ms?}`，文件先按 9.2 传完（11.4）。
+- `files`：最多 9 个，每个 `{sha256, type, size, name, thumb?, duration_ms?}`，文件先按 9.2 传完（11.4）；`type`、`size` 要和上传时的一样，否则 `400 invalid`。
   - 图片、视频带缩略图的，`thumb` 写缩略图的哈希。
   - **语音**：`type` 为 `audio/mp4`，带 `duration_ms`，最长 2 分钟（120000），超过返回 `400 invalid`。
 - `ref`：消息里的位置或要素，`{kind: "place", lon, lat}`（WGS84 经纬度），或 `{kind: "feature", layer, row}`。
@@ -784,7 +784,7 @@ GET /api/v1/workspaces/{ws}/ws
 
 ### 11.5 已读
 
-- `PUT /channels/{id}/read` `{seq}`：我在这个频道读到了 `seq`。只往前不往后，小于已记下的不变。
+- `PUT /channels/{id}/read` `{seq}`：我在这个频道读到了 `seq`。只往前不往后，小于已记下的不变；超过这里最新一条的，按最新一条记。
 - 已读位置存在服务端，换手机、用网页端都接得上。`GET /channels` 里的 `read_seq`、`unread` 由它算出。
 
 ### 11.6 点名、求助、外出报备

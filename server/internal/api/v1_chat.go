@@ -47,8 +47,6 @@ type v1ChannelJSON struct {
 	LastSeq   int64     `json:"last_seq"`
 	ReadSeq   int64     `json:"read_seq"`
 	Unread    int       `json:"unread"`
-	ViewRoles *[]string `json:"view_roles,omitempty"`
-	SendRoles *[]string `json:"send_roles,omitempty"`
 	Version   int64     `json:"version"`
 }
 

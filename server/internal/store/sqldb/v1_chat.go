@@ -257,7 +257,7 @@ func roleList(acc perm.Workspace, l *v1.RoleList) (*[]string, error) {
 
 func (v *V1) CreateChannel(ctx context.Context, workspaceID, actor string, in v1.ChannelInput) (v1.Channel, bool, error) {
 	name, err := clean(in.Name, v1.MaxChannelName)
-	if err != nil || in.ID == "" || len(in.ID) > 64 || in.ID == v1.Lobby || strings.HasPrefix(in.ID, "dm:") {
+	if err != nil || !fieldPattern.MatchString(in.ID) || in.ID == v1.Lobby {
 		return v1.Channel{}, false, store.ErrInvalid
 	}
 	tx, ws, acc, err := v.begin(ctx, workspaceID)
@@ -387,6 +387,9 @@ func (v *V1) DeleteChannel(ctx context.Context, workspaceID, actor, id string) e
 	defer tx.Rollback()
 	if !acc.Has(actor, perm.ManageChannels) {
 		return store.ErrForbidden
+	}
+	if ws.ArchivedAt != nil {
+		return store.ErrArchived
 	}
 	c, err := v.channelRow(ctx, tx, ws.ID, id)
 	if err != nil {
@@ -606,18 +609,20 @@ func (v *V1) messageFor(ctx context.Context, acc perm.Workspace, workspaceID, re
 		m.Ref = hidden
 		return m, nil
 	}
-	owner, err := v.rowOwner(ctx, workspaceID, m.Ref.Row)
-	if err != nil {
+	var owner, layer string
+	err = v.d.db.QueryRowContext(ctx, `SELECT owner, layer_id FROM v1_rows WHERE workspace_id = ? AND id = ?`, workspaceID, m.Ref.Row).Scan(&owner, &layer)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return m, err
 	}
-	if owner == "" || !acc.CanSeeRow(reader, m.Ref.Layer, owner) {
+	// The row must be on the layer named: a visible layer does not open another's row.
+	if owner == "" || layer != m.Ref.Layer || !acc.CanSeeRow(reader, m.Ref.Layer, owner) {
 		m.Ref = hidden
 	}
 	return m, nil
 }
 
 func (v *V1) PostMessage(ctx context.Context, workspaceID, actor, channel string, in v1.MessageInput) (v1.Message, bool, error) {
-	if in.ID == "" || len(in.ID) > 64 {
+	if !fieldPattern.MatchString(in.ID) {
 		return v1.Message{}, false, store.ErrInvalid
 	}
 	tx, ws, acc, err := v.begin(ctx, workspaceID)
@@ -725,13 +730,18 @@ func (v *V1) checkMessage(ctx context.Context, tx *Tx, ws v1.Workspace, acc perm
 			if sha == "" {
 				continue
 			}
-			var by string
-			err := tx.QueryRowContext(ctx, `SELECT created_by FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, ws.ID, sha).Scan(&by)
+			var by, typ string
+			var size int64
+			err := tx.QueryRowContext(ctx, `SELECT created_by, size, type FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, ws.ID, sha).Scan(&by, &size, &typ)
 			if errors.Is(err, sql.ErrNoRows) {
 				return v1.NotUploadedError{SHA256: sha}
 			}
 			if err != nil {
 				return err
+			}
+			// What the message says of its file is what was uploaded.
+			if sha == f.SHA256 && (size != f.Size || typ != f.Type) {
+				return store.ErrInvalid
 			}
 			if by == actor {
 				continue
@@ -816,6 +826,9 @@ func (v *V1) DeleteMessage(ctx context.Context, workspaceID, actor, channel, id 
 	if m.Author != actor && (c.kind == v1.KindDM || !acc.Has(actor, perm.DeleteMessages)) {
 		return v1.Message{}, store.ErrForbidden
 	}
+	if ws.ArchivedAt != nil {
+		return v1.Message{}, store.ErrArchived
+	}
 	// A deleted message keeps nothing of what it said, its files neither (protocol 11.3, 11.4).
 	if _, err := tx.ExecContext(ctx, `UPDATE v1_messages SET body = '{}', deleted = 1 WHERE workspace_id = ? AND id = ?`, ws.ID, m.ID); err != nil {
 		return v1.Message{}, err
@@ -842,6 +855,9 @@ func (v *V1) React(ctx context.Context, workspaceID, actor, channel, id, emoji s
 	}
 	if m.Deleted {
 		return v1.Message{}, store.ErrNotFound
+	}
+	if ws.ArchivedAt != nil {
+		return v1.Message{}, store.ErrArchived
 	}
 	if on {
 		_, err = tx.ExecContext(ctx, `INSERT INTO v1_reactions (workspace_id, message_id, emoji, member_id, at) VALUES (?,?,?,?,?)
@@ -876,6 +892,12 @@ func (v *V1) MarkRead(ctx context.Context, workspaceID, actor, channel string, s
 	if !sees(acc, actor, c) {
 		return store.ErrNotFound
 	}
+	// Not past the newest message: later ones would never count as unread.
+	var last int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM v1_messages WHERE workspace_id = ? AND channel_id = ?`, ws.ID, c.id).Scan(&last); err != nil {
+		return err
+	}
+	seq = min(seq, last)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO v1_reads (workspace_id, channel_id, member_id, seq) VALUES (?,?,?,?)
 		ON CONFLICT (workspace_id, channel_id, member_id) DO UPDATE SET seq = CASE WHEN excluded.seq > v1_reads.seq THEN excluded.seq ELSE v1_reads.seq END`,
 		ws.ID, c.id, actor, seq); err != nil {
