@@ -825,4 +825,19 @@
     <string name="web_login_allow">Allow</string>
     <string name="web_login_done">%1$s is signed in.</string>
     <string name="web_login_bad_code">That code is wrong or has run out. Check the code on the computer.</string>
+    <string name="lan_title">LAN workspace</string>
+    <string name="lan_about">No internet and no server? This phone can be the team server. Teammates on the same Wi-Fi or on this phone hotspot sync with it.</string>
+    <string name="lan_start">Start</string>
+    <string name="lan_stop">Stop</string>
+    <string name="lan_starting">Starting…</string>
+    <string name="lan_running_here">This phone is the team server. Teammates connect to:</string>
+    <string name="lan_key">Key to check</string>
+    <string name="lan_no_network">Turn on Wi-Fi or the hotspot first</string>
+    <string name="lan_battery">Keep the phone charging: the server and hotspot use a lot of battery.</string>
+    <string name="lan_missing">This install of GeoCrew has no LAN server.</string>
+    <string name="lan_failed">The server stopped. Start it again.</string>
+    <string name="lan_channel">LAN workspace</string>
+    <string name="lan_running">Team server is running</string>
+    <string name="lan_running_text">Teammates nearby sync with this phone</string>
+    <string name="lan_server_name">GeoCrew LAN</string>
 </resources>

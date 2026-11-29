@@ -782,4 +782,19 @@
     <string name="web_login_allow">同意</string>
     <string name="web_login_done">“%1$s”已经登录。</string>
     <string name="web_login_bad_code">码不对或已经过期，看看电脑上显示的码。</string>
+    <string name="lan_title">局域网工作区</string>
+    <string name="lan_about">没有网络、没有服务器时，这台手机可以当团队的服务器。连同一个 Wi-Fi 或这台手机热点的队友，都和它同步。</string>
+    <string name="lan_start">开启</string>
+    <string name="lan_stop">关闭</string>
+    <string name="lan_starting">正在开启…</string>
+    <string name="lan_running_here">这台手机正在当团队的服务器。队友连这个地址：</string>
+    <string name="lan_key">核对用的密钥</string>
+    <string name="lan_no_network">先打开 Wi-Fi 或热点</string>
+    <string name="lan_battery">服务器和热点很耗电，手机请一直充着电。</string>
+    <string name="lan_missing">这个安装包没有带局域网服务器。</string>
+    <string name="lan_failed">服务器停了，请重新开启。</string>
+    <string name="lan_channel">局域网工作区</string>
+    <string name="lan_running">团队服务器运行中</string>
+    <string name="lan_running_text">附近的队友在和这台手机同步</string>
+    <string name="lan_server_name">同勘局域网</string>
 </resources>

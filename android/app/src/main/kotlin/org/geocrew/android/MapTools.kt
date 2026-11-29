@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
@@ -97,6 +98,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),
     WEB_LOGIN("web_login", R.string.project_section, R.string.web_login_title, Icons.Rounded.Computer),
+    LAN("lan", R.string.project_section, R.string.lan_title, Icons.Rounded.Hub),
     PROJECT_SETTINGS("project_settings", R.string.project_section, R.string.project_settings, Icons.Rounded.Tune),
     CLOSE_PROJECT("close_project", R.string.project_section, R.string.project_close, Icons.AutoMirrored.Rounded.Logout),
     ;
