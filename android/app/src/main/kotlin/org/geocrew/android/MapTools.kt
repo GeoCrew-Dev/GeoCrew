@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
@@ -92,6 +93,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
+    CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),
     PROJECT_SETTINGS("project_settings", R.string.project_section, R.string.project_settings, Icons.Rounded.Tune),
     CLOSE_PROJECT("close_project", R.string.project_section, R.string.project_close, Icons.AutoMirrored.Rounded.Logout),

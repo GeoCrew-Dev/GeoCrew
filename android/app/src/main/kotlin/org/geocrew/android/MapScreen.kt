@@ -173,6 +173,7 @@ fun MapScreen(
     onSettings: () -> Unit,
     onProjectSettings: () -> Unit,
     onTeam: () -> Unit,
+    onChat: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
@@ -1628,6 +1629,7 @@ fun MapScreen(
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
             MapTool.TEAM -> onTeam()
+            MapTool.CHAT -> onChat()
             MapTool.CLOSE_PROJECT -> requestLeave()
         }
     }
@@ -1645,6 +1647,7 @@ fun MapScreen(
             MapTool.NORTH_UP -> plain.copy(enabled = !graph.settings.rotationLocked)
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
             MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
+            MapTool.CHAT -> plain.copy(enabled = linked)
             MapTool.SHARE_POSITION -> if (sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = linked)
             // An online project's data does not leave the app (ADR 0018).
             MapTool.EXPORT -> plain.copy(enabled = exportable)
