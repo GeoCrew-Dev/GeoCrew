@@ -91,6 +91,13 @@ class MainActivity : ComponentActivity() {
     // The web console's QR code, scanned with the camera (protocol v1 12.1): its server and code, for the app to take.
     private fun takeWebLogin(intent: Intent) {
         val data = intent.data ?: return
+        if (data.scheme == "geocrew" && data.host == "join") {
+            val server = data.getQueryParameter("server")?.takeIf { it.isNotBlank() } ?: return
+            val code = data.getQueryParameter("code")?.takeIf { it.isNotBlank() } ?: return
+            intent.data = null
+            graph.joinLink = JoinLink(server, code, data.getQueryParameter("pin")?.takeIf { it.isNotBlank() })
+            return
+        }
         if (data.scheme != "geocrew" || data.host != "web-login") return
         val server = data.getQueryParameter("server")?.takeIf { it.isNotBlank() } ?: return
         val code = data.getQueryParameter("code")?.takeIf { it.isNotBlank() } ?: return

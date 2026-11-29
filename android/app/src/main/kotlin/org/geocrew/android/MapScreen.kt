@@ -1970,7 +1970,7 @@ fun MapScreen(
             onDismiss = { choosingBasemap = false },
         )
     }
-    if (lan) LanDialog { lan = false }
+    if (lan) LanDialog(graph, project) { lan = false }
     if (webLogin) WebLoginDialog(graph, webLoginCode.orEmpty()) {
         webLogin = false
         webLoginCode = null

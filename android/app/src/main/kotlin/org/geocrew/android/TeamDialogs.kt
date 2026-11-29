@@ -279,9 +279,9 @@ fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
 
 /** Joining a team workspace: the server's address, and the invite code with the user's nickname, or a transfer code. */
 @Composable
-fun JoinDialog(onDismiss: () -> Unit, onJoin: (server: String, code: String, nickname: String?) -> Unit) {
-    var server by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+fun JoinDialog(server0: String = "", code0: String = "", onDismiss: () -> Unit, onJoin: (server: String, code: String, nickname: String?) -> Unit) {
+    var server by remember { mutableStateOf(server0) }
+    var code by remember { mutableStateOf(code0) }
     var nickname by remember { mutableStateOf("") }
     // An invite code makes a new member; a transfer code (protocol v1 5.3) signs the member in again on this phone.
     var transfer by remember { mutableStateOf(false) }

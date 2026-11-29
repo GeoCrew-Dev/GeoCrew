@@ -842,4 +842,10 @@
     <string name="lan_running">Team server is running</string>
     <string name="lan_running_text">Teammates nearby sync with this phone</string>
     <string name="lan_server_name">GeoCrew LAN</string>
+    <string name="lan_share_how">Put this project in the LAN workspace, with you as the leader. Teammates then join it.</string>
+    <string name="lan_share">Put this project here</string>
+    <string name="lan_invite_how">Teammates scan this with the phone camera, or tap Join team and type the address and code:</string>
+    <string name="lan_invite_code">Invite code: %1$s</string>
+    <string name="lan_not_inviting">This project is in the LAN workspace.</string>
+    <string name="lan_other_team">This project is already in another team. Open a project of your own to start a LAN workspace.</string>
 </resources>

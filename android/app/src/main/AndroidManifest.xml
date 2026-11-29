@@ -86,6 +86,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="geocrew" android:host="web-login" />
+                <!-- An invite's QR code (protocol v1 3.4), as the LAN workspace shows it. -->
+                <data android:scheme="geocrew" android:host="join" />
             </intent-filter>
         </activity>
         <service
