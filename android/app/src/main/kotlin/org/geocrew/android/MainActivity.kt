@@ -220,7 +220,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     var linkChoices by remember { mutableStateOf<Pair<WebLink, List<String>>?>(null) }
     var linkNowhere by remember { mutableStateOf(false) }
     fun openFor(name: String, link: WebLink) {
-        graph.webLoginCode = link.code
+        graph.webLoginFor = name to link.code
         stack = listOf(Screen.Home.key, Screen.Project(name).key)
     }
     LaunchedEffect(graph.webLink, top is Screen.Permissions) {

@@ -72,8 +72,8 @@ class AppGraph(private val app: Application) {
     /** A web console login the phone was asked for by its QR code, until a team project takes it. */
     var webLink by mutableStateOf<WebLink?>(null)
 
-    /** The code a team project's map is to ask about, once it shows: taken once. */
-    var webLoginCode: String? = null
+    /** A web login code for team project (first) to ask about, once its map shows: taken once. */
+    var webLoginFor by mutableStateOf<Pair<String, String>?>(null)
 
     /** A word for the file manager to show once, such as how many files came from another app. */
     var notice by mutableStateOf<String?>(null)
