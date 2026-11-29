@@ -182,7 +182,7 @@ class Workspace(private val projects: Projects) {
             // GDAL makes nothing of a GeoPackage without layers, as a new project is.
             if (format != ExportFormat.GPKG && project.layers.isEmpty()) return@WorkspaceAction ActionResult.Failed("empty", "the project has no layers")
             if (format == ExportFormat.GPX && layers.none(Gpx(project)::holds)) {
-                return@WorkspaceAction ActionResult.Failed("unsupported", "GPX holds points and lines only")
+                return@WorkspaceAction ActionResult.Failed(GPX_SHAPES, "GPX holds points and lines only")
             }
             val exports = Exports(projects.exports)
             val file = if (projects.isOnline(project.name)) {
@@ -775,6 +775,9 @@ class Workspace(private val projects: Projects) {
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
+
+        /** A failure: GPX holds points and lines only. */
+        const val GPX_SHAPES = "gpx_shapes"
 
         /** A failure: an online project's data does not leave the app (ADR 0018). */
         const val ONLINE_PROJECT = "online_project"

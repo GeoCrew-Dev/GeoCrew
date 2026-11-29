@@ -9,8 +9,8 @@
     <string name="close">关闭</string>
     <string name="dont_save">不保存</string>
     <string name="saved">已保存</string>
-    <string name="start_failed">同勘没能启动：%1$s</string>
-    <string name="action_failed">没有成功：%1$s</string>
+    <string name="start_failed">同勘没能启动，请关掉再打开</string>
+    <string name="action_failed">没有成功，请再试一次</string>
     <string name="failure_empty">工程里没有图层</string>
     <string name="failure_unsaved">工程里有没保存的修改，先保存或放弃。</string>
 
@@ -699,4 +699,18 @@
     <plurals name="team_lease_after">
         <item quantity="other">%d 天后只留自己采的</item>
     </plurals>
+    <string name="failure_no_project">先打开一个工程</string>
+    <string name="failure_editing">这个图层已经在编辑了</string>
+    <string name="failure_bad_name">这个名称不能用，换一个</string>
+    <string name="failure_invalid">填的内容不对，请检查后再试</string>
+    <string name="failure_not_found">找不到了，可能已被删除或移走</string>
+    <string name="failure_outside">同勘读不到这个位置的文件</string>
+    <string name="failure_gpx">GPX 只能存点和线</string>
+    <string name="failure_online_project">这个团队的数据不能带出应用</string>
+    <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
+    <string name="failure_linked">这个工程已经共享给团队了</string>
+    <string name="failure_broken">下载的文件不完整，请再试一次</string>
+    <string name="failure_rate_limited">试得太频繁了，过一分钟再试</string>
+    <string name="failure_too_large">太大了，服务器不收</string>
+    <string name="failure_move_apart">这两个图层之间不能移动要素</string>
 </resources>

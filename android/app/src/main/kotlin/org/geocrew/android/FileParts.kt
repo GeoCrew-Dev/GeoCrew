@@ -131,7 +131,7 @@ internal class FileTexts(
     val protected: String,
     val inside: String,
     val gone: String,
-    val failed: String,
+    val failed: Failures,
     val notRaster: String,
     val notVector: String,
     val noCrs: String,
@@ -148,9 +148,9 @@ internal class FileTexts(
             ImportActions.NOT_VECTOR -> notVector
             RasterActions.NO_CRS -> noCrs
             RasterActions.UNREADABLE -> unreadable
-            else -> failed.format(outcome.message)
+            else -> failed.of(outcome)
         }
-        else -> failed.format(outcome.toString())
+        else -> failed.of(outcome)
     }
 }
 

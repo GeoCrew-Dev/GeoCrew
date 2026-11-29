@@ -10,8 +10,8 @@
     <string name="close">Close</string>
     <string name="dont_save">Don\'t save</string>
     <string name="saved">Saved</string>
-    <string name="start_failed">GeoCrew could not start: %1$s</string>
-    <string name="action_failed">That did not work: %1$s</string>
+    <string name="start_failed">GeoCrew couldn\'t start. Close it and open it again</string>
+    <string name="action_failed">That didn\'t work. Try again</string>
     <string name="failure_empty">The project has no layers</string>
     <string name="failure_unsaved">The project has unsaved changes: save or discard them first.</string>
 
@@ -742,4 +742,18 @@
         <item quantity="one">After %d day, own data only</item>
         <item quantity="other">After %d days, own data only</item>
     </plurals>
+    <string name="failure_no_project">Open a project first</string>
+    <string name="failure_editing">This layer is already being edited</string>
+    <string name="failure_bad_name">This name can\'t be used. Try another</string>
+    <string name="failure_invalid">Something entered isn\'t right. Check it and try again</string>
+    <string name="failure_not_found">It\'s gone. It may have been deleted or moved</string>
+    <string name="failure_outside">GeoCrew can\'t read files in this place</string>
+    <string name="failure_gpx">GPX holds points and lines only</string>
+    <string name="failure_online_project">This team\'s data can\'t leave the app</string>
+    <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
+    <string name="failure_linked">This project is already shared with a team</string>
+    <string name="failure_broken">The download was incomplete. Try again</string>
+    <string name="failure_rate_limited">Too many tries. Wait a minute and try again</string>
+    <string name="failure_too_large">Too large for the server</string>
+    <string name="failure_move_apart">Features can\'t move between these two layers</string>
 </resources>

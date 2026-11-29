@@ -1,5 +1,10 @@
 package org.geocrew.android
 
+import org.geocrew.core.edit.Editing
+import org.geocrew.storage.Workspace
+import org.geocrew.storage.SyncActions
+import androidx.compose.ui.res.stringResource
+import android.util.Log
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
@@ -58,24 +63,62 @@ import org.maplibre.android.storage.FileSource
 internal const val POINT_SOURCE = "geocrew-points"
 internal const val POINT_LABELS = "geocrew-point-labels"
 
-/** Failures said in the user's language when their code is known; with [sync], those of sync actions too. */
+/**
+ * Failures in the user's own words (the owner, 2026-11-29: no English reasons
+ * on screen): what the codes any action may give mean, and a plain "that did
+ * not work" for the rest. The reason itself goes to the log, for whoever
+ * looks into it.
+ */
+internal class Failures(private val words: Map<String, String>, private val plain: String) {
+    fun of(outcome: Outcome): String {
+        Log.w("GeoCrew", "action failed: $outcome")
+        return (outcome as? Outcome.Failed)?.code?.let(words::get) ?: plain
+    }
+}
+
+@Composable
+internal fun failures() = Failures(
+    mapOf(
+        "no_project" to stringResource(R.string.failure_no_project),
+        "unsaved" to stringResource(R.string.failure_unsaved),
+        "empty" to stringResource(R.string.failure_empty),
+        "crs" to stringResource(R.string.failure_crs),
+        "editing" to stringResource(R.string.failure_editing),
+        "bad_name" to stringResource(R.string.failure_bad_name),
+        "invalid" to stringResource(R.string.failure_invalid),
+        "not_found" to stringResource(R.string.failure_not_found),
+        "outside" to stringResource(R.string.failure_outside),
+        Workspace.GPX_SHAPES to stringResource(R.string.failure_gpx),
+        Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
+        Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
+        Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
+        SyncActions.LINKED to stringResource(R.string.failure_linked),
+        SyncActions.BROKEN to stringResource(R.string.failure_broken),
+        "rate_limited" to stringResource(R.string.failure_rate_limited),
+        "too_large" to stringResource(R.string.failure_too_large),
+        "batch_too_large" to stringResource(R.string.failure_too_large),
+    ),
+    stringResource(R.string.action_failed),
+)
+
+/** Failures said in the user's language: those of sync actions too with [sync], the shared [failed] words for the rest. */
 internal class FailureTexts(
     val unsaved: String,
-    val failed: String,
+    val failed: Failures,
     val start: String,
-    val empty: String = failed,
-    val crs: String = failed,
+    val empty: String? = null,
+    val crs: String? = null,
     val sync: SyncTexts? = null,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
         is Outcome.Failed -> when (outcome.code) {
             "unsaved" -> unsaved
-            "crs" -> crs.format(outcome.message)
-            "empty" -> empty.format(outcome.message)
-            AppGraph.START_FAILED -> start.format(outcome.message)
-            else -> sync?.of(outcome) ?: failed.format(outcome.message)
+            "crs" -> crs ?: failed.of(outcome)
+            "empty" -> empty ?: failed.of(outcome)
+            AppGraph.START_FAILED -> start.also { Log.w("GeoCrew", "start failed: ${outcome.message}") }
+            else -> sync?.of(outcome) ?: failed.of(outcome)
         }
-        else -> failed.format(outcome.toString())
+        else -> failed.of(outcome)
     }
 }
 

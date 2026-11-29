@@ -107,7 +107,7 @@ fun TeamScreen(
     val noInviteText = stringResource(R.string.team_invite_none)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
-        failed = stringResource(R.string.action_failed),
+        failed = failures(),
         start = stringResource(R.string.start_failed),
     )
 
