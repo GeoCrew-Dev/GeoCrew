@@ -111,6 +111,82 @@ func (s *suite) v1RoleChecks() []check {
 			}
 			return nil
 		}},
+		{section: "v1 §4.4 §5.4", name: "身份的图层默认覆盖：只读身份对之后新建的图层也生效；基础身份不能带", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			body := map[string]any{"name": "一致性只读", "position": 1, "permissions": map[string]any{}, "layer_defaults": map[string]any{"edit_rows": "none", "delete_rows": "none"}}
+			r, err := s.c.do(http.MethodPost, v1Path(s.v1.ws, "/roles"), s.v1.leader, body, nil)
+			if err != nil {
+				return err
+			}
+			if err := expect(r, http.StatusCreated, ""); err != nil {
+				return fmt.Errorf("组长建只读身份：%w", err)
+			}
+			var ro struct {
+				ID            string         `json:"id"`
+				LayerDefaults map[string]any `json:"layer_defaults"`
+			}
+			if err := r.json(&ro); err != nil {
+				return err
+			}
+			if ro.LayerDefaults["edit_rows"] != "none" || ro.LayerDefaults["delete_rows"] != "none" {
+				return fmt.Errorf("回应里的 layer_defaults 不对：%s", clip(r.body))
+			}
+			// Put back as it was, whatever happens: the member edits rows in the other checks.
+			defer func() {
+				s.c.do(http.MethodPatch, v1Path(s.v1.ws, "/members/"+s.v1.memberID), s.v1.leader, map[string]any{"roles": []string{}}, nil)
+				s.c.do(http.MethodDelete, v1Path(s.v1.ws, "/roles/"+ro.ID), s.v1.leader, nil, nil)
+			}()
+			if r, err = s.c.do(http.MethodPatch, v1Path(s.v1.ws, "/members/"+s.v1.memberID), s.v1.leader, map[string]any{"roles": []string{ro.ID}}, nil); err != nil {
+				return err
+			}
+			if err := expect(r, http.StatusOK, ""); err != nil {
+				return fmt.Errorf("分给组员：%w", err)
+			}
+			layer := randomID()
+			if r, err = s.c.do(http.MethodPost, v1Path(s.v1.ws, "/layers"), s.v1.leader, map[string]any{"id": layer, "name": "只读之后", "geometry_type": "Point", "crs": "EPSG:4490", "fields": []any{}}, nil); err != nil {
+				return err
+			}
+			if r.status != http.StatusOK && r.status != http.StatusCreated {
+				return fmt.Errorf("建图层：HTTP %d %s", r.status, clip(r.body))
+			}
+			if r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/access"), s.v1.member, nil, nil); err != nil {
+				return err
+			}
+			var access struct {
+				Layers map[string]map[string]any `json:"layers"`
+			}
+			if err := r.json(&access); err != nil {
+				return err
+			}
+			if got := access.Layers[layer]; got == nil || got["edit_rows"] != "none" || got["delete_rows"] != "none" {
+				return fmt.Errorf("只读组员在新图层上的权限应为不能编辑、不能删：%v", got)
+			}
+			var roles []struct {
+				ID      string `json:"id"`
+				Version int64  `json:"version"`
+			}
+			if r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/roles"), s.v1.leader, nil, nil); err != nil {
+				return err
+			}
+			if err := r.json(&roles); err != nil {
+				return err
+			}
+			for _, role := range roles {
+				if role.ID != "member" {
+					continue
+				}
+				r, err = s.c.do(http.MethodPatch, v1Path(s.v1.ws, "/roles/member"), s.v1.leader, map[string]any{"layer_defaults": map[string]any{"edit_rows": "none"}, "base_version": role.Version}, nil)
+				if err != nil {
+					return err
+				}
+				if err := expect(r, http.StatusBadRequest, "invalid"); err != nil {
+					return fmt.Errorf("基础身份带默认覆盖：%w", err)
+				}
+			}
+			return nil
+		}},
 		{section: "v1 §5.7", name: "操作日志只有组长能读，按时间倒序", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err

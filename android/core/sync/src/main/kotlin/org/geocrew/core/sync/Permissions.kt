@@ -39,8 +39,12 @@ enum class Level {
     }
 }
 
-/** A named set of permissions; a higher [position] is more senior. */
-data class Role(val position: Int, val permissions: Map<String, Level>)
+/**
+ * A named set of permissions; a higher [position] is more senior. Its
+ * [layerDefaults] act as its override on every layer without one of its own,
+ * layers made later too (protocol v1 4.4).
+ */
+data class Role(val position: Int, val permissions: Map<String, Level>, val layerDefaults: Map<String, Level> = emptyMap())
 
 /**
  * What a member may do in a workspace (protocol v1 4; ADR 0009), as the server
@@ -74,7 +78,7 @@ data class Workspace(
         if (layer == null) return v
         val overrides = layers[layer].orEmpty()
         overrides[BASE]?.get(perm)?.let { v = it }
-        val own = members[member].orEmpty().mapNotNull { overrides[it]?.get(perm) }
+        val own = members[member].orEmpty().mapNotNull { overrides[it]?.get(perm) ?: roles[it]?.layerDefaults?.get(perm) }
         if (own.isNotEmpty()) v = own.max()
         return v
     }

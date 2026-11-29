@@ -419,4 +419,6 @@ var migrations = []string{
 		PRIMARY KEY (workspace_id, id)
 	);
 	CREATE INDEX v1_ai_logs_at ON v1_ai_logs (workspace_id, at);`,
+	// A role's layer defaults (protocol 4.4): its override on every layer without one of its own.
+	`ALTER TABLE v1_roles ADD COLUMN layer_defaults TEXT NOT NULL DEFAULT '{}';`,
 }

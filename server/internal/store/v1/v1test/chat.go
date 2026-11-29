@@ -61,7 +61,7 @@ func chat(t *testing.T, open Opener) {
 	if _, _, err := s.CreateChannel(ctx, ws, a, v1.ChannelInput{ID: uuid(1), Name: "外业"}); !errors.Is(err, store.ErrForbidden) {
 		t.Fatalf("a makes a channel: %v", err)
 	}
-	role, err := s.CreateRole(ctx, ws, l, "测绘", 10, nil)
+	role, err := s.CreateRole(ctx, ws, l, "测绘", 10, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

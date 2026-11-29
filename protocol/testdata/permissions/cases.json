@@ -1,5 +1,5 @@
 {
-  "about": "Protocol v1 permission rules (protocol/docs/protocol-v1.md, 工作区、成员与权限; ADR 0009). One workspace and questions about it. Shared by the Go server and the Android client; both must give exactly `expect`. `perm` without `layer` asks whether the member holds it at all; with `layer` it asks for the level on that layer (true when not none). `expect_level` instead of `expect` asks for the level itself, by its protocol name. `see` asks whether the member sees a row on `layer` made by `owner`.",
+  "about": "Protocol v1 permission rules (protocol/docs/protocol-v1.md, 工作区、成员与权限; ADR 0009). One workspace and questions about it. Shared by the Go server and the Android client; both must give exactly `expect`. `perm` without `layer` asks whether the member holds it at all; with `layer` it asks for the level on that layer (true when not none). `expect_level` instead of `expect` asks for the level itself, by its protocol name. `see` asks whether the member sees a row on `layer` made by `owner`. A role's `layer_defaults` act as its override on every layer without one of its own (protocol 4.4).",
   "workspace": {
     "leader": "lead",
     "roles": {
@@ -8,7 +8,8 @@
       "surveyor": { "position": 10, "permissions": { "view_locations": true } },
       "crew_chief": { "position": 15, "permissions": { "manage_roles": true } },
       "sampler":  { "position": 20, "permissions": { "edit_rows": "all" } },
-      "deputy":   { "position": 30, "permissions": { "manage_members": true, "manage_roles": true, "edit_rows": "all", "delete_rows": "all", "edit_schema": true, "export_data": true } }
+      "deputy":   { "position": 30, "permissions": { "manage_members": true, "manage_roles": true, "edit_rows": "all", "delete_rows": "all", "edit_schema": true, "export_data": true } },
+      "viewer":   { "position": 3,  "permissions": {}, "layer_defaults": { "edit_rows": "none", "delete_rows": "none" } }
     },
     "members": {
       "lead": [],
@@ -18,7 +19,9 @@
       "chief": ["crew_chief"],
       "gst": ["guest"],
       "mem": [],
-      "both": ["sampler", "guest"]
+      "both": ["sampler", "guest"],
+      "vwr": ["viewer"],
+      "vwr_smp": ["viewer", "sampler"]
     },
     "layers": {
       "samples": {
@@ -31,7 +34,8 @@
       },
       "private": {
         "member":  { "view_rows": "own", "keep_rows": "team" },
-        "sampler": { "view_rows": "all" }
+        "sampler": { "view_rows": "all" },
+        "viewer":  { "edit_rows": "own" }
       },
       "notes": {
         "member": { "keep_rows": "none" },
@@ -105,6 +109,15 @@
     { "name": "editing a row one sees", "who": "smp", "row": { "perm": "edit_rows", "layer": "private", "owner": "mem" }, "expect": true },
 
     { "name": "granting keep_rows team while keeping all", "who": "dep", "grant": { "role": "guest", "perm": "keep_rows", "level": "team" }, "expect": true },
-    { "name": "view_rows and keep_rows can be overridden per layer", "who": "dep", "override": { "role": "sampler", "set": { "view_rows": "own", "keep_rows": "none" } }, "expect": true }
+    { "name": "view_rows and keep_rows can be overridden per layer", "who": "dep", "override": { "role": "sampler", "set": { "view_rows": "own", "keep_rows": "none" } }, "expect": true },
+
+    { "name": "layer defaults do not change what a member holds anywhere", "who": "vwr", "perm": "edit_rows", "expect": true },
+    { "name": "a role's layer defaults act as its override on a layer with none, new layers too", "who": "vwr", "perm": "edit_rows", "layer": "anywhere", "expect_level": "none" },
+    { "name": "and for deleting", "who": "vwr", "perm": "delete_rows", "layer": "anywhere", "expect_level": "none" },
+    { "name": "a read-only member still sees the rows", "who": "vwr", "see": { "layer": "anywhere", "owner": "mem" }, "expect": true },
+    { "name": "the role's own override on a layer beats its default", "who": "vwr", "perm": "edit_rows", "layer": "private", "expect_level": "own" },
+    { "name": "defaults take away what another role grants everywhere", "who": "vwr_smp", "perm": "edit_rows", "layer": "anywhere", "expect_level": "none" },
+    { "name": "but not another role's override on the layer, the highest winning", "who": "vwr_smp", "perm": "edit_rows", "layer": "samples", "expect_level": "all" },
+    { "name": "a default on an item the role does not set leaves it alone", "who": "vwr", "perm": "keep_rows", "layer": "anywhere", "expect_level": "all" }
   ]
 }

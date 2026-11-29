@@ -322,18 +322,21 @@ func (v *V1) access(ctx context.Context, q querier, ws v1.Workspace) (perm.Works
 	if out.Layers, err = v.overrides(ctx, q, workspaceID); err != nil {
 		return perm.Workspace{}, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, position, permissions FROM v1_roles WHERE workspace_id = ?`, workspaceID)
+	rows, err := q.QueryContext(ctx, `SELECT id, position, permissions, layer_defaults FROM v1_roles WHERE workspace_id = ?`, workspaceID)
 	if err != nil {
 		return perm.Workspace{}, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, perms string
+		var id, perms, defaults string
 		var r perm.Role
-		if err := rows.Scan(&id, &r.Position, &perms); err != nil {
+		if err := rows.Scan(&id, &r.Position, &perms, &defaults); err != nil {
 			return perm.Workspace{}, err
 		}
 		if err := json.Unmarshal([]byte(perms), &r.Permissions); err != nil {
+			return perm.Workspace{}, err
+		}
+		if err := json.Unmarshal([]byte(defaults), &r.LayerDefaults); err != nil {
 			return perm.Workspace{}, err
 		}
 		out.Roles[id] = r
