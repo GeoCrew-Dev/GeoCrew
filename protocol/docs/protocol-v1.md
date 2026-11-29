@@ -860,9 +860,10 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
   - 地址的限制见 13.4；不合要求、`model` 为空、开启时没有 Key，都返回 `400 invalid`。
   - 返回和 `GET /ai` 一样的内容。记进操作日志（`ai_settings`，带服务的主机名和模型，不带 Key）。
 - `PUT /ai/quotas/{member}` `{monthly_tokens}`：给某个成员单独定额度，`null` 表示跟着 `monthly_tokens`，`0` 表示这个人不能用。只有组长能设，记进操作日志（`ai_quota`）。
-- `GET /ai`：所有成员都能读，`{enabled, host, model, monthly_tokens, used}`：
+- `GET /ai`：所有成员都能读，`{enabled, host, model, monthly_tokens, used, logging}`：
   - `host` 是服务的主机名：手机第一次用前要告诉用户，说的话会经团队的服务器发到这里（ADR 0011，境外时数据出境）。
   - `monthly_tokens` 是请求人自己的额度，`used` 是请求人本月用了多少 `{month, requests, tokens}`，`month` 形如 `2026-11`，按服务端的时间（UTC）。
+  - `logging` 是 13.3 的对话记录 `{enabled, days, since}`，所有人都看得到：开着时，手机的助手上要一直显示组长能看到对话。
   - 组长看到的还有 `base_url`、`key_set`（有没有设 Key，Key 本身谁也读不到）、`max_tokens`、`team_monthly_tokens`（全组的默认额度，和组长自己的 `monthly_tokens` 可能不同）和 `members: [{member, monthly_tokens, requests, tokens}]`，即每个成员本月的用量和单独的额度。
 
 ### 13.2 问模型
@@ -878,8 +879,14 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
 
 ### 13.3 记什么
 
-- 服务端只记用量：每人每月的请求次数和 token 数。
-- 不记说了什么、模型回答了什么。看对话内容、保留期限（ADR 0011）以后再做，做之前要先通知全组。
+- 服务端总是记用量：每人每月的请求次数和 token 数。
+- 默认不记说了什么、模型回答了什么。组长可以开对话记录（ADR 0011）：
+  - `PUT /ai/logging` `{enabled, days}`：只有组长能设。`days` 是保留几天，1 到 30，默认 7；记进操作日志（`ai_logging`）。返回和 `GET /ai` 一样的内容。
+  - 开着时，13.2 每次成功的问答记一条：谁问的、什么时候、发去的 `messages`（和 `tools` 的名字）、模型的回答。没开时问的不补记。
+  - 从关到开、改了保留天数，服务端在实时通道（第 10 节）给全组发 `ai_changed`（服务端→客户端，客户端重新读 `GET /ai`），`since` 改成开的时间；手机收到后告诉用户，以后用助手时一直显示提示。
+  - 关掉时已经记下的全部删掉；超过保留天数的，服务端至少每小时删一次。
+  - `GET /ai/logs?member=&before=&limit=`：只有组长能读，按时间从新到旧，`[{id, member, at, request, reply}]`，`limit` 默认 50、最多 200；`before` 是上一页最后一条的 `id`。
+  - 组员不能读别人的记录，也不能读自己的（手机上本来就有）。
 
 ### 13.4 地址的限制
 
