@@ -762,4 +762,5 @@
     <string name="failure_nothing">Nothing to undo or redo</string>
     <string name="tool_share_position">Share my location</string>
     <string name="tool_stop_sharing_position">Stop sharing my location</string>
+    <string name="sharing_position_on">Sharing my location</string>
 </resources>

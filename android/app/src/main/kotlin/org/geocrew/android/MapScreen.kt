@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.ShareLocation
 import java.time.Instant
 import androidx.compose.runtime.mutableStateMapOf
 import android.Manifest
@@ -203,6 +204,10 @@ fun MapScreen(
     // off; and the teammates' last positions, by member.
     var sharing by remember { mutableStateOf(false) }
     val teammates = remember { mutableStateMapOf<String, TeamPosition>() }
+    // This phone's own member in the team, as hello says: its own positions are not a teammate's.
+    var me by remember { mutableStateOf<String?>(null) }
+    // Sharing asked for before location was allowed: it starts once it is.
+    var wantsSharing by remember { mutableStateOf(false) }
     val outgoing = remember { Channel<String>(Channel.CONFLATED) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
     // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
@@ -286,7 +291,14 @@ fun MapScreen(
     val locationOffText = stringResource(R.string.location_off)
     // Whether the map may show where the phone is; granted later, it shows from then on.
     var located by remember { mutableStateOf(mayLocate(context)) }
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) located = true }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) located = true
+        if (granted && wantsSharing) {
+            sharing = true
+            projectId?.let { graph.settings.sharePosition(it, true) }
+        }
+        wantsSharing = false
+    }
     // Only while the app is in front: the map stays composed when the user goes elsewhere.
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val phone by rememberPhonePosition(located && inFront)
@@ -1499,17 +1511,22 @@ fun MapScreen(
                 "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
                 "hello" -> {
                     reminders.trySend(Unit)
-                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let(::teamPosition) }
+                    val self = (message["member"] as? JsonPrimitive)?.contentOrNull
+                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let(::teamPosition) }.filter { it.member != self }
                     withContext(Dispatchers.Main) {
+                        me = self
                         teammates.clear()
                         seen.forEach { teammates[it.member] = it }
                     }
                 }
-                "position" -> teamPosition(message)?.let { p -> withContext(Dispatchers.Main) { teammates[p.member] = p } }
+                "position" -> teamPosition(message)?.let { p -> withContext(Dispatchers.Main) { if (p.member != me) teammates[p.member] = p } }
                 "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { teammates.remove(m) } }
             }
         }
     }
+
+    // No team, no teammates: the dots go once the project is no longer a team's.
+    LaunchedEffect(linked) { if (!linked) teammates.clear() }
 
     // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
     // turned off (protocol v1 10.3).
@@ -1591,6 +1608,7 @@ fun MapScreen(
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
             MapTool.SHARE_POSITION -> {
                 if (!sharing && !mayLocate(context)) {
+                    wantsSharing = true
                     askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 } else {
                     sharing = !sharing
@@ -1687,6 +1705,11 @@ fun MapScreen(
                     RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.map_leave), onClick = ::requestLeave, solid = true)
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) { Title(project, modified) }
+                    // Said all the while this phone's position goes to the team.
+                    if (sharing) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.ShareLocation, stringResource(R.string.sharing_position_on), tint = MaterialTheme.colorScheme.primary)
+                    }
                     Spacer(Modifier.width(8.dp))
                     RoundButton(
                         Icons.Rounded.Save, stringResource(R.string.save), onClick = { save() }, solid = true, enabled = modified,
