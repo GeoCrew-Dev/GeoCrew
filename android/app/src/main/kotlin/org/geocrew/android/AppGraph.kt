@@ -62,6 +62,9 @@ class GeoCrewApplication : Application() {
 class AppGraph(private val app: Application) {
     val settings = AppSettings(app)
 
+    /** The app's own updates (protocol/docs/releases.md). */
+    val updates = Updates(app)
+
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
     val registry = ActionRegistry()

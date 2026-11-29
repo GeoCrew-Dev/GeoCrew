@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -45,6 +47,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -64,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -153,6 +158,10 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     val grid = rememberLazyGridState()
     val expanded by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 } }
 
+    // Once a day, a look for a newer GeoCrew (protocol/docs/releases.md).
+    LaunchedEffect(Unit) { graph.updates.checkDaily() }
+    var updating by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         when (val listed = graph.invoke(Workspace.LIST)) {
             is Outcome.Done -> projects = listed.output.jsonObject.getValue("projects").jsonArray.map {
@@ -208,7 +217,14 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         val shown = projects
         when {
             shown == null -> Box(Modifier.fillMaxSize().padding(padding))
-            shown.isEmpty() -> EmptyProjects(Modifier.padding(padding), onCreate = { creating = true })
+            shown.isEmpty() -> Column(Modifier.padding(padding)) {
+                graph.updates.newer?.let { release ->
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        UpdateBanner(release.version.toString(), onClick = { updating = true })
+                    }
+                }
+                EmptyProjects(Modifier.weight(1f), onCreate = { creating = true })
+            }
             else -> {
                 val direction = LocalLayoutDirection.current
                 LazyVerticalGrid(
@@ -224,6 +240,11 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    graph.updates.newer?.let { release ->
+                        item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
+                            UpdateBanner(release.version.toString(), onClick = { updating = true })
+                        }
+                    }
                     items(shown, key = { it.name }) { project ->
                         ProjectCard(project, picture(graph, project), onClick = { onOpen(project.name) })
                     }
@@ -232,6 +253,9 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         }
     }
 
+    graph.updates.newer?.takeIf { updating }?.let { release ->
+        UpdateDialog(graph.updates, release, onDismiss = { updating = false })
+    }
     if (creating) {
         NewProjectDialog(
             existing = projects.orEmpty().map { it.name },
@@ -508,4 +532,17 @@ private fun nameProblemText(problem: NameProblem): String = when (problem) {
     NameProblem.TOO_LONG -> pluralStringResource(R.plurals.name_too_long, ProjectFormat.MAX_NAME, ProjectFormat.MAX_NAME)
     NameProblem.DOT -> stringResource(R.string.name_dot)
     NameProblem.CHARACTER -> stringResource(R.string.name_character)
+}
+
+/** A newer GeoCrew, [version], over the projects: tapped, what is new in it and installing it. */
+@Composable
+private fun UpdateBanner(version: String, onClick: () -> Unit) {
+    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.update_banner, version)) },
+            leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
+            trailingContent = { Text(stringResource(R.string.update_look), color = MaterialTheme.colorScheme.primary) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
 }

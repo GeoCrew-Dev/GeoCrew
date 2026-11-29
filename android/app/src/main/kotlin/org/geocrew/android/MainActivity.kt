@@ -316,7 +316,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onAbout = { push(Screen.About) },
             )
             Screen.Settings -> SettingsScreen(graph, onBack = ::pop, onAbout = { push(Screen.About) }, onPermissions = { push(Screen.Permissions) })
-            Screen.About -> AboutScreen(onBack = ::pop)
+            Screen.About -> AboutScreen(graph.updates, onBack = ::pop)
             is Screen.Files -> FilesScreen(
                 graph, onBack = ::pop,
                 start = screen.folder.ifEmpty { null },

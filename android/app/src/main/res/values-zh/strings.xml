@@ -907,4 +907,23 @@
         <item quantity="other">%d 个选项</item>
     </plurals>
     <string name="field_option_other">不在列表里</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_looking">正在检查…</string>
+    <string name="update_newest">已经是最新版本</string>
+    <string name="update_no_answer">连不上发布页，稍后再试</string>
+    <string name="update_banner">有新版本 %1$s</string>
+    <string name="update_look">看看</string>
+    <string name="update_title">同勘 %1$s</string>
+    <string name="update_size">要下载 %1$d MB</string>
+    <string name="update_download">下载并安装</string>
+    <string name="update_install">安装</string>
+    <string name="update_later">以后再说</string>
+    <string name="update_open_page">打开发布页</string>
+    <string name="update_not_here">这个版本不能在应用里更新，请到发布页下载</string>
+    <string name="update_changed">下载的文件不完整或被改过，已经删掉，稍后再试</string>
+    <string name="update_not_ours">下载的不是同一个发布者的同勘新版本，没有安装</string>
+    <string name="update_failed">下载中断了，稍后再试</string>
+    <string name="update_allow_first">请允许同勘安装应用，再点一次「安装」</string>
+    <string name="update_auto">自动检查更新</string>
+    <string name="update_auto_body">每天打开时查一次</string>
 </resources>
