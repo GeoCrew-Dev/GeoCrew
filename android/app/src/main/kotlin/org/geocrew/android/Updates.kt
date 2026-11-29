@@ -154,7 +154,9 @@ class Updates(private val app: Application) {
         progress = 0f
         scope.launch {
             try {
-                ready = download(release) { p -> scope.launch { if (progress != null) progress = p } }
+                val apk = download(release) { p -> scope.launch { if (progress != null) progress = p } }
+                // A look meanwhile may have found another newer one (the channel changed): this one is no more to install.
+                if (newer == release) ready = apk else apk.delete()
             } catch (e: Problem) {
                 problem = e.reason
             } catch (e: IOException) {
