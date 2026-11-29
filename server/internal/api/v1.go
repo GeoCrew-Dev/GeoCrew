@@ -19,7 +19,7 @@ import (
 
 // v1Capabilities are the v1 features served so far (protocol 3.3): rows,
 // merge and conflicts with members and permissions (sections 4-8).
-var v1Capabilities = []string{"sync", "chat"}
+var v1Capabilities = []string{"sync", "chat", "web"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
@@ -36,6 +36,7 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1RoleRoutes(mux)
 	s.v1FileRoutes(mux)
 	s.v1ChatRoutes(mux)
+	s.v1WebRoutes(mux, joins)
 }
 
 type v1Limits struct {
@@ -237,7 +238,21 @@ func v1Who(r *http.Request) v1Caller {
 // the path. What each member may do is checked by the store.
 func (s *Server) v1Auth(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		m, d, err := s.V1.Authenticate(r.Context(), r.PathValue("ws"), token(r))
+		tok := token(r)
+		// A browser signs in with its session cookie (protocol 12.2), which a page of another site
+		// may make it send: a change needs the browser's own header, a WebSocket the same origin.
+		if ws, t := session(r); tok == "" && t != "" && ws == r.PathValue("ws") {
+			tok = t
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(webHeader) != "1" {
+				writeErr(w, http.StatusForbidden, "forbidden", "a browser's own request carries "+webHeader)
+				return
+			}
+			if r.Header.Get("Upgrade") != "" && !sameOrigin(r) {
+				writeErr(w, http.StatusForbidden, "forbidden", "the page is not this server's")
+				return
+			}
+		}
+		m, d, err := s.V1.Authenticate(r.Context(), r.PathValue("ws"), tok)
 		if err != nil {
 			s.v1Fail(w, r, err)
 			return

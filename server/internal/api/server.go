@@ -56,6 +56,9 @@ type Server struct {
 	JoinPerMinute int
 	// Metrics, when set, counts requests by route pattern; see MetricsHandler.
 	Metrics *metrics.Registry
+
+	// web keeps browsers' pending logins (protocol v1 12.1).
+	web *webLogins
 }
 
 const maxJSONBody = 16 << 20
@@ -137,7 +140,18 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+ws+"/push", s.auth(s.getPush, anyRole))
 	mux.Handle("PUT "+ws+"/push", s.auth(s.putPush, anyRole))
 	mux.Handle("DELETE "+ws+"/push", s.auth(s.deletePush, anyRole))
-	return s.logRequests(mux)
+	return s.logRequests(noStore(mux))
+}
+
+// noStore keeps protocol v1 answers out of every cache (protocol v1 12.3):
+// a team's data may be one members are not to keep.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type ctxKey struct{}
