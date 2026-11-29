@@ -48,6 +48,10 @@ class Workspace(private val projects: Projects) {
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 
+    /** Whether the open project [name] may be exported: one kept on the phone, or a team's whose rules allow some of it out (4.9). */
+    fun exportable(name: String): Boolean =
+        !projects.isOnline(name) || current?.takeIf { it.name == name }?.data(Keeping::policy)?.export == true
+
     /**
      * The open project moved [online] into the app's own files or out of them
      * (ADR 0018), and opened again: the undo histories that ended, or null
@@ -162,10 +166,17 @@ class Workspace(private val projects: Projects) {
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             unsaved()?.let { return@WorkspaceAction it }
-            // An online project's data does not leave the app (ADR 0018): not by the user, nor the AI or a plugin.
-            if (projects.isOnline(project.name)) return@WorkspaceAction ActionResult.Failed(ONLINE_PROJECT, "an online project's data does not leave the app")
             val format = ExportFormat.of(p.getValue("format").jsonPrimitive.content)
             val layer = (p["layer"] as? JsonPrimitive)?.contentOrNull
+            // A team's project kept in the app gives out only what may stay after the team (protocol v1 4.9, ADR 0019); one with
+            // no such rules, or without export_data, nothing: not to the user, nor the AI or a plugin (ADR 0018).
+            if (projects.isOnline(project.name)) {
+                val rules = project.data(Keeping::policy)
+                val kept = layer?.let { name -> project.layers.firstOrNull { it.name == name }?.let { rules?.level(it.id, System.currentTimeMillis(), leaving = true) } }
+                if (rules == null || !rules.export || kept == org.geocrew.core.sync.Level.NONE) {
+                    return@WorkspaceAction ActionResult.Failed(ONLINE_PROJECT, "this team's data does not leave the app")
+                }
+            }
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             val layers = if (layer == null) project.layers else listOf(requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" })
             // GDAL makes nothing of a GeoPackage without layers, as a new project is.
@@ -173,7 +184,12 @@ class Workspace(private val projects: Projects) {
             if (format == ExportFormat.GPX && layers.none(Gpx(project)::holds)) {
                 return@WorkspaceAction ActionResult.Failed("unsupported", "GPX holds points and lines only")
             }
-            val file = Exports(projects.exports).export(project, format, layer, language)
+            val exports = Exports(projects.exports)
+            val file = if (projects.isOnline(project.name)) {
+                projects.exportable(project) { exports.export(it, format, layer, language) }
+            } else {
+                exports.export(project, format, layer, language)
+            }
             ActionResult.Done(buildJsonObject { put("path", file.path) })
         },
         WorkspaceAction(
@@ -660,7 +676,11 @@ class Workspace(private val projects: Projects) {
         // Shared with a team (protocol v1): what only a team's project has, such as who edited a feature, shows.
         put("linked", project.data(Outbox::linked))
         // A team's online project (ADR 0018): what it has comes from the server each time it opens.
-        if (projects.isOnline(project.name)) put("online", true)
+        if (projects.isOnline(project.name)) {
+            put("online", true)
+            // What may stay after the team may leave the app (protocol v1 4.9): export, then, gives that.
+            if (project.data(Keeping::policy)?.export == true) put("exportable", true)
+        }
         put("folder", project.folder.path)
         // Said once, by whatever first describes the project after it opened.
         project.takeSnapshotFailure()?.let { put("snapshotFailure", it) }

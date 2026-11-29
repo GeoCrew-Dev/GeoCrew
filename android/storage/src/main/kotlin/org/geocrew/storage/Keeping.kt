@@ -22,11 +22,12 @@ internal object Keeping {
     private const val MEMBER = "keep_member"
     private const val LEASE = "keep_lease_days"
     private const val CONTACT = "keep_contact"
+    private const val EXPORT = "keep_export"
 
     private const val DAY = 24 * 60 * 60 * 1000L
 
     /** The rules of one project. */
-    data class Policy(val member: String, val levels: Map<String, Level>, val overall: Level, val leaseDays: Int, val contact: Long) {
+    data class Policy(val member: String, val levels: Map<String, Level>, val overall: Level, val leaseDays: Int, val contact: Long, val export: Boolean = false) {
         /**
          * What may stay of layer [layer] at time [now], or once the phone left
          * the team ([leaving]): team-kept rows are put away to one's own after
@@ -58,6 +59,7 @@ internal object Keeping {
         put(ds, MEMBER, member)
         put(ds, LEASE, leaseDays.toString())
         put(ds, CONTACT, now.toString())
+        put(ds, EXPORT, (access.level(Workspace.EXPORT_DATA) == Level.ALL).toString())
     }
 
     /** The server answered at [now]: the lease starts again. */
@@ -68,13 +70,13 @@ internal object Keeping {
     /** The rules gone: the project keeps everything, as one not in a team or the leader's. */
     fun clear(ds: VectorDataset) {
         if (exists(ds, TABLE)) ds.sql("DROP TABLE $TABLE")
-        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${listOf(MEMBER, LEASE, CONTACT).joinToString { quote(it) }})")
+        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${listOf(MEMBER, LEASE, CONTACT, EXPORT).joinToString { quote(it) }})")
     }
 
     /** The project's rules, or null when it has none: then it keeps nothing of the team's when put away (ADR 0018). */
     fun policy(ds: VectorDataset): Policy? {
         if (!exists(ds, TABLE)) return null
-        val about = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${listOf(MEMBER, LEASE, CONTACT).joinToString { quote(it) }})")
+        val about = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${listOf(MEMBER, LEASE, CONTACT, EXPORT).joinToString { quote(it) }})")
             .associate { it["key"] to it["value"] }
         val member = about[MEMBER] ?: return null
         val levels = rows(ds, "SELECT layer_id, level FROM $TABLE").mapNotNull { r ->
@@ -87,7 +89,7 @@ internal object Keeping {
             }
             r["layer_id"]?.let { id -> level?.let { id to it } }
         }.toMap()
-        return Policy(member, levels - OVERALL, levels[OVERALL] ?: Level.NONE, about[LEASE]?.toIntOrNull() ?: 0, about[CONTACT]?.toLongOrNull() ?: 0)
+        return Policy(member, levels - OVERALL, levels[OVERALL] ?: Level.NONE, about[LEASE]?.toIntOrNull() ?: 0, about[CONTACT]?.toLongOrNull() ?: 0, about[EXPORT] == "true")
     }
 
     private fun exists(ds: VectorDataset, table: String): Boolean =

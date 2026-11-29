@@ -261,6 +261,29 @@ class Projects(private val root: File, private val journals: File, online: File?
         }
     }
 
+    /**
+     * [block] run on a copy of online project [project] cut down to what this
+     * member may take away ([Project.keepExportable]); the copy is in the
+     * app's own files and gone afterwards.
+     */
+    fun <T> exportable(project: Project, block: (Project) -> T): T {
+        project.checkpoint()
+        val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "export-copy-${System.nanoTime()}")
+        try {
+            project.folder.copyRecursively(File(File(root, ProjectFormat.PROJECTS), project.name))
+            val copies = Projects(root, File(root, ".journals"))
+            val copy = copies.open(project.name, snapshot = false)
+            try {
+                copy.keepExportable()
+                return block(copy)
+            } finally {
+                copy.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     /** Closes [project] and opens it again, as GDAL learns a table's columns when it opens the file. */
     fun reopen(project: Project): Project {
         project.close()
@@ -1539,6 +1562,44 @@ class Project internal constructor(
             }
         }
         attachments.listFiles().orEmpty().filter { it.isFile && it.name !in uploads }.forEach { it.delete() }
+    }
+
+    /**
+     * A copy's rows cut down to what this member may take away (protocol v1
+     * 4.9), by the [Keeping] rules it was copied with: nothing of a layer
+     * kept nowhere; of one keeping one's own or the team's, only one's own
+     * rows, those made here and not sent yet with them; all of the others.
+     * Only ever for a copy: the rows go from the file.
+     */
+    internal fun keepExportable(now: Long = System.currentTimeMillis()) {
+        val ds = dataset
+        val policy = Keeping.policy(ds) ?: return
+        fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        val owners = has(ProjectFormat.ROWS_TABLE) &&
+            rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
+        val mine = if (owners) "owner = ${quote(policy.member)} OR (owner IS NULL AND seq = 0)" else "seq = 0"
+        for (r in rows(ds, "SELECT table_name, id FROM ${ProjectFormat.LAYERS_TABLE}")) {
+            val layerId = r["id"] ?: continue
+            val table = ProjectFormat.identifier(r["table_name"].orEmpty())
+            val map = AttachmentTables.mapping(layerId)
+            when (policy.level(layerId, now, leaving = true)) {
+                Level.NONE -> {
+                    ds.sql("DELETE FROM $table")
+                    if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)}")
+                }
+                Level.OWN, Level.TEAM -> if (has(ProjectFormat.ROWS_TABLE)) {
+                    // As (fid + 0): GDAL takes a column named fid for the feature id.
+                    val theirs = rows(ds, "SELECT (fid + 0) AS row_fid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)} AND NOT ($mine)")
+                        .mapNotNull { it["row_fid"] }
+                    for (chunk in theirs.chunked(500)) {
+                        val fids = chunk.joinToString()
+                        ds.sql("DELETE FROM $table WHERE fid IN ($fids)")
+                        if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)} WHERE base_id IN ($fids)")
+                    }
+                }
+                Level.ALL -> {}
+            }
+        }
     }
 
     /** Whether the project has been closed: its file is no longer open. */
