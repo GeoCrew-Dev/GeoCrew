@@ -26,6 +26,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -130,6 +131,8 @@ class AppGraph(private val app: Application) {
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage.
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync")).also { it.actions.forEach(registry::register) }
+        // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022).
+        ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files")).actions.forEach(registry::register)
         workspaceRoot = folder
         workspace = ws
         return ws
