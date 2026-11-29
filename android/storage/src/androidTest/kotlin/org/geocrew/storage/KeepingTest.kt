@@ -68,8 +68,9 @@ class KeepingTest {
         return project.layers.single { it.name == "野外点" }.id
     }
 
-    private fun rules(layer: String, level: Level, contact: Long = System.currentTimeMillis(), lease: Int = 3) {
-        val access = MyAccess(1, false, mapOf(Rules.KEEP_ROWS to level), mapOf(layer to mapOf(Rules.KEEP_ROWS to level)))
+    private fun rules(layer: String, level: Level, contact: Long = System.currentTimeMillis(), lease: Int = 3, export: Boolean = false) {
+        val overall = mapOf(Rules.KEEP_ROWS to level, Rules.EXPORT_DATA to if (export) Level.ALL else Level.NONE)
+        val access = MyAccess(1, false, overall, mapOf(layer to mapOf(Rules.KEEP_ROWS to level)))
         checkNotNull(workspace.current).data { Keeping.record(it, "me", access, lease, contact) }
     }
 
@@ -131,6 +132,24 @@ class KeepingTest {
         assertEquals("同名 2", checkNotNull(workspace.current).name)
         assertTrue(!workspace.isOnline("同名 2"))
         assertEquals(setOf("D1", "D2", "D3", "D4"), points())
+    }
+
+    @Test
+    fun exportGivesOnlyWhatMayStayAfterTheTeam() {
+        val layer = teamProject("导出自己的")
+        rules(layer, Level.TEAM)
+        val refused = runBlocking { registry.invoke(Caller.USER, Workspace.EXPORT, Json.parseToJsonElement("""{"format": "geojson"}""").jsonObject) }
+        assertEquals(Workspace.ONLINE_PROJECT, (refused as Outcome.Failed).code, "no export_data, no export")
+        rules(layer, Level.TEAM, export = true)
+        val path = run(Workspace.EXPORT, """{"format": "geojson", "layer": "野外点"}""").getValue("path").jsonPrimitive.content
+        val text = File(path).readText()
+        assertTrue("D1" in text && "D4" in text, "one's own, sent or not")
+        assertTrue("D2" !in text && "D3" !in text, "nobody else's")
+        // The project itself still has the team's rows.
+        assertEquals(setOf("D1", "D2", "D3", "D4"), points())
+        rules(layer, Level.NONE, export = true)
+        val none = runBlocking { registry.invoke(Caller.USER, Workspace.EXPORT, Json.parseToJsonElement("""{"format": "geojson", "layer": "野外点"}""").jsonObject) }
+        assertEquals(Workspace.ONLINE_PROJECT, (none as Outcome.Failed).code, "a layer kept nowhere does not go out")
     }
 
     @Test

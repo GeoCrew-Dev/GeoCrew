@@ -186,6 +186,8 @@ fun MapScreen(
     var linked by remember { mutableStateOf(false) }
     // A team's online project (ADR 0018), and whether its rows are still to come in from the server once it opened.
     var online by remember { mutableStateOf(false) }
+    // Whether its data may leave the app: kept on the phone, or what may stay after the team (protocol v1 4.9).
+    var exportable by remember { mutableStateOf(true) }
     var comingIn by remember { mutableStateOf(false) }
     // A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure.
     var afterSave by remember { mutableStateOf(false) }
@@ -406,6 +408,7 @@ fun MapScreen(
         projectId = (about["id"] as? JsonPrimitive)?.contentOrNull
         linked = about["linked"] == JsonPrimitive(true)
         online = about["online"] == JsonPrimitive(true)
+        exportable = !online || about["exportable"] == JsonPrimitive(true)
         editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
         layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
@@ -1550,7 +1553,8 @@ fun MapScreen(
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
             MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
             // An online project's data does not leave the app (ADR 0018).
-            MapTool.EXPORT, MapTool.SCREENSHOT -> plain.copy(enabled = !online)
+            MapTool.EXPORT -> plain.copy(enabled = exportable)
+            MapTool.SCREENSHOT -> plain.copy(enabled = !online)
             MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring == MeasureMode.DISTANCE)
             MapTool.MEASURE_AREA -> plain.copy(on = measuring == MeasureMode.AREA)
             MapTool.AZIMUTH -> plain.copy(on = measuring == MeasureMode.AZIMUTH)
@@ -1822,7 +1826,7 @@ fun MapScreen(
                     // Who edited what is a team's project's.
                     .filterNot { it == MapTool.EDITORS && !linked }
                     // An online project's data does not leave the app (ADR 0018).
-                    .filterNot { (it == MapTool.EXPORT || it == MapTool.SCREENSHOT) && online }
+                    .filterNot { (it == MapTool.EXPORT && !exportable) || (it == MapTool.SCREENSHOT && online) }
                     .map { entry(it) }
                 val extra = if (group == R.string.menu_map) {
                     listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })

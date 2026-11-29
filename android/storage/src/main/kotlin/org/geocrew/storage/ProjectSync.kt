@@ -116,7 +116,7 @@ internal class ProjectSync(
             val changes = project.data { Sending.next(it, batch.coerceAtLeast(1)) }
             if (changes.isEmpty()) break
             val (results, _) = client.push(account.workspace, account.token, Instant.now(), changes)
-            project.data { Sending.done(it, results) }
+            project.data { Sending.done(it, results, account.member) }
             sent += results.count { it.status != PushResult.REJECTED }
             conflicts += results.sumOf { it.conflicts.size }
             // A server that answers for none of them would be asked again and again.

@@ -157,6 +157,9 @@ class AppGraph(private val app: Application) {
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
 
+    /** Whether [project] may be exported: not an online project, or a team's that lets what may stay out (protocol v1 4.9). */
+    fun exportable(project: String): Boolean = workspace?.exportable(project) != false
+
     /** Goes up each time a project moved in or out of the online ones while shown, for pages that depend on it to look again. */
     var storageMoves by mutableIntStateOf(0)
         private set

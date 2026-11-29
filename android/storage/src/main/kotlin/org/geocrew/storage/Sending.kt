@@ -92,14 +92,17 @@ internal object Sending {
         }
     }
 
-    /** What became of sent changes: applied or duplicate ones leave; refused ones stay, with why. */
-    fun done(ds: VectorDataset, results: List<PushResult>) {
+    /**
+     * What became of sent changes: applied or duplicate ones leave; refused
+     * ones stay, with why. A row they made is [member]'s (protocol v1 4.4).
+     */
+    fun done(ds: VectorDataset, results: List<PushResult>, member: String? = null) {
         ds.begin()
         try {
             for (r in results) {
                 when (r.status) {
                     PushResult.APPLIED, PushResult.DUPLICATE -> {
-                        r.seq?.let { firstSeen(ds, r.id, it) }
+                        r.seq?.let { firstSeen(ds, r.id, it, member) }
                         ds.sql("DELETE FROM ${ProjectFormat.SENDING_TABLE} WHERE change = ${quote(r.id)}")
                     }
                     PushResult.REJECTED -> {
@@ -123,8 +126,13 @@ internal object Sending {
      * change would be taken for one made alongside its own creation, and a
      * deletion of it refused. A row a pull has seen already keeps that pull's seq.
      */
-    private fun firstSeen(ds: VectorDataset, change: String, seq: Long) {
+    private fun firstSeen(ds: VectorDataset, change: String, seq: Long, member: String?) {
         val row = rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE} WHERE change = ${quote(change)}").firstOrNull()?.get("row") ?: return
+        val owners = exists(ds, ProjectFormat.ROWS_TABLE) &&
+            rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
+        if (member != null && owners) {
+            ds.sql("UPDATE ${ProjectFormat.ROWS_TABLE} SET owner = ${quote(member)} WHERE uuid = ${quote(row)} AND seq = 0 AND owner IS NULL")
+        }
         for (table in listOf(ProjectFormat.ROWS_TABLE, ProjectFormat.SYSTEM_ROWS_TABLE)) {
             if (exists(ds, table)) ds.sql("UPDATE $table SET seq = $seq WHERE uuid = ${quote(row)} AND seq = 0")
         }
