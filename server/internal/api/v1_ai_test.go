@@ -73,6 +73,15 @@ func TestV1TeamAI(t *testing.T) {
 		t.Fatalf("what a member is told: %s", raw.body)
 	}
 
+	for _, bad := range []map[string]any{{"messages": nil}, {"messages": "hi"}, {"messages": []any{}}} {
+		if st := e.call("POST", ws+"/ai/chat/completions", member.Token, bad, &fail); st != http.StatusBadRequest {
+			t.Fatalf("bad messages %v: %d", bad, st)
+		}
+	}
+	if len(model.got) != 0 {
+		t.Fatalf("the service was asked a bad request")
+	}
+
 	// Asking: the model and key are the team's, extra fields stay behind, the reply's length is capped.
 	var answer map[string]any
 	if st := e.call("POST", ws+"/ai/chat/completions", member.Token, chat, &answer); st != 200 || answer["choices"] == nil {

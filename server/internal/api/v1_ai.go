@@ -194,13 +194,19 @@ func (s *Server) v1SetAIQuota(w http.ResponseWriter, r *http.Request) {
 func (s *Server) v1AIChat(w http.ResponseWriter, r *http.Request) {
 	ctx, wsID, member := r.Context(), r.PathValue("ws"), v1Who(r).Member.ID
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, aiMaxRequest))
-	if err != nil {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "too_large", "the request is over 1 MB")
 		return
 	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", "the request did not come whole")
+		return
+	}
 	var in map[string]json.RawMessage
-	if json.Unmarshal(body, &in) != nil || len(in["messages"]) == 0 {
-		writeErr(w, http.StatusBadRequest, "invalid", "a JSON object with messages")
+	var messages []json.RawMessage
+	if json.Unmarshal(body, &in) != nil || json.Unmarshal(in["messages"], &messages) != nil || len(messages) == 0 {
+		writeErr(w, http.StatusBadRequest, "invalid", "a JSON object with a list of messages")
 		return
 	}
 	ws, err := s.V1.Workspace(ctx, wsID)
