@@ -575,7 +575,7 @@
     <string name="snapshots_none">No backups yet</string>
     <string name="snapshot_restore">Restore</string>
     <string name="snapshot_restore_title">Go back to the backup of %1$s?</string>
-    <string name="snapshot_restore_body">The project as it is now is saved first in the project's 快照 folder, so nothing is lost.</string>
+    <string name="snapshot_restore_body">The project as it is now is saved first in the project\'s 快照 folder, so nothing is lost.</string>
     <string name="format_kmz" translatable="false">KMZ</string>
     <string name="tool_sync">Sync</string>
     <string name="team_section">Team</string>
@@ -735,7 +735,7 @@
         <item quantity="other">%d changes refused by the server</item>
     </plurals>
     <string name="team_invite_none">Only the leader and those allowed to invite see the invite code</string>
-    <string name="team_sent_only">Changes sent: %1$d. Save your edits to receive the team's</string>
+    <string name="team_sent_only">Changes sent: %1$d. Save your edits to receive the team\'s</string>
     <string name="team_leave_keeps_own">The project keeps only what you collected and stops syncing with the team.</string>
     <string name="team_lease_title">Days offline before members\' phones keep only their own data</string>
     <plurals name="team_lease_after">
