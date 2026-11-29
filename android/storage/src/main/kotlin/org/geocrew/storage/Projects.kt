@@ -254,6 +254,8 @@ class Projects(private val root: File, private val journals: File, online: File?
      * phone once the app runs again.
      */
     fun putAwayLeftovers(except: String?) {
+        // Copies an export cut short left behind: the team's rows, unsealed.
+        onlineDir?.parentFile?.listFiles().orEmpty().filter { it.name.startsWith(EXPORT_COPY) }.forEach { it.deleteRecursively() }
         for (name in onlineDir?.let(::namesIn).orEmpty()) {
             if (name == except || !gpkg(name).isFile) continue
             // Tried again the next time when it fails; said in the log meanwhile.
@@ -268,7 +270,7 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun <T> exportable(project: Project, block: (Project) -> T): T {
         project.checkpoint()
-        val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "export-copy-${System.nanoTime()}")
+        val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "$EXPORT_COPY${System.nanoTime()}")
         try {
             project.folder.copyRecursively(File(File(root, ProjectFormat.PROJECTS), project.name))
             val copies = Projects(root, File(root, ".journals"))
@@ -321,6 +323,9 @@ class Projects(private val root: File, private val journals: File, online: File?
     companion object {
         /** The folder in the GeoCrew folder where exports (and map screenshots) go. */
         const val EXPORTS = "导出"
+
+        // The folders of export copies of online projects, in the app's own files.
+        private const val EXPORT_COPY = "export-copy-"
 
         /** The folder in the GeoCrew folder where files other apps open with GeoCrew or share to it are put. */
         const val IMPORTS = "导入"
@@ -1600,6 +1605,20 @@ class Project internal constructor(
                 Level.ALL -> {}
             }
         }
+        // Nothing of the team's rest in what goes out: the sync's own tables hold other members' values and ids, and an
+        // attachment no feature holds any more goes; the file is compacted, so nothing deleted stays in it.
+        if (has(AttachmentTables.TABLE)) {
+            val held = rows(ds, "SELECT id FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["id"] }.map(AttachmentTables::mapping).filter(::has)
+                .joinToString(" UNION ") { "SELECT related_id FROM ${ProjectFormat.identifier(it)}" }
+            ds.sql("DELETE FROM ${AttachmentTables.TABLE}" + if (held.isEmpty()) "" else " WHERE id NOT IN ($held)")
+        }
+        for (table in listOf(
+            ProjectFormat.CONFLICTS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.ROWS_TABLE,
+            ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE, ProjectFormat.UPLOADS_TABLE, Keeping.TABLE,
+        )) {
+            if (has(table)) ds.sql("DROP TABLE $table")
+        }
+        ds.sql("VACUUM")
     }
 
     /** Whether the project has been closed: its file is no longer open. */

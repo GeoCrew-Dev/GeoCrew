@@ -145,6 +145,13 @@ class KeepingTest {
         val text = File(path).readText()
         assertTrue("D1" in text && "D4" in text, "one's own, sent or not")
         assertTrue("D2" !in text && "D3" !in text, "nobody else's")
+        // A whole GeoPackage holds nobody else's either, not even in the sync's own tables.
+        val gpkg = File(run(Workspace.EXPORT, """{"format": "gpkg"}""").getValue("path").jsonPrimitive.content)
+        org.geocrew.nativelib.VectorDataset.open(gpkg.path, update = false).use { ds ->
+            assertEquals(listOf("D1", "D4"), rows(ds, "SELECT 点名 FROM 野外点 ORDER BY 点名").map { it["点名"] })
+            assertTrue(rows(ds, "SELECT name FROM sqlite_master WHERE name = '${ProjectFormat.ROWS_TABLE}'").isEmpty())
+        }
+        assertTrue(!String(gpkg.readBytes(), Charsets.UTF_8).contains("D2"), "not in free pages either")
         // The project itself still has the team's rows.
         assertEquals(setOf("D1", "D2", "D3", "D4"), points())
         rules(layer, Level.NONE, export = true)
