@@ -545,7 +545,7 @@
     <string name="snapshots_none">还没有备份</string>
     <string name="snapshot_restore">恢复</string>
     <string name="snapshot_restore_title">恢复到 %1$s 的备份？</string>
-    <string name="snapshot_restore_body">现在的工程会先另存一份，不会丢。</string>
+    <string name="snapshot_restore_body">现在的工程会先另存一份，放在工程文件夹的“快照”里，不会丢。</string>
     <string name="tool_sync">同步</string>
     <string name="team_section">团队</string>
     <string name="team_share">共享给团队</string>
