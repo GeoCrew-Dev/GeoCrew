@@ -1896,6 +1896,104 @@ paths:
                       created_at: { type: string, format: date-time }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/ai:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1GetAI
+      summary: The team's model service as the caller may know it, and the caller's use this month (v1 13.1)
+      responses:
+        "200":
+          description: The service
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AI" }
+    put:
+      tags: [v1]
+      operationId: v1SetAI
+      summary: Set the team's model service; the leader only (v1 13.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled, base_url, model]
+              properties:
+                enabled: { type: boolean }
+                base_url: { type: string, description: "An OpenAI-compatible API, up to /v1" }
+                model: { type: string }
+                key: { type: string, description: Left out to keep the key; empty to clear it }
+                monthly_tokens: { type: [integer, "null"], minimum: 0, description: Each member's tokens a month; null for no limit }
+                max_tokens: { type: integer, minimum: 1, maximum: 8192 }
+      responses:
+        "200":
+          description: The service
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AI" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/ai/quotas/{member}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: member, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [v1]
+      operationId: v1SetAIQuota
+      summary: One member's monthly tokens; null to follow the team's, 0 to keep them from it; the leader only (v1 13.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monthly_tokens]
+              properties:
+                monthly_tokens: { type: [integer, "null"], minimum: 0 }
+      responses:
+        "200":
+          description: The service
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AI" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/v1/workspaces/{ws}/ai/chat/completions:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    post:
+      tags: [v1]
+      operationId: v1AIChat
+      summary: Ask the team's model service; OpenAI-compatible chat completions, the model and key filled in by the server (v1 13.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages: { type: array, items: { type: object } }
+                tools: { type: array, items: { type: object } }
+                tool_choice: {}
+                max_tokens: { type: integer, minimum: 1 }
+                temperature: { type: number }
+                top_p: { type: number }
+      responses:
+        "200":
+          description: The service's answer as it gave it
+          content:
+            application/json:
+              schema: { type: object }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/audit:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -2669,6 +2767,34 @@ components:
         reactions:
           type: object
           additionalProperties: { type: array, items: { type: string } }
+
+    V1AI:
+      type: object
+      required: [enabled, host, model, monthly_tokens, used]
+      properties:
+        enabled: { type: boolean }
+        host: { type: string, description: "The service's host name, for telling the user where words go" }
+        model: { type: string }
+        monthly_tokens: { type: [integer, "null"], description: "The caller's monthly tokens; null for no limit" }
+        used:
+          type: object
+          properties:
+            month: { type: string }
+            requests: { type: integer }
+            tokens: { type: integer, format: int64 }
+        base_url: { type: string, description: The leader only }
+        key_set: { type: boolean, description: The leader only; the key itself is never given }
+        max_tokens: { type: integer, description: The leader only }
+        members:
+          type: array
+          description: The leader only
+          items:
+            type: object
+            properties:
+              member: { type: string }
+              monthly_tokens: { type: [integer, "null"] }
+              requests: { type: integer }
+              tokens: { type: integer, format: int64 }
 
     V1Override:
       type: object
