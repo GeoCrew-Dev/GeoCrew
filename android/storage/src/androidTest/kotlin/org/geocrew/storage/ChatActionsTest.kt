@@ -1,0 +1,144 @@
+package org.geocrew.storage
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.Caller
+import org.geocrew.core.action.Outcome
+import org.geocrew.core.sync.Reply
+import org.geocrew.core.sync.Transport
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+// Chat of a team project (protocol v1 11): messages written without signal wait in order, files go up before their message.
+@RunWith(AndroidJUnit4::class)
+class ChatActionsTest {
+    // A chat server: the lobby, the messages sent, files by hash; it can be out of reach, or refuse a message.
+    private class FakeServer : Transport {
+        var offline = false
+        var refuse: String? = null // text of a message to refuse
+        val messages = mutableListOf<JsonObject>()
+        val files = mutableMapOf<String, ByteArray>()
+        val events = mutableListOf<String>()
+        private var upload: Pair<String, Long>? = null
+
+        override fun sendBytes(method: String, path: String, token: String?, body: ByteArray): Reply {
+            if (offline) throw IOException("no signal")
+            val (sha, _) = upload!!
+            files[sha] = body
+            events += "file"
+            return Reply(201, """{"sha256": "$sha"}""")
+        }
+
+        override fun send(method: String, path: String, token: String?, body: String?): Reply {
+            if (offline) throw IOException("no signal")
+            val o = body?.let { Json.parseToJsonElement(it).jsonObject }
+            return when {
+                path.endsWith("/channels") -> Reply(200, """[{"id": "lobby", "kind": "channel", "name": "大厅", "can_send": true, "last_seq": ${messages.size}, "read_seq": 0, "unread": 0, "version": 1}]""")
+                path.endsWith("/uploads") -> {
+                    val sha = o!!.getValue("sha256").jsonPrimitive.content
+                    if (sha in files) return Reply(200, """{"exists": true}""")
+                    upload = sha to o.getValue("size").jsonPrimitive.content.toLong()
+                    Reply(200, """{"upload": "u1", "offset": 0, "chunk_size": 1048576}""")
+                }
+                method == "POST" && path.endsWith("/messages") -> {
+                    if (refuse != null && o!!["text"]?.jsonPrimitive?.content == refuse) return Reply(403, """{"error": "forbidden", "message": "send_messages is required"}""")
+                    val sha = o!!["files"]?.jsonArray?.firstOrNull()?.jsonObject?.getValue("sha256")?.jsonPrimitive?.content
+                    if (sha != null && sha !in files) return Reply(409, """{"error": "not_uploaded", "message": "", "sha256": "$sha"}""")
+                    val id = o.getValue("id").jsonPrimitive.content
+                    messages.firstOrNull { it.getValue("id").jsonPrimitive.content == id }?.let { return Reply(200, it.toString()) }
+                    val m = JsonObject(o + mapOf("seq" to JsonPrimitive(messages.size + 1), "channel" to JsonPrimitive("lobby"), "author" to JsonPrimitive("m1"), "at" to JsonPrimitive("2026-11-29T08:00:00Z")))
+                    messages += m
+                    events += "message"
+                    Reply(201, m.toString())
+                }
+                method == "GET" && path.contains("/messages?") -> Reply(200, """{"messages": [${messages.joinToString()}], "more": false}""")
+                else -> Reply(404, """{"error": "not_found", "message": "$path"}""")
+            }
+        }
+    }
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val root = File(context.filesDir, "GeoCrew-chat")
+    private val accountsDir = File(context.noBackupFilesDir, "chat-test")
+    private val server = FakeServer()
+    private lateinit var registry: ActionRegistry
+    private lateinit var workspace: Workspace
+
+    @Before
+    fun setUp() {
+        NativeData.setup(context)
+        root.deleteRecursively()
+        accountsDir.deleteRecursively()
+        workspace = Workspace(Projects(root, File(context.noBackupFilesDir, "journals-chat").apply { deleteRecursively() }))
+        registry = ActionRegistry().apply {
+            workspace.actions.forEach(::register)
+            ChatActions(workspace, accountsDir, File(context.cacheDir, "chat-files").apply { deleteRecursively() }) { _, _ -> server }.actions.forEach(::register)
+        }
+    }
+
+    private fun run(action: String, params: String = "{}"): Outcome =
+        runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+
+    private fun output(outcome: Outcome): JsonObject {
+        assertTrue(outcome is Outcome.Done, outcome.toString())
+        return outcome.output.jsonObject
+    }
+
+    private fun texts() = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.map {
+        it.jsonObject.getValue("text").jsonPrimitive.content to (it.jsonObject["pending"] != null)
+    }
+
+    @Test
+    fun withoutSignalMessagesWaitInOrderAndGoLater() {
+        assertEquals(ChatActions.NO_PROJECT, (run(ChatActions.CHANNELS) as Outcome.Failed).code)
+        run(Workspace.CREATE, """{"name": "聊天", "language": "zh"}""")
+        assertEquals(ChatActions.NOT_LINKED, (run(ChatActions.CHANNELS) as Outcome.Failed).code)
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        assertEquals("大厅", run(ChatActions.CHANNELS).let { (it as Outcome.Done).output.jsonArray.single().jsonObject.getValue("name").jsonPrimitive.content })
+
+        assertEquals(false, output(run(ChatActions.SEND, """{"channel": "lobby", "text": "到了"}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        assertEquals(ChatActions.EMPTY, (run(ChatActions.SEND, """{"channel": "lobby", "text": "  "}""") as Outcome.Failed).code)
+
+        // No signal: the voice message and the next one wait, in order, and show as pending.
+        val voice = File(context.cacheDir, "语音.m4a").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        server.offline = true
+        assertTrue(output(run(ChatActions.SEND, """{"channel": "lobby", "files": [{"path": "${voice.path}", "type": "audio/mp4", "duration_ms": 3000}]}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        assertTrue(output(run(ChatActions.SEND, """{"channel": "lobby", "text": "收到吗"}""")).getValue("queued").jsonPrimitive.content.toBoolean())
+        voice.delete() // the phone kept its own copy
+        server.offline = false
+        assertEquals(listOf("到了" to false, "" to true, "收到吗" to true), texts())
+        assertEquals(2, run(ChatActions.CHANNELS).let { (it as Outcome.Done).output.jsonArray.single().jsonObject.getValue("waiting").jsonPrimitive.content.toInt() })
+
+        // Signal again: the file goes before its message, then the messages, in order.
+        server.refuse = "收到吗"
+        val flushed = output(run(ChatActions.FLUSH))
+        assertEquals(1 to 1, flushed.getValue("sent").jsonPrimitive.content.toInt() to flushed.getValue("left").jsonPrimitive.content.toInt())
+        assertEquals(listOf("message", "file", "message"), server.events)
+        val sha = MessageDigest.getInstance("SHA-256").digest(byteArrayOf(1, 2, 3)).joinToString("") { "%02x".format(it) }
+        assertEquals(setOf(sha), server.files.keys)
+        assertEquals(3000, server.messages[1].getValue("files").jsonArray.single().jsonObject.getValue("duration_ms").jsonPrimitive.content.toInt())
+
+        // The refused one stays, marked, until discarded; a flush does not send it again.
+        val waiting = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.last().jsonObject
+        assertEquals("forbidden", waiting.getValue("failed").jsonPrimitive.content)
+        server.refuse = null
+        output(run(ChatActions.FLUSH))
+        assertEquals(2, server.messages.size)
+        assertTrue(run(ChatActions.DISCARD, """{"id": "${waiting.getValue("id").jsonPrimitive.content}"}""") is Outcome.Done)
+        assertEquals(listOf("到了" to false, "" to false), texts())
+    }
+}

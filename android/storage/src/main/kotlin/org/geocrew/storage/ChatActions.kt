@@ -1,0 +1,448 @@
+package org.geocrew.storage
+
+import java.io.File
+import java.io.IOException
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.geocrew.core.action.Action
+import org.geocrew.core.action.ActionResult
+import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.action.Caller
+import org.geocrew.core.action.Risk
+import org.geocrew.core.action.Stability
+import org.geocrew.core.sync.Channel
+import org.geocrew.core.sync.ChatClient
+import org.geocrew.core.sync.HttpTransport
+import org.geocrew.core.sync.KeyChanged
+import org.geocrew.core.sync.Message
+import org.geocrew.core.sync.MessageFile
+import org.geocrew.core.sync.MessageRef
+import org.geocrew.core.sync.OutgoingMessage
+import org.geocrew.core.sync.Received
+import org.geocrew.core.sync.Sent
+import org.geocrew.core.sync.ServerError
+import org.geocrew.core.sync.SyncClient
+import org.geocrew.core.sync.Transport
+import org.geocrew.core.sync.Untrusted
+import org.geocrew.core.sync.receiveFile
+import org.geocrew.core.sync.sendFile
+
+/**
+ * Chat of the open team project (protocol v1 section 11, ADR 0022): its
+ * channels and direct messages, their messages, and sending. A message
+ * written without signal waits on the phone, in order, and goes with
+ * [FLUSH] (the app runs it when the realtime channel says hello); its id is
+ * made here, so sending it twice is one message. Files of messages, voice
+ * among them, are kept in [files] by their hash.
+ */
+class ChatActions(
+    private val workspace: Workspace,
+    accountsDir: File,
+    private val files: File,
+    private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
+) {
+    private val accounts = SyncAccounts(accountsDir)
+    private val queues = accountsDir
+
+    val actions: List<Action> = listOf(
+        ChatAction(CHANNELS, "Chat channels", "The channels and direct messages of the open team project's chat, the lobby first, with how many are unread", Risk.VIEW, NONE) { _, c ->
+            val names = accounts.nicknames(c.project)
+            val queued = queue(c.project)
+            ActionResult.Done(buildJsonArray {
+                for (ch in c.chat.channels(c.account.workspace, c.account.token)) add(channelJson(ch, names, queued.count { it.text("channel") == ch.id }))
+            })
+        },
+        ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending", Risk.VIEW, PAGE) { p, c ->
+            val channel = p.text("channel")!!
+            val page = c.chat.messages(c.account.workspace, c.account.token, channel, p.long("before"), p.long("after"), (p.long("limit") ?: 50).toInt())
+            val names = accounts.nicknames(c.project)
+            ActionResult.Done(buildJsonObject {
+                putJsonArray("messages") {
+                    page.messages.forEach { add(messageJson(it, names, c.account.member)) }
+                    // Waiting ones are the newest there are: only with the newest page.
+                    if (p.long("before") == null) queue(c.project).filter { it.text("channel") == channel }.forEach { add(pendingJson(it, c.account.member, names)) }
+                }
+                put("more", page.more)
+                put("me", c.account.member)
+            })
+        },
+        ChatAction(SEND, "Send message", "Sends a message to [channel]: [text], members @-mentioned in [mentions], [files] from this phone (a voice message is audio/mp4 with duration_ms), " +
+            "a [place] or a [feature], replying to [reply_to]. Without signal it waits on the phone and goes later (queued)", Risk.SEND, SEND_PARAMS) { p, c ->
+            val channel = p.text("channel")!!
+            val kept = (p["files"] as? JsonArray).orEmpty().map { keep(it.jsonObject) }
+            val out = OutgoingMessage(
+                id = UUID.randomUUID().toString(),
+                text = p.text("text").orEmpty().trim(),
+                mentions = (p["mentions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                files = kept,
+                ref = refOf(p),
+                replyTo = p.text("reply_to"),
+            )
+            if (out.text.isEmpty() && out.files.isEmpty() && out.ref == null) return@ChatAction ActionResult.Failed(EMPTY, "a message says something")
+            val queued = queue(c.project)
+            // Behind others still waiting: in order, or the conversation reads wrong.
+            if (queued.isNotEmpty()) {
+                putQueue(c.project, queued + outgoingJson(channel, out))
+                return@ChatAction flush(c).let { ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", it.left > 0) }) }
+            }
+            try {
+                val m = deliver(c, channel, out)
+                ActionResult.Done(buildJsonObject { put("id", m.id); put("queued", false); put("seq", m.seq) })
+            } catch (e: IOException) {
+                putQueue(c.project, listOf(outgoingJson(channel, out)))
+                ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", true) })
+            }
+        },
+        ChatAction(FLUSH, "Send waiting messages", "Sends the messages that waited on this phone for signal, in order; one the team refuses stays, marked failed, until discarded", Risk.SEND, NONE) { _, c ->
+            val f = flush(c)
+            ActionResult.Done(buildJsonObject { put("sent", f.sent); put("left", f.left) })
+        },
+        ChatAction(DISCARD, "Discard waiting message", "Drops message [id] that waits on this phone, unsent", Risk.DELETE, ID_PARAMS) { p, c ->
+            putQueue(c.project, queue(c.project).filter { it.text("id") != p.text("id") })
+            ActionResult.Done()
+        },
+        ChatAction(EDIT, "Edit message", "Changes the text of the user's own [message] in [channel] to [text], within five minutes of sending it", Risk.EDIT, EDIT_PARAMS) { p, c ->
+            val m = c.chat.edit(c.account.workspace, c.account.token, p.text("channel")!!, p.text("message")!!, p.text("text")!!.trim())
+            ActionResult.Done(messageJson(m, accounts.nicknames(c.project), c.account.member))
+        },
+        ChatAction(DELETE, "Delete message", "Deletes [message] in [channel]: the user's own, or in a channel anyone's for those allowed", Risk.DELETE, MESSAGE_PARAMS) { p, c ->
+            c.chat.delete(c.account.workspace, c.account.token, p.text("channel")!!, p.text("message")!!)
+            ActionResult.Done()
+        },
+        ChatAction(REACT, "React to message", "Adds ([on] true) or takes back the user's [emoji] (👍 ✅ ❓ ❤️) on [message] in [channel]", Risk.EDIT, REACT_PARAMS) { p, c ->
+            val m = c.chat.react(c.account.workspace, c.account.token, p.text("channel")!!, p.text("message")!!, p.text("emoji")!!, (p["on"] as? JsonPrimitive)?.booleanOrNull != false)
+            ActionResult.Done(messageJson(m, accounts.nicknames(c.project), c.account.member))
+        },
+        ChatAction(READ, "Mark read", "The user has read [channel] up to message [seq]", Risk.VIEW, READ_PARAMS) { p, c ->
+            c.chat.markRead(c.account.workspace, c.account.token, p.text("channel")!!, p.long("seq")!!)
+            ActionResult.Done()
+        },
+        ChatAction(DIRECT, "Direct messages", "The user's direct messages with team [member], made the first time", Risk.SEND, MEMBER_PARAMS) { p, c ->
+            ActionResult.Done(channelJson(c.chat.directMessages(c.account.workspace, c.account.token, p.text("member")!!), accounts.nicknames(c.project), 0))
+        },
+        ChatAction(FILE, "Message file", "The file [sha256] of a message, fetched once and kept on the phone: its path", Risk.VIEW, FILE_PARAMS) { p, c ->
+            val sha = p.text("sha256")!!
+            if (!HASH.matches(sha)) return@ChatAction ActionResult.Failed(INVALID, "not a file's hash")
+            val target = File(files, sha)
+            if (!target.exists()) {
+                files.mkdirs()
+                when (SyncClient(transport(c.account.server, c.account.pin)).receiveFile(c.account.workspace, c.account.token, sha, target)) {
+                    Received.DONE -> Unit
+                    Received.NOT_UPLOADED -> return@ChatAction ActionResult.Failed(NOT_UPLOADED_YET, "the sender's phone has not sent the file yet")
+                    Received.BROKEN -> return@ChatAction ActionResult.Failed(BROKEN, "the file did not come whole; try again")
+                }
+            }
+            ActionResult.Done(buildJsonObject { put("path", target.path) })
+        },
+        ChatAction(CHANNEL_CREATE, "Make channel", "Makes a channel named [name] in the team chat; [announce] lets only the leader speak in it", Risk.SETTINGS, CREATE_PARAMS) { p, c ->
+            val announce = (p["announce"] as? JsonPrimitive)?.booleanOrNull == true
+            val ch = c.chat.createChannel(c.account.workspace, c.account.token, UUID.randomUUID().toString(), p.text("name")!!.trim(), sendRoles = if (announce) emptyList() else null)
+            ActionResult.Done(channelJson(ch, accounts.nicknames(c.project), 0))
+        },
+        ChatAction(CHANNEL_RENAME, "Rename channel", "Renames [channel] to [name]", Risk.SETTINGS, RENAME_PARAMS) { p, c ->
+            val now = c.chat.channels(c.account.workspace, c.account.token).firstOrNull { it.id == p.text("channel") }
+                ?: return@ChatAction ActionResult.Failed(NOT_FOUND, "no such channel")
+            ActionResult.Done(channelJson(c.chat.renameChannel(c.account.workspace, c.account.token, now.id, p.text("name")!!.trim(), now.version), accounts.nicknames(c.project), 0))
+        },
+        ChatAction(CHANNEL_DELETE, "Delete channel", "Deletes [channel] with all its messages; not the lobby", Risk.DELETE, CHANNEL_PARAMS) { p, c ->
+            c.chat.deleteChannel(c.account.workspace, c.account.token, p.text("channel")!!)
+            ActionResult.Done()
+        },
+    )
+
+    // What every chat action needs: the open team project and its sign-in.
+    private class Context(val project: String, val account: SyncAccount, val chat: ChatClient)
+
+    private fun deliver(c: Context, channel: String, m: OutgoingMessage): Message {
+        upload(c, m.files)
+        return try {
+            c.chat.send(c.account.workspace, c.account.token, channel, m)
+        } catch (e: ServerError) {
+            // A file the server lost track of goes up again, once.
+            if (e.code != NOT_UPLOADED_YET) throw e
+            upload(c, m.files)
+            c.chat.send(c.account.workspace, c.account.token, channel, m)
+        }
+    }
+
+    private fun upload(c: Context, fs: List<MessageFile>) {
+        val sync = SyncClient(transport(c.account.server, c.account.pin))
+        for (f in fs) {
+            for ((sha, type) in listOfNotNull(f.sha256 to f.type, f.thumb?.let { it to "image/jpeg" })) {
+                val file = File(files, sha)
+                if (!file.exists()) continue
+                // A minute per file, then again the next time.
+                when (sync.sendFile(c.account.workspace, c.account.token, file, sha, type, until = System.currentTimeMillis() + 60_000)) {
+                    Sent.DONE -> Unit
+                    Sent.LATER -> throw IOException("the file is still on its way")
+                    Sent.BROKEN -> throw ServerError(400, BROKEN, "the file changed on the phone", null)
+                }
+            }
+        }
+    }
+
+    private data class Flushed(val sent: Int, val left: Int)
+
+    // Sends what waits, oldest first, stopping where signal fails; a refusal stays, marked, and the rest go on.
+    private fun flush(c: Context): Flushed {
+        var sent = 0
+        val left = ArrayList<JsonObject>()
+        var offline = false
+        for (q in queue(c.project)) {
+            if (offline || q.text("failed") != null) {
+                left += q
+                continue
+            }
+            try {
+                deliver(c, q.text("channel")!!, outgoingOf(q))
+                sent++
+            } catch (e: IOException) {
+                offline = true
+                left += q
+            } catch (e: ServerError) {
+                left += JsonObject(q + ("failed" to JsonPrimitive(e.code)))
+            }
+        }
+        putQueue(c.project, left)
+        return Flushed(sent, left.size)
+    }
+
+    private fun queueFile(project: String) = File(queues, project.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".chat.json")
+
+    private fun queue(project: String): List<JsonObject> =
+        queueFile(project).takeIf { it.exists() }?.let { f -> runCatching { Json.parseToJsonElement(f.readText()) as JsonArray }.getOrNull() }
+            .orEmpty().mapNotNull { it as? JsonObject }
+
+    private fun putQueue(project: String, q: List<JsonObject>) {
+        val f = queueFile(project)
+        if (q.isEmpty()) {
+            f.delete()
+            return
+        }
+        val part = File(f.path + ".part")
+        part.writeText(JsonArray(q).toString())
+        check(part.renameTo(f) || (f.delete() && part.renameTo(f))) { "cannot keep the waiting messages" }
+    }
+
+    // Copies a file to send into the chat files under its hash: it stays while the message waits.
+    private fun keep(o: JsonObject): MessageFile {
+        val source = File(o.text("path") ?: throw IllegalArgumentException("a file has a path"))
+        files.mkdirs()
+        val part = File(files, ".part-" + UUID.randomUUID())
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            DigestInputStream(source.inputStream(), digest).use { input -> part.outputStream().use { input.copyTo(it) } }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            val target = File(files, sha)
+            if (!target.exists()) check(part.renameTo(target)) { "cannot keep the file" }
+            return MessageFile(sha, o.text("type") ?: "application/octet-stream", target.length(), (o.text("name") ?: source.name).take(255),
+                durationMs = (o["duration_ms"] as? JsonPrimitive)?.longOrNull)
+        } finally {
+            part.delete()
+        }
+    }
+
+    private inner class ChatAction(
+        id: String,
+        name: String,
+        description: String,
+        risk: Risk,
+        params: JsonObject,
+        private val body: suspend (JsonObject, Context) -> ActionResult,
+    ) : Action {
+        override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW)
+
+        override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+            val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return ActionResult.Failed(NOT_LINKED, "the project is no team's")
+            val c = Context(project.id, account, ChatClient(transport(account.server, account.pin)))
+            return try {
+                body(params, c)
+            } catch (e: ServerError) {
+                ActionResult.Failed(e.code, e.message ?: "the server refused")
+            } catch (e: Untrusted) {
+                ActionResult.Failed(UNTRUSTED, "the server's certificate is not vouched for")
+            } catch (e: KeyChanged) {
+                ActionResult.Failed(KEY_CHANGED, "the server's key changed")
+            } catch (e: IOException) {
+                ActionResult.Failed(OFFLINE, e.message ?: "the server cannot be reached")
+            } catch (e: IllegalArgumentException) {
+                ActionResult.Failed(INVALID, e.message ?: "invalid")
+            }
+        }
+    }
+
+    companion object {
+        const val CHANNELS = "chat.channels"
+        const val MESSAGES = "chat.messages"
+        const val SEND = "chat.send"
+        const val FLUSH = "chat.flush"
+        const val DISCARD = "chat.discard"
+        const val EDIT = "chat.edit"
+        const val DELETE = "chat.delete"
+        const val REACT = "chat.react"
+        const val READ = "chat.read"
+        const val DIRECT = "chat.direct"
+        const val FILE = "chat.file"
+        const val CHANNEL_CREATE = "chat.channel.create"
+        const val CHANNEL_RENAME = "chat.channel.rename"
+        const val CHANNEL_DELETE = "chat.channel.delete"
+
+        /** Failure codes besides the server's own. */
+        const val NO_PROJECT = "no_project"
+        const val NOT_LINKED = "not_linked"
+        const val OFFLINE = "offline"
+        const val EMPTY = "empty"
+        const val INVALID = "invalid"
+        const val NOT_FOUND = "not_found"
+        const val NOT_UPLOADED_YET = "not_uploaded"
+        const val BROKEN = "broken"
+        const val UNTRUSTED = "untrusted"
+        const val KEY_CHANGED = "key_changed"
+
+        private val HASH = Regex("[0-9a-f]{64}")
+
+        private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
+        private fun obj(required: String, props: String) =
+            schema("""{"type": "object", "additionalProperties": false, "required": [$required], "properties": {$props}}""")
+
+        private val NONE = obj("", "")
+        private const val CH = """"channel": {"type": "string"}"""
+        private const val MSG = """"message": {"type": "string"}"""
+        private val CHANNEL_PARAMS = obj("\"channel\"", CH)
+        private val PAGE = obj("\"channel\"", """$CH, "before": {"type": "integer"}, "after": {"type": "integer"}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}""")
+        private val SEND_PARAMS = obj(
+            "\"channel\"",
+            """$CH, "text": {"type": "string", "maxLength": 2000}, "mentions": {"type": "array", "items": {"type": "string"}},
+                "files": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["path", "type"], "properties": {"path": {"type": "string"},
+                "type": {"type": "string"}, "name": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0, "maximum": 120000}}}},
+                "place": {"type": "object", "required": ["lon", "lat"], "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}}},
+                "feature": {"type": "object", "required": ["layer", "row"], "properties": {"layer": {"type": "string"}, "row": {"type": "string"}}},
+                "reply_to": {"type": "string"}""",
+        )
+        private val ID_PARAMS = obj("\"id\"", """"id": {"type": "string"}""")
+        private val MESSAGE_PARAMS = obj("\"channel\", \"message\"", "$CH, $MSG")
+        private val EDIT_PARAMS = obj("\"channel\", \"message\", \"text\"", """$CH, $MSG, "text": {"type": "string", "maxLength": 2000}""")
+        private val REACT_PARAMS = obj("\"channel\", \"message\", \"emoji\"", """$CH, $MSG, "emoji": {"enum": ["👍", "✅", "❓", "❤️"]}, "on": {"type": "boolean"}""")
+        private val READ_PARAMS = obj("\"channel\", \"seq\"", """$CH, "seq": {"type": "integer", "minimum": 0}""")
+        private val MEMBER_PARAMS = obj("\"member\"", """"member": {"type": "string"}""")
+        private val FILE_PARAMS = obj("\"sha256\"", """"sha256": {"type": "string"}""")
+        private val CREATE_PARAMS = obj("\"name\"", """"name": {"type": "string", "minLength": 1, "maxLength": 32}, "announce": {"type": "boolean"}""")
+        private val RENAME_PARAMS = obj("\"channel\", \"name\"", """$CH, "name": {"type": "string", "minLength": 1, "maxLength": 32}""")
+    }
+}
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
+
+private fun refOf(p: JsonObject): MessageRef? {
+    (p["place"] as? JsonObject)?.let { o ->
+        val lon = (o["lon"] as? JsonPrimitive)?.doubleOrNull ?: return null
+        val lat = (o["lat"] as? JsonPrimitive)?.doubleOrNull ?: return null
+        return MessageRef.place(lon, lat)
+    }
+    (p["feature"] as? JsonObject)?.let { o -> return MessageRef.feature(o.text("layer") ?: return null, o.text("row") ?: return null) }
+    return null
+}
+
+internal fun channelJson(c: Channel, names: Map<String, String>, waiting: Int) = buildJsonObject {
+    put("id", c.id)
+    put("kind", c.kind)
+    put("name", if (c.isDirect) names[c.member] ?: c.member else c.name)
+    if (c.isDirect) put("member", c.member)
+    put("can_send", c.canSend)
+    put("unread", c.unread)
+    put("last_seq", c.lastSeq)
+    put("read_seq", c.readSeq)
+    put("announce", c.sendRoles?.isEmpty() == true)
+    if (waiting > 0) put("waiting", waiting)
+}
+
+private fun fileJson(f: MessageFile) = buildJsonObject {
+    put("sha256", f.sha256)
+    put("type", f.type)
+    put("size", f.size)
+    put("name", f.name)
+    f.thumb?.let { put("thumb", it) }
+    f.durationMs?.let { put("duration_ms", it) }
+}
+
+private fun refJson(r: MessageRef): JsonElement = buildJsonObject {
+    put("kind", r.kind)
+    r.lon?.let { put("lon", it) }
+    r.lat?.let { put("lat", it) }
+    r.layer?.let { put("layer", it) }
+    r.row?.let { put("row", it) }
+    if (r.hidden) put("hidden", true)
+}
+
+internal fun messageJson(m: Message, names: Map<String, String>, me: String) = buildJsonObject {
+    put("id", m.id)
+    put("seq", m.seq)
+    put("author", m.author)
+    put("author_name", names[m.author] ?: m.author)
+    put("mine", m.author == me)
+    put("at", m.at.toString())
+    if (m.deleted) {
+        put("deleted", true)
+        return@buildJsonObject
+    }
+    put("text", m.text)
+    if (m.mentions.isNotEmpty()) putJsonArray("mentions") { m.mentions.forEach { add(JsonPrimitive(it)) } }
+    if (m.files.isNotEmpty()) putJsonArray("files") { m.files.forEach { add(fileJson(it)) } }
+    m.ref?.let { put("ref", refJson(it)) }
+    m.replyTo?.let { put("reply_to", it) }
+    if (m.editedAt != null) put("edited", true)
+    putJsonObject("reactions") {
+        for ((e, who) in m.reactions) put(e, buildJsonArray { who.forEach { add(JsonPrimitive(it)) } })
+    }
+}
+
+private fun outgoingJson(channel: String, m: OutgoingMessage) = buildJsonObject {
+    put("id", m.id)
+    put("channel", channel)
+    put("text", m.text)
+    putJsonArray("mentions") { m.mentions.forEach { add(JsonPrimitive(it)) } }
+    putJsonArray("files") { m.files.forEach { add(fileJson(it)) } }
+    m.ref?.let { put("ref", refJson(it)) }
+    m.replyTo?.let { put("reply_to", it) }
+}
+
+private fun outgoingOf(o: JsonObject) = OutgoingMessage(
+    id = o.text("id")!!,
+    text = o.text("text").orEmpty(),
+    mentions = (o["mentions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+    files = (o["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { f ->
+        MessageFile(f.text("sha256")!!, f.text("type")!!, f.long("size") ?: 0, f.text("name").orEmpty(), f.text("thumb"), f.long("duration_ms"))
+    },
+    ref = (o["ref"] as? JsonObject)?.let { r ->
+        MessageRef(r.text("kind").orEmpty(), (r["lon"] as? JsonPrimitive)?.doubleOrNull, (r["lat"] as? JsonPrimitive)?.doubleOrNull, r.text("layer"), r.text("row"))
+    },
+    replyTo = o.text("reply_to"),
+)
+
+private fun pendingJson(o: JsonObject, me: String, names: Map<String, String>) = buildJsonObject {
+    for ((k, v) in o) if (k != "channel") put(k, v)
+    put("author", me)
+    put("author_name", names[me] ?: me)
+    put("mine", true)
+    put("pending", true)
+    putJsonObject("reactions") {}
+}
