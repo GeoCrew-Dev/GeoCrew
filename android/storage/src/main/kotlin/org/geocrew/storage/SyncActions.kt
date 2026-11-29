@@ -8,11 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -631,8 +633,11 @@ class SyncActions(
      * with some jitter, from 1 again once a hello came. It ends when the
      * project syncs with no workspace, or the server says this phone is no
      * longer in (401, 4401). Data itself is pulled: the channel only reminds.
+     * Positions come with the member's nickname as the last sync listed it
+     * (nickname). What [outgoing] gives goes to the server while connected,
+     * this phone's shared position say (10.3); the rest waits for a connection.
      */
-    suspend fun follow(project: String, onMessage: suspend (JsonObject) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun follow(project: String, outgoing: ReceiveChannel<String>? = null, onMessage: suspend (JsonObject) -> Unit) = withContext(Dispatchers.IO) {
         var wait = 1_000L
         while (isActive) {
             val account = accounts.of(project) ?: return@withContext
@@ -656,16 +661,18 @@ class SyncActions(
                             socket.close()
                         }
                     }
+                    val sending = outgoing?.let { out -> launch { for (m in out) runCatching { socket.send(m) } } }
                     try {
                         while (isActive) {
                             val text = socket.receive() ?: break
                             val message = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
                             if (message.text("type") == "hello") wait = 1_000L
-                            onMessage(message)
+                            onMessage(named(project, message))
                         }
                     } catch (e: IOException) {
                         // Dropped: tried again below.
                     } finally {
+                        sending?.cancel()
                         watch.cancel()
                         socket.close()
                     }
@@ -674,6 +681,21 @@ class SyncActions(
             }
             delay(wait + Random.nextLong(wait / 4 + 1))
             wait = (wait * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    // A realtime message with the members' nicknames put in: a position's, and each of hello's positions.
+    private fun named(project: String, message: JsonObject): JsonObject {
+        fun withName(o: JsonObject, names: Map<String, String>): JsonObject =
+            o.text("member")?.let(names::get)?.let { JsonObject(o + ("nickname" to JsonPrimitive(it))) } ?: o
+        return when (message.text("type")) {
+            "position" -> withName(message, accounts.nicknames(project))
+            "hello" -> {
+                val names = accounts.nicknames(project)
+                val positions = (message["positions"] as? JsonArray)?.map { (it as? JsonObject)?.let { p -> withName(p, names) } ?: it }
+                if (positions == null) message else JsonObject(message + ("positions" to JsonArray(positions)))
+            }
+            else -> message
         }
     }
 

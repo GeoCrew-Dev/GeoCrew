@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
@@ -86,6 +87,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CLINOMETER("clinometer", R.string.menu_measure, R.string.clino_title, Icons.Rounded.Terrain),
     MY_LOCATION("my_location", R.string.menu_location, R.string.my_position, Icons.Rounded.MyLocation),
     TRACK("track", R.string.menu_location, R.string.tool_track, Icons.Rounded.Route),
+    SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),

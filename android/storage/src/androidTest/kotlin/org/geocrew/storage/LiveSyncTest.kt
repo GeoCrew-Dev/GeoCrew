@@ -431,6 +431,42 @@ class LiveSyncTest {
     }
 
     @Test
+    fun aSharedPositionReachesTheLeaderWithTheMembersName() {
+        val base = server ?: return
+        NativeData.setup(context)
+        val leader = Phone(context, "live-position-leader")
+        leader.run(Workspace.CREATE, """{"name": "联调位置", "language": "zh"}""")
+        val invite = leader.run(SyncActions.SHARE, """{"server": "$base", "nickname": "组长", "device": "emulator"}""").getValue("invite_code").jsonPrimitive.content
+        val member = Phone(context, "live-position-member")
+        member.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "王五", "device": "emulator 2", "language": "zh"}""")
+        leader.run(SyncActions.NOW) // the leader's phone learns the member's nickname
+        val heard = kotlinx.coroutines.channels.Channel<JsonObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val outgoing = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val memberHeard = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        runBlocking {
+            val listening = launch(kotlinx.coroutines.Dispatchers.IO) {
+                leader.sync.follow(checkNotNull(leader.workspace.current).id) { heard.send(it) }
+            }
+            val sharing = launch(kotlinx.coroutines.Dispatchers.IO) {
+                member.sync.follow(checkNotNull(member.workspace.current).id, outgoing) { memberHeard.send(it.getValue("type").jsonPrimitive.content) }
+            }
+            kotlinx.coroutines.withTimeout(20_000) {
+                while (heard.receive().getValue("type").jsonPrimitive.content != "hello") {}
+                while (memberHeard.receive() != "hello") {}
+                outgoing.send("""{"type": "position", "lon": 114.31, "lat": 30.52, "accuracy": 5, "at": "${java.time.Instant.now()}", "client_now": "${java.time.Instant.now()}"}""")
+                var position: JsonObject
+                do position = heard.receive() while (position.getValue("type").jsonPrimitive.content != "position")
+                assertEquals("王五", position.getValue("nickname").jsonPrimitive.content)
+                assertEquals(114.31, position.getValue("lon").jsonPrimitive.content.toDouble())
+                outgoing.send("""{"type": "position_stop"}""")
+                do position = heard.receive() while (position.getValue("type").jsonPrimitive.content != "position_stop")
+            }
+            listening.cancel()
+            sharing.cancel()
+        }
+    }
+
+    @Test
     fun aMemberOfACollaborativeTeamKeepsOnlyTheirOwnRowsAfterLeaving() {
         val base = server ?: return
         NativeData.setup(context)

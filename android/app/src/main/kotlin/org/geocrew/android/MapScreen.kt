@@ -1,5 +1,8 @@
 package org.geocrew.android
 
+import androidx.compose.material.icons.rounded.LocationOff
+import java.time.Instant
+import androidx.compose.runtime.mutableStateMapOf
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -196,6 +199,11 @@ fun MapScreen(
     // The team let this phone go and its online project went with it (ADR 0018): said, then home.
     var gone by remember { mutableStateOf<String?>(null) }
     var editorsShown by remember { mutableStateOf(false) }
+    // Sharing this phone's position with the team (protocol v1 10.3): the user's own choice, which no team setting turns
+    // off; and the teammates' last positions, by member.
+    var sharing by remember { mutableStateOf(false) }
+    val teammates = remember { mutableStateMapOf<String, TeamPosition>() }
+    val outgoing = remember { Channel<String>(Channel.CONFLATED) }
     var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
     // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
     // each with the other places conflicts of its geometry have.
@@ -412,6 +420,7 @@ fun MapScreen(
         online = about["online"] == JsonPrimitive(true)
         exportable = !online || about["exportable"] == JsonPrimitive(true)
         editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
+        sharing = linked && projectId?.let(graph.settings::sharingPosition) == true
         layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
         basemaps = listedBasemaps(about)
@@ -675,6 +684,7 @@ fun MapScreen(
                 ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))),
             )
             addTrackLayers(style)
+            addTeamLayers(style)
             addMyLocationLayers(style)
             styleLoads++
         }
@@ -1484,10 +1494,39 @@ fun MapScreen(
                 syncNow(quiet = true).join()
             }
         }
-        graph.followTeam(id) { message ->
+        graph.followTeam(id, outgoing) { message ->
             when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
-                "hello", "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
+                "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
+                "hello" -> {
+                    reminders.trySend(Unit)
+                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let(::teamPosition) }
+                    withContext(Dispatchers.Main) {
+                        teammates.clear()
+                        seen.forEach { teammates[it.member] = it }
+                    }
+                }
+                "position" -> teamPosition(message)?.let { p -> withContext(Dispatchers.Main) { teammates[p.member] = p } }
+                "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { teammates.remove(m) } }
             }
+        }
+    }
+
+    // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
+    // turned off (protocol v1 10.3).
+    LaunchedEffect(sharing, linked, inFront) {
+        if (!sharing || !linked || !inFront) return@LaunchedEffect
+        while (true) {
+            phone?.let { outgoing.trySend(positionMessage(it)) }
+            delay(SHARE_EVERY_MS)
+        }
+    }
+
+    // Teammates' positions on the map, greyed once old; looked at again each minute for that.
+    LaunchedEffect(styleLoads, teammates.toMap()) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        while (true) {
+            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), style, density).toString())
+            delay(60_000)
         }
     }
 
@@ -1550,6 +1589,15 @@ fun MapScreen(
             MapTool.CLINOMETER -> clinometer = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
+            MapTool.SHARE_POSITION -> {
+                if (!sharing && !mayLocate(context)) {
+                    askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                } else {
+                    sharing = !sharing
+                    projectId?.let { graph.settings.sharePosition(it, sharing) }
+                    if (!sharing) outgoing.trySend(STOP_SHARING)
+                }
+            }
             MapTool.CONVERT -> converting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
@@ -1579,6 +1627,7 @@ fun MapScreen(
             MapTool.NORTH_UP -> plain.copy(enabled = !graph.settings.rotationLocked)
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
             MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
+            MapTool.SHARE_POSITION -> if (sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = linked)
             // An online project's data does not leave the app (ADR 0018).
             MapTool.EXPORT -> plain.copy(enabled = exportable)
             MapTool.SCREENSHOT -> plain.copy(enabled = !online)
@@ -2262,6 +2311,9 @@ private data class Move(val layer: String, val fid: Long, val to: String, val lo
 private data class Draft(val layer: String, val longitude: Double, val latitude: Double, val values: JsonObject)
 
 // The map layers that draw the lines and areas of the features source.
+// What turns this phone's shared position off for the team (protocol v1 10.3).
+private const val STOP_SHARING = """{"type":"position_stop"}"""
+
 // How long a reminder from the realtime channel waits for others to come with it before the sync.
 private const val LIVE_SETTLE_MS = 800L
 private const val FEATURE_LINE = "geocrew-points-line"
