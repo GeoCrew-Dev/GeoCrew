@@ -756,4 +756,8 @@
     <string name="failure_rate_limited">Too many tries. Wait a minute and try again</string>
     <string name="failure_too_large">Too large for the server</string>
     <string name="failure_move_apart">Features can\'t move between these two layers</string>
+    <string name="failure_read_only">This layer can be viewed but not changed</string>
+    <string name="failure_same_layer">It\'s already in this layer</string>
+    <string name="failure_not_editing">Start editing this layer first</string>
+    <string name="failure_nothing">Nothing to undo or redo</string>
 </resources>

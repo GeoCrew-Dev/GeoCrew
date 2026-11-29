@@ -713,4 +713,8 @@
     <string name="failure_rate_limited">试得太频繁了，过一分钟再试</string>
     <string name="failure_too_large">太大了，服务器不收</string>
     <string name="failure_move_apart">这两个图层之间不能移动要素</string>
+    <string name="failure_read_only">这个图层只能看，不能改</string>
+    <string name="failure_same_layer">它已经在这个图层里了</string>
+    <string name="failure_not_editing">先开始编辑这个图层</string>
+    <string name="failure_nothing">没有可以撤销或重做的了</string>
 </resources>

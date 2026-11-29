@@ -1,12 +1,8 @@
 package org.geocrew.android
 
-import org.geocrew.core.edit.Editing
-import org.geocrew.storage.Workspace
-import org.geocrew.storage.SyncActions
-import androidx.compose.ui.res.stringResource
-import android.util.Log
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import androidx.lifecycle.Lifecycle
@@ -46,8 +43,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
+import org.geocrew.storage.Workspace
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Templates
+import org.geocrew.storage.SyncActions
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -97,6 +97,10 @@ internal fun failures() = Failures(
         "rate_limited" to stringResource(R.string.failure_rate_limited),
         "too_large" to stringResource(R.string.failure_too_large),
         "batch_too_large" to stringResource(R.string.failure_too_large),
+        "read-only" to stringResource(R.string.failure_read_only),
+        "same-layer" to stringResource(R.string.failure_same_layer),
+        "not-editing" to stringResource(R.string.failure_not_editing),
+        "nothing" to stringResource(R.string.failure_nothing),
     ),
     stringResource(R.string.action_failed),
 )
