@@ -156,7 +156,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' \
-            | grep -E '^android-v[0-9.]+-nightly\.[0-9]+$' | sort -V -r | tail -n +8 \
+            | { grep -E '^android-v[0-9.]+-nightly\.[0-9]+$' || true; } | sort -V -r | tail -n +8 \
             | while read -r old; do gh release delete "$old" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
       - name: Forget the release key
         if: always()
