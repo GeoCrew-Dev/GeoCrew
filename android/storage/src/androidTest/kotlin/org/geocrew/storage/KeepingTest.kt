@@ -3,11 +3,14 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
@@ -80,6 +83,30 @@ class KeepingTest {
     private fun closeAndOpen(name: String) {
         run(Workspace.CLOSE)
         run(Workspace.OPEN, """{"name": "$name"}""")
+    }
+
+    // A card's counts and picture stay, sealed, only for one that keeps rows of every layer (ADR 0018, 2026-11-29).
+    @Test
+    fun aCardKeepsItsPictureOnlyWhileEveryLayerKeepsRows() {
+        val layer = teamProject("留卡片")
+        rules(layer, Level.TEAM)
+        val picture = File(context.cacheDir, "card.jpg").apply { writeBytes(byteArrayOf(-1, -40, 1, 2, 3)) }
+        workspace.keepCardPicture("留卡片", picture)
+        assertTrue(!picture.exists(), "the plain picture goes")
+        run(Workspace.CLOSE)
+        assertContentEquals(byteArrayOf(-1, -40, 1, 2, 3), workspace.cardPicture("留卡片"))
+        fun card() = run(Workspace.LIST).getValue("projects").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "留卡片" }
+        assertEquals("true" to "4", card()["kept"]?.jsonPrimitive?.content to card()["points"]?.jsonPrimitive?.content)
+        assertTrue(File(online, "cards").listFiles().orEmpty().all { it.name.endsWith(".sealed") }, "nothing of the card plain on the phone")
+
+        // A layer that keeps nothing: no card, and the one it had goes.
+        run(Workspace.OPEN, """{"name": "留卡片"}""")
+        rules(checkNotNull(workspace.current).layers.single { it.name == "野外点" }.id, Level.NONE)
+        workspace.keepCardPicture("留卡片", File(context.cacheDir, "card.jpg").apply { writeBytes(byteArrayOf(9)) })
+        run(Workspace.CLOSE)
+        assertNull(workspace.cardPicture("留卡片"))
+        assertNull(card()["kept"])
+        assertNull(card()["points"])
     }
 
     @Test

@@ -104,6 +104,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -1275,8 +1276,18 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            // An online project leaves no picture of the team's map on the phone (ADR 0018).
             if (drawn && !online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            // A team's project in the app keeps its picture sealed, and only if the member keeps rows of every layer once it
+            // is closed: putting it away decides (ADR 0018, 2026-11-29).
+            if (drawn && online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
+                val plain = File(context.noBackupFilesDir, "card-${UUID.randomUUID()}.jpg")
+                try {
+                    saveThumbnail(mapView.awaitMap(), plain)
+                    if (plain.isFile) withContext(Dispatchers.IO) { graph.keepCardPicture(project, plain) }
+                } finally {
+                    plain.delete()
+                }
+            }
         } catch (e: IOException) {
             // The card keeps the picture it had.
         }

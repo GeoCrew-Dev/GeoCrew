@@ -59,6 +59,27 @@ internal object Sealing {
         check(file.delete()) { "cannot delete $file once sealed" }
     }
 
+    /** [bytes] sealed into [target] (its name ending in [SUFFIX]), written under another name first. */
+    fun write(bytes: ByteArray, target: File) {
+        require(sealed(target)) { "$target is not named as sealed" }
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        target.parentFile?.mkdirs()
+        val part = File(target.path + ".part")
+        part.outputStream().use { out ->
+            out.write(cipher.iv.size)
+            out.write(cipher.iv)
+            CipherOutputStream(out, cipher).use { it.write(bytes) }
+        }
+        check(part.renameTo(target) || (target.delete() && part.renameTo(target))) { "cannot seal $target" }
+    }
+
+    /** Sealed file [file] read back into memory, left as it is: for small ones only. */
+    fun read(file: File): ByteArray = file.inputStream().use { input ->
+        val iv = ByteArray(input.read()).also { check(input.read(it) == it.size) { "$file is cut short" } }
+        val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv)) }
+        CipherInputStream(input, cipher).use { it.readBytes() }
+    }
+
     /**
      * Sealed file [file] read back into its plain name, written under another
      * name first, and the sealed one deleted. One altered, or sealed on

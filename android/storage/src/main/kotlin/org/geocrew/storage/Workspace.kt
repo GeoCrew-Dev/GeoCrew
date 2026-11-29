@@ -1,5 +1,6 @@
 package org.geocrew.storage
 
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -35,6 +36,12 @@ import org.geocrew.core.project.Templates
  * [editing]; a project closes only when none of its layers is being edited.
  */
 class Workspace(private val projects: Projects) {
+    /** The picture of online project [name]'s map for its card, as JPEG bytes; null when it keeps none (ADR 0018). */
+    fun cardPicture(name: String): ByteArray? = projects.cardPicture(name)
+
+    /** [jpeg], a picture of online project [name]'s map as it was left, kept sealed for its card; the file goes. */
+    fun keepCardPicture(name: String, jpeg: File) = projects.keepCardPicture(name, jpeg)
+
     /** The open project, if any. Read it inside an action, while no other runs. */
     var current: Project? = null
         private set
@@ -95,11 +102,14 @@ class Workspace(private val projects: Projects) {
                 buildJsonObject {
                     putJsonArray("projects") {
                         for ((name, modified) in listed) {
-                            val summary = projects.summary(name)
+                            // An online project closed tells what its card kept, if it keeps rows (ADR 0018, 2026-11-29).
+                            val card = if (projects.isOnline(name)) projects.card(name) else null
+                            val summary = card ?: projects.summary(name)
                             addJsonObject {
                                 put("name", name)
                                 put("modified", modified)
                                 if (projects.isOnline(name)) put("online", true)
+                                if (card != null) put("kept", true)
                                 if (summary != null) {
                                     put("layers", summary.layers)
                                     put("features", summary.features)
