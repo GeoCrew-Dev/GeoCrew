@@ -56,6 +56,11 @@ class Updates(private val app: Application) {
     private val info = app.packageManager.getPackageInfo(app.packageName, 0)
     private val installed: ReleaseVersion? = ReleaseVersion.of(info.versionName.orEmpty())
 
+    // An update downloaded in an earlier run was installed or given up: its file goes.
+    init {
+        File(app.cacheDir, DIR).deleteRecursively()
+    }
+
     /** Whether this build looks for updates at all: a release's, versionCode 1 being a development build's. */
     val checks: Boolean = BuildConfig.CHECK_UPDATES && !BuildConfig.DEBUG && installed != null && info.longVersionCode > 1
 
@@ -82,7 +87,7 @@ class Updates(private val app: Application) {
 
     /** Looks now: the release newer than this build, or null when this one is the newest. Throws when the feed cannot be read. */
     suspend fun check(): Release? {
-        val found = withContext(Dispatchers.IO) { Releases.find(BuildConfig.UPDATE_FEED, PREFIX, ::get) }
+        val found = withContext(Dispatchers.IO) { Releases.find(BuildConfig.UPDATE_FEED, PREFIX) { get(it, FEED_TYPE) } }
         val mine = installed
         newer = found?.takeIf { mine != null && it.version > mine }
         return newer
@@ -210,7 +215,7 @@ class Updates(private val app: Application) {
     // A refusal by the server, which trying again does not change.
     private class HttpFailure(message: String) : IOException(message)
 
-    private fun get(url: String): Reply = client.newCall(Request.Builder().url(url).header("Accept", "application/vnd.github+json").build()).execute().use { r ->
+    private fun get(url: String, accept: String? = null): Reply = client.newCall(Request.Builder().url(url).apply { accept?.let { header("Accept", it) } }.build()).execute().use { r ->
         Reply(r.code, r.body?.string().orEmpty(), r.headers.toMap())
     }
 
@@ -222,6 +227,7 @@ class Updates(private val app: Application) {
         private const val CHECKED = "checked"
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val TRIES = 5
+        private const val FEED_TYPE = "application/vnd.github+json"
 
         /** The APK of [release], as releases.md (section 2) names it. */
         fun apkName(release: Release) = "geocrew-android-${release.version}.apk"
