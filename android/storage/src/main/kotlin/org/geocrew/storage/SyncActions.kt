@@ -728,6 +728,9 @@ class SyncActions(
      * with some jitter, from 1 again once a hello came. It ends when the
      * project syncs with no workspace, or the server says this phone is no
      * longer in (401, 4401). Data itself is pulled: the channel only reminds.
+     * A connection that had said hello and dropped is told as a message of
+     * this phone's own, of type [LIVE_LOST], so that who was online is not
+     * taken as still known.
      * Positions come with the member's nickname as the last sync listed it
      * (nickname). What [outgoing] gives goes to the server while connected,
      * this phone's shared position say (10.3); the rest waits for a connection.
@@ -757,11 +760,15 @@ class SyncActions(
                         }
                     }
                     val sending = outgoing?.let { out -> launch { for (m in out) runCatching { socket.send(m) } } }
+                    var greeted = false
                     try {
                         while (isActive) {
                             val text = socket.receive() ?: break
                             val message = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
-                            if (message.text("type") == "hello") wait = 1_000L
+                            if (message.text("type") == "hello") {
+                                wait = 1_000L
+                                greeted = true
+                            }
                             onMessage(named(project, message))
                         }
                     } catch (e: IOException) {
@@ -771,6 +778,7 @@ class SyncActions(
                         watch.cancel()
                         socket.close()
                     }
+                    if (greeted && isActive) onMessage(JsonObject(mapOf("type" to JsonPrimitive(LIVE_LOST))))
                 }
                 if (socket.closeCode == LiveSocket.GONE) return@withContext
             }
@@ -939,6 +947,9 @@ class SyncActions(
         const val TRANSFER = "sync.transfer_code"
         const val TEAM_AI = "sync.team_ai"
         const val TEAM_AI_SET = "sync.team_ai_set"
+
+        /** The type of [follow]'s own message when a connection drops; never a server's (protocol v1 10.2). */
+        const val LIVE_LOST = "geocrew.connection_lost"
         const val TEAM_AI_LOGGING = "sync.team_ai_logging"
         const val TEAM_AI_LOGS = "sync.team_ai_logs"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
