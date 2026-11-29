@@ -335,6 +335,7 @@ fun MapScreen(
         webLoginCode = code
         webLogin = true
     }
+    var lan by remember { mutableStateOf(false) }
     var choosingBasemap by remember { mutableStateOf(false) }
     var editingToolbar by remember { mutableStateOf(false) }
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
@@ -1643,6 +1644,7 @@ fun MapScreen(
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
             MapTool.WEB_LOGIN -> webLogin = true
+            MapTool.LAN -> lan = true
             MapTool.CLOSE_PROJECT -> requestLeave()
         }
     }
@@ -1968,6 +1970,7 @@ fun MapScreen(
             onDismiss = { choosingBasemap = false },
         )
     }
+    if (lan) LanDialog { lan = false }
     if (webLogin) WebLoginDialog(graph, webLoginCode.orEmpty()) {
         webLogin = false
         webLoginCode = null

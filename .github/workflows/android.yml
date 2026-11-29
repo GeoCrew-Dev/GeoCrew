@@ -4,9 +4,9 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ["android/**", "protocol/testdata/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "server/**", "protocol/testdata/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "protocol/testdata/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "server/**", "protocol/testdata/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 jobs:
@@ -22,6 +22,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # The LAN workspace's server goes into the app (ADR 0021).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Fetch GeoCrew-Native's AAR (its CI artifact until it publishes releases)
         env:
           GH_TOKEN: ${{ github.token }}
