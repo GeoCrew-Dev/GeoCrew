@@ -466,6 +466,10 @@ class SyncClient(private val transport: Transport) {
     fun deleteField(workspace: String, token: String, layer: String, baseVersion: Long, field: String): PulledLayer =
         changeSchema(workspace, token, layer, baseVersion, listOf(buildJsonObject { put("op", "delete_field"); put("id", field) }))
 
+    /** Brings back shared layer [layer] the team deleted (protocol v1 5.6; manage_layers). The layer as it is after. */
+    fun restoreLayer(workspace: String, token: String, layer: String): PulledLayer =
+        layerOf(call("POST", "/api/v1/workspaces/${segment(workspace)}/layers/${segment(layer)}/restore", token, null))
+
     /** Deletes shared layer [layer] (protocol v1 5.6): a tombstone there, which can be restored. The layer as it is after. */
     fun deleteLayer(workspace: String, token: String, layer: String): PulledLayer =
         layerOf(call("DELETE", "/api/v1/workspaces/${segment(workspace)}/layers/${segment(layer)}", token, null))

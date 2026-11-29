@@ -892,4 +892,9 @@
     <string name="team_key_before">原来的：%1$s</string>
     <string name="team_key_now">现在的：%1$s</string>
     <string name="map_key_check">去核对</string>
+    <plurals name="layer_deleted_by_team">
+        <item quantity="other">团队删掉的图层（%d 个）</item>
+    </plurals>
+    <string name="layer_deleted_title">团队删掉的图层</string>
+    <string name="layer_restore">恢复</string>
 </resources>

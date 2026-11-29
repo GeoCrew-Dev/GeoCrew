@@ -32,6 +32,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.KeyChanged
@@ -79,6 +80,39 @@ class SyncActions(
                         put("trusted", key.trusted)
                     },
                 )
+            }
+        },
+        SyncAction(
+            DELETED_LAYERS, "Layers the team deleted",
+            "The open project's shared layers the team deleted, hidden here with their features (protocol v1 5.6): each one's " +
+                "id and name, to bring back with sync.layer.restore",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) { _ ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val hidden = project.hiddenLayers()
+            val named = if (hidden.isEmpty()) emptyList() else project.data { ds -> rows(ds, "SELECT id, table_name FROM ${ProjectFormat.LAYERS_TABLE}") }
+            ActionResult.Done(
+                buildJsonObject {
+                    putJsonArray("layers") {
+                        for (l in named.filter { it["id"] in hidden }) add(buildJsonObject { put("id", l["id"]); put("name", l["table_name"]) })
+                    }
+                },
+            )
+        },
+        SyncAction(
+            LAYER_RESTORE, "Bring back a deleted layer",
+            "Brings back shared layer [id] the team deleted, with its features (protocol v1 5.6); it shows here again after the " +
+                "next sync, which this runs. Needs managing layers",
+            Risk.EDIT, LAYER_ID_PARAMS, """{"id": "4f0e…"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val id = p.text("id")!!
+            if (id !in project.hiddenLayers()) return@SyncAction ActionResult.Failed(BAD_REQUEST, "no such deleted layer")
+            remote {
+                SyncClient(transport(account.server, account.pin)).restoreLayer(account.workspace, account.token, id)
+                ActionResult.Done(buildJsonObject { put("id", id) })
             }
         },
         SyncAction(
@@ -1040,6 +1074,8 @@ class SyncActions(
         /** The type of [follow]'s own message when a connection drops; never a server's (protocol v1 10.2). */
         const val LIVE_LOST = "geocrew.connection_lost"
         const val REPIN = "sync.repin"
+        const val DELETED_LAYERS = "sync.deleted_layers"
+        const val LAYER_RESTORE = "sync.layer.restore"
         const val MEMBER_READ_ONLY = "sync.member_read_only"
         const val LAYER_READ_ONLY = "sync.layer_read_only"
         const val LAYER_READ_ONLY_STATE = "sync.layer_read_only_state"
@@ -1127,6 +1163,7 @@ class SyncActions(
                 "properties": {"server": {"type": "string"}, "pin": {"type": "string"}, "invite_code": {"type": "string"}, "transfer_code": {"type": "string"},
                 "nickname": {"type": "string"}, "device": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
+        private val LAYER_ID_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string"}}}""")
         private val REPIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["fingerprint"], "properties": {"fingerprint": {"type": "string", "minLength": 16, "maxLength": 128}}}""",
         )

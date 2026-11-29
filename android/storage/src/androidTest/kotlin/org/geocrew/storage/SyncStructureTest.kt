@@ -87,6 +87,12 @@ class SyncStructureTest {
                     events += "delete layer"
                     Reply(200, json(l).toString())
                 }
+                method == "POST" && path.endsWith("/restore") -> {
+                    val l = layers.getValue(path.substringAfter("/layers/").substringBefore("/restore"))
+                    l.deleted = false
+                    l.seq = ++seq
+                    Reply(200, json(l).toString())
+                }
                 path.endsWith("/layers") -> create(o!!)
                 path.endsWith("/rows") -> push(o!!)
                 path.contains("/changes?since=") -> pull(path.substringAfter("since=").substringBefore("&").toLong())
@@ -452,10 +458,15 @@ class SyncStructureTest {
         assertTrue(workspace.current!!.layers.none { it.id == point }, "hidden with its features")
         assertTrue(workspace.current!!.hiddenLayers() == setOf(point))
 
-        server.layers.getValue(point).apply { deleted = false; seq = ++server.seq }
+        // Listed as the team deleted it, and brought back from here: restored there, shown again by the sync after.
+        val listed = output(run(SyncActions.DELETED_LAYERS)).getValue("layers").jsonArray.single().jsonObject
+        assertEquals(point to "野外点", listed.getValue("id").jsonPrimitive.content to listed.getValue("name").jsonPrimitive.content)
+        output(run(SyncActions.LAYER_RESTORE, """{"id": "$point"}"""))
+        assertTrue(!server.layers.getValue(point).deleted)
         output(run(SyncActions.NOW))
         assertEquals(listOf("D001"), workspace.current!!.target("野外点").store.features().map { it.properties["点名"]?.jsonPrimitive?.contentOrNull })
         assertTrue(workspace.current!!.hiddenLayers().isEmpty())
+        assertTrue(output(run(SyncActions.DELETED_LAYERS)).getValue("layers").jsonArray.isEmpty())
     }
 
     @Test

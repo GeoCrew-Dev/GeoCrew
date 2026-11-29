@@ -937,4 +937,10 @@
     <string name="team_key_before">Before: %1$s</string>
     <string name="team_key_now">Now: %1$s</string>
     <string name="map_key_check">Check it</string>
+    <plurals name="layer_deleted_by_team">
+        <item quantity="one">%d layer the team deleted</item>
+        <item quantity="other">%d layers the team deleted</item>
+    </plurals>
+    <string name="layer_deleted_title">Layers the team deleted</string>
+    <string name="layer_restore">Bring back</string>
 </resources>
