@@ -58,6 +58,9 @@ class GeoCrewApplication : Application() {
  */
 class AppGraph(private val app: Application) {
     val settings = AppSettings(app)
+
+    /** The AI assistant's model service, the user's own (ADR 0011). */
+    val ai = AiSettings(app)
     val registry = ActionRegistry()
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
@@ -155,6 +158,13 @@ class AppGraph(private val app: Application) {
         withContext(Dispatchers.IO) { runCatching { start() } }
         sync?.follow(project, outgoing, onMessage)
     }
+
+    /** Runs an action for [caller], as the AI's on the user's yes (ADR 0010, 0011), off the main thread once the workspace is ready. */
+    suspend fun invokeAs(caller: Caller, action: String, params: JsonObject): Outcome =
+        withContext(Dispatchers.IO) {
+            runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
+            registry.invoke(caller, action, params)
+        }
 
     /** Runs an action for the user, off the main thread, once the workspace is ready. */
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =

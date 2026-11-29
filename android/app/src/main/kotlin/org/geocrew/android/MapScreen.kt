@@ -354,6 +354,7 @@ fun MapScreen(
     var trackLayer by remember { mutableStateOf<String?>(null) }
     var discardingTrack by remember { mutableStateOf(false) }
     var ai by remember { mutableStateOf(false) }
+    var aiModel by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<File?>(null) }
     val syncFailures = syncTexts()
     val syncedText = stringResource(R.string.team_synced)
@@ -2300,14 +2301,14 @@ fun MapScreen(
         )
     }
     if (ai) {
-        AppDialog(
-            onDismissRequest = { ai = false },
-            icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-            title = { Text(stringResource(R.string.map_ai)) },
-            text = { Text(stringResource(R.string.map_ai_coming)) },
-            confirmButton = { TextButton(onClick = { ai = false }) { Text(stringResource(R.string.ok)) } },
+        AiSheet(
+            graph,
+            onSettings = { aiModel = true },
+            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) } },
+            onDismiss = { ai = false },
         )
     }
+    if (aiModel) AiModelDialog(graph.ai) { aiModel = false }
     if (exporting) {
         ExportSheet(
             title = stringResource(R.string.layer_export_title, project),
