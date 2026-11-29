@@ -62,6 +62,10 @@ body {
   color: var(--muted);
   min-height: 1.4em;
 }
+.licenses {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
 .home header {
   display: flex;
   justify-content: space-between;
