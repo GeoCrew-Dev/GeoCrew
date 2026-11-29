@@ -717,4 +717,6 @@
     <string name="failure_same_layer">它已经在这个图层里了</string>
     <string name="failure_not_editing">先开始编辑这个图层</string>
     <string name="failure_nothing">没有可以撤销或重做的了</string>
+    <string name="tool_share_position">共享我的位置</string>
+    <string name="tool_stop_sharing_position">停止共享我的位置</string>
 </resources>

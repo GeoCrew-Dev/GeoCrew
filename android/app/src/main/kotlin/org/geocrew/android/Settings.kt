@@ -135,6 +135,13 @@ class AppSettings(context: Context) {
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
     fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
 
+    /** Whether this phone shares its position with team project [projectId]'s members (protocol v1 10.3); off unless turned on. */
+    fun sharingPosition(projectId: String): Boolean = prefs.getBoolean(SHARING_POSITION + projectId, false)
+
+    fun sharePosition(projectId: String, on: Boolean) {
+        prefs.edit { putBoolean(SHARING_POSITION + projectId, on) }
+    }
+
     fun showEditors(projectId: String, on: Boolean) {
         prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
     }
@@ -192,6 +199,7 @@ class AppSettings(context: Context) {
         const val BATTERY_PROMPTED = "battery_prompted"
         const val BASEMAP_KIND = "basemap_kind:"
         const val EDITORS_SHOWN = "editors_shown:"
+        const val SHARING_POSITION = "sharing_position:"
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
         const val RECENT_CRS = "recent_crs"

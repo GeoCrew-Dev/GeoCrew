@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,9 +139,9 @@ class AppGraph(private val app: Application) {
      * Follows team project [project]'s realtime channel (protocol v1 10) until
      * cancelled, each message to [onMessage]; nothing when the workspace cannot start.
      */
-    suspend fun followTeam(project: String, onMessage: suspend (JsonObject) -> Unit) {
+    suspend fun followTeam(project: String, outgoing: ReceiveChannel<String>? = null, onMessage: suspend (JsonObject) -> Unit) {
         withContext(Dispatchers.IO) { runCatching { start() } }
-        sync?.follow(project, onMessage)
+        sync?.follow(project, outgoing, onMessage)
     }
 
     /** Runs an action for the user, off the main thread, once the workspace is ready. */
