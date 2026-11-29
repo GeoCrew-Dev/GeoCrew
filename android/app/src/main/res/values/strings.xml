@@ -937,4 +937,7 @@
     <string name="team_key_before">Before: %1$s</string>
     <string name="team_key_now">Now: %1$s</string>
     <string name="map_key_check">Check it</string>
+    <string name="snapshot_copy">Save as a new project</string>
+    <string name="snapshot_copy_title">Save %1$s as a new project?</string>
+    <string name="snapshot_copy_body">A team project cannot go back to an earlier day. That day is saved as a new project of your own, not shared with the team; this one stays as it is.</string>
 </resources>

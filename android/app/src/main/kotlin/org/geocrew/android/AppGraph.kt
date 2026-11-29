@@ -157,7 +157,11 @@ class AppGraph(private val app: Application) {
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
-        }).also { it.actions.forEach(registry::register) }
+        }).also {
+            it.actions.forEach(registry::register)
+            // A copy of a team's project opened becomes a project of its own (ADR 0008).
+            ws.afterOpen = it::adopt
+        }
         workspaceRoot = folder
         workspace = ws
         return ws

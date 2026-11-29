@@ -528,6 +528,8 @@ class Workspace(private val projects: Projects) {
             unsaved()?.let { return@WorkspaceAction it }
             val day = p.getValue("day").jsonPrimitive.content
             require(day in project.snapshotDays) { "there is no snapshot $day" }
+            // A team's project is not put back in place: its snapshot opens as a project of its own (ADR 0008).
+            if (project.data(Outbox::linked)) return@WorkspaceAction ActionResult.Failed(TEAM_PROJECT, "a team's project is not restored in place: copy the snapshot instead")
             val ended = stopEditing()
             val (restored, kept) = runCatching { projects.restore(project, day) }.getOrElse { e ->
                 // Closed on the way: the project as it is, opened again.
@@ -536,6 +538,21 @@ class Workspace(private val projects: Projects) {
             }
             current = restored
             ActionResult.Done(JsonObject(about(restored) + ("kept" to JsonPrimitive(kept.path))), endsUndo = ended)
+        },
+        WorkspaceAction(
+            SNAPSHOT_COPY, "Snapshot as a new project",
+            "Makes a new project, not linked to any team, of the open project's daily snapshot of [day] (ADR 0004, 0008), and " +
+                "opens it; the open project stays as it is. For a team's project, which is not restored in place",
+            Risk.EDIT, RESTORE_PARAMS, """{"day": "2026-11-27"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val day = p.getValue("day").jsonPrimitive.content
+            require(day in project.snapshotDays) { "there is no snapshot $day" }
+            val taken = projects.list().map { it.lowercase() }.toSet()
+            val name = generateSequence(1) { it + 1 }.take(100).map { if (it == 1) "${project.name} $day" else "${project.name} $day $it" }
+                .firstOrNull { it.lowercase() !in taken && ProjectFormat.nameProblem(it) == null }
+                ?: return@WorkspaceAction ActionResult.Failed("bad_name", "no project name can be made of ${project.name} $day")
+            switchTo { projects.fromSnapshot(project, day, name) }
         },
         WorkspaceAction(CLOSE, "Close project", "Closes the open project, once no layer has unsaved edits", Risk.VIEW, NO_PARAMS, "{}") {
             unsaved() ?: run {
@@ -594,10 +611,17 @@ class Workspace(private val projects: Projects) {
         throw it
     }
 
+    /** Run on each project opened, before it is the open one: what sync makes of a copy of a team's project (ADR 0008). */
+    var afterOpen: (Project) -> Project = { it }
+
+    /** [project] made a project of its own, with a new id and no team's sync state (ADR 0008). */
+    internal fun detach(project: Project): Project = projects.detach(project)
+
     // The open project stays open until the next one is: a failure leaves it as it was.
     private fun switchTo(open: () -> Project): ActionResult {
         unsaved()?.let { return it }
-        val next = open()
+        val opened = open()
+        val next = runCatching { afterOpen(opened) }.getOrElse { if (opened.closed) throw it else opened }
         val ended = stopEditing()
         current?.let(projects::close)
         current = next
@@ -813,6 +837,10 @@ class Workspace(private val projects: Projects) {
         const val LAYER_MOVE = "layer.move"
         const val SNAPSHOTS = "project.snapshots"
         const val RESTORE = "project.restore"
+        const val SNAPSHOT_COPY = "project.snapshot_copy"
+
+        /** A team's project is not restored in place (ADR 0008): its snapshot is copied instead. */
+        const val TEAM_PROJECT = "team_project"
         const val LAYER_PART = "layer.part.create"
         const val GROUP_CREATE = "layer.group.create"
         const val GROUP_RENAME = "layer.group.rename"

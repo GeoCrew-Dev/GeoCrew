@@ -892,4 +892,7 @@
     <string name="team_key_before">原来的：%1$s</string>
     <string name="team_key_now">现在的：%1$s</string>
     <string name="map_key_check">去核对</string>
+    <string name="snapshot_copy">另存为新工程</string>
+    <string name="snapshot_copy_title">把 %1$s 的样子另存为新工程？</string>
+    <string name="snapshot_copy_body">团队的工程不能退回到以前的样子。那天的样子会存成你自己的一个新工程，不和团队共享；这个工程不变。</string>
 </resources>

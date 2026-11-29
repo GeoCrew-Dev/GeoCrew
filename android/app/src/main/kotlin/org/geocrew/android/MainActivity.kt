@@ -333,7 +333,11 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
             )
-            is Screen.ProjectSettings -> ProjectSettingsScreen(graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) })
+            is Screen.ProjectSettings -> ProjectSettingsScreen(
+                graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
+                // A snapshot made a new project: its map, with home under it.
+                onOpenProject = { stack = listOf(Screen.Home.key, Screen.Project(it).key) },
+            )
             is Screen.Team -> TeamScreen(
                 graph,
                 screen.name,

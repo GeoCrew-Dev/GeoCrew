@@ -18,9 +18,10 @@ import org.geocrew.core.sync.MyAccess
  * The workspace a project syncs with, on server [server], and how this phone
  * signs in to it: as [member], with the device's [token] (protocol v1 3.4).
  * [pin] is the server's key the phone takes, when no certificate authority
- * vouches for it (ADR 0014).
+ * vouches for it (ADR 0014). [path] is the folder of the project the account
+ * was made for: a project with its id elsewhere is a copy (ADR 0008).
  */
-data class SyncAccount(val server: String, val workspace: String, val member: String, val token: String, val pin: String? = null)
+data class SyncAccount(val server: String, val workspace: String, val member: String, val token: String, val pin: String? = null, val path: String? = null)
 
 /**
  * Each project's [SyncAccount], by project id, in [dir]: the app's own
@@ -33,7 +34,7 @@ internal class SyncAccounts(private val dir: File) {
         if (!file.isFile) return null
         val o = runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrNull() ?: return null
         fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
-        return SyncAccount(text("server") ?: return null, text("workspace") ?: return null, text("member") ?: return null, text("token") ?: return null, text("pin"))
+        return SyncAccount(text("server") ?: return null, text("workspace") ?: return null, text("member") ?: return null, text("token") ?: return null, text("pin"), text("path"))
     }
 
     // Written under another name first: a file cut short never stands for an account.
@@ -45,6 +46,7 @@ internal class SyncAccounts(private val dir: File) {
             put("member", account.member)
             put("token", account.token)
             account.pin?.let { put("pin", it) }
+            account.path?.let { put("path", it) }
         }
         val part = File(dir, "${file(project).name}.part")
         part.writeText(json.toString())
