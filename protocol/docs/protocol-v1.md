@@ -833,7 +833,7 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
 - 之后网页的请求不带 `Authorization`，服务端从这个 Cookie 认人，和带令牌一样（3.4）。两者都有时以 `Authorization` 为准。
 - **防跨站**：
   - 用 Cookie 认人的请求，`GET` 和 `HEAD` 以外的都要带请求头 `X-GeoCrew-Web: 1`，否则 `403 forbidden`。
-  - 用 Cookie 连实时通道（10.1）的，请求头 `Origin` 要和服务端自己的地址一致，否则拒绝升级（`403`）。
+  - 用 Cookie 连实时通道（10.1）的，请求头 `Origin` 里的主机（带端口）要和请求头 `Host` 一致，否则拒绝升级（`403`）。服务端在反向代理后面时，代理要原样转发 `Host`。
 - `GET /api/v1/web/session`：当前会话是谁，`{workspace, member, nickname}`；没登录返回 `401 unauthorized`。
 - `POST /api/v1/web/logout`：吊销这台设备（5.3）并清掉 Cookie，返回 `204`。也可以在手机上照常吊销。
 - 网页端的设备和其他设备一样出现在设备列表里，可以单独吊销。
