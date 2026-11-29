@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Palette
@@ -267,6 +268,13 @@ fun LayersScreen(
     val folds = remember { mutableStateMapOf<String, Boolean>() }
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
+    // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
+    var leads by remember { mutableStateOf(false) }
+    LaunchedEffect(project) {
+        val status = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output as? JsonObject
+        leads = status?.get("linked") == JsonPrimitive(true) && status["leader"] == JsonPrimitive(true) && status["archived"] != JsonPrimitive(true)
+    }
+    var lockingOf by remember { mutableStateOf<LayerInfo?>(null) }
     var liking by remember { mutableStateOf<LayerInfo?>(null) }
     var exporting by remember { mutableStateOf<LayerInfo?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
@@ -429,6 +437,10 @@ fun LayersScreen(
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },
                                 MoreItem(R.string.layer_properties, Icons.Rounded.Info) { describing = layer },
+                            ) + listOfNotNull(
+                                // A shared layer the leader may make read-only for the team (ADR 0009).
+                                MoreItem(R.string.layer_read_only, Icons.Rounded.Lock) { lockingOf = layer }.takeIf { leads && !layer.unsent },
+                            ) + listOf(
                                 null,
                                 MoreItem(R.string.delete, Icons.Rounded.DeleteOutline, danger = true) { deleting = layer },
                             ),
@@ -831,6 +843,7 @@ fun LayersScreen(
     describing?.let { layer ->
         LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, onDismiss = { describing = null })
     }
+    lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     liking?.let { layer ->
         NewLayerDialog(
             existing = layers.map { it.name },

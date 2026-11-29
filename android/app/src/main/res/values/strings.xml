@@ -926,4 +926,10 @@
     <string name="ai_log_empty">Nothing yet</string>
     <string name="ai_log_more">Earlier</string>
     <string name="ai_log_did">Asked the AI to: %1$s</string>
+    <string name="role_read_only">Read only</string>
+    <string name="team_set_read_only">Make read-only</string>
+    <string name="team_unset_read_only">Let them edit again</string>
+    <string name="layer_read_only">Read only</string>
+    <string name="layer_read_only_title">%1$s: read only</string>
+    <string name="layer_read_only_switch">Members can look but not change it</string>
 </resources>

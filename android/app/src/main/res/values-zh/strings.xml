@@ -881,4 +881,10 @@
     <string name="ai_log_empty">还没有</string>
     <string name="ai_log_more">更早的</string>
     <string name="ai_log_did">让 AI 做：%1$s</string>
+    <string name="role_read_only">只读</string>
+    <string name="team_set_read_only">设为只读</string>
+    <string name="team_unset_read_only">取消只读</string>
+    <string name="layer_read_only">只读</string>
+    <string name="layer_read_only_title">「%1$s」只读</string>
+    <string name="layer_read_only_switch">组员只能看，不能改</string>
 </resources>

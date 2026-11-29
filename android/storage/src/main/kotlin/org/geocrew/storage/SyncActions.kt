@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -37,6 +38,7 @@ import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.LiveRefused
 import org.geocrew.core.sync.LiveSocket
 import org.geocrew.core.sync.WorkspaceTypes
+import org.geocrew.core.sync.Workspace as Rules
 import org.geocrew.core.sync.Pins
 import org.geocrew.core.sync.Received
 import org.geocrew.core.sync.ServerError
@@ -295,6 +297,64 @@ class SyncActions(
             }
         },
         SyncAction(
+            MEMBER_READ_ONLY, "Member read-only",
+            "Makes team member [member] read-only ([on] true: they see and keep what they may, and change nothing on any layer, " +
+                "new ones too), or not any more; by the read-only role (ADR 0009), made the first time as [name]. Needs managing members",
+            Risk.SETTINGS, MEMBER_READ_ONLY_PARAMS, """{"member": "8d3c", "on": true, "name": "只读"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val on = (p["on"] as? JsonPrimitive)?.booleanOrNull == true
+            remote {
+                val client = SyncClient(transport(account.server, account.pin))
+                val member = client.members(account.workspace, account.token).firstOrNull { it.id == p.text("member") }
+                    ?: return@remote ActionResult.Failed(GONE_MEMBER, "no such member")
+                var preset = client.roles(account.workspace, account.token).firstOrNull { it.readOnly }
+                if (on && preset == null) {
+                    preset = client.createRole(account.workspace, account.token, p.text("name")?.trim()?.ifEmpty { null } ?: "Read only", 1, emptyMap(), Rules.READ_ONLY)
+                }
+                val next = when {
+                    preset == null -> member.roles
+                    on -> (member.roles + preset.id).distinct()
+                    else -> member.roles - preset.id
+                }
+                if (next != member.roles) client.setMemberRoles(account.workspace, account.token, member.id, next)
+                ActionResult.Done(buildJsonObject { put("member", member.id); put("read_only", on) })
+            }
+        },
+        SyncAction(
+            LAYER_READ_ONLY_STATE, "Layer read-only?",
+            "Whether shared layer [layer] of the open project is read-only for the team: nobody but the leader changes it (ADR 0009)",
+            Risk.VIEW, LAYER_PARAMS, """{"layer": "泉点"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val layer = project.layers.firstOrNull { it.name == p.text("layer") } ?: return@SyncAction ActionResult.Failed(BAD_REQUEST, "no such layer")
+            remote {
+                val base = SyncClient(transport(account.server, account.pin)).layerOverrides(account.workspace, account.token, layer.id)[Rules.BASE].orEmpty()
+                ActionResult.Done(buildJsonObject { put("layer", layer.name); put("read_only", Rules.READ_ONLY.all { (k, v) -> base[k] == v }) })
+            }
+        },
+        SyncAction(
+            LAYER_READ_ONLY, "Layer read-only",
+            "Makes shared layer [layer] of the open project read-only for the team ([on] true: members see it and change nothing " +
+                "on it, deputies too), or not any more; the leader only (ADR 0009)",
+            Risk.SETTINGS, LAYER_READ_ONLY_PARAMS, """{"layer": "泉点", "on": true}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            val layer = project.layers.firstOrNull { it.name == p.text("layer") } ?: return@SyncAction ActionResult.Failed(BAD_REQUEST, "no such layer")
+            val on = (p["on"] as? JsonPrimitive)?.booleanOrNull == true
+            remote {
+                val client = SyncClient(transport(account.server, account.pin))
+                // The base role's other overrides on the layer stay as they are.
+                val base = client.layerOverrides(account.workspace, account.token, layer.id)[Rules.BASE].orEmpty()
+                val next = if (on) base + Rules.READ_ONLY else base - Rules.READ_ONLY.keys
+                if (next != base) client.setLayerOverride(account.workspace, account.token, layer.id, Rules.BASE, next)
+                ActionResult.Done(buildJsonObject { put("layer", layer.name); put("read_only", on) })
+            }
+        },
+        SyncAction(
             STATUS, "Sync status",
             "Whether the open project syncs with a workspace, which, and how many changes wait to be sent or were refused",
             Risk.VIEW, NO_PARAMS, "{}",
@@ -512,6 +572,8 @@ class SyncActions(
                 val members = client.members(account.workspace, account.token)
                 accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
                 val leader = keepTeam(project.id, client, account)?.leader
+                // Who has the read-only preset (ADR 0009), by what the role is.
+                val readOnly = runCatching { client.roles(account.workspace, account.token).filter { it.readOnly }.map { it.id }.toSet() }.getOrDefault(emptySet())
                 ActionResult.Done(
                     buildJsonObject {
                         putJsonArray("members") {
@@ -522,6 +584,7 @@ class SyncActions(
                                         put("nickname", m.nickname)
                                         if (m.id == account.member) put("me", true)
                                         if (m.id == leader) put("leader", true)
+                                        if (m.roles.any { it in readOnly }) put("read_only", true)
                                     },
                                 )
                             }
@@ -950,6 +1013,9 @@ class SyncActions(
 
         /** The type of [follow]'s own message when a connection drops; never a server's (protocol v1 10.2). */
         const val LIVE_LOST = "geocrew.connection_lost"
+        const val MEMBER_READ_ONLY = "sync.member_read_only"
+        const val LAYER_READ_ONLY = "sync.layer_read_only"
+        const val LAYER_READ_ONLY_STATE = "sync.layer_read_only_state"
         const val TEAM_AI_LOGGING = "sync.team_ai_logging"
         const val TEAM_AI_LOGS = "sync.team_ai_logs"
         const val WEB_LOGIN_DEVICE = "sync.web_login_device"
@@ -1014,6 +1080,7 @@ class SyncActions(
         const val NAME_TAKEN = "name_taken"
         const val UNSAVED = "unsaved"
         const val BAD_REQUEST = "invalid"
+        const val GONE_MEMBER = "not_found"
         const val UNTRUSTED = "untrusted"
         const val KEY_CHANGED = "key_changed"
         const val NOT_UPLOADED = "not_uploaded"
@@ -1090,6 +1157,13 @@ class SyncActions(
             """{"type": "object", "additionalProperties": false, "required": ["enabled", "base_url", "model"],
                 "properties": {"enabled": {"type": "boolean"}, "base_url": {"type": "string"}, "model": {"type": "string"}, "key": {"type": "string"},
                 "monthly_tokens": {"type": "integer", "minimum": 0}, "max_tokens": {"type": "integer", "minimum": 1, "maximum": 8192}}}""",
+        )
+        private val MEMBER_READ_ONLY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["member", "on"],
+                "properties": {"member": {"type": "string"}, "on": {"type": "boolean"}, "name": {"type": "string", "maxLength": 32}}}""",
+        )
+        private val LAYER_READ_ONLY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "on"], "properties": {"layer": {"type": "string"}, "on": {"type": "boolean"}}}""",
         )
         private val TEAM_AI_LOGGING_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["enabled"],
