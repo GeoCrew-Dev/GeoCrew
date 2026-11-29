@@ -38,7 +38,7 @@ keytool -genkeypair -keystore geocrew-release.jks -storetype PKCS12 -alias geocr
 
 ### 交给发布工作流
 
-在仓库的 Settings → Secrets and variables → Actions 里加四个 secret，或者用 `gh`：
+在仓库的 Settings → Secrets and variables → Actions 里加四个 secret，或者用 `gh`（下面是 Git Bash、Linux 的写法；macOS 上第一行用 `base64 -i geocrew-release.jks`）：
 
 ```
 base64 -w0 geocrew-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R GeoCrew-Dev/GeoCrew

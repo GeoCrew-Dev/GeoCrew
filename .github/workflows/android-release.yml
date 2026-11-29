@@ -26,7 +26,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#android-v}"
           # A versionCode is made of it (releases.md section 4): a prerelease needs a number, 0.1.0-rc.1.
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9A-Za-z.]*[0-9]+)?$ ]]; then
+          # Its last number at most 98, and parts that keep the versionCode within an Int.
+          if ! [[ "$version" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9A-Za-z.]*[^0-9][0-9]{1,2})?$ ]] || [[ "$version" =~ -.*99$ ]]; then
             echo "::error::$GITHUB_REF_NAME: tag a release as android-v0.1.0, or android-v0.1.0-rc.1 for a prerelease"
             exit 1
           fi
@@ -75,6 +76,7 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk"
           badging=$("$tools/aapt2" dump badging "$apk")
           grep -F "versionName='$VERSION'" <<< "$badging"
+          if grep -F "versionCode='1' " <<< "$badging"; then echo "::error::no versionCode was made of $VERSION"; exit 1; fi
           (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
       - name: Release notes
         working-directory: .
