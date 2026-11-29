@@ -153,16 +153,17 @@ fun TeamScreen(
         }
         // The server shows another key: what it shows now, to check with the leader (ADR 0014).
         if (done is Outcome.Failed && done.code == SyncActions.KEY_CHANGED) {
+            // Read whatever vouches for it: a server moved to a certificate an authority vouches for is checked the same way.
             val server = team?.text("server")
             if (server != null) {
                 newKey = ""
-                when (val key = checkKey(graph, server)) {
-                    is KeyCheck.Ask -> {
-                        newKey = key.fingerprint
-                        return@launch
-                    }
-                    else -> newKey = null
+                val key = graph.invoke(SyncActions.KEY, buildJsonObject { put("server", server) })
+                val fingerprint = ((key as? Outcome.Done)?.output as? JsonObject)?.text("fingerprint")
+                if (fingerprint != null) {
+                    newKey = fingerprint
+                    return@launch
                 }
+                newKey = null
             }
             failure = sync.of(done)
             return@launch
