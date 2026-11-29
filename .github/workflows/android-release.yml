@@ -1,0 +1,90 @@
+name: Android release
+
+# Push a tag like android-v0.1.0 to publish: the signed APK, SHA256SUMS, and
+# release notes from the Conventional Commits under android/ since the
+# previous android tag. The app's update check reads exactly these files
+# (protocol/docs/releases.md). The release key comes from the repository's
+# secrets, as docs/android-release.md says; without them nothing is published.
+on:
+  push:
+    tags: ["android-v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: meta
+        run: |
+          version="${GITHUB_REF_NAME#android-v}"
+          # A versionCode is made of it (releases.md section 4): a prerelease needs a number, 0.1.0-rc.1.
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9A-Za-z.]*[0-9]+)?$ ]]; then
+            echo "::error::$GITHUB_REF_NAME: tag a release as android-v0.1.0, or android-v0.1.0-rc.1 for a prerelease"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+      - name: Put the release key in place
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::the release key is not set up: see docs/android-release.md"
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # The LAN workspace's server goes into the app (ADR 0021).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Fetch GeoCrew-Native's AAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/fetch-native.sh
+      - name: Build the signed APK
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          GEOCREW_KEYSTORE: ${{ runner.temp }}/release.jks
+          GEOCREW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GEOCREW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GEOCREW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease -Pgeocrew.version="$VERSION"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          mkdir dist
+          apk="dist/geocrew-android-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          # Signed with the release key, and of this version.
+          "$tools/apksigner" verify --print-certs "$apk"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -F "versionName='$VERSION'" <<< "$badging"
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: Release notes
+        working-directory: .
+        run: .github/scripts/changelog.sh "$GITHUB_REF_NAME" android > notes.md && cat notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: 同勘安卓 ${{ steps.meta.outputs.version }}
+          body_path: notes.md
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          files: android/dist/*
+      - name: Forget the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
