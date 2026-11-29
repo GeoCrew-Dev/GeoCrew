@@ -31,6 +31,8 @@ type Server struct {
 	Store   store.Store
 	Files   *blob.Disk
 	Hub     *realtime.Hub
+	// Live is protocol v1's realtime channel (section 10).
+	Live *realtime.V1Hub
 	Log     *slog.Logger
 	// Push delivers notices to registered device endpoints; nil disables
 	// push (the "push" capability is then not advertised).
@@ -75,6 +77,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Hub == nil {
 		s.Hub = realtime.NewHub()
+	}
+	if s.Live == nil {
+		s.Live = realtime.NewV1Hub()
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })

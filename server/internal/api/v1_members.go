@@ -17,11 +17,11 @@ import (
 func (s *Server) v1MemberRoutes(mux *http.ServeMux) {
 	ws := "/api/v1/workspaces/{ws}"
 	mux.Handle("GET "+ws+"/members", s.v1Auth(s.v1Members))
-	mux.Handle("PATCH "+ws+"/members/{member}", s.v1Auth(s.v1UpdateMember))
-	mux.Handle("DELETE "+ws+"/members/{member}", s.v1Auth(s.v1RemoveMember))
-	mux.Handle("POST "+ws+"/leader", s.v1Auth(s.v1TransferLeader))
+	mux.Handle("PATCH "+ws+"/members/{member}", s.v1Auth(s.v1Notify(liveAccess, s.v1UpdateMember)))
+	mux.Handle("DELETE "+ws+"/members/{member}", s.v1Auth(s.v1Notify(liveRemoved, s.v1RemoveMember)))
+	mux.Handle("POST "+ws+"/leader", s.v1Auth(s.v1Notify(liveAccess, s.v1TransferLeader)))
 	mux.Handle("GET "+ws+"/members/{member}/devices", s.v1Auth(s.v1Devices))
-	mux.Handle("DELETE "+ws+"/devices/{device}", s.v1Auth(s.v1RevokeDevice))
+	mux.Handle("DELETE "+ws+"/devices/{device}", s.v1Auth(s.v1Notify(liveRevoked, s.v1RevokeDevice)))
 	mux.Handle("POST "+ws+"/members/{member}/transfer-code", s.v1Auth(s.v1TransferCode))
 }
 
