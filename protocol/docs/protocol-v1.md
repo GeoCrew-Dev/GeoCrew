@@ -188,6 +188,9 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 2. 组员身份在这个图层上有覆盖的，用覆盖的值替换。
 3. 他的其他身份里，有在这个图层上覆盖了同一项的，取这些覆盖里最高的一档替换。没有覆盖的身份，不参与这一步。
 
+- **图层默认覆盖** `layer_defaults`：自定义身份可以带一组对所有图层都生效的覆盖，项目和取值和图层覆盖一样（`view_layer`、`view_rows`、`keep_rows`、`edit_rows`、`delete_rows`）。第 3 步里，一个身份在这个图层上没有覆盖某一项时，它的 `layer_defaults` 里有这一项，就当作它在这个图层上的覆盖；这个图层上专门设的覆盖优先。以后新建的图层也一样生效，不用另外设。基础身份 `member` 不能带：它的全局权限就是它的默认值。
+- 用途：客户端的预设身份"只读"（ADR 0009），就是一个没有全局权限、`layer_defaults` 为 `{edit_rows: "none", delete_rows: "none"}` 的自定义身份。成员加入后由有 `manage_members` 的人分给他；组员身份给的其余权限（发消息、看位置等）照旧。"图层只读"是组员身份在这个图层上的覆盖 `{edit_rows: "none", delete_rows: "none"}`，只有组长能设，对副组长也生效。
+
 所以组员身份上的覆盖对所有人都生效，包括副组长：要让某个身份例外，就在那个身份上也设覆盖。某人有采样员（全局可编辑全部）和访客（这个图层上不能编辑）两个身份时，访客的覆盖会把他在这个图层上的编辑权去掉。组长不受图层覆盖限制。
 
 能看到一个图层（`view_layer`），才能编辑或删除它的行；这个图层上 `view_rows` 为 `own` 时，看不到别人建的行，也不能编辑、删除它们（`forbidden`）。`own` 表示只能动自己建的行，行的创建人是第一次提交这一行的成员。新建行需要 `edit_rows` 至少为 `own`，新行算作创建人自己的行。
@@ -267,11 +270,11 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 ### 5.4 身份
 
-- `GET /roles`：`[{id, name, position, permissions, version}]`，所有成员都能读。基础身份的 `id` 固定是 `member`，位置固定是 0。
-- `POST /roles` `{name, position, permissions}`：新建身份，返回新身份，要 `manage_roles`。`position` 必须低于自己的级别，大于 0；`permissions` 里的每一项都要自己能授出（4.5）。
-- `PATCH /roles/{id}` `{name?, position?, permissions?, base_version}`：修改身份，要能管理这个身份（`CanManageRole`），新的 `position` 也要低于自己的级别；改到的权限要能授出。基础身份只能改 `permissions`，而且只有组长能改：每个人都有基础身份，包括排在修改人上面的人（和 5.5 的覆盖一样）。`base_version` 和当前的 `version` 不同时，返回 `409 stale`，带上当前的身份。
+- `GET /roles`：`[{id, name, position, permissions, layer_defaults, version}]`，所有成员都能读。基础身份的 `id` 固定是 `member`，位置固定是 0。`layer_defaults` 是 4.4 的图层默认覆盖，没有时为空对象。
+- `POST /roles` `{name, position, permissions, layer_defaults?}`：新建身份，返回新身份，要 `manage_roles`。`position` 必须低于自己的级别，大于 0；`permissions` 里的每一项都要自己能授出（4.5）；`layer_defaults` 里的每一项都不能高于自己在全局的那一档（和 5.5 的覆盖一样）。
+- `PATCH /roles/{id}` `{name?, position?, permissions?, layer_defaults?, base_version}`：修改身份，要能管理这个身份（`CanManageRole`），新的 `position` 也要低于自己的级别；改到的权限要能授出，`layer_defaults` 整体替换，规则同上。基础身份只能改 `permissions`（带 `layer_defaults` 返回 `400 invalid`），而且只有组长能改：每个人都有基础身份，包括排在修改人上面的人（和 5.5 的覆盖一样）。`base_version` 和当前的 `version` 不同时，返回 `409 stale`，带上当前的身份。
 - `DELETE /roles/{id}`：删除身份，要能管理它。基础身份不能删（`400 invalid`）。删掉后，成员身上的这个身份一并去掉，图层覆盖里的也一并删除。
-- `permissions` 里的值按 4.2：`edit_rows`、`delete_rows` 取 `"none"`、`"own"`、`"all"`，其余取 `true` / `false`；不认识的权限名返回 `400 invalid`。
+- `permissions` 里的值按 4.2：`edit_rows`、`delete_rows` 取 `"none"`、`"own"`、`"all"`，其余取 `true` / `false`；不认识的权限名返回 `400 invalid`。`layer_defaults` 只接受 5.5 覆盖里的那五项，取值也一样。
 
 ### 5.5 图层覆盖
 

@@ -1365,6 +1365,7 @@ paths:
                 name: { type: string }
                 position: { type: integer, minimum: 1 }
                 permissions: { $ref: "#/components/schemas/V1Permissions" }
+                layer_defaults: { $ref: "#/components/schemas/V1Override" }
       responses:
         "201":
           description: The new role
@@ -1393,6 +1394,7 @@ paths:
                 name: { type: string }
                 position: { type: integer, minimum: 1 }
                 permissions: { $ref: "#/components/schemas/V1Permissions" }
+                layer_defaults: { $ref: "#/components/schemas/V1Override" }
                 base_version: { type: integer, format: int64 }
       responses:
         "200":
@@ -2762,12 +2764,15 @@ components:
 
     V1Role:
       type: object
-      required: [id, name, position, permissions, version]
+      required: [id, name, position, permissions, layer_defaults, version]
       properties:
         id: { type: string }
         name: { type: string }
         position: { type: integer }
         permissions: { $ref: "#/components/schemas/V1Permissions" }
+        layer_defaults:
+          description: "Overrides the role has on every layer without one of its own, new layers too (v1 4.4); empty for none, always for the base role"
+          allOf: [{ $ref: "#/components/schemas/V1Override" }]
         version: { type: integer, format: int64 }
 
     V1Channel:
