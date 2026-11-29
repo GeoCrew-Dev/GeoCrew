@@ -95,6 +95,18 @@ object Releases {
         }.maxByOrNull { it.version }
     }
 
+    /**
+     * Whether an app of version [app] and a server of version [server] go
+     * together (releases.md section 6): before 1.0 the same major and minor,
+     * after it the same major. Null when either is no release, as a
+     * development build's: then nothing is said.
+     */
+    fun sameSeries(app: String, server: String): Boolean? {
+        val a = ReleaseVersion.of(app) ?: return null
+        val s = ReleaseVersion.of(server) ?: return null
+        return a.major == s.major && (a.major >= 1 || a.minor == s.minor)
+    }
+
     /** The next page's address in a [link] header (rel="next"), if any. */
     fun nextPage(link: String?): String? = link?.split(',')?.firstNotNullOfOrNull { part ->
         val m = Regex("""<([^>]+)>\s*;.*\brel="?next"?""").find(part.trim())

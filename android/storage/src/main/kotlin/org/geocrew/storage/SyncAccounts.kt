@@ -75,7 +75,7 @@ internal class SyncAccounts(private val dir: File) {
                 (a["layers"] as? JsonObject).orEmpty().entries.associate { (id, set) -> id to levels(set as? JsonObject) },
             )
         }
-        return Team(leader, text("archived") == "true", (o["keep_lease_days"] as? JsonPrimitive)?.intOrNull ?: 3, text("type"), access)
+        return Team(leader, text("archived") == "true", (o["keep_lease_days"] as? JsonPrimitive)?.intOrNull ?: 3, text("type"), access, text("server_version"))
     }
 
     fun putTeam(project: String, team: Team) {
@@ -87,6 +87,7 @@ internal class SyncAccounts(private val dir: File) {
                 put("archived", team.archived)
                 put("keep_lease_days", team.keepLeaseDays)
                 team.type?.let { put("type", it) }
+                team.serverVersion?.let { put("server_version", it) }
                 team.access?.let { a ->
                     put(
                         "access",
@@ -162,6 +163,8 @@ internal data class Team(
     val keepLeaseDays: Int = 3,
     val type: String? = null,
     val access: MyAccess? = null,
+    /** The server's version as it said at the last sync (protocol v1 3.3), for telling a team to update together. */
+    val serverVersion: String? = null,
 ) {
     /**
      * Whether [member]'s phone keeps the team's project in the app's own

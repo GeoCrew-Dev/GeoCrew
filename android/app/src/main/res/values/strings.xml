@@ -973,4 +973,6 @@
     <string name="update_allow_first">Allow GeoCrew to install apps, then tap Install again</string>
     <string name="update_auto">Check for updates</string>
     <string name="update_auto_body">Once a day, when GeoCrew opens</string>
+    <string name="sync_app_too_old">The server is newer than this GeoCrew. Update GeoCrew first</string>
+    <string name="team_update_together">The server runs %1$s and this phone %2$s. Have the whole team update to one version</string>
 </resources>

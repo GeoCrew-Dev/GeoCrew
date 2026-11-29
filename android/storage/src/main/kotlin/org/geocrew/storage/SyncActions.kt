@@ -46,6 +46,7 @@ import org.geocrew.core.sync.Workspace as Rules
 import org.geocrew.core.sync.Pins
 import org.geocrew.core.sync.Received
 import org.geocrew.core.sync.ServerError
+import org.geocrew.core.sync.ServerInfo
 import org.geocrew.core.sync.ServerKey
 import org.geocrew.core.sync.SyncClient
 import org.geocrew.core.sync.Transport
@@ -152,7 +153,8 @@ class SyncActions(
             remote {
                 val client = SyncClient(transport(server, pin))
                 val info = client.info()
-                if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
+                newerProtocol(info)?.let { return@remote it }
+                if (info.protocol != PROTOCOL || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 if ("create" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server takes no new workspaces")
                 // Every layer is checked before the workspace is made: none is left behind for a project that cannot go.
                 ProjectSync.specs(project)
@@ -193,7 +195,8 @@ class SyncActions(
             remote {
                 val client = SyncClient(transport(server, pin))
                 val info = client.info()
-                if (info.protocol != 1 || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
+                newerProtocol(info)?.let { return@remote it }
+                if (info.protocol != PROTOCOL || "sync" !in info.capabilities) return@remote ActionResult.Failed(UNSUPPORTED, "the server does not speak protocol v1 sync")
                 val joined = if (transfer != null) client.joinWithTransferCode(transfer, p.text("device")!!) else client.join(invite!!, p.text("nickname")!!, p.text("device")!!)
                 // A team that keeps some layer off members' phones gets an online project; its leader keeps the team's (ADR 0018, 0019).
                 // Not known (the request failed): the invite's preview of what members keep says, when there is one; the next
@@ -242,10 +245,11 @@ class SyncActions(
             remote {
                 val client = SyncClient(transport(account.server, account.pin))
                 val info = client.info()
+                newerProtocol(info)?.let { return@remote it }
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
-                val team = keepTeam(project.id, client, account)
+                val team = keepTeam(project.id, client, account, info.version)
                 team?.let { keepRules(project, it, account) }
                 val archived = team?.archived == true
                 // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
@@ -440,6 +444,7 @@ class SyncActions(
                         // The workspace type (custom when the base role matches none), null when not known yet; the keep lease.
                         if (team?.type == null) put("type", JsonNull) else put("type", team.type)
                         put("keep_lease_days", team?.keepLeaseDays ?: 3)
+                        team?.serverVersion?.let { v -> put("server_version", v) }
                         // This phone's project is kept in the app (ADR 0018): leaving deletes it, or keeps one's own rows
                         // when the team's rules let some stay (keeps_after_leaving, ADR 0019).
                         put("online", workspace.isOnline(project.name))
@@ -1050,7 +1055,11 @@ class SyncActions(
 
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
     // not say. This member's access is worked out again only when its version moved, and the type with it.
-    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount): Team? {
+    // A server of a protocol newer than this app's (protocol v1 3.3): asked nothing more, the app to be updated first.
+    private fun newerProtocol(info: ServerInfo): ActionResult.Failed? =
+        if (info.protocol > PROTOCOL) ActionResult.Failed(APP_TOO_OLD, "the server speaks protocol v${info.protocol}, this app v$PROTOCOL: update the app") else null
+
+    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null): Team? {
         val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
         val last = accounts.teamOf(project)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
@@ -1060,7 +1069,8 @@ class SyncActions(
         } else {
             last.type
         }
-        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access).also { accounts.putTeam(project, it) }
+        val version = serverVersion?.takeIf { it.isNotBlank() } ?: last?.serverVersion
+        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project, it) }
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
@@ -1186,6 +1196,12 @@ class SyncActions(
         const val LINKED = "linked"
         const val NOT_LINKED = "not_linked"
         const val UNSUPPORTED = "unsupported"
+
+        /** The server speaks a newer protocol than this app (protocol v1 3.3): the app is to be updated first. */
+        const val APP_TOO_OLD = "app_too_old"
+
+        /** The protocol's major version this app speaks. */
+        const val PROTOCOL = 1
         const val MIXED = "mixed_geometry"
         const val OFFLINE = "offline"
 

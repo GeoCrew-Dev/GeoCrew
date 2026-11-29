@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.sync.Releases
 import org.geocrew.storage.SyncActions
 
 /**
@@ -82,6 +84,10 @@ fun TeamScreen(
     // The team the project syncs with (sync.status), its invite code when this member may invite, and what is under way.
     var team by remember { mutableStateOf<JsonObject?>(null) }
     var invite by remember { mutableStateOf<String?>(null) }
+    // This app's version, to tell a team to update together; none for a development build (versionCode 1).
+    val appVersion = LocalContext.current.let { c ->
+        remember { c.packageManager.getPackageInfo(c.packageName, 0).takeIf { it.longVersionCode > 1 }?.versionName }
+    }
     var sharing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var shownInvite by remember { mutableStateOf<String?>(null) }
@@ -310,9 +316,21 @@ fun TeamScreen(
                 }
             } else {
                 item {
+                    val serverVersion = team?.text("server_version")
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_server)) },
-                        supportingContent = { Text(team?.text("server").orEmpty()) },
+                        supportingContent = {
+                            Column {
+                                Text(team?.text("server").orEmpty())
+                                // Before 1.0, a team updates together (protocol/docs/releases.md section 6).
+                                if (serverVersion != null && appVersion != null && Releases.sameSeries(appVersion, serverVersion) == false) {
+                                    Text(
+                                        stringResource(R.string.team_update_together, serverVersion, appVersion),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
                         leadingContent = { Icon(Icons.Rounded.Dns, null) },
                         colors = clear,
                     )
