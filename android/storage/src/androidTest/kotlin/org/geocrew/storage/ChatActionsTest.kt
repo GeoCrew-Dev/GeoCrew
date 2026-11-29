@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.sync.Reply
@@ -78,6 +79,7 @@ class ChatActionsTest {
     private lateinit var registry: ActionRegistry
     private lateinit var workspace: Workspace
     private lateinit var chat: ChatActions
+    private lateinit var projects: Projects
     private val chatFiles = File(context.cacheDir, "chat-files")
 
     @Before
@@ -85,11 +87,14 @@ class ChatActionsTest {
         NativeData.setup(context)
         root.deleteRecursively()
         accountsDir.deleteRecursively()
-        workspace = Workspace(Projects(root, File(context.noBackupFilesDir, "journals-chat").apply { deleteRecursively() }))
+        val online = File(context.noBackupFilesDir, "online-chat-test").apply { deleteRecursively() }
+        projects = Projects(root, File(context.noBackupFilesDir, "journals-chat").apply { deleteRecursively() }, online)
+        workspace = Workspace(projects)
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             chat = ChatActions(workspace, accountsDir, chatFiles.apply { deleteRecursively() }) { _, _ -> server }
             chat.actions.forEach(::register)
+            projects.onPutAway = chat::putAway
             SyncActions(workspace, accountsDir, transport = { _, _ -> server }, forgetTeam = chat::forget).actions.forEach(::register)
         }
     }
@@ -174,9 +179,18 @@ class ChatActionsTest {
         chat.putAway(id)
         assertTrue(waiting.isFile && !received.exists())
 
-        // Left: the files and the waiting message go too.
+        // Left: the files and the waiting message go too, and ones kept loose by an older build.
+        val loose = File(chatFiles, "cd".repeat(32)).apply { writeBytes(byteArrayOf(8)) }
         assertTrue(run(SyncActions.LEAVE, """{"here_only": true}""") is Outcome.Done)
         assertTrue(!folder.exists(), "the team's chat files are gone")
+        assertTrue(!loose.exists(), "loose ones are gone")
         assertTrue(accountsDir.listFiles().orEmpty().none { it.name.endsWith(".chat.json") }, "the waiting messages are gone")
+
+        // An online project put away as it closes: the received files of its chat go with it.
+        assertTrue(workspace.createAndOpen("在线", "zh", online = true) is ActionResult.Done)
+        val onlineId = workspace.current!!.id
+        val inFolder = File(File(chatFiles, onlineId.replace(Regex("[^A-Za-z0-9_-]"), "_")).apply { mkdirs() }, "ef".repeat(32)).apply { writeBytes(byteArrayOf(9)) }
+        assertTrue(run(Workspace.CLOSE) is Outcome.Done)
+        assertTrue(!inFolder.exists(), "closing the online project put its chat away")
     }
 }
