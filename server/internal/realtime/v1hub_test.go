@@ -142,11 +142,16 @@ func TestV1PresenceChangesAndAccess(t *testing.T) {
 	}
 
 	// b removed: closed with 4401, and a sees b go.
-	var code int
-	b1.Close = func(c int, _ string) { code = c }
+	codes := make(chan int, 1)
+	b1.Close = func(c int, _ string) { codes <- c }
 	x.h.Kick("w", "b")
-	if code != CloseGone {
-		t.Fatalf("closed with %d", code)
+	select {
+	case code := <-codes:
+		if code != CloseGone {
+			t.Fatalf("closed with %d", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("not closed")
 	}
 	if ms := got(a); len(ms) != 1 || ms[0]["online"] != false {
 		t.Fatalf("b gone: %v", ms)

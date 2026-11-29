@@ -51,13 +51,13 @@ type V1Client struct {
 	// Close ends the connection with a WebSocket close code; called at most once.
 	Close func(code int, reason string)
 
-	closed  bool
-	lastPos time.Time
+	closed bool
 }
 
 type v1Room struct {
 	clients   map[*V1Client]bool
 	positions map[string]v1Position // member -> last position
+	sent      map[string]time.Time  // member -> when their last position was taken
 	seq       int64                 // the last seq announced
 }
 
@@ -79,7 +79,7 @@ func NewV1Hub() *V1Hub { return &V1Hub{rooms: map[string]*v1Room{}, now: time.No
 func (h *V1Hub) room(ws string) *v1Room {
 	r := h.rooms[ws]
 	if r == nil {
-		r = &v1Room{clients: map[*V1Client]bool{}, positions: map[string]v1Position{}}
+		r = &v1Room{clients: map[*V1Client]bool{}, positions: map[string]v1Position{}, sent: map[string]time.Time{}}
 		h.rooms[ws] = r
 	}
 	return r
@@ -94,7 +94,7 @@ func (h *V1Hub) Join(ws string, c *V1Client, hello func(online []string, positio
 	r := h.room(ws)
 	already := h.memberOnline(r, c.Member)
 	r.clients[c] = true
-	var positions []json.RawMessage
+	positions := []json.RawMessage{}
 	if c.Sees {
 		positions = h.recentLocked(r)
 	}
@@ -146,10 +146,11 @@ func (h *V1Hub) UpdatePosition(ws string, c *V1Client, p V1Pos) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.now()
-	if !c.lastPos.IsZero() && now.Sub(c.lastPos) < PositionEvery {
+	r := h.room(ws)
+	if last, ok := r.sent[c.Member]; ok && now.Sub(last) < PositionEvery {
 		return false
 	}
-	c.lastPos = now
+	r.sent[c.Member] = now
 	at := p.At
 	if p.ClientNow != nil {
 		at = at.Add(now.Sub(*p.ClientNow))
@@ -164,7 +165,6 @@ func (h *V1Hub) UpdatePosition(ws string, c *V1Client, p V1Pos) bool {
 		}
 	}
 	msg := marshal(out)
-	r := h.room(ws)
 	r.positions[c.Member] = v1Position{msg: msg, got: now}
 	for o := range r.clients {
 		if o.Sees && o != c {
@@ -268,7 +268,8 @@ func (h *V1Hub) kick(ws string, which func(*V1Client) bool) {
 	h.mu.Unlock()
 	for _, c := range gone {
 		h.Leave(ws, c)
-		h.closeClient(c, CloseGone, "no longer in the workspace")
+		// The close handshake waits on the phone: not in the request that removed it.
+		go h.closeClient(c, CloseGone, "no longer in the workspace")
 	}
 }
 
@@ -352,8 +353,11 @@ func (h *V1Hub) sendLocked(ws string, c *V1Client, msg []byte) {
 	select {
 	case c.Send <- msg:
 	default:
-		if r := h.rooms[ws]; r != nil {
+		if r := h.rooms[ws]; r != nil && r.clients[c] {
 			delete(r.clients, c)
+			if !h.memberOnline(r, c.Member) {
+				h.broadcastLocked(ws, r, marshal(map[string]any{"type": V1Presence, "member": c.Member, "online": false}), nil)
+			}
 		}
 		go h.closeClient(c, 1008, "too slow")
 	}
