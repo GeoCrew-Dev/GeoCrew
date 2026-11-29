@@ -751,7 +751,7 @@ GET /api/v1/workspaces/{ws}/ws
 ```
 
 - `id` 是客户端生成的 UUID；`seq` 是服务端给的序号，整个工作区的消息共用一个递增序号；`at` 是服务端收到的时间。
-- `text`：最多 2000 个字。`mentions` 是消息里 @ 到的成员 ID，都要是成员，否则 `400 invalid`。
+- `text`：最多 2000 个字。`mentions` 是消息里 @ 到的成员 ID，都要是看得到这个频道的成员（私信里只能是对方），否则 `400 invalid`。
 - `files`：最多 9 个，每个 `{sha256, type, size, name, thumb?, duration_ms?}`，文件先按 9.2 传完（11.4）。
   - 图片、视频带缩略图的，`thumb` 写缩略图的哈希。
   - **语音**：`type` 为 `audio/mp4`，带 `duration_ms`，最长 2 分钟（120000），超过返回 `400 invalid`。
@@ -772,6 +772,7 @@ GET /api/v1/workspaces/{ws}/ws
   - 同一个 `id` 重发，返回原来那条，`200`。没信号时排队的消息靠这一点不会重复。
   - 要能看、能说这个频道（11.1、11.2），否则 `403 forbidden`；工作区已归档返回 `409 archived`。
   - 文件还没传完返回 `409 not_uploaded`，带上 `sha256`。
+  - 只能带自己传上来的文件，或者自己本来就能下载的文件（9.2、11.4）；别的返回 `403 forbidden`。知道一个文件的哈希，不等于能把它发出去。
 - `PATCH /channels/{id}/messages/{message}` `{text}`：改文字，只有作者能改（`403 forbidden`），而且要在发出后 5 分钟内，超过返回 `409 too_late`。服务端记下 `edited_at`。
 - `DELETE /channels/{id}/messages/{message}`：作者随时能删；有 `delete_messages` 的人能删频道里别人的；私信里只有作者能删。
 - `PUT /channels/{id}/messages/{message}/reactions/{emoji}`：加上我的表情回应；`DELETE` 同一路径去掉。`emoji` 按 URL 编码；不在那几个里返回 `400 invalid`。要能看这个频道。
@@ -800,4 +801,4 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
 | `message_changed` | 服务端→客户端 | `{channel, message}`：消息改了、删了，或者表情回应变了 |
 | `channels_changed` | 服务端→客户端 | 频道建了、改了、删了，或者有了新私信；客户端重新读 `GET /channels` |
 
-不在线时错过的，下次读 `GET /channels` 比较 `last_seq`，再用 `after` 补上。被 @、收到私信时的推送提醒，以后和推送一起写。
+不在线时错过的，下次读 `GET /channels` 比较 `last_seq`，再用 `after` 补上。收到 `access_changed`（10.4）时也要重新读 `GET /channels`：身份变了，能看的频道跟着变。被 @、收到私信时的推送提醒，以后和推送一起写。
