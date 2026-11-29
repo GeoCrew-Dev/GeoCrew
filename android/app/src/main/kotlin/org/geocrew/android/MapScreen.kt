@@ -323,6 +323,7 @@ fun MapScreen(
     var measured by remember { mutableStateOf(emptyList<LatLng>()) }
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
+    var webLogin by remember { mutableStateOf(false) }
     var choosingBasemap by remember { mutableStateOf(false) }
     var editingToolbar by remember { mutableStateOf(false) }
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
@@ -1630,6 +1631,7 @@ fun MapScreen(
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
+            MapTool.WEB_LOGIN -> webLogin = true
             MapTool.CLOSE_PROJECT -> requestLeave()
         }
     }
@@ -1648,6 +1650,7 @@ fun MapScreen(
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
             MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
             MapTool.CHAT -> plain.copy(enabled = linked)
+            MapTool.WEB_LOGIN -> plain.copy(enabled = linked)
             MapTool.SHARE_POSITION -> if (sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = linked)
             // An online project's data does not leave the app (ADR 0018).
             MapTool.EXPORT -> plain.copy(enabled = exportable)
@@ -1954,6 +1957,7 @@ fun MapScreen(
             onDismiss = { choosingBasemap = false },
         )
     }
+    if (webLogin) WebLoginDialog(graph) { webLogin = false }
     if (converting) {
         CoordinateConvertDialog(
             graph = graph,

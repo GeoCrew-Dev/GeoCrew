@@ -72,6 +72,24 @@ class ChatTest {
         assertEquals("PUT" to "/api/v1/workspaces/w/channels/lobby/messages/m2/reactions/%F0%9F%91%8D", fake.sent[5].first to fake.sent[5].second)
     }
 
+    // Signing a computer in (protocol v1 12.1): which computer, then the yes.
+    @Test
+    fun webLogin() {
+        val fake = Fake(
+            listOf(
+                Reply(200, """{"device": "Windows · Chrome", "expires_at": "2026-11-29T08:05:00Z"}"""),
+                Reply(200, """{"device": {"id": "d9", "device": "Windows · Chrome", "created_at": "2026-11-29T08:01:00Z"}}"""),
+                Reply(404, """{"error": "bad_code", "message": "the login code is wrong, used or out of time"}"""),
+            ),
+        )
+        val sync = SyncClient(fake)
+        assertEquals("Windows · Chrome", sync.webLoginDevice("w1", "t", " K7QX-2MPA "))
+        assertEquals("GET" to "/api/v1/workspaces/w1/web-logins/K7QX-2MPA", fake.sent[0].first to fake.sent[0].second)
+        assertEquals("Windows · Chrome", sync.approveWebLogin("w1", "t", "K7QX2MPA"))
+        assertEquals("K7QX2MPA", Json.parseToJsonElement(fake.sent[1].third!!).jsonObject["code"]!!.jsonPrimitive.content)
+        assertEquals("bad_code", assertFailsWith<ServerError> { sync.approveWebLogin("w1", "t", "WRONG") }.code)
+    }
+
     @Test
     fun realtimeEvents() {
         fun of(s: String) = ChatEvent.of(Json.parseToJsonElement(s).jsonObject)

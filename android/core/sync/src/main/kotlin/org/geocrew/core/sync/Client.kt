@@ -301,6 +301,15 @@ class SyncClient(private val transport: Transport) {
     fun inviteCode(workspace: String, token: String): String? =
         call("GET", "/api/v1/workspaces/${segment(workspace)}", token, null).text("invite_code")
 
+    /** The browser a web login code is for (protocol v1 12.1): its device name, shown before approving; 404 bad_code when none. */
+    fun webLoginDevice(workspace: String, token: String, code: String): String =
+        call("GET", "/api/v1/workspaces/${segment(workspace)}/web-logins/${segment(code.trim())}", token, null).text("device").orEmpty()
+
+    /** Lets the browser with login [code] in as this phone's member, as a new device (protocol v1 12.1): its name. */
+    fun approveWebLogin(workspace: String, token: String, code: String): String =
+        call("POST", "/api/v1/workspaces/${segment(workspace)}/web-logins", token, buildJsonObject { put("code", code.trim()) })
+            .obj("device").text("device").orEmpty()
+
     /** The workspace's members, which every member may read (protocol v1 5.2). */
     fun members(workspace: String, token: String): List<Member> {
         val listed = request("GET", "/api/v1/workspaces/${segment(workspace)}/members", token, null) as? JsonArray
