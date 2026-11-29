@@ -22,8 +22,8 @@ sealed interface LanState {
     data object Stopped : LanState
     data object Starting : LanState
 
-    /** Answering on [PORT] of this phone's [addresses], with the certificate whose key has [fingerprint]. */
-    data class Running(val fingerprint: String, val addresses: List<String>) : LanState
+    /** Answering on [PORT] of this phone's addresses, with the certificate whose key has [fingerprint]. */
+    data class Running(val fingerprint: String) : LanState
 
     /** It could not start, or stopped by itself: missing from this build ([missing]), or ended. */
     data class Failed(val missing: Boolean) : LanState
@@ -79,7 +79,7 @@ class LanService : Service() {
         thread(name = "lan-server-log", isDaemon = true) {
             started.inputStream.bufferedReader().useLines { lines ->
                 for (line in lines) {
-                    FINGERPRINT.find(line)?.let { state.value = LanState.Running(it.groupValues[1], addresses()) }
+                    FINGERPRINT.find(line)?.let { state.value = LanState.Running(it.groupValues[1]) }
                 }
             }
             // The output ends with the process: it stopped, by itself or by us.
