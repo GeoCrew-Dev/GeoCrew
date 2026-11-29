@@ -64,7 +64,7 @@ class LanService : Service() {
         val started = runCatching {
             ProcessBuilder(
                 program.path, "-data", data.path, "-addr", ":$PORT", "-tls", "self",
-                "-push=false", "-update-check=false", "-join-per-minute", "60", "-name", getString(R.string.lan_server_name),
+                "-push=false", "-update-check=false", "-lan-only", "-join-per-minute", "60", "-name", getString(R.string.lan_server_name),
             ).redirectErrorStream(true).directory(data).start()
         }.getOrNull()
         if (started == null) {

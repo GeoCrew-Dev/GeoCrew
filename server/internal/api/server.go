@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/metrics"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -56,6 +57,10 @@ type Server struct {
 	JoinPerMinute int
 	// Metrics, when set, counts requests by route pattern; see MetricsHandler.
 	Metrics *metrics.Registry
+	// LANOnly refuses requests from addresses outside the local network: a
+	// leader's phone serving its hotspot is not to be found from the mobile
+	// network it is also on (ADR 0021).
+	LANOnly bool
 
 	// web keeps browsers' pending logins (protocol v1 12.1).
 	web *webLogins
@@ -140,7 +145,26 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+ws+"/push", s.auth(s.getPush, anyRole))
 	mux.Handle("PUT "+ws+"/push", s.auth(s.putPush, anyRole))
 	mux.Handle("DELETE "+ws+"/push", s.auth(s.deletePush, anyRole))
-	return s.logRequests(noStore(mux))
+	var h http.Handler = noStore(mux)
+	if s.LANOnly {
+		h = lanOnly(h)
+	}
+	return s.logRequests(h)
+}
+
+// lanOnly answers only requests from loopback, private (RFC 1918, RFC 4193) or
+// link-local addresses; carrier networks, their shared 100.64.0.0/10 among
+// them, are refused. X-Forwarded-For is not looked at: the peer decides.
+func lanOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		ip := net.ParseIP(host)
+		if err != nil || ip == nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+			writeErr(w, http.StatusForbidden, "forbidden", "this server answers only its local network")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // noStore keeps protocol v1 answers out of every cache (protocol v1 12.3):
