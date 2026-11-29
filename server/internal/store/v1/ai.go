@@ -88,7 +88,7 @@ type AI interface {
 	// AddAIUse counts one request of member's, and its tokens, to month.
 	AddAIUse(ctx context.Context, workspaceID, member, month string, tokens int64) error
 	// SetAILogging turns the record on or off and sets the days it keeps
-	// (0 for DefaultAILogDays); only the leader may (store.ErrForbidden), not
+	// (0 keeps them as they were, DefaultAILogDays at first); only the leader may (store.ErrForbidden), not
 	// in an archived workspace (store.ErrArchived), days out of range is
 	// store.ErrInvalid. Turning it off deletes what it kept. It is audited.
 	// changed tells whether anything changed, for telling the team.

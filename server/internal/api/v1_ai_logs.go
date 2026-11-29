@@ -92,7 +92,9 @@ func aiLogRequest(in map[string]json.RawMessage) []byte {
 	names := []string{}
 	if json.Unmarshal(in["tools"], &tools) == nil {
 		for _, t := range tools {
-			names = append(names, t.Function.Name)
+			if t.Function.Name != "" {
+				names = append(names, t.Function.Name)
+			}
 		}
 	}
 	b, _ := json.Marshal(map[string]any{"messages": in["messages"], "tools": names})
