@@ -154,10 +154,11 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		Log:     log,
 		Push:    sender,
 
-		DisableCreate: cfg.DisableCreate,
-		TrustProxy:    cfg.TrustProxy,
-		LANOnly:       cfg.LANOnly,
-		JoinPerMinute: cfg.JoinPerMinute,
+		DisableCreate:  cfg.DisableCreate,
+		TrustProxy:     cfg.TrustProxy,
+		LANOnly:        cfg.LANOnly,
+		AIAllowPrivate: cfg.AIAllowPrivate,
+		JoinPerMinute:  cfg.JoinPerMinute,
 	}
 	var metricsSrv *http.Server
 	if cfg.MetricsAddr != "" {

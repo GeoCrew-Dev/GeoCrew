@@ -30,8 +30,10 @@ type Config struct {
 	DisableCreate bool
 	TrustProxy    bool
 	// LANOnly answers only loopback and private or link-local addresses (ADR 0021).
-	LANOnly       bool
-	JoinPerMinute int
+	LANOnly bool
+	// AIAllowPrivate lets the team's model service be on a private network (protocol 13.4).
+	AIAllowPrivate bool
+	JoinPerMinute  int
 	// Push enables notices to members' push endpoints (UnifiedPush).
 	Push bool
 	// PushAllowPrivate lets endpoints sit on private networks (a LAN ntfy).
@@ -106,6 +108,7 @@ func Load(args []string) (Config, error) {
 	fs.BoolVar(&c.DisableCreate, "disable-create", envBool("GEOCREW_DISABLE_CREATE"), "reject new workspaces")
 	fs.BoolVar(&c.TrustProxy, "trust-proxy", envBool("GEOCREW_TRUST_PROXY"), "use X-Forwarded-For for rate limits (behind a reverse proxy)")
 	fs.BoolVar(&c.LANOnly, "lan-only", envBool("GEOCREW_LAN_ONLY"), "answer only loopback and private or link-local addresses, as on a leader's phone (ADR 0021)")
+	fs.BoolVar(&c.AIAllowPrivate, "ai-allow-private", envBool("GEOCREW_AI_ALLOW_PRIVATE"), "let teams' model services be on this machine or a private network, over http too (protocol 13.4)")
 	joinRate, err := strconv.Atoi(env("GEOCREW_JOIN_PER_MINUTE", "10"))
 	if err != nil {
 		return c, fmt.Errorf("GEOCREW_JOIN_PER_MINUTE: %w", err)

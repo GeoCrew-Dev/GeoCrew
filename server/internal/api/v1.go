@@ -20,7 +20,7 @@ import (
 
 // v1Capabilities are the v1 features served so far (protocol 3.3): rows,
 // merge and conflicts with members and permissions (sections 4-8).
-var v1Capabilities = []string{"sync", "chat", "web"}
+var v1Capabilities = []string{"sync", "chat", "web", "ai"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
@@ -38,6 +38,7 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	s.v1FileRoutes(mux)
 	s.v1ChatRoutes(mux)
 	s.v1WebRoutes(mux, joins)
+	s.v1AIRoutes(mux)
 	// The web console itself, at the same address (ADR 0020, 0023).
 	page := webui.Handler()
 	mux.Handle("GET /{$}", page)
