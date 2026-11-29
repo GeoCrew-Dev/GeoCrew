@@ -275,6 +275,10 @@ fun LayersScreen(
         leads = status?.get("linked") == JsonPrimitive(true) && status["leader"] == JsonPrimitive(true) && status["archived"] != JsonPrimitive(true)
     }
     var lockingOf by remember { mutableStateOf<LayerInfo?>(null) }
+    // Shared layers the team deleted, hidden here (protocol v1 5.6): id and name, to bring back; the list when it is open.
+    var deleted by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var showDeleted by remember { mutableStateOf(false) }
+    val sync = syncTexts()
     var liking by remember { mutableStateOf<LayerInfo?>(null) }
     var exporting by remember { mutableStateOf<LayerInfo?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
@@ -323,6 +327,11 @@ fun LayersScreen(
             failure = texts.of(opened)
             return@LaunchedEffect
         }
+        deleted = ((graph.invoke(SyncActions.DELETED_LAYERS) as? Outcome.Done)?.output as? JsonObject)?.get("layers")?.jsonArray.orEmpty()
+            .mapNotNull { it as? JsonObject }.mapNotNull { o ->
+                fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
+                text("id")?.let { id -> id to text("name").orEmpty() }
+            }
         basemaps = listedBasemaps(opened.output.jsonObject)
         tree = listedTree(opened.output.jsonObject)
         draft = null
@@ -699,6 +708,9 @@ fun LayersScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.layer_from_file))
                     }
+                    if (deleted.isNotEmpty()) {
+                        TextButton(onClick = { showDeleted = true }) { Text(pluralStringResource(R.plurals.layer_deleted_by_team, deleted.size, deleted.size)) }
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -844,6 +856,17 @@ fun LayersScreen(
         LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, onDismiss = { describing = null })
     }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
+    if (showDeleted) {
+        DeletedLayersDialog(deleted, onDismiss = { showDeleted = false }, onRestore = { id ->
+            showDeleted = false
+            scope.launch {
+                var done = graph.invoke(SyncActions.LAYER_RESTORE, buildJsonObject { put("id", id) })
+                // Back in the team: the sync brings it back here.
+                if (done is Outcome.Done) done = graph.invoke(SyncActions.NOW)
+                if (done is Outcome.Done) loads++ else failure = sync.of(done)
+            }
+        })
+    }
     liking?.let { layer ->
         NewLayerDialog(
             existing = layers.map { it.name },

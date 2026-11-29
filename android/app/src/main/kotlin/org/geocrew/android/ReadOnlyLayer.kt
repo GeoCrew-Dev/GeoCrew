@@ -29,6 +29,26 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.SyncActions
 
+/** The shared layers the team deleted (id and name), each with a way to bring it back (protocol v1 5.6). */
+@Composable
+fun DeletedLayersDialog(layers: List<Pair<String, String>>, onDismiss: () -> Unit, onRestore: (String) -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layer_deleted_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((id, name) in layers) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onRestore(id) }) { Text(stringResource(R.string.layer_restore)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
+}
+
 /**
  * Whether shared layer [layer] is read-only for the team (ADR 0009: an
  * override on the base role, the leader's to set): read from the server, then
