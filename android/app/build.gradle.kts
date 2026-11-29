@@ -6,6 +6,34 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The LAN workspace's server (ADR 0021): the same geocrew-server, built for each ABI as a static program the app runs
+// from its native library folder, where Android lets apps run programs. Go comes from GEOCREW_GO or the PATH; without
+// it the app is built without the LAN server, and says so when asked for it.
+val lanServerOut = layout.buildDirectory.dir("lanserver/jniLibs")
+val goCommand = providers.environmentVariable("GEOCREW_GO").getOrElse("go")
+val serverDir = rootProject.file("../server")
+val hasGo = runCatching {
+    providers.exec { commandLine(goCommand, "version"); isIgnoreExitValue = true }.result.get().exitValue == 0
+}.getOrDefault(false)
+// Only arm64: an x86_64 build stops at its first file look-up, as Android's system call filter for apps refuses the old
+// lstat the SQLite library makes there (seen on the emulator, 2026-11-29); arm64 has no such call.
+val lanServerBuilds = mapOf("arm64-v8a" to "arm64").map { (abi, arch) ->
+    tasks.register<Exec>("buildLanServer-$abi") {
+        onlyIf { hasGo }
+        inputs.dir(serverDir.resolve("cmd"))
+        inputs.dir(serverDir.resolve("internal"))
+        inputs.file(serverDir.resolve("go.mod"))
+        inputs.file(serverDir.resolve("go.sum"))
+        val out = lanServerOut.map { it.file("$abi/libgeocrew_server.so") }
+        outputs.file(out)
+        workingDir = serverDir
+        environment("GOOS", "linux")
+        environment("GOARCH", arch)
+        environment("CGO_ENABLED", "0")
+        commandLine(goCommand, "build", "-trimpath", "-ldflags=-s -w -X main.version=lan", "-o", out.get().asFile.path, "./cmd/geocrew-server")
+    }
+}
+
 android {
     namespace = "org.geocrew.android"
     compileSdk = 36
@@ -26,6 +54,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    sourceSets["main"].jniLibs.srcDir(lanServerOut)
+    // The LAN server is run as a program from the native library folder, so it has to be there as a file (ADR 0021).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // A Go program, stripped already: the build's strip is for C libraries.
+            keepDebugSymbols += "**/libgeocrew_server.so"
+        }
+    }
 }
 
 kotlin {
@@ -36,6 +73,7 @@ kotlin {
 val nativeAar = rootProject.file("native/geocrew-native.aar")
 
 tasks.named("preBuild") {
+    dependsOn(lanServerBuilds)
     doFirst { check(nativeAar.exists()) { "${nativeAar.path} is missing: run android/scripts/fetch-native.sh" } }
 }
 
