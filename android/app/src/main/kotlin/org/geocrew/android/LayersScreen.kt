@@ -708,7 +708,8 @@ fun LayersScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.layer_from_file))
                     }
-                    if (deleted.isNotEmpty()) {
+                    // The leader's to bring back (manage_layers); a member would only be refused.
+                    if (leads && deleted.isNotEmpty()) {
                         TextButton(onClick = { showDeleted = true }) { Text(pluralStringResource(R.plurals.layer_deleted_by_team, deleted.size, deleted.size)) }
                     }
                 }
