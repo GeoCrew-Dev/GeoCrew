@@ -128,7 +128,7 @@ private data class ProjectEntry(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onFiles: () -> Unit) {
+fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onFiles: () -> Unit, onUpdate: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var projects by remember { mutableStateOf<List<ProjectEntry>?>(null) }
@@ -160,7 +160,6 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
 
     // Once a day, a look for a newer GeoCrew (protocol/docs/releases.md).
     LaunchedEffect(Unit) { graph.updates.checkDaily() }
-    var updating by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         when (val listed = graph.invoke(Workspace.LIST)) {
@@ -218,9 +217,9 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         when {
             shown == null -> Box(Modifier.fillMaxSize().padding(padding))
             shown.isEmpty() -> Column(Modifier.padding(padding)) {
-                graph.updates.newer?.let { release ->
+                graph.updates.toTell?.let { release ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        UpdateBanner(release.version.toString(), onClick = { updating = true })
+                        UpdateBanner(release.version.toString(), onClick = onUpdate)
                     }
                 }
                 EmptyProjects(Modifier.weight(1f), onCreate = { creating = true })
@@ -240,9 +239,9 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    graph.updates.newer?.let { release ->
+                    graph.updates.toTell?.let { release ->
                         item(key = "update", span = { GridItemSpan(maxLineSpan) }) {
-                            UpdateBanner(release.version.toString(), onClick = { updating = true })
+                            UpdateBanner(release.version.toString(), onClick = onUpdate)
                         }
                     }
                     items(shown, key = { it.name }) { project ->
@@ -253,9 +252,6 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         }
     }
 
-    graph.updates.newer?.takeIf { updating }?.let { release ->
-        UpdateDialog(graph.updates, release, onDismiss = { updating = false })
-    }
     if (creating) {
         NewProjectDialog(
             existing = projects.orEmpty().map { it.name },

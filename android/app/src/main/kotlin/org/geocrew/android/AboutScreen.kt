@@ -57,12 +57,11 @@ private const val SOURCE = "https://github.com/GeoCrew-Dev/GeoCrew"
 /** What GeoCrew is, its version, where its code is, the licences and whose map data it shows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(updates: Updates, onBack: () -> Unit) {
+fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Looking for a newer version: unknown, looking, the newest already, a newer one, or no answer.
     var look by remember { mutableStateOf(if (updates.newer != null) Look.NEWER else Look.NONE) }
-    var updating by remember { mutableStateOf(false) }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -119,14 +118,11 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit) {
                         leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
                         colors = colors,
                         modifier = Modifier.clickable(enabled = look != Look.LOOKING) {
-                            if (newer != null) {
-                                updating = true
-                                return@clickable
-                            }
+                            // A look by hand, which also tells again of a version set not to be told of.
                             look = Look.LOOKING
                             scope.launch {
-                                look = runCatching { updates.check() }.fold({ if (it != null) Look.NEWER else Look.NEWEST }, { Look.FAILED })
-                                if (look == Look.NEWER) updating = true
+                                look = runCatching { updates.checkByHand() }.fold({ if (it != null) Look.NEWER else Look.NEWEST }, { Look.FAILED })
+                                if (look == Look.NEWER) onUpdate()
                             }
                         },
                     )
@@ -158,7 +154,6 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
-    updates.newer?.takeIf { updating }?.let { release -> UpdateDialog(updates, release, onDismiss = { updating = false }) }
 }
 
 // Where the About page's look for a newer version stands.

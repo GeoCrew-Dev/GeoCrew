@@ -913,11 +913,8 @@
     <string name="update_no_answer">连不上发布页，稍后再试</string>
     <string name="update_banner">有新版本 %1$s</string>
     <string name="update_look">看看</string>
-    <string name="update_title">同勘 %1$s</string>
-    <string name="update_size">要下载 %1$d MB</string>
     <string name="update_download">下载并安装</string>
     <string name="update_install">安装</string>
-    <string name="update_later">以后再说</string>
     <string name="update_open_page">打开发布页</string>
     <string name="update_not_here">这个版本不能在应用里更新，请到发布页下载</string>
     <string name="update_changed">下载的文件不完整或被改过，已经删掉，稍后再试</string>
@@ -928,4 +925,16 @@
     <string name="update_auto_body">每天打开时查一次</string>
     <string name="sync_app_too_old">服务器比这台手机上的同勘新，先升级同勘</string>
     <string name="team_update_together">服务器是 %1$s，这台手机是 %2$s。请全组升级到同一版本</string>
+    <string name="update_page">更新</string>
+    <string name="update_current">当前版本</string>
+    <string name="update_new">新版本</string>
+    <string name="update_version_kind">%1$s · %2$s</string>
+    <string name="update_kind_release">正式版</string>
+    <string name="update_kind_nightly">每日构建</string>
+    <string name="update_published">发布时间</string>
+    <string name="update_size">下载大小</string>
+    <string name="update_megabytes">%1$d MB</string>
+    <string name="update_notes">更新说明</string>
+    <string name="update_no_notes">这个版本没有写更新说明</string>
+    <string name="update_ignore">不再提示这个版本</string>
 </resources>

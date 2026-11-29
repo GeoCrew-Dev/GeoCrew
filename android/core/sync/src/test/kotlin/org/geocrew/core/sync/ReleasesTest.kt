@@ -26,7 +26,7 @@ class ReleasesTest {
 
     private fun release(tag: String, draft: Boolean = false, prerelease: Boolean = false) =
         """{"tag_name": "$tag", "name": "$tag", "draft": $draft, "prerelease": $prerelease, "body": "notes of $tag",
-            "html_url": "https://example.org/$tag", "assets": [{"name": "SHA256SUMS", "browser_download_url": "https://example.org/$tag/SHA256SUMS"}]}"""
+            "html_url": "https://example.org/$tag", "published_at": "2026-11-29T03:00:00Z", "assets": [{"name": "SHA256SUMS", "browser_download_url": "https://example.org/$tag/SHA256SUMS"}]}"""
 
     @Test
     fun theNewestOfTheComponentIsFound() {
@@ -37,6 +37,7 @@ class ReleasesTest {
         val newest = Releases.newest(page, "android-v")!!
         assertEquals(v("0.2.0"), newest.version, "no draft, no prerelease, no other component's, no bare v in a list")
         assertEquals("notes of android-v0.2.0", newest.notes)
+        assertEquals("2026-11-29T03:00:00Z", newest.published)
         assertEquals("https://example.org/android-v0.2.0/SHA256SUMS", newest.files["SHA256SUMS"])
         assertNull(Releases.newest("[${release("server-v1.0.0")}]", "android-v"))
         assertEquals(v("0.4.0"), Releases.newest(release("v0.4.0"), "android-v")?.version, "a single release may be tagged v")

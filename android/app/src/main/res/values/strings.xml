@@ -960,11 +960,8 @@
     <string name="update_no_answer">Could not reach the release page. Try again later</string>
     <string name="update_banner">New version %1$s</string>
     <string name="update_look">See</string>
-    <string name="update_title">GeoCrew %1$s</string>
-    <string name="update_size">Download: %1$d MB</string>
     <string name="update_download">Download and install</string>
     <string name="update_install">Install</string>
-    <string name="update_later">Later</string>
     <string name="update_open_page">Open the release page</string>
     <string name="update_not_here">This version cannot be updated from here. Download it from the release page</string>
     <string name="update_changed">The download came out wrong and was deleted. Try again later</string>
@@ -975,4 +972,16 @@
     <string name="update_auto_body">Once a day, when GeoCrew opens</string>
     <string name="sync_app_too_old">The server is newer than this GeoCrew. Update GeoCrew first</string>
     <string name="team_update_together">The server runs %1$s and this phone %2$s. Have the whole team update to one version</string>
+    <string name="update_page">Update</string>
+    <string name="update_current">This version</string>
+    <string name="update_new">New version</string>
+    <string name="update_version_kind">%1$s · %2$s</string>
+    <string name="update_kind_release">Release</string>
+    <string name="update_kind_nightly">Nightly build</string>
+    <string name="update_published">Published</string>
+    <string name="update_size">Download size</string>
+    <string name="update_megabytes">%1$d MB</string>
+    <string name="update_notes">What is new</string>
+    <string name="update_no_notes">No notes for this version</string>
+    <string name="update_ignore">Do not tell me of this version again</string>
 </resources>
