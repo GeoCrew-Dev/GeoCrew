@@ -6,23 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -32,7 +18,6 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,6 +57,26 @@ class Updates(private val app: Application) {
     var newer by mutableStateOf<Release?>(null)
         private set
 
+    /** The version the user said not to be told of again: until a look by hand, or a newer one. */
+    var ignored by mutableStateOf(prefs.getString(IGNORED, null))
+        private set
+
+    /** The newer release to tell of on the home page: none when the user said not to be told of it. */
+    val toTell: Release? get() = newer?.takeIf { it.version.toString() != ignored }
+
+    /** This build's version, as its About page says it. */
+    val current: String = info.versionName.orEmpty()
+
+    /** Whether this build is a nightly build (protocol/docs/releases.md 4.1). */
+    val currentNightly: Boolean = installed?.nightly == true
+
+    /** Not to be told of [release] again, or with [on] false to be told: until a look by hand, or a newer one. */
+    fun ignore(release: Release, on: Boolean) {
+        val version = if (on) release.version.toString() else null
+        prefs.edit { if (version == null) remove(IGNORED) else putString(IGNORED, version) }
+        ignored = version
+    }
+
     fun changeAuto(on: Boolean) {
         prefs.edit { putBoolean(AUTO, on) }
         auto = on
@@ -83,6 +88,16 @@ class Updates(private val app: Application) {
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(CHECKED, 0) < DAY_MS) return
         runCatching { check() }.onSuccess { prefs.edit { putLong(CHECKED, now) } }
+    }
+
+    /** A look by hand: as [check], and a version set not to be told of is told of again. */
+    suspend fun checkByHand(): Release? {
+        val found = check()
+        if (ignored != null) {
+            prefs.edit { remove(IGNORED) }
+            ignored = null
+        }
+        return found
     }
 
     /** Looks now: the release newer than this build, or null when this one is the newest. Throws when the feed cannot be read. */
@@ -225,6 +240,7 @@ class Updates(private val app: Application) {
         private const val DIR = "updates"
         private const val AUTO = "auto"
         private const val CHECKED = "checked"
+        private const val IGNORED = "ignored"
         private const val DAY_MS = 24 * 60 * 60 * 1000L
         private const val TRIES = 5
         private const val FEED_TYPE = "application/vnd.github+json"
@@ -233,76 +249,3 @@ class Updates(private val app: Application) {
         fun apkName(release: Release) = "geocrew-android-${release.version}.apk"
     }
 }
-
-/** [release], newer than this build: its notes, and downloading, checking and installing it. */
-@Composable
-fun UpdateDialog(updates: Updates, release: Release, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var progress by remember { mutableStateOf<Float?>(null) }
-    var apk by remember { mutableStateOf<File?>(null) }
-    var problem by remember { mutableStateOf<Int?>(null) }
-    var allowFirst by remember { mutableStateOf(false) }
-    val busy = progress != null && apk == null && problem == null
-    val notHere = problem == R.string.update_not_here
-    fun install(file: File) {
-        allowFirst = !updates.install(context, file)
-    }
-    AppDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.update_title, release.version.toString())) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                release.sizes[Updates.apkName(release)]?.let { bytes ->
-                    Text(stringResource(R.string.update_size, (bytes + 999_999) / 1_000_000), style = MaterialTheme.typography.bodyMedium)
-                }
-                Text(readable(release.notes), style = MaterialTheme.typography.bodySmall)
-                progress?.takeIf { busy }?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
-                problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                if (allowFirst) Text(stringResource(R.string.update_allow_first), color = MaterialTheme.colorScheme.primary)
-            }
-        },
-        confirmButton = {
-            val file = apk
-            when {
-                file != null -> TextButton(onClick = { install(file) }) { Text(stringResource(R.string.update_install)) }
-                notHere -> TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, release.page.toUri())) }) {
-                    Text(stringResource(R.string.update_open_page))
-                }
-                else -> TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        problem = null
-                        progress = 0f
-                        scope.launch {
-                            try {
-                                val got = updates.download(release) { p -> scope.launch { progress = p } }
-                                apk = got
-                                install(got)
-                            } catch (e: Updates.Problem) {
-                                problem = when (e.reason) {
-                                    Updates.Reason.NOT_HERE -> R.string.update_not_here
-                                    Updates.Reason.CHANGED -> R.string.update_changed
-                                    Updates.Reason.NOT_OURS -> R.string.update_not_ours
-                                }
-                            } catch (e: IOException) {
-                                Log.w("GeoCrew", "update download failed", e)
-                                problem = R.string.update_failed
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.update_download)) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.update_later)) } },
-    )
-}
-
-// Release notes as plain text: Markdown's headings and bold marks off, a long list cut short.
-private fun readable(notes: String): String {
-    val text = notes.lineSequence().map { it.trimEnd().replace(Regex("""^#+\s*"""), "").replace("**", "") }
-        .joinToString("\n").replace(Regex("""\n{3,}"""), "\n\n").trim()
-    return if (text.length <= NOTES_SHOWN) text else text.take(NOTES_SHOWN).substringBeforeLast('\n') + "\n…"
-}
-
-private const val NOTES_SHOWN = 1500

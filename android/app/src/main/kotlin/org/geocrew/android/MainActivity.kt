@@ -126,6 +126,7 @@ private sealed interface Screen {
     data object Home : Screen { override val key = "home" }
     data object Settings : Screen { override val key = "settings" }
     data object About : Screen { override val key = "about" }
+    data object Update : Screen { override val key = "update" }
     // The file manager, at [folder] when given, else at the GeoCrew folder.
     data class Files(val folder: String = "") : Screen { override val key = if (folder.isEmpty()) "files" else "files:$folder" }
     data class Project(val name: String) : Screen { override val key = "project:$name" }
@@ -158,6 +159,7 @@ private sealed interface Screen {
             key == Permissions.key -> Permissions
             key == Settings.key -> Settings
             key == About.key -> About
+            key == Update.key -> Update
             key == "files" -> Files()
             key.startsWith("files:") -> Files(key.removePrefix("files:"))
             else -> Home
@@ -314,9 +316,11 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onSettings = { push(Screen.Settings) },
                 onFiles = { push(Screen.Files()) },
                 onAbout = { push(Screen.About) },
+                onUpdate = { push(Screen.Update) },
             )
             Screen.Settings -> SettingsScreen(graph, onBack = ::pop, onAbout = { push(Screen.About) }, onPermissions = { push(Screen.Permissions) })
-            Screen.About -> AboutScreen(graph.updates, onBack = ::pop)
+            Screen.About -> AboutScreen(graph.updates, onBack = ::pop, onUpdate = { push(Screen.Update) })
+            Screen.Update -> UpdateScreen(graph.updates, onBack = ::pop)
             is Screen.Files -> FilesScreen(
                 graph, onBack = ::pop,
                 start = screen.folder.ifEmpty { null },

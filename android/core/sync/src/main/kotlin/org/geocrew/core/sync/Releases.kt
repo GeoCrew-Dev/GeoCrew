@@ -63,7 +63,8 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val su
 
 /**
  * A release of a component as an update feed has it: its [version], tag,
- * name, notes (Markdown), page, and files by name, their addresses and sizes.
+ * name, notes (Markdown), page, files by name with their addresses and
+ * sizes, and when it was [published] (RFC 3339), when the feed says.
  */
 data class Release(
     val version: ReleaseVersion,
@@ -73,6 +74,7 @@ data class Release(
     val page: String,
     val files: Map<String, String>,
     val sizes: Map<String, Long> = emptyMap(),
+    val published: String? = null,
 )
 
 /**
@@ -113,7 +115,7 @@ object Releases {
             val assets = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.text("name") != null }
             val files = assets.mapNotNull { a -> a.text("browser_download_url")?.let { a.text("name")!! to it } }.toMap()
             val sizes = assets.mapNotNull { a -> (a["size"] as? JsonPrimitive)?.longOrNull?.let { a.text("name")!! to it } }.toMap()
-            Release(version, tag, o.text("name") ?: tag, o.text("body").orEmpty(), o.text("html_url").orEmpty(), files, sizes)
+            Release(version, tag, o.text("name") ?: tag, o.text("body").orEmpty(), o.text("html_url").orEmpty(), files, sizes, o.text("published_at"))
         }.maxByOrNull { it.version }
     }
 
