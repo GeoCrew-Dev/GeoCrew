@@ -1842,6 +1842,27 @@ paths:
         "204": { description: Signed out }
         "401": { $ref: "#/components/responses/Error" }
 
+  /api/v1/workspaces/{ws}/web-logins/{code}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: code, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [v1]
+      operationId: v1WebLoginPreview
+      summary: The browser a login code is for, to show on the phone before approving it (v1 12.1)
+      responses:
+        "200":
+          description: The pending login
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device, expires_at]
+                properties:
+                  device: { type: string }
+                  expires_at: { type: string, format: date-time }
+        "404": { $ref: "#/components/responses/Error" }
+
   /api/v1/workspaces/{ws}/web-logins:
     parameters:
       - $ref: "#/components/parameters/ws"

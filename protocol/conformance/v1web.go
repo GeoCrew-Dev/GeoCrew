@@ -35,6 +35,20 @@ func (s *suite) v1WebChecks() []check {
 			if err := expect(r, http.StatusAccepted, ""); err != nil {
 				return fmt.Errorf("手机确认前：%w", err)
 			}
+			r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/web-logins/"+login.Code), s.v1.member, nil, nil)
+			if err != nil {
+				return err
+			}
+			var preview struct{ Device string }
+			if err := expect(r, http.StatusOK, ""); err != nil {
+				return fmt.Errorf("手机先看设备名：%w", err)
+			}
+			if err := r.json(&preview); err != nil {
+				return err
+			}
+			if preview.Device != "一致性检查" {
+				return fmt.Errorf("设备名应是网页报的：%s", clip(r.body))
+			}
 			r, err = s.c.do(http.MethodPost, v1Path(s.v1.ws, "/web-logins"), s.v1.member, map[string]any{"code": login.Code}, nil)
 			if err != nil {
 				return err
