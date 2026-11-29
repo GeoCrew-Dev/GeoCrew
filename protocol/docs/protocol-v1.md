@@ -863,7 +863,7 @@ ADR 0022 把它们放进大厅，作为特殊的消息，不受频道设置限�
 - `GET /ai`：所有成员都能读，`{enabled, host, model, monthly_tokens, used}`：
   - `host` 是服务的主机名：手机第一次用前要告诉用户，说的话会经团队的服务器发到这里（ADR 0011，境外时数据出境）。
   - `monthly_tokens` 是请求人自己的额度，`used` 是请求人本月用了多少 `{month, requests, tokens}`，`month` 形如 `2026-11`，按服务端的时间（UTC）。
-  - 组长看到的还有 `base_url`、`key_set`（有没有设 Key，Key 本身谁也读不到）和 `members: [{member, monthly_tokens, requests, tokens}]`，即每个成员本月的用量和单独的额度。
+  - 组长看到的还有 `base_url`、`key_set`（有没有设 Key，Key 本身谁也读不到）、`max_tokens`、`team_monthly_tokens`（全组的默认额度，和组长自己的 `monthly_tokens` 可能不同）和 `members: [{member, monthly_tokens, requests, tokens}]`，即每个成员本月的用量和单独的额度。
 
 ### 13.2 问模型
 

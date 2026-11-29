@@ -56,15 +56,17 @@ type aiMemberUse struct {
 }
 
 type aiView struct {
-	Enabled       bool          `json:"enabled"`
-	Host          string        `json:"host"`
-	Model         string        `json:"model"`
-	MonthlyTokens *int64        `json:"monthly_tokens"`
-	Used          aiUsed        `json:"used"`
-	BaseURL       *string       `json:"base_url,omitempty"`
-	KeySet        *bool         `json:"key_set,omitempty"`
-	MaxTokens     *int          `json:"max_tokens,omitempty"`
-	Members       []aiMemberUse `json:"members,omitempty"`
+	Enabled       bool    `json:"enabled"`
+	Host          string  `json:"host"`
+	Model         string  `json:"model"`
+	MonthlyTokens *int64  `json:"monthly_tokens"`
+	Used          aiUsed  `json:"used"`
+	BaseURL       *string `json:"base_url,omitempty"`
+	KeySet        *bool   `json:"key_set,omitempty"`
+	MaxTokens     *int    `json:"max_tokens,omitempty"`
+	// TeamMonthly is the team's quota, for the leader, whose own MonthlyTokens may differ.
+	TeamMonthly *teamQuota    `json:"team_monthly_tokens,omitempty"`
+	Members     []aiMemberUse `json:"members,omitempty"`
 }
 
 // v1AIView is the service as member may know it (protocol 13.1): the leader sees
@@ -94,6 +96,7 @@ func (s *Server) v1AIView(ctx context.Context, wsID, member string) (aiView, err
 	if member == ws.Leader {
 		keySet := set.Key != ""
 		out.BaseURL, out.KeySet, out.MaxTokens = &set.BaseURL, &keySet, &set.MaxTokens
+		out.TeamMonthly = &teamQuota{set.MonthlyTokens}
 		members, err := s.V1.Members(ctx, wsID)
 		if err != nil {
 			return aiView{}, err
@@ -109,6 +112,11 @@ func (s *Server) v1AIView(ctx context.Context, wsID, member string) (aiView, err
 	}
 	return out, nil
 }
+
+// teamQuota is the team's quota as the leader is told it: null for no limit, and still said.
+type teamQuota struct{ tokens *int64 }
+
+func (q teamQuota) MarshalJSON() ([]byte, error) { return json.Marshal(q.tokens) }
 
 func aiHost(base string) string {
 	if u, err := url.Parse(base); err == nil {

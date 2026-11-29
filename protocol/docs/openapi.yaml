@@ -2785,6 +2785,7 @@ components:
         base_url: { type: string, description: The leader only }
         key_set: { type: boolean, description: The leader only; the key itself is never given }
         max_tokens: { type: integer, description: The leader only }
+        team_monthly_tokens: { type: [integer, "null"], description: "The leader only: the team's monthly tokens, which the leader's own monthly_tokens may differ from" }
         members:
           type: array
           description: The leader only
