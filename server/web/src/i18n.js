@@ -11,6 +11,18 @@ const zh = {
   signedInAs: '已登录：{name}',
   logout: '退出登录',
   licenses: '开源许可',
+  layers: '图层',
+  members: '成员',
+  me: '我',
+  rows: '{n} 条',
+  table: '属性表',
+  close: '关闭',
+  loading: '正在读取…',
+  noLayers: '还没有图层',
+  unnamed: '未命名',
+  notDrawn: '坐标系 {crs} 的图层网页上还画不出来',
+  collectedBy: '采集人',
+  offline: '连不上服务器，正在重试',
 }
 const en = {
   title: 'GeoCrew web',
@@ -24,6 +36,18 @@ const en = {
   signedInAs: 'Signed in as {name}',
   logout: 'Sign out',
   licenses: 'Open-source licenses',
+  layers: 'Layers',
+  members: 'Members',
+  me: 'me',
+  rows: '{n} rows',
+  table: 'Table',
+  close: 'Close',
+  loading: 'Loading…',
+  noLayers: 'No layers yet',
+  unnamed: 'Unnamed',
+  notDrawn: 'Layers in {crs} cannot be drawn on the web map yet',
+  collectedBy: 'Collected by',
+  offline: 'Cannot reach the server; trying again',
 }
 
 const words = (navigator.language || '').toLowerCase().startsWith('zh') ? zh : en
