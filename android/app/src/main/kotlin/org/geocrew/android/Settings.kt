@@ -57,6 +57,8 @@ class AppSettings(context: Context) {
     /** The permission screen has asked for the camera once; a photo asks again when taken. */
     var cameraAsked by mutableStateOf(prefs.getBoolean(CAMERA_ASKED, false))
         private set
+    var micAsked by mutableStateOf(prefs.getBoolean(MIC_ASKED, false))
+        private set
 
     fun setTheme(mode: ThemeMode) {
         themeMode = mode
@@ -170,6 +172,11 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(BATTERY_PROMPTED, true) }
     }
 
+    fun markMicAsked() {
+        micAsked = true
+        prefs.edit { putBoolean(MIC_ASKED, true) }
+    }
+
     fun markCameraAsked() {
         cameraAsked = true
         prefs.edit { putBoolean(CAMERA_ASKED, true) }
@@ -193,6 +200,7 @@ class AppSettings(context: Context) {
         const val OWN_FOLDER = "own_folder"
         const val LOCATION_ASKED = "location_asked"
         const val CAMERA_ASKED = "camera_asked"
+        const val MIC_ASKED = "mic_asked"
         const val NOTIFICATIONS_ASKED = "notifications_asked"
         const val ADD_KIND = "add_kind"
         const val BATTERY_ASKED = "battery_asked"
