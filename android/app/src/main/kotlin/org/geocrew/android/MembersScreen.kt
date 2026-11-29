@@ -117,6 +117,8 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                     }
                 }
                 "members_changed" -> withContext(Dispatchers.Main) { load() }
+                // Out of reach: who is on is not known again until the next hello.
+                SyncActions.LIVE_LOST -> withContext(Dispatchers.Main) { online = null }
             }
         }
     }
