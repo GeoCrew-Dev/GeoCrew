@@ -2,6 +2,7 @@ import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from './api.js'
 import { t } from './i18n.js'
+import { Console } from './Console.jsx'
 import { Login } from './Login.jsx'
 import './style.css'
 
@@ -20,14 +21,7 @@ function App() {
 
   if (session === undefined) return null
   if (session === null) return <Login onSignedIn={load} />
-  return (
-    <main class="home">
-      <header>
-        <span>{t('signedInAs', { name: session.nickname })}</span>
-        <button onClick={() => api('POST', '/api/v1/web/logout').finally(() => setSession(null))}>{t('logout')}</button>
-      </header>
-    </main>
-  )
+  return <Console session={session} onSignedOut={() => setSession(null)} />
 }
 
 render(<App />, document.getElementById('app'))

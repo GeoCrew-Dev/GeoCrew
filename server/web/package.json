@@ -10,6 +10,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "maplibre-gl": "6.20.0",
     "preact": "10.29.8",
     "qrcode-generator": "2.0.4"
   },
