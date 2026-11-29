@@ -147,10 +147,17 @@ class AppGraph(private val app: Application) {
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
-        // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage.
-        sync = SyncActions(ws, File(app.noBackupFilesDir, "sync")).also { it.actions.forEach(registry::register) }
-        // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022).
-        ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files")).actions.forEach(registry::register)
+        // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
+        // project's received ones go when it is put away.
+        val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"))
+        chat.actions.forEach(registry::register)
+        projects.onPutAway = chat::putAway
+        // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
+        // the phone is no longer in takes its chat with it, and the copies handed to other apps.
+        sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
+            chat.forget(id)
+            File(app.cacheDir, "chat-open").deleteRecursively()
+        }).also { it.actions.forEach(registry::register) }
         workspaceRoot = folder
         workspace = ws
         return ws

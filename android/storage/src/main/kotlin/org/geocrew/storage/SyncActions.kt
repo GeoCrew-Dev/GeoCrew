@@ -56,6 +56,8 @@ class SyncActions(
     private val workspace: Workspace,
     accountsDir: File,
     private val keyOf: (String) -> ServerKey = { Pins.keyOf(it) },
+    // What else the phone keeps of a team, deleted with its sign-in when the phone is no longer in it: its chat (ADR 0022).
+    private val forgetTeam: (projectId: String) -> Unit = {},
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -823,6 +825,7 @@ class SyncActions(
             else -> workspace.deleteCurrent()
         }
         accounts.remove(project.id)
+        forgetTeam(project.id)
     }
 
     // The team being no longer this phone's, found at a sync: the open online project keeps what may stay, or is deleted;
@@ -832,10 +835,12 @@ class SyncActions(
             unsaved()?.let { return it }
             keepWhatStays(project)
             accounts.remove(project.id)
+            forgetTeam(project.id)
             return ActionResult.Failed("${code}_kept", "$message: what this member may keep stays as the phone's own project")
         }
         workspace.deleteCurrent()
         accounts.remove(project.id)
+        forgetTeam(project.id)
         return ActionResult.Failed(code, "$message: the online project is deleted")
     }
 

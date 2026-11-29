@@ -51,7 +51,9 @@ import org.geocrew.core.sync.sendFile
  * written without signal waits on the phone, in order, and goes with
  * [FLUSH] (the app runs it when the realtime channel says hello); its id is
  * made here, so sending it twice is one message. Files of messages, voice
- * among them, are kept in [files] by their hash.
+ * among them, are kept in [files], in a folder per project, by their hash:
+ * a team's all go when the phone leaves it ([forget]), and an online
+ * project's received ones when it is closed ([putAway], ADR 0022).
  */
 class ChatActions(
     private val workspace: Workspace,
@@ -98,7 +100,7 @@ class ChatActions(
         ChatAction(SEND, "Send message", "Sends a message to [channel]: [text], members @-mentioned in [mentions], [files] from this phone (a voice message is audio/mp4 with duration_ms), " +
             "a [place] or a [feature], replying to [reply_to]. Without signal it waits on the phone and goes later (queued)", Risk.SEND, SEND_PARAMS) { p, c ->
             val channel = p.text("channel")!!
-            val kept = (p["files"] as? JsonArray).orEmpty().map { keep(it.jsonObject) }
+            val kept = (p["files"] as? JsonArray).orEmpty().map { keep(c.project, it.jsonObject) }
             val out = OutgoingMessage(
                 id = UUID.randomUUID().toString(),
                 text = p.text("text").orEmpty().trim(),
@@ -154,9 +156,9 @@ class ChatActions(
         ChatAction(FILE, "Message file", "The file [sha256] of a message, fetched once and kept on the phone: its path", Risk.VIEW, FILE_PARAMS) { p, c ->
             val sha = p.text("sha256")!!
             if (!HASH.matches(sha)) return@ChatAction ActionResult.Failed(INVALID, "not a file's hash")
-            val target = File(files, sha)
+            val target = fileOf(c.project, sha)
             if (!target.exists()) {
-                files.mkdirs()
+                target.parentFile?.mkdirs()
                 when (SyncClient(transport(c.account.server, c.account.pin)).receiveFile(c.account.workspace, c.account.token, sha, target)) {
                     Received.DONE -> Unit
                     Received.NOT_UPLOADED -> return@ChatAction ActionResult.Failed(NOT_UPLOADED_YET, "the sender's phone has not sent the file yet")
@@ -200,7 +202,7 @@ class ChatActions(
         val sync = SyncClient(transport(c.account.server, c.account.pin))
         for (f in fs) {
             for ((sha, type) in listOfNotNull(f.sha256 to f.type, f.thumb?.let { it to "image/jpeg" })) {
-                val file = File(files, sha)
+                val file = fileOf(c.project, sha)
                 if (!file.exists()) continue
                 // A minute per file, then again the next time.
                 when (sync.sendFile(c.account.workspace, c.account.token, file, sha, type, until = System.currentTimeMillis() + 60_000)) {
@@ -238,7 +240,43 @@ class ChatActions(
         return Flushed(sent, left.size)
     }
 
-    private fun queueFile(project: String) = File(queues, project.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".chat.json")
+    private fun queueFile(project: String) = File(queues, safe(project) + ".chat.json")
+
+    // A project's chat files, apart from other projects', so that each team's can go with it.
+    private fun folderOf(project: String) = File(files, safe(project))
+
+    // File [sha] of [project]'s chat. One kept loose, as the app did before folders, moves into the project's.
+    private fun fileOf(project: String, sha: String): File {
+        val file = File(folderOf(project), sha)
+        val loose = File(files, sha)
+        if (!file.exists() && loose.isFile) {
+            file.parentFile?.mkdirs()
+            loose.renameTo(file)
+        }
+        return file
+    }
+
+    /**
+     * Everything of [project]'s chat on this phone deleted: its files and the
+     * messages still waiting to go. For a team the phone is no longer in.
+     */
+    fun forget(project: String) {
+        folderOf(project).deleteRecursively()
+        queueFile(project).delete()
+        File(queueFile(project).path + ".part").delete()
+    }
+
+    /**
+     * [project]'s received chat files deleted, the ones its waiting messages
+     * still need kept: an online project keeps nothing of the chat once
+     * closed (ADR 0022), but what the member wrote still goes.
+     */
+    fun putAway(project: String) {
+        val needed = queue(project).flatMap { q ->
+            (q["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.flatMap { listOfNotNull(it.text("sha256"), it.text("thumb")) }
+        }.toSet()
+        folderOf(project).listFiles().orEmpty().filter { it.name !in needed }.forEach { it.deleteRecursively() }
+    }
 
     private fun queue(project: String): List<JsonObject> =
         queueFile(project).takeIf { it.exists() }?.let { f -> runCatching { Json.parseToJsonElement(f.readText()) as JsonArray }.getOrNull() }
@@ -255,16 +293,16 @@ class ChatActions(
         check(part.renameTo(f) || (f.delete() && part.renameTo(f))) { "cannot keep the waiting messages" }
     }
 
-    // Copies a file to send into the chat files under its hash: it stays while the message waits.
-    private fun keep(o: JsonObject): MessageFile {
+    // Copies a file to send into the project's chat files under its hash: it stays while the message waits.
+    private fun keep(project: String, o: JsonObject): MessageFile {
         val source = File(o.text("path") ?: throw IllegalArgumentException("a file has a path"))
-        files.mkdirs()
-        val part = File(files, ".part-" + UUID.randomUUID())
+        val folder = folderOf(project).apply { mkdirs() }
+        val part = File(folder, ".part-" + UUID.randomUUID())
         val digest = MessageDigest.getInstance("SHA-256")
         try {
             DigestInputStream(source.inputStream(), digest).use { input -> part.outputStream().use { input.copyTo(it) } }
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            val target = File(files, sha)
+            val target = fileOf(project, sha)
             if (!target.exists()) check(part.renameTo(target)) { "cannot keep the file" }
             return MessageFile(sha, o.text("type") ?: "application/octet-stream", target.length(), (o.text("name") ?: source.name).take(255),
                 durationMs = (o["duration_ms"] as? JsonPrimitive)?.longOrNull)
@@ -272,6 +310,8 @@ class ChatActions(
             part.delete()
         }
     }
+
+    private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     private inner class ChatAction(
         id: String,

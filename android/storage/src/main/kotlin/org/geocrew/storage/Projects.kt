@@ -52,6 +52,9 @@ class Projects(private val root: File, private val journals: File, online: File?
     /** Where exported copies go, next to the projects. */
     val exports: File get() = File(root, EXPORTS)
 
+    /** Run with an online project's id as it is put away: what else of it must not stay readable goes too (its chat, ADR 0022). */
+    var onPutAway: (projectId: String) -> Unit = {}
+
     /** The names of the projects, in order, the online ones among them. */
     fun list(): List<String> = (namesIn(dir) + onlineDir?.let(::namesIn).orEmpty()).sorted()
 
@@ -206,6 +209,7 @@ class Projects(private val root: File, private val journals: File, online: File?
         project.folder.walkTopDown().filter { it.isFile && !Sealing.sealed(it) }.toList().forEach { file ->
             if (file.name.endsWith(".part")) file.delete() else Sealing.seal(file)
         }
+        runCatching { onPutAway(project.id) }.onFailure { Log.w("GeoCrew", "cannot put away the chat of ${project.name}", it) }
     }
 
     /**
