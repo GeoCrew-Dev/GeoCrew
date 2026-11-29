@@ -1,6 +1,7 @@
 // Package webui serves the web console built into the server (ADR 0020,
 // 0023): the page at / and its files under /assets/. It is built from
-// server/web into dist; a server built without it says so at /.
+// server/web into dist, with the notices of what it ships at /licenses.txt;
+// a server built without it says so at /.
 package webui
 
 import (
@@ -21,6 +22,12 @@ func Handler() http.Handler {
 	static := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// The notices of what the page ships (ADR 0023).
+		if r.URL.Path == "/licenses.txt" {
+			w.Header().Set("Cache-Control", "no-cache")
+			static.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			static.ServeHTTP(w, r)

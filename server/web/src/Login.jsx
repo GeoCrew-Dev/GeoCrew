@@ -59,6 +59,7 @@ export function Login({ onSignedIn }) {
       <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
       <p class="code">{code}</p>
       <p class="note">{note || (login ? t('loginWaiting') : '')}</p>
+      <a class="licenses" href="/licenses.txt">{t('licenses')}</a>
     </main>
   )
 }

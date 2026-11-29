@@ -10,6 +10,7 @@ const zh = {
   loginFailed: '连不上服务器，稍后会再试',
   signedInAs: '已登录：{name}',
   logout: '退出登录',
+  licenses: '开源许可',
 }
 const en = {
   title: 'GeoCrew web',
@@ -22,6 +23,7 @@ const en = {
   loginFailed: 'Cannot reach the server; trying again soon',
   signedInAs: 'Signed in as {name}',
   logout: 'Sign out',
+  licenses: 'Open-source licenses',
 }
 
 const words = (navigator.language || '').toLowerCase().startsWith('zh') ? zh : en

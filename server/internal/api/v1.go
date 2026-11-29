@@ -42,6 +42,7 @@ func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	page := webui.Handler()
 	mux.Handle("GET /{$}", page)
 	mux.Handle("GET /assets/", page)
+	mux.Handle("GET /licenses.txt", page)
 }
 
 type v1Limits struct {
