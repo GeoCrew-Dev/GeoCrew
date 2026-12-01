@@ -150,3 +150,35 @@ func TestFullQueueDropsInsteadOfBlocking(t *testing.T) {
 	close(block)
 	s.Close()
 }
+
+// Phones that hang use up only their own time: the ones after them still get the notice.
+func TestHangingEndpointsHoldUpNoOther(t *testing.T) {
+	var mu sync.Mutex
+	got := 0
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/hang" {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		mu.Lock()
+		got++
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	defer close(release)
+	var list []store.PushTarget
+	for i := 0; i < 3; i++ {
+		list = append(list, store.PushTarget{MemberID: "h", Endpoint: srv.URL + "/hang", Events: Events})
+	}
+	list = append(list, store.PushTarget{MemberID: "ok", Endpoint: srv.URL + "/ok", Events: Events})
+	s := New(&fakeTargets{list: list}, Options{AllowPrivate: true, Log: quiet(), Timeout: 100 * time.Millisecond, Workers: 1})
+	s.Notify(Notice{Type: EventMessage, Workspace: "w", From: "x"}, Audience{})
+	s.Close()
+	if got != 1 {
+		t.Fatalf("the phone after the hanging ones got %d notices", got)
+	}
+}
