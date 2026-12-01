@@ -169,3 +169,36 @@ func badChanges(t *testing.T, open Opener) {
 		t.Fatalf("resent after a rejection: %+v", r)
 	}
 }
+
+// layerDefaultsBumpAccess: changing a role's layer_defaults changes what its
+// members may do on every layer, so their access_version goes up even when
+// no layer has an override (protocol 4.4, 5.7).
+func layerDefaultsBumpAccess(t *testing.T, open Opener) {
+	ctx := context.Background()
+	tm := newTeam(t, open(t, clock()))
+	s, l, a, b := tm.s, tm.lead.Member.ID, tm.a.Member.ID, tm.b.Member.ID
+	role, err := s.CreateRole(ctx, tm.ws, l, "采样员", 1, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetMemberRoles(ctx, tm.ws, l, a, []string{role.ID}); err != nil {
+		t.Fatal(err)
+	}
+	before := tm.versions(t)
+	role, err = s.UpdateRole(ctx, tm.ws, l, role.ID, v1.RoleUpdate{LayerDefaults: map[string]perm.Level{perm.EditRows: perm.None}}, role.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := tm.bumped(t, before)
+	if !got[a] || got[b] {
+		t.Fatalf("bumped %v: want only the role's member %s", got, a)
+	}
+	// Setting the same defaults again changes nothing.
+	before = tm.versions(t)
+	if _, err := s.UpdateRole(ctx, tm.ws, l, role.ID, v1.RoleUpdate{LayerDefaults: map[string]perm.Level{perm.EditRows: perm.None}}, role.Version); err != nil {
+		t.Fatal(err)
+	}
+	if got := tm.bumped(t, before); got[a] || got[b] {
+		t.Fatalf("no change, but bumped %v", got)
+	}
+}

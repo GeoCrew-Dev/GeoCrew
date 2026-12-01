@@ -13,6 +13,8 @@
 
 ### 1. 只改身份的图层默认覆盖时，成员的权限版本不加 1
 
+- **已修**（12-01，`duet/2026-12`）：比较前后权限时多算一个没有任何覆盖的图层，`layer_defaults` 变了也加 1；存储契约测试 `LayerDefaultsBumpAccess`。
+
 - **位置**：`server/internal/store/sqldb/v1_roles.go:376`（`accessSignature`）、`:403`（`bumpChanged`）
 - **依据**：协议 5.7："实际权限因此变了的成员，`access_version` 加 1，并收到 `access_changed`"。协议 4.4：`layer_defaults` 对所有图层都生效，没有覆盖的图层也算。
 - **出错的具体场景**：
