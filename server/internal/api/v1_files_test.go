@@ -114,6 +114,18 @@ func TestV1UploadByChunksAndDownload(t *testing.T) {
 	if c, b := e.fetch("GET", ws+"/files/"+sha, leader.Token, ""); c != 200 || !bytes.Equal(b, photo) {
 		t.Fatalf("download: %d, %d bytes", c, len(b))
 	}
+	req, _ := http.NewRequest("GET", e.srv.URL+ws+"/files/"+sha, nil)
+	req.Header.Set("Authorization", "Bearer "+leader.Token)
+	if resp, err := http.DefaultClient.Do(req); err != nil {
+		t.Fatal(err)
+	} else {
+		resp.Body.Close()
+		h := resp.Header
+		if h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" ||
+			h.Get("Content-Disposition") != "attachment" || h.Get("Content-Security-Policy") != "sandbox" {
+			t.Fatalf("a download is never shown as a page: %v", h)
+		}
+	}
 	if c, b := e.fetch("GET", ws+"/files/"+sha, leader.Token, "bytes=16-31"); c != 206 || !bytes.Equal(b, photo[16:32]) {
 		t.Fatalf("a range, to go on from where a download stopped: %d %q", c, b)
 	}
