@@ -449,6 +449,7 @@
     <string name="style_count">级数</string>
     <string name="style_equal">等距</string>
     <string name="style_quantile">分位数</string>
+    <string name="style_natural">自然断点</string>
     <string name="style_ramp">色带</string>
     <string name="line_untitled">线 %1$d</string>
     <string name="area_untitled">面 %1$d</string>

@@ -20,7 +20,7 @@ class GraduatedStyleTest {
 
     @Test
     fun equalRangesSpanTheValues() {
-        val ranges = rangesFor(features(0, 10, 3, null, "x", 7), "depth", 2, quantile = false, red, blue)
+        val ranges = rangesFor(features(0, 10, 3, null, "x", 7), "depth", 2, BreakMethod.EQUAL, red, blue)
         assertEquals(listOf(0.0 to 5.0, 5.0 to 10.0), ranges.map { it.from to it.to })
         assertEquals(red, ranges.first().color, "the ramp starts at its first colour")
         assertEquals(blue, ranges.last().color, "and ends at its last")
@@ -28,14 +28,29 @@ class GraduatedStyleTest {
 
     @Test
     fun quantilesHoldAboutAsManyEach() {
-        val ranges = rangesFor(features(1, 2, 3, 4, 100, 200), "depth", 2, quantile = true, red, blue)
+        val ranges = rangesFor(features(1, 2, 3, 4, 100, 200), "depth", 2, BreakMethod.QUANTILE, red, blue)
         assertEquals(listOf(1.0 to 4.0, 4.0 to 200.0), ranges.map { it.from to it.to })
     }
 
     @Test
+    fun naturalBreaksFallBetweenClusters() {
+        val ranges = rangesFor(features(31, 2, 11, 1, 30, 12, 3, 10), "depth", 3, BreakMethod.NATURAL, red, blue)
+        assertEquals(listOf(1.0 to 10.0, 10.0 to 30.0, 30.0 to 31.0), ranges.map { it.from to it.to })
+        assertEquals(listOf(0, 0, 0, 1, 1, 1, 2, 2), listOf(1, 2, 3, 10, 11, 12, 30, 31).map { rangeOf(ranges, it.toDouble()) })
+    }
+
+    @Test
+    fun naturalBreaksAskedForMoreGroupsThanValuesGiveOnePerValue() {
+        assertEquals(listOf(2.0, 3.0), naturalBreaks(listOf(1.0, 2.0, 3.0), 5))
+        assertEquals(emptyList(), naturalBreaks(listOf(4.0, 4.0), 1))
+        val many = List(5000) { if (it < 2500) it % 7 / 10.0 else 100 + it % 5 / 10.0 }.sorted()
+        assertEquals(listOf(100.0), naturalBreaks(many, 2), "a big field is sampled and still splits at its gap")
+    }
+
+    @Test
     fun oneValueMakesOneRangeAndNoneMakeNone() {
-        assertEquals(listOf(5.0 to 5.0), rangesFor(features(5, 5), "depth", 4, quantile = false, red, blue).map { it.from to it.to })
-        assertEquals(emptyList(), rangesFor(features("a", null), "depth", 4, quantile = false, red, blue))
+        assertEquals(listOf(5.0 to 5.0), rangesFor(features(5, 5), "depth", 4, BreakMethod.EQUAL, red, blue).map { it.from to it.to })
+        assertEquals(emptyList(), rangesFor(features("a", null), "depth", 4, BreakMethod.EQUAL, red, blue))
     }
 
     @Test
