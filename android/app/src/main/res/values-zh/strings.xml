@@ -674,7 +674,7 @@
     <string name="conflict_keep">用现在的</string>
     <string name="conflict_use_other">改用另一处修改</string>
     <string name="conflict_field_deleted">这个字段已被删除</string>
-    <string name="conflict_delete_rejected">你删的要素有人同时改过，没有删掉</string>
+    <string name="conflict_delete_rejected">有人删了它，但同时有人改过，没有删掉</string>
     <string name="conflict_delete_overridden">有人删了它，但又被改过，已恢复</string>
     <string name="conflict_me">我</string>
     <string name="conflict_not_yours">由组长或改动的两个人处理</string>
