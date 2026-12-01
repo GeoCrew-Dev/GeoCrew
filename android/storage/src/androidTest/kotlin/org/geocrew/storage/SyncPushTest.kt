@@ -30,9 +30,12 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.KeyChanged
+import org.geocrew.core.sync.Level
+import org.geocrew.core.sync.MyAccess
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.ServerKey
 import org.geocrew.core.sync.Transport
+import org.geocrew.core.sync.Workspace as Rules
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -316,6 +319,34 @@ class SyncPushTest {
         assertTrue(big.getValue("thumb").jsonPrimitive.content in server.files)
         assertTrue(bigFile !in server.files)
         assertEquals(1, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int, "only the one too large waits")
+    }
+
+    @Test
+    fun aSharedLayerThisMemberMayNotEditIsReadOnlyHere() {
+        run(Workspace.CREATE, """{"name": "只能看", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组员", "device": "test"}"""))
+        run(Editing.STOP, """{"layer": "野外点"}""")
+        // The team, as a sync found it: rows to view, none to edit on this layer.
+        val project = workspace.current!!
+        val layer = project.layers.single().id
+        val all = mapOf(Rules.VIEW_ROWS to Level.ALL, Rules.KEEP_ROWS to Level.ALL, Rules.EDIT_ROWS to Level.ALL)
+        SyncAccounts(File(context.noBackupFilesDir, "sync-test")).putTeam(
+            project.id,
+            Team("m9", archived = false, access = MyAccess(1, false, all, mapOf(layer to mapOf(Rules.EDIT_ROWS to Level.NONE)))),
+        )
+        output(run(Editing.START, """{"layer": "野外点"}"""))
+        val fid = project.target("野外点").store.features().single().fid
+        for (refused in listOf(
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "D002"}}"""),
+            run(Editing.VALUES, """{"layer": "野外点", "fid": $fid, "values": {"点名": "D009"}}"""),
+            run(Editing.DELETE, """{"layer": "野外点", "fid": $fid}"""),
+        )) {
+            assertEquals("read-only", (refused as? Outcome.Failed)?.code, refused.toString())
+        }
     }
 
     @Test

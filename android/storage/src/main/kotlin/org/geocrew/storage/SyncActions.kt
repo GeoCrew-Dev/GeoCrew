@@ -70,6 +70,15 @@ class SyncActions(
 ) {
     private val accounts = SyncAccounts(accountsDir)
 
+    init {
+        // A shared layer whose rows this member may not edit at all (edit_rows none, protocol v1 4.2) is read-only on
+        // the phone too, as the last sync found the team; the server still decides.
+        workspace.readOnly = { project, layer ->
+            val access = accounts.teamOf(project.id)?.access
+            access != null && !access.leader && layer in access.layers && access.level(Rules.EDIT_ROWS, layer) == Level.NONE
+        }
+    }
+
     val actions: List<Action> = listOf(
         SyncAction(
             KEY, "Server key",

@@ -266,7 +266,11 @@ class Editing(
         override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
             val layer = params.getValue("layer").jsonPrimitive.content
             val buffer = buffers[layer] ?: return ActionResult.Failed("not-editing", "layer $layer is not being edited")
-            val edit = change(buffer, params)
+            val edit = try {
+                change(buffer, params)
+            } catch (e: ReadOnlyLayer) {
+                return ActionResult.Failed("read-only", e.message.orEmpty())
+            }
             val undo = Undo(scopeOf(layer), redo = { live(layer, buffer).reapply(edit) }) { live(layer, buffer).revert(edit) }
             return ActionResult.Done(buildJsonObject { put("fid", edit.fid) }, undo)
         }

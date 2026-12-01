@@ -26,6 +26,7 @@ import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
@@ -46,10 +47,24 @@ class Workspace(private val projects: Projects) {
     var current: Project? = null
         private set
 
+    /**
+     * Whether the rows of [project]'s layer [layer] (its id) are not this member's to change: set by the sync actions
+     * from what the team allows (protocol v1 4.2), so an edit is refused here before the server refuses it.
+     */
+    var readOnly: (project: Project, layer: String) -> Boolean = { _, _ -> false }
+
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
     val editing = Editing(sharedScope = PROJECT_SCOPE, reproject = { g, from, to -> Crs.transform(listOf(g), from, to).single() }) { layer ->
-        checkNotNull(current) { "no project is open" }.target(layer)
+        val project = checkNotNull(current) { "no project is open" }
+        val target = project.target(layer)
+        val id = project.layers.firstOrNull { it.name == layer }?.id
+        if (id != null && readOnly(project, id)) target.copy(store = LookOnly(target.store)) else target
+    }
+
+    // A layer's store that takes no edits: adding, changing and deleting are refused as read-only.
+    private class LookOnly(store: LayerStore) : LayerStore by store {
+        override val capabilities = store.capabilities.copy(add = false, update = false, delete = false)
     }
 
     /** Each project's name with the id it was made with; the open one's from the open project. */
