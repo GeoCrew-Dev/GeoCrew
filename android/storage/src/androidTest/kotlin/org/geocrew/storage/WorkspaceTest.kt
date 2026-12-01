@@ -438,6 +438,22 @@ class WorkspaceTest {
         assertTrue(xy[0] > 100_000 && xy[1] > 3_000_000, "metres, not degrees: $xy")
     }
 
+    // A geometry collection's parts move too, not only geometries with coordinates of their own.
+    @Test
+    fun aGeometryCollectionIsTransformedPartByPart() {
+        val collection = Json.parseToJsonElement(
+            """{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [114.3, 30.6]}, {"type": "LineString", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}]}""",
+        ).jsonObject
+        val moved = Crs.transform(listOf(collection), "EPSG:4490", "EPSG:4547").single()!!
+        val expected = Crs.transform("EPSG:4490", "EPSG:4547", doubleArrayOf(114.3, 30.6))
+        val parts = moved.getValue("geometries").jsonArray.map { it.jsonObject }
+        val point = parts[0].getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(expected[0], point[0], 0.01)
+        assertEquals(expected[1], point[1], 0.01)
+        val start = parts[1].getValue("coordinates").jsonArray[0].jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(expected[0], start[0], 0.01, "the line's too")
+    }
+
     // Gauss-Kruger is stored as such; the map gets longitude and latitude.
     @Test
     fun aLayerInAnotherCrsShowsInLongitudeAndLatitude() {
