@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -81,6 +82,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val scope = rememberCoroutineScope()
     var cacheFailed by remember { mutableStateOf(false) }
     var askLanguage by remember { mutableStateOf(false) }
+    var askSnap by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(TiandituKey.read(context)) }
     val language = remember { AppLanguage.current(context) }
 
@@ -185,6 +187,15 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     modifier = Modifier.clickable { askCache = true },
                 )
             }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_snap_reach)) },
+                    supportingContent = { Text(snapReachName(settings.snapReach)) },
+                    leadingContent = { Icon(Icons.Rounded.FilterCenterFocus, null) },
+                    modifier = Modifier.clickable { askSnap = true },
+                )
+            }
             item { SectionHeader(stringResource(R.string.map_ai)) }
             item {
                 ListItem(
@@ -230,6 +241,31 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
         }
     }
 
+    if (askSnap) {
+        AppDialog(
+            onDismissRequest = { askSnap = false },
+            title = { Text(stringResource(R.string.settings_snap_reach)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.snap_reach_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                    for (dp in SNAP_REACHES) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                askSnap = false
+                                settings.changeSnapReach(dp)
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = settings.snapReach == dp, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(snapReachName(dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { askSnap = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     if (askCache) {
         AppDialog(
             onDismissRequest = { askCache = false },
@@ -347,4 +383,16 @@ fun KeyDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) 
 }
 
 // A cache size in MB as people read it: 500 MB, 1 GB.
+// A snapping distance as people read it: a word for it, and the dp.
+@Composable
+private fun snapReachName(dp: Int): String = stringResource(
+    when (dp) {
+        8 -> R.string.snap_reach_near
+        24 -> R.string.snap_reach_far
+        32 -> R.string.snap_reach_farther
+        else -> R.string.snap_reach_default
+    },
+    dp,
+)
+
 private fun cacheSize(mb: Int): String = if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"

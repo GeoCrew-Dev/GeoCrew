@@ -558,7 +558,7 @@ fun MapScreen(
                     d.picked != null -> drawing = d.copy(picked = null)
                     else -> {
                         drawingHistory = drawingHistory + d
-                        val to = if (graph.settings.snapping) snap(map, at, d, featuresById, reshapedId(d), SNAP_REACH * density, SNAP_LAYERS) else null
+                        val to = if (graph.settings.snapping) snap(map, at, d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null
                         drawing = d.copy(vertices = d.vertices + (to ?: point.wrap()))
                     }
                 }
@@ -749,7 +749,7 @@ fun MapScreen(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        snapped = snap(map, map.projection.toScreenLocation(c), d, featuresById, reshapedId(d), SNAP_REACH * density, SNAP_LAYERS)
+        snapped = snap(map, map.projection.toScreenLocation(c), d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
     LaunchedEffect(styleLoads, measuring, measured, drawing, center, snapped) {
@@ -2427,7 +2427,6 @@ private const val MEASURE_COLOR = "#ff6d00"
 private const val PICKED_COLOR = "#1565c0"
 
 // Where drawing snaps: how near, in dp, the layers it snaps to, and the ring that shows it.
-private const val SNAP_REACH = 16
 private val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_FILL)
 private const val SNAP_COLOR = "#d500f9"
 

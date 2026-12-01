@@ -93,6 +93,15 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(SNAPPING, on) }
     }
 
+    /** How near the crosshair or a tap a vertex or edge must be to be snapped to, in dp (one of [SNAP_REACHES]). */
+    var snapReach by mutableStateOf(prefs.getInt(SNAP_REACH, DEFAULT_SNAP_REACH).takeIf { it in SNAP_REACHES } ?: DEFAULT_SNAP_REACH)
+        private set
+
+    fun changeSnapReach(dp: Int) {
+        snapReach = dp
+        prefs.edit { putInt(SNAP_REACH, dp) }
+    }
+
     /** The tools on the map's toolbar, in order (MapTool); the default until the user changes it. */
     var toolbar by mutableStateOf(prefs.getString(TOOLBAR, null)?.split(',')?.mapNotNull(MapTool::of)?.distinct() ?: MapTool.DEFAULT)
         private set
@@ -210,6 +219,7 @@ class AppSettings(context: Context) {
         const val SHARING_POSITION = "sharing_position:"
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
+        const val SNAP_REACH = "snap_reach_dp"
         const val RECENT_CRS = "recent_crs"
         const val RECENT_CRS_KEPT = 8
         const val FILE_SORT = "file_sort"
@@ -244,3 +254,7 @@ object AppLanguage {
     fun speaking(context: Context): String =
         if (context.resources.configuration.locales[0]?.language == "zh") "zh" else "en"
 }
+
+/** The snapping distances to choose from, in dp, and the one to begin with. */
+val SNAP_REACHES = listOf(8, 16, 24, 32)
+const val DEFAULT_SNAP_REACH = 16

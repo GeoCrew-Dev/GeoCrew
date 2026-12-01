@@ -430,6 +430,12 @@
     <string name="draw_unpick">Put down</string>
     <string name="draw_put_here">Put here</string>
     <string name="settings_map_cache">Map cache</string>
+    <string name="settings_snap_reach">Snapping distance</string>
+    <string name="snap_reach_body">How near the crosshair must be to a vertex or edge of a feature to snap to it, when drawing lines and areas and moving vertices.</string>
+    <string name="snap_reach_near">Near (%d dp)</string>
+    <string name="snap_reach_default">Medium (%d dp, default)</string>
+    <string name="snap_reach_far">Far (%d dp)</string>
+    <string name="snap_reach_farther">Farther (%d dp)</string>
     <string name="map_cache_value">%1$s used of %2$s</string>
     <string name="map_cache_limit">Map cache size</string>
     <string name="map_cache_clear">Clear</string>

@@ -411,6 +411,12 @@
     <string name="draw_unpick">取消选择</string>
     <string name="draw_put_here">放在这里</string>
     <string name="settings_map_cache">地图缓存</string>
+    <string name="settings_snap_reach">吸附距离</string>
+    <string name="snap_reach_body">画线、画面和移动节点时，准星离已有要素的节点或边多近才吸上去。</string>
+    <string name="snap_reach_near">近（%d dp）</string>
+    <string name="snap_reach_default">中（%d dp，默认）</string>
+    <string name="snap_reach_far">远（%d dp）</string>
+    <string name="snap_reach_farther">很远（%d dp）</string>
     <string name="map_cache_value">已用 %1$s，上限 %2$s</string>
     <string name="map_cache_limit">地图缓存上限</string>
     <string name="map_cache_clear">清除</string>
