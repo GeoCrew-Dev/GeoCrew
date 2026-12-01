@@ -466,7 +466,7 @@ class SyncActions(
             FILE, "Fetch attachment file",
             "Fetches the file [file] (its SHA-256) of type [type], an attachment's original or thumbnail, from the workspace the open " +
                 "project syncs with into the project's attachment folder, going on from where an earlier try stopped; gives its path. " +
-                "not_uploaded: it is not up yet",
+                "not_uploaded: it is not up yet; later: time ran out (30 seconds, so the phone is not held up), the next try goes on",
             Risk.VIEW, FILE_PARAMS, """{"file": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "type": "image/jpeg"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -476,10 +476,11 @@ class SyncActions(
             if (!HASH.matches(sha)) return@SyncAction ActionResult.Failed(BAD_REQUEST, "file is a SHA-256 in lower-case hex")
             val type = p.text("type")!!
             remote {
-                when (ProjectSync(project, SyncClient(transport(account.server, account.pin)), account).fetch(sha, type)) {
+                when (ProjectSync(project, SyncClient(transport(account.server, account.pin)), account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
                     Received.DONE -> ActionResult.Done(buildJsonObject { put("path", AttachmentFiles.fileOf(project.attachments, sha, type).path) })
                     Received.NOT_UPLOADED -> ActionResult.Failed(NOT_UPLOADED, "the file is not uploaded yet")
                     Received.BROKEN -> ActionResult.Failed(BROKEN, "what came is not the file its hash names")
+                    Received.LATER -> ActionResult.Failed(LATER, "time ran out; the next try goes on from where this one stopped")
                 }
             }
         },
@@ -1233,6 +1234,10 @@ class SyncActions(
         const val KEY_CHANGED = "key_changed"
         const val NOT_UPLOADED = "not_uploaded"
         const val BROKEN = "broken"
+        const val LATER = "later"
+
+        // How long sync.file fetches at a time: every other action waits on it meanwhile.
+        private const val FETCH_MS = 30_000L
 
         private val HASH = Regex("[0-9a-f]{64}")
 

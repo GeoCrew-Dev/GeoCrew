@@ -163,6 +163,7 @@ class ChatActions(
                     Received.DONE -> Unit
                     Received.NOT_UPLOADED -> return@ChatAction ActionResult.Failed(NOT_UPLOADED_YET, "the sender's phone has not sent the file yet")
                     Received.BROKEN -> return@ChatAction ActionResult.Failed(BROKEN, "the file did not come whole; try again")
+                    Received.LATER -> return@ChatAction ActionResult.Failed(BROKEN, "the file did not come whole; try again")
                 }
             }
             ActionResult.Done(buildJsonObject { put("path", target.path) })

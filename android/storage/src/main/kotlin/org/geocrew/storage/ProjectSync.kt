@@ -336,7 +336,8 @@ internal class ProjectSync(
      * folder (protocol v1 9.2), going on from where an earlier try stopped:
      * the original of a photo someone else took, when it is opened.
      */
-    fun fetch(sha: String, type: String): Received = client.receiveFile(account.workspace, account.token, sha, AttachmentFiles.fileOf(project.attachments, sha, type))
+    fun fetch(sha: String, type: String, until: Long = Long.MAX_VALUE): Received =
+        client.receiveFile(account.workspace, account.token, sha, AttachmentFiles.fileOf(project.attachments, sha, type), until)
 
     /**
      * The names the team gave its shared layers (protocol v1 7.1), taken

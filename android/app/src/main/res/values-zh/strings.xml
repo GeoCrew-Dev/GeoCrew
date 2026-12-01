@@ -658,6 +658,7 @@
     <string name="sync_name_taken">这个图层里队友已经用了这个字段名</string>
     <string name="sync_forbidden">你没有这个权限，可以问组长</string>
     <string name="attachment_fetching">正在下载</string>
+    <string name="attachment_later">文件大，还没下完。再点一次，接着下剩下的。</string>
     <string name="attachment_not_uploaded">队友还没上传原图</string>
     <string name="conflicts">冲突的修改</string>
     <string name="conflicts_none">没有冲突的修改</string>

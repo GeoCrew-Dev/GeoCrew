@@ -693,6 +693,7 @@
     <string name="sync_name_taken">A teammate already uses this field name in this layer</string>
     <string name="sync_forbidden">You don\'t have permission for this. Ask your team leader</string>
     <string name="attachment_fetching">Downloading</string>
+    <string name="attachment_later">The file is big and not all here yet. Tap it again to fetch the rest.</string>
     <string name="attachment_not_uploaded">The original hasn\'t been uploaded yet</string>
     <string name="conflicts">Conflicting changes</string>
     <string name="conflicts_none">No conflicting changes</string>

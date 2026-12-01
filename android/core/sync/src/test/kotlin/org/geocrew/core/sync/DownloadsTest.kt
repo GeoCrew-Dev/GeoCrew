@@ -23,7 +23,8 @@ class DownloadsTest {
             val bytes = files[sha] ?: return Reply(404, """{"error": "not_uploaded", "message": "not up yet"}""")
             if (from >= bytes.size && takesRanges) return Reply(416, "")
             val ranged = from > 0 && takesRanges
-            open(!ranged).use { it.write(if (ranged) bytes.copyOfRange(from.toInt(), bytes.size) else bytes) }
+            // Two bytes at a time, as a stream comes in pieces.
+            open(!ranged).use { out -> (if (ranged) bytes.copyOfRange(from.toInt(), bytes.size) else bytes).toList().chunked(2).forEach { out.write(it.toByteArray()) } }
             return Reply(if (ranged) 206 else 200, "")
         }
     }
@@ -62,6 +63,22 @@ class DownloadsTest {
         File(over.path + ".part").writeBytes("xxxx".toByteArray())
         assertEquals(Received.DONE, client.receiveFile("w1", "t1", sha, over))
         assertContentEquals(bytes, over.readBytes())
+    }
+
+    @Test
+    fun timeRunningOutStopsAndTheNextTryGoesOn() {
+        val bytes = "0123456789".toByteArray()
+        val sha = hexOf(bytes)
+        val server = Server(mapOf(sha to bytes))
+        val target = File(dir, "big.mp4")
+        var clock = 0L
+        // The clock moves on with each piece written: the fourth finds the time up.
+        assertEquals(Received.LATER, SyncClient(server).receiveFile("w1", "t1", sha, target, until = 2, now = { clock++ }))
+        assertFalse(target.exists(), "not kept as the file")
+        assertEquals(6L, File(target.path + ".part").length(), "what came is kept")
+        assertEquals(Received.DONE, SyncClient(server).receiveFile("w1", "t1", sha, target))
+        assertEquals(6L, server.asked.last(), "the rest only")
+        assertContentEquals(bytes, target.readBytes())
     }
 
     @Test
