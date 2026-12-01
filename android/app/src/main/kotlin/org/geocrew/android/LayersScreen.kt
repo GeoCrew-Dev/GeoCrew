@@ -250,6 +250,7 @@ fun LayersScreen(
     onZoom: (String) -> Unit = {},
     onTable: (String) -> Unit = {},
     onZoomTo: (List<Double>) -> Unit = {},
+    onZoomLayers: (List<String>) -> Unit = {},
     onAddFile: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -626,6 +627,7 @@ fun LayersScreen(
                                                 display(Workspace.LAYER_MOVE, buildJsonObject { put("group", group.id); put("index", top + 1) })
                                             },
                                             MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renamingGroup = group },
+                                            MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = group.layers.isNotEmpty()) { onZoomLayers(group.layers) },
                                             null,
                                             MoreItem(R.string.group_ungroup, Icons.Rounded.FolderOff) {
                                                 display(Workspace.GROUP_REMOVE, buildJsonObject { put("group", group.id) })

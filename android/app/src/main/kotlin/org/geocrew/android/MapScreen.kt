@@ -519,7 +519,8 @@ fun MapScreen(
                         val (west, south, east, north) = bounds
                         mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
                     } else {
-                        val features = (collections[zoom.layer]?.get("features") as? JsonArray).orEmpty()
+                        // A layer's features, or those of a group's layers together.
+                        val features = (listOf(zoom.layer) + zoom.layers).flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
                         val shown = if (zoom.fid == null) features else features.filter { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == zoom.fid }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) selected = zoom.layer to zoom.fid
