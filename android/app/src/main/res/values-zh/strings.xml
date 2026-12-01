@@ -138,6 +138,15 @@
     <string name="crs_common">常用</string>
     <string name="crs_none">没有找到</string>
     <string name="crs_custom">自定义</string>
+    <string name="crs_gauss">自定义中央经线的高斯投影</string>
+    <string name="crs_gauss_body">地方坐标系：CGCS2000，中央经线自己填</string>
+    <string name="crs_gauss_meridian">中央经线（度）</string>
+    <string name="crs_gauss_meridian_range">填 -180 到 180 之间的度数</string>
+    <string name="crs_gauss_easting">东偏移（米）</string>
+    <string name="crs_gauss_northing">北偏移（米）</string>
+    <string name="crs_gauss_scale">中央经线的比例因子</string>
+    <string name="crs_gauss_scale_positive">要大于 0</string>
+    <string name="crs_gauss_datum">基准是 CGCS2000（GRS80 椭球）。西安 80、北京 54 上的地方坐标系还要转换参数，这里填不了。</string>
     <string name="menu_analysis">分析</string>
     <string name="tool_convert">坐标换算</string>
     <string name="convert_from">原坐标系</string>

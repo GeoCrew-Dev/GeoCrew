@@ -147,6 +147,15 @@
     <string name="crs_common">Common</string>
     <string name="crs_none">Nothing found</string>
     <string name="crs_custom">Custom</string>
+    <string name="crs_gauss">Gauss-Krüger with your own central meridian</string>
+    <string name="crs_gauss_body">A local system on CGCS2000, with the central meridian you set</string>
+    <string name="crs_gauss_meridian">Central meridian (°)</string>
+    <string name="crs_gauss_meridian_range">Degrees from -180 to 180</string>
+    <string name="crs_gauss_easting">False easting (m)</string>
+    <string name="crs_gauss_northing">False northing (m)</string>
+    <string name="crs_gauss_scale">Scale factor on the meridian</string>
+    <string name="crs_gauss_scale_positive">Must be more than 0</string>
+    <string name="crs_gauss_datum">The datum is CGCS2000 (GRS80 ellipsoid). Local systems on Xian 1980 or Beijing 1954 also need transformation parameters, which this form does not take.</string>
     <string name="menu_analysis">Analysis</string>
     <string name="tool_convert">Convert coordinates</string>
     <string name="convert_from">From</string>
