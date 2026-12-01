@@ -741,9 +741,9 @@ fun MapScreen(
         onDispose { mapView.getMapAsync { graph.cameras[project] = it.cameraPosition } }
     }
 
-    // While drawing, the crosshair snaps to a vertex or an edge near it.
-    LaunchedEffect(drawing, center, featuresById, graph.settings.snapping) {
-        val d = drawing
+    // While drawing or placing a point, the crosshair snaps to a vertex or an edge near it.
+    LaunchedEffect(drawing, placing, center, featuresById, graph.settings.snapping) {
+        val d = drawing ?: if (placing) Drawing(layer = "", area = false) else null
         val c = center
         if (d == null || c == null || !graph.settings.snapping) {
             snapped = null
@@ -753,12 +753,13 @@ fun MapScreen(
         snapped = snap(map, map.projection.toScreenLocation(c), d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
-    LaunchedEffect(styleLoads, measuring, measured, drawing, center, snapped) {
+    LaunchedEffect(styleLoads, measuring, measured, drawing, placing, center, snapped) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val mode = measuring
         val d = drawing
         val shown = when {
             d != null -> drawingGeoJson(d, snapped ?: center, snapped = snapped != null)
+            placing -> snapMark(snapped)
             mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
             else -> measureGeoJson(mode, measured)
         }
@@ -1134,7 +1135,7 @@ fun MapScreen(
     // none, the QGIS way. The point is named after the last in its layer, D001 and on.
     fun place() = scope.launch {
         val layer = target ?: return@launch
-        val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+        val at = snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
         placing = false
         val collection = collections[layer]
         val field = nameField(collection)
@@ -1776,10 +1777,11 @@ fun MapScreen(
                     Spacer(Modifier.height(8.dp))
                     PlacingHint(
                         layer = target.orEmpty(),
-                        center = { center },
+                        // Where the point will go: snapped, the phone's fix no longer says how near it is.
+                        center = { snapped ?: center },
                         onChangeLayer = { picking = true },
                         locating = locating,
-                        accuracy = placingAccuracy,
+                        accuracy = placingAccuracy.takeIf { snapped == null },
                         onLocate = {
                             // The crosshair goes to where the phone is.
                             if (!locating) {
