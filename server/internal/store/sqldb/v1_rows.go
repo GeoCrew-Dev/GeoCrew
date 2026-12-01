@@ -1,6 +1,7 @@
 package sqldb
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -369,19 +370,22 @@ func checkValue(geometryType, fieldType, id string, raw json.RawMessage) string 
 	}
 	var s string
 	var n json.Number
+	// json.Number also reads a string of digits; a number field takes a
+	// JSON number only (protocol 7.2).
+	quoted := bytes.HasPrefix(bytes.TrimLeft(raw, " \t\r\n"), []byte(`"`))
 	switch fieldType {
 	case "string":
 		if json.Unmarshal(raw, &s) == nil {
 			return ""
 		}
 	case "integer":
-		if json.Unmarshal(raw, &n) == nil {
+		if !quoted && json.Unmarshal(raw, &n) == nil {
 			if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil && i >= -maxSafeInt && i <= maxSafeInt {
 				return ""
 			}
 		}
 	case "real":
-		if json.Unmarshal(raw, &n) == nil {
+		if !quoted && json.Unmarshal(raw, &n) == nil {
 			return ""
 		}
 	case "boolean":
