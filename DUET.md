@@ -75,7 +75,7 @@
   - 安卓保存后什么时候上传：第 51 条（普通团队工程保存后不马上传，只在连上、收到队友修改的通知或手动同步时传，两个人都只在采点时谁也收不到谁的，把握高；手册第 9 章"自动同步"按代码改了）。
   - 第 52 条作废：和第 25 条（文件下载缓存一年）重复，以第 25 条为准。
   - 一致性检查的覆盖：按检查名称和代码搜，协议 v1 有 8 类规则还没有检查碰到（归档期间的提交和发言、只看或只改自己的行、删除的合并冲突、实时位置和提醒、聊天的几条限制、加入限流、AI 额度），清单写在审阅文件末尾，不编号。
-  - 服务端单元测试的覆盖：`go test -coverpkg=./internal/... ./internal/...` 共 78.9%（不算一致性检查）。一行都没测到的：删频道 `v1DeleteChannel`、改消息 `v1EditMessage`、实时通道出错 `v1LiveError`、协议 v0 重置邀请码 `resetInvite`、定时任务 `CleanUploads`、`PruneAILogs`（接口层）、`WatchOutings`、`backup.Run`、`tlscert.Load`。测得少的：`validGeometry` 31%（线、面、多部件的坏坐标没测）、按人设额度 `v1SetAIQuota` 54.5%、`messageFor` 52.9%、吊销设备 `v1RevokeDevice` 50%。只记下来，按规矩没提交测试；补测试时可以先补删频道、改消息和坏几何。
+  - 服务端单元测试的覆盖：`go test -coverpkg=./internal/... ./internal/...` 共 78.9%（不算一致性检查）。一行都没测到的：删频道 `v1DeleteChannel`、改消息 `v1EditMessage`、实时通道出错 `v1LiveError`、协议 v0 重置邀请码 `resetInvite`、定时任务 `CleanUploads`、`PruneAILogs`（接口层）、`WatchOutings`、`backup.Run`、`tlscert.Load`。测得少的：`validGeometry` 31%（线、面、多部件的坏坐标没测）、按人设额度 `v1SetAIQuota` 54.5%、`messageFor` 52.9%、吊销设备 `v1RevokeDevice` 50%。另外两处覆盖不到的情形：合并的随机交错测试（`merge_test.go` 的 `TestNothingIsLost`）每次推完马上拉、基准跟着更新，碰不到推了不拉再改（审阅第 50 条）；处理冲突的共用测试（`v1test.go` 的 `resolve`）测了值冲突、已删字段、被拒的删除，没测对 `delete_overridden` 选「换成另一个值」（再删一次）。只记下来，按规矩没提交测试；补测试时可以先补删频道、改消息和坏几何。
   - 安卓令牌和 Key 的存放：第 53 条（威胁模型写"用 Keystore 保护"，代码里团队令牌和 AI Key 都是明文放在应用私有目录；要 root 或取证才读得到，把握高、风险中低）。安卓客户端调用的每个 `/api/v1/` 路径在 `openapi.yaml` 里都有。
   - 发布要附带的第三方声明：第 54 条（安卓安装包和两边的发布页都没有第三方许可证全文，LGPL 的 GEOS、libiconv 没写源码去哪拿；`docs/licenses.md` 第 5 节要求有，把握中）。顺带对了 `server/go.mod` 和 `android/gradle/libs.versions.toml` 的直接依赖，`docs/licenses.md` 里都列了。
   - 合规文档对照代码：第 55 条（权限表的麦克风、前台服务类型、蓝牙，个人信息清单的崩溃日志对不上；应用自己的清单没写 `INTERNET`，把握低）。数据境外的提示代码里有，一致。
