@@ -47,9 +47,6 @@
     <plurals name="vertices_count">
         <item quantity="other">%d 个节点</item>
     </plurals>
-    <plurals name="fields_count">
-        <item quantity="other">%d 个字段</item>
-    </plurals>
     <plurals name="layers_count">
         <item quantity="other">%d 个图层</item>
     </plurals>
@@ -154,7 +151,6 @@
     <string name="coord_xy">X/Y</string>
     <string name="northing">X（北）</string>
     <string name="easting">Y（东）</string>
-    <string name="layer_crs_value">坐标系 %1$s</string>
     <string name="zoom_to_layer">缩放到图层</string>
     <string name="layer_rename">改名</string>
     <string name="layer_delete_title">删除「%1$s」？</string>
@@ -439,7 +435,6 @@
     <string name="style_equal">等距</string>
     <string name="style_quantile">分位数</string>
     <string name="style_ramp">色带</string>
-    <string name="legend">图例</string>
     <string name="line_untitled">线 %1$d</string>
     <string name="area_untitled">面 %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
@@ -734,6 +729,7 @@
     <string name="chat_leader_only_here">这里只有组长能发消息</string>
     <string name="chat_cannot_send">你不能在这里发消息</string>
     <string name="chat_no_one">还没有队友</string>
+    <string name="chat_direct_not_private">私信不是端到端加密的，管服务器的人看得到。</string>
     <string name="chat_rename">改名</string>
     <string name="chat_delete_channel">删除频道</string>
     <string name="chat_delete_channel_title">删除“%1$s”？</string>
@@ -794,7 +790,6 @@
     <string name="lan_start">开启</string>
     <string name="lan_stop">关闭</string>
     <string name="lan_starting">正在开启…</string>
-    <string name="lan_running_here">这台手机正在当团队的服务器。队友连这个地址：</string>
     <string name="lan_key">核对用的密钥</string>
     <string name="lan_no_network">先打开 Wi-Fi 或热点</string>
     <string name="lan_battery">服务器和热点很耗电，手机请一直充着电。</string>

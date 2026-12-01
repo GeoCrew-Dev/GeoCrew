@@ -278,6 +278,8 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
             title = { Text(stringResource(R.string.chat_new_direct)) },
             text = {
                 Column {
+                    // ADR 0022: the server keeps direct messages as it does the rest, and the screen says so.
+                    Text(stringResource(R.string.chat_direct_not_private), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (members.isEmpty()) Text(stringResource(R.string.chat_no_one))
                     for (m in members) {
                         ListItem(

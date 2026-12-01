@@ -52,10 +52,6 @@
         <item quantity="one">%d vertex</item>
         <item quantity="other">%d vertices</item>
     </plurals>
-    <plurals name="fields_count">
-        <item quantity="one">%d field</item>
-        <item quantity="other">%d fields</item>
-    </plurals>
     <plurals name="layers_count">
         <item quantity="one">%d layer</item>
         <item quantity="other">%d layers</item>
@@ -164,7 +160,6 @@
     <string name="coord_xy">X/Y</string>
     <string name="northing">Northing (X)</string>
     <string name="easting">Easting (Y)</string>
-    <string name="layer_crs_value">Coordinate system %1$s</string>
     <string name="zoom_to_layer">Zoom to layer</string>
     <string name="layer_rename">Rename</string>
     <string name="layer_delete_title">Delete “%1$s”?</string>
@@ -459,7 +454,6 @@
     <string name="style_equal">Equal interval</string>
     <string name="style_quantile">Quantile</string>
     <string name="style_ramp">Colour ramp</string>
-    <string name="legend">Legend</string>
     <string name="line_untitled">Line %1$d</string>
     <string name="area_untitled">Area %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
@@ -777,6 +771,7 @@
     <string name="chat_leader_only_here">Only the leader can post here</string>
     <string name="chat_cannot_send">You cannot post here</string>
     <string name="chat_no_one">No teammates yet</string>
+    <string name="chat_direct_not_private">Direct messages are not end-to-end encrypted: whoever runs the server can read them.</string>
     <string name="chat_rename">Rename</string>
     <string name="chat_delete_channel">Delete channel</string>
     <string name="chat_delete_channel_title">Delete %1$s?</string>
@@ -837,7 +832,6 @@
     <string name="lan_start">Start</string>
     <string name="lan_stop">Stop</string>
     <string name="lan_starting">Starting…</string>
-    <string name="lan_running_here">This phone is the team server. Teammates connect to:</string>
     <string name="lan_key">Key to check</string>
     <string name="lan_no_network">Turn on Wi-Fi or the hotspot first</string>
     <string name="lan_battery">Keep the phone charging: the server and hotspot use a lot of battery.</string>
