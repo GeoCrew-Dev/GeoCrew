@@ -247,6 +247,171 @@
         "row": { "fields": { "geom": { "value": { "type": "Point", "coordinates": [114.0, 30.0] }, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
         "conflicts": []
       }
+    },
+    {
+      "name": "a phone an hour slow still wins with its later edit (6.3, 6.4 rule 3)",
+      "row": { "fields": { "f1": { "value": "from m1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T11:00:00Z",
+        "set": { "f1": { "value": "from m2", "edited_at": "2026-11-25T10:50:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "from m2", "by": "m2", "at": "2026-11-25T11:50:00Z", "seq": 9 } } },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "from m2", "by": "m2", "at": "2026-11-25T11:50:00Z", "seq": 9 },
+            "lost": { "value": "from m1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } }
+        ]
+      }
+    },
+    {
+      "name": "a delete's edit time is moved onto the server's clock too (6.3, 6.4 rule 5)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T13:00:00Z",
+        "delete": { "value": true, "edited_at": "2026-11-25T12:30:00Z" }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
+          "deleted": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 }
+        },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "a delete sent with the client's own edits applies both: only others' edits since the base stop it (6.4 rules 1 and 5)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } },
+        "delete": { "value": true, "edited_at": "2026-11-25T11:10:00Z" }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } },
+          "deleted": { "value": true, "by": "m2", "at": "2026-11-25T11:10:00Z", "seq": 9 }
+        },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "a refused delete does not stop the change's other edits (6.4 rules 1 and 5)",
+      "row": { "fields": {
+        "f1": { "value": "edited", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+        "f2": { "value": "x", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 }
+      } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f2": { "value": "y", "edited_at": "2026-11-25T11:20:00Z" } },
+        "delete": { "value": true, "edited_at": "2026-11-25T11:30:00Z" }
+      },
+      "expect": {
+        "row": { "fields": {
+          "f1": { "value": "edited", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+          "f2": { "value": "y", "by": "m2", "at": "2026-11-25T11:20:00Z", "seq": 9 }
+        } },
+        "conflicts": [
+          { "kind": "delete_rejected",
+            "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "field conflicts are listed by field id, then the delete conflict (6.5)",
+      "row": { "fields": {
+        "f1": { "value": "a1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+        "f2": { "value": "b1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 }
+      } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": {
+          "f2": { "value": "b2", "edited_at": "2026-11-25T11:30:00Z" },
+          "f1": { "value": "a2", "edited_at": "2026-11-25T10:30:00Z" }
+        },
+        "delete": { "value": true, "edited_at": "2026-11-25T11:40:00Z" }
+      },
+      "expect": {
+        "row": { "fields": {
+          "f1": { "value": "a1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+          "f2": { "value": "b2", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 }
+        } },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "a1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+            "lost": { "value": "a2", "by": "m2", "at": "2026-11-25T10:30:00Z", "seq": 9 } },
+          { "kind": "value", "field": "f2",
+            "kept": { "value": "b2", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 },
+            "lost": { "value": "b1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } },
+          { "kind": "delete_rejected",
+            "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:40:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "an edit to a row whose deletion the client had already seen leaves it deleted (6.4 rule 6)",
+      "row": {
+        "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
+        "deleted": { "value": true, "by": "m1", "at": "2026-11-25T10:30:00Z", "seq": 6 }
+      },
+      "change": {
+        "by": "m2", "base_seq": 6, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } },
+          "deleted": { "value": true, "by": "m1", "at": "2026-11-25T10:30:00Z", "seq": 6 }
+        },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "restoring a row that is not deleted changes nothing (6.4 rule 7)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "delete": { "value": false, "edited_at": "2026-11-25T11:00:00Z" }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } } },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "a new row's edit to a field the layer no longer has is recorded, the rest applies (6.4 rule 4)",
+      "live": ["f1", "geom"],
+      "row": null,
+      "change": {
+        "by": "m2", "base_seq": 0, "client_now": "2026-11-25T12:00:00Z",
+        "set": {
+          "f1": { "value": "D001", "edited_at": "2026-11-25T11:50:00Z" },
+          "f2": { "value": "x", "edited_at": "2026-11-25T11:50:00Z" }
+        }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "D001", "by": "m2", "at": "2026-11-25T11:50:00Z", "seq": 9 } } },
+        "conflicts": [
+          { "kind": "deleted_field", "field": "f2",
+            "lost": { "value": "x", "by": "m2", "at": "2026-11-25T11:50:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "clearing a field is an edit like any other (6.4 rule 3)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": null, "edited_at": "2026-11-25T11:30:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": null, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } } },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": null, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 },
+            "lost": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } }
+        ]
+      }
     }
   ]
 }
