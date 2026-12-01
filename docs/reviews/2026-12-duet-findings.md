@@ -149,3 +149,18 @@
   5. 第 1 步改的那几个点就这样没了，没有任何提示。
 - **把握**：低（要同时碰上保存时断电、系统从团队页恢复、先点同步，概率不大；但丢的是野外数据，而且没有提示）
 - **建议**：二选一。一是 `unsaved()` 也看磁盘上有没有没清掉的日志，有就不拉取；二是保存时在同一个事务里往工程表写一个保存编号，恢复时看编号判断有没有提交，不靠 `lastFid`。
+
+## 安卓 core/ai（收尾时加看）
+
+`Planner.kt` 只认给出去的工具名，参数不是 JSON 就不跑；助手的步骤用 `Caller.AI` 执行（`AiAssistant.kt:271`），文件类操作出不了 GeoCrew 文件夹。记了 1 条。
+
+### 10. 模型服务填局域网的 `http://` 地址，设置页放行，真连的时候会被系统拦下
+
+- **位置**：`android/app/src/main/kotlin/org/geocrew/android/AiAssistant.kt:548`（`safeAddress`：`http://` 到 `localhost` 和私网 IPv4 放行）；`android/core/ai/src/main/kotlin/org/geocrew/core/ai/ModelClient.kt` 的 `HttpModelTransport` 用 `HttpURLConnection`；`android/app/build.gradle.kts:73`（`targetSdk = 36`）；应用没有 `networkSecurityConfig`，清单里也没有 `usesCleartextTraffic`
+- **依据**：安卓 9 起，目标版本 28 以上的应用默认不允许明文 HTTP，`HttpURLConnection` 遵守这条规定，会抛 `IOException`（"Cleartext HTTP traffic … not permitted"）。手册第 12 章照着 `safeAddress` 写了"只有本机或局域网里的服务可以用 `http://`"。
+- **出错的具体场景**：
+  1. 组里在驻地电脑上跑了一个本地模型，地址是 `http://192.168.1.20:11434/v1`。
+  2. 组员在「AI 模型服务」里填上，设置页认为地址可以，保存成功。
+  3. 一问助手就提示「连不上模型服务，看看网络和地址。」（`AiAssistant.kt:259` 把 `IOException` 都算成连不上），组员会以为是网络或地址的问题。
+- **把握**：中（按安卓的默认规定推出来的，没在真机上试；如果构建时另外放开了明文，这条就不成立，但仓库里没找到）
+- **建议**：要么加一个 `network_security_config`，只对本机和私网放开明文（安卓的配置按域名写，私网 IP 段写不进去，可能要换成在代码里判断）；要么 `safeAddress` 不再放行 `http://`，手册改成只能用 `https://`。手册第 12 章已经标了待核实。
