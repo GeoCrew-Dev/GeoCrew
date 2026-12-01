@@ -299,7 +299,8 @@ class Editing(
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
         private const val LAYER = """"layer": {"type": "string"}"""
-        private const val FID = """"fid": {"type": "integer"}"""
+        // Said to whoever plans the call, the assistant included: a fid is never to be guessed from a feature's name.
+        private const val FID = """"fid": {"type": "integer", "description": "the feature's id in its layer, as a listing of the layer or the selection on the map gave it; not a number read from a name such as D012, and when none was given, ask"}"""
         private const val GEOMETRY_ARG = """"geometry": {"description": "a GeoJSON geometry in the layer's CRS, or null"}"""
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false}""")
         private val LAYER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {$LAYER}}""")
