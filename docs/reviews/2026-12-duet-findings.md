@@ -132,3 +132,20 @@
   3. 组长在管理页点"一键更新"，或运行 `admin update apply`：哈希对得上、新程序能报出版本号，于是被换上，拿到服务器上所有团队的数据。
 - **把握**：中（不是代码写错，是设计上少了一层；要有人先拿到发布权限或控制镜像，而且要组长手动点更新，不会自动换）
 - **建议**：发布时用离线保管的 Ed25519 私钥给 `SHA256SUMS` 签名，公钥编进服务端程序，更新前先验签（Go 标准库就有 `crypto/ed25519`，不用加依赖）；威胁模型补一行。要不要做、密钥怎么管，请负责人定。
+
+## 安卓 core/edit、core/files（收尾时加看）
+
+`core/files/FileActions.kt`：名字检查挡住了斜杠、`.`、`..`，非用户调用只能碰 GeoCrew 文件夹，开着的工程不让改，没找到问题。`core/edit` 看了 `EditBuffer.kt`、`FileJournal.kt`、`EditActions.kt`，记了 1 条。
+
+### 9. 保存到一半手机断电，之后先同步再编辑，没保存的修改会悄悄丢掉
+
+- **位置**：`android/core/edit/src/main/kotlin/org/geocrew/core/edit/EditBuffer.kt:349`（`settleInterruptedSave`：用 `store.lastFid()` 比保存开始时多了几个来判断保存有没有提交）；`android/storage/src/main/kotlin/org/geocrew/storage/SyncActions.kt:1084`（`unsaved()` 只看内存里正在编辑的图层，不看磁盘上的日志）；`android/app/src/main/kotlin/org/geocrew/android/TeamScreen.kt:128`（打开工程，不开始编辑图层）
+- **依据**：`EditBuffer.recover` 的注释自己写了前提："That holds while no other program writes the layer"。拉取（`ProjectSync.writeRows`）不经过编辑缓冲，直接往图层里加行，也会让 `lastFid` 变大。地图页打开工程时会先对每个图层"开始编辑"（`MapScreen.kt:499`），所以从地图进来不会出事；从别的页面进来就可能。
+- **出错的具体场景**：
+  1. 组员在团队工程里改了几个点，点「保存」。`save()` 先在日志里记下 `Saving(lastFid=100)`，事务还没提交，手机没电了。事务回滚，这次保存等于没做。
+  2. 屏幕栈是保存下来的（`MainActivity.kt:177`）。再打开同勘时，系统直接回到关机前的团队页，地图页没有建出来，各图层也没有"开始编辑"。
+  3. 组员在团队页点「立即同步」。`unsaved()` 只看内存里的编辑缓冲，是空的，于是拉取照常进行，队友新加的 3 个点写进这个图层，`lastFid` 变成 103。
+  4. 回到地图，图层"开始编辑"，`recover()` 看到日志里有 `Saving(100)`，现在 `lastFid` 是 103，按"新行已写进去"判断保存成功了，把日志里的修改全部清掉，返回 `SAVED`。
+  5. 第 1 步改的那几个点就这样没了，没有任何提示。
+- **把握**：低（要同时碰上保存时断电、系统从团队页恢复、先点同步，概率不大；但丢的是野外数据，而且没有提示）
+- **建议**：二选一。一是 `unsaved()` 也看磁盘上有没有没清掉的日志，有就不拉取；二是保存时在同一个事务里往工程表写一个保存编号，恢复时看编号判断有没有提交，不靠 `lastFid`。
