@@ -147,7 +147,7 @@ fun CrsField(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = if (name != null) ({ Text(if (roughDatum(name)) "$srs · ${stringResource(R.string.crs_rough_datum)}" else srs) }) else null,
+            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$srs · ${stringResource(R.string.crs_rough_datum)}" else srs) } },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
