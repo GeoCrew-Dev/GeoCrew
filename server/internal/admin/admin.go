@@ -54,6 +54,7 @@ const Usage = `用法：geocrew-server [参数] admin <命令>
   teams                            列出所有团队
   team-members <团队>               列出团队现在的成员
   team-leader <团队> <成员>          把组长转给这个成员（组长丢了手机时用），记进操作日志
+  team-reopen <团队>                重新打开已解散（归档）的团队
 
 <工作组>、<团队> 和 <成员> 可以写 ID 或其开头几位，只要能唯一确定。
 `
@@ -289,8 +290,8 @@ func RunWith(ctx context.Context, st store.Store, opt Options, args []string, ou
 			return err
 		}
 		return deleteWorkspace(ctx, st, opt.Files, ws, len(rest) == 2, out)
-	case "teams", "team-members", "team-leader":
-		if err := need(map[string]int{"teams": 0, "team-members": 1, "team-leader": 2}[cmd]); err != nil {
+	case "teams", "team-members", "team-leader", "team-reopen":
+		if err := need(map[string]int{"teams": 0, "team-members": 1, "team-leader": 2, "team-reopen": 1}[cmd]); err != nil {
 			return err
 		}
 		v, err := teamStore(st)
@@ -304,8 +305,11 @@ func RunWith(ctx context.Context, st store.Store, opt Options, args []string, ou
 		if err != nil {
 			return err
 		}
-		if cmd == "team-members" {
+		switch cmd {
+		case "team-members":
 			return listTeamMembers(ctx, v, ws, out)
+		case "team-reopen":
+			return reopenTeam(ctx, v, ws, out)
 		}
 		m, err := findTeamMember(ctx, v, ws, rest[1])
 		if err != nil {

@@ -80,4 +80,22 @@ func TestTeamLeaderByOperator(t *testing.T) {
 	if err := v.TransferLeader(ctx, ws.ID, "", zhang.Member.ID); err == nil {
 		t.Fatal("an empty actor transferred the leadership")
 	}
+
+	// Dissolved from the leader's phone, which then let go: the operator opens it again.
+	if _, err := run(t, db, "team-reopen", ref); err == nil {
+		t.Fatal("reopening an open team passed")
+	}
+	archived := true
+	if _, err := v.UpdateWorkspace(ctx, ws.ID, li.Member.ID, v1.WorkspaceUpdate{Archived: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, db, "teams"); err != nil || !strings.Contains(out, "已归档") {
+		t.Fatalf("teams after dissolving: %v\n%s", err, out)
+	}
+	if out, err := run(t, db, "team-reopen", ref); err != nil || !strings.Contains(out, "南山填图") {
+		t.Fatalf("team-reopen: %v\n%s", err, out)
+	}
+	if ws, err := v.Workspace(ctx, ws.ID); err != nil || ws.ArchivedAt != nil {
+		t.Fatalf("still archived: %+v %v", ws, err)
+	}
 }

@@ -77,6 +77,20 @@ func transferTeamLeader(ctx context.Context, v *sqldb.V1, ws v1.Workspace, m v1.
 	return nil
 }
 
+// reopenTeam undoes a dissolve (protocol 5.1: archived), which the leader's
+// phone can't: it let go of the team when dissolving it.
+func reopenTeam(ctx context.Context, v *sqldb.V1, ws v1.Workspace, out io.Writer) error {
+	if ws.ArchivedAt == nil {
+		return fmt.Errorf("「%s」没有解散，不用重新打开", ws.Name)
+	}
+	open := false
+	if _, err := v.UpdateWorkspace(ctx, ws.ID, ws.Leader, v1.WorkspaceUpdate{Archived: &open}); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "已重新打开「%s」；组员的手机下次同步时就能接着改\n", ws.Name)
+	return nil
+}
+
 func findTeam(ctx context.Context, v *sqldb.V1, ref string) (v1.Workspace, error) {
 	all, err := v.Summaries(ctx)
 	if err != nil {

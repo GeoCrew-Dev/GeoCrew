@@ -142,6 +142,7 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 geocrew-server -data /var/lib/geocrew admin teams               # 列出团队
 geocrew-server -data /var/lib/geocrew admin team-members 5b2e   # 团队现在的成员
 geocrew-server -data /var/lib/geocrew admin team-leader 5b2e 9d40   # 把组长转给这个成员
+geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打开已解散的团队
 ```
 
 工作组、团队和成员可以只写 ID 的开头几位。团队的组长丢了手机、没来得及记下换机码时：先 `team-members` 找到要接手的队友，再 `team-leader` 把组长转给这个人；这一步记进团队的操作日志（"由谁做的"一栏是空的，表示管服务器的人做的）。新组长在手机上同步一次就能管理团队，再给原组长生成换机码。
