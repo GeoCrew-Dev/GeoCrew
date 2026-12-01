@@ -545,8 +545,10 @@ class SyncClient(private val transport: Transport) {
     }
 
     /** What changed after [since], oldest first; [limit] at most max_pull_batch. */
-    fun pull(workspace: String, token: String, since: Long, limit: Int? = null): Pulled {
-        val query = "since=$since" + (limit?.let { "&limit=$it" } ?: "")
+    fun pull(workspace: String, token: String, since: Long, limit: Int? = null, layers: Collection<String> = emptyList()): Pulled {
+        // Only [layers] when given: a pull again from the start of the ones newly seen (protocol v1 8.2, 10.4).
+        val query = "since=$since" + (limit?.let { "&limit=$it" } ?: "") +
+            (if (layers.isEmpty()) "" else "&layers=" + layers.sorted().joinToString(",") { URLEncoder.encode(it, "UTF-8") })
         val o = call("GET", "/api/v1/workspaces/${segment(workspace)}/changes?$query", token, null)
         return Pulled(
             layers = o.array("layers").map { layerOf(it.jsonObject) },

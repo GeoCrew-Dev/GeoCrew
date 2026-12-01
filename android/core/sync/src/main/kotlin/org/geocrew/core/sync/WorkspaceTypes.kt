@@ -54,4 +54,23 @@ data class MyAccess(val version: Long, val leader: Boolean, val permissions: Map
 
     /** The least this phone may keep of any shared layer, or overall (protocol v1 4.9). */
     val leastKept: Level get() = (layers.values.mapNotNull { it[Workspace.KEEP_ROWS] } + level(Workspace.KEEP_ROWS)).min()
+
+    /**
+     * The shared layers this access shows or keeps more of than [before] did (protocol v1 10.4 step 3): layers
+     * newly seen, and those whose view_rows or keep_rows went up; every layer for a member who became the leader.
+     * Their rows from before never came in the pulls since, so they are pulled again from the start. Nothing when
+     * [before] is not known: a member's first pull starts from the start anyway.
+     */
+    fun widenedFrom(before: MyAccess?): Set<String> {
+        if (before == null) return emptySet()
+        if (leader && !before.leader) return layers.keys
+        return layers.filter { (id, now) ->
+            val was = before.layers[id] ?: return@filter true
+            listOf(Workspace.VIEW_ROWS, Workspace.KEEP_ROWS).any { perm ->
+                val level = now[perm] ?: level(perm)
+                val earlier = was[perm] ?: before.level(perm)
+                level > earlier
+            }
+        }.keys
+    }
 }

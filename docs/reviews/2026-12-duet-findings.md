@@ -70,6 +70,8 @@
 
 ### 5. 权限变宽以后，新看到的图层和行不补拉，会一直缺
 
+- **已修**（12-01，`duet/2026-12`）：「同步」时比较新旧权限（`MyAccess.widenedFrom`：新看到的图层、`view_rows` 或 `keep_rows` 升了的、刚当上组长时全部），把这些图层记进工程表的 `backfill_layers`；`ProjectSync.pull` 拉完平时的以后，带 `layers` 从 `since=0` 补拉，补拉的 `seq` 不存成工程的进度，全拉完才从表里去掉，中途断了下次再拉。协议 10.4 第 2 步（删掉看不到了的行）没做。测试：`WidenedTest`（在只有 Kotlin 的临时工程里跑过），`SyncPullTest.layersSeenAnewArePulledAgainFromTheStart`（仪器测试，只能靠 CI）。
+
 - **位置**：`android/core/sync/src/main/kotlin/org/geocrew/core/sync/Client.kt:548`（`pull` 没有 `layers` 参数）；`ProjectSync.kt:166`–`191`（`pull` 总是从保存的 `since` 往后拉）、`ProjectSync.kt:591`（本机没有的图层，它的行直接跳过）；`SyncActions.kt:1063`–`1074`（`keepTeam` 只重新读权限）
 - **依据**：协议 10.4 第 3 步："对新看到的图层、`view_rows` 变成 `all` 的图层，带上 `layers` 参数从 `since=0` 补拉"，因为"按 `since` 增量拉取不会带回原来就有、只是之前看不到的行"。8.2 的 `layers` 参数就是为这个设的。
 - **出错的具体场景**：

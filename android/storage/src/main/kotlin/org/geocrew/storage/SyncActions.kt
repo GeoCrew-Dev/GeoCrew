@@ -249,7 +249,10 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
+                val before = accounts.teamOf(project.id)?.access
                 val team = keepTeam(project.id, client, account, info.version)
+                // Layers this member came to see more of are pulled again from the start (protocol v1 10.4).
+                team?.access?.takeIf { it !== before }?.let { sync.queueBackfill(it.widenedFrom(before)) }
                 team?.let { keepRules(project, it, account) }
                 val archived = team?.archived == true
                 // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).

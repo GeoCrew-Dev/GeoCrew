@@ -1552,7 +1552,7 @@ class Project internal constructor(
      * deleted stay hidden.
      */
     internal fun unlink() {
-        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)})")
+        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)})")
         for (table in listOf(
             ProjectFormat.ROWS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.CONFLICTS_TABLE,
             ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.LAYER_SCHEMA_TABLE, ProjectFormat.UPLOADS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE,
@@ -1687,7 +1687,7 @@ class Project internal constructor(
                     if (keep.isEmpty()) "" else " AND uuid NOT IN (${keep.joinToString { quote(it) }})",
             )
         }
-        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.PULLED_KEY)}")
+        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)})")
         ds.sql("VACUUM")
         // Only the files still to upload stay, and those of the attachments still here.
         val uploads = HashSet<String>()

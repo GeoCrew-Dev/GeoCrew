@@ -66,7 +66,9 @@ internal class ProjectSync(
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
 
     /** What a pull did: rows written, layers made, conflict records kept. */
-    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int)
+    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int) {
+        operator fun plus(o: Pulled) = Pulled(rows + o.rows, layers + o.layers, conflicts + o.conflicts)
+    }
 
     /**
      * Shares the project with the workspace (protocol v1 5.6): makes each layer
@@ -174,23 +176,68 @@ internal class ProjectSync(
         var done = Pulled(0, 0, 0)
         do {
             val page = client.pull(account.workspace, account.token, since, batch)
-            followDeletions(page.layers, restored = true)
-            val layers = makeLayers(page.layers)
-            followNames(page.layers)
-            restructure(page.layers)
-            writeLayerProps(page.layers)
-            val rows = writeRows(page.rows, page.seq)
-            writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
-            keepConflicts(page.conflicts)
-            // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
-            followDeletions(page.layers, restored = false)
-            done = Pulled(done.rows + rows, done.layers + layers, done.conflicts + page.conflicts.size)
+            done += take(page)
             since = page.seq
             // After the page is written: a pull cut short writes it again, to the same end.
             project.data { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
         } while (page.more)
+        done += backfill(batch)
         fetchThumbs(until = System.currentTimeMillis() + thumbsFor)
         return done
+    }
+
+    /**
+     * Marks [layers] to be pulled again from the start by the next [pull]: this member came to see or keep more of
+     * them (protocol v1 10.4), and their rows from before never came in the pulls since.
+     */
+    fun queueBackfill(layers: Set<String>) {
+        if (layers.isEmpty()) return
+        project.data { ds ->
+            val all = (backfilling(ds) + layers).sorted().joinToString(",")
+            ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
+        }
+    }
+
+    private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
+        rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")
+            ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+    // The layers queued by queueBackfill, pulled from the start with the layers parameter (protocol v1 8.2): this
+    // pull's seq only carries it on, the project's own stays. Dropped from the queue once all of it came.
+    private fun backfill(batch: Int): Pulled {
+        val layers = project.data { backfilling(it) }
+        if (layers.isEmpty()) return Pulled(0, 0, 0)
+        var done = Pulled(0, 0, 0)
+        var since = 0L
+        do {
+            val page = client.pull(account.workspace, account.token, since, batch, layers)
+            done += take(page)
+            since = page.seq
+        } while (page.more)
+        project.data { ds ->
+            val left = backfilling(ds) - layers // queued meanwhile, for the next pull
+            if (left.isEmpty()) {
+                ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}")
+            } else {
+                ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(left.sorted().joinToString(","))})")
+            }
+        }
+        return done
+    }
+
+    // One page of a pull into the project: layers made, renamed, restructured; rows, attachments and conflicts written.
+    private fun take(page: org.geocrew.core.sync.Pulled): Pulled {
+        followDeletions(page.layers, restored = true)
+        val layers = makeLayers(page.layers)
+        followNames(page.layers)
+        restructure(page.layers)
+        writeLayerProps(page.layers)
+        val rows = writeRows(page.rows, page.seq)
+        writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
+        keepConflicts(page.conflicts)
+        // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
+        followDeletions(page.layers, restored = false)
+        return Pulled(rows, layers, page.conflicts.size)
     }
 
     // The attachment rows of a page onto the features they hang on (protocol v1 9.1): new, changed or taken off. One
