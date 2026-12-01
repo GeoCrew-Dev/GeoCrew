@@ -445,23 +445,33 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
 
     fun send(extra: JsonObject = JsonObject(emptyMap())) = scope.launch {
         val edit = editing
+        val typed = text
         if (edit != null) {
             editing = null
-            val said = text.trim()
             text = ""
-            act(ChatActions.EDIT, buildJsonObject { put("channel", channel); put("message", edit.text("id").orEmpty()); put("text", said) })
+            val done = graph.invoke(ChatActions.EDIT, buildJsonObject { put("channel", channel); put("message", edit.text("id").orEmpty()); put("text", typed.trim()) })
+            if (done is Outcome.Done) load() else {
+                // Refused (too late, no signal): give the words back rather than lose them, unless something new was typed.
+                if (text.isEmpty()) { text = typed; editing = edit }
+                failure = failed(done)
+            }
             return@launch
         }
+        val to = replyTo
         val params = buildJsonObject {
             put("channel", channel)
-            if (text.isNotBlank()) put("text", text.trim())
-            replyTo?.text("id")?.let { put("reply_to", it) }
+            if (typed.isNotBlank()) put("text", typed.trim())
+            to?.text("id")?.let { put("reply_to", it) }
             for ((k, v) in extra) put(k, v)
         }
         text = ""
         replyTo = null
         val done = graph.invoke(ChatActions.SEND, params)
-        if (done is Outcome.Done) load() else failure = failed(done)
+        if (done is Outcome.Done) load() else {
+            // No signal queues the message (Done); a refusal from the server lands here, so put the words back.
+            if (text.isEmpty() && replyTo == null) { text = typed; replyTo = to }
+            failure = failed(done)
+        }
     }
 
     // A file of this phone's to send, as a path, a photo or video with a small picture of it; the chat keeps its own
