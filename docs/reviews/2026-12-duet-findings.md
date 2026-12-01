@@ -721,6 +721,7 @@
   2. 图层导进来了，岩性、地层代号这些中文字段全是乱码。导入时没有任何提示，乱码已经写进工程，再导出也还是乱码。
 - **把握**：中（代码对过：没有编码选项；GDAL 在没有编码信息时具体按什么读，凭的是对 GDAL 的了解，待核实）。
 - **建议**：导入前的试读结果里带上 GDAL 认出的编码（图层元数据 `SOURCE_ENCODING`）；认不出时，在导入对话框里让人选"UTF-8 / GBK"，再用打开选项 `ENCODING=CP936` 读。手册第 8、13 章这次先写了导进来乱码时在电脑上用 QGIS 转成 GeoPackage 再导的办法（没写补 `.cpg`：手机上的 GDAL 有没有 GBK 转码能力不知道）。
+- **已修**（12-01，`duet/2026-12`）：没按建议做选择框，改成自动认：要导入的 Shapefile（或压缩包里的）没有 `.cpg`、`.dbf` 头里代码页也是 0、而文字又不是合法的 UTF-8 时，当成 GBK，先用 `--oo ENCODING=CP936` 转成临时 GeoPackage 再导（`ShapefileText.kt`、`ImportActions.kt`）。只看 `.dbf` 前 1 MB。仪器测试 `aGbkShapefileThatDoesNotSaySoIsReadAsGbk`，靠 CI。手册里写的“在电脑上转”的办法暂时留着。
 
 ## 服务端实时通道和安卓的队友位置（收尾时加看）
 
