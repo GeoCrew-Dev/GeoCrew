@@ -412,6 +412,93 @@
             "lost": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } }
         ]
       }
+    },
+    {
+      "name": "a field last changed at the client's base is not a concurrent edit: the change applies even with an earlier edit time (6.4 rule 1)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T11:30:00Z", "seq": 5 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } } },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "a change sent again after its answer was lost finds its own value and changes nothing (6.4 rule 2)",
+      "row": { "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 8 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 8 } } },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "each field of one change is merged on its own: one applies, one is equal, one loses (6.4 rules 1 to 3)",
+      "row": {
+        "fields": {
+          "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 4 },
+          "f2": { "value": "same", "by": "m1", "at": "2026-11-25T11:40:00Z", "seq": 7 },
+          "geom": { "value": { "type": "Point", "coordinates": [1, 2] }, "by": "m1", "at": "2026-11-25T11:50:00Z", "seq": 8 }
+        }
+      },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": {
+          "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" },
+          "f2": { "value": "same", "edited_at": "2026-11-25T11:00:00Z" },
+          "geom": { "value": { "type": "Point", "coordinates": [3, 4] }, "edited_at": "2026-11-25T11:00:00Z" }
+        }
+      },
+      "expect": {
+        "row": {
+          "fields": {
+            "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 },
+            "f2": { "value": "same", "by": "m1", "at": "2026-11-25T11:40:00Z", "seq": 7 },
+            "geom": { "value": { "type": "Point", "coordinates": [1, 2] }, "by": "m1", "at": "2026-11-25T11:50:00Z", "seq": 8 }
+          }
+        },
+        "conflicts": [
+          { "kind": "value", "field": "geom",
+            "kept": { "value": { "type": "Point", "coordinates": [1, 2] }, "by": "m1", "at": "2026-11-25T11:50:00Z", "seq": 8 },
+            "lost": { "value": { "type": "Point", "coordinates": [3, 4] }, "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "restoring a row and editing it in one change applies both (6.4 rules 1 and 7)",
+      "row": {
+        "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
+        "deleted": { "value": true, "by": "m1", "at": "2026-11-25T10:30:00Z", "seq": 6 }
+      },
+      "change": {
+        "by": "m2", "base_seq": 6, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } },
+        "delete": { "value": false, "edited_at": "2026-11-25T11:10:00Z" }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } },
+          "deleted": { "value": false, "by": "m2", "at": "2026-11-25T11:10:00Z", "seq": 9 }
+        },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "numbers are compared by value: 114 and 114.0 are the same (6.4 rule 2)",
+      "row": { "fields": { "f1": { "value": 114, "by": "m1", "at": "2026-11-25T11:30:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": 114.0, "edited_at": "2026-11-25T11:40:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": 114, "by": "m1", "at": "2026-11-25T11:30:00Z", "seq": 7 } } },
+        "conflicts": []
+      }
     }
   ]
 }
