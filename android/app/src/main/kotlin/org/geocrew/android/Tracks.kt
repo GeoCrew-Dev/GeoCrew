@@ -260,6 +260,7 @@ class TrackRecorder(private val context: Context) {
     // service of the location kind start again from the background. Recording when the app stopped, it was cut off.
     private fun read(): Track? {
         val lines = runCatching { file.readLines() }.getOrNull() ?: return null
+        runCatching { endLine(file) }
         val head = lines.firstOrNull()?.split(",", limit = 4) ?: return null
         if (head.size < 4 || head[0] != HEADER) return null
         val started = head[2].toLongOrNull() ?: return null
@@ -505,6 +506,17 @@ private fun trackGeoJson(points: List<TrackPoint>?): String = buildJsonObject {
         }
     }
 }.toString()
+
+/**
+ * Ends the last line of track file [file] when the process died writing it,
+ * so the points recorded after go on their own lines and are not lost with it.
+ */
+internal fun endLine(file: File) {
+    val length = file.length()
+    if (length == 0L) return
+    val last = java.io.RandomAccessFile(file, "r").use { it.seek(length - 1); it.read() }
+    if (last != '\n'.code) file.appendText("\n")
+}
 
 /**
  * The values a saved track starts with in layer [layer] (as project.current
