@@ -103,7 +103,7 @@ class Editing(
             ADD, "Add feature", "Adds a feature to a layer being edited", Risk.EDIT, ADD_PARAMS,
             """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.5928]}, "properties": {"点名": "D001", "描述": "泉水出露"}}""",
         ) { buffer, p ->
-            buffer.add(p["geometry"].geometry(), (p["properties"] as? JsonObject) ?: JsonObject(emptyMap()), attachments(p["attachments"]))
+            buffer.add(p["geometry"].geometry(), (p["properties"] as? JsonObject) ?: JsonObject(emptyMap()), attachments(p["attachments"], emptySet()))
         },
         FeatureAction(
             GEOMETRY, "Change geometry", "Gives a feature a new geometry, or none", Risk.EDIT, GEOMETRY_PARAMS,
@@ -123,7 +123,7 @@ class Editing(
             Risk.EDIT, ATTACHMENTS_PARAMS,
             """{"layer": "野外点", "fid": 12, "attachments": [{"file": "$EXAMPLE_HASH", "type": "image/jpeg", "size": 2841203, "name": "露头.jpg"}]}""",
         ) { buffer, p ->
-            buffer.changeAttachments(p.fid(), attachments(p["attachments"]))
+            buffer.changeAttachments(p.fid(), attachments(p["attachments"], buffer.attachments(p.fid()).map { it.id }.toSet()))
         },
         FeatureAction(DELETE, "Delete feature", "Deletes a feature", Risk.DELETE, FID_PARAMS, """{"layer": "野外点", "fid": 12}""") { buffer, p ->
             buffer.delete(p.fid())
@@ -334,12 +334,19 @@ class Editing(
         // New features' temporary fids and the fids the store gave them.
         private fun fids(ids: Map<Long, Long>) = JsonObject(ids.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) })
 
-        // Attachments as actions give them; one without an id is new and gets one.
-        private fun attachments(json: JsonElement?): List<Attachment> = (json as? JsonArray).orEmpty().map { a ->
-            val o = a.jsonObject
+        // Attachments as actions give them for a feature that has those of [own]: one without an id, or with one it does
+        // not have (another feature's, listed there), is new and gets an id of its own, as an attachment never changes
+        // the row it is on (protocol v1 9.1). An id given twice stays one id, so it is still refused as twice.
+        private fun attachments(json: JsonElement?, own: Set<String>): List<Attachment> {
+            val fresh = HashMap<String, String>()
+            return (json as? JsonArray).orEmpty().map { a -> attachment(a.jsonObject, own, fresh) }
+        }
+
+        private fun attachment(o: JsonObject, own: Set<String>, fresh: MutableMap<String, String>): Attachment {
             fun text(key: String) = (o[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull
-            Attachment(
-                id = text("id") ?: UUID.randomUUID().toString(),
+            val given = text("id")
+            return Attachment(
+                id = given?.takeIf { it in own } ?: given?.let { fresh.getOrPut(it) { UUID.randomUUID().toString() } } ?: UUID.randomUUID().toString(),
                 file = text("file").orEmpty(),
                 type = text("type").orEmpty(),
                 size = (o["size"] as? JsonPrimitive)?.longOrNull ?: -1,
