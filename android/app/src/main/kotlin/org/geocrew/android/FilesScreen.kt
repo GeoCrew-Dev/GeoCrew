@@ -147,6 +147,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     var importing by remember { mutableStateOf<Pair<String, List<JsonObject>>?>(null) }
     val copiedText = stringResource(R.string.files_copied)
     val movedText = stringResource(R.string.files_moved)
+    val zippedText = stringResource(R.string.files_zipped)
+    val unzippedText = stringResource(R.string.files_unzipped)
     val shareText = stringResource(R.string.share)
     val openWithText = stringResource(R.string.files_open_with)
 
@@ -204,6 +206,21 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     }
 
     fun act(action: String, params: JsonObject, then: () -> Unit = {}) = actOn(action, listOf(params), then)
+
+    // Zips [entries] into one zip beside them, or unzips [entries]' one zip into a folder beside it, then says what came of it.
+    fun pack(action: String, params: JsonObject, said: String) = scope.launch {
+        val outcome = graph.invoke(action, params)
+        loads++
+        if (outcome !is Outcome.Done) {
+            failure = texts.of(outcome)
+            return@launch
+        }
+        val made = (outcome.output?.jsonObject?.get("path") as? JsonPrimitive)?.contentOrNull ?: return@launch
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(said.format(File(made).name))
+    }
+
+    fun zip(entries: List<FileEntry>) = pack(FileActions.ZIP, buildJsonObject { putJsonArray("paths") { entries.forEach { add(it.path) } } }, zippedText)
 
     // Leaving with a project still opened here for a file (its layers being picked), it closes as well.
     DisposableEffect(Unit) {
@@ -356,6 +373,10 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                     },
                     onShare = { shareAll(context, pickedEntries.map { File(it.path) }, shareText) },
                     onRename = { pickedEntries.singleOrNull()?.let { renaming = it } },
+                    onZip = {
+                        zip(pickedEntries)
+                        picked = emptySet()
+                    },
                     onDetails = { details = pickedEntries },
                     onDelete = { deleting = pickedEntries },
                 )
@@ -487,6 +508,14 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             onDelete = {
                 chosen = null
                 deleting = listOf(entry)
+            },
+            onZip = {
+                chosen = null
+                zip(listOf(entry))
+            },
+            onUnzip = {
+                chosen = null
+                pack(FileActions.UNZIP, buildJsonObject { put("path", entry.path) }, unzippedText)
             },
         )
     }

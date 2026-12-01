@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -285,6 +286,8 @@ internal fun FileSheet(
     onRename: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit,
+    onZip: () -> Unit,
+    onUnzip: () -> Unit,
     addLabel: String? = null,
     onAdd: () -> Unit = {},
 ) {
@@ -321,6 +324,8 @@ internal fun FileSheet(
             item(R.string.files_copy, Icons.Rounded.ContentCopy, onCopy)
             item(R.string.files_move, Icons.AutoMirrored.Rounded.DriveFileMove, onMove)
             item(R.string.files_rename, Icons.Rounded.DriveFileRenameOutline, onRename)
+            if (!entry.folder && entry.name.endsWith(".zip", ignoreCase = true)) item(R.string.files_unzip, Icons.Rounded.Unarchive, onUnzip)
+            item(R.string.files_zip, Icons.Rounded.FolderZip, onZip)
             item(R.string.files_details, Icons.Rounded.Info, onDetails)
             item(R.string.delete, Icons.Rounded.Delete, onDelete, MaterialTheme.colorScheme.error)
         }
@@ -336,6 +341,7 @@ internal fun PickBar(
     onMove: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
+    onZip: () -> Unit,
     onDetails: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -346,6 +352,7 @@ internal fun PickBar(
             // Folders are not shared; only one thing is renamed at a time.
             PickAction(R.string.share, Icons.Rounded.Share, onShare, enabled = !folders)
             PickAction(R.string.files_rename, Icons.Rounded.DriveFileRenameOutline, onRename, enabled = count == 1)
+            PickAction(R.string.files_zip, Icons.Rounded.FolderZip, onZip)
             PickAction(R.string.files_details, Icons.Rounded.Info, onDetails)
             PickAction(R.string.delete, Icons.Rounded.Delete, onDelete, color = MaterialTheme.colorScheme.error)
         }

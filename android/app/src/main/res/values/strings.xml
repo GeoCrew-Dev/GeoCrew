@@ -361,6 +361,10 @@
     <string name="files_clear">Clear</string>
     <string name="files_not_found">Nothing found</string>
     <string name="files_details">Details</string>
+    <string name="files_zip">Zip</string>
+    <string name="files_unzip">Unzip</string>
+    <string name="files_zipped">Zipped as “%1$s”</string>
+    <string name="files_unzipped">Unzipped into “%1$s”</string>
     <string name="files_location">Location</string>
     <string name="files_modified">Modified</string>
     <string name="files_size">Size</string>

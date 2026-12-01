@@ -349,6 +349,10 @@
     <string name="files_clear">清除</string>
     <string name="files_not_found">没有找到</string>
     <string name="files_details">属性</string>
+    <string name="files_zip">压缩</string>
+    <string name="files_unzip">解压</string>
+    <string name="files_zipped">已压缩成「%1$s」</string>
+    <string name="files_unzipped">已解压到「%1$s」</string>
     <string name="files_location">位置</string>
     <string name="files_modified">修改时间</string>
     <string name="files_size">大小</string>
