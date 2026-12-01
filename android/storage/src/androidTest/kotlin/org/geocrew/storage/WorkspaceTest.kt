@@ -386,8 +386,12 @@ class WorkspaceTest {
         val rock = info.getValue("layers").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "野外点" }
             .getValue("fields").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "岩性" }
         assertEquals("{砂岩／泥岩, 灰岩}", rock["domainName"]?.jsonPrimitive?.content, info.toString())
-        val domain = info["domains"]?.jsonObject?.get("{砂岩／泥岩, 灰岩}")?.jsonObject ?: error("no domain in ${info["domains"]}")
-        assertEquals(setOf("砂岩/泥岩", "灰岩"), domain["codedValues"]?.jsonObject?.keys, domain.toString())
+        // GDAL's JSON output splits keys at "/", so the values are read from the table itself.
+        val values = VectorDataset.open(path).use { ds ->
+            Json.parseToJsonElement(ds.sql("SELECT value FROM gpkg_data_column_constraints WHERE constraint_name = '{砂岩／泥岩, 灰岩}' ORDER BY value")).jsonArray
+                .map { it.jsonObject.getValue("properties").jsonObject.getValue("value").jsonPrimitive.content }
+        }
+        assertEquals(listOf("灰岩", "砂岩/泥岩").sorted(), values.sorted())
     }
 
     @Test
