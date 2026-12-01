@@ -96,3 +96,11 @@
   1. `prepare` 里，基线为 0（本机新建）且最后是删除的行，整行不发，它的附件行和待上传的文件也一起丢掉。
   2. 如果是有意保留"删过的痕迹"，就在协议里写明，并至少不上传照片。
   3. 改 `OutboxTest.kt:95` 那条的预期。
+
+## 安卓 core/sync
+
+`Merge.kt`、`Permissions.kt`、`Client.kt` 看完，没有找到能写出具体出错场景的问题。看过、但不算问题的几处：
+
+- `Merge.kt` 现在只在测试里用（`SharedCasesTest.kt`），和服务端 `server/internal/merge` 的规则对过，一致。数字按双精度比较，很大的整数会被当成相同；协议 7.2 已经把 `integer` 限在 ±(2^53 − 1) 以内，所以不算问题。
+- `Permissions.kt` 和服务端 `server/internal/perm` 用同一批样例（`protocol/testdata/permissions/cases.json`，83 条）检查，本机跑过都通过。
+- `Client.kt` 的 `pull` 没有 `layers` 参数，这一点算在第 5 条里。
