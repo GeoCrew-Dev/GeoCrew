@@ -677,7 +677,7 @@
     <string name="team_not_shared">Not shared</string>
     <string name="team_leave_here">Leave on this phone only</string>
     <string name="team_leave_here_body">On the server you\'re still a member. The leader can remove you.</string>
-    <string name="team_leave_here_leader">The server still has you as the leader.</string>
+    <string name="team_leave_here_leader">The team stays on the server with you as its leader. Once this phone leaves, no phone can manage the team. Better dissolve it when the server can be reached.</string>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and stops syncing with the team.</string>

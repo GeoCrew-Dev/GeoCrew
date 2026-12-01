@@ -643,7 +643,7 @@
     <string name="team_not_shared">还没共享</string>
     <string name="team_leave_here">只让这台手机退出</string>
     <string name="team_leave_here_body">服务器上你还是队员，组长可以把你移出。</string>
-    <string name="team_leave_here_leader">服务器上你还是组长。</string>
+    <string name="team_leave_here_leader">服务器上的团队还在，你还是组长。这台手机退出后，就没有哪台手机能管这个团队了。最好等能连上服务器再解散。</string>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在手机上，不再和团队同步。</string>
