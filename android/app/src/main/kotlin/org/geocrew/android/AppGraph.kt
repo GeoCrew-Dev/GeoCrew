@@ -70,7 +70,7 @@ class AppGraph(private val app: Application) {
     val registry = ActionRegistry()
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
-    val tracks = TrackRecorder(app)
+    val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
 
     /** Where each project's map was looking, for the next visit in this session. */
     val cameras = HashMap<String, CameraPosition>()

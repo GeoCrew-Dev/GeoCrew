@@ -411,6 +411,12 @@
     <string name="draw_unpick">取消选择</string>
     <string name="draw_put_here">放在这里</string>
     <string name="settings_map_cache">地图缓存</string>
+    <string name="settings_track_interval">取点间隔</string>
+    <string name="track_interval_value">%d 秒</string>
+    <string name="track_interval_body">记录轨迹时多久取一次位置。间隔短，轨迹细，也更费电。下次开始记录时生效。</string>
+    <string name="settings_track_step">最小距离</string>
+    <string name="track_step_value">%d 米</string>
+    <string name="track_step_body">离上一点不到这么远的位置不记（精度差时按精度的一半算），站着不动不会多出点来。</string>
     <string name="settings_snap_reach">吸附距离</string>
     <string name="snap_reach_body">画线、画面和移动节点时，准星离已有要素的节点或边多近才吸上去。</string>
     <string name="snap_reach_near">近（%d dp）</string>

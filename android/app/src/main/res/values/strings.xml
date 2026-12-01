@@ -430,6 +430,12 @@
     <string name="draw_unpick">Put down</string>
     <string name="draw_put_here">Put here</string>
     <string name="settings_map_cache">Map cache</string>
+    <string name="settings_track_interval">Position interval</string>
+    <string name="track_interval_value">%d s</string>
+    <string name="track_interval_body">How often a track takes a position. Shorter is finer and uses more battery. It applies from the next time a track starts.</string>
+    <string name="settings_track_step">Least distance</string>
+    <string name="track_step_value">%d m</string>
+    <string name="track_step_body">A position nearer than this to the last point is left out (half the accuracy, when that is more), so standing still adds no points.</string>
     <string name="settings_snap_reach">Snapping distance</string>
     <string name="snap_reach_body">How near the crosshair must be to a vertex or edge of a feature to snap to it, when drawing lines and areas and moving vertices.</string>
     <string name="snap_reach_near">Near (%d dp)</string>

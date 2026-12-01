@@ -93,6 +93,24 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(SNAPPING, on) }
     }
 
+    /** How often GNSS gives a position while a track records, in seconds (one of [TRACK_INTERVALS]); from the next start. */
+    var trackInterval by mutableStateOf(prefs.getInt(TRACK_INTERVAL, DEFAULT_TRACK_INTERVAL).takeIf { it in TRACK_INTERVALS } ?: DEFAULT_TRACK_INTERVAL)
+        private set
+
+    fun changeTrackInterval(seconds: Int) {
+        trackInterval = seconds
+        prefs.edit { putInt(TRACK_INTERVAL, seconds) }
+    }
+
+    /** The least a track's point is from the last before it, in metres (one of [TRACK_STEPS]). */
+    var trackStep by mutableStateOf(prefs.getInt(TRACK_STEP, DEFAULT_TRACK_STEP).takeIf { it in TRACK_STEPS } ?: DEFAULT_TRACK_STEP)
+        private set
+
+    fun changeTrackStep(metres: Int) {
+        trackStep = metres
+        prefs.edit { putInt(TRACK_STEP, metres) }
+    }
+
     /** How near the crosshair or a tap a vertex or edge must be to be snapped to, in dp (one of [SNAP_REACHES]). */
     var snapReach by mutableStateOf(prefs.getInt(SNAP_REACH, DEFAULT_SNAP_REACH).takeIf { it in SNAP_REACHES } ?: DEFAULT_SNAP_REACH)
         private set
@@ -220,6 +238,8 @@ class AppSettings(context: Context) {
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
         const val SNAP_REACH = "snap_reach_dp"
+        const val TRACK_INTERVAL = "track_interval_s"
+        const val TRACK_STEP = "track_step_m"
         const val RECENT_CRS = "recent_crs"
         const val RECENT_CRS_KEPT = 8
         const val FILE_SORT = "file_sort"
@@ -258,3 +278,9 @@ object AppLanguage {
 /** The snapping distances to choose from, in dp, and the one to begin with. */
 val SNAP_REACHES = listOf(8, 16, 24, 32)
 const val DEFAULT_SNAP_REACH = 16
+
+/** How often a track takes a position, in seconds, and the least step between its points, in metres: the choices and the defaults. */
+val TRACK_INTERVALS = listOf(1, 2, 5, 10)
+const val DEFAULT_TRACK_INTERVAL = 2
+val TRACK_STEPS = listOf(2, 5, 10, 20)
+const val DEFAULT_TRACK_STEP = 5
