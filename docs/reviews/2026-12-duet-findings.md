@@ -507,7 +507,7 @@
 
 ### 30. 定时备份把没传完的附件也复制进备份目录，而且永远不删
 
-- **已修**（12-01，`duet/2026-12`）：`Mirror` 遇到名字以点开头的目录整个跳过；测试 `backup_more_test.go` 的 `TestMirrorSkipsUploadsInProgress`。7 天没动静的上传清理还没做，见下面。
+- **已修**（12-01，`duet/2026-12`）：`Mirror` 遇到名字以点开头的目录整个跳过；测试 `backup_more_test.go` 的 `TestMirrorSkipsUploadsInProgress`。另外更正这一条第 4 步：7 天没动静的上传其实已经每小时清理（`api/v1_files.go` 调 `ExpiredUploads`，`docs/backlog.md` 第 330 行也记着），审阅时看漏了。
 
 - **位置**：`server/internal/backup/backup.go` 第 164 行：`Mirror` 只跳过"名字以点开头的文件"，没有跳过名字以点开头的目录；协议 v1 的分块上传把没传完的部分放在 `files/<工作组>/.uploads/<上传号>`（`internal/blob/blob.go` 第 82 行），目录名以点开头、里面的文件名不以点开头，于是照样复制。
 - **依据**：那一行的注释写着"uploads in progress"，本意是跳过还没传完的文件；那是给协议 v0 的 `.upload-*` 临时文件写的，v1 的上传目录后来才加。这次用一个临时测试确认过（建 `w1/.uploads/u1`，`Mirror` 以后备份目录里有它），测试没有提交。
@@ -859,6 +859,8 @@
 - **建议**：安卓在单个版本的更新源里跳过所有预发布；服务端 `parse` 要求正好三段、不认 `+`，或者在约定第 1 节写明两边都认什么。改哪边负责人定。
 
 ### 57. 服务端的 `GET /api/v1/info` 没声明 `files` 和 `realtime`，安卓也不看能力
+
+- **服务端部分已修**（12-01，`duet/2026-12`）：`v1Capabilities` 加上 `files`、`realtime`，`TestV1Info` 查六项都在。安卓按能力隐藏入口、一致性检查只在声明了才跑附件和实时通道，还没改。
 
 - **位置**：`server/internal/api/v1.go` 第 21 到 23 行（`v1Capabilities` 只有 `sync`、`chat`、`web`、`ai`，再按设置加 `create`）；安卓 `storage/.../SyncActions.kt` 第 157、158、199 行（只看 `sync` 和 `create`）。
 - **依据**：协议 v1 第 3.3 节："客户端只在服务端声明了某项能力时才打开对应的功能，没声明就隐藏，或者提示'服务器不支持'"；同一节的样例写的是 `["sync", "files", "realtime", "gdal"]`。
