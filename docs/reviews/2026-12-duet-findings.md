@@ -802,7 +802,7 @@
 
 ### 53. 威胁模型说令牌和 AI Key "用 Keystore 保护"，代码里是明文放在应用私有目录
 
-- **位置**：安卓 `storage/.../SyncAccounts.kt` 第 41 到 54 行：每个团队工程的服务器地址、成员 ID 和令牌写成一个 JSON 文件，放在 `noBackupFilesDir/sync`（`app/.../AppGraph.kt` 第 155、160 行），没有加密。`app/.../AiAssistant.kt` 第 61 到 83 行：自己设的模型服务的 Key 放在 `SharedPreferences`（`geocrew-ai`），也是明文。整个安卓代码里用到 Android Keystore 的只有在线工程的加密（`Sealing.kt`）和证书固定（`Pinning.kt`，那是信任库，不是存密钥）。
+- **位置**：安卓 `storage/.../SyncAccounts.kt` 第 41 到 54 行：每个团队工程的服务器地址、成员 ID 和令牌写成一个 JSON 文件，放在 `noBackupFilesDir/sync`（`app/.../AppGraph.kt` 第 155、160 行），没有加密。`app/.../AiAssistant.kt` 第 61 到 83 行：自己设的模型服务的 Key 放在 `SharedPreferences`（`geocrew-ai`），也是明文。天地图的 Key 同样是明文文件（`app/.../MapSources.kt` 第 12 行，`noBackupFilesDir/keys/tianditu`；它本来就写在每个瓦片请求的网址里，泄露的后果比另两样小）。整个安卓代码里用到 Android Keystore 的只有在线工程的加密（`Sealing.kt`）和证书固定（`Pinning.kt`，那是信任库，不是存密钥）。
 - **依据**：`docs/threat-model.md` 第 19 行"手机丢失"一行的对策："令牌和 Key 只放在应用私有目录，用 Keystore 保护"。
 - **出错的具体场景**（按代码推）：
   1. 组员的手机丢了，被人拿去用电脑读出应用私有目录（手机已经 root 过，或者有能读整机存储的取证工具）。
