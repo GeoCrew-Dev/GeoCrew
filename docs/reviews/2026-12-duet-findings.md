@@ -32,6 +32,7 @@
 - **出错的具体场景**：工作区已归档，有 `manage_workspace` 的人发 `PATCH /workspaces/{ws}` `{"member_dms": false}` 或 `{"keep_lease_days": 0}`，服务端照改并返回 200，而不是 409。`api/v1.go:303` 也没有另外拦。
 - **把握**：低。协议里的"改设置"可能只指 `manage_settings` 管的共享设置，不包括工作区本身的这几项；这一点要负责人定。
 - **建议**：先在协议 5.1 写清楚归档时哪些项能改。如果只许"重新打开"，`UpdateWorkspace` 在 `ArchivedAt != nil` 时，除了 `archived: false` 以外都返回 `ErrArchived`。
+- **同类的一处**（12-01 下午补）：团队的模型服务设置 `PUT /ai` 和按人设额度 `PUT /ai/quotas/{member}`（`store/sqldb/v1_ai.go` 的 `SetAISettings`、`SetAIQuota`）归档期间也照改；协议 13.1 没写归档怎么办，同一节的 13.3 记录开关写明了 `409 archived`，代码也照做了。和上面一起定。
 
 ### 3. 附件行删掉以后，文件还能下载
 
