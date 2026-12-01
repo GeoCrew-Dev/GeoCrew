@@ -426,7 +426,7 @@
       }
     },
     {
-      "name": "a change sent again after its answer was lost finds its own value and changes nothing (6.4 rule 2)",
+      "name": "a later change of the same client that sends the value its earlier change already set changes nothing (6.4 rule 2; the same change id sent again is answered duplicate before any merge, 8.1)",
       "row": { "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 8 } } },
       "change": {
         "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
