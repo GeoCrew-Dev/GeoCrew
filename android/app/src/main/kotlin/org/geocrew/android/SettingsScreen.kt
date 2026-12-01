@@ -425,7 +425,6 @@ fun KeyDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) 
     )
 }
 
-// A cache size in MB as people read it: 500 MB, 1 GB.
 // One of a few [choices], with a word on what it does: picking one closes it.
 @Composable
 private fun ChoiceDialog(title: String, body: String, choices: List<Int>, chosen: Int, label: @Composable (Int) -> String, onDismiss: () -> Unit, onChoose: (Int) -> Unit) {
@@ -466,4 +465,5 @@ private fun snapReachName(dp: Int): String = stringResource(
     dp,
 )
 
+// A cache size in MB as people read it: 500 MB, 1 GB.
 private fun cacheSize(mb: Int): String = if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"
