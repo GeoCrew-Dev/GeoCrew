@@ -420,6 +420,9 @@
     <string name="style_categorized">分类</string>
     <string name="style_field">字段</string>
     <string name="style_other">其他</string>
+    <plurals name="style_left_out">
+        <item quantity="other">最多列 %2$d 类，还有 %1$d 个值归在“其他”里</item>
+    </plurals>
     <string name="color_more">更多颜色</string>
     <string name="color_hex">十六进制</string>
     <string name="color_red">红</string>

@@ -439,6 +439,10 @@
     <string name="style_categorized">By value</string>
     <string name="style_field">Field</string>
     <string name="style_other">Other</string>
+    <plurals name="style_left_out">
+        <item quantity="one">At most %2$d classes are listed; %1$d more value goes to Other</item>
+        <item quantity="other">At most %2$d classes are listed; %1$d more values go to Other</item>
+    </plurals>
     <string name="color_more">More colours</string>
     <string name="color_hex">Hex</string>
     <string name="color_red">Red</string>

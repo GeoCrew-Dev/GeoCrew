@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -204,13 +205,22 @@ const val MAX_CLASSES = 100
  * palette. Blank values are left to the layer's colour.
  */
 fun classesFor(features: JsonArray, field: String, kept: List<StyleClass>): List<StyleClass> {
-    val values = features.mapNotNull { f ->
-        (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    }.distinct().sortedWith(NaturalOrder)
+    val values = valuesOf(features, field).sortedWith(NaturalOrder)
     val known = kept.map { it.value }.toSet()
     val added = values.filter { it !in known }.mapIndexed { i, v -> StyleClass(v, CLASS_COLORS[(kept.size + i) % CLASS_COLORS.size]) }
     return (kept + added).take(MAX_CLASSES)
 }
+
+/** How many values of [field] in [features] have no class of their own, past [MAX_CLASSES], and so take the layer's colour. */
+fun valuesLeftOut(features: JsonArray, field: String, classes: List<StyleClass>): Int {
+    val listed = classes.map { it.value }.toSet()
+    return valuesOf(features, field).count { it !in listed }
+}
+
+// The values of [field] in [features], each once; blank ones are left out.
+private fun valuesOf(features: JsonArray, field: String): List<String> = features.mapNotNull { f ->
+    (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+}.distinct()
 
 /** The number field types: a graduated style ranges over them, and they can have a value range. */
 val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -394,6 +404,16 @@ fun StyleDialog(
                     FieldChips(fields, chosen) { if (it != chosen) categorize(it) }
                     classes.forEachIndexed { i, c -> ClassRow(c.value, c.color) { picking = Pick.Class(i) } }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    // Values past the most a style lists go to "Other": the user is told how many.
+                    val leftOut = chosen?.let { remember(features, it, classes) { valuesLeftOut(features, it, classes) } } ?: 0
+                    if (leftOut > 0) {
+                        Text(
+                            pluralStringResource(R.plurals.style_left_out, leftOut, leftOut, MAX_CLASSES),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 StyleMode.GRADUATED -> {
                     val chosen = number
