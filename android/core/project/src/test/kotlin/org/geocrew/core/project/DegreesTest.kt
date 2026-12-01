@@ -33,6 +33,23 @@ class DegreesTest {
     }
 
     @Test
+    fun chineseHemisphereWordsAsOnFieldSheets() {
+        near(114.30513888888889, "东经114°18′18.5″")
+        near(114.30513888888889, "东经 114°18′18.5″")
+        near(-114.5, "西经114°30′")
+        near(30.6, "北纬30°36′")
+        near(-30.6, "南纬 30.6")
+        near(30.6, "30°36′北纬")
+        near(114.5, "114.5东经")
+        assertEquals(30.6, Degrees.parse("北纬30°36′", Degrees.Axis.LATITUDE)!!, 1e-9)
+        assertNull(Degrees.parse("北纬30°36′", Degrees.Axis.LONGITUDE), "a latitude where a longitude goes")
+        assertNull(Degrees.parse("东纬30"), "纬 does not go with 东")
+        assertNull(Degrees.parse("北经30"), "经 does not go with 北")
+        assertNull(Degrees.parse("东经"), "no number")
+        assertNull(Degrees.parse("经30"), "经 without a hemisphere")
+    }
+
+    @Test
     fun hemispheresAndSigns() {
         near(-114.5, "114°30'W")
         near(-114.5, "W114°30'")

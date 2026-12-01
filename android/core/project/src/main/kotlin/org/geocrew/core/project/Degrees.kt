@@ -6,7 +6,8 @@ import kotlin.math.abs
  * Longitudes and latitudes as people write them in the field: decimal degrees
  * (114.30514), degrees and minutes (114°18.308′), or degrees, minutes and
  * seconds (114°18′18.5″, or 114 18 18.5), with or without a hemisphere (E, W,
- * N, S, or 东, 西, 北, 南) before or after. West and south are negative.
+ * N, S, or 东, 西, 北, 南, also 东经, 北纬 and the like) before or after. West and south
+ * are negative.
  */
 object Degrees {
     private val HEMISPHERES = mapOf('E' to 1, 'N' to 1, 'W' to -1, 'S' to -1, '东' to 1, '北' to 1, '西' to -1, '南' to -1)
@@ -33,8 +34,14 @@ object Degrees {
         var t = plain.replace("''", "\"")
         if (t.isEmpty()) return null
         var sign = 1
-        HEMISPHERES[t.first()]?.let { sign = it; t = t.drop(1) }
-        HEMISPHERES[t.lastOrNull() ?: ' ']?.let { sign *= it; t = t.dropLast(1) }
+        // 东经, 西经, 北纬 and 南纬 as written on field sheets: the 经 or 纬 goes with its hemisphere.
+        HEMISPHERES[t.first()]?.let { sign = it; t = t.drop(if (t.length > 1 && fits(t[0], t[1])) 2 else 1) }
+        if (t.length > 1 && fits(t[t.length - 2], t.last())) {
+            sign *= HEMISPHERES.getValue(t[t.length - 2])
+            t = t.dropLast(2)
+        } else {
+            HEMISPHERES[t.lastOrNull() ?: ' ']?.let { sign *= it; t = t.dropLast(1) }
+        }
         t = t.trim()
         if (t.startsWith("-")) {
             sign = -sign
@@ -52,6 +59,10 @@ object Degrees {
         val degrees = numbers[0] + numbers.getOrElse(1) { 0.0 } / 60 + numbers.getOrElse(2) { 0.0 } / 3600
         return sign * degrees
     }
+
+    /** Whether [axisWord] (经 or 纬) belongs after the Chinese hemisphere [hemisphere]. */
+    private fun fits(hemisphere: Char, axisWord: Char): Boolean =
+        (axisWord == '经' && hemisphere in "东西") || (axisWord == '纬' && hemisphere in "北南")
 
     /** Whether [text] is written as more than plain decimal degrees: it then deserves its decimal value shown. */
     fun isSexagesimal(text: String): Boolean = parse(text) != null && Numbers.double(text) == null
