@@ -473,7 +473,9 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             // Into the open project; with none open (the file manager opened at home), into one picked first.
             addLabel = when {
-                entry.kind != "raster" && entry.kind != "vector" && entry.kind != "archive" -> null
+                // A CSV with geometry or a GeoJSON named .json counts as a document by its name, yet may import; reading it first tells.
+                entry.kind != "raster" && entry.kind != "vector" && entry.kind != "archive" &&
+                    entry.name.substringAfterLast('.').lowercase() !in setOf("csv", "json") -> null
                 project != null -> stringResource(if (entry.kind == "raster") R.string.files_add_to else R.string.files_import_to, project.orEmpty())
                 else -> stringResource(if (entry.kind == "raster") R.string.files_add_to_project else R.string.files_import_to_project)
             },
