@@ -675,3 +675,15 @@
 - **建议**：`plugins.md` 的状态行改成"旧版安卓（`android-legacy`）支持；重写后的安卓还没做，ADR 0012 定了以后可能换成别的接口"，`protocol/README.md` 那一行跟着标"旧版"；`releases.md` 的插件接口一行和"已发布的版本"表里的 `1` 等新版做了再填。协议文档按规矩不在这次改，请负责人定。
 - **同类的一处**：`protocol/docs/actions.md` 第 2 节"常用口令"列了十几种口令（打个点、拍照、今天做了多少、附近有哪些点、岩性 花岗岩、120∠35……）、引导式定点、语音播报和免手持，第 3 行还说组长的限制走"协议 2.2 的 `ai_limits`、`record_rules`"（v0 的设置）。重写后的安卓 `core/ai/.../OfflineCommands.kt` 只认撤销、重做、保存、同步四类，也没有语音。这份文档同样是旧版的样子，建议一起标"旧版"或按新版改写。手册第 12 章是按新版代码写的，不受影响。
 - **还有一处**：`protocol/README.md` 第 7 行写"v1 正在写……现行实现仍是 v0"。现在服务端两版都有，重写后的安卓只说 v1（`Client.kt` 全走 `/api/v1/`），这句也该跟着改。
+
+## 安卓导入 Shapefile 的编码（收尾时加看）
+
+### 43. 没写编码的 GBK Shapefile，导进来中文是乱码，同勘不提示也不能选编码
+
+- **位置**：安卓 `storage/.../ImportActions.kt` 第 61 行：`VectorDataset.open(gdalPath(file), update = false, wal = false)`，没带打开选项；安卓代码里搜不到 `SHAPE_ENCODING`、`ENCODING`、`GBK`、`CP936`（导出那边 `Exports.kt` 第 86 行写死了 UTF-8）
+- **依据**：国内很多 Shapefile 是 GBK 编码，而且常常既没有 `.cpg`，`.dbf` 头里的代码页也是空的（从 MapGIS 等软件转出来、或者只拷了 `.shp .shx .dbf .prj` 四个文件）。这时 GDAL 不知道是 GBK，中文字段值会读错（按我对 GDAL Shapefile 驱动的理解，会当成 ISO-8859-1 转，变成 `ÖÐÎÄ` 这样的字）。`docs/backlog.md` 第 150 行只记了"导出用 GBK"，导入这边没有。
+- **出错的具体场景**（推测，没在真机上试）：
+  1. 组长从单位电脑上拷来一份老的地质图 Shapefile（GBK，没有 `.cpg`），组员在同勘里导入。
+  2. 图层导进来了，岩性、地层代号这些中文字段全是乱码。导入时没有任何提示，乱码已经写进工程，再导出也还是乱码。
+- **把握**：中（代码对过：没有编码选项；GDAL 在没有编码信息时具体按什么读，凭的是对 GDAL 的了解，待核实）。
+- **建议**：导入前的试读结果里带上 GDAL 认出的编码（图层元数据 `SOURCE_ENCODING`）；认不出时，在导入对话框里让人选"UTF-8 / GBK"，再用打开选项 `ENCODING=CP936` 读。手册第 8、13 章这次先写了导进来乱码时在电脑上用 QGIS 转成 GeoPackage 再导的办法（没写补 `.cpg`：手机上的 GDAL 有没有 GBK 转码能力不知道）。
