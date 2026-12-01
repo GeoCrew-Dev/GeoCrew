@@ -324,7 +324,7 @@
 
 ### 19. 别人删了这一行，这次修改只改了已经从图层删掉的字段，这一行也会被恢复
 
-- **位置**：`server/internal/merge/merge.go:146`（`case deleted && concurrent(*out.Deleted) && len(ch.Set) > 0`）；安卓 `core/sync/Merge.kt:113` 写法一样
+- **位置**：`server/internal/merge/merge.go:147`（`case deleted && concurrent(*out.Deleted) && len(ch.Set) > 0`）；安卓 `core/sync/Merge.kt:113` 写法一样
 - **依据**：协议 6.4 规则 6："别人删除了这一行……而这次修改改了字段：字段照常合并，这一行恢复"。规则 4：改的是已删字段时，"这次修改写进冲突记录（`deleted_field`）"。两条碰到一起时，算不算"改了字段"，协议没说；`protocol/testdata/merge/cases.json` 的 24 条样例里也没有这种情况。
 - **出错的具体场景**：
   1. 组长把图层里的"备注"字段删了。
