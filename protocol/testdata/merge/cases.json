@@ -505,6 +505,36 @@
         },
         "conflicts": []
       }
+    },
+    {
+      "name": "choosing a conflict's lost value is an ordinary change based on the conflict's seq at the server's time: an edit made since then loses and is recorded (8.3)",
+      "row": { "fields": { "f1": { "value": "c", "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m1", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "a", "edited_at": "2026-11-25T12:00:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 } } },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "a", "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 },
+            "lost": { "value": "c", "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 } }
+        ]
+      }
+    },
+    {
+      "name": "choosing a refused delete deletes again from the conflict's seq: an edit made since then refuses it again (8.3, 6.4 rule 5)",
+      "row": { "fields": { "f1": { "value": "c", "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m1", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "delete": { "value": true, "edited_at": "2026-11-25T12:00:00Z" }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "c", "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 } } },
+        "conflicts": [
+          { "kind": "delete_rejected", "lost": { "value": true, "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 } }
+        ]
+      }
     }
   ]
 }
