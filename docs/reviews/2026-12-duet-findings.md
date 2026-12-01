@@ -111,6 +111,12 @@
 
 看了 `internal/blob`、`internal/netguard`、`internal/realtime/v1hub.go`。`blob` 每次写入和合并都核对 SHA-256，路径只接受十六进制，没找到问题；`netguard` 按实际拨号的地址检查，模型服务和推送都不走环境代理、不跟随跳转，没找到问题。
 
+又看了 `internal/backup`、`internal/tlscert`、`internal/mcp`（连同 `api/mcp.go`）：
+
+- `backup` 先写到 `.partial` 再改名，附件只增不删，没找到问题。
+- `tlscert` 私钥文件权限 600，先写私钥再写证书，没找到问题。它的说明写着"换了地址不用重新邀请"，但手机上没有改地址的动作，见第 11 条；官网 `server.md` 原来写的"服务器 IP 变了，手机上改地址就行"已经改掉。
+- MCP 接口挂在 `/api/v0` 下，v0 和 v1 的成员、令牌是两套表，v1 的令牌在 v0 上认不出来，所以 v1 按图层设的权限不会经 MCP 被绕开。
+
 ### 7. 成员被移出或离开后，这个人最后的位置还会发给别人，最长 15 分钟
 
 - **位置**：`server/internal/realtime/v1hub.go:257`（`kick` 只断开连接，不删 `r.positions`）、`:325`（`recentLocked` 把 15 分钟内的位置放进 `hello`）
