@@ -293,8 +293,12 @@ fun MapScreen(
     val locationOffText = stringResource(R.string.location_off)
     // Whether the map may show where the phone is; granted later, it shows from then on.
     var located by remember { mutableStateOf(mayLocate(context)) }
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val preciseText = stringResource(R.string.location_precise_needed)
+    // Fine and coarse together: from Android 12 the system ignores a request for fine location alone.
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
         if (granted) located = true
+        if (!granted && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) failure = preciseText
         if (granted && wantsSharing) {
             sharing = true
             projectId?.let { graph.settings.sharePosition(it, true) }
@@ -309,7 +313,7 @@ fun MapScreen(
     var coneZoom by remember { mutableStateOf(0.0) }
     val locate: suspend () -> Fix? = {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             null
         } else {
             currentFix(context).also { if (it == null) failure = noFixText }
@@ -1347,7 +1351,7 @@ fun MapScreen(
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             return
         }
         scope.launch {
@@ -1389,7 +1393,7 @@ fun MapScreen(
     // A track records with location granted (asked for first) and on.
     fun mayRecord(): Boolean {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             return false
         }
         if (context.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
@@ -1652,7 +1656,7 @@ fun MapScreen(
             MapTool.SHARE_POSITION -> {
                 if (!sharing && !mayLocate(context)) {
                     wantsSharing = true
-                    askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 } else {
                     sharing = !sharing
                     projectId?.let { graph.settings.sharePosition(it, sharing) }

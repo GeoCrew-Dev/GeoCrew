@@ -296,6 +296,7 @@
     <string name="track_save_title">轨迹存到哪个图层</string>
     <string name="track_new_in">新轨迹 · %1$s</string>
     <string name="layer_default_track">轨迹</string>
+    <string name="location_precise_needed">同勘要用精确位置，请在系统设置里给同勘打开精确位置。</string>
     <string name="location_off">定位已关闭</string>
     <string name="files">文件</string>
     <string name="files_geocrew">GeoCrew</string>

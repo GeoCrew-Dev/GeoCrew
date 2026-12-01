@@ -307,6 +307,7 @@
     <string name="track_save_title">Save track to which layer</string>
     <string name="track_new_in">New track · %1$s</string>
     <string name="layer_default_track">Tracks</string>
+    <string name="location_precise_needed">GeoCrew needs precise location. Turn it on for GeoCrew in the system settings.</string>
     <string name="location_off">Location is off</string>
     <string name="files">Files</string>
     <string name="files_geocrew">GeoCrew</string>
