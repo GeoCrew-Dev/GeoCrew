@@ -63,7 +63,7 @@
   2. 只对图片等安全的类型直接显示，其余一律 `Content-Type: application/octet-stream` 加 `Content-Disposition: attachment`。
   3. 再加 `Content-Security-Policy: sandbox`，即使被当成网页也不能运行脚本。
   4. 补一条测试：上传 HTML 内容后下载，响应头里没有 `text/html`。
-- **已修**（2026-12-01，duet/2026-12）：`v1GetFile` 不再猜类型，固定回 `Content-Type: application/octet-stream`（和 OpenAPI 写的一致），加了 `X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Content-Security-Policy: sandbox`，测试核对了这几个响应头。协议 v0 的 `getFile` 仍按上传时报的类型回（旧版，没改）；缓存那行是第 25 条，没动。
+- **已修**（2026-12-01，duet/2026-12）：`v1GetFile` 不再猜类型，固定回 `Content-Type: application/octet-stream`（和 OpenAPI 写的一致），加了 `X-Content-Type-Options: nosniff`、`Content-Disposition: attachment`、`Content-Security-Policy: sandbox`，测试核对了这几个响应头。协议 v0 的 `getFile` 同样修了：只有图片（SVG 除外）、声音、视频按上传时报的类型回，其余一律当下载，也加了 `nosniff` 和沙箱 CSP；本机跑过一致性检查，66 项全过。缓存那行是第 25 条，没动。
 
 ## 安卓 storage
 
