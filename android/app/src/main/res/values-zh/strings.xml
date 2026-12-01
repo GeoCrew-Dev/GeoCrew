@@ -779,7 +779,7 @@
     <string name="web_login_code">电脑上显示的码</string>
     <string name="web_login_next">下一步</string>
     <string name="web_login_confirm">让“%1$s”用你的身份登录？</string>
-    <string name="web_login_warning">只在你自己的电脑上同意。以后可以在团队的设备列表里让它退出。</string>
+    <string name="web_login_warning">只在你自己的电脑上同意。用完记得在网页上退出登录。</string>
     <string name="web_login_allow">同意</string>
     <string name="web_login_done">“%1$s”已经登录。</string>
     <string name="web_login_bad_code">码不对或已经过期，看看电脑上显示的码。</string>

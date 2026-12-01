@@ -822,7 +822,7 @@
     <string name="web_login_code">Code on the computer</string>
     <string name="web_login_next">Next</string>
     <string name="web_login_confirm">Let %1$s use your account?</string>
-    <string name="web_login_warning">Only allow your own computer. You can sign it out later in the device list of the team.</string>
+    <string name="web_login_warning">Only allow your own computer, and sign out on the web page when you are done.</string>
     <string name="web_login_allow">Allow</string>
     <string name="web_login_done">%1$s is signed in.</string>
     <string name="web_login_bad_code">That code is wrong or has run out. Check the code on the computer.</string>
