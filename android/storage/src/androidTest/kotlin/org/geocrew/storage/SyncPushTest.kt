@@ -299,6 +299,15 @@ class SyncPushTest {
         run(Editing.ATTACHMENTS, """{"layer": "野外点", "fid": $fid, "attachments": []}""")
         run(Editing.SAVE, """{"layer": "野外点"}""")
         assertEquals(2, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+
+        // A point made and deleted before it ever went: nor do its photo's files (review finding 6).
+        addWith("D003", photo("c.jpg", Color.GREEN))
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals(4, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+        val third = workspace.current!!.target("野外点").store.features().first { it.properties["点名"]?.jsonPrimitive?.content == "D003" }.fid
+        run(Editing.DELETE, """{"layer": "野外点", "fid": $third}""")
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals(2, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
     }
 
     @Test
