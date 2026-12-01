@@ -813,6 +813,15 @@
 - **把握**：高（文档和代码都对过）。实际风险中低，要先有人能读整机存储。
 - **建议**（要负责人定）：要么照威胁模型做，用 Keystore 里的密钥加密令牌和 Key 再存（AndroidX Security 的 `EncryptedFile` 要先写 ADR、更新 `docs/licenses.md`，也可以和 `Sealing.kt` 一样直接用 Keystore 的 AES-GCM，不加依赖）；要么把威胁模型改成实际的样子："放在应用私有目录、不备份，手机被 root 或取证时挡不住，靠组长吊销"。
 
+### 54. 安卓安装包里没有第三方的许可证全文，LGPL 组件也没写源码去哪拿
+
+- **位置**：安卓 `app/.../AboutScreen.kt` 第 141 到 146 行，「开源许可」一项只有一句话（`about_licenses_body`：「GDAL、PROJ、GEOS、SQLite、MapLibre Native、Kotlin、Jetpack Compose 等库，各自按其开源许可使用。」），点了没有反应；`app/src/main/assets/` 不存在，`app/build.gradle.kts` 里也没有生成许可证清单的步骤。`.github/workflows/android-release.yml` 发布时只附 APK、`SHA256SUMS` 和更新说明，没有第三方声明文件。服务端发布（`server-release.yml`）也没有；服务端只有网页端的 `/licenses.txt`（`internal/webui/webui.go` 第 26 行），按注释是网页端打进去的包。
+- **依据**：`docs/licenses.md` 第 5 节"每次发布都附上第三方声明文件。对 LGPL 组件，写明源码的获取方式"；同一文件里 MapLibre Native 一行写着"要求在开源许可页里附上版权声明和许可证全文"。BSD、MIT、Apache-2.0 都要求分发时带上版权声明和许可证文本；GEOS、libiconv 是 LGPL-2.1，要让拿到程序的人知道去哪拿源码。`docs/reviews/2026-11-25-plan-review.md` 第 277 行也记着这个承诺。
+- **出错的具体场景**：第一个正式版按现在的样子发出去，安装包和发布页上都没有这些库的许可证全文和 LGPL 源码的去处，和项目自己写的承诺、这些许可证的要求对不上。
+- **不影响的**：功能没有影响；还没发布过任何版本，现在补来得及。网页端的 `/licenses.txt` 已经做了。
+- **把握**：中（安卓这边对过代码和工作流；GeoCrew-Native 编出来的 `.so` 自己带不带许可证文本，没去看那个仓库；服务端的 `/licenses.txt` 里有没有 Go 依赖，没细看生成脚本）。
+- **建议**（要负责人定）：发布前做一个第三方声明文件（安卓一份、服务端一份），附在发布页上，并放进安卓的 `assets/`，让「开源许可」点开能看全文；LGPL 的 GEOS、libiconv 写明源码在 GeoCrew-Native 的哪个标签。这一步动构建和工作流，不在这次能改的范围里。
+
 ## 一致性检查还没覆盖的协议 v1 规则（收尾时加看，不编号）
 
 按 `protocol/conformance` 里每项检查的名称和代码搜了一遍（66 项，v1 的在 `v1*.go`），下面这些协议 v1 的规则现在没有一项检查碰到。按名称和关键词搜的，可能漏看；服务端自己的单元测试和存储契约测试里可能有，没有逐条对。
