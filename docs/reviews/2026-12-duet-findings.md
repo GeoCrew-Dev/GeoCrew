@@ -227,3 +227,20 @@
   1. `leave()` 里，只有 `/sdcard/GeoCrew` 里还没有工程时才 `chooseOwnFolder()`；已经有工程的，跳过只当这次不问。
   2. 或者在"所有文件访问"重新打开、而 `/sdcard/GeoCrew` 里有工程时，提示一次要不要换回去。
   3. 权限页的提醒文字在这种情况下写明"已有的工程会暂时看不到"。
+
+## server `internal/overview`、`internal/metrics`（收尾时加看）
+
+`metrics` 按路由模式（`r.Pattern`）计数，不按实际路径，标签里不会带出工作组号、成员号，路由再多也不会无限增长，没找到问题。`config` 只是读参数和环境变量，略看。
+
+### 14. 管理页的概览和 `/metrics` 只数协议 v0 的工作组，手机现在建的团队都不在里面
+
+- **位置**：`server/internal/overview/overview.go:80`（`st.Workspaces`）；`server/internal/api/metrics.go:33`–`40`（`geocrew_workspaces`）；`server/internal/store/sqldb/store.go:125`（`wsSelect` 读的是 `workspaces` 表）
+- **依据**：`Workspaces` 只查 v0 的 `workspaces` 表，成员、记录也是按 v0 读的。手机共享工程、加入团队走的是 `/api/v1/workspaces`、`/api/v1/join`（`android/core/sync/.../Client.kt:202`、`214`），存在 `v1_workspaces` 等表里。
+- **出错的具体场景**：
+  1. 管服务器的人按 `server/README.md` 开了管理页，组长在手机上共享了工程，组员加入、同步了一周。
+  2. 打开管理页看概览：工作组一个都没有，成员 0、记录 0、附件 0（附件也是按 v0 工作组逐个数的）。
+  3. 管服务器的人以为数据没传上来，或者以为服务器出了问题，可能去重装、清数据。用 Prometheus 盯 `geocrew_workspaces` 的，看到的也一直是 0。
+- **把握**：高（表名和调用对过；没有实际开管理页看）
+- **建议**：
+  1. 概览和 `geocrew_workspaces` 改成同时数 v1 的团队（成员按 `v1_members`，记录按 v1 的行，附件按 v1 的附件），或者分开两栏写"旧版工作组""团队"。
+  2. 修好之前，`server/README.md` 的"管理页"一节先写明：概览只显示旧版（v0）的工作组。
