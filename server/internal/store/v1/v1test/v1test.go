@@ -1765,11 +1765,12 @@ func uploads(t *testing.T, open Opener) {
 		t.Fatal(err)
 	}
 	point, att := uuid(60), uuid(61)
-	pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(600), Layer: layerA, Row: point, Set: map[string]merge.Edit{"f1": edit(`"p"`, t0)}})
-	if r := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(601), Layer: v1.TableAttachments, Row: att, Set: map[string]merge.Edit{
+	placed := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(600), Layer: layerA, Row: point, Set: map[string]merge.Edit{"f1": edit(`"p"`, t0)}})
+	attached := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(601), Layer: v1.TableAttachments, Row: att, Set: map[string]merge.Edit{
 		"target_layer": edit(`"`+layerA+`"`, t0), "target_row": edit(`"`+point+`"`, t0),
-		"file": edit(`"`+photoSHA+`"`, t0), "type": edit(`"image/jpeg"`, t0)}}); r.Status != v1.Applied {
-		t.Fatalf("attachment: %+v", r)
+		"file": edit(`"`+photoSHA+`"`, t0), "type": edit(`"image/jpeg"`, t0)}})
+	if attached.Status != v1.Applied {
+		t.Fatalf("attachment: %+v", attached)
 	}
 	if visible, uploaded, err := s.FileAccess(ctx, tm.ws, b, photoSHA); err != nil || !visible || uploaded {
 		t.Fatalf("referenced, not yet uploaded: %v %v %v", err, visible, uploaded)
@@ -1794,6 +1795,36 @@ func uploads(t *testing.T, open Opener) {
 	}
 	if visible, _, _ := s.FileAccess(ctx, tm.ws, b, photoSHA); visible {
 		t.Fatal("a file of a hidden layer is downloadable")
+	}
+	if err := s.SetLayerOverride(ctx, tm.ws, l, layerA, perm.Base, map[string]perm.Level{perm.ViewLayer: perm.All}); err != nil {
+		t.Fatal(err)
+	}
+	if visible, _, _ := s.FileAccess(ctx, tm.ws, b, photoSHA); !visible {
+		t.Fatal("the layer shown again, its file is not")
+	}
+	// A deleted attachment keeps its file to nobody (review finding 3), as a deleted message does (protocol 11.4).
+	gone := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(602), Layer: v1.TableAttachments, Row: att, BaseSeq: attached.Seq,
+		Delete: &merge.Edit{Value: json.RawMessage("true"), EditedAt: t0.Add(time.Minute)}})
+	if gone.Status != v1.Applied || len(gone.Conflicts) != 0 {
+		t.Fatalf("deleting the attachment: %+v", gone)
+	}
+	if visible, _, _ := s.FileAccess(ctx, tm.ws, b, photoSHA); visible {
+		t.Fatal("the file of a deleted attachment is downloadable")
+	}
+	if r := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(603), Layer: v1.TableAttachments, Row: att, BaseSeq: gone.Seq,
+		Delete: &merge.Edit{Value: json.RawMessage("false"), EditedAt: t0.Add(2 * time.Minute)}}); r.Status != v1.Applied {
+		t.Fatalf("restoring the attachment: %+v", r)
+	}
+	if visible, _, _ := s.FileAccess(ctx, tm.ws, b, photoSHA); !visible {
+		t.Fatal("the file of a restored attachment is not downloadable")
+	}
+	// Nor does the file of a deleted row.
+	if r := pushOne(t, s, tm.ws, a, t0, v1.Change{ID: uuid(604), Layer: layerA, Row: point, BaseSeq: placed.Seq,
+		Delete: &merge.Edit{Value: json.RawMessage("true"), EditedAt: t0.Add(3 * time.Minute)}}); r.Status != v1.Applied || len(r.Conflicts) != 0 {
+		t.Fatalf("deleting the row: %+v", r)
+	}
+	if visible, _, _ := s.FileAccess(ctx, tm.ws, b, photoSHA); visible {
+		t.Fatal("the file of a deleted row is downloadable")
 	}
 
 	// A wrong hash drops the upload.
