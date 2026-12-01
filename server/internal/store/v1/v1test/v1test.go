@@ -57,6 +57,7 @@ func Run(t *testing.T, open Opener) {
 		{"AILogs", aiLogs},
 		{"ArchivedWrites", archivedWrites},
 		{"BackfillAfterAccess", backfillAfterAccess},
+		{"BadChanges", badChanges},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
