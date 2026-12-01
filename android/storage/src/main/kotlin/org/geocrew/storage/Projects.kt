@@ -38,6 +38,9 @@ import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
 import org.geocrew.nativelib.VectorDataset
 
+/** A project whose file fails SQLite's check: opening it again will not help. */
+class DamagedProject(message: String) : IllegalStateException(message)
+
 /**
  * The projects in the GeoCrew folder [root] (ADR 0004; `/sdcard/GeoCrew` in the
  * app, ADR 0002), and the online projects of teams whose members keep nothing
@@ -242,7 +245,7 @@ class Projects(private val root: File, private val journals: File, online: File?
         val ds = VectorDataset.open(file.path, update = true, wal = true)
         try {
             val check = rows(ds, "PRAGMA quick_check").firstOrNull()?.values?.firstOrNull()
-            check(check == "ok") { "the project file is damaged: $check" }
+            if (check != "ok") throw DamagedProject("the project file is damaged: $check")
             val about = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
             val version = about["format_version"]?.toIntOrNull()
             check(version != null) { "$file is not a GeoCrew project" }

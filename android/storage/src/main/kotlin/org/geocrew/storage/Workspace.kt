@@ -148,7 +148,11 @@ class Workspace(private val projects: Projects) {
             switchTo { projects.create(p.name(), language = language) }
         },
         WorkspaceAction(OPEN, "Open project", "Opens a project, closing the one that is open", Risk.VIEW, NAME_PARAMS, """{"name": "测区一号"}""") { p ->
-            switchTo { projects.open(p.name()) }
+            try {
+                switchTo { projects.open(p.name()) }
+            } catch (e: DamagedProject) {
+                ActionResult.Failed(DAMAGED, e.message ?: "the project file is damaged")
+            }
         },
         WorkspaceAction(CURRENT, "Current project", "The open project and its layers; an empty object when none is open", Risk.VIEW, NO_PARAMS, "{}") {
             ActionResult.Done(current?.let(::about) ?: JsonObject(emptyMap()))
@@ -851,6 +855,7 @@ class Workspace(private val projects: Projects) {
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
+        const val DAMAGED = "damaged"
 
         /** A failure: GPX holds points and lines only. */
         const val GPX_SHAPES = "gpx_shapes"
