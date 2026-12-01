@@ -139,7 +139,7 @@
 
 ### 9. 保存到一半手机断电，之后先同步再编辑，没保存的修改会悄悄丢掉
 
-- **位置**：`android/core/edit/src/main/kotlin/org/geocrew/core/edit/EditBuffer.kt:349`（`settleInterruptedSave`：用 `store.lastFid()` 比保存开始时多了几个来判断保存有没有提交）；`android/storage/src/main/kotlin/org/geocrew/storage/SyncActions.kt:1084`（`unsaved()` 只看内存里正在编辑的图层，不看磁盘上的日志）；`android/app/src/main/kotlin/org/geocrew/android/TeamScreen.kt:128`（打开工程，不开始编辑图层）
+- **位置**：`android/core/edit/src/main/kotlin/org/geocrew/core/edit/EditBuffer.kt:350`（`settleInterruptedSave`：用 `store.lastFid()` 比保存开始时多了几个来判断保存有没有提交）；`android/storage/src/main/kotlin/org/geocrew/storage/SyncActions.kt:1084`（`unsaved()` 只看内存里正在编辑的图层，不看磁盘上的日志）；`android/app/src/main/kotlin/org/geocrew/android/TeamScreen.kt:128`（打开工程，不开始编辑图层）
 - **依据**：`EditBuffer.recover` 的注释自己写了前提："That holds while no other program writes the layer"。拉取（`ProjectSync.writeRows`）不经过编辑缓冲，直接往图层里加行，也会让 `lastFid` 变大。地图页打开工程时会先对每个图层"开始编辑"（`MapScreen.kt:499`），所以从地图进来不会出事；从别的页面进来就可能。
 - **出错的具体场景**：
   1. 组员在团队工程里改了几个点，点「保存」。`save()` 先在日志里记下 `Saving(lastFid=100)`，事务还没提交，手机没电了。事务回滚，这次保存等于没做。
