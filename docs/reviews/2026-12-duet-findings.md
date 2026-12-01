@@ -942,6 +942,8 @@
 
 ### 63. 加「产状」时只看手机当前语言的「倾向」「倾角」，别的写法的产状字段不算，同一个图层能加出第二组
 
+- **已修**（12-01，`duet/2026-12`）：判断"已经有产状"改用 `attitudeTaken`，`attitudeFields` 认的中英各种写法都算，再加上手机当前语言的两个名字；`ClinometerTest` 加了一条，在只有 Kotlin 的临时工程里跑过。界面（`AddFieldDialog`）只改了调用，没编译，靠 CI。
+
 - **位置**：安卓 `app/.../AddFieldDialog.kt`：`attitudeTaken` 只拿已有字段名和 `attitudeNames()`（当前语言的「倾向」「倾角」，英文是 Dip direction、Dip）比；`app/.../Clinometer.kt` 第 77 行起 `attitudeFields` 认中英两种和 `dipdir`、`dip_direction` 等几种写法，在字段顺序里取第一个对得上的。
 - **依据**：手册第 6 章"一个图层只能有一组产状"；`AddFieldDialog.kt` 自己的注释"a layer has one attitude"。
 - **出错的具体场景**（对过代码，没在真机上试）：

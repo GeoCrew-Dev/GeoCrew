@@ -40,8 +40,7 @@ fun AddFieldDialog(existing: List<String>, onDismiss: () -> Unit, onAdd: (name: 
     val trimmed = name.trim()
     val taken = (existing + Workspace.RESERVED).any { it.equals(trimmed, ignoreCase = true) }
     // The attitude's fields are named for it, and a layer has one attitude.
-    val attitudeNames = attitudeNames()
-    val attitudeTaken = existing.any { e -> attitudeNames.any { it.equals(e, ignoreCase = true) } }
+    val attitudeTaken = attitudeTaken(existing, attitudeNames())
     val valid = if (type == ATTITUDE) {
         !attitudeTaken
     } else {
