@@ -205,6 +205,13 @@
 
 ## 安卓 app 的权限页和工程文件夹（收尾时加看）
 
+同时看了这几处，没找到能写出具体出错场景的问题：
+
+- `Updates.kt`（应用内更新）：先核对 `SHA256SUMS`，再核对安装包的包名、版本号比现在新、签名证书和手机上的一样（支持签名轮换），都对才交给系统安装。
+- `Tracks.kt`（记轨迹）：每个点马上追加到文件，进程被杀后轨迹以"暂停、被中断"的样子回来；写到一半的那行读的时候跳过。
+- `LanServer.kt`（局域网服务）：`START_NOT_STICKY`，系统停掉服务后不会自己再起来，组长要回到同勘重新开启；手册第 11 章已经写了"关掉服务器大家就同步不了"。
+- 网页端 `server/web/src`：成员昵称用 `textContent` 显示，二维码在本地生成，没有把服务器给的文字当 HTML 插入的地方。
+
 ### 13. 已经在 `GeoCrew` 文件夹里用了一段时间，关掉"所有文件访问"后在权限页点「跳过」，所有工程从主页消失，再授权也回不来
 
 - **位置**：`android/app/src/main/kotlin/org/geocrew/android/PermissionScreen.kt:104`（`leave()` 里没授权文件就 `chooseOwnFolder()`）；`AppGraph.kt:111`–`113`（`needsPermissions`）、`AppGraph.kt:120`–`126`（`root`）；`Settings.kt:73`
