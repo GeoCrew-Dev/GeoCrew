@@ -472,6 +472,7 @@
     <string name="table_change_done">完成</string>
     <string name="table_change_value">改值</string>
     <string name="field_range">取值范围</string>
+    <string name="field_range_only_here">这个范围只在这台手机上生效：队友的手机没有，服务器也不检查。</string>
     <string name="field_range_title">「%1$s」的取值范围</string>
     <string name="range_min">最小值</string>
     <string name="range_max">最大值</string>

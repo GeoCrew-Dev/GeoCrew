@@ -271,8 +271,11 @@ fun LayersScreen(
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
     var leads by remember { mutableStateOf(false) }
+    // Whether the project shares with a team at all: a range set on a shared layer stays on this phone.
+    var linked by remember { mutableStateOf(false) }
     LaunchedEffect(project) {
         val status = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output as? JsonObject
+        linked = status?.get("linked") == JsonPrimitive(true)
         leads = status?.get("linked") == JsonPrimitive(true) && status["leader"] == JsonPrimitive(true) && status["archived"] != JsonPrimitive(true)
     }
     var lockingOf by remember { mutableStateOf<LayerInfo?>(null) }
@@ -958,7 +961,7 @@ fun LayersScreen(
         )
     }
     rangingField?.let { (layer, field) ->
-        RangeDialog(field, onDismiss = { rangingField = null }) { min, max ->
+        RangeDialog(field, onlyHere = linked && !layer.unsent, onDismiss = { rangingField = null }) { min, max ->
             rangingField = null
             setRange(layer.name, field.name, min, max)
         }
@@ -1108,9 +1111,12 @@ private fun rangeText(range: ValueRange): String {
     return if (low != null && high != null) stringResource(R.string.range_both, low, high) else low ?: high.orEmpty()
 }
 
-/** The numbers [field] takes: from a minimum, to a maximum, or both, each end in the range; with neither, any number. */
+/**
+ * The numbers [field] takes: from a minimum, to a maximum, or both, each end in the range; with neither, any number.
+ * [onlyHere] on a team's shared layer: the protocol has no range for a field, so it is not sent, and says so.
+ */
 @Composable
-private fun RangeDialog(field: FormField, onDismiss: () -> Unit, onSave: (min: Double?, max: Double?) -> Unit) {
+private fun RangeDialog(field: FormField, onlyHere: Boolean, onDismiss: () -> Unit, onSave: (min: Double?, max: Double?) -> Unit) {
     val start = field.range
     var min by remember { mutableStateOf(start?.min?.let(::plainNumber).orEmpty()) }
     var max by remember { mutableStateOf(start?.max?.let(::plainNumber).orEmpty()) }
@@ -1130,6 +1136,14 @@ private fun RangeDialog(field: FormField, onDismiss: () -> Unit, onSave: (min: D
             Column {
                 RangeEnd(min, { min = it }, stringResource(R.string.range_min), minProblem)
                 RangeEnd(max, { max = it }, stringResource(R.string.range_max), maxProblem)
+                if (onlyHere) {
+                    Text(
+                        stringResource(R.string.field_range_only_here),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         },
         confirmButton = {
