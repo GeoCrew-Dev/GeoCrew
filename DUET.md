@@ -5,7 +5,7 @@
 ## 进度
 
 - 任务 1 用户手册（`manual/zh/`）：初稿完成（目录和 13 章），`manual/README.md` 已指向 `zh/README.md`。之后有时间再加厚。
-- 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：进行中。
+- 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：初稿完成。`_config.yml`、`index.md`、`download.md`、`install/`（总览和华为荣耀、小米红米、OPPO 一加真我、vivo iQOO、三星五页）、`server.md`，每页一次提交，已推送。
 - 任务 3 协议测试样例（`protocol/testdata/`）：未开始。
 - 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：未开始。
 - 任务 5 服务端测试：未开始。
@@ -22,6 +22,8 @@
 - 第 9 章：「显示修改人」开了以后地图上标在哪、显示什么，没细看；网页端能做哪些事也没写。
 - 第 11 章：局域网工作区按 backlog 说法在 S24 上实测前算没验证，手册里写明了。组长换 Wi-Fi 后队友怎么换地址，代码里没看到办法，标了待核实。
 - 第 12 章：常见服务商的服务地址、模型名怎么填没写（没试过真模型，backlog 也说真模型没试过）；服务器能按人设 AI 额度，手机上没找到入口。
+- 官网各品牌安装页：菜单路径是按常见说法写的，没有真机，大多标了待核实。鸿蒙 2、3、4 报给应用的安卓版本是几、哪些能装，没核实。
+- 官网 server.md：`server/README.md` 里混着协议 v0 时代的内容（导出、查看链接、MCP、推送都写的是 `/api/v0`），官网只取了部署、HTTPS、更新、备份、常用参数，没写那些。
 - 第 8 章：ADR 0004 说 Shapefile、GeoJSON、CSV 导出时附件放在旁边一起打 zip，没在代码里找到对应实现，手册只说 KMZ 带照片。
 
 ## 待负责人决定
