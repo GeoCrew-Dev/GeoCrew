@@ -63,6 +63,8 @@
 
 ## 安卓 storage
 
+收尾时又看了 `SyncAccounts.kt`：账号、成员昵称、团队信息的文件名把工程标识里字母数字以外的字符换成下划线。担心过两个中文名工程会挤到同一个文件，查了所有调用处（`SyncActions`、`ChatActions`、`AppGraph.followTeam`），传进去的都是工程 id，不是工程名，没有这个问题。
+
 ### 5. 权限变宽以后，新看到的图层和行不补拉，会一直缺
 
 - **位置**：`android/core/sync/src/main/kotlin/org/geocrew/core/sync/Client.kt:548`（`pull` 没有 `layers` 参数）；`ProjectSync.kt:166`–`191`（`pull` 总是从保存的 `since` 往后拉）、`ProjectSync.kt:591`（本机没有的图层，它的行直接跳过）；`SyncActions.kt:1063`–`1074`（`keepTeam` 只重新读权限）
