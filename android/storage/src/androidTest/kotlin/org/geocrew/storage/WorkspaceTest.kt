@@ -373,6 +373,23 @@ class WorkspaceTest {
         assertEquals(listOf("花岗岩", "灰岩"), options("泉点")["岩石"])
     }
 
+    // An option with a slash in it, as rock names often have: the constraint's name has none (a full-width one in its
+    // place), and GDAL still reads the options as they are.
+    @Test
+    fun optionsWithASlashNameTheirConstraintWithoutOne() {
+        run(Workspace.CREATE, """{"name": "斜杠", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_OPTIONS, """{"layer": "野外点", "field": "岩性", "options": ["砂岩/泥岩", "灰岩"]}"""))
+        val path = File(root, "工程/斜杠/斜杠.gpkg").path
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("vector", "info", "--format", "json", path))).jsonObject
+        val rock = info.getValue("layers").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "野外点" }
+            .getValue("fields").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "岩性" }
+        assertEquals("{砂岩／泥岩, 灰岩}", rock["domainName"]?.jsonPrimitive?.content, info.toString())
+        val domain = info["domains"]?.jsonObject?.get("{砂岩／泥岩, 灰岩}")?.jsonObject ?: error("no domain in ${info["domains"]}")
+        assertEquals(setOf("砂岩/泥岩", "灰岩"), domain["codedValues"]?.jsonObject?.keys, domain.toString())
+    }
+
     @Test
     fun aLayerSaysItsFieldsAndCount() {
         run(Workspace.CREATE, """{"name": "信息", "language": "zh"}""")
