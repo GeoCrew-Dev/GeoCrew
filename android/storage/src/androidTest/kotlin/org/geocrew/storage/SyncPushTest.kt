@@ -30,9 +30,12 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.KeyChanged
+import org.geocrew.core.sync.Level
+import org.geocrew.core.sync.MyAccess
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.ServerKey
 import org.geocrew.core.sync.Transport
+import org.geocrew.core.sync.Workspace as Rules
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +58,7 @@ class SyncPushTest {
         private val uploads = mutableMapOf<String, Triple<String, Long, ByteArrayOutputStream>>()
         val events = mutableListOf<String>()
         var refuseUploads = false
+        val tooLarge = mutableSetOf<String>() // files over max_file_size, by hash
         var leaderStays = false // the member leaving is the leader, who must hand over first
         val left = mutableListOf<String>()
 
@@ -92,6 +96,7 @@ class SyncPushTest {
                     Reply(204, "")
                 }
                 path.endsWith("/uploads") && refuseUploads -> Reply(403, """{"error": "forbidden", "message": "edit_rows is required"}""")
+                path.endsWith("/uploads") && o!!.getValue("sha256").jsonPrimitive.content in tooLarge -> Reply(413, """{"error": "too_large", "message": "over max_file_size"}""")
                 path.endsWith("/uploads") -> {
                     val sha = o!!.getValue("sha256").jsonPrimitive.content
                     if (sha in files) return Reply(200, """{"exists": true}""")
@@ -294,6 +299,81 @@ class SyncPushTest {
         run(Editing.ATTACHMENTS, """{"layer": "野外点", "fid": $fid, "attachments": []}""")
         run(Editing.SAVE, """{"layer": "野外点"}""")
         assertEquals(2, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+
+        // A point made and deleted before it ever went: nor do its photo's files (review finding 6).
+        addWith("D003", photo("c.jpg", Color.GREEN))
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals(4, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+        val third = workspace.current!!.target("野外点").store.features().first { it.properties["点名"]?.jsonPrimitive?.content == "D003" }.fid
+        run(Editing.DELETE, """{"layer": "野外点", "fid": $third}""")
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        assertEquals(2, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+    }
+
+    @Test
+    fun aFileOverTheServersLimitHoldsUpNoOther() {
+        run(Workspace.CREATE, """{"name": "太大", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val big = photo("big.jpg", Color.RED)
+        val small = photo("small.jpg", Color.BLUE)
+        addWith("D001", big)
+        addWith("D002", small)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        val bigFile = big.getValue("file").jsonPrimitive.content
+        server.tooLarge += bigFile
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        // The original queued first is refused as too large; the one after it still goes, and both thumbnails.
+        assertTrue(small.getValue("file").jsonPrimitive.content in server.files, server.events.toString())
+        assertTrue(big.getValue("thumb").jsonPrimitive.content in server.files)
+        assertTrue(bigFile !in server.files)
+        assertEquals(1, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int, "only the one too large waits")
+    }
+
+    @Test
+    fun editsACrashLeftInAJournalHoldUpAPullUntilTheyAreSavedOrDropped() {
+        run(Workspace.CREATE, """{"name": "崩溃后", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        // As a crash leaves it: the edit in the journal on disk, the layer not being edited.
+        val project = workspace.current!!
+        val journal = File(project.journals, "${project.layers.single().id}.jsonl")
+        val left = journal.readText()
+        run(Editing.DISCARD, """{"layer": "野外点"}""")
+        val stopped = run(Editing.STOP, """{"layer": "野外点"}""")
+        assertTrue(stopped is Outcome.Done, stopped.toString())
+        journal.writeText(left)
+        val refused = run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "组员", "device": "test"}""")
+        assertEquals(SyncActions.UNSAVED, (refused as? Outcome.Failed)?.code, refused.toString())
+    }
+
+    @Test
+    fun aSharedLayerThisMemberMayNotEditIsReadOnlyHere() {
+        run(Workspace.CREATE, """{"name": "只能看", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组员", "device": "test"}"""))
+        run(Editing.STOP, """{"layer": "野外点"}""")
+        // The team, as a sync found it: rows to view, none to edit on this layer.
+        val project = workspace.current!!
+        val layer = project.layers.single().id
+        val all = mapOf(Rules.VIEW_ROWS to Level.ALL, Rules.KEEP_ROWS to Level.ALL, Rules.EDIT_ROWS to Level.ALL)
+        SyncAccounts(File(context.noBackupFilesDir, "sync-test")).putTeam(
+            project.id,
+            Team("m9", archived = false, access = MyAccess(1, false, all, mapOf(layer to mapOf(Rules.EDIT_ROWS to Level.NONE)))),
+        )
+        output(run(Editing.START, """{"layer": "野外点"}"""))
+        val fid = project.target("野外点").store.features().single().fid
+        for (refused in listOf(
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"点名": "D002"}}"""),
+            run(Editing.VALUES, """{"layer": "野外点", "fid": $fid, "values": {"点名": "D009"}}"""),
+            run(Editing.DELETE, """{"layer": "野外点", "fid": $fid}"""),
+        )) {
+            assertEquals("read-only", (refused as? Outcome.Failed)?.code, refused.toString())
+        }
     }
 
     @Test
@@ -505,6 +585,40 @@ class SyncPushTest {
         output(run(SyncActions.NOW))
         assertEquals(pushes, server.pushes.size, "nothing to send")
         assertEquals("D001-再改", project.target("野外点").store.feature(fid)!!.properties["点名"]?.jsonPrimitive?.content)
+    }
+
+    // A team's snapshot copied as a new project takes along the attachment files its rows name: the snapshot itself holds none.
+    @Test
+    fun aSnapshotCopiedAsANewProjectKeepsItsPhotos() {
+        run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val jpeg = File(context.cacheDir, "露头.jpg")
+        jpeg.outputStream().use { out ->
+            Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(160, 120, 80)) }.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        val photo = output(run(AttachmentActions.IMPORT, """{"path": "${jpeg.path}"}"""))
+        val file = photo.getValue("file").jsonPrimitive.content
+        val thumb = photo.getValue("thumb").jsonPrimitive.content
+        run(Editing.ADD, buildJsonObject {
+            put("layer", "野外点")
+            put("geometry", Json.parseToJsonElement("""{"type": "Point", "coordinates": [114.3, 30.6]}"""))
+            put("properties", buildJsonObject { put("点名", "D001") })
+            put("attachments", buildJsonArray { add(buildJsonObject { for (k in listOf("file", "thumb", "type", "size", "name")) put(k, photo.getValue(k)) }) })
+        }.toString())
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        // Today's snapshot taken again, now with the photo's row.
+        run(Workspace.CLOSE)
+        val projects = File(root, ProjectFormat.PROJECTS)
+        File(projects, "照片/${ProjectFormat.SNAPSHOTS}").deleteRecursively()
+        output(run(Workspace.OPEN, """{"name": "照片"}"""))
+
+        val day = output(run(Workspace.SNAPSHOTS)).getValue("days").jsonArray.first().jsonPrimitive.content
+        val copied = output(run(Workspace.SNAPSHOT_COPY, """{"day": "$day"}""")).getValue("name").jsonPrimitive.content
+        val attachments = File(projects, "$copied/${ProjectFormat.ATTACHMENTS}")
+        assertTrue(File(attachments, "$file.jpg").readBytes().contentEquals(jpeg.readBytes()), "the original")
+        assertTrue(File(attachments, "$thumb.jpg").isFile, "the thumbnail")
     }
 
     // A copy of a team's project syncs as nobody (ADR 0008, 19th supplement): the one signed in keeps the team; a project

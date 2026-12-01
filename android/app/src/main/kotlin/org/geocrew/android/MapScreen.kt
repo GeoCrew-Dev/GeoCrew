@@ -293,8 +293,12 @@ fun MapScreen(
     val locationOffText = stringResource(R.string.location_off)
     // Whether the map may show where the phone is; granted later, it shows from then on.
     var located by remember { mutableStateOf(mayLocate(context)) }
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val preciseText = stringResource(R.string.location_precise_needed)
+    // Fine and coarse together: from Android 12 the system ignores a request for fine location alone.
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
         if (granted) located = true
+        if (!granted && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) failure = preciseText
         if (granted && wantsSharing) {
             sharing = true
             projectId?.let { graph.settings.sharePosition(it, true) }
@@ -309,7 +313,7 @@ fun MapScreen(
     var coneZoom by remember { mutableStateOf(0.0) }
     val locate: suspend () -> Fix? = {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             null
         } else {
             currentFix(context).also { if (it == null) failure = noFixText }
@@ -515,7 +519,8 @@ fun MapScreen(
                         val (west, south, east, north) = bounds
                         mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
                     } else {
-                        val features = (collections[zoom.layer]?.get("features") as? JsonArray).orEmpty()
+                        // A layer's features, or those of a group's layers together.
+                        val features = (listOf(zoom.layer) + zoom.layers).flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
                         val shown = if (zoom.fid == null) features else features.filter { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == zoom.fid }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) selected = zoom.layer to zoom.fid
@@ -554,7 +559,7 @@ fun MapScreen(
                     d.picked != null -> drawing = d.copy(picked = null)
                     else -> {
                         drawingHistory = drawingHistory + d
-                        val to = if (graph.settings.snapping) snap(map, at, d, featuresById, reshapedId(d), SNAP_REACH * density, SNAP_LAYERS) else null
+                        val to = if (graph.settings.snapping) snap(map, at, d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null
                         drawing = d.copy(vertices = d.vertices + (to ?: point.wrap()))
                     }
                 }
@@ -736,24 +741,29 @@ fun MapScreen(
         onDispose { mapView.getMapAsync { graph.cameras[project] = it.cameraPosition } }
     }
 
-    // While drawing, the crosshair snaps to a vertex or an edge near it.
-    LaunchedEffect(drawing, center, featuresById, graph.settings.snapping) {
-        val d = drawing
+    // While drawing or placing a point, the crosshair snaps to a vertex or an edge near it.
+    LaunchedEffect(drawing, placing, center, featuresById, graph.settings.snapping) {
+        val d = drawing ?: if (placing) Drawing(layer = "", area = false) else null
         val c = center
         if (d == null || c == null || !graph.settings.snapping) {
             snapped = null
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        snapped = snap(map, map.projection.toScreenLocation(c), d, featuresById, reshapedId(d), SNAP_REACH * density, SNAP_LAYERS)
+        // The layers the user took out of snapping are left out: their features are not among those it looks up.
+        val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
+        val skipped = layers.withIndex().filter { (_, l) -> l.text("id") in unsnapped }.map { "${it.index}/" }
+        val features = if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
+        snapped = snap(map, map.projection.toScreenLocation(c), d, features, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
-    LaunchedEffect(styleLoads, measuring, measured, drawing, center, snapped) {
+    LaunchedEffect(styleLoads, measuring, measured, drawing, placing, center, snapped) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val mode = measuring
         val d = drawing
         val shown = when {
             d != null -> drawingGeoJson(d, snapped ?: center, snapped = snapped != null)
+            placing -> snapMark(snapped)
             mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
             else -> measureGeoJson(mode, measured)
         }
@@ -1129,7 +1139,7 @@ fun MapScreen(
     // none, the QGIS way. The point is named after the last in its layer, D001 and on.
     fun place() = scope.launch {
         val layer = target ?: return@launch
-        val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+        val at = snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
         placing = false
         val collection = collections[layer]
         val field = nameField(collection)
@@ -1347,7 +1357,7 @@ fun MapScreen(
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             return
         }
         scope.launch {
@@ -1389,7 +1399,7 @@ fun MapScreen(
     // A track records with location granted (asked for first) and on.
     fun mayRecord(): Boolean {
         if (!mayLocate(context)) {
-            askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             return false
         }
         if (context.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
@@ -1652,7 +1662,7 @@ fun MapScreen(
             MapTool.SHARE_POSITION -> {
                 if (!sharing && !mayLocate(context)) {
                     wantsSharing = true
-                    askLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 } else {
                     sharing = !sharing
                     projectId?.let { graph.settings.sharePosition(it, sharing) }
@@ -1771,10 +1781,11 @@ fun MapScreen(
                     Spacer(Modifier.height(8.dp))
                     PlacingHint(
                         layer = target.orEmpty(),
-                        center = { center },
+                        // Where the point will go: snapped, the phone's fix no longer says how near it is.
+                        center = { snapped ?: center },
                         onChangeLayer = { picking = true },
                         locating = locating,
-                        accuracy = placingAccuracy,
+                        accuracy = placingAccuracy.takeIf { snapped == null },
                         onLocate = {
                             // The crosshair goes to where the phone is.
                             if (!locating) {
@@ -2209,7 +2220,7 @@ fun MapScreen(
     if (clinometer) {
         ClinometerScreen(
             declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination } ?: 0f
+                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
             },
             onRecord = null,
             onDismiss = { clinometer = false },
@@ -2423,7 +2434,6 @@ private const val MEASURE_COLOR = "#ff6d00"
 private const val PICKED_COLOR = "#1565c0"
 
 // Where drawing snaps: how near, in dp, the layers it snaps to, and the ring that shows it.
-private const val SNAP_REACH = 16
 private val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_FILL)
 private const val SNAP_COLOR = "#d500f9"
 

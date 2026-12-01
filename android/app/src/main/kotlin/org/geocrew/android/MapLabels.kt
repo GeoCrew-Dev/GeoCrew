@@ -154,7 +154,13 @@ internal object MapLabels {
                 null
             }
             "Polygon", "MultiPolygon" -> {
-                val ring = if (type == "Polygon") positions(coordinates.firstOrNull()) else coordinates.map { positions((it as? JsonArray)?.firstOrNull()) }.maxByOrNull { abs(signedArea(it)) }.orEmpty()
+                // The rings of the polygon, or of the multipolygon's biggest part: its outline first, then its holes.
+                val rings = if (type == "Polygon") {
+                    coordinates.map(::positions)
+                } else {
+                    coordinates.map { part -> (part as? JsonArray).orEmpty().map(::positions) }.maxByOrNull { abs(signedArea(it.firstOrNull().orEmpty())) }.orEmpty()
+                }
+                val ring = rings.firstOrNull().orEmpty()
                 if (ring.size < 3) return null
                 val area = signedArea(ring)
                 if (area == 0.0) {
@@ -169,7 +175,9 @@ internal object MapLabels {
                     cx += (a.first + b.first) * cross
                     cy += (a.second + b.second) * cross
                 }
-                Triple((cx / (6 * area)) to (cy / (6 * area)), 0.0, "area")
+                val centroid = (cx / (6 * area)) to (cy / (6 * area))
+                // A bent area's centroid may lie outside it, or in a hole: then a point inside instead.
+                Triple(if (inside(rings, centroid)) centroid else pointInside(rings) ?: centroid, 0.0, "area")
             }
             else -> null
         }
@@ -188,6 +196,32 @@ internal object MapLabels {
             Expression.sum(rotate, Expression.literal(180)),
             rotate,
         )
+    }
+
+    // The edges of a ring, closed or not.
+    private fun edges(ring: List<Pair<Double, Double>>) = ring.zipWithNext() + (ring.last() to ring.first())
+
+    /** Whether [p] is inside [rings] (an outline and its holes), by how many of their edges a ray from it crosses. */
+    internal fun inside(rings: List<List<Pair<Double, Double>>>, p: Pair<Double, Double>): Boolean =
+        rings.filter { it.size >= 3 }.sumOf { ring ->
+            edges(ring).count { (a, b) -> (a.second > p.second) != (b.second > p.second) && p.first < a.first + (p.second - a.second) * (b.first - a.first) / (b.second - a.second) }
+        } % 2 == 1
+
+    /**
+     * A point inside [rings] (an outline and its holes): the middle of the
+     * widest stretch inside them along the line halfway up the outline, as
+     * GEOS finds an interior point; null when there is none.
+     */
+    internal fun pointInside(rings: List<List<Pair<Double, Double>>>): Pair<Double, Double>? {
+        val outline = rings.firstOrNull()?.takeIf { it.size >= 3 } ?: return null
+        val y = (outline.minOf { it.second } + outline.maxOf { it.second }) / 2
+        val crossings = rings.filter { it.size >= 3 }.flatMap { ring ->
+            edges(ring).mapNotNull { (a, b) ->
+                if ((a.second > y) != (b.second > y)) a.first + (y - a.second) * (b.first - a.first) / (b.second - a.second) else null
+            }
+        }.sorted()
+        val widest = crossings.chunked(2).filter { it.size == 2 }.maxByOrNull { it[1] - it[0] } ?: return null
+        return (widest[0] + widest[1]) / 2 to y
     }
 
     private fun signedArea(ring: List<Pair<Double, Double>>): Double =

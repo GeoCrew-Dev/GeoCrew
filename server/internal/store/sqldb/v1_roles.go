@@ -398,6 +398,10 @@ func accessSignature(w perm.Workspace, member string, layers []string) string {
 	return b.String()
 }
 
+// noOverrideLayer is never a layer id (those are UUIDs), so no layer
+// override applies to it and only roles and their layer_defaults count.
+const noOverrideLayer = "-"
+
 // bumpChanged raises access_version for every member whose permissions
 // differ between before and after (protocol 5.7, 10.2).
 func (v *V1) bumpChanged(ctx context.Context, tx *Tx, workspaceID string, before, after perm.Workspace) error {
@@ -413,6 +417,9 @@ func (v *V1) bumpChanged(ctx context.Context, tx *Tx, workspaceID string, before
 		}
 	}
 	sort.Strings(layers)
+	// A layer with no override at all, so a change to a role's
+	// layer_defaults counts too (protocol 4.4: they apply to every layer).
+	layers = append(layers, noOverrideLayer)
 	for m := range after.Members {
 		if accessSignature(before, m, layers) == accessSignature(after, m, layers) {
 			continue

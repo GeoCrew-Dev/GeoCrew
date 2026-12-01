@@ -373,6 +373,27 @@ class WorkspaceTest {
         assertEquals(listOf("花岗岩", "灰岩"), options("泉点")["岩石"])
     }
 
+    // An option with a slash in it, as rock names often have: the constraint's name has none (a full-width one in its
+    // place), and GDAL still reads the options as they are.
+    @Test
+    fun optionsWithASlashNameTheirConstraintWithoutOne() {
+        run(Workspace.CREATE, """{"name": "斜杠", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_OPTIONS, """{"layer": "野外点", "field": "岩性", "options": ["砂岩/泥岩", "灰岩"]}"""))
+        val path = File(root, "工程/斜杠/斜杠.gpkg").path
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("vector", "info", "--format", "json", path))).jsonObject
+        val rock = info.getValue("layers").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "野外点" }
+            .getValue("fields").jsonArray.map { it.jsonObject }.single { it["name"]?.jsonPrimitive?.content == "岩性" }
+        assertEquals("{砂岩／泥岩, 灰岩}", rock["domainName"]?.jsonPrimitive?.content, info.toString())
+        // GDAL's JSON output splits keys at "/", so the values are read from the table itself.
+        val values = VectorDataset.open(path).use { ds ->
+            Json.parseToJsonElement(ds.sql("SELECT value FROM gpkg_data_column_constraints WHERE constraint_name = '{砂岩／泥岩, 灰岩}' ORDER BY value")).jsonArray
+                .map { it.jsonObject.getValue("properties").jsonObject.getValue("value").jsonPrimitive.content }
+        }
+        assertEquals(listOf("灰岩", "砂岩/泥岩").sorted(), values.sorted())
+    }
+
     @Test
     fun aLayerSaysItsFieldsAndCount() {
         run(Workspace.CREATE, """{"name": "信息", "language": "zh"}""")
@@ -383,9 +404,11 @@ class WorkspaceTest {
         run(Editing.START, """{"layer": "野外点"}""")
         run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "D001"}}""")
         assertEquals(1L, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("count").jsonPrimitive.content.toLong(), "as edited")
+        assertEquals(true, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("modified").jsonPrimitive.content.toBoolean(), "not saved yet")
         assertEquals(true, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("projectModified").jsonPrimitive.content.toBoolean())
         assertIs<Outcome.Done>(run(Editing.SAVE_ALL, "{}"))
         assertEquals(false, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("projectModified").jsonPrimitive.content.toBoolean())
+        assertEquals(false, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("modified").jsonPrimitive.content.toBoolean(), "saved")
     }
 
     // A point put in the wrong layer goes to the right one, every value with it.
@@ -419,6 +442,22 @@ class WorkspaceTest {
         assertEquals(expected[0], xy[0], 0.01)
         assertEquals(expected[1], xy[1], 0.01)
         assertTrue(xy[0] > 100_000 && xy[1] > 3_000_000, "metres, not degrees: $xy")
+    }
+
+    // A geometry collection's parts move too, not only geometries with coordinates of their own.
+    @Test
+    fun aGeometryCollectionIsTransformedPartByPart() {
+        val collection = Json.parseToJsonElement(
+            """{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [114.3, 30.6]}, {"type": "LineString", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}]}""",
+        ).jsonObject
+        val moved = Crs.transform(listOf(collection), "EPSG:4490", "EPSG:4547").single()!!
+        val expected = Crs.transform("EPSG:4490", "EPSG:4547", doubleArrayOf(114.3, 30.6))
+        val parts = moved.getValue("geometries").jsonArray.map { it.jsonObject }
+        val point = parts[0].getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(expected[0], point[0], 0.01)
+        assertEquals(expected[1], point[1], 0.01)
+        val start = parts[1].getValue("coordinates").jsonArray[0].jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(expected[0], start[0], 0.01, "the line's too")
     }
 
     // Gauss-Kruger is stored as such; the map gets longitude and latitude.

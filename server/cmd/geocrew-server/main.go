@@ -236,7 +236,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		if !opts.Docker {
 			opts.Apply = installer(cfg, db, self)
 		}
-		ovo := overview.Options{Files: files, DataDir: cfg.DataDir, BackupDir: cfg.BackupDir}
+		ovo := overview.Options{Files: files, DataDir: cfg.DataDir, BackupDir: cfg.BackupDir, Teams: db.V1().Summaries}
 		if db.Dialect() == "sqlite" {
 			ovo.Database = filepath.Join(cfg.DataDir, "geocrew.db")
 		}

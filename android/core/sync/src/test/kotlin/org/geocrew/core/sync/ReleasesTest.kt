@@ -46,6 +46,7 @@ class ReleasesTest {
         assertEquals(v("0.2.1-nightly.3"), Releases.newest(nightlies, "android-v", nightly = true)?.version)
         assertEquals(v("0.2.0"), Releases.newest(page, "android-v", nightly = true)?.version, "an rc is no nightly build")
         assertEquals(v("0.4.0"), Releases.newest(release("v0.4.0"), "android-v")?.version, "a single release may be tagged v")
+        assertEquals(null, Releases.newest(release("android-v0.4.1-nightly.2", prerelease = true), "android-v", nightly = true), "a single release gives no nightly build")
         assertNull(Releases.newest("""{"message": "API rate limit exceeded"}""", "android-v"))
     }
 

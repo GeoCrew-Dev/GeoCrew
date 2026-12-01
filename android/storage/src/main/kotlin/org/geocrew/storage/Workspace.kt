@@ -26,6 +26,7 @@ import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
@@ -46,10 +47,24 @@ class Workspace(private val projects: Projects) {
     var current: Project? = null
         private set
 
+    /**
+     * Whether the rows of [project]'s layer [layer] (its id) are not this member's to change: set by the sync actions
+     * from what the team allows (protocol v1 4.2), so an edit is refused here before the server refuses it.
+     */
+    var readOnly: (project: Project, layer: String) -> Boolean = { _, _ -> false }
+
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
     val editing = Editing(sharedScope = PROJECT_SCOPE, reproject = { g, from, to -> Crs.transform(listOf(g), from, to).single() }) { layer ->
-        checkNotNull(current) { "no project is open" }.target(layer)
+        val project = checkNotNull(current) { "no project is open" }
+        val target = project.target(layer)
+        val id = project.layers.firstOrNull { it.name == layer }?.id
+        if (id != null && readOnly(project, id)) target.copy(store = LookOnly(target.store)) else target
+    }
+
+    // A layer's store that takes no edits: adding, changing and deleting are refused as read-only.
+    private class LookOnly(store: LayerStore) : LayerStore by store {
+        override val capabilities = store.capabilities.copy(add = false, update = false, delete = false)
     }
 
     /** Each project's name with the id it was made with; the open one's from the open project. */
@@ -133,7 +148,11 @@ class Workspace(private val projects: Projects) {
             switchTo { projects.create(p.name(), language = language) }
         },
         WorkspaceAction(OPEN, "Open project", "Opens a project, closing the one that is open", Risk.VIEW, NAME_PARAMS, """{"name": "测区一号"}""") { p ->
-            switchTo { projects.open(p.name()) }
+            try {
+                switchTo { projects.open(p.name()) }
+            } catch (e: DamagedProject) {
+                ActionResult.Failed(DAMAGED, e.message ?: "the project file is damaged")
+            }
         },
         WorkspaceAction(CURRENT, "Current project", "The open project and its layers; an empty object when none is open", Risk.VIEW, NO_PARAMS, "{}") {
             ActionResult.Done(current?.let(::about) ?: JsonObject(emptyMap()))
@@ -174,7 +193,7 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             EXPORT, "Export project",
-            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip), " +
+            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "language (zh or en) names the coordinate columns of CSV and Excel",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",
@@ -290,7 +309,8 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             LAYER_INFO, "Layer info",
-            "A layer of the open project: its fields with their types, ranges and options, and how many features it has, as edited. In a " +
+            "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited, and " +
+                "whether it has edits not saved yet (modified). In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
             Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
@@ -310,6 +330,7 @@ class Workspace(private val projects: Projects) {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
                     put("count", editing.features(layer)?.size?.toLong() ?: project.count(layer))
+                    put("modified", editing.isModified(layer))
                 },
             )
         },
@@ -836,6 +857,7 @@ class Workspace(private val projects: Projects) {
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
+        const val DAMAGED = "damaged"
 
         /** A failure: GPX holds points and lines only. */
         const val GPX_SHAPES = "gpx_shapes"

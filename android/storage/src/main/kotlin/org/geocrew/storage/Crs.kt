@@ -45,7 +45,12 @@ object Crs {
                 array.forEach(::collect)
             }
         }
-        geometries.forEach { collect(it?.get("coordinates")) }
+        // A collection's positions are in its geometries.
+        fun collectGeometry(g: JsonObject?) {
+            collect(g?.get("coordinates"))
+            (g?.get("geometries") as? JsonArray)?.forEach { collectGeometry(it as? JsonObject) }
+        }
+        geometries.forEach(::collectGeometry)
         val moved = Coordinates.transform(from, to, xy.toDoubleArray())
         var next = 0
         var lost = false
@@ -60,11 +65,17 @@ object Crs {
             }
             return JsonArray(array.map(::rebuild))
         }
+        fun rebuildGeometry(g: JsonObject): JsonObject {
+            var out: Map<String, JsonElement> = g
+            g["coordinates"]?.let { out = out + ("coordinates" to rebuild(it)) }
+            (g["geometries"] as? JsonArray)?.let { parts -> out = out + ("geometries" to JsonArray(parts.map { (it as? JsonObject)?.let(::rebuildGeometry) ?: it })) }
+            return JsonObject(out)
+        }
         return geometries.map { g ->
-            val coordinates = g?.get("coordinates") ?: return@map g
+            if (g == null) return@map null
             lost = false
-            val rebuilt = rebuild(coordinates)
-            if (lost) null else JsonObject(g + ("coordinates" to rebuilt))
+            val rebuilt = rebuildGeometry(g)
+            if (lost) null else rebuilt
         }
     }
 }

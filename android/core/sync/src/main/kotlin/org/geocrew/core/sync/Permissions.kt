@@ -87,6 +87,13 @@ data class Workspace(
     fun has(member: String, perm: String): Boolean =
         if (perm in SAFETY) member in members || member == leader else level(member, perm) > Level.NONE
 
+    /**
+     * Whether [a] and [b] may write to each other directly (protocol v1 11.2): always while the workspace lets
+     * members ([memberDms], 5.1); otherwise one of them leads or manages members, as the server checks.
+     */
+    fun mayMessageDirectly(memberDms: Boolean, a: String, b: String): Boolean =
+        memberDms || listOf(a, b).any { it == leader || has(it, MANAGE_MEMBERS) }
+
     /** Whether [member] sees a row on [layer] made by [owner]: the layer, and the row unless view_rows is own and someone else made it. */
     fun canSeeRow(member: String, layer: String, owner: String): Boolean =
         level(member, VIEW_LAYER, layer) != Level.NONE && (level(member, VIEW_ROWS, layer) == Level.ALL || owner == member)

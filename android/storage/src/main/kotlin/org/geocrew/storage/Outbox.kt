@@ -118,8 +118,9 @@ internal object Outbox {
         for (change in changes) {
             val known = if (change.added) null else lookup(ds, layerId, change.fid)
             if (change.deleted) {
-                // One the workspace never had: nothing to tell it.
-                if (known != null) put(ds, known, layerId, DELETED, JsonPrimitive(true), change.deletedTime ?: now)
+                // One the workspace never had: nothing to tell it, nor of a row made here that never left the phone.
+                if (known != null && !sentRow(ds, known)) forget(ds, known)
+                else if (known != null) put(ds, known, layerId, DELETED, JsonPrimitive(true), change.deletedTime ?: now)
                 continue
             }
             var sent = change
@@ -170,6 +171,36 @@ internal object Outbox {
             // Taken off before its row ever left the phone: its files need not go either, unless another attachment has them.
             if (!sentAttachment(ds, a.id)) listOfNotNull(a.file, a.thumb).filterNot { usedElsewhere(ds, it) }.forEach { uploaded(ds, it) }
             put(ds, a.id, ATTACHMENTS, DELETED, JsonPrimitive(true), now)
+        }
+    }
+
+    // Whether feature row [uuid] has gone, or is going, to the server: seen there, or in a change on its way.
+    private fun sentRow(ds: VectorDataset, uuid: String): Boolean {
+        val seq = rows(ds, "SELECT seq FROM ${ProjectFormat.ROWS_TABLE} WHERE uuid = ${quote(uuid)}").firstOrNull()?.get("seq")?.toLongOrNull() ?: 0
+        return seq > 0 || (exists(ds, ProjectFormat.SENDING_TABLE) && rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE} WHERE row = ${quote(uuid)}").isNotEmpty())
+    }
+
+    // Row [row], made here and deleted before it ever left the phone: none of it goes, nor its attachments that have not
+    // gone, nor their files that no other attachment has (a photo taken by mistake and deleted stays on the phone).
+    private fun forget(ds: VectorDataset, row: String) {
+        val attachments = rows(
+            ds,
+            "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE} WHERE layer_id = ${quote(ATTACHMENTS)} AND field = 'target_row' AND value = ${quote(JsonPrimitive(row).toString())}",
+        ).mapNotNull { it["row"] }.filterNot { sentAttachment(ds, it) }
+        val files = attachments.flatMap { a ->
+            rows(ds, "SELECT value FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(a)} AND field IN ('file', 'thumb')")
+                .mapNotNull { r -> runCatching { (Json.parseToJsonElement(r["value"].orEmpty()) as? JsonPrimitive)?.takeIf { it.isString }?.content }.getOrNull() }
+        }.toSet()
+        for (r in attachments + row) ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(r)}")
+        ds.sql("DELETE FROM ${ProjectFormat.ROWS_TABLE} WHERE uuid = ${quote(row)}")
+        val gone = attachments.joinToString { quote(it) }
+        for (sha in files) {
+            val other = exists(ds, AttachmentTables.TABLE) && rows(
+                ds,
+                "SELECT uuid FROM ${AttachmentTables.TABLE} WHERE (file = ${quote(sha)} OR thumb = ${quote(sha)})" +
+                    (if (gone.isEmpty()) "" else " AND uuid NOT IN ($gone)") + " LIMIT 1",
+            ).isNotEmpty()
+            if (!other) uploaded(ds, sha)
         }
     }
 

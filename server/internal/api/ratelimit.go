@@ -64,11 +64,13 @@ func (l *limiter) allow(key string) (bool, time.Duration) {
 
 // clientIP is the address the limiter keys on. Behind a reverse proxy the
 // proxy's address is the same for everyone, so with trustProxy the last
-// X-Forwarded-For entry (the one the proxy appended) is used instead.
+// X-Forwarded-For entry (the one the proxy appended) is used instead. A
+// proxy may add its own header line after one the client sent, so the
+// entry comes from the last line, not the first.
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
+		if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
+			parts := strings.Split(lines[len(lines)-1], ",")
 			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
 				return ip
 			}

@@ -220,6 +220,33 @@ func TestFiles(t *testing.T) {
 	if c := e.call("GET", base+strings.Repeat("a", 64), leader.Token, nil, nil); c != 404 {
 		t.Fatalf("missing: %d", c)
 	}
+	// A file said to be HTML comes back as a download, never a page; a picture keeps its type.
+	for _, f := range []struct{ body, put, want string }{
+		{"<html><script>alert(1)</script>", "text/html", "application/octet-stream"},
+		{"<svg xmlns='http://www.w3.org/2000/svg'/>", "image/svg+xml", "application/octet-stream"},
+		{"jpeg", "image/jpeg", "image/jpeg"},
+	} {
+		sum := sha256.Sum256([]byte(f.body))
+		path := e.srv.URL + base + hex.EncodeToString(sum[:])
+		put, _ := http.NewRequest("PUT", path, strings.NewReader(f.body))
+		put.Header.Set("Authorization", "Bearer "+leader.Token)
+		put.Header.Set("Content-Type", f.put)
+		if resp, err := http.DefaultClient.Do(put); err != nil || resp.StatusCode != 201 {
+			t.Fatalf("put %s: %v %v", f.put, resp, err)
+		} else {
+			resp.Body.Close()
+		}
+		get, _ := http.NewRequest("GET", path, nil)
+		get.Header.Set("Authorization", "Bearer "+leader.Token)
+		resp, err := http.DefaultClient.Do(get)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Content-Type"); got != f.want || resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Security-Policy") != "sandbox" {
+			t.Fatalf("%s came back as %s: %v", f.put, got, resp.Header)
+		}
+	}
 }
 
 func readMsg(t *testing.T, ctx context.Context, c *websocket.Conn) map[string]any {

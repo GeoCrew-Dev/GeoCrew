@@ -73,6 +73,7 @@ internal fun addTeamLayers(style: Style) {
 internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, style: Style, density: Float): JsonObject {
     val features = buildJsonArray {
         for (p in positions) {
+            if (p.expired(now)) continue
             addJsonObject {
                 put("type", "Feature")
                 putJsonObject("geometry") {
@@ -100,6 +101,12 @@ private const val STALE_COLOR = "#9aa0a6"
 
 /** A position older than this shows grey: that teammate may have stopped sharing or lost signal. */
 const val STALE_MS = 5 * 60 * 1000L
+
+/** A position older than this leaves the map, as the server lets it go after 15 minutes (protocol v1 10.3). */
+const val EXPIRED_MS = 15 * 60 * 1000L
+
+/** Whether this position is too old to show at [now]: the teammate stopped sending long ago, or no longer may be seen. */
+internal fun TeamPosition.expired(now: Instant): Boolean = now.toEpochMilli() - at.toEpochMilli() > EXPIRED_MS
 
 /** How often this phone shares its position while sharing is on. */
 const val SHARE_EVERY_MS = 10_000L

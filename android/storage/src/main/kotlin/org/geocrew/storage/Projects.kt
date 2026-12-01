@@ -2,6 +2,7 @@ package org.geocrew.storage
 
 import android.util.Log
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -36,6 +37,9 @@ import org.geocrew.core.sync.Level
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
 import org.geocrew.nativelib.VectorDataset
+
+/** A project whose file fails SQLite's check: opening it again will not help. */
+class DamagedProject(message: String) : IllegalStateException(message)
 
 /**
  * The projects in the GeoCrew folder [root] (ADR 0004; `/sdcard/GeoCrew` in the
@@ -160,7 +164,19 @@ class Projects(private val root: File, private val journals: File, online: File?
         require(!folder.exists() && onlineDir?.let { File(it, name).exists() } != true) { "there is already a project called $name" }
         check(folder.mkdirs()) { "cannot make the folder $folder" }
         snapshot.copyTo(File(folder, "$name.gpkg"))
-        return detach(open(name, snapshot = false))
+        val made = detach(open(name, snapshot = false))
+        // The snapshot holds no attachment files (they never change, so the project's own serve it in place): the
+        // ones its attachments name come along from the project, those it still has.
+        val named = made.data { AttachmentTables.files(it) }
+        for ((file, type) in named) {
+            val from = AttachmentFiles.fileOf(project.attachments, file, type)
+            val to = AttachmentFiles.fileOf(made.attachments, file, type)
+            if (from.isFile && !to.exists()) {
+                check(made.attachments.isDirectory || made.attachments.mkdirs()) { "cannot make the folder ${made.attachments}" }
+                from.copyTo(to)
+            }
+        }
+        return made
     }
 
     fun summary(name: String): Summary? = if (!gpkg(name).isFile) null else runCatching {
@@ -229,7 +245,7 @@ class Projects(private val root: File, private val journals: File, online: File?
         val ds = VectorDataset.open(file.path, update = true, wal = true)
         try {
             val check = rows(ds, "PRAGMA quick_check").firstOrNull()?.values?.firstOrNull()
-            check(check == "ok") { "the project file is damaged: $check" }
+            if (check != "ok") throw DamagedProject("the project file is damaged: $check")
             val about = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
             val version = about["format_version"]?.toIntOrNull()
             check(version != null) { "$file is not a GeoCrew project" }
@@ -376,7 +392,7 @@ class Projects(private val root: File, private val journals: File, online: File?
         project.checkpoint()
         val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "$EXPORT_COPY${System.nanoTime()}")
         try {
-            project.folder.copyRecursively(File(File(root, ProjectFormat.PROJECTS), project.name))
+            copyLinkingAttachments(project.folder, File(File(root, ProjectFormat.PROJECTS), project.name))
             val copies = Projects(root, File(root, ".journals"))
             val copy = copies.open(project.name, snapshot = false)
             try {
@@ -387,6 +403,20 @@ class Projects(private val root: File, private val journals: File, online: File?
             }
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    // Project folder [from] copied to [to], but its attachments linked to where the file system allows: the copy only
+    // reads them or takes some away, so an export needs no second copy of gigabytes of video (review finding 38).
+    private fun copyLinkingAttachments(from: File, to: File) {
+        val attachments = File(from, ProjectFormat.ATTACHMENTS)
+        for (file in from.walkTopDown()) {
+            val target = File(to, file.relativeTo(from).path)
+            when {
+                file.isDirectory -> target.mkdirs()
+                file.parentFile == attachments && runCatching { Files.createLink(target.toPath(), file.toPath()) }.isSuccess -> Unit
+                else -> file.copyTo(target)
+            }
         }
     }
 
@@ -1529,6 +1559,15 @@ class Project internal constructor(
     fun count(layer: String): Long = rowCount(dataset, layer)
 
     /** What editing [layer] needs: its store, and its journal in the app's own files, named by the layer's id. */
+    /**
+     * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back
+     * when it is edited next (ADR 0005). One that cannot be read counts as holding some, as editing the layer would fail.
+     */
+    internal fun journaled(layer: String): Boolean {
+        val file = File(journals, "$layer.jsonl")
+        return file.isFile && runCatching { FileJournal(file).holdsEdits() }.getOrDefault(true)
+    }
+
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()
@@ -1552,7 +1591,7 @@ class Project internal constructor(
      * deleted stay hidden.
      */
     internal fun unlink() {
-        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)})")
+        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)})")
         for (table in listOf(
             ProjectFormat.ROWS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.CONFLICTS_TABLE,
             ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.LAYER_SCHEMA_TABLE, ProjectFormat.UPLOADS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE,
@@ -1687,7 +1726,7 @@ class Project internal constructor(
                     if (keep.isEmpty()) "" else " AND uuid NOT IN (${keep.joinToString { quote(it) }})",
             )
         }
-        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.PULLED_KEY)}")
+        ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)})")
         ds.sql("VACUUM")
         // Only the files still to upload stay, and those of the attachments still here.
         val uploads = HashSet<String>()

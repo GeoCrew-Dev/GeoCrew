@@ -118,6 +118,26 @@
     { "name": "the role's own override on a layer beats its default", "who": "vwr", "perm": "edit_rows", "layer": "private", "expect_level": "own" },
     { "name": "defaults take away what another role grants everywhere", "who": "vwr_smp", "perm": "edit_rows", "layer": "anywhere", "expect_level": "none" },
     { "name": "but not another role's override on the layer, the highest winning", "who": "vwr_smp", "perm": "edit_rows", "layer": "samples", "expect_level": "all" },
-    { "name": "a default on an item the role does not set leaves it alone", "who": "vwr", "perm": "keep_rows", "layer": "anywhere", "expect_level": "all" }
+    { "name": "a default on an item the role does not set leaves it alone", "who": "vwr", "perm": "keep_rows", "layer": "anywhere", "expect_level": "all" },
+
+    { "name": "leaving is a safety right too (4.2)", "who": "gst", "perm": "leave", "expect": true },
+    { "name": "so is reporting an outing (4.2)", "who": "vwr", "perm": "report_outing", "expect": true },
+    { "name": "someone outside the workspace keeps nothing, base default or not (4.3)", "who": "stranger", "perm": "keep_rows", "expect_level": "none" },
+    { "name": "someone outside the workspace sees no rows (4.3)", "who": "stranger", "see": { "layer": "points", "owner": "stranger" }, "expect": false },
+    { "name": "the leader sees a layer hidden from members (4.4)", "who": "lead", "perm": "view_layer", "layer": "samples", "expect": true },
+    { "name": "the leader sees others' rows where members see only their own (4.4)", "who": "lead", "see": { "layer": "private", "owner": "mem" }, "expect": true },
+    { "name": "deleting one's own row with delete_rows own (4.2)", "who": "mem", "row": { "perm": "delete_rows", "layer": "points", "owner": "mem" }, "expect": true },
+    { "name": "a base-role override takes deleting away even for one's own rows (4.4)", "who": "mem", "row": { "perm": "delete_rows", "layer": "routes", "owner": "mem" }, "expect": false },
+    { "name": "one role's override that widens view_rows is enough when the member's other role has none (4.4)", "who": "both", "see": { "layer": "private", "owner": "mem" }, "expect": true },
+    { "name": "keeping follows the base override when no other role of the member overrides it (4.4)", "who": "both", "perm": "keep_rows", "layer": "private", "expect_level": "team" },
+
+    { "name": "manage_roles alone: a role below one's own (4.5)", "who": "chief", "manage_role": { "role": "guest", "via": "manage_roles" }, "expect": true },
+    { "name": "manage_roles alone: not a role above one's own (4.5)", "who": "chief", "manage_role": { "role": "sampler", "via": "manage_roles" }, "expect": false },
+    { "name": "manage_roles does not let one give roles to people (4.5)", "who": "chief", "manage_role": { "role": "guest", "via": "manage_members" }, "expect": false },
+    { "name": "giving someone a role at one's own level is not allowed (4.5)", "who": "dep", "manage_role": { "role": "deputy", "via": "manage_members" }, "expect": false },
+    { "name": "granting a scoped permission above one's own level (4.5)", "who": "chief", "grant": { "role": "guest", "perm": "edit_rows", "level": "all" }, "expect": false },
+    { "name": "granting it at one's own level (4.5)", "who": "chief", "grant": { "role": "guest", "perm": "edit_rows", "level": "own" }, "expect": true },
+    { "name": "no override on a role at one's own level (4.5)", "who": "chief", "override": { "role": "crew_chief", "set": { "edit_rows": "own" } }, "expect": false },
+    { "name": "a member with several roles ranks by the most senior one (4.5)", "who": "dep", "manage_member": "both", "expect": true }
   ]
 }

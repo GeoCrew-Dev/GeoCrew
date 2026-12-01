@@ -14,6 +14,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
 /**
@@ -58,16 +59,28 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val unknown = wanted - there.toSet()
                 if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no layer ${unknown.joinToString()}")
                 if (wanted.isEmpty()) return ActionResult.Failed(NOT_VECTOR, "${file.name} has no layers")
-                VectorDataset.open(gdalPath(file), update = false, wal = false).use { source ->
-                    for (layer in wanted) {
-                        // One layer is named after its file (路线.kml gives 路线), several keep their own names.
-                        val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
-                        try {
-                            project.importLayer(source, layer, name)
-                        } catch (e: NoCrs) {
-                            return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
+                // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with the
+                // encoding given, as GDAL would read its Chinese wrong; its layers keep their names.
+                val recoded = ShapefileText.undeclared(file)?.let { encoding ->
+                    File.createTempFile("geocrew-import", ".gpkg").also { tmp ->
+                        tmp.delete()
+                        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=$encoding", "--output-format", "GPKG", gdalPath(file), tmp.path))
+                    }
+                }
+                try {
+                    VectorDataset.open(recoded?.path ?: gdalPath(file), update = false, wal = false).use { source ->
+                        for (layer in wanted) {
+                            // One layer is named after its file (路线.kml gives 路线), several keep their own names.
+                            val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
+                            try {
+                                project.importLayer(source, layer, name)
+                            } catch (e: NoCrs) {
+                                return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
+                            }
                         }
                     }
+                } finally {
+                    recoded?.delete()
                 }
                 return ActionResult.Done(workspace.about())
             }

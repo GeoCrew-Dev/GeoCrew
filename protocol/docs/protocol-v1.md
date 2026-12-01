@@ -290,7 +290,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 ### 5.7 变化的通知与日志
 
 - 每次修改成员、身份或覆盖后，服务端在实时通道发 `members_changed`；实际权限因此变了的成员，`access_version` 加 1，并收到 `access_changed`（10.2）。
-- 改权限、分配身份、移出成员、吊销设备、转让组长，都记进操作日志：`GET /audit?before=<id>&limit=100` 按时间倒序返回 `[{id, at, by, action, target, detail}]`，只有组长能读。日志不能修改，也不能删除。
+- 改权限、分配身份、移出成员、吊销设备、转让组长，都记进操作日志：`GET /audit?before=<id>&limit=100` 按时间倒序返回 `[{id, at, by, action, target, detail}]`，只有组长能读。日志不能修改，也不能删除。服务端管理员用命令行做的（比如替丢了手机的组长转让组长），`by` 是空字符串。
 
 ### 5.8 自己的权限
 

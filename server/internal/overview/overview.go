@@ -13,10 +13,14 @@ import (
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/backup"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/blob"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/store"
+	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
 // Workspace is one row of the overview.
 type Workspace struct {
+	// Legacy marks a protocol v0 workspace; the rest are the teams phones
+	// make now (protocol v1).
+	Legacy   bool      `json:"legacy,omitempty"`
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	Created  time.Time `json:"created_at"`
@@ -64,6 +68,8 @@ type Options struct {
 	Database  string // the SQLite file, or "" for PostgreSQL
 	BackupDir string
 	Now       func() time.Time
+	// Teams lists the protocol v1 teams; nil leaves them out.
+	Teams func(context.Context) ([]v1.Summary, error)
 }
 
 const page = 1000
@@ -81,7 +87,7 @@ func Build(ctx context.Context, st store.Store, o Options) (Overview, error) {
 		return out, err
 	}
 	for _, ws := range all {
-		row := Workspace{ID: ws.ID, Name: ws.Name, Created: ws.CreatedAt, Archived: ws.ArchivedAt != nil, Changes: ws.LastSeq, Leaders: []string{}}
+		row := Workspace{Legacy: true, ID: ws.ID, Name: ws.Name, Created: ws.CreatedAt, Archived: ws.ArchivedAt != nil, Changes: ws.LastSeq, Leaders: []string{}}
 		ms, err := st.Members(ctx, ws.ID)
 		if err != nil {
 			return out, err
@@ -117,20 +123,28 @@ func Build(ctx context.Context, st store.Store, o Options) (Overview, error) {
 				break
 			}
 		}
-		if o.Files != nil {
-			stored, err := o.Files.List(ws.ID)
-			if err != nil {
+		if err := o.files(&row); err != nil {
+			return out, err
+		}
+		out.add(row)
+	}
+	if o.Teams != nil {
+		teams, err := o.Teams(ctx)
+		if err != nil {
+			return out, err
+		}
+		for _, t := range teams {
+			row := Workspace{ID: t.Workspace.ID, Name: t.Workspace.Name, Created: t.Workspace.CreatedAt,
+				Archived: t.Workspace.ArchivedAt != nil, Members: t.Members, Leaders: []string{},
+				Records: t.Rows, Changes: t.Changes, LastActive: t.LastSeen}
+			if t.Leader != "" {
+				row.Leaders = append(row.Leaders, t.Leader)
+			}
+			if err := o.files(&row); err != nil {
 				return out, err
 			}
-			row.Files = len(stored)
-			for _, f := range stored {
-				row.FileBytes += f.Size
-			}
+			out.add(row)
 		}
-		out.Members += row.Members
-		out.Records += row.Records
-		out.FileBytes += row.FileBytes
-		out.Workspaces = append(out.Workspaces, row)
 	}
 	// Most recently active first, so the page shows what is in use.
 	sort.SliceStable(out.Workspaces, func(i, j int) bool {
@@ -160,4 +174,27 @@ func Build(ctx context.Context, st store.Store, o Options) (Overview, error) {
 		out.FreeBytes = freeBytes(o.DataDir)
 	}
 	return out, nil
+}
+
+// files counts row's attachment files on disk, when the options know where.
+func (o Options) files(row *Workspace) error {
+	if o.Files == nil {
+		return nil
+	}
+	stored, err := o.Files.List(row.ID)
+	if err != nil {
+		return err
+	}
+	row.Files = len(stored)
+	for _, f := range stored {
+		row.FileBytes += f.Size
+	}
+	return nil
+}
+
+func (out *Overview) add(row Workspace) {
+	out.Members += row.Members
+	out.Records += row.Records
+	out.FileBytes += row.FileBytes
+	out.Workspaces = append(out.Workspaces, row)
 }

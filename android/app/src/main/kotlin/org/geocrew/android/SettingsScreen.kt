@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -24,7 +25,9 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +84,9 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val scope = rememberCoroutineScope()
     var cacheFailed by remember { mutableStateOf(false) }
     var askLanguage by remember { mutableStateOf(false) }
+    var askSnap by remember { mutableStateOf(false) }
+    var askTrackInterval by remember { mutableStateOf(false) }
+    var askTrackStep by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf(TiandituKey.read(context)) }
     val language = remember { AppLanguage.current(context) }
 
@@ -185,6 +191,34 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     modifier = Modifier.clickable { askCache = true },
                 )
             }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_snap_reach)) },
+                    supportingContent = { Text(snapReachName(settings.snapReach)) },
+                    leadingContent = { Icon(Icons.Rounded.FilterCenterFocus, null) },
+                    modifier = Modifier.clickable { askSnap = true },
+                )
+            }
+            item { SectionHeader(stringResource(R.string.tool_track)) }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_track_interval)) },
+                    supportingContent = { Text(stringResource(R.string.track_interval_value, settings.trackInterval)) },
+                    leadingContent = { Icon(Icons.Rounded.Timer, null) },
+                    modifier = Modifier.clickable { askTrackInterval = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_track_step)) },
+                    supportingContent = { Text(stringResource(R.string.track_step_value, settings.trackStep)) },
+                    leadingContent = { Icon(Icons.Rounded.Straighten, null) },
+                    modifier = Modifier.clickable { askTrackStep = true },
+                )
+            }
             item { SectionHeader(stringResource(R.string.map_ai)) }
             item {
                 ListItem(
@@ -230,6 +264,51 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
         }
     }
 
+    if (askSnap) {
+        AppDialog(
+            onDismissRequest = { askSnap = false },
+            title = { Text(stringResource(R.string.settings_snap_reach)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.snap_reach_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                    for (dp in SNAP_REACHES) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                askSnap = false
+                                settings.changeSnapReach(dp)
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = settings.snapReach == dp, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(snapReachName(dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { askSnap = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (askTrackInterval) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_track_interval),
+            body = stringResource(R.string.track_interval_body),
+            choices = TRACK_INTERVALS,
+            chosen = settings.trackInterval,
+            label = { stringResource(R.string.track_interval_value, it) },
+            onDismiss = { askTrackInterval = false },
+        ) { settings.changeTrackInterval(it) }
+    }
+    if (askTrackStep) {
+        ChoiceDialog(
+            title = stringResource(R.string.settings_track_step),
+            body = stringResource(R.string.track_step_body),
+            choices = TRACK_STEPS,
+            chosen = settings.trackStep,
+            label = { stringResource(R.string.track_step_value, it) },
+            onDismiss = { askTrackStep = false },
+        ) { settings.changeTrackStep(it) }
+    }
     if (askCache) {
         AppDialog(
             onDismissRequest = { askCache = false },
@@ -345,6 +424,46 @@ fun KeyDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) 
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+// One of a few [choices], with a word on what it does: picking one closes it.
+@Composable
+private fun ChoiceDialog(title: String, body: String, choices: List<Int>, chosen: Int, label: @Composable (Int) -> String, onDismiss: () -> Unit, onChoose: (Int) -> Unit) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                for (choice in choices) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            onDismiss()
+                            onChoose(choice)
+                        }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = chosen == choice, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label(choice), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// A snapping distance as people read it: a word for it, and the dp.
+@Composable
+private fun snapReachName(dp: Int): String = stringResource(
+    when (dp) {
+        8 -> R.string.snap_reach_near
+        24 -> R.string.snap_reach_far
+        32 -> R.string.snap_reach_farther
+        else -> R.string.snap_reach_default
+    },
+    dp,
+)
 
 // A cache size in MB as people read it: 500 MB, 1 GB.
 private fun cacheSize(mb: Int): String = if (mb >= 1024 && mb % 1024 == 0) "${mb / 1024} GB" else "$mb MB"

@@ -112,6 +112,12 @@ class ClientTest {
     }
 
     @Test
+    fun anOwnTeamSaysMembersDoNotWriteToEachOther() {
+        val fake = Fake(listOf(Reply(200, """{"id": "w1", "name": "各自组", "leader": "m1", "access_version": 1, "member_dms": false}""")))
+        assertEquals(false, SyncClient(fake).workspace("w1", "t1").memberDms)
+    }
+
+    @Test
     fun theTypeTheLeaseAndTheInviteAreSetAndLookedAt() {
         val fake = Fake(
             listOf(

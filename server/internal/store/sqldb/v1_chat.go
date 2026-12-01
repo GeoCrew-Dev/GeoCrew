@@ -938,16 +938,32 @@ func (v *V1) fileVisible(ctx context.Context, q querier, workspaceID string, acc
 	if err != nil {
 		return false, err
 	}
-	// The hash in the row's text narrows the search; the fields decide.
-	all, err := strings2(ctx, q, `SELECT fields FROM v1_rows WHERE workspace_id = ? AND layer_id = ? AND fields LIKE ?`, workspaceID, v1.TableAttachments, "%"+sha+"%")
+	// The hash in the row's text narrows the search; the fields decide. A deleted attachment keeps its file to
+	// nobody, as a deleted message does (review finding 3); a restored one, or another of the same file, still may.
+	rs, err := q.QueryContext(ctx, `SELECT `+rowCols+` FROM v1_rows WHERE workspace_id = ? AND layer_id = ? AND fields LIKE ?`, workspaceID, v1.TableAttachments, "%"+sha+"%")
 	if err != nil {
 		return false, err
 	}
-	for _, f := range all {
-		var fields map[string]merge.Field
-		if json.Unmarshal([]byte(f), &fields) != nil {
-			continue
+	var all []v1.Row
+	for rs.Next() {
+		row, err := scanRow(rs)
+		if err != nil {
+			rs.Close()
+			return false, err
 		}
+		if row.Deleted == nil || string(row.Deleted.Value) != "true" {
+			all = append(all, row)
+		}
+	}
+	err = rs.Err()
+	if cerr := rs.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, row := range all {
+		fields := row.Fields
 		if jsonString(fields["file"].Value) != sha && jsonString(fields["thumb"].Value) != sha {
 			continue
 		}
@@ -955,16 +971,24 @@ func (v *V1) fileVisible(ctx context.Context, q querier, workspaceID string, acc
 		if l, ok := layers[target]; !ok || isDeleted(l) || acc.Level(actor, perm.ViewLayer, target) == perm.None {
 			continue
 		}
-		if acc.Level(actor, perm.ViewRows, target) != perm.All {
-			// Only the files of one's own rows (protocol 9.2, view_rows own).
-			var owner string
-			err := q.QueryRowContext(ctx, `SELECT owner FROM v1_rows WHERE workspace_id = ? AND id = ?`, workspaceID, jsonString(fields["target_row"].Value)).Scan(&owner)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return false, err
-			}
-			if owner != actor {
+		// The row it hangs on: a deleted one keeps its files to nobody; with view_rows own, only one's own rows
+		// (protocol 9.2).
+		var owner, deleted string
+		err := q.QueryRowContext(ctx, `SELECT owner, deleted FROM v1_rows WHERE workspace_id = ? AND id = ?`, workspaceID, jsonString(fields["target_row"].Value)).Scan(&owner, &deleted)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if deleted != "" {
+			var d merge.Field
+			if json.Unmarshal([]byte(deleted), &d) != nil || string(d.Value) == "true" {
 				continue
 			}
+		}
+		if acc.Level(actor, perm.ViewRows, target) != perm.All && owner != actor {
+			continue
 		}
 		return true, nil
 	}

@@ -75,6 +75,25 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aGbkShapefileThatDoesNotSaySoIsReadAsGbk() {
+        // Made in GBK, then stripped of what says so, as Shapefiles from older Chinese programs often are.
+        val source = File(outside, "src.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"lith": "花岗岩"}}]}""")
+        }
+        val folder = File(outside, "gbk").apply { mkdirs() }
+        val shp = File(folder, "岩性.shp")
+        GeoCrewNative.run(arrayOf("vector", "convert", "--lco", "ENCODING=CP936", "--output-format", "ESRI Shapefile", source.path, shp.path))
+        File(folder, "岩性.cpg").delete()
+        val dbf = File(folder, "岩性.dbf")
+        dbf.writeBytes(dbf.readBytes().also { it[29] = 0 })
+        assertEquals("CP936", ShapefileText.undeclared(shp))
+
+        layers(run(ImportActions.IMPORT, """{"path": ${json(shp)}}"""))
+        val first = (run(Workspace.FEATURES, """{"layer": "岩性"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray[0].jsonObject
+        assertEquals("花岗岩", first.getValue("properties").jsonObject.getValue("lith").jsonPrimitive.content)
+    }
+
+    @Test
     fun theLayersAskedForAreImportedAndNamesTakenGetANumber() {
         val gpkg = File(outside, "资料.gpkg")
         VectorDataset.create(gpkg.path, "GPKG").use { ds ->

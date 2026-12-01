@@ -1,6 +1,7 @@
 package sqldb
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -369,19 +370,20 @@ func checkValue(geometryType, fieldType, id string, raw json.RawMessage) string 
 	}
 	var s string
 	var n json.Number
+	quoted := isQuoted(raw)
 	switch fieldType {
 	case "string":
 		if json.Unmarshal(raw, &s) == nil {
 			return ""
 		}
 	case "integer":
-		if json.Unmarshal(raw, &n) == nil {
+		if !quoted && json.Unmarshal(raw, &n) == nil {
 			if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil && i >= -maxSafeInt && i <= maxSafeInt {
 				return ""
 			}
 		}
 	case "real":
-		if json.Unmarshal(raw, &n) == nil {
+		if !quoted && json.Unmarshal(raw, &n) == nil {
 			return ""
 		}
 	case "boolean":
@@ -404,6 +406,12 @@ func checkValue(geometryType, fieldType, id string, raw json.RawMessage) string 
 		return ""
 	}
 	return id + " must be " + fieldType
+}
+
+// isQuoted tells whether raw is a JSON string. json.Number also reads a
+// string of digits, and a number takes a JSON number only (protocol 7.2).
+func isQuoted(raw json.RawMessage) bool {
+	return bytes.HasPrefix(bytes.TrimLeft(raw, " \t\r\n"), []byte(`"`))
 }
 
 // validGeometry checks a GeoJSON geometry of the layer's type: the nesting
@@ -504,7 +512,7 @@ func checkLayerProp(id string, raw json.RawMessage) string {
 		return id + " must be a JSON object"
 	case v1.PropOrder:
 		var n json.Number
-		if string(raw) == "null" || json.Unmarshal(raw, &n) == nil {
+		if string(raw) == "null" || (!isQuoted(raw) && json.Unmarshal(raw, &n) == nil) {
 			return ""
 		}
 		return "order must be a number"
@@ -618,7 +626,7 @@ func checkAttachmentField(id string, raw json.RawMessage) string {
 		return "type must be a MIME type"
 	case "size":
 		var n json.Number
-		if json.Unmarshal(raw, &n) == nil {
+		if !isQuoted(raw) && json.Unmarshal(raw, &n) == nil {
 			if i, err := strconv.ParseInt(n.String(), 10, 64); err == nil && i >= 0 {
 				return ""
 			}

@@ -69,6 +69,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Numbers
 import org.geocrew.storage.Workspace
 
 /**
@@ -83,12 +84,45 @@ private const val FID = "fid"
 
 /**
  * Whether a row's [cells] hold [query] (trimmed): in any column, whatever the
- * case, full-width letters and digits as their plain forms. A blank query holds every row.
+ * case, full-width letters and digits as their plain forms. A blank query holds
+ * every row. A query that starts with the name of one of [columns] (the
+ * headers, in the cells' order) and a sign looks in that column alone:
+ * 岩性:灰岩 for a cell that holds the text, 岩性=灰岩 for one that is it (or
+ * the same number), and 深度>10, <, >= or <= for a number compared with
+ * another; full-width signs work too. Cells that are no number never pass a
+ * comparison. A name that is no column's is searched for as text.
  */
-internal fun matches(cells: List<String>, query: String): Boolean {
+internal fun matches(cells: List<String>, query: String, columns: List<String> = emptyList()): Boolean {
     val q = folded(query.trim())
-    return q.isEmpty() || cells.any { folded(it).contains(q) }
+    if (q.isEmpty()) return true
+    condition(q, columns)?.let { (column, sign, value) ->
+        val cell = folded(cells.getOrNull(column) ?: return false).trim()
+        val a = Numbers.double(cell)
+        val b = Numbers.double(value)
+        return when (sign) {
+            ":" -> cell.contains(value)
+            "=" -> if (a != null && b != null) a == b else cell == value
+            else -> a != null && b != null && when (sign) {
+                ">" -> a > b
+                "<" -> a < b
+                ">=" -> a >= b
+                else -> a <= b
+            }
+        }
+    }
+    return cells.any { folded(it).contains(q) }
 }
+
+// A condition on one column in a folded query: the column's place, the sign and the value; null when the query is not one.
+private fun condition(q: String, columns: List<String>): Triple<Int, String, String>? {
+    val m = CONDITION.matchEntire(q) ?: return null
+    val column = columns.indexOfFirst { folded(it).trim() == m.groupValues[1].trim() }
+    if (column < 0) return null
+    return Triple(column, m.groupValues[2], m.groupValues[3].trim())
+}
+
+// A name, then the first sign: >= and <= before > and <. The name holds none of the signs.
+private val CONDITION = Regex("""([^:=<>]+?)\s*(>=|<=|[:=<>])(.*)""")
 
 // Text as compared in a search: full-width forms as plain ones (NFKC), lower case.
 private fun folded(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
@@ -185,7 +219,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
 
     BackHandler(enabled = query != null) { query = null }
     BackHandler(enabled = changing && query == null) { changing = false }
-    val shown = remember(rows, sorting, query) { sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty()) } }
+    val shown = remember(rows, fields, sorting, query) { sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), fields.map(FormField::name)) } }
     val widths = remember(fields, rows) { fields.mapIndexed { i, f -> columnWidth(listOf(f.name) + rows.orEmpty().map { it.cells[i] }) } }
 
     Scaffold(

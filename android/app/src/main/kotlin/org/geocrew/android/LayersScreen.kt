@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -130,6 +131,8 @@ data class LayerInfo(
     val fields: List<FormField> = emptyList(),
     /** In a project shared with a team: one the team's workspace has not taken yet (protocol v1 7.4). */
     val unsent: Boolean = false,
+    /** Edited, and not saved yet. */
+    val modified: Boolean = false,
     val visible: Boolean = true,
     val opacity: Float = 1f,
     val geometry: String? = null,
@@ -227,7 +230,7 @@ fun listedBasemaps(about: JsonObject): List<BasemapInfo> = about["basemaps"]?.js
 private sealed interface FieldChange {
     val layer: String
 
-    data class Add(override val layer: String, val name: String, val type: String) : FieldChange
+    data class Add(override val layer: String, val name: String, val type: String, val limits: FieldLimits = FieldLimits()) : FieldChange
 
     data class Rename(override val layer: String, val field: String, val to: String) : FieldChange
 
@@ -248,6 +251,7 @@ fun LayersScreen(
     onZoom: (String) -> Unit = {},
     onTable: (String) -> Unit = {},
     onZoomTo: (List<Double>) -> Unit = {},
+    onZoomLayers: (List<String>) -> Unit = {},
     onAddFile: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -264,6 +268,9 @@ fun LayersScreen(
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
+    // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
+    var projectId by remember { mutableStateOf<String?>(null) }
+    var unsnapped by remember { mutableStateOf(emptySet<String>()) }
     val open = remember { mutableStateMapOf<String, Boolean>() }
     // Which raster and basemap rows are open, by id.
     val folds = remember { mutableStateMapOf<String, Boolean>() }
@@ -271,8 +278,11 @@ fun LayersScreen(
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
     var leads by remember { mutableStateOf(false) }
+    // Whether the project shares with a team at all: a range set on a shared layer stays on this phone.
+    var linked by remember { mutableStateOf(false) }
     LaunchedEffect(project) {
         val status = (graph.invoke(SyncActions.STATUS) as? Outcome.Done)?.output as? JsonObject
+        linked = status?.get("linked") == JsonPrimitive(true)
         leads = status?.get("linked") == JsonPrimitive(true) && status["leader"] == JsonPrimitive(true) && status["archived"] != JsonPrimitive(true)
     }
     var lockingOf by remember { mutableStateOf<LayerInfo?>(null) }
@@ -340,12 +350,19 @@ fun LayersScreen(
         saving = null
         if (atTop) listState.requestScrollToItem(0)
         rasters = listedRasters(opened.output.jsonObject)
-        kind = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull?.let(graph.settings::basemapKind) ?: "img"
+        projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
+        unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
+        kind = projectId?.let(graph.settings::basemapKind) ?: "img"
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
                     val described = info.output.jsonObject
-                    layer.copy(count = described["count"]?.jsonPrimitive?.intOrNull ?: 0, fields = formFields(described), unsent = described["unsent"] == JsonPrimitive(true))
+                    layer.copy(
+                        count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
+                        fields = formFields(described),
+                        unsent = described["unsent"] == JsonPrimitive(true),
+                        modified = described["modified"] == JsonPrimitive(true),
+                    )
                 }
                 else -> {
                     failure = texts.of(info)
@@ -420,6 +437,7 @@ fun LayersScreen(
             Column(reorderable(reorder, key)) {
                 LayerRow(
                     title = layer.name,
+                    marked = layer.modified,
                     detail = listOfNotNull(pluralStringResource(countOf(layer.geometry), layer.count, layer.count), unsentText.takeIf { layer.unsent }).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
@@ -443,6 +461,12 @@ fun LayersScreen(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
                                 MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = layer },
+                                MoreItem(R.string.layer_snap, Icons.Rounded.FilterCenterFocus, checked = layer.id !in unsnapped) {
+                                    projectId?.let { id ->
+                                        graph.settings.setSnapsTo(id, layer.id, layer.id in unsnapped)
+                                        unsnapped = graph.settings.unsnapped(id)
+                                    }
+                                },
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
@@ -537,7 +561,15 @@ fun LayersScreen(
                 is FieldChange.Delete -> Workspace.FIELD_DELETE
             }
             when (val done = withTeam(action, params)) {
-                is Outcome.Done -> loads++
+                is Outcome.Done -> {
+                    loads++
+                    // What the new field takes, set as the field menu sets it; the field stays if this fails.
+                    if (step is FieldChange.Add) {
+                        val limits = step.limits
+                        if (limits.min != null || limits.max != null) setRange(step.layer, step.name, limits.min, limits.max).join()
+                        if (limits.options.isNotEmpty()) setOptions(step.layer, step.name, limits.options).join()
+                    }
+                }
                 is Outcome.Failed -> {
                     if (done.code == SyncActions.STALE) loads++
                     if (done.code == "unsaved") saveFirst = change else failure = texts.of(done)
@@ -615,6 +647,7 @@ fun LayersScreen(
                                                 display(Workspace.LAYER_MOVE, buildJsonObject { put("group", group.id); put("index", top + 1) })
                                             },
                                             MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renamingGroup = group },
+                                            MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = group.layers.isNotEmpty()) { onZoomLayers(group.layers) },
                                             null,
                                             MoreItem(R.string.group_ungroup, Icons.Rounded.FolderOff) {
                                                 display(Workspace.GROUP_REMOVE, buildJsonObject { put("group", group.id) })
@@ -951,14 +984,15 @@ fun LayersScreen(
         AddFieldDialog(
             existing = layer.fields.map { it.name },
             onDismiss = { adding = null },
-            onAdd = { name, type ->
+            rangeOnlyHere = linked && !layer.unsent,
+            onAdd = { name, type, limits ->
                 adding = null
-                changeField(FieldChange.Add(layer.name, name, type))
+                changeField(FieldChange.Add(layer.name, name, type, limits))
             },
         )
     }
     rangingField?.let { (layer, field) ->
-        RangeDialog(field, onDismiss = { rangingField = null }) { min, max ->
+        RangeDialog(field, onlyHere = linked && !layer.unsent, onDismiss = { rangingField = null }) { min, max ->
             rangingField = null
             setRange(layer.name, field.name, min, max)
         }
@@ -1108,9 +1142,12 @@ private fun rangeText(range: ValueRange): String {
     return if (low != null && high != null) stringResource(R.string.range_both, low, high) else low ?: high.orEmpty()
 }
 
-/** The numbers [field] takes: from a minimum, to a maximum, or both, each end in the range; with neither, any number. */
+/**
+ * The numbers [field] takes: from a minimum, to a maximum, or both, each end in the range; with neither, any number.
+ * [onlyHere] on a team's shared layer: the protocol has no range for a field, so it is not sent, and says so.
+ */
 @Composable
-private fun RangeDialog(field: FormField, onDismiss: () -> Unit, onSave: (min: Double?, max: Double?) -> Unit) {
+private fun RangeDialog(field: FormField, onlyHere: Boolean, onDismiss: () -> Unit, onSave: (min: Double?, max: Double?) -> Unit) {
     val start = field.range
     var min by remember { mutableStateOf(start?.min?.let(::plainNumber).orEmpty()) }
     var max by remember { mutableStateOf(start?.max?.let(::plainNumber).orEmpty()) }
@@ -1130,6 +1167,14 @@ private fun RangeDialog(field: FormField, onDismiss: () -> Unit, onSave: (min: D
             Column {
                 RangeEnd(min, { min = it }, stringResource(R.string.range_min), minProblem)
                 RangeEnd(max, { max = it }, stringResource(R.string.range_max), maxProblem)
+                if (onlyHere) {
+                    Text(
+                        stringResource(R.string.field_range_only_here),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1168,7 +1213,7 @@ private fun OptionsDialog(field: FormField, onDismiss: () -> Unit, onSave: (List
 
 // One end of a range, a number or nothing.
 @Composable
-private fun RangeEnd(value: String, onChange: (String) -> Unit, label: String, problem: Int?) {
+internal fun RangeEnd(value: String, onChange: (String) -> Unit, label: String, problem: Int?) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

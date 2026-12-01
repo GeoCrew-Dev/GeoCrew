@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material3.FilterChip
@@ -17,8 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.Workspace
 
@@ -28,24 +31,48 @@ private val TYPES = listOf("string", "real", "integer", "date", "datetime", "boo
 /** The attitude, a field of its own kind: a dip direction and a dip, whole degrees, measured with the phone. */
 const val ATTITUDE = "attitude"
 
+/** What a new field takes, set with it: a number field's range ends, a text field's options; none, anything. */
+data class FieldLimits(val min: Double? = null, val max: Double? = null, val options: List<String> = emptyList())
+
 /**
  * Adds a field of the user's own to a layer: GeoCrew's point layers carry only
- * the basic fields, and every field worker adds what their work needs.
+ * the basic fields, and every field worker adds what their work needs. A
+ * number field can get its range and a text field its dropdown list here too,
+ * as the field menu sets them later; [rangeOnlyHere] on a team's shared layer,
+ * whose range stays on this phone.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddFieldDialog(existing: List<String>, onDismiss: () -> Unit, onAdd: (name: String, type: String) -> Unit) {
+fun AddFieldDialog(
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    rangeOnlyHere: Boolean = false,
+    onAdd: (name: String, type: String, limits: FieldLimits) -> Unit,
+) {
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(TYPES.first()) }
+    var min by remember { mutableStateOf("") }
+    var max by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf("") }
+    val number = type == "real" || type == "integer"
+    val low = Numbers.double(min)
+    val high = Numbers.double(max)
+    val minProblem = if (number && min.isNotBlank() && low == null) R.string.field_not_a_number else null
+    val maxProblem = when {
+        !number -> null
+        max.isNotBlank() && high == null -> R.string.field_not_a_number
+        low != null && high != null && high < low -> R.string.range_max_below_min
+        else -> null
+    }
+    val options = if (type == "string") lines.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct() else emptyList()
     val trimmed = name.trim()
     val taken = (existing + Workspace.RESERVED).any { it.equals(trimmed, ignoreCase = true) }
     // The attitude's fields are named for it, and a layer has one attitude.
-    val attitudeNames = attitudeNames()
-    val attitudeTaken = existing.any { e -> attitudeNames.any { it.equals(e, ignoreCase = true) } }
+    val attitudeTaken = attitudeTaken(existing, attitudeNames())
     val valid = if (type == ATTITUDE) {
         !attitudeTaken
     } else {
-        trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && !taken
+        trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && !taken && minProblem == null && maxProblem == null
     }
     AppDialog(
         onDismissRequest = onDismiss,
@@ -68,9 +95,38 @@ fun AddFieldDialog(existing: List<String>, onDismiss: () -> Unit, onAdd: (name: 
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeName(t)) })
                     }
                 }
+                if (number) {
+                    Text(stringResource(R.string.field_add_range), style = MaterialTheme.typography.labelLarge)
+                    Column {
+                        RangeEnd(min, { min = it }, stringResource(R.string.range_min), minProblem)
+                        RangeEnd(max, { max = it }, stringResource(R.string.range_max), maxProblem)
+                        if (rangeOnlyHere) {
+                            Text(
+                                stringResource(R.string.field_range_only_here),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (type == "string") {
+                    Text(stringResource(R.string.field_add_options), style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(
+                        value = lines,
+                        onValueChange = { lines = it },
+                        label = { Text(stringResource(R.string.field_options_lines)) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onAdd(trimmed, type) }, enabled = valid) { Text(stringResource(R.string.field_add)) } },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(trimmed, type, if (number) FieldLimits(min = low, max = high) else FieldLimits(options = options)) },
+                enabled = valid,
+            ) { Text(stringResource(R.string.field_add)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
