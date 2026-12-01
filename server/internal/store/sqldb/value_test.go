@@ -51,3 +51,23 @@ func TestCheckValue(t *testing.T) {
 		t.Errorf("message: %q", msg)
 	}
 }
+
+// A layer's order and an attachment's size are JSON numbers, not strings of
+// digits (protocol v1 7.1 and 9.1).
+func TestNumbersAreNotQuoted(t *testing.T) {
+	for _, c := range []struct {
+		msg string
+		ok  bool
+	}{
+		{checkLayerProp("order", []byte(`2.5`)), true},
+		{checkLayerProp("order", []byte(`null`)), true},
+		{checkLayerProp("order", []byte(`"2"`)), false},
+		{checkAttachmentField("size", []byte(`4718592`)), true},
+		{checkAttachmentField("size", []byte(`"4718592"`)), false},
+		{checkAttachmentField("size", []byte(`-1`)), false},
+	} {
+		if (c.msg == "") != c.ok {
+			t.Errorf("%q", c.msg)
+		}
+	}
+}
