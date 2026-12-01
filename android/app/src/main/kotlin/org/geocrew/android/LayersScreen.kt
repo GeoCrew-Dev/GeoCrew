@@ -230,7 +230,7 @@ fun listedBasemaps(about: JsonObject): List<BasemapInfo> = about["basemaps"]?.js
 private sealed interface FieldChange {
     val layer: String
 
-    data class Add(override val layer: String, val name: String, val type: String) : FieldChange
+    data class Add(override val layer: String, val name: String, val type: String, val limits: FieldLimits = FieldLimits()) : FieldChange
 
     data class Rename(override val layer: String, val field: String, val to: String) : FieldChange
 
@@ -561,7 +561,15 @@ fun LayersScreen(
                 is FieldChange.Delete -> Workspace.FIELD_DELETE
             }
             when (val done = withTeam(action, params)) {
-                is Outcome.Done -> loads++
+                is Outcome.Done -> {
+                    loads++
+                    // What the new field takes, set as the field menu sets it; the field stays if this fails.
+                    if (step is FieldChange.Add) {
+                        val limits = step.limits
+                        if (limits.min != null || limits.max != null) setRange(step.layer, step.name, limits.min, limits.max).join()
+                        if (limits.options.isNotEmpty()) setOptions(step.layer, step.name, limits.options).join()
+                    }
+                }
                 is Outcome.Failed -> {
                     if (done.code == SyncActions.STALE) loads++
                     if (done.code == "unsaved") saveFirst = change else failure = texts.of(done)
@@ -976,9 +984,10 @@ fun LayersScreen(
         AddFieldDialog(
             existing = layer.fields.map { it.name },
             onDismiss = { adding = null },
-            onAdd = { name, type ->
+            rangeOnlyHere = linked && !layer.unsent,
+            onAdd = { name, type, limits ->
                 adding = null
-                changeField(FieldChange.Add(layer.name, name, type))
+                changeField(FieldChange.Add(layer.name, name, type, limits))
             },
         )
     }
@@ -1204,7 +1213,7 @@ private fun OptionsDialog(field: FormField, onDismiss: () -> Unit, onSave: (List
 
 // One end of a range, a number or nothing.
 @Composable
-private fun RangeEnd(value: String, onChange: (String) -> Unit, label: String, problem: Int?) {
+internal fun RangeEnd(value: String, onChange: (String) -> Unit, label: String, problem: Int?) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

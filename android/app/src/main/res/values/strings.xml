@@ -515,6 +515,8 @@
     <string name="table_change_done">Done</string>
     <string name="table_change_value">Edit value</string>
     <string name="field_range">Value range</string>
+    <string name="field_add_range">Value range (optional)</string>
+    <string name="field_add_options">Dropdown list (optional)</string>
     <string name="field_range_only_here">This range applies on this phone only: teammates\' phones do not have it, and the server does not check it.</string>
     <string name="field_range_title">Value range of “%1$s”</string>
     <string name="range_min">Minimum</string>
