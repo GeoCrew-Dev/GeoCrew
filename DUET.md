@@ -6,9 +6,10 @@
 
 - 任务 1 用户手册（`manual/zh/`）：初稿完成（目录和 13 章），`manual/README.md` 已指向 `zh/README.md`。之后有时间再加厚。
 - 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：初稿完成。`_config.yml`、`index.md`、`download.md`、`install/`（总览和华为荣耀、小米红米、OPPO 一加真我、vivo iQOO、三星五页）、`server.md`，每页一次提交，已推送。
-- 任务 3 协议测试样例（`protocol/testdata/`）：进行中。合并样例加了 9 条（第 16 到 24 条），权限样例加了 18 条（第 66 到 83 条），Go 的 `internal/merge`、`internal/perm` 在本机全过；安卓那边要 Android SDK，本机没跑，等 CI。
+- 任务 3 协议测试样例（`protocol/testdata/`）：完成。合并样例加了 9 条（第 16 到 24 条），权限样例加了 18 条（第 66 到 83 条），Go 的 `internal/merge`、`internal/perm` 在本机全过；安卓那边要 Android SDK，本机没跑，等 CI。
 - 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：看完了，共 6 条。`server/internal/store/` 看完，记了 3 条（1 条把握高）；`server/internal/api/` 看完，记了 1 条（把握中，涉及网页端安全）；安卓 `storage` 看完，记了 2 条（权限放宽后不补拉，把握高；未同步就删的点照样上传，把握中）。`SharedSchema.kt` 只粗看，没发现能写出具体出错场景的问题；安卓 `core/sync` 看完，没有新的。
 - 任务 5 服务端测试：草稿 PR #224 已开（`duet/2026-12` → `main`，草稿，不要合并），CI 能看到。新加两条存储契约测试（`server/internal/store/v1/v1test/duet.go`）：归档期间拒绝写入、权限放宽后按图层从 0 补拉。本机 SQLite 通过；PostgreSQL 本机没有，等 CI。
+- 最后一项，界面文字检查（`docs/reviews/2026-12-duet-ui-strings.md`）：中英条目、占位符一一对应，代码里没有写死的界面文字；有 4 条文字没用到，局域网那块"工作区"和"团队"混用。
 
 ## 没法核实的地方
 
@@ -33,3 +34,5 @@
 - 合并样例里有几种情况拿不准规则怎么判，没写成样例：删一行已经删掉的行；同一个数在 Go 和 Kotlin 里写成 `1` 和 `1.0` 算不算同一个值；只改了已删字段的修改能不能把被删的行恢复；对一条全新的行发删除。需要负责人在 protocol-v1.md 6.4 里写清楚以后再补样例。
 - 权限样例：给身份授 `view_layer`（4.2 说它只能按图层设）时，Go 和 Kotlin 的 `CanGrant` 都会放行，没写成样例。是不是该拒，留给负责人定（接口层有没有另外拦，任务 4 里再看）。
 - 图层覆盖和 `layer_defaults` 的上限按协议 5.5 是"自己在全局的那一档"。所以组长用基础身份把某个图层藏起来以后，有 `manage_roles` 的副组长虽然自己看不到这个图层，也能给下面的身份设 `view_layer: true`，再分给别人，让别人看到。这符合现在的协议，没记成问题；是不是要改成"不能高于自己在这个图层上的那一档"，请负责人定。
+- 审阅记录里建议先处理的两条：第 4 条（下载附件按内容猜类型，组长在网页端点开恶意文件会被冒用身份）和第 5 条（权限放宽后手机不补拉，新看到的图层一直是空的）。都没改代码，改不改、谁来改请负责人定。
+- 界面上"局域网工作区"和别处的"团队"是不是统一成一个词（见 `docs/reviews/2026-12-duet-ui-strings.md`）。
