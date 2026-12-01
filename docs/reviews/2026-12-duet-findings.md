@@ -507,6 +507,8 @@
 
 ### 30. 定时备份把没传完的附件也复制进备份目录，而且永远不删
 
+- **已修**（12-01，`duet/2026-12`）：`Mirror` 遇到名字以点开头的目录整个跳过；测试 `backup_more_test.go` 的 `TestMirrorSkipsUploadsInProgress`。7 天没动静的上传清理还没做，见下面。
+
 - **位置**：`server/internal/backup/backup.go` 第 164 行：`Mirror` 只跳过"名字以点开头的文件"，没有跳过名字以点开头的目录；协议 v1 的分块上传把没传完的部分放在 `files/<工作组>/.uploads/<上传号>`（`internal/blob/blob.go` 第 82 行），目录名以点开头、里面的文件名不以点开头，于是照样复制。
 - **依据**：那一行的注释写着"uploads in progress"，本意是跳过还没传完的文件；那是给协议 v0 的 `.upload-*` 临时文件写的，v1 的上传目录后来才加。这次用一个临时测试确认过（建 `w1/.uploads/u1`，`Mirror` 以后备份目录里有它），测试没有提交。
 - **出错的具体场景**：

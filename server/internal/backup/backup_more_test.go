@@ -90,3 +90,27 @@ func TestRunStopsWhenCancelled(t *testing.T) {
 		t.Fatal("Run did not return after cancel")
 	}
 }
+
+func TestMirrorSkipsUploadsInProgress(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	for _, name := range []string{"w1/ab12", "w1/.uploads/u1", "w1/.upload-x"} {
+		p := filepath.Join(src, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("data"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Mirror(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "w1/ab12")); err != nil {
+		t.Fatalf("finished file not copied: %v", err)
+	}
+	for _, name := range []string{"w1/.uploads", "w1/.upload-x"} {
+		if _, err := os.Stat(filepath.Join(dst, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s copied into the backup (err %v)", name, err)
+		}
+	}
+}

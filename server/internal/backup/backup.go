@@ -161,7 +161,13 @@ func Mirror(src, dst string) error {
 			}
 			return err
 		}
-		if !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".") { // uploads in progress
+		if strings.HasPrefix(d.Name(), ".") && path != src {
+			if d.IsDir() { // protocol v1 chunked uploads in progress
+				return filepath.SkipDir
+			}
+			return nil // protocol v0 uploads in progress
+		}
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)
