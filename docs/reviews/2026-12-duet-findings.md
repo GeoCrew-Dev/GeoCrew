@@ -192,6 +192,8 @@
 
 ### 12. `admin copy` 换数据库时，聊天记录和团队的 AI 设置不跟着搬
 
+- **已修**（12-01，`duet/2026-12`）：8 张表按外键顺序加进 `v1Tables`；`sqlite/copy_tables_test.go` 比对数据库里所有表都在复制的清单里，以后加表漏了会失败。
+
 - **位置**：`server/internal/store/sqldb/copy.go:19`–`23`（`v1Tables`）
 - **依据**：`sqlite/sqlite.go` 和 `postgres/postgres.go` 建的协议 v1 表有 22 张，`v1Tables` 只列了 14 张。少了这 8 张：`v1_channels`、`v1_messages`、`v1_reactions`、`v1_reads`（聊天）和 `v1_ai`、`v1_ai_quotas`、`v1_ai_usage`、`v1_ai_logs`（团队的模型服务）。这几张表是聊天（ADR 0022）和 AI 助手加进来的，`copy.go` 没跟着改。`sqlite_test.go:97` 的 `TestCopyTo` 只测了 v0 的数据。
 - **出错的具体场景**：
