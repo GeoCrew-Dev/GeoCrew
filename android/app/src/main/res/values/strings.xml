@@ -155,6 +155,7 @@
     <string name="crs_gauss_northing">False northing (m)</string>
     <string name="crs_gauss_scale">Scale factor on the meridian</string>
     <string name="crs_gauss_scale_positive">Must be more than 0</string>
+    <string name="crs_rough_datum">Converting it to CGCS2000 or WGS 84 is mostly an estimate; exact work needs local transformation parameters</string>
     <string name="crs_gauss_datum">The datum is CGCS2000 (GRS80 ellipsoid). Local systems on Xian 1980 or Beijing 1954 also need transformation parameters, which this form does not take.</string>
     <string name="menu_analysis">Analysis</string>
     <string name="tool_convert">Convert coordinates</string>

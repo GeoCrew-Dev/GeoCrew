@@ -102,6 +102,16 @@ fun commonCrs(near: Pair<Double, Double>?): List<String> = buildList {
     add("EPSG:4214")
 }
 
+/**
+ * Whether a CRS named [name] (as PROJ names it) is on Xian 1980, Beijing 1954
+ * or New Beijing: for these PROJ's database has no exact transformation to
+ * CGCS2000 or WGS 84 over most of China, so a conversion is mostly an
+ * estimate (the backlog's datum item).
+ */
+fun roughDatum(name: String): Boolean = ROUGH_DATUMS.any { name.startsWith(it) }
+
+private val ROUGH_DATUMS = listOf("Xian 1980", "Beijing 1954", "New Beijing")
+
 /** The CRSs named by [srs] (AUTH:CODE), in that order, with their names; through crs.search. */
 suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
     if (srs.isEmpty()) return emptyList()
@@ -137,7 +147,7 @@ fun CrsField(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = if (name != null) ({ Text(srs) }) else null,
+            supportingText = if (name != null) ({ Text(if (roughDatum(name)) "$srs · ${stringResource(R.string.crs_rough_datum)}" else srs) }) else null,
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
