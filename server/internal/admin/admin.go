@@ -50,7 +50,12 @@ const Usage = `用法：geocrew-server [参数] admin <命令>
   delete <工作组> [confirm]          永久删除整个工作组（成员、令牌、记录和历史、讨论、附件）；
                                    不加 confirm 只列出将删除的内容；不可恢复，删除前先 backup
 
-<工作组> 和 <成员> 可以写 ID 或其开头几位，只要能唯一确定。
+手机上共享、加入的团队（协议 v1）用下面三条，上面的命令只管旧版的工作组：
+  teams                            列出所有团队
+  team-members <团队>               列出团队现在的成员
+  team-leader <团队> <成员>          把组长转给这个成员（组长丢了手机时用），记进操作日志
+
+<工作组>、<团队> 和 <成员> 可以写 ID 或其开头几位，只要能唯一确定。
 `
 
 // Options are what some commands need beyond the database.
@@ -284,6 +289,29 @@ func RunWith(ctx context.Context, st store.Store, opt Options, args []string, ou
 			return err
 		}
 		return deleteWorkspace(ctx, st, opt.Files, ws, len(rest) == 2, out)
+	case "teams", "team-members", "team-leader":
+		if err := need(map[string]int{"teams": 0, "team-members": 1, "team-leader": 2}[cmd]); err != nil {
+			return err
+		}
+		v, err := teamStore(st)
+		if err != nil {
+			return err
+		}
+		if cmd == "teams" {
+			return listTeams(ctx, v, out)
+		}
+		ws, err := findTeam(ctx, v, rest[0])
+		if err != nil {
+			return err
+		}
+		if cmd == "team-members" {
+			return listTeamMembers(ctx, v, ws, out)
+		}
+		m, err := findTeamMember(ctx, v, ws, rest[1])
+		if err != nil {
+			return err
+		}
+		return transferTeamLeader(ctx, v, ws, m, out)
 	default:
 		return fmt.Errorf("未知命令 %q\n\n%s", cmd, Usage)
 	}

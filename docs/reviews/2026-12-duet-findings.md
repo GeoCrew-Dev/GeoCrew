@@ -359,6 +359,8 @@
 
 ### 21. 组长丢了手机时，协议说"由服务端管理员用命令行转让"，但管理命令只认旧版（v0）的工作组
 
+- **已修**（12-01，`duet/2026-12`）：管理命令加了 `teams`、`team-members`、`team-leader`；存储加 `AdminTransferLeader`，操作日志的 `by` 为空（协议 5.7 补了一句）；测试 `admin/teams_test.go`。替成员生成换机码没做，组长转给别人后由新组长生成。
+
 - **位置**：`server/internal/admin/admin.go`（`workspaces`、`members`、`invite`、`role`、`revoke`、`archive`、`files`、`delete` 都通过 `store.Store`，读写的是 v0 的 `workspaces` 等表；整个文件只有 `copy` 的统计提到 v1）；`v1.TransferLeader`（`server/internal/store/sqldb/v1_members.go:171`）只被接口 `POST /leader` 调用，要求调用的人就是组长
 - **依据**：协议 v1 第 153 行"组长丢了手机时，由服务端管理员用命令行转给别人"，第 262 行同样写了。手机上共享、加入的团队都是 v1 的。
 - **出错的具体场景**：
