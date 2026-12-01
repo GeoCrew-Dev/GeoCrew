@@ -43,3 +43,20 @@
   3. 能看到那一行的其他成员，只要手里还有这张照片的 SHA-256（比如删除前已经同步过附件行），照样能下载。
 - **把握**：中。删掉附件后还要不要让人下载，协议没有明说；按"删了就不给"理解，这是漏洞。
 - **建议**：`fileVisible` 跳过 `deleted` 为真的附件行，和目标行已删除的情况；协议 9.2 补一句删除后的规则。
+
+## server/internal/api/
+
+### 4. 下载附件时按内容猜类型，网页文件会在服务器的网址下运行
+
+- **位置**：`server/internal/api/v1_files.go:144`–`148`（`v1GetFile`）；相关的有 `server/internal/api/v1.go:250`（`v1Auth` 接受浏览器的会话 Cookie）
+- **依据**：协议 12.2 让网页端用 Cookie 登录，改东西的请求只要带上 `X-GeoCrew-Web: 1`。`v1GetFile` 没有设 `Content-Type`，`http.ServeContent` 就按文件开头猜；开头是 `<html`、`<script` 之类时，猜成 `text/html`。也没有 `X-Content-Type-Options: nosniff` 和 `Content-Disposition: attachment`。
+- **出错的具体场景**：
+  1. 一个能发消息或能编辑的组员，上传一个开头是 `<html><script>…` 的文件，挂成附件或在聊天里发出去，再把 `/api/v1/workspaces/{ws}/files/{sha}` 这个网址发到群里。
+  2. 组长在网页端登录着，点开这个网址。同一个站点内跳转，浏览器带上会话 Cookie，`v1Auth` 认可。
+  3. 服务器把这个文件当网页返回，里面的脚本在服务器自己的网址下运行。脚本能读到同源接口，也能自己加上 `X-GeoCrew-Web: 1`，于是能以组长的身份发任何请求，比如给组长生成转移码（5.3），把组长身份拿走。
+- **把握**：中。猜类型这一步是确定的；要组长在网页端点开这个链接才会出事。
+- **建议**：
+  1. `v1GetFile` 固定加 `X-Content-Type-Options: nosniff`。
+  2. 只对图片等安全的类型直接显示，其余一律 `Content-Type: application/octet-stream` 加 `Content-Disposition: attachment`。
+  3. 再加 `Content-Security-Policy: sandbox`，即使被当成网页也不能运行脚本。
+  4. 补一条测试：上传 HTML 内容后下载，响应头里没有 `text/html`。
