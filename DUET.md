@@ -8,7 +8,7 @@
 - 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：初稿完成。`_config.yml`、`index.md`、`download.md`、`install/`（总览和华为荣耀、小米红米、OPPO 一加真我、vivo iQOO、三星五页）、`server.md`，每页一次提交，已推送。 收尾时加了 `faq.md`（常见问题，内容都取自手册第 13 章），首页链过去。
 - 任务 3 协议测试样例（`protocol/testdata/`）：完成。合并样例加了 9 条（第 16 到 24 条），权限样例加了 18 条（第 66 到 83 条），Go 的 `internal/merge`、`internal/perm` 在本机全过；安卓那边要 Android SDK，本机没跑，等 CI。
 - 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：看完了，共 6 条。`server/internal/store/` 看完，记了 3 条（1 条把握高）；`server/internal/api/` 看完，记了 1 条（把握中，涉及网页端安全）；安卓 `storage` 看完，记了 2 条（权限放宽后不补拉，把握高；未同步就删的点照样上传，把握中）。`SharedSchema.kt` 只粗看，没发现能写出具体出错场景的问题；安卓 `core/sync` 看完，没有新的。
-- 任务 5 服务端测试：草稿 PR #224 已开（`duet/2026-12` → `main`，草稿，不要合并），CI 能看到。新加两条存储契约测试（`server/internal/store/v1/v1test/duet.go`）：归档期间拒绝写入、权限放宽后按图层从 0 补拉。本机 SQLite 通过；PostgreSQL 本机没有，等 CI。
+- 任务 5 服务端测试：草稿 PR #224 已开（`duet/2026-12` → `main`，草稿，不要合并），CI 能看到。新加两条存储契约测试（`server/internal/store/v1/v1test/duet.go`）：归档期间拒绝写入、权限放宽后按图层从 0 补拉。本机 SQLite 通过；CI 上加了这两条的那次提交（c5deeef），服务端测试（SQLite 和 PostgreSQL）通过。
 - 最后一项，界面文字检查（`docs/reviews/2026-12-duet-ui-strings.md`）：中英条目、占位符一一对应，代码里没有写死的界面文字；有 4 条文字没用到，局域网那块"工作区"和"团队"混用。
 
 ## 没法核实的地方
