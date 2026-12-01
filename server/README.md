@@ -101,6 +101,8 @@ docker compose pull && docker compose up -d
 | `-admin-token` | `GEOCREW_ADMIN_TOKEN` | 空 | 管理页令牌，至少 16 位；空则生成在数据目录的 `admin-token` |
 | `-update-check` | `GEOCREW_UPDATE_CHECK` | `true` | 每天检查一次新版本并写日志 |
 | `-update-url` | `GEOCREW_UPDATE_URL` | GitHub Releases | 版本检查地址（GitHub 接口格式，自建镜像或分叉时改） |
+| `-healthcheck` | 无 | 空 | 探一下这个地址的 `/healthz` 就退出，Docker 镜像的健康检查用它 |
+| `-version` | 无 | | 打印版本号后退出 |
 
 ### 使用 PostgreSQL
 
