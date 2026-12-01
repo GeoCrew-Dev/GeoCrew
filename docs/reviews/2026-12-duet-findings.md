@@ -936,6 +936,15 @@
 - **把握**：高（两处代码对过）。
 - **建议**：`AddFieldDialog` 判断"已经有产状"时直接用 `attitudeFields(已有字段) != null`，或者至少把 `attitudeFields` 认的那几种名字都算上。
 
+### 64. 实时通道收到长度字段最高位是 1 的帧会抛出不是 IOException 的异常，开着成员页、聊天页时同勘会闪退
+
+- **位置**：安卓 `core/sync/.../LiveSocket.kt` 第 50、51 行：8 字节长度按有符号 `Long` 拼出来，最高位是 1 时是负数，`length > MAX_MESSAGE` 拦不住，接着 `ByteArray(length.toInt())` 抛 `NegativeArraySizeException`（或长度刚好让 `toInt()` 变负）。`storage/.../SyncActions.kt` 第 933 行 `follow` 只接 `IOException`。`follow` 由 `AppGraph.followTeam` 在 `MembersScreen.kt`、`ChatScreen.kt` 的 `LaunchedEffect` 里调用，异常一路抛到界面。
+- **依据**：RFC 6455 5.2：64 位长度的最高位必须是 0。这条规定是约束服务端的，客户端收到违反的帧应当当成坏连接断开，不该让应用崩溃；`LiveSocket` 自己对超长消息也是抛 `IOException` 断开。
+- **出错的具体场景**（对过代码，没在真机上试）：只有服务端出了毛病或者被冒充时才会发这种帧。团队服务器走 https，局域网工作区靠核对密钥（第 11 章），冒充不容易；Go 服务端用的 WebSocket 库也不会发。所以眼下几乎碰不到。
+- **影响**：碰到时闪退，重开同勘、再进成员页又可能闪退。不丢数据。
+- **把握**：高（代码对过），但出现的可能很低。
+- **建议**：长度小于 0 也当超长处理（`length < 0 || length > MAX_MESSAGE` 抛 `IOException`），或者 `follow` 把读帧时的其他异常也当断线。
+
 ## 一致性检查还没覆盖的协议 v1 规则（收尾时加看，不编号）
 
 按 `protocol/conformance` 里每项检查的名称和代码搜了一遍（66 项，v1 的在 `v1*.go`），下面这些协议 v1 的规则现在没有一项检查碰到。按名称和关键词搜的，可能漏看；服务端自己的单元测试和存储契约测试里可能有，没有逐条对。
