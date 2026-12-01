@@ -156,11 +156,11 @@
 
 ### 10. 模型服务填局域网的 `http://` 地址，设置页放行，真连的时候会被系统拦下
 
-- **位置**：`android/app/src/main/kotlin/org/geocrew/android/AiAssistant.kt:548`（`safeAddress`：`http://` 到 `localhost` 和私网 IPv4 放行）；`android/core/ai/src/main/kotlin/org/geocrew/core/ai/ModelClient.kt` 的 `HttpModelTransport` 用 `HttpURLConnection`；`android/app/build.gradle.kts:73`（`targetSdk = 36`）；应用没有 `networkSecurityConfig`，清单里也没有 `usesCleartextTraffic`
+- **位置**：`android/app/src/main/kotlin/org/geocrew/android/AiAssistant.kt:548`（`safeAddress`：`http://` 到 `localhost` 和私网 IPv4 放行）；`android/core/ai/src/main/kotlin/org/geocrew/core/ai/ModelClient.kt` 的 `HttpModelTransport` 用 `HttpURLConnection`；`android/app/build.gradle.kts:73`（`targetSdk = 36`）；正式版的清单没有 `networkSecurityConfig` 也没有 `usesCleartextTraffic`，只有调试版的 `android/app/src/debug/AndroidManifest.xml:5` 打开了 `usesCleartextTraffic`
 - **依据**：安卓 9 起，目标版本 28 以上的应用默认不允许明文 HTTP，`HttpURLConnection` 遵守这条规定，会抛 `IOException`（"Cleartext HTTP traffic … not permitted"）。手册第 12 章照着 `safeAddress` 写了"只有本机或局域网里的服务可以用 `http://`"。
 - **出错的具体场景**：
   1. 组里在驻地电脑上跑了一个本地模型，地址是 `http://192.168.1.20:11434/v1`。
   2. 组员在「AI 模型服务」里填上，设置页认为地址可以，保存成功。
   3. 一问助手就提示「连不上模型服务，看看网络和地址。」（`AiAssistant.kt:259` 把 `IOException` 都算成连不上），组员会以为是网络或地址的问题。
-- **把握**：中（按安卓的默认规定推出来的，没在真机上试；如果构建时另外放开了明文，这条就不成立，但仓库里没找到）
+- **把握**：高（调试版专门打开了明文，正式版没有；`docs/backlog.md` 第 302 行也写了"调试版允许 http，正式版只能 https"。待办第 396 行说局域网 http 能用，多半是在调试版上试的。没在真机的正式版上试过）
 - **建议**：要么加一个 `network_security_config`，只对本机和私网放开明文（安卓的配置按域名写，私网 IP 段写不进去，可能要换成在代码里判断）；要么 `safeAddress` 不再放行 `http://`，手册改成只能用 `https://`。手册第 12 章已经标了待核实。
