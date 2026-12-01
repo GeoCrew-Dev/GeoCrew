@@ -74,7 +74,7 @@ td.n, th.n { text-align:right; white-space:nowrap; }
   <div class="scroll"><table>
     <tr><th>工作组</th><th>组长</th><th class="n">成员</th><th class="n">记录</th><th class="n">附件</th><th>最近活动</th></tr>
     {{range .Workspaces}}
-    <tr><td>{{.Name}}{{if .Archived}} <span class="muted">已归档</span>{{end}}<div class="muted">{{.ID}}</div></td>
+    <tr><td>{{.Name}}{{if .Legacy}} <span class="muted">旧版工作组</span>{{end}}{{if .Archived}} <span class="muted">已归档</span>{{end}}<div class="muted">{{.ID}}</div></td>
       <td>{{join .Leaders}}</td><td class="n">{{.Members}}</td><td class="n">{{.Records}}</td>
       <td class="n">{{size .FileBytes}}</td><td>{{ago .LastActive}}</td></tr>
     {{end}}

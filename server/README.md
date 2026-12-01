@@ -145,7 +145,7 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 - `geocrew_http_requests_total`：按方法、路由模板（如 `GET /api/v0/workspaces/{ws}/features`，不含具体 ID）和状态码计数
 - `geocrew_http_request_duration_seconds`：按路由模板的耗时直方图
 - `geocrew_realtime_connections`：实时通道连接数，分组员设备和网页查看
-- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数
+- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数（`geocrew_workspaces` 连同手机现在建的团队一起数）
 - `geocrew_uptime_seconds`：运行时长
 
 这个端口不做鉴权，请只监听本机或内网地址，不要通过反向代理公开。

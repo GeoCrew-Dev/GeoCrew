@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/metrics"
+	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
 // MetricsHandler serves s.Metrics at /metrics in the Prometheus text
@@ -37,7 +38,18 @@ func (s *Server) MetricsHandler() http.Handler {
 		if err != nil {
 			return nil
 		}
-		return []metrics.Sample{{Value: float64(len(list))}}
+		n := len(list)
+		// The teams phones make now (protocol v1) are in their own store.
+		if t, ok := s.V1.(interface {
+			Summaries(context.Context) ([]v1.Summary, error)
+		}); ok {
+			teams, err := t.Summaries(ctx)
+			if err != nil {
+				return nil
+			}
+			n += len(teams)
+		}
+		return []metrics.Sample{{Value: float64(n)}}
 	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {

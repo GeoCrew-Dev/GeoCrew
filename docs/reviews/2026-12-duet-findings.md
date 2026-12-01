@@ -242,6 +242,8 @@
 
 ### 14. 管理页的概览和 `/metrics` 只数协议 v0 的工作组，手机现在建的团队都不在里面
 
+- **已修**（12-01，`duet/2026-12`）：存储加了 `Summaries`（每个团队的成员、组长、没删的行、最后序号、设备最近一次请求），概览和 `geocrew_workspaces` 都把团队算进去，旧版的标「旧版工作组」；测试 `overview/teams_test.go`，`metrics_test.go` 改成两个都数。官网 `server.md` 那句"概览只数旧版"等合并发布后再删。
+
 - **位置**：`server/internal/overview/overview.go:80`（`st.Workspaces`）；`server/internal/api/metrics.go:33`–`40`（`geocrew_workspaces`）；`server/internal/store/sqldb/store.go:125`（`wsSelect` 读的是 `workspaces` 表）
 - **依据**：`Workspaces` 只查 v0 的 `workspaces` 表，成员、记录也是按 v0 读的。手机共享工程、加入团队走的是 `/api/v1/workspaces`、`/api/v1/join`（`android/core/sync/.../Client.kt:202`、`214`），存在 `v1_workspaces` 等表里。
 - **出错的具体场景**：
