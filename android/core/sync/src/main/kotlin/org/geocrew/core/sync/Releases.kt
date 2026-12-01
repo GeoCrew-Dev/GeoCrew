@@ -92,8 +92,8 @@ object Releases {
     /**
      * The newest release of the component whose tags start with [prefix]
      * (android-v) in feed page [body]: drafts skipped, and prereleases but
-     * for nightly builds on the [nightly] channel (releases.md 4.1). In a
-     * single release, a tag of only v counts too. Null for none here, or a
+     * for nightly builds on the [nightly] channel in a list (releases.md
+     * 4.1). In a single release, a tag of only v counts too. Null for none here, or a
      * body that is no feed.
      */
     fun newest(body: String, prefix: String, nightly: Boolean = false): Release? {
@@ -113,7 +113,8 @@ object Releases {
                 else -> return@mapNotNull null
             }
             val version = ReleaseVersion.of(bare) ?: return@mapNotNull null
-            if (o.flag("prerelease") && !(nightly && version.nightly)) return@mapNotNull null
+            // A single release that is a prerelease is skipped even on the nightly channel: such feeds give no nightly builds (releases.md 3, 4.1).
+            if (o.flag("prerelease") && (single || !(nightly && version.nightly))) return@mapNotNull null
             val assets = (o["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.text("name") != null }
             val files = assets.mapNotNull { a -> a.text("browser_download_url")?.let { a.text("name")!! to it } }.toMap()
             val sizes = assets.mapNotNull { a -> (a["size"] as? JsonPrimitive)?.longOrNull?.let { a.text("name")!! to it } }.toMap()
