@@ -3,6 +3,7 @@ package org.geocrew.storage
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipFile
@@ -23,14 +24,18 @@ internal object ShapefileText {
                 val dbf = siblings.firstOrNull { it.extension.equals("dbf", ignoreCase = true) }
                 dbf != null && siblings.none { it.extension.equals("cpg", ignoreCase = true) } && dbf.inputStream().use(::notUtf8)
             }
-            "zip" -> runCatching {
-                ZipFile(file).use { zip ->
-                    val names = zip.entries().toList().filter { !it.isDirectory }
-                    val stems = names.filter { it.name.endsWith(".cpg", ignoreCase = true) }.map { it.name.dropLast(4).lowercase() }.toSet()
-                    names.filter { it.name.endsWith(".dbf", ignoreCase = true) && it.name.dropLast(4).lowercase() !in stems }
-                        .any { entry -> zip.getInputStream(entry).use(::notUtf8) }
-                }
-            }.getOrDefault(false)
+            // File names in the zip may be in GBK too, written so by older Chinese software: read as UTF-8 they fail or come out as U+FFFD.
+            "zip" -> listOf(Charsets.UTF_8, Charset.forName("GBK")).firstNotNullOfOrNull { names ->
+                runCatching {
+                    ZipFile(file, names).use { zip ->
+                        val entries = zip.entries().toList().filter { !it.isDirectory }
+                        if (entries.any { '\uFFFD' in it.name }) return@runCatching null
+                        val stems = entries.filter { it.name.endsWith(".cpg", ignoreCase = true) }.map { it.name.dropLast(4).lowercase() }.toSet()
+                        entries.filter { it.name.endsWith(".dbf", ignoreCase = true) && it.name.dropLast(4).lowercase() !in stems }
+                            .any { entry -> zip.getInputStream(entry).use(::notUtf8) }
+                    }
+                }.getOrNull()
+            } ?: false
             else -> false
         }
         return if (gbk) "CP936" else null
