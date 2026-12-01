@@ -154,7 +154,7 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 geocrew-server -data /var/lib/geocrew admin backup /backups/geocrew-$(date +%F).db
 ```
 
-服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
+服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份（`rsync` 可以加 `--exclude=.uploads/`）；定时备份现在也会把它复制过去，备份目录里的 `.uploads/` 可以手动删掉（审阅记录第 30 条）。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
 
 也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次。每次在该目录写一份 `geocrew-年月日-时分秒.db`（UTC 时间，先写临时文件，写完才改名，不会留下半份），只保留最近 `GEOCREW_BACKUP_KEEP` 份；附件增量复制到该目录的 `files/`，服务器上清理掉的附件在这里保留，因为较早的快照可能还引用它们。恢复时挑一份快照改名为 `geocrew.db`，和备份目录的 `files/` 一起放回数据目录。失败只记日志，下一次照常重试。用 PostgreSQL 时这项设置会被忽略，请用 `pg_dump`。
 
