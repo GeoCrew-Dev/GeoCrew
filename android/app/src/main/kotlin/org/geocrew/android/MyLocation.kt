@@ -53,9 +53,10 @@ fun rememberPhonePosition(enabled: Boolean): State<Location?> {
         if (!enabled || manager == null) return@DisposableEffect onDispose {}
         val listener = LocationListener { location ->
             val last = position.value
-            // GNSS wins; another provider only fills in while GNSS has had nothing for a while.
+            // GNSS wins; another provider only fills in while GNSS has had nothing for a while (by the clock since the
+            // phone started: GNSS times and the phone's own clock differ when the phone's clock is wrong).
             val gnss = location.provider == LocationManager.GPS_PROVIDER
-            if (gnss || last == null || last.provider != LocationManager.GPS_PROVIDER || location.time - last.time > GNSS_PATIENCE_MS) {
+            if (gnss || last == null || last.provider != LocationManager.GPS_PROVIDER || (location.elapsedRealtimeNanos - last.elapsedRealtimeNanos) / 1_000_000 > GNSS_PATIENCE_MS) {
                 position.value = location
             }
         }
