@@ -28,4 +28,28 @@ class TableSearchTest {
         assertTrue(matches(row, "   "))
         assertTrue(matches(emptyList(), ""))
     }
+
+    private val columns = listOf("fid", "点号", "描述", "深度")
+    private val deep = listOf("3", "D003", "灰岩露头", "12.5")
+
+    @Test
+    fun aFieldNameAndASignLookInThatColumn() {
+        assertTrue(matches(deep, "描述:灰岩", columns))
+        assertFalse(matches(deep, "点号:灰岩", columns), "only in the column named")
+        assertTrue(matches(deep, "点号=d003", columns), "the whole cell, whatever the case")
+        assertFalse(matches(deep, "点号=D00", columns))
+        assertTrue(matches(deep, "深度=12.50", columns), "the same number")
+        assertTrue(matches(deep, "深度>10", columns))
+        assertTrue(matches(deep, "深度 >= 12.5", columns))
+        assertFalse(matches(deep, "深度<12.5", columns))
+        assertTrue(matches(deep, "深度＜２０", columns), "full-width signs and digits")
+        assertFalse(matches(deep, "描述>1", columns), "text is never more than a number")
+    }
+
+    @Test
+    fun aNameThatIsNoColumnIsText() {
+        assertTrue(matches(listOf("08:30"), "08:30", columns))
+        assertFalse(matches(deep, "岩性:灰岩", columns))
+        assertTrue(matches(listOf("岩性:灰岩"), "岩性:灰岩", columns))
+    }
 }
