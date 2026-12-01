@@ -104,3 +104,18 @@
 - `Merge.kt` 现在只在测试里用（`SharedCasesTest.kt`），和服务端 `server/internal/merge` 的规则对过，一致。数字按双精度比较，很大的整数会被当成相同；协议 7.2 已经把 `integer` 限在 ±(2^53 − 1) 以内，所以不算问题。
 - `Permissions.kt` 和服务端 `server/internal/perm` 用同一批样例（`protocol/testdata/permissions/cases.json`，83 条）检查，本机跑过都通过。
 - `Client.kt` 的 `pull` 没有 `layers` 参数，这一点算在第 5 条里。
+
+## server 其他包（收尾时加看）
+
+看了 `internal/blob`、`internal/netguard`、`internal/realtime/v1hub.go`。`blob` 每次写入和合并都核对 SHA-256，路径只接受十六进制，没找到问题；`netguard` 按实际拨号的地址检查，模型服务和推送都不走环境代理、不跟随跳转，没找到问题。
+
+### 7. 成员被移出或离开后，他最后的位置还会发给别人，最长 15 分钟
+
+- **位置**：`server/internal/realtime/v1hub.go:257`（`kick` 只断开连接，不删 `r.positions`）、`:325`（`recentLocked` 把 15 分钟内的位置放进 `hello`）
+- **依据**：协议 10.3：关掉位置共享时服务端"立即删掉他缓存的位置，并把 `position_stop` 转发给有 `view_locations` 的人"；10.1 `hello` 的 `positions` 是"最近 15 分钟里每人最后的位置"。移出、离开时怎么处理，协议没写。
+- **出错的具体场景**：
+  1. 组员 A 开着位置共享，组长把 A 移出团队（或 A 自己退出）。
+  2. `kick` 断开 A 的连接，但 A 的位置还留在缓存里；也没有给其他人发 `position_stop`，大家地图上 A 的标记要等各自手机上过期才消失。
+  3. 接下来 15 分钟里新连上的组员，`hello` 里照样收到 A 最后的位置，虽然 A 已经不是团队的人。
+- **把握**：低（数据只多留 15 分钟；是否算问题看负责人怎么定隐私规则）
+- **建议**：移出成员、成员离开时，删掉他缓存的位置，并广播一条 `position_stop`；协议 10.3 补一句。
