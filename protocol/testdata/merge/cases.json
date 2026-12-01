@@ -606,6 +606,55 @@
           { "kind": "delete_overridden", "lost": { "value": true, "by": "m1", "at": "2026-11-25T11:10:00Z", "seq": 7 } }
         ]
       }
+    },
+    {
+      "name": "an edit the same member made from another phone since the base is still concurrent: the earlier edit loses and a conflict with themself is recorded (6.4 rules 1 and 3, 8.2)",
+      "row": {
+        "fields": { "f1": { "value": "a", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 7 } }
+      },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:00:00Z" } }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "a", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 7 } }
+        },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "a", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 7 },
+            "lost": { "value": "b", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "a change sent days after it was made, from a phone an hour slow: its edit times move by the hour only, an edit made meanwhile wins, and a field untouched since the base takes the old edit (6.3, 6.4 rules 1 and 3)",
+      "row": {
+        "fields": {
+          "f1": { "value": "a", "by": "m1", "at": "2026-11-24T09:00:00Z", "seq": 6 },
+          "f2": { "value": "x", "by": "m1", "at": "2026-11-20T08:00:00Z", "seq": 2 }
+        }
+      },
+      "change": {
+        "by": "m2", "base_seq": 2, "client_now": "2026-11-25T11:00:00Z",
+        "set": {
+          "f1": { "value": "b", "edited_at": "2026-11-22T10:00:00Z" },
+          "f2": { "value": "y", "edited_at": "2026-11-22T10:00:00Z" }
+        }
+      },
+      "expect": {
+        "row": {
+          "fields": {
+            "f1": { "value": "a", "by": "m1", "at": "2026-11-24T09:00:00Z", "seq": 6 },
+            "f2": { "value": "y", "by": "m2", "at": "2026-11-22T11:00:00Z", "seq": 9 }
+          }
+        },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "a", "by": "m1", "at": "2026-11-24T09:00:00Z", "seq": 6 },
+            "lost": { "value": "b", "by": "m2", "at": "2026-11-22T11:00:00Z", "seq": 9 } }
+        ]
+      }
     }
   ]
 }
