@@ -710,6 +710,7 @@
     <string name="conflict_delete_rejected">Not deleted: someone changed it at the same time</string>
     <string name="conflict_delete_overridden">Someone deleted it, but it was changed again and is back</string>
     <string name="conflict_me">Me</string>
+    <string name="conflict_not_yours">The leader or one of the two who made these changes settles this</string>
     <string name="conflict_empty">Empty</string>
     <string name="conflict_location">Location</string>
     <string name="conflict_shape">Shape</string>

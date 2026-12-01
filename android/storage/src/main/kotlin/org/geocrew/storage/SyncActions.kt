@@ -486,13 +486,14 @@ class SyncActions(
         SyncAction(
             CONFLICTS, "Conflicts",
             "The conflicts of the open project waiting to be settled (protocol v1 6.5), as their records came: the layer, the feature (fid, " +
-                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when. A " +
+                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when, and whether this phone may settle it (settles: " +
+                "the leader and the two sides, protocol v1 8.3). A " +
                 "geometry's two places are in the layer's CRS, or in srs when given (as the map wants EPSG:4490)",
             Risk.VIEW, CONFLICTS_PARAMS, "{}",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
-            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
+            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"), leader = accounts.teamOf(project.id)?.leader == account.member)) })
         },
         SyncAction(
             TEAMS_ON, "Team projects on a server",

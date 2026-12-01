@@ -256,6 +256,12 @@ class SyncPullTest {
         val lost = c.getValue("lost").jsonObject
         assertEquals(Triple("D001", "张三", false), Triple(kept.getValue("value").jsonPrimitive.content, kept.getValue("by").jsonPrimitive.content, kept.getValue("mine").jsonPrimitive.content.toBoolean()))
         assertEquals(Triple("D009", "李四", true), Triple(lost.getValue("value").jsonPrimitive.content, lost.getValue("by").jsonPrimitive.content, lost.getValue("mine").jsonPrimitive.content.toBoolean()))
+        // One side is this phone's, so it may settle it (protocol v1 8.3); a member on neither side, not the leader, may not.
+        assertTrue(c.getValue("settles").jsonPrimitive.content.toBoolean())
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m2\"', '\"m9\"') WHERE id = 'k1'") }
+        val others = output(run(SyncActions.CONFLICTS)).getValue("conflicts").jsonArray.single().jsonObject
+        assertFalse(others.getValue("settles").jsonPrimitive.content.toBoolean())
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m9\"', '\"m2\"') WHERE id = 'k1'") }
 
         // The lost value back: the server makes the change, and it comes in at once.
         server.pages[8] = """{"layers": [], "rows": [{"layer": "L1", "id": "r1", "conflicted": false, "deleted": null,
