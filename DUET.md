@@ -4,7 +4,7 @@
 
 ## 进度
 
-- 任务 1 用户手册（`manual/zh/`）：进行中。已写：目录、第 1–12 章。
+- 任务 1 用户手册（`manual/zh/`）：进行中。已写：目录、第 1–13 章。
 - 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：未开始。
 - 任务 3 协议测试样例（`protocol/testdata/`）：未开始。
 - 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：未开始。
