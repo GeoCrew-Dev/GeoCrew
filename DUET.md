@@ -7,7 +7,7 @@
 - 任务 1 用户手册（`manual/zh/`）：初稿完成（目录和 13 章），`manual/README.md` 已指向 `zh/README.md`。之后有时间再加厚。
 - 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：初稿完成。`_config.yml`、`index.md`、`download.md`、`install/`（总览和华为荣耀、小米红米、OPPO 一加真我、vivo iQOO、三星五页）、`server.md`，每页一次提交，已推送。
 - 任务 3 协议测试样例（`protocol/testdata/`）：进行中。合并样例加了 9 条（第 16 到 24 条），权限样例加了 18 条（第 66 到 83 条），Go 的 `internal/merge`、`internal/perm` 在本机全过；安卓那边要 Android SDK，本机没跑，等 CI。
-- 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：进行中。`server/internal/store/` 看完，记了 3 条（1 条把握高）；`server/internal/api/` 看完，记了 1 条（把握中，涉及网页端安全）。
+- 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：进行中。`server/internal/store/` 看完，记了 3 条（1 条把握高）；`server/internal/api/` 看完，记了 1 条（把握中，涉及网页端安全）；安卓 `storage` 看完，记了 2 条（权限放宽后不补拉，把握高；未同步就删的点照样上传，把握中）。`SharedSchema.kt` 只粗看，没发现能写出具体出错场景的问题。
 - 任务 5 服务端测试：未开始。
 
 ## 没法核实的地方
