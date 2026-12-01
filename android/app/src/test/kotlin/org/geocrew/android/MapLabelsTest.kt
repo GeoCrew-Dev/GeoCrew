@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -45,6 +46,25 @@ class MapLabelsTest {
         near(1.0, at.second)
         near(0.0, rotate)
         assertEquals("area", kind)
+    }
+
+    @Test
+    fun aBentAreaGetsItsLabelInsideIt() {
+        // A C shape: its centroid falls in the gap, so the label goes in the widest part of the line halfway up.
+        val c = """{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,1],[1,1],[1,3],[4,3],[4,4],[0,4],[0,0]]]}"""
+        val (at, _, kind) = assertNotNull(MapLabels.anchor(geometry(c)))
+        assertEquals("area", kind)
+        near(0.5, at.first)
+        near(2.0, at.second)
+    }
+
+    @Test
+    fun aCentroidInAHoleMovesOutOfIt() {
+        val ring = """{"type":"Polygon","coordinates":[[[0,0],[6,0],[6,6],[0,6],[0,0]],[[1,1],[5,1],[5,5],[1,5],[1,1]]]}"""
+        val (at, _, _) = assertNotNull(MapLabels.anchor(geometry(ring)))
+        near(3.0, at.second)
+        assertTrue(at.first < 1 || at.first > 5, "not in the hole: ${at.first}")
+        assertEquals(false, MapLabels.inside(listOf(listOf(0.0 to 0.0, 6.0 to 0.0, 6.0 to 6.0, 0.0 to 6.0), listOf(1.0 to 1.0, 5.0 to 1.0, 5.0 to 5.0, 1.0 to 5.0)), 3.0 to 3.0))
     }
 
     @Test
