@@ -183,3 +183,22 @@
   3. 队友一直同步失败。手机上找不到改服务器地址的地方；用邀请码重新加入会变成新成员，换机码要旧手机配合，也是同一台手机。
 - **把握**：中（热点每次开地址变不变，各品牌不一样，没在真机上看；但只要地址一变，队友就没办法，这一点从代码看得出）
 - **建议**：给团队工程加一个"改服务器地址"，只接受同一个证书指纹的服务器（ADR 0014 固定的公钥不变，换地址不降低安全）；或者组长的二维码里带一个"重新连接"的链接。
+
+## server `internal/admin`（收尾时加看）
+
+### 12. `admin copy` 换数据库时，聊天记录和团队的 AI 设置不跟着搬
+
+- **位置**：`server/internal/store/sqldb/copy.go:19`–`23`（`v1Tables`）
+- **依据**：`sqlite/sqlite.go` 和 `postgres/postgres.go` 建的协议 v1 表有 22 张，`v1Tables` 只列了 14 张。少了这 8 张：`v1_channels`、`v1_messages`、`v1_reactions`、`v1_reads`（聊天）和 `v1_ai`、`v1_ai_quotas`、`v1_ai_usage`、`v1_ai_logs`（团队的模型服务）。这几张表是聊天（ADR 0022）和 AI 助手加进来的，`copy.go` 没跟着改。`sqlite_test.go:97` 的 `TestCopyTo` 只测了 v0 的数据。
+- **出错的具体场景**：
+  1. 管服务器的人按 `server/README.md`"使用 PostgreSQL"一节，停服务、建空库，运行 `admin copy "postgres://…"`。
+  2. 命令报"已复制"，列出工作组、成员、设备的数目，看起来一切正常。
+  3. 换到 PostgreSQL 启动以后：所有频道、私聊和消息都没了；组长设的团队模型服务没了（Key 也没了，要重新填）；每人本月用掉的额度清零，可以再用一个月的量；记下的"大家对 AI 说的话"也没了。
+  4. 如果管服务器的人这时已经删掉了旧的 SQLite 文件，这些数据就找不回来了。
+- **把握**：高（表名逐张对过；没有实际跑一次复制）
+- **建议**：
+  1. 把这 8 张表按外键顺序加进 `v1Tables`（`v1_channels` 在 `v1_messages` 前面，`v1_messages` 在 `v1_reactions`、`v1_reads` 前面，`v1_ai` 在另外三张前面）。
+  2. 加一个测试：比较 `sqlite_master`（或 `information_schema`）里所有表名和 `tables`、`v1Tables`，漏了就失败，以后加表时不会再漏。
+  3. 修好之前，`server/README.md` 的"使用 PostgreSQL"一节先提醒：聊天和团队 AI 设置不会搬过去。
+
+另外看了 `admin` 的其他命令：`admin files`、`admin delete`、`admin members` 这些只认协议 v0 的工作组，协议 v1 的团队在命令行里查不到、也删不了。这不算出错，但 `server/README.md` 的"管理命令"一节没有说明，管服务器的人可能以为能管所有团队。
