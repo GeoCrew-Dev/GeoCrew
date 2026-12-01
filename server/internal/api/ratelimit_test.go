@@ -37,4 +37,9 @@ func TestClientIP(t *testing.T) {
 	if got := clientIP(r, true); got != "5.6.7.8" {
 		t.Fatalf("trusted: %s", got)
 	}
+	// A line the client sent comes before the one the proxy added.
+	r.Header.Add("X-Forwarded-For", "9.9.9.9")
+	if got := clientIP(r, true); got != "9.9.9.9" {
+		t.Fatalf("second line: %s", got)
+	}
 }
