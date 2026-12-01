@@ -28,6 +28,15 @@ internal object AttachmentTables {
     fun thumbs(dataset: VectorDataset): List<String> =
         if (!exists(dataset, TABLE)) emptyList() else rows(dataset, "SELECT DISTINCT thumb FROM $TABLE WHERE thumb IS NOT NULL").mapNotNull { it["thumb"] }
 
+    /** The files the project's attachments name, each once: a file with its type, and the thumbnails (JPEG). */
+    fun files(dataset: VectorDataset): List<Pair<String, String>> =
+        if (!exists(dataset, TABLE)) {
+            emptyList()
+        } else {
+            rows(dataset, "SELECT DISTINCT file, type FROM $TABLE WHERE file IS NOT NULL").mapNotNull { r -> r["file"]?.let { it to r["type"].orEmpty() } } +
+                thumbs(dataset).map { it to "image/jpeg" }
+        }
+
     /** The mapping table of the layer whose id is [layerId]. */
     fun mapping(layerId: String): String = "geocrew_attachments_" + layerId.replace("-", "")
 

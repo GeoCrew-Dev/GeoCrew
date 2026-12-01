@@ -160,7 +160,19 @@ class Projects(private val root: File, private val journals: File, online: File?
         require(!folder.exists() && onlineDir?.let { File(it, name).exists() } != true) { "there is already a project called $name" }
         check(folder.mkdirs()) { "cannot make the folder $folder" }
         snapshot.copyTo(File(folder, "$name.gpkg"))
-        return detach(open(name, snapshot = false))
+        val made = detach(open(name, snapshot = false))
+        // The snapshot holds no attachment files (they never change, so the project's own serve it in place): the
+        // ones its attachments name come along from the project, those it still has.
+        val named = made.data { AttachmentTables.files(it) }
+        for ((file, type) in named) {
+            val from = AttachmentFiles.fileOf(project.attachments, file, type)
+            val to = AttachmentFiles.fileOf(made.attachments, file, type)
+            if (from.isFile && !to.exists()) {
+                check(made.attachments.isDirectory || made.attachments.mkdirs()) { "cannot make the folder ${made.attachments}" }
+                from.copyTo(to)
+            }
+        }
+        return made
     }
 
     fun summary(name: String): Summary? = if (!gpkg(name).isFile) null else runCatching {

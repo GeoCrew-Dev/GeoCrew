@@ -507,6 +507,40 @@ class SyncPushTest {
         assertEquals("D001-再改", project.target("野外点").store.feature(fid)!!.properties["点名"]?.jsonPrimitive?.content)
     }
 
+    // A team's snapshot copied as a new project takes along the attachment files its rows name: the snapshot itself holds none.
+    @Test
+    fun aSnapshotCopiedAsANewProjectKeepsItsPhotos() {
+        run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val jpeg = File(context.cacheDir, "露头.jpg")
+        jpeg.outputStream().use { out ->
+            Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(160, 120, 80)) }.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        val photo = output(run(AttachmentActions.IMPORT, """{"path": "${jpeg.path}"}"""))
+        val file = photo.getValue("file").jsonPrimitive.content
+        val thumb = photo.getValue("thumb").jsonPrimitive.content
+        run(Editing.ADD, buildJsonObject {
+            put("layer", "野外点")
+            put("geometry", Json.parseToJsonElement("""{"type": "Point", "coordinates": [114.3, 30.6]}"""))
+            put("properties", buildJsonObject { put("点名", "D001") })
+            put("attachments", buildJsonArray { add(buildJsonObject { for (k in listOf("file", "thumb", "type", "size", "name")) put(k, photo.getValue(k)) }) })
+        }.toString())
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        // Today's snapshot taken again, now with the photo's row.
+        run(Workspace.CLOSE)
+        val projects = File(root, ProjectFormat.PROJECTS)
+        File(projects, "照片/${ProjectFormat.SNAPSHOTS}").deleteRecursively()
+        output(run(Workspace.OPEN, """{"name": "照片"}"""))
+
+        val day = output(run(Workspace.SNAPSHOTS)).getValue("days").jsonArray.first().jsonPrimitive.content
+        val copied = output(run(Workspace.SNAPSHOT_COPY, """{"day": "$day"}""")).getValue("name").jsonPrimitive.content
+        val attachments = File(projects, "$copied/${ProjectFormat.ATTACHMENTS}")
+        assertTrue(File(attachments, "$file.jpg").readBytes().contentEquals(jpeg.readBytes()), "the original")
+        assertTrue(File(attachments, "$thumb.jpg").isFile, "the thumbnail")
+    }
+
     // A copy of a team's project syncs as nobody (ADR 0008, 19th supplement): the one signed in keeps the team; a project
     // that moved takes its sign-in along; a team's snapshot becomes a project of its own instead of being put back.
     @Test
