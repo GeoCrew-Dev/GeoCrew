@@ -130,6 +130,8 @@ data class LayerInfo(
     val fields: List<FormField> = emptyList(),
     /** In a project shared with a team: one the team's workspace has not taken yet (protocol v1 7.4). */
     val unsent: Boolean = false,
+    /** Edited, and not saved yet. */
+    val modified: Boolean = false,
     val visible: Boolean = true,
     val opacity: Float = 1f,
     val geometry: String? = null,
@@ -348,7 +350,12 @@ fun LayersScreen(
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
                     val described = info.output.jsonObject
-                    layer.copy(count = described["count"]?.jsonPrimitive?.intOrNull ?: 0, fields = formFields(described), unsent = described["unsent"] == JsonPrimitive(true))
+                    layer.copy(
+                        count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
+                        fields = formFields(described),
+                        unsent = described["unsent"] == JsonPrimitive(true),
+                        modified = described["modified"] == JsonPrimitive(true),
+                    )
                 }
                 else -> {
                     failure = texts.of(info)
@@ -423,6 +430,7 @@ fun LayersScreen(
             Column(reorderable(reorder, key)) {
                 LayerRow(
                     title = layer.name,
+                    marked = layer.modified,
                     detail = listOfNotNull(pluralStringResource(countOf(layer.geometry), layer.count, layer.count), unsentText.takeIf { layer.unsent }).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },

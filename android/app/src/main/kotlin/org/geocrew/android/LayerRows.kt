@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -109,7 +111,8 @@ fun MoreMenu(items: List<MoreItem?>) {
  * A row of the layer list (ADR 0017), lined up with the section headers: the
  * ≡ that drags it ([handle]; rows that do not move keep its room), the
  * layer's look in small ([swatch]), its name and [detail], then the eye and
- * the ⋮ ([more]) at the right edge. Tapping the row opens it.
+ * the ⋮ ([more]) at the right edge. Tapping the row opens it. A [marked]
+ * row has a dot after its name: edits not saved yet, as QGIS marks them.
  */
 @Composable
 fun LayerRow(
@@ -124,6 +127,7 @@ fun LayerRow(
     indent: Dp = 0.dp,
     handle: (@Composable () -> Unit)? = null,
     more: (@Composable () -> Unit)? = null,
+    marked: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(start = 4.dp + indent, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -134,7 +138,16 @@ fun LayerRow(
         swatch()
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (marked) {
+                    val unsaved = stringResource(R.string.layer_unsaved)
+                    Box(
+                        Modifier.padding(start = 6.dp).size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                            .semantics { contentDescription = unsaved },
+                    )
+                }
+            }
             detail?.let {
                 Text(
                     it,

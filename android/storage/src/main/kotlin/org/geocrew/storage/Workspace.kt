@@ -309,7 +309,8 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             LAYER_INFO, "Layer info",
-            "A layer of the open project: its fields with their types, ranges and options, and how many features it has, as edited. In a " +
+            "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited, and " +
+                "whether it has edits not saved yet (modified). In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
             Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
@@ -329,6 +330,7 @@ class Workspace(private val projects: Projects) {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
                     put("count", editing.features(layer)?.size?.toLong() ?: project.count(layer))
+                    put("modified", editing.isModified(layer))
                 },
             )
         },

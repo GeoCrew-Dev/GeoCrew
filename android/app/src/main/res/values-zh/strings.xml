@@ -579,6 +579,7 @@
     <string name="team_key_matches">和组长给的一样</string>
     <string name="team_fingerprint">服务器身份码</string>
     <string name="unsent">还没传到服务器</string>
+    <string name="layer_unsaved">有没保存的修改</string>
     <string name="rejected_title">服务器没收下的修改</string>
     <string name="rejected_none">没有被拒收的修改</string>
     <string name="rejected_retry">再发一次</string>

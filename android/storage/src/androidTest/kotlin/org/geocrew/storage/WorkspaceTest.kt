@@ -404,9 +404,11 @@ class WorkspaceTest {
         run(Editing.START, """{"layer": "野外点"}""")
         run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "D001"}}""")
         assertEquals(1L, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("count").jsonPrimitive.content.toLong(), "as edited")
+        assertEquals(true, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("modified").jsonPrimitive.content.toBoolean(), "not saved yet")
         assertEquals(true, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("projectModified").jsonPrimitive.content.toBoolean())
         assertIs<Outcome.Done>(run(Editing.SAVE_ALL, "{}"))
         assertEquals(false, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("projectModified").jsonPrimitive.content.toBoolean())
+        assertEquals(false, output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}""")).getValue("modified").jsonPrimitive.content.toBoolean(), "saved")
     }
 
     // A point put in the wrong layer goes to the right one, every value with it.
