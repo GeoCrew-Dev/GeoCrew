@@ -93,6 +93,14 @@ class ExportFormatsTest {
         assertTrue(listOf("shp", "shx", "dbf", "prj", "cpg").all { ext -> entries(shp).any { it == "野外点.$ext" } }, entries(shp).toString())
         ZipFile(shp).use { z -> assertEquals("UTF-8", z.getInputStream(z.getEntry("野外点.cpg")).reader().readText().trim()) }
 
+        // In GBK the text is in GBK, which older Chinese programs read without the code page file.
+        val gbk = export("""{"format": "shp-gbk", "layer": "野外点"}""")
+        ZipFile(gbk).use { z ->
+            val dbf = z.getInputStream(z.getEntry("野外点.dbf")).readBytes()
+            val wanted = "花岗岩".toByteArray(charset("GBK"))
+            assertTrue(dbf.toList().windowed(wanted.size).any { it == wanted.toList() }, "the value in GBK")
+        }
+
         val geojson = Json.parseToJsonElement(export("""{"format": "geojson", "layer": "野外点"}""").readText()).jsonObject
         val point = geojson.getValue("features").jsonArray.single().jsonObject
         assertEquals("D001", point.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content)

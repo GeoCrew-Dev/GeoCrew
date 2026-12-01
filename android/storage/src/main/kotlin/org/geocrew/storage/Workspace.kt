@@ -193,7 +193,7 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             EXPORT, "Export project",
-            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip), " +
+            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "language (zh or en) names the coordinate columns of CSV and Excel",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",

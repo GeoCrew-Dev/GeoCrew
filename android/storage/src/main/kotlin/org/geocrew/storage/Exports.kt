@@ -26,6 +26,9 @@ import org.geocrew.nativelib.VectorDataset
 enum class ExportFormat(val id: String, val extension: String, val layers: Boolean) {
     GPKG("gpkg", "gpkg", true),
     SHP("shp", "zip", true),
+
+    /** Shapefile with its text in GBK, for older Chinese programs that do not read the code page file (backlog). */
+    SHP_GBK("shp-gbk", "zip", true),
     KML("kml", "kml", true),
     KMZ("kmz", "kmz", true),
     GEOJSON("geojson", "geojson", false),
@@ -62,7 +65,7 @@ internal class Exports(private val dir: File) {
      * The project's layers, or [layer] alone (ADR 0017: a layer's ⋮ menu), in
      * [format]; [language] (zh or en) names the coordinate columns of CSV and
      * Excel. GeoPackage keeps fields and CRS as they are (a whole project, its
-     * styles too); Shapefile is zipped, in UTF-8; GeoJSON is in WGS84, as RFC
+     * styles too); Shapefile is zipped, in UTF-8 or GBK; GeoJSON is in WGS84, as RFC
      * 7946 has it; CSV and Excel give a point's coordinates in two columns, a
      * line's or area's as WKT in CSV; GPX holds points and lines.
      */
@@ -90,7 +93,8 @@ internal class Exports(private val dir: File) {
             val names = layers.map { it.name }
             val written: File = when (format) {
                 ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project.file, names, "GPKG", it) }
-                ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work) }
+                ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "UTF-8") }
+                ExportFormat.SHP_GBK -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "GBK") }
                 ExportFormat.XLSX -> File(work, "out.xlsx").also { excel(project, layers, it, language, work) }
                 else -> {
                     val taken = mutableSetOf<String>()
@@ -120,11 +124,11 @@ internal class Exports(private val dir: File) {
         return out
     }
 
-    // [layers] as Shapefiles in folder [out], in UTF-8. Shapefile holds one kind of geometry a file, so a layer of mixed
+    // [layers] as Shapefiles in folder [out], their text in [encoding]. Shapefile holds one kind of geometry a file, so a layer of mixed
     // geometry goes as a file for each kind it has, named for it ("断层_线"), through a GeoPackage made for them in [work].
-    private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File) {
+    private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File, encoding: String) {
         val (mixed, plain) = layers.partition { it.geometry?.uppercase()?.startsWith("GEOMETRY") == true }
-        if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=UTF-8")
+        if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=$encoding")
         if (mixed.isEmpty()) return
         val split = File(work, "split.gpkg")
         val taken = layers.map { it.name.lowercase() }.toMutableSet()
@@ -159,7 +163,7 @@ internal class Exports(private val dir: File) {
         if (parts.isEmpty()) return
         // GDAL writes into a folder of its own; the files then join the others.
         val more = File(work, "shp-mixed")
-        convert(split, parts, "ESRI Shapefile", more, "ENCODING=UTF-8")
+        convert(split, parts, "ESRI Shapefile", more, "ENCODING=$encoding")
         out.mkdirs()
         for (file in more.listFiles().orEmpty()) check(file.renameTo(File(out, file.name))) { "cannot move ${file.name} into the export" }
     }
