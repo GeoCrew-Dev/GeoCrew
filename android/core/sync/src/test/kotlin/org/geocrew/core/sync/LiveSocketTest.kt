@@ -101,6 +101,17 @@ class LiveSocketTest {
     }
 
     @Test
+    fun aLengthWithItsTopBitSetIsABrokenChannelNotACrash() {
+        // 0x81 text, 127: an 8-byte length follows, here 0xFF... (negative as a Long).
+        val frame = byteArrayOf(0x81.toByte(), 127) + ByteArray(8) { 0xFF.toByte() }
+        val socket = LiveSocket(null, frame.inputStream(), ByteArrayOutputStream())
+        assertFailsWith<java.io.IOException> { socket.receive() }
+        // 2^31 as the length: positive, but past Int; refused as too large too.
+        val big = byteArrayOf(0x81.toByte(), 127, 0, 0, 0, 0, 0x80.toByte(), 0, 0, 0)
+        assertFailsWith<java.io.IOException> { LiveSocket(null, big.inputStream(), ByteArrayOutputStream()).receive() }
+    }
+
+    @Test
     fun aRefusedUpgradeSaysItsStatus() {
         val (base, t) = server(status = 401)
         assertEquals(401, assertFailsWith<LiveRefused> { LiveSocket.open(base, "w1", "t1") }.status)

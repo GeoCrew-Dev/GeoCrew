@@ -720,6 +720,8 @@
 
 ### 45. 服务端发来长度最高位是 1 的帧，地图页会崩，而不是断线重连
 
+- **已修**（12-01，`duet/2026-12`）：`LiveSocket.receive` 把负的长度也当超长，抛 `IOException`，按断线处理（和第 64 条是同一处）；`LiveSocketTest` 加了一条。单元测试在只有 Kotlin 的临时工程里跑过，改前抛 `NegativeArraySizeException`，改后过。
+
 - **位置**：安卓 `core/sync/.../LiveSocket.kt` 第 50 到 53 行：64 位长度用 `fold` 拼成 `Long`，最高位是 1 时是负数，`length > MAX_MESSAGE` 拦不住；`ByteArray(length.toInt())` 可能抛 `NegativeArraySizeException`。`storage/.../SyncActions.kt` 第 923 到 932 行只接 `IOException`，这个异常会一路抛到地图页的 `LaunchedEffect`。
 - **依据**：RFC 6455 5.2：64 位长度的最高位必须是 0。正常的服务端不会这样发，所以只有服务端出错、或者中间有不守规矩的代理时才会碰到。
 - **出错的具体场景**（推测，没试）：团队服务器前面挂了一个出错的反向代理，发来一帧坏的长度；组员一打开团队工程的地图，同勘就闪退，重开还闪退，直到离开这个工程。
@@ -951,6 +953,8 @@
 - **建议**：`AddFieldDialog` 判断"已经有产状"时直接用 `attitudeFields(已有字段) != null`，或者至少把 `attitudeFields` 认的那几种名字都算上。
 
 ### 64. 实时通道收到长度字段最高位是 1 的帧会抛出不是 IOException 的异常，开着成员页、聊天页时同勘会闪退
+
+- **已修**（12-01，`duet/2026-12`）：`LiveSocket.receive` 把负的长度也当超长，抛 `IOException`，按断线处理（和第 45 条是同一处）；`LiveSocketTest` 加了一条。单元测试在只有 Kotlin 的临时工程里跑过，改前抛 `NegativeArraySizeException`，改后过。
 
 - **位置**：安卓 `core/sync/.../LiveSocket.kt` 第 50、51 行：8 字节长度按有符号 `Long` 拼出来，最高位是 1 时是负数，`length > MAX_MESSAGE` 拦不住，接着 `ByteArray(length.toInt())` 抛 `NegativeArraySizeException`（或长度刚好让 `toInt()` 变负）。`storage/.../SyncActions.kt` 第 933 行 `follow` 只接 `IOException`。`follow` 由 `AppGraph.followTeam` 在 `MembersScreen.kt`、`ChatScreen.kt` 的 `LaunchedEffect` 里调用，异常一路抛到界面。
 - **依据**：RFC 6455 5.2：64 位长度的最高位必须是 0。这条规定是约束服务端的，客户端收到违反的帧应当当成坏连接断开，不该让应用崩溃；`LiveSocket` 自己对超长消息也是抛 `IOException` 断开。
