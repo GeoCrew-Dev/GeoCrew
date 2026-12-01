@@ -507,6 +507,7 @@
     <string name="clino_dip">倾角</string>
     <string name="clino_strike">走向 %1$s</string>
     <string name="clino_record">记下</string>
+    <string name="clino_magnetic">没有位置，算不出磁偏角：倾向是从磁北量的，不是真北。先定位再测，或者回去补坐标后重测。</string>
     <string name="clino_low_accuracy">指南针精度低</string>
     <string name="clino_no_sensor">这台手机没有罗盘</string>
     <string name="snapshot_failed">今天的自动备份没做成</string>

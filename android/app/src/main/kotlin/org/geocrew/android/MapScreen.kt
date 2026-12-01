@@ -2213,7 +2213,7 @@ fun MapScreen(
     if (clinometer) {
         ClinometerScreen(
             declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination } ?: 0f
+                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
             },
             onRecord = null,
             onDismiss = { clinometer = false },

@@ -529,6 +529,7 @@
     <string name="clino_dip">Dip</string>
     <string name="clino_strike">Strike %1$s</string>
     <string name="clino_record">Record</string>
+    <string name="clino_magnetic">No position, so no declination: the dip direction is from magnetic north, not true north. Find your position first, or measure again once the point has coordinates.</string>
     <string name="clino_low_accuracy">The compass is not accurate</string>
     <string name="clino_no_sensor">This phone has no compass</string>
     <string name="snapshot_failed">Today\'s automatic backup failed</string>

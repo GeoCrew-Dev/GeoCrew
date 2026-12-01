@@ -49,7 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 /**
  * The compass-clinometer (charter: field tools): with the phone's back on a
  * plane, its dip direction from true north ([declination] added to the
- * compass) and its dip, the mean of the last moment's readings, shown in the
+ * compass; null where it is not known, the bearing then magnetic, said so) and its dip, the mean of the last moment's readings, shown in the
  * theme's colour while the hand is steady. [onRecord] takes the last steady
  * reading, so the tap on the round button does not spoil it (the current one
  * when there was none). Without [onRecord] it measures for the moment only
@@ -58,7 +58,7 @@ import androidx.compose.ui.window.DialogProperties
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClinometerScreen(declination: Float, onRecord: ((Attitude) -> Unit)?, onDismiss: () -> Unit) {
+fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val sensors = remember { context.getSystemService(SensorManager::class.java) }
@@ -84,7 +84,7 @@ fun ClinometerScreen(declination: Float, onRecord: ((Attitude) -> Unit)?, onDism
                 // Shown ten times a second: enough to read, without redrawing for every reading.
                 if (now - shown >= 100) {
                     shown = now
-                    window.mean()?.let { m -> reading = attitudeOf(m[0], m[1], m[2], declination.toDouble()) }
+                    window.mean()?.let { m -> reading = attitudeOf(m[0], m[1], m[2], (declination ?: 0f).toDouble()) }
                     steady = window.steady()
                     if (steady) lastSteady = reading
                 }
@@ -159,6 +159,14 @@ fun ClinometerScreen(declination: Float, onRecord: ((Attitude) -> Unit)?, onDism
                 when {
                     rotationSensor == null -> Text(stringResource(R.string.clino_no_sensor), color = MaterialTheme.colorScheme.error)
                     lowAccuracy -> Text(stringResource(R.string.clino_low_accuracy), color = MaterialTheme.colorScheme.error)
+                }
+                // No position, no declination: the dip direction is from magnetic north, which the field does not show.
+                if (declination == null) {
+                    Text(
+                        stringResource(R.string.clino_magnetic),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
                 // Room under the readings for the round button.
                 Spacer(Modifier.height(120.dp))
