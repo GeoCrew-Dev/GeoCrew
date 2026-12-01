@@ -750,7 +750,11 @@ fun MapScreen(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        snapped = snap(map, map.projection.toScreenLocation(c), d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        // The layers the user took out of snapping are left out: their features are not among those it looks up.
+        val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
+        val skipped = layers.withIndex().filter { (_, l) -> l.text("id") in unsnapped }.map { "${it.index}/" }
+        val features = if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
+        snapped = snap(map, map.projection.toScreenLocation(c), d, features, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
     LaunchedEffect(styleLoads, measuring, measured, drawing, placing, center, snapped) {

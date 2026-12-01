@@ -427,7 +427,7 @@
     <string name="track_step_value">%d 米</string>
     <string name="track_step_body">离上一点不到这么远的位置不记（精度差时按精度的一半算），站着不动不会多出点来。</string>
     <string name="settings_snap_reach">吸附距离</string>
-    <string name="snap_reach_body">画线、画面和移动节点时，准星离已有要素的节点或边多近才吸上去。</string>
+    <string name="snap_reach_body">画线、画面、移动节点和定点时，准星离已有要素的节点或边多近才吸上去。</string>
     <string name="snap_reach_near">近（%d dp）</string>
     <string name="snap_reach_default">中（%d dp，默认）</string>
     <string name="snap_reach_far">远（%d dp）</string>
@@ -554,6 +554,7 @@
     <string name="layer_export">导出</string>
     <string name="layer_export_title">导出「%1$s」</string>
     <string name="layer_move_to_group">移到分组</string>
+    <string name="layer_snap">吸附到这个图层</string>
     <string name="layer_move_title">把「%1$s」移到</string>
     <string name="layer_move_out">移出分组</string>
     <string name="layer_group_new">新建分组</string>

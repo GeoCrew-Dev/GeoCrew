@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -267,6 +268,9 @@ fun LayersScreen(
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
+    // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
+    var projectId by remember { mutableStateOf<String?>(null) }
+    var unsnapped by remember { mutableStateOf(emptySet<String>()) }
     val open = remember { mutableStateMapOf<String, Boolean>() }
     // Which raster and basemap rows are open, by id.
     val folds = remember { mutableStateMapOf<String, Boolean>() }
@@ -346,7 +350,9 @@ fun LayersScreen(
         saving = null
         if (atTop) listState.requestScrollToItem(0)
         rasters = listedRasters(opened.output.jsonObject)
-        kind = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull?.let(graph.settings::basemapKind) ?: "img"
+        projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
+        unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
+        kind = projectId?.let(graph.settings::basemapKind) ?: "img"
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
@@ -455,6 +461,12 @@ fun LayersScreen(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
                                 MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = layer },
+                                MoreItem(R.string.layer_snap, Icons.Rounded.FilterCenterFocus, checked = layer.id !in unsnapped) {
+                                    projectId?.let { id ->
+                                        graph.settings.setSnapsTo(id, layer.id, layer.id in unsnapped)
+                                        unsnapped = graph.settings.unsnapped(id)
+                                    }
+                                },
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },

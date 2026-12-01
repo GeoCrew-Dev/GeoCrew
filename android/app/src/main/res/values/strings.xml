@@ -446,7 +446,7 @@
     <string name="track_step_value">%d m</string>
     <string name="track_step_body">A position nearer than this to the last point is left out (half the accuracy, when that is more), so standing still adds no points.</string>
     <string name="settings_snap_reach">Snapping distance</string>
-    <string name="snap_reach_body">How near the crosshair must be to a vertex or edge of a feature to snap to it, when drawing lines and areas and moving vertices.</string>
+    <string name="snap_reach_body">How near the crosshair must be to a vertex or edge of a feature to snap to it, when drawing lines and areas, moving vertices and placing points.</string>
     <string name="snap_reach_near">Near (%d dp)</string>
     <string name="snap_reach_default">Medium (%d dp, default)</string>
     <string name="snap_reach_far">Far (%d dp)</string>
@@ -584,6 +584,7 @@
     <string name="format_gpx" translatable="false">GPX</string>
     <string name="format_dxf" translatable="false">DXF</string>
     <string name="layer_move_to_group">Move to group</string>
+    <string name="layer_snap">Snap to this layer</string>
     <string name="layer_move_title">Move %1$s to</string>
     <string name="layer_move_out">Out of the group</string>
     <string name="layer_group_new">New group</string>

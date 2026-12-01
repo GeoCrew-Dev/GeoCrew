@@ -220,9 +220,21 @@ class AppSettings(context: Context) {
         prefs.edit { if (layerId == null) remove(PLACING_LAYER + projectId) else putString(PLACING_LAYER + projectId, layerId) }
     }
 
+    /**
+     * The layers (by id) of project [projectId] that the crosshair does not
+     * snap to. Kept on this phone only, as [placingLayer].
+     */
+    fun unsnapped(projectId: String): Set<String> = prefs.getStringSet(UNSNAPPED + projectId, null).orEmpty().toSet()
+
+    fun setSnapsTo(projectId: String, layerId: String, on: Boolean) {
+        val now = if (on) unsnapped(projectId) - layerId else unsnapped(projectId) + layerId
+        prefs.edit { if (now.isEmpty()) remove(UNSNAPPED + projectId) else putStringSet(UNSNAPPED + projectId, now) }
+    }
+
     private companion object {
         const val THEME = "theme"
         const val PLACING_LAYER = "placing_layer:"
+        const val UNSNAPPED = "unsnapped_layers:"
         const val DYNAMIC = "dynamic_color"
         const val OWN_FOLDER = "own_folder"
         const val LOCATION_ASKED = "location_asked"
