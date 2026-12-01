@@ -4,7 +4,7 @@
 
 ## 进度
 
-- 任务 1 用户手册（`manual/zh/`）：初稿完成（目录和 13 章），`manual/README.md` 已指向 `zh/README.md`。之后有时间再加厚。收尾时把手册里所有「」引起来的界面文字和 `values-zh/strings.xml` 逐条对过，都对得上（带数字、名字的按格式对）；第 9 章几处"他"改成了"队友""这个人"，不猜性别。
+- 任务 1 用户手册（`manual/zh/`）：初稿完成（目录和 13 章），`manual/README.md` 已指向 `zh/README.md`。之后有时间再加厚。收尾时把手册里所有「」引起来的界面文字和 `values-zh/strings.xml` 逐条对过，都对得上（带数字、名字的按格式对）；第 9 章几处"他"改成了"队友""这个人"，不猜性别。 收尾时又补了：外观和语言、关于、地图缓存上限（第 1、3 章），把要素移到其他图层（第 6 章，原来第 4 章指过去却没有这一节）。
 - 任务 2 官网（GeoCrew-Dev.github.io，`duet/site`）：初稿完成。`_config.yml`、`index.md`、`download.md`、`install/`（总览和华为荣耀、小米红米、OPPO 一加真我、vivo iQOO、三星五页）、`server.md`，每页一次提交，已推送。
 - 任务 3 协议测试样例（`protocol/testdata/`）：完成。合并样例加了 9 条（第 16 到 24 条），权限样例加了 18 条（第 66 到 83 条），Go 的 `internal/merge`、`internal/perm` 在本机全过；安卓那边要 Android SDK，本机没跑，等 CI。
 - 任务 4 代码审阅（`docs/reviews/2026-12-duet-findings.md`）：看完了，共 6 条。`server/internal/store/` 看完，记了 3 条（1 条把握高）；`server/internal/api/` 看完，记了 1 条（把握中，涉及网页端安全）；安卓 `storage` 看完，记了 2 条（权限放宽后不补拉，把握高；未同步就删的点照样上传，把握中）。`SharedSchema.kt` 只粗看，没发现能写出具体出错场景的问题；安卓 `core/sync` 看完，没有新的。
