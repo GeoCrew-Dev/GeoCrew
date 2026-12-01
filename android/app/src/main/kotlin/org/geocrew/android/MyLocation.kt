@@ -59,8 +59,10 @@ fun rememberPhonePosition(enabled: Boolean): State<Location?> {
                 position.value = location
             }
         }
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        // Every provider the phone has, on or off: one turned on later (from the quick settings, without leaving the
+        // map) then starts sending, which a list of those on now would miss.
+        val has = runCatching { manager.allProviders }.getOrDefault(emptyList())
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in has }
         for (provider in providers) {
             runCatching { manager.requestLocationUpdates(provider, 1_000L, 0f, context.mainExecutor, listener) }
         }
