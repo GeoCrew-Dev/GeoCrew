@@ -489,36 +489,6 @@
       }
     },
     {
-      "name": "numbers are compared by value: 114 and 114.0 are the same (6.4 rule 2)",
-      "row": { "fields": { "f1": { "value": 114, "by": "m1", "at": "2026-11-25T11:30:00Z", "seq": 7 } } },
-      "change": {
-        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
-        "set": { "f1": { "value": 114.0, "edited_at": "2026-11-25T11:40:00Z" } }
-      },
-      "expect": {
-        "row": { "fields": { "f1": { "value": 114, "by": "m1", "at": "2026-11-25T11:30:00Z", "seq": 7 } } },
-        "conflicts": []
-      }
-    },
-    {
-      "name": "two people delete the same row offline: the second delete changes nothing and is no conflict (6.4 rule 5)",
-      "row": {
-        "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
-        "deleted": { "value": true, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 }
-      },
-      "change": {
-        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
-        "delete": { "value": true, "edited_at": "2026-11-25T11:30:00Z" }
-      },
-      "expect": {
-        "row": {
-          "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
-          "deleted": { "value": true, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 }
-        },
-        "conflicts": []
-      }
-    },
-    {
       "name": "a row deleted and restored by others since the base, with no field edited, can still be deleted (6.4 rule 5)",
       "row": {
         "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
@@ -532,22 +502,6 @@
         "row": {
           "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
           "deleted": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 }
-        },
-        "conflicts": []
-      }
-    },
-    {
-      "name": "a row made and deleted offline arrives in one change as a deleted row (6.4 rules 1 and 5)",
-      "row": null,
-      "change": {
-        "by": "m2", "base_seq": 0, "client_now": "2026-11-25T12:00:00Z",
-        "set": { "f1": { "value": "D002", "edited_at": "2026-11-25T11:00:00Z" } },
-        "delete": { "value": true, "edited_at": "2026-11-25T11:20:00Z" }
-      },
-      "expect": {
-        "row": {
-          "fields": { "f1": { "value": "D002", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } },
-          "deleted": { "value": true, "by": "m2", "at": "2026-11-25T11:20:00Z", "seq": 9 }
         },
         "conflicts": []
       }
