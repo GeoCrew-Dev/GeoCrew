@@ -67,6 +67,7 @@ data class WorkspaceInfo(
     val inviteCode: String?,
     val keepLeaseDays: Int = 3,
     val accessVersion: Long = 0,
+    val memberDms: Boolean = true,
 )
 
 /** What an invite code is for, looked at before joining (protocol v1 5.1): the workspace's name and what its base role may see, keep and export. */
@@ -242,6 +243,7 @@ class SyncClient(private val transport: Transport) {
     private fun workspaceInfo(o: JsonObject) = WorkspaceInfo(
         o.text("name").orEmpty(), o.text("leader").orEmpty(), o.text("archived_at") != null, o.text("invite_code"),
         (o["keep_lease_days"] as? JsonPrimitive)?.intOrNull ?: 3, o.long("access_version"),
+        (o["member_dms"] as? JsonPrimitive)?.booleanOrNull ?: true,
     )
 
     /** The days phones wait without the server before putting team-kept layers away, 0 for never (protocol v1 4.9, 5.1; manage_workspace); the workspace then. */

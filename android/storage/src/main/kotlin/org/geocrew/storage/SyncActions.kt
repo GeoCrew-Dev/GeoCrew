@@ -41,6 +41,7 @@ import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.LiveRefused
 import org.geocrew.core.sync.LiveSocket
+import org.geocrew.core.sync.WorkspaceInfo
 import org.geocrew.core.sync.WorkspaceTypes
 import org.geocrew.core.sync.Workspace as Rules
 import org.geocrew.core.sync.Pins
@@ -633,7 +634,7 @@ class SyncActions(
         SyncAction(
             MEMBERS, "Team members",
             "The members of the team the open project syncs with, as the server lists them now: id and nickname, which one is " +
-                "this phone's (me) and which one leads",
+                "this phone's (me), which one leads, and those this phone may not write to directly (direct false, protocol v1 11.2)",
             Risk.VIEW, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -642,9 +643,18 @@ class SyncActions(
                 val client = SyncClient(transport(account.server, account.pin))
                 val members = client.members(account.workspace, account.token)
                 accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
-                val leader = keepTeam(project.id, client, account)?.leader
+                val info = runCatching { client.workspace(account.workspace, account.token) }.getOrNull()
+                val leader = keepTeam(project.id, client, account, known = info)?.leader
+                val roles = runCatching { client.roles(account.workspace, account.token) }.getOrDefault(emptyList())
                 // Who has the read-only preset (ADR 0009), by what the role is.
-                val readOnly = runCatching { client.roles(account.workspace, account.token).filter { it.readOnly }.map { it.id }.toSet() }.getOrDefault(emptySet())
+                val readOnly = roles.filter { it.readOnly }.map { it.id }.toSet()
+                // Whom this phone's member may write to directly (protocol v1 11.2); the server decides, this only spares asking in vain.
+                val perms = Rules(
+                    leader.orEmpty(),
+                    roles.associate { it.id to org.geocrew.core.sync.Role(0, it.permissions) },
+                    members.associate { it.id to it.roles },
+                )
+                val memberDms = info?.memberDms ?: true
                 ActionResult.Done(
                     buildJsonObject {
                         putJsonArray("members") {
@@ -656,6 +666,7 @@ class SyncActions(
                                         if (m.id == account.member) put("me", true)
                                         if (m.id == leader) put("leader", true)
                                         if (m.roles.any { it in readOnly }) put("read_only", true)
+                                        if (!perms.mayMessageDirectly(memberDms, account.member, m.id)) put("direct", false)
                                     },
                                 )
                             }
@@ -1063,8 +1074,8 @@ class SyncActions(
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
     // not say. This member's access is worked out again only when its version moved, and the type with it; the server's
     // [serverVersion] when given, else the one kept.
-    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null): Team? {
-        val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
+    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
+        val ws = known ?: runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
         val last = accounts.teamOf(project)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
         val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access

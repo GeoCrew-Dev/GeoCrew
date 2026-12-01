@@ -227,7 +227,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                         scope.launch {
                             val done = graph.invoke(SyncActions.MEMBERS)
                             if (done is Outcome.Done) {
-                                choosing = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }.filter { it.text("me") != "true" }
+                                choosing = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }.filter { it.text("me") != "true" && it.text("direct") != "false" }
                             } else {
                                 failure = failed(done)
                             }
