@@ -98,6 +98,24 @@ interface Journal {
     fun rewrite(entries: List<JournalEntry>)
 
     fun clear() = rewrite(emptyList())
+
+    /**
+     * Whether a buffer started on this journal would find something in it: edits a crash left, or a save that may
+     * not have ended, which [EditBuffer.recover] settles by what the store has then. A journal of edits all taken back
+     * holds nothing.
+     */
+    fun holdsEdits(): Boolean {
+        val changed = HashSet<Long>()
+        var saving = false
+        for (entry in entries()) {
+            when (entry) {
+                is JournalEntry.Set -> if (entry.slot.isEmpty) changed.remove(entry.fid) else changed.add(entry.fid)
+                is JournalEntry.Saving -> saving = true
+                JournalEntry.Failed -> saving = false
+            }
+        }
+        return changed.isNotEmpty() || saving
+    }
 }
 
 /** A journal in memory only: for tests, and for layers nothing needs to outlive a crash. */

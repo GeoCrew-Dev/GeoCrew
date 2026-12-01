@@ -1541,6 +1541,15 @@ class Project internal constructor(
     fun count(layer: String): Long = rowCount(dataset, layer)
 
     /** What editing [layer] needs: its store, and its journal in the app's own files, named by the layer's id. */
+    /**
+     * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back
+     * when it is edited next (ADR 0005). One that cannot be read counts as holding some, as editing the layer would fail.
+     */
+    internal fun journaled(layer: String): Boolean {
+        val file = File(journals, "$layer.jsonl")
+        return file.isFile && runCatching { FileJournal(file).holdsEdits() }.getOrDefault(true)
+    }
+
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()

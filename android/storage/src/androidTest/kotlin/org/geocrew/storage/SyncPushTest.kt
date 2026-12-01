@@ -322,6 +322,23 @@ class SyncPushTest {
     }
 
     @Test
+    fun editsACrashLeftInAJournalHoldUpAPullUntilTheyAreSavedOrDropped() {
+        run(Workspace.CREATE, """{"name": "崩溃后", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        // As a crash leaves it: the edit in the journal on disk, the layer not being edited.
+        val project = workspace.current!!
+        val journal = File(project.journals, "${project.layers.single().id}.jsonl")
+        val left = journal.readText()
+        run(Editing.DISCARD, """{"layer": "野外点"}""")
+        output(run(Editing.STOP, """{"layer": "野外点"}"""))
+        journal.writeText(left)
+        val refused = run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "组员", "device": "test"}""")
+        assertEquals(SyncActions.UNSAVED, (refused as? Outcome.Failed)?.code, refused.toString())
+    }
+
+    @Test
     fun aSharedLayerThisMemberMayNotEditIsReadOnlyHere() {
         run(Workspace.CREATE, """{"name": "只能看", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

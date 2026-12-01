@@ -1105,9 +1105,13 @@ class SyncActions(
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
     }
 
-    // Unsaved edits in the open project, which a pull must not write under.
+    // Unsaved edits in the open project, which a pull must not write under: those being made, and those left in a
+    // journal by a crash with the layer not edited since, which come back when it is (a pull under them could make an
+    // interrupted save look done, and they would be lost).
     private fun unsaved(): ActionResult.Failed? {
-        val layers = workspace.editing.layersBeingEdited.filter(workspace.editing::isModified)
+        val editing = workspace.editing.layersBeingEdited
+        val left = workspace.current?.let { p -> p.layers.filter { it.name !in editing && p.journaled(it.id) }.map { it.name } }.orEmpty()
+        val layers = editing.filter(workspace.editing::isModified) + left
         return if (layers.isEmpty()) null else ActionResult.Failed(UNSAVED, "save or discard the edits of ${layers.joinToString()} first")
     }
 
