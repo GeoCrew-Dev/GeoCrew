@@ -535,6 +535,77 @@
           { "kind": "delete_rejected", "lost": { "value": true, "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 } }
         ]
       }
+    },
+    {
+      "name": "a delete is refused even when the edit made since the base set the same value this change sends (6.4 rules 2 and 5)",
+      "row": { "fields": { "f1": { "value": "x", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "x", "edited_at": "2026-11-25T11:30:00Z" } },
+        "delete": { "value": true, "edited_at": "2026-11-25T11:40:00Z" }
+      },
+      "expect": {
+        "row": { "fields": { "f1": { "value": "x", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
+        "conflicts": [
+          { "kind": "delete_rejected", "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:40:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "a field the row does not have yet takes the edit even when other fields changed since the base (6.4 rule 1)",
+      "row": { "fields": { "f1": { "value": "b", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 6 } } },
+      "change": {
+        "by": "m2", "base_seq": 3, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f2": { "value": "new", "edited_at": "2026-11-25T11:30:00Z" } }
+      },
+      "expect": {
+        "row": { "fields": {
+          "f1": { "value": "b", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 6 },
+          "f2": { "value": "new", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 }
+        } },
+        "conflicts": []
+      }
+    },
+    {
+      "name": "a delete sent with an edit to a field removed from the layer still deletes, and the edit is recorded (6.4 rules 4 and 5)",
+      "row": { "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f3": { "value": "x", "edited_at": "2026-11-25T11:00:00Z" } },
+        "delete": { "value": true, "edited_at": "2026-11-25T11:10:00Z" }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T10:00:00Z", "seq": 5 } },
+          "deleted": { "value": true, "by": "m2", "at": "2026-11-25T11:10:00Z", "seq": 9 }
+        },
+        "conflicts": [
+          { "kind": "deleted_field", "field": "f3", "lost": { "value": "x", "by": "m2", "at": "2026-11-25T11:00:00Z", "seq": 9 } }
+        ]
+      }
+    },
+    {
+      "name": "an edit that wins over a field edited and then deleted by someone else restores the row and records both (6.4 rules 3 and 6, 6.5)",
+      "row": {
+        "fields": { "f1": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 6 } },
+        "deleted": { "value": true, "by": "m1", "at": "2026-11-25T11:10:00Z", "seq": 7 }
+      },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "set": { "f1": { "value": "b", "edited_at": "2026-11-25T11:30:00Z" } }
+      },
+      "expect": {
+        "row": {
+          "fields": { "f1": { "value": "b", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } },
+          "deleted": { "value": false, "by": "m2", "at": "2026-11-25T12:00:00Z", "seq": 9 }
+        },
+        "conflicts": [
+          { "kind": "value", "field": "f1",
+            "kept": { "value": "b", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 },
+            "lost": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 6 } },
+          { "kind": "delete_overridden", "lost": { "value": true, "by": "m1", "at": "2026-11-25T11:10:00Z", "seq": 7 } }
+        ]
+      }
     }
   ]
 }
