@@ -55,6 +55,7 @@ class SyncPushTest {
         private val uploads = mutableMapOf<String, Triple<String, Long, ByteArrayOutputStream>>()
         val events = mutableListOf<String>()
         var refuseUploads = false
+        val tooLarge = mutableSetOf<String>() // files over max_file_size, by hash
         var leaderStays = false // the member leaving is the leader, who must hand over first
         val left = mutableListOf<String>()
 
@@ -92,6 +93,7 @@ class SyncPushTest {
                     Reply(204, "")
                 }
                 path.endsWith("/uploads") && refuseUploads -> Reply(403, """{"error": "forbidden", "message": "edit_rows is required"}""")
+                path.endsWith("/uploads") && o!!.getValue("sha256").jsonPrimitive.content in tooLarge -> Reply(413, """{"error": "too_large", "message": "over max_file_size"}""")
                 path.endsWith("/uploads") -> {
                     val sha = o!!.getValue("sha256").jsonPrimitive.content
                     if (sha in files) return Reply(200, """{"exists": true}""")
@@ -294,6 +296,26 @@ class SyncPushTest {
         run(Editing.ATTACHMENTS, """{"layer": "野外点", "fid": $fid, "attachments": []}""")
         run(Editing.SAVE, """{"layer": "野外点"}""")
         assertEquals(2, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int)
+    }
+
+    @Test
+    fun aFileOverTheServersLimitHoldsUpNoOther() {
+        run(Workspace.CREATE, """{"name": "太大", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val big = photo("big.jpg", Color.RED)
+        val small = photo("small.jpg", Color.BLUE)
+        addWith("D001", big)
+        addWith("D002", small)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        val bigFile = big.getValue("file").jsonPrimitive.content
+        server.tooLarge += bigFile
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        // The original queued first is refused as too large; the one after it still goes, and both thumbnails.
+        assertTrue(small.getValue("file").jsonPrimitive.content in server.files, server.events.toString())
+        assertTrue(big.getValue("thumb").jsonPrimitive.content in server.files)
+        assertTrue(bigFile !in server.files)
+        assertEquals(1, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int, "only the one too large waits")
     }
 
     @Test

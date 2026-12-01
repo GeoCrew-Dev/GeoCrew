@@ -142,6 +142,11 @@ internal class ProjectSync(
                 try {
                     client.sendFile(account.workspace, account.token, file, sha, type, until)
                 } catch (e: ServerError) {
+                    // Over the server's max_file_size (protocol v1 9.2): only this file waits, the ones after it still go.
+                    if (e.code == "too_large") {
+                        Log.w(TAG, "file $sha is over the server's limit: it waits")
+                        continue
+                    }
                     // Refused (a member who may edit nothing, an archived workspace): the files wait, the changes and the pull go on.
                     Log.w(TAG, "uploads refused: ${e.code}")
                     return
