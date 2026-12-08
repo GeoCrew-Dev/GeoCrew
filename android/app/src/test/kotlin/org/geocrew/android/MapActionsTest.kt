@@ -5,7 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
@@ -24,6 +26,12 @@ class MapActionsTest {
 
         override suspend fun northUp() {
             calls += "north"
+        }
+
+        var read: Double? = 12.5
+        override suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double? {
+            calls += "measure $mode $points"
+            return read
         }
 
         var answer: String? = null
@@ -87,5 +95,41 @@ class MapActionsTest {
         assertIs<Outcome.Invalid>(run(MapActions.GO_TO, """{"longitude": "东经116度", "latitude": 39}"""))
         assertIs<Outcome.Invalid>(run(MapActions.GO_TO, """{"latitude": 39}"""), "both are needed")
         assertEquals(emptyList<String>(), shown.calls, "the map stays where it was")
+    }
+
+    @Test
+    fun aMeasurementIsShownOnTheMapAndReadBack() {
+        assertEquals(Risk.VIEW, map.actions.single { it.spec.id == MapActions.MEASURE }.spec.risk, "measuring changes nothing in the project")
+        val line = """{"kind": "distance", "points": [[116.39, 39.91], [116.4, 39.92]]}"""
+        assertEquals(MapActions.NO_MAP, (run(MapActions.MEASURE, line) as Outcome.Failed).code)
+        val shown = Recorded()
+        map.map = shown
+        val done = assertIs<Outcome.Done>(run(MapActions.MEASURE, line))
+        assertEquals(12.5, done.output.jsonObject["metres"]?.jsonPrimitive?.double)
+        assertEquals(listOf("measure DISTANCE [(116.39, 39.91), (116.4, 39.92)]"), shown.calls)
+        val area = run(MapActions.MEASURE, """{"kind": "area", "points": [[116.39, 39.91], [116.4, 39.92], [116.4, 39.91]]}""")
+        assertEquals(12.5, assertIs<Outcome.Done>(area).output.jsonObject["square_metres"]?.jsonPrimitive?.double)
+        val azimuth = run(MapActions.MEASURE, """{"kind": "azimuth", "points": [[116.39, 39.91], [116.4, 39.92]]}""")
+        assertEquals(12.5, assertIs<Outcome.Done>(azimuth).output.jsonObject["degrees"]?.jsonPrimitive?.double)
+        assertEquals(3, shown.calls.size)
+
+        // A drawing on the map stays as it is.
+        shown.read = null
+        assertEquals(MapActions.BUSY, (run(MapActions.MEASURE, line) as Outcome.Failed).code)
+    }
+
+    @Test
+    fun aMeasurementThatCannotBeMadeIsNotShown() {
+        val shown = Recorded()
+        map.map = shown
+        for (wrong in listOf(
+            """{"kind": "area", "points": [[116.39, 39.91], [116.4, 39.92]]}""",
+            """{"kind": "azimuth", "points": [[116.39, 39.91], [116.4, 39.92], [116.4, 39.91]]}""",
+            """{"kind": "distance", "points": [[116.39, 39.91], [200, 39.92]]}""",
+            """{"kind": "distance", "points": [[116.39, 39.91], [116.4]]}""",
+        )) {
+            assertEquals(MapActions.INVALID, (run(MapActions.MEASURE, wrong) as Outcome.Failed).code, wrong)
+        }
+        assertEquals(emptyList<String>(), shown.calls)
     }
 }

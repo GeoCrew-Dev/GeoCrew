@@ -1,10 +1,14 @@
 package org.geocrew.android
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
@@ -33,6 +37,14 @@ interface MapControl {
      * done, else why not: [MapActions.NO_TRACK], [MapActions.TRACK_ELSEWHERE].
      */
     suspend fun track(step: TrackStep): String?
+
+    /**
+     * Shows a measurement of [points] (longitude, latitude) with the measuring
+     * tool, as if tapped one by one, and gives what it reads: the line's
+     * length in metres, the area in square metres or the azimuth in degrees.
+     * Null while a point is being placed or a shape drawn.
+     */
+    suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double?
 }
 
 /**
@@ -79,6 +91,36 @@ class MapActions {
         ) { map, _ ->
             map.northUp()
             ActionResult.Done()
+        },
+        MapAction(
+            MEASURE, "Measure",
+            "Measures on the map, as its measuring tool does, and shows it there: kind distance gives the length in metres of the line " +
+                "through the points, area the square metres inside them, azimuth the azimuth in degrees from true north from the first " +
+                "point to the second. Points are [longitude, latitude] in WGS84 degrees: at least 2 for a distance, 3 for an area, " +
+                "exactly 2 for an azimuth, at most $MAX_MEASURED.",
+            """{"type": "object", "additionalProperties": false, "required": ["kind", "points"],
+                "properties": {"kind": {"type": "string", "enum": ["distance", "area", "azimuth"]},
+                "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}}}""",
+            """{"kind": "distance", "points": [[116.39, 39.91], [116.40, 39.92]]}""",
+        ) { map, p ->
+            val kind = (p["kind"] as? JsonPrimitive)?.contentOrNull
+            val points = (p["points"] as? JsonArray)?.map { point ->
+                (point as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull }
+            }
+            val wrong = measureProblem(kind, points)
+            if (wrong != null) return@MapAction ActionResult.Failed(INVALID, wrong)
+            val mode = MEASURED.getValue(kind!!)
+            val read = map.measure(mode, points!!.map { it!![0]!! to it[1]!! })
+                ?: return@MapAction ActionResult.Failed(BUSY, "a point is being placed or a shape drawn on the map")
+            ActionResult.Done(
+                buildJsonObject {
+                    when (mode) {
+                        MeasureMode.AREA -> put("square_metres", read)
+                        MeasureMode.AZIMUTH -> put("degrees", read)
+                        else -> put("metres", read)
+                    }
+                },
+            )
         },
         trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project; the user may first be asked for location", TrackStep.START),
         trackAction(TRACK_PAUSE, "Pause track", "Stops recording the GPS track for a while; it stays, to go on with or to save", TrackStep.PAUSE),
@@ -128,11 +170,37 @@ class MapActions {
         const val TRACK_PAUSE = "track.pause"
         const val TRACK_RESUME = "track.resume"
         const val TRACK_FINISH = "track.finish"
+        const val MEASURE = "map.measure"
 
         const val NO_MAP = "no_map"
         const val INVALID = "invalid"
         const val NO_TRACK = "no_track"
         const val TRACK_ELSEWHERE = "track_elsewhere"
+        const val BUSY = "busy"
+
+        /** The most points one measurement takes. */
+        const val MAX_MEASURED = 1000
+
+        private val MEASURED = mapOf("distance" to MeasureMode.DISTANCE, "area" to MeasureMode.AREA, "azimuth" to MeasureMode.AZIMUTH)
+
+        /** What is wrong with a measurement asked for, for people; null when [points] fit [kind] and are all on Earth. */
+        fun measureProblem(kind: String?, points: List<List<Double?>?>?): String? {
+            val least = when (kind) {
+                "distance" -> 2
+                "area" -> 3
+                "azimuth" -> 2
+                else -> return "kind is distance, area or azimuth"
+            }
+            if (points == null) return "points is a list of [longitude, latitude]"
+            if (kind == "azimuth" && points.size != 2) return "an azimuth is from one point to another: 2 points"
+            if (points.size < least) return "a $kind takes at least $least points"
+            if (points.size > MAX_MEASURED) return "at most $MAX_MEASURED points"
+            for (point in points) {
+                if (point == null || point.size != 2) return "each point is [longitude, latitude]"
+                goToProblem(point[0], point[1], null)?.let { return it }
+            }
+            return null
+        }
 
         /** What is wrong with a place to go to, for people; null when it is a place on Earth and a zoom the map has. */
         fun goToProblem(longitude: Double?, latitude: Double?, zoom: Double?): String? = when {
