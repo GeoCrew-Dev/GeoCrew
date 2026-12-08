@@ -353,6 +353,15 @@
         <item quantity="other">Added the layer %1$s; %2$d lines do not close and were left out</item>
     </plurals>
     <string name="ai_action_layer_lines_to_areas">Make a layer of areas from the closed lines of a layer</string>
+    <string name="tool_count_points">Count points in areas</string>
+    <string name="count_points_name">%1$s counted</string>
+    <string name="count_points_areas">Areas</string>
+    <string name="count_points_points">Points to count</string>
+    <string name="count_points_body">Copies each saved area into a new layer, with its values and how many saved points of the other layer lie within it. A point right on an edge may or may not be counted. Unsaved edits are left out.</string>
+    <string name="count_points_no_layers">This needs a layer of areas and a layer of points.</string>
+    <string name="count_points_no_area">This layer has no area with a position.</string>
+    <string name="count_points_failed">The points could not be counted.</string>
+    <string name="ai_action_layer_count_points">Count the points of a layer within each area of another</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

@@ -561,6 +561,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun thePointsWithinEachAreaAreCountedInANewLayer() {
+        run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "地块", "name": "点数", "type": "string"}""")
+        for (l in listOf("野外点", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        val holed = "[[[114.3, 30.6], [114.32, 30.6], [114.32, 30.62], [114.3, 30.62], [114.3, 30.6]], " +
+            "[[114.305, 30.605], [114.31, 30.605], [114.31, 30.61], [114.305, 30.61], [114.305, 30.605]]]"
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": $holed}, "properties": {"名称": "甲", "点数": "旧"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "乙"}}""")
+        for ((i, xy) in listOf("114.301, 30.601", "114.315, 30.615", "114.307, 30.607", "114.5, 30.5", "114.405, 30.605").withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "D$i"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.COUNT_POINTS, """{"layer": "地块", "points": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.COUNT_POINTS, """{"layer": "断层", "points": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.COUNT_POINTS, """{"layer": "地块", "points": "断层"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.COUNT_POINTS, """{"layer": "空区", "points": "野外点"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.COUNT_POINTS, """{"layer": "地块", "points": "野外点", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "地块_counted" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of areas")
+        val areas = output(run(Workspace.FEATURES, """{"layer": "地块_counted"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("甲", "乙"), areas.map { it.getValue("名称").jsonPrimitive.content }, "each area, with its values")
+        assertEquals(listOf(2, 1), areas.map { it.getValue("点数2").jsonPrimitive.int }, "the one in the hole and the one outside not counted; the field taken, so numbered")
+        assertEquals("旧", areas.first().getValue("点数").jsonPrimitive.content)
+        run(Workspace.COUNT_POINTS, """{"layer": "地块", "points": "野外点", "language": "en", "name": "英文"}""")
+        val english = output(run(Workspace.FEATURES, """{"layer": "英文"}""")).getValue("features").jsonArray
+        assertEquals(listOf(2, 1), english.map { it.jsonObject.getValue("properties").jsonObject.getValue("points").jsonPrimitive.int }, "named in English when asked")
+    }
+
+    @Test
     fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
         run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

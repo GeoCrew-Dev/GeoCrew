@@ -341,6 +341,15 @@
         <item quantity="other">已加图层 %1$s；%2$d 条线首尾没接上，没有转</item>
     </plurals>
     <string name="ai_action_layer_lines_to_areas">用图层里首尾相接的线生成面图层</string>
+    <string name="tool_count_points">点数统计</string>
+    <string name="count_points_name">%1$s_点数</string>
+    <string name="count_points_areas">面图层</string>
+    <string name="count_points_points">数哪个点图层的点</string>
+    <string name="count_points_body">把每个已保存的面复制到新图层，带原来的值，再加一个字段，记有几个已保存的点落在这个面里。正好落在边界上的点可能算也可能不算。没保存的修改不算。</string>
+    <string name="count_points_no_layers">需要一个面图层和一个点图层。</string>
+    <string name="count_points_no_area">这个图层里没有带位置的面。</string>
+    <string name="count_points_failed">没能统计点数。</string>
+    <string name="ai_action_layer_count_points">统计一个点图层落在另一个图层每个面里的点数</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

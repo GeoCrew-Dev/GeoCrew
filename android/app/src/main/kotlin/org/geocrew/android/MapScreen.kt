@@ -366,6 +366,7 @@ fun MapScreen(
     var outlining by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
     var filling by remember { mutableStateOf(false) }
+    var counting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1846,6 +1847,7 @@ fun MapScreen(
             MapTool.BOUNDARIES -> outlining = true
             MapTool.POINT_LINES -> joining = true
             MapTool.LINES_TO_AREAS -> filling = true
+            MapTool.COUNT_POINTS -> counting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2563,6 +2565,23 @@ fun MapScreen(
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.lines_to_areas_left_out, left, name, left),
                     )
+                }
+            },
+        )
+    }
+    if (counting) {
+        fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+        CountPointsDialog(
+            graph = graph,
+            areas = kind("POLYGON"),
+            points = kind("POINT"),
+            onDismiss = { counting = false },
+            onDone = { about, name ->
+                counting = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
                 }
             },
         )
