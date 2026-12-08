@@ -344,6 +344,7 @@ fun MapScreen(
     var converting by remember { mutableStateOf(false) }
     var summing by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
+    var contouring by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1799,6 +1800,7 @@ fun MapScreen(
             MapTool.CONVERT -> converting = true
             MapTool.STATISTICS -> summing = true
             MapTool.BUFFER -> buffering = true
+            MapTool.CONTOUR -> contouring = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2160,6 +2162,21 @@ fun MapScreen(
             onDismiss = { buffering = false },
             onDone = { about, name ->
                 buffering = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (contouring) {
+        ContourDialog(
+            graph = graph,
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { contouring = false },
+            onDone = { about, name ->
+                contouring = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

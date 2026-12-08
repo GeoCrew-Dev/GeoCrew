@@ -103,6 +103,34 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(workspace.about())
         },
         RasterAction(
+            CONTOUR, "Contours",
+            "Adds a layer of lines to the open project: the contours of raster [name], a single band of heights such as a DEM, " +
+                "at every multiple of [interval] (in the raster's values, metres for most DEMs), each with its height in field [field] " +
+                "(elevation unless given), named [layer] (numbered when taken; the raster's name and _contours unless given). " +
+                "Refused for a raster of colours and when the interval makes no level or more than $MAX_CONTOUR_LEVELS; " +
+                "the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, CONTOUR_PARAMS, """{"name": "高程", "interval": 20, "field": "高程", "layer": "等高线20米"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val interval = p.getValue("interval").jsonPrimitive.double
+            if (!(interval > 0 && interval.isFinite())) return@RasterAction ActionResult.Failed(CONTOUR_INTERVAL, "the interval is more than 0")
+            val field = p.text("field")?.trim()?.takeIf { it.isNotEmpty() } ?: "elevation"
+            val layer = p.text("layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${name}_contours"
+            try {
+                contourLayer(project, name, interval, field, layer)
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: TooManyContours) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_CONTOURS, e.message ?: "too many contours")
+            } catch (e: NoContours) {
+                return@RasterAction ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
+            }
+            ActionResult.Done(workspace.about())
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -145,6 +173,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val REMOVE = "raster.remove"
         const val REFRESH = "raster.refresh"
         const val MOVE = "raster.move"
+        const val CONTOUR = "raster.contour"
 
         /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
         const val FILE_VERSION = "file_version"
@@ -156,6 +185,12 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val UNREADABLE = "unreadable"
         const val NOT_RASTER = "not_raster"
         const val NO_CRS = "no_crs"
+
+        /** Contour failures: a raster of colours, an interval not above 0, one that makes more levels than allowed or none. */
+        const val NOT_HEIGHTS = "not_heights"
+        const val CONTOUR_INTERVAL = "contour_interval"
+        const val TOO_MANY_CONTOURS = "too_many_contours"
+        const val NO_CONTOURS = "no_contours"
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -174,6 +209,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "to"],
                 "properties": {"name": {"type": "string"}, "to": {"type": "integer"}}}""",
+        )
+        private val CONTOUR_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "interval"],
+                "properties": {"name": {"type": "string"}, "interval": {"type": "number"}, "field": {"type": "string"}, "layer": {"type": "string"}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",

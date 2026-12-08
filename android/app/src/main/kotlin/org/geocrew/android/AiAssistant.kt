@@ -51,6 +51,7 @@ import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 
 /**
@@ -535,6 +536,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.MEASURE to R.string.ai_action_map_measure,
     "layer.stats" to R.string.tool_statistics,
     "layer.buffer" to R.string.ai_action_layer_buffer,
+    RasterActions.CONTOUR to R.string.ai_action_raster_contour,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

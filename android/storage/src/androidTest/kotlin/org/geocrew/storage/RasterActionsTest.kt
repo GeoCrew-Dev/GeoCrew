@@ -191,4 +191,40 @@ class RasterActionsTest {
         assertEquals(known, version(run(Workspace.OPEN, """{"name": "栅格"}""")))
         assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.REFRESH, """{"name": "无"}""") as Outcome.Failed).code)
     }
+
+    @Test
+    fun contoursOfADemAreANewLayerOfLines() {
+        // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "0 100 200 300 450\n".repeat(5),
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val before = outside.list().orEmpty().toSet()
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100}""") as Outcome.Failed).code)
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+
+        assertEquals(RasterActions.CONTOUR_INTERVAL, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 0}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.TOO_MANY_CONTOURS, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 0.5}""") as Outcome.Failed).code, "900 levels")
+        assertEquals(RasterActions.NO_CONTOURS, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 1000}""") as Outcome.Failed).code)
+        assertIs<Outcome.Invalid>(run(RasterActions.CONTOUR, """{"name": "高程", "interval": "100"}"""))
+
+        val about = (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "field": "高程"}""") as Outcome.Done).output.jsonObject
+        val made = about.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "高程_contours" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("LINE"), "lines: ${made["geometry"]}")
+        val features = (run(Workspace.FEATURES, """{"layer": "高程_contours"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
+        val heights = features.map { it.jsonObject.getValue("properties").jsonObject.getValue("高程").jsonPrimitive.content.toDouble() }.toSortedSet()
+        assertEquals(sortedSetOf(100.0, 200.0, 300.0, 400.0), heights)
+        assertEquals(before, outside.list().orEmpty().toSet(), "the DEM's folder is only read: ${outside.list()?.toList()}")
+
+        // Named as asked, numbered when taken; the height in field elevation unless told.
+        val again = (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 200, "layer": "高程_contours"}""") as Outcome.Done).output.jsonObject
+        assertTrue(again.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "高程_contours 2" })
+        val second = (run(Workspace.FEATURES, """{"layer": "高程_contours 2"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
+        assertEquals(setOf(200.0, 400.0), second.map { it.jsonObject.getValue("properties").jsonObject.getValue("elevation").jsonPrimitive.content.toDouble() }.toSet())
+    }
 }
