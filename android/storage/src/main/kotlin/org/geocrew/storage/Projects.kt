@@ -1625,6 +1625,9 @@ class Project internal constructor(
     /** The row id of feature [fid] of layer [layerId] in the workspace, once it has one. */
     internal fun rowId(layerId: String, fid: Long): String? = Outbox.rowId(dataset, layerId, fid)
 
+    /** The feature of layer [layerId] that the workspace's row [row] is, once it has been here. */
+    internal fun fidOf(layerId: String, row: String): Long? = Outbox.fidOf(dataset, layerId, row)
+
     /**
      * Makes layer [name] as a team's workspace has it (protocol v1 7.1, 7.2):
      * with its id [id], geometry type (as GDAL names it, such as POINT), CRS,
