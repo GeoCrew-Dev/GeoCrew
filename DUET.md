@@ -15,7 +15,7 @@
 | 6. 测线理 | CI 通过 | feat(android): measure lineations with the phone |
 | 7. 把要素发到聊天，@ 队友 | CI 通过 | feat(android): send features to the chat and mention teammates |
 | 顺手修：任务 7 的 lint（提示文字的读法） | CI 通过 | fix(android): read the sent-to-chat note as a composable resource |
-| 8. 分级样式手动改分界，加现成的色带 | 本地已提交 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
+| 8. 分级样式手动改分界，加现成的色带 | CI 通过 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
 | 9. 属性表里选几行，一起删、一起转移 | 本地已提交 | feat(android): pick rows in the attribute table to delete or move them |
 | 10. 权限收窄后去掉看不到的行 | 本地已提交 | feat(android): drop rows a member can no longer see |
 | 顺手修：产状样式的测试期望 | CI 通过 | test(android): expect the schema to turn down a style's attitude that is no boolean |
@@ -28,6 +28,7 @@
 | backlog：闪退记录和诊断包 | 本地已提交 | feat(android): write down crashes and share them from the About page |
 | backlog：长线上重复标注 | 本地已提交 | feat(android): label a long line again along it |
 | backlog：标注按比例尺显隐 | 本地已提交 | feat(android): show a layer's labels only once the map is zoomed in |
+| backlog：合规清单里"联网权限从哪来"核实了 | 本地已提交 | docs: say which library brings in the network permission |
 
 ## 手机上要看什么
 
@@ -86,6 +87,8 @@
 
 - 标注按比例尺显隐：两档用的是地图的 11 级和 14 级，手册里写成屏幕"十几公里宽""两公里宽"，是按竖屏手机估的，各地纬度和手机屏幕不同会差一些；要不要写成比例尺（如 1:10 万）请负责人看过再定。动作里 label_zoom 可以填 0 到 22 的任何数，地图按不超过它的那一档显示。
 
+- 合规清单的联网权限：看的是 Maven Central 上 MapLibre 13.7.1 的 AAR 里的清单，没有看 CI 构建出的合并清单。这是文档改动，没有测试。
+
 ## 待负责人决定
 
 - 任务 2：失败码 too_large 在通用对照（MapSupport.kt）里已有一句「太大了，服务器不收」，说的是服务器，用在解压上不对。文件管理器里单独用了「解出来的文件太大或太多，手机上放不下」。要不要把通用的那句改成不提服务器的说法。
@@ -94,6 +97,7 @@
 - 任务 10：协议 10.4 第 2 步说看不到的图层上的行都删掉。这里按任务写的"自己建的行一律不动"，看不到了的图层上自己建的行也留着；图层本身也留在工程里（不像队友删掉的图层那样藏起来，因为藏起来的图层会列在"队友删掉的图层"里，可以恢复，意思不对）。之后在这个图层上改的东西会被服务器拒收。要不要把自己的行也删掉、把图层藏起来，请负责人决定。
 - 待办「没有附件行引用的文件的清理」没做：快照和撤销会用到工程里的附件文件，哪些算"没人用"要先定规则，删错就丢照片。跳过，等负责人定。
 - 待办里「GNSS 状态页」那条还写着 RTK 固定解，那要外接接收机（蓝牙或 USB），牵涉新权限和接法，没做，条目留着没打勾。
+- 待办里「AI 按钮现在只提示后续版本加入」那条看起来已经过时（AI 助手已经有了），我没有打勾，请负责人确认。
 - 待办里「编辑工具条」那条看起来已经由地图上的工具条做到了，我没有打勾，请负责人在真机上看过后决定。
 - 这一轮按顺序跳过的待办（要负责人定、要真机、要新依赖或要改协议，或者一次改动太大）：导出子集和 DXF、GPX 时间（每种格式的写法都要动，太大）；要内置字体文件的那条（新资源）；写着「或者」要挑一种做法的；要改协议的；写着要负责人定的几条；协议文档那条。
 - 压缩、解压和传文件占着动作锁的两条待办没做：动作注册表现在是一把锁串行跑所有动作（ADR 0010 的做法），要让长任务不占锁得先定哪些动作能并行，属于设计改动。
