@@ -487,6 +487,8 @@
     <string name="color_fewer">Fewer colours</string>
     <string name="color_percent">%1$d%%</string>
     <string name="style_label">Label</string>
+    <string name="style_attitude">Attitude symbols</string>
+    <string name="style_attitude_hint">A short line along the strike, a tick toward the dip, and the dip angle</string>
     <string name="style_label_none">None</string>
     <string name="tool_snap">Snap</string>
     <string name="style_graduated">Ranges</string>

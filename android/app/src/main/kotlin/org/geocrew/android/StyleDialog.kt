@@ -26,6 +26,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -96,6 +98,8 @@ data class LayerStyle(
     val ranges: List<StyleRange>? = null,
     /** How the [ranges] were made, to make them so again; null when the style did not say. */
     val method: BreakMethod? = null,
+    /** Whether each point's attitude is drawn as a symbol (a point layer with attitude fields). */
+    val attitude: Boolean = false,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -116,6 +120,14 @@ data class LayerStyle(
         val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return other
         val ranges = ranges ?: return byValue[value] ?: other
         return rangeOf(ranges, value.toDoubleOrNull() ?: return other)?.let { byRange[it] } ?: other
+    }
+
+    /** The colour a feature with [properties] is drawn in. */
+    fun colorFor(properties: JsonObject?): Color {
+        val field = field ?: return color
+        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return color
+        val ranges = ranges ?: return classes.firstOrNull { it.value == value }?.color ?: color
+        return rangeOf(ranges, value.toDoubleOrNull() ?: return color)?.let { ranges[it].color } ?: color
     }
 
     /** As layer.style takes it. */
@@ -139,6 +151,7 @@ data class LayerStyle(
             }
         }
         if (label != null) put("label", label)
+        if (attitude) put("attitude", true)
     }
 
     companion object {
@@ -177,6 +190,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         (style?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content,
         if (field == null) null else ranges,
         (style?.get("method") as? JsonPrimitive)?.contentOrNull?.let { m -> BreakMethod.entries.firstOrNull { it.name.equals(m, ignoreCase = true) } },
+        (style?.get("attitude") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true,
     )
 }
 
@@ -370,6 +384,7 @@ fun StyleDialog(
     var rampStart by remember { mutableStateOf(style.ranges?.firstOrNull()?.color ?: RAMP_START) }
     var rampEnd by remember { mutableStateOf(style.ranges?.lastOrNull()?.color ?: RAMP_END) }
     var label by remember { mutableStateOf(style.label) }
+    var attitude by remember { mutableStateOf(style.attitude) }
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
@@ -377,6 +392,8 @@ fun StyleDialog(
     val formFields = formFields(collection)
     val fields = formFields.map { it.name }
     val numbers = formFields.filter { it.type in NUMBER_TYPES }.map { it.name }
+    // The attitude symbol: for points whose layer has dip direction and dip fields.
+    val attitudes = point && attitudeFields(formFields) != null
     fun categorize(f: String) {
         field = f
         classes = classesFor(features, f, if (style.mode == StyleMode.CATEGORIZED && style.field == f) style.classes else emptyList())
@@ -448,6 +465,7 @@ fun StyleDialog(
                             label = label,
                             ranges = if (mode == StyleMode.GRADUATED) ranges else null,
                             method = method.takeIf { mode == StyleMode.GRADUATED },
+                            attitude = attitude && attitudes,
                         ),
                     )
                 },
@@ -529,6 +547,15 @@ fun StyleDialog(
                 StyleMode.SINGLE -> ColorPalette(color, onMore = { picking = Pick.Other }) { color = it.copy(alpha = color.alpha) }
             }
             if (point) StyleSlider(stringResource(R.string.style_size), size, 2f..16f) { size = it }
+            if (attitudes) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.style_attitude), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.style_attitude_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = attitude, onCheckedChange = { attitude = it })
+                }
+            }
             if (!point) StyleSlider(stringResource(R.string.style_width), width, 1f..10f) { width = it }
             if (area) StyleSlider(stringResource(R.string.style_fill), fill, 0f..1f, percent = true) { fill = it }
             if (collection != null) {
