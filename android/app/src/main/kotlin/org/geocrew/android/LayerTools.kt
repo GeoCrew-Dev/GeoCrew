@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -106,13 +109,15 @@ fun MeasureFieldsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> 
 /**
  * A point at the centre of each line or area of a layer (the tool 转中心点
  * under 分析), with its values, in a new layer of points made with the action
- * layer.centroids; as [MakeValidDialog], for layers of lines and areas.
+ * layer.centroids; as [MakeValidDialog], for layers of lines and areas. A
+ * switch, off at first, keeps each point within its area or on its line.
  */
 @Composable
 fun CentroidsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
     NewLayerDialog(
         graph, layers, Workspace.CENTROIDS, Icons.Rounded.CenterFocusStrong, R.string.tool_centroids, R.string.centroids_name,
         R.string.centroids_body, R.string.simplify_no_layers, R.string.centroids_failed, onDismiss, onDone,
+        option = "inside", optionLabel = R.string.centroids_inside, optionHint = R.string.centroids_inside_hint,
     )
 
 /**
@@ -265,6 +270,8 @@ val checkProblems: Map<String, Int> = mapOf(Workspace.ALL_VALID to R.string.chec
  * [language] the action is given the app's language too; [problems] says
  * what to show for a failure code of its own. With [gap] the action is given
  * a gap width in metres too, typed by the user, with [gapHint] under it.
+ * With [option] a switch, [optionLabel] with [optionHint] under it, off at
+ * first, gives the action that boolean parameter when on.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -284,6 +291,9 @@ private fun NewLayerDialog(
     problems: Map<String, Int> = emptyMap(),
     gap: Boolean = false,
     gapHint: Int = R.string.coverage_gap_hint,
+    option: String? = null,
+    optionLabel: Int = 0,
+    optionHint: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -292,6 +302,7 @@ private fun NewLayerDialog(
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     var width by remember { mutableStateOf("0") }
+    var on by remember { mutableStateOf(false) }
     val metres = if (gap) gapMetres(width) else 0.0
     val defaultName = stringResource(named, layer.orEmpty())
     val name = typedName ?: defaultName
@@ -316,6 +327,7 @@ private fun NewLayerDialog(
                                 put("name", name.trim())
                                 if (language) put("language", AppLanguage.speaking(context))
                                 if (gap && metres != null) put("gap", metres)
+                                if (option != null && on) put(option, true)
                             },
                         )
                         running = false
@@ -355,6 +367,13 @@ private fun NewLayerDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (option != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(optionLabel), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(optionHint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = on, onCheckedChange = { on = it; problem = null })
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { typedName = it },

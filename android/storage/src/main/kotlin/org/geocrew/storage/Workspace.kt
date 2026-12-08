@@ -668,9 +668,10 @@ class Workspace(private val projects: Projects) {
             CENTROIDS, "Centres of lines and areas",
             "Adds a layer of points to the open project: the centre of each saved line or area of a layer (of an area, the centre of " +
                 "its area; of a line, the middle of its length; it may lie outside a curved shape), with the feature's values, in the " +
-                "layer's CRS, named name (numbered when taken; the layer's name and _centroids unless given). Not for a layer of points; " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _centroids unless given). With inside true, a place " +
+                "on each one near its centre instead: within an area, on a line. Not for a layer of points; " +
                 "the layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_中心点"}""",
+            Risk.EDIT, CENTROIDS_PARAMS, """{"layer": "地块", "name": "地块_中心点", "inside": true}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -678,7 +679,7 @@ class Workspace(private val projects: Projects) {
             if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_centroids"
             try {
-                centroidLayer(project, layer, name)
+                centroidLayer(project, layer, name, (p["inside"] as? JsonPrimitive)?.booleanOrNull ?: false)
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
@@ -2210,6 +2211,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val CENTROIDS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "inside": {"type": "boolean"}}}""",
         )
         private val SIMPLIFY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

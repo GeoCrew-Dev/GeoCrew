@@ -487,6 +487,35 @@ class WorkspaceTest {
         assertEquals((0.01 * 114.305 + 0.02 * 114.31) / 0.03, line[0], 1e-9, "the middle of its length")
         assertEquals((0.01 * 30.6 + 0.02 * 30.61) / 0.03, line[1], 1e-9)
         assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "地块"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+
+        assertIs<Outcome.Done>(run(Workspace.CENTROIDS, """{"layer": "断层", "name": "断层_线上", "inside": true}"""))
+        val onLine = centres("断层_线上").getValue("F1")
+        assertEquals(114.31, onLine[0], 1e-9, "moved onto the line")
+        assertEquals((0.01 * 30.6 + 0.02 * 30.61) / 0.03, onLine[1], 1e-9)
+        assertIs<Outcome.Done>(run(Workspace.CENTROIDS, """{"layer": "地块", "name": "地块_面内", "inside": true}"""))
+        assertEquals(114.305, centres("地块_面内").getValue("方块")[0], 1e-9, "a centre within stays")
+        assertEquals(30.605, centres("地块_面内").getValue("方块")[1], 1e-9)
+        val holed = centres("地块_面内").getValue("带孔")
+        assertTrue(inArea(holed.toDoubleArray(), Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [$outer, $hole]}""").jsonObject), "out of the hole")
+    }
+
+    @Test
+    fun aPlaceOnAShapeIsNearItsCentreAndOnIt() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        // A C open to the right: its centre (1 5/14, 1.5) lies in the opening, so the middle of the stretch across at 1.5 instead.
+        val c = g("""{"type": "Polygon", "coordinates": [[[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [3, 2], [3, 3], [0, 3], [0, 0]]]}""")
+        assertFalse(inArea(centreOf(c)!!, c), "the centre is outside")
+        assertEquals(listOf(0.5, 1.5), placeOn(c)?.toList())
+        val square = g("""{"type": "Polygon", "coordinates": [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]}""")
+        assertEquals(listOf(1.0, 1.0), placeOn(square)?.toList(), "a centre within stays")
+        // Two squares side by side at different heights: the centre (2, 1) is between them, and only the right one is crossed there.
+        val two = g("""{"type": "MultiPolygon", "coordinates": [[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]], [[[3, 1], [4, 1], [4, 2], [3, 2], [3, 1]]]]}""")
+        assertEquals(listOf(3.5, 1.0), placeOn(two)?.toList())
+        // Its centre (8 / 3, 1 / 3) is nearest the long first segment.
+        val onLine = placeOn(g("""{"type": "LineString", "coordinates": [[0, 0], [4, 0], [4, 2]]}"""))!!
+        assertEquals(8.0 / 3, onLine[0], 1e-9, "onto the line")
+        assertEquals(0.0, onLine[1], 1e-9)
+        assertNull(placeOn(g("""{"type": "LineString", "coordinates": []}""")))
     }
 
     @Test

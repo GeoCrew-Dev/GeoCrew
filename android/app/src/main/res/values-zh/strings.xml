@@ -313,6 +313,8 @@
     <string name="centroids_name">%1$s_中心点</string>
     <string name="centroids_body">在每条已保存的线、每个已保存的面的中心生成一个点，带着原来的值，放进一个新的点图层：面取面积的中心，线取长度的中点。弯的、中间空的形状，中心可能落在外面。原图层不变。没保存的修改不算。</string>
     <string name="centroids_failed">没有生成中心点。</string>
+    <string name="centroids_inside">让点落在形状上</string>
+    <string name="centroids_inside_hint">每个点都放在面里或线上，靠近中心，中心本身落在外面时也一样。</string>
     <string name="ai_action_layer_centroids">在图层每条线、每个面的中心生成点图层</string>
     <string name="tool_boundaries">面转线</string>
     <string name="boundaries_name">%1$s_边界线</string>

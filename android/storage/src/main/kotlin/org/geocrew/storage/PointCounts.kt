@@ -30,7 +30,7 @@ fun pointsOf(geometry: JsonObject?): List<DoubleArray> {
 }
 
 /** The parts of the areas of [geometry] (GeoJSON), each as its rings. */
-private fun partsOf(geometry: JsonObject?): List<List<List<DoubleArray>>> {
+internal fun partsOf(geometry: JsonObject?): List<List<List<DoubleArray>>> {
     val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return emptyList()
     fun rings(e: JsonElement?) = (e as? JsonArray).orEmpty().map { r -> (r as? JsonArray).orEmpty().mapNotNull { xy(it) } }
     return when (type) {

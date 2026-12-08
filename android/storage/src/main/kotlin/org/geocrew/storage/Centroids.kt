@@ -102,19 +102,57 @@ private fun ofAreas(polygons: List<List<List<DoubleArray>>>): DoubleArray? {
 }
 
 /**
+ * A place that lies on [geometry] (GeoJSON) in its own coordinates, as (x, y),
+ * near its centre: of areas the centre ([centreOf]) when it lies within them,
+ * and else the middle of the widest stretch within them across the centre's
+ * height (or across the middle of the height of one of their parts); of lines
+ * the place on them nearest the centre; of points the one nearest their mean.
+ * Null for no geometry or no position.
+ */
+fun placeOn(geometry: JsonObject?): DoubleArray? {
+    val centre = centreOf(geometry) ?: return null
+    val parts = partsOf(geometry)
+    if (parts.isEmpty()) return closestOn(centre, geometry)
+    if (inArea(centre, geometry)) return centre
+    val heights = listOf(centre[1]) + parts.mapNotNull { rings ->
+        val ys = rings.firstOrNull().orEmpty().map { it[1] }
+        if (ys.isEmpty()) null else (ys.min() + ys.max()) / 2
+    }
+    for (y in heights) {
+        // Where the edges cross the height, counted as inArea counts them, so between each pair of crossings is within.
+        val xs = mutableListOf<Double>()
+        for (rings in parts) for (ring in rings) {
+            if (ring.size < 3) continue
+            var j = ring.size - 1
+            for (i in ring.indices) {
+                val a = ring[i]
+                val b = ring[j]
+                if ((a[1] > y) != (b[1] > y)) xs += (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]
+                j = i
+            }
+        }
+        xs.sort()
+        val widest = xs.chunked(2).filter { it.size == 2 && it[1] > it[0] }.maxByOrNull { it[1] - it[0] } ?: continue
+        return doubleArrayOf((widest[0] + widest[1]) / 2, y)
+    }
+    return closestOn(centre, geometry)
+}
+
+/**
  * Adds to [project] a new layer [name] of points: the centre ([centreOf]) of
  * each saved line or area of [layer], with its values, in the layer's CRS (the
- * centre is taken in the layer's own coordinates). Like an imported layer it
+ * centre is taken in the layer's own coordinates); with [inside] a place on
+ * each one near its centre ([placeOn]) instead. Like an imported layer it
  * is saved at once and not undone. Throws [OnlyPoints] for a layer of points
  * and [NothingToBuffer] for one with no feature with a position.
  */
-fun centroidLayer(project: Project, layer: String, name: String): Project.Layer {
+fun centroidLayer(project: Project, layer: String, name: String, inside: Boolean = false): Project.Layer {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POINT" in own.geometry?.uppercase().orEmpty()) throw OnlyPoints("$layer holds points")
     val store = project.target(layer).store
     val rows = store.features().mapNotNull { f ->
-        val c = centreOf(f.geometry) ?: return@mapNotNull null
+        val c = (if (inside) placeOn(f.geometry) else centreOf(f.geometry)) ?: return@mapNotNull null
         val point = buildJsonObject {
             put("type", "Point")
             put("coordinates", buildJsonArray { add(JsonPrimitive(c[0])); add(JsonPrimitive(c[1])) })
