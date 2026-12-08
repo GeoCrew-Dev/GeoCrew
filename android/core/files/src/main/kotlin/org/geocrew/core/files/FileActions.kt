@@ -36,6 +36,10 @@ class FileActions(
     private val top: () -> File,
     private val busy: () -> File?,
     private val probe: (suspend (File) -> JsonObject)? = null,
+    // What unzipping may take: the free space where it goes less [unzipReserve] bytes, and [unzipMaxEntries] entries.
+    private val unzipReserve: Long = UNZIP_RESERVE,
+    private val unzipMaxEntries: Int = UNZIP_MAX_ENTRIES,
+    private val freeSpace: (File) -> Long = { it.usableSpace },
 ) {
     val actions: List<Action> = listOf(
         FileAction(
@@ -218,7 +222,9 @@ class FileActions(
         FileAction(
             UNZIP, "Unzip file",
             "Takes out what the zip at [path] holds into a new folder beside it, named after it (a (2) when taken). Names " +
-                "written in GBK, as by older Chinese software, are read as such. Nothing is written outside that folder",
+                "written in GBK, as by older Chinese software, are read as such. Nothing is written outside that folder: entries " +
+                "whose names would lead out of it are left out, and counted (skipped). too_large: what it holds would leave less " +
+                "than 200 MB free, or it has over 20,000 entries; found while writing too, and nothing of it is left then",
             Risk.EDIT, PATH_PARAMS, """{"path": "/storage/emulated/0/Download/WeiXin/图层.zip"}""",
         ) { caller, p ->
             val zip = resolve(caller, p.text("path"))
@@ -229,27 +235,55 @@ class FileActions(
             }
             val names = ZipNames.of(zip) ?: refuse(UNREADABLE, "${zip.path} is not a zip that can be read")
             val into = free(folder, zip.nameWithoutExtension.ifEmpty { zip.name }).canonicalFile
+            // What may be written: the free space less a reserve, so a zip bomb cannot fill the phone.
+            val room = freeSpace(folder) - unzipReserve
+            var skipped = 0
             try {
                 ZipFile(zip, names).use { z ->
-                    for (entry in z.entries()) {
+                    // First as the zip says: its entries and their sizes.
+                    val entries = z.entries().toList()
+                    if (entries.size > unzipMaxEntries) refuse(TOO_LARGE, "${zip.path} holds ${entries.size} entries, over $unzipMaxEntries")
+                    val said = entries.filter { safe(File(into, it.name).canonicalFile, into) }.sumOf { it.size.coerceAtLeast(0) }
+                    if (said > room) refuse(TOO_LARGE, "${zip.path} holds $said bytes, over the $room there is room for")
+                    // Then as it is written: the sizes it says may be false.
+                    var written = 0L
+                    for (entry in entries) {
                         val target = File(into, entry.name).canonicalFile
-                        // A name with ".." or starting with "/" would write elsewhere: it is not taken out.
-                        if (!within(target, into) || target == into) continue
+                        // A name with ".." or starting with "/" would write elsewhere: it is not taken out, and is counted.
+                        if (!within(target, into)) {
+                            skipped++
+                            continue
+                        }
+                        if (target == into) continue
                         if (entry.isDirectory) {
                             target.mkdirs()
                         } else {
                             target.parentFile?.mkdirs()
-                            z.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                            z.getInputStream(entry).use { input ->
+                                target.outputStream().use { out ->
+                                    val buffer = ByteArray(BUFFER)
+                                    while (true) {
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        written += n
+                                        if (written > room) refuse(TOO_LARGE, "${zip.path} unpacks to more than the $room bytes there is room for")
+                                        out.write(buffer, 0, n)
+                                    }
+                                }
+                            }
                             if (entry.time >= 0) target.setLastModified(entry.time)
                         }
                     }
                 }
+            } catch (e: Refused) {
+                into.deleteRecursively()
+                throw e
             } catch (e: IOException) {
                 into.deleteRecursively()
                 refuse(FAILED, "${zip.path} could not be unzipped: ${e.message}")
             }
             into.mkdirs()
-            ActionResult.Done(buildJsonObject { put("path", into.path) })
+            ActionResult.Done(buildJsonObject { put("path", into.path); put("skipped", skipped) })
         },
     )
 
@@ -287,6 +321,9 @@ class FileActions(
         if (within(into, file)) refuse(INSIDE, "${file.path} cannot go into itself")
         return into
     }
+
+    // Whether an entry unzipped to [target] stays inside [into].
+    private fun safe(target: File, into: File) = within(target, into) && target != into
 
     private fun within(file: File, folder: File) = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
 
@@ -351,6 +388,12 @@ class FileActions(
         const val INSIDE = "inside"
         const val BAD_NAME = "bad_name"
         const val FAILED = "failed"
+        const val TOO_LARGE = "too_large"
+
+        /** What unzipping leaves free at least, and the most entries a zip it takes out may have. */
+        const val UNZIP_RESERVE = 200L * 1024 * 1024
+        const val UNZIP_MAX_ENTRIES = 20_000
+        private const val BUFFER = 64 * 1024
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 

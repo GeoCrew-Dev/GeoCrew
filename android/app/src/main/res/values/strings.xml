@@ -366,6 +366,11 @@
     <string name="files_unzip">Unzip</string>
     <string name="files_zipped">Zipped as “%1$s”</string>
     <string name="files_unzipped">Unzipped into “%1$s”</string>
+    <string name="files_unzip_too_large">Too large or too many files to unzip on this phone</string>
+    <plurals name="files_unzip_skipped">
+        <item quantity="one">%d file has a name that isn\'t safe and wasn\'t unzipped</item>
+        <item quantity="other">%d files have names that aren\'t safe and weren\'t unzipped</item>
+    </plurals>
     <string name="files_location">Location</string>
     <string name="files_modified">Modified</string>
     <string name="files_size">Size</string>
