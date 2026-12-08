@@ -88,4 +88,38 @@ class MapLabelsTest {
         assertNull(MapLabels.anchor(geometry("""{"type":"LineString","coordinates":[[0,0]]}""")))
         assertNull(MapLabels.anchor(null))
     }
+
+    private fun near(expected: Pair<Double, Double>, actual: Pair<Double, Double>) {
+        near(expected.first, actual.first, 1e-9)
+        near(expected.second, actual.second, 1e-9)
+    }
+
+    @Test
+    fun anAttitudeSymbolRunsAlongTheStrikeWithItsTickTowardTheDip() {
+        // Dipping east: the strike runs north and south, the tick points right, the angle beyond it.
+        val east = MapLabels.attitudeMark(90.0, half = 10.0, tick = 5.0)
+        near(0.0 to 10.0, east.strikeFrom)
+        near(0.0 to -10.0, east.strikeTo)
+        near(5.0 to 0.0, east.tick)
+        near(1.0 to 0.0, east.toward)
+        // Dipping north: the strike runs east and west, the tick points up (y grows downward).
+        val north = MapLabels.attitudeMark(0.0, half = 10.0, tick = 5.0)
+        near(-10.0 to 0.0, north.strikeTo)
+        near(0.0 to -5.0, north.tick)
+        // Dipping south-west: the tick goes left and down; the strike (by the right-hand rule, 135) right and down.
+        val southWest = MapLabels.attitudeMark(225.0, half = 10.0, tick = 5.0)
+        val k = Math.sqrt(0.5)
+        near(-5.0 * k to 5.0 * k, southWest.tick)
+        near(10.0 * k to 10.0 * k, southWest.strikeTo)
+    }
+
+    @Test
+    fun anAttitudeSymbolShowsWholeDegreesAndNoneForALevelBed() {
+        assertEquals(135 to 42, MapLabels.attitudeShown(135.4, 41.6))
+        assertEquals(0 to 30, MapLabels.attitudeShown(359.6, 30.0), "359.6 is read as 0")
+        assertEquals(350 to 90, MapLabels.attitudeShown(-10.0, 95.0), "a direction past north comes round; a dip stays at most 90")
+        assertNull(MapLabels.attitudeShown(120.0, 0.2), "a level bed points nowhere")
+        assertNull(MapLabels.attitudeShown(null, 30.0))
+        assertNull(MapLabels.attitudeShown(120.0, null))
+    }
 }

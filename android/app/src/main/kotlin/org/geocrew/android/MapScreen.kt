@@ -655,6 +655,18 @@ fun MapScreen(
                     PropertyFactory.circleStrokeWidth(2f),
                 ).withFilter(isType("Point")),
             )
+            // Attitude symbols over the points of layers whose style asks for them, drawn for north up and turned with the map.
+            // Their images and opacity come from the features, as the labels' do.
+            style.addSource(GeoJsonSource(ATTITUDE_MARKS))
+            style.addLayer(
+                SymbolLayer(ATTITUDE_MARKS, ATTITUDE_MARKS).withProperties(
+                    PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                    PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                ),
+            )
             // Point names to the right of the points; MapLibre keeps them from piling up.
             style.addLayer(
                 SymbolLayer(POINT_LABELS, POINT_SOURCE).withProperties(
@@ -832,7 +844,7 @@ fun MapScreen(
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
         if (collections.isEmpty()) {
-            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
+            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
             return@LaunchedEffect
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
@@ -871,6 +883,26 @@ fun MapScreen(
                 JsonObject(label + ("properties" to JsonObject((label["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
             }
         }
+        // The attitude symbols of point layers whose style asks for them.
+        val attitudes = layers.reversed().flatMap { l ->
+            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
+            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull != "POINT") return@flatMap emptyList()
+            val look = styleOf(l, layerColor(madeIndex(l)))
+            if (!look.attitude) return@flatMap emptyList()
+            val collection = collections[l.name()] ?: return@flatMap emptyList()
+            val fields = attitudeFields(formFields(collection)) ?: return@flatMap emptyList()
+            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
+            val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
+            MapLabels.attitudes(features, fields.dipDirection.name, fields.dip.name, style, density, { look.colorFor(it).toArgb() }) { mark ->
+                JsonObject(mark + ("properties" to JsonObject((mark["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(
+            buildJsonObject {
+                put("type", "FeatureCollection")
+                put("features", JsonArray(attitudes))
+            }.toString(),
+        )
         // A mark above each feature with a conflict to settle: over a point, over a line's or an area's label place.
         val marks = layers.flatMap { l ->
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
@@ -2424,6 +2456,7 @@ private const val SHAPE_LABELS = "geocrew-shape-labels"
 
 // The marks of the features with conflicts to settle, and the image they show.
 private const val CONFLICT_MARKS = "geocrew-conflict-marks"
+private const val ATTITUDE_MARKS = "geocrew-attitude-marks"
 private const val CONFLICT_MARK = "geocrew-conflict"
 
 // The other places of geometries in conflict, in the marks' colour.

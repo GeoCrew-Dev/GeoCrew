@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
@@ -746,6 +747,18 @@ class WorkspaceTest {
             "from no more than to",
         )
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "深度", "classes": [], "ranges": []}}"""), "not both")
+
+        // The attitude symbol: for a point layer with dip direction and dip fields only.
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"attitude": true}}"""), "no attitude fields yet")
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"attitude": "yes"}}"""), "true or false")
+        for (name in listOf("倾向", "倾角")) assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "$name", "type": "integer"}"""))
+        val withAttitude = style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"color": "#1E88E5", "attitude": true}}""")))!!
+        assertEquals(true, withAttitude.getValue("attitude").jsonPrimitive.boolean)
+        assertNull(style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"color": "#1E88E5", "attitude": false}}""")))!!["attitude"], "off is left out")
+        run(Workspace.LAYER_CREATE, """{"name": "野外线", "language": "zh", "template": "field-line"}""")
+        for (name in listOf("倾向", "倾角")) assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外线", "name": "$name", "type": "integer"}"""))
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外线", "style": {"attitude": true}}"""), "not a point layer")
+        assertIs<Outcome.Done>(run(Workspace.LAYER_DELETE, """{"layer": "野外线"}"""))
         run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"color": "#1E88E5", "size": 8, "fill": 0.4}}""")
 
         run(Workspace.CLOSE)

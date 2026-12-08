@@ -11,6 +11,7 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -226,6 +227,135 @@ internal object MapLabels {
 
     private fun signedArea(ring: List<Pair<Double, Double>>): Double =
         if (ring.size < 3) 0.0 else (ring.zipWithNext() + (ring.last() to ring.first())).sumOf { (a, b) -> a.first * b.second - b.first * a.second } / 2
+
+    /**
+     * Where an attitude symbol's parts go, in dp from its point, x to the
+     * right and y down on a map with north up: the short line along the
+     * strike, from [strikeFrom] to [strikeTo] (the strike by the right-hand
+     * rule); the tick from the point to [tick], toward the dip; and [toward],
+     * one dp toward the dip, the way the dip angle is set off from the tick.
+     */
+    internal data class AttitudeMark(
+        val strikeFrom: Pair<Double, Double>,
+        val strikeTo: Pair<Double, Double>,
+        val tick: Pair<Double, Double>,
+        val toward: Pair<Double, Double>,
+    )
+
+    private const val STRIKE_HALF = 11.0
+    private const val TICK = 6.0
+
+    /** The symbol of a plane dipping toward [dipDirection] (degrees clockwise from north). */
+    internal fun attitudeMark(dipDirection: Double, half: Double = STRIKE_HALF, tick: Double = TICK): AttitudeMark {
+        fun toward(bearing: Double, length: Double): Pair<Double, Double> {
+            val r = Math.toRadians(bearing)
+            return length * sin(r) to -length * cos(r)
+        }
+        val strike = toward(dipDirection - 90, half)
+        return AttitudeMark(-strike.first to -strike.second, strike, toward(dipDirection, tick), toward(dipDirection, 1.0))
+    }
+
+    /**
+     * The attitude symbols of the points of [features] whose [dipDirection]
+     * and [dip] fields hold numbers, as points with their images added to
+     * [style]: each in the colour [colorOf] gives its properties (as an ARGB
+     * int). Drawn for a map with north up, and turned with the map. [tag]
+     * adds what the map needs to each (its layer's opacity, say).
+     */
+    fun attitudes(
+        features: JsonArray,
+        dipDirection: String,
+        dip: String,
+        style: Style,
+        density: Float,
+        colorOf: (JsonObject?) -> Int,
+        tag: (JsonObject) -> JsonObject,
+    ): List<JsonObject> = features.mapNotNull { feature ->
+        val f = feature as? JsonObject ?: return@mapNotNull null
+        val geometry = f["geometry"] as? JsonObject ?: return@mapNotNull null
+        if ((geometry["type"] as? JsonPrimitive)?.contentOrNull != "Point") return@mapNotNull null
+        val xy = geometry["coordinates"] as? JsonArray ?: return@mapNotNull null
+        val x = (xy.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val y = (xy.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val properties = f["properties"] as? JsonObject
+        fun number(field: String) = (properties?.get(field) as? JsonPrimitive)?.contentOrNull?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val (direction, angle) = attitudeShown(number(dipDirection), number(dip)) ?: return@mapNotNull null
+        val color = colorOf(properties)
+        val image = "attitude:$direction:$angle:$color"
+        if (style.getImage(image) == null) style.addImage(image, drawAttitude(direction, angle, color, density))
+        tag(
+            buildJsonObject {
+                put("type", "Feature")
+                putJsonObject("properties") { put(PROPERTY, image) }
+                putJsonObject("geometry") {
+                    put("type", "Point")
+                    putJsonArray("coordinates") { add(x); add(y) }
+                }
+            },
+        )
+    }
+
+    /**
+     * The whole degrees an attitude symbol shows for [dipDirection] and [dip]:
+     * the direction 0 to 359, the dip 0 to 90. Null without both, or for a
+     * level bed (dip 0), which has no direction to point.
+     */
+    internal fun attitudeShown(dipDirection: Double?, dip: Double?): Pair<Int, Int>? {
+        if (dipDirection == null || dip == null) return null
+        val angle = wholeDip(dip)
+        if (angle == 0) return null
+        return wholeDirection((dipDirection % 360 + 360) % 360) to angle
+    }
+
+    // The symbol of an attitude in [color], its lines with a white rim and the dip angle in white with a dark halo.
+    private fun drawAttitude(direction: Int, dip: Int, color: Int, density: Float): Bitmap {
+        val mark = attitudeMark(direction.toDouble())
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 11f * density
+            typeface = Typeface.DEFAULT_BOLD
+            this.color = Color.WHITE
+        }
+        val textHalo = Paint(text).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * density
+            strokeJoin = Paint.Join.ROUND
+            this.color = Color.BLACK
+        }
+        val number = dip.toString()
+        val metrics = text.fontMetrics
+        val w = text.measureText(number)
+        val h = metrics.descent - metrics.ascent
+        // The angle beyond the tick's end, clear of it.
+        val off = (TICK * density + 2 * density + hypot(w, h) / 2).toFloat()
+        val reach = maxOf(STRIKE_HALF * density, off + hypot(w, h) / 2.0) + 3 * density
+        val size = ceil(2 * reach).toInt()
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        fun at(p: Pair<Double, Double>) = (c + p.first * density).toFloat() to (c + p.second * density).toFloat()
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.WHITE
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        val line = Paint(rim).apply {
+            this.color = color
+            strokeWidth = 2f * density
+        }
+        val (ax, ay) = at(mark.strikeFrom)
+        val (bx, by) = at(mark.strikeTo)
+        val (tx, ty) = at(mark.tick)
+        for (paint in listOf(rim, line)) {
+            canvas.drawLine(ax, ay, bx, by, paint)
+            canvas.drawLine(c, c, tx, ty, paint)
+        }
+        val cx = c + (mark.toward.first * off).toFloat()
+        val cy = c + (mark.toward.second * off).toFloat()
+        val baseline = cy - (metrics.ascent + metrics.descent) / 2
+        canvas.drawText(number, cx - w / 2, baseline, textHalo)
+        canvas.drawText(number, cx - w / 2, baseline, text)
+        return bitmap
+    }
 
     /**
      * The mark of a feature with a conflict to settle (protocol v1 6.5): an

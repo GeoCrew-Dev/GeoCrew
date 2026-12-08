@@ -465,6 +465,8 @@
     <string name="color_fewer">收起</string>
     <string name="color_percent">%1$d%%</string>
     <string name="style_label">标注</string>
+    <string name="style_attitude">产状符号</string>
+    <string name="style_attitude_hint">沿走向画一条短线，中间一小段指向倾向，旁边写倾角</string>
     <string name="style_label_none">无</string>
     <string name="tool_snap">吸附</string>
     <string name="style_graduated">分级</string>

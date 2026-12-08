@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -30,6 +31,7 @@ import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
+import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.Level
@@ -550,7 +552,7 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 }
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label", "attitude")
 
 // How a graduated style's ranges were made, for the style dialog to make them so again.
 private val BREAK_METHODS = setOf("equal", "quantile", "natural")
@@ -681,11 +683,14 @@ class Project internal constructor(
      * ([{"from", "to", "color"}], at most 100) by the range the value falls
      * in, "method" saying how they were made (equal, quantile or natural). "label" names the field whose
      * values label the features, empty for none; without it the name field
-     * labels them. An empty [style] goes back to the default style. Saved at
-     * once, not undone, like the display.
+     * labels them. "attitude" true draws each feature's attitude as a symbol,
+     * for a point layer with dip direction and dip fields (see Attitudes). An
+     * empty [style] goes back to the default style. Saved at once, not undone,
+     * like the display.
      */
     fun setStyle(layer: String, style: JsonObject) {
-        val id = layers.firstOrNull { it.name == layer }?.id ?: throw IllegalArgumentException("there is no layer $layer")
+        val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+        val id = found.id
         val unknown = style.keys - STYLE_KEYS
         require(unknown.isEmpty()) { "a style has no ${unknown.joinToString()}" }
         fun number(key: String, range: ClosedFloatingPointRange<Double>): Double? {
@@ -733,14 +738,20 @@ class Project internal constructor(
         }
         val label = style["label"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["label"] == null || label != null) { "label is a field's name, or empty for none" }
-        if (field != null || !label.isNullOrEmpty()) {
-            val types = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject["fields"]?.jsonArray.orEmpty().mapNotNull {
+        val attitude = style["attitude"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.booleanOrNull }
+        require(style["attitude"] == null || attitude != null) { "attitude is true or false" }
+        if (field != null || !label.isNullOrEmpty() || attitude == true) {
+            val listed = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject["fields"]?.jsonArray.orEmpty().mapNotNull {
                 val name = (it.jsonObject["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
                 name to (it.jsonObject["type"] as? JsonPrimitive)?.contentOrNull
-            }.toMap()
+            }
+            val types = listed.toMap()
             require(field == null || field in types) { "$layer has no field $field" }
             require(ranges == null || types[field] in NUMBER_TYPES) { "$field is not a number field" }
             require(label.isNullOrEmpty() || label in types) { "$layer has no field $label" }
+            require(attitude != true || (found.geometry.orEmpty().contains("POINT") && Attitudes.of(listed) != null)) {
+                "an attitude symbol is for a point layer with dip direction and dip fields"
+            }
         }
         dataset.sql(ProjectFormat.STYLE_SCHEMA)
         if (style.isEmpty()) {
@@ -767,6 +778,7 @@ class Project internal constructor(
                 }
             }
             label?.let { put("label", it) }
+            if (attitude == true) put("attitude", true)
         }
         dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(id)}, ${quote(stored.toString())})")
     }
