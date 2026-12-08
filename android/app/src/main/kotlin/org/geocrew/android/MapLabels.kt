@@ -63,7 +63,7 @@ internal object MapLabels {
             val f = feature as? JsonObject ?: return@map feature
             val properties = f["properties"] as? JsonObject ?: return@map feature
             val image = image(textOf(properties, field), second(f)?.let(::shown), look, style, density) ?: return@map feature
-            JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)))))
+            JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)) + (ZOOM to JsonPrimitive(zoomClass(look.minZoom))))))
         },
     )
 
@@ -81,6 +81,19 @@ internal object MapLabels {
 
     /** The property that turns a line's label to run with the line, degrees clockwise. */
     const val ROTATE = "_label_rotate"
+
+    /** The property that says from which map zoom a label shows: one of [ZOOMS]. */
+    const val ZOOM = "_label_zoom"
+
+    /**
+     * The map zooms from which labels can be set to show: always, zoomed in
+     * (a portrait phone shows some 15 km across), zoomed in far (some 2 km).
+     * The map has a label layer for each.
+     */
+    val ZOOMS = listOf(0, 11, 14)
+
+    /** The one of [ZOOMS] that labels set to show from [zoom] on show from: the biggest not past it. */
+    internal fun zoomClass(zoom: Int): Int = ZOOMS.last { it <= zoom.coerceAtLeast(0) }
 
     /** The property that says what a label names: "line" or "area". */
     const val KIND = "_label_kind"
@@ -113,6 +126,7 @@ internal object MapLabels {
                             put(PROPERTY, image)
                             put(ROTATE, rotate)
                             put(KIND, kind)
+                            put(ZOOM, zoomClass(look.minZoom))
                         }
                         putJsonObject("geometry") {
                             put("type", "Point")
@@ -474,8 +488,8 @@ internal object MapLabels {
     }
 }
 
-/** How a layer's labels are drawn: their type [size] in dp and their [color] (ARGB). */
-internal data class LabelLook(val size: Float = 13f, val color: Int = Color.WHITE) {
-    /** What tells label images of this look from others. */
+/** How a layer's labels are drawn: their type [size] in dp and their [color] (ARGB), from map zoom [minZoom] on. */
+internal data class LabelLook(val size: Float = 13f, val color: Int = Color.WHITE, val minZoom: Int = 0) {
+    /** What tells label images of this look from others: the zoom they show from does not change the image. */
     val key: String get() = "${size}_${Integer.toHexString(color)}"
 }
