@@ -779,6 +779,51 @@ class WorkspaceTest {
     }
 
     @Test
+    fun thePlaceOnALineNearestAPointKnowsHowFarAlongAndWhichSide() {
+        fun p(x: Double, y: Double) = doubleArrayOf(x, y)
+        val lines = listOf(listOf(p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0)), listOf(p(20.0, 20.0)))
+        val left = nearestOnLines(p(4.0, 3.0), lines)!!
+        assertEquals(listOf(0.0, 4.0, 0.0, 3.0, 4.0, 1.0), listOf(left.line.toDouble(), left.x, left.y, left.distance, left.along, left.side.toDouble()))
+        val right = nearestOnLines(p(12.0, 6.0), lines)!!
+        assertEquals(listOf(10.0, 6.0, 2.0, 16.0, -1.0), listOf(right.x, right.y, right.distance, right.along, right.side.toDouble()), "on the second segment")
+        assertEquals(1, nearestOnLines(p(21.0, 20.0), lines)!!.line, "a line of one point is that point")
+        assertEquals(0, nearestOnLines(p(5.0, 0.0), lines)!!.side, "on the line")
+        assertNull(nearestOnLines(p(0.0, 0.0), emptyList()))
+    }
+
+    @Test
+    fun samplesArePutOntoTheSectionLineWithHowFarOffAndAlong() {
+        run(Workspace.CREATE, """{"name": "投影到线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "化探样", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "化探样"}""")
+        run(Editing.START, """{"layer": "剖面线"}""")
+        run(Editing.ADD, """{"layer": "化探样", "geometry": {"type": "Point", "coordinates": [114.31, 30.601]}, "properties": {"点名": "A"}}""")
+        run(Editing.ADD, """{"layer": "化探样", "geometry": {"type": "Point", "coordinates": [114.305, 30.599]}, "properties": {"点名": "B"}}""")
+        run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.6]]}, "properties": {"名称": "P1"}}""")
+        assertEquals("unsaved", (run(Workspace.ONTO_LINE, """{"layer": "化探样", "to": "剖面线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.ONTO_LINE, """{"layer": "剖面线", "to": "剖面线"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.ONTO_LINE, """{"layer": "化探样", "to": "化探样"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_AREA, (run(Workspace.ONTO_LINE, """{"layer": "化探样", "to": "空线"}""") as Outcome.Failed).code)
+
+        run(Workspace.ONTO_LINE, """{"layer": "化探样", "to": "剖面线", "language": "zh"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "化探样_onto"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        fun named(id: String) = points.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == id }
+        val a = named("A")
+        val values = a.getValue("properties").jsonObject
+        assertEquals(111.0, values.getValue("离线距离_米").jsonPrimitive.double, 2.0, "a thousandth of a degree north")
+        assertEquals(958.0, values.getValue("沿线距离_米").jsonPrimitive.double, 5.0, "a hundredth of a degree east at 30.6")
+        assertEquals("左", values.getValue("在线的哪边").jsonPrimitive.content)
+        assertEquals("P1", values.getValue("剖面线_名称").jsonPrimitive.content)
+        val at = a.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(114.31, at[0], 1e-5)
+        assertEquals(30.6, at[1], 1e-5, "on the line")
+        assertEquals("右", named("B").getValue("properties").jsonObject.getValue("在线的哪边").jsonPrimitive.content)
+    }
+
+    @Test
     fun aLineIsCutAtEachVertexAndEachPieceKnowsWhichWayItRuns() {
         fun p(x: Double, y: Double) = doubleArrayOf(x, y)
         val lines = listOf(listOf(p(0.0, 0.0), p(1.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)), listOf(p(5.0, 5.0)), listOf(p(2.0, 2.0), p(3.0, 2.0)))

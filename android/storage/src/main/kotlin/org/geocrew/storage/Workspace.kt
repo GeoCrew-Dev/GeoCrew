@@ -880,6 +880,40 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ONTO_LINE, "Points onto a line",
+            "Adds a layer of points to the open project: each saved point of layer moved to the nearest place on the nearest saved " +
+                "line or edge of an area of to, such as samples onto a section line, with its values, how far it was from it and how " +
+                "far along that line from its start, in metres, which side of the line it was on going the way the line runs, and the " +
+                "values of that line's feature in fields named after to and an underscore before their own names (numbered when " +
+                "taken). The added fields are named in the language given: 离线距离_米, 沿线距离_米, 在线的哪边 (左, 右) for zh, " +
+                "offset_m, along_m, side (left, right) for en. Worked out in metres around the two layers, in layer's CRS, named name " +
+                "(numbered when taken; the layer's name and _onto unless given). Fails with no_area when to has no line. Neither may " +
+                "have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ONTO_LINE_PARAMS, """{"layer": "化探样", "to": "剖面线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val to = p.getValue("to").jsonPrimitive.content
+            for (l in listOf(layer, to)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_onto"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                ontoLineLayer(project, layer, to, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "no line")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             SMOOTH, "Smooth",
             "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
                 "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
@@ -1809,6 +1843,7 @@ class Workspace(private val projects: Projects) {
         /** The points where the lines of two layers, or of one, cross. */
         const val CROSSINGS = "layer.crossings"
         const val SEGMENTS = "layer.segments"
+        const val ONTO_LINE = "layer.onto_line"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
@@ -2008,6 +2043,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val ONTO_LINE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
+                "properties": {"layer": {"type": "string"}, "to": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NEAREST_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],

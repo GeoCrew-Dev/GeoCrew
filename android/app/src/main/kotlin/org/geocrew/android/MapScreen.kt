@@ -378,6 +378,7 @@ fun MapScreen(
     var smoothing by remember { mutableStateOf(false) }
     var crossing by remember { mutableStateOf(false) }
     var segmenting by remember { mutableStateOf(false) }
+    var projecting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1870,6 +1871,7 @@ fun MapScreen(
             MapTool.SMOOTH -> smoothing = true
             MapTool.CROSSINGS -> crossing = true
             MapTool.SEGMENTS -> segmenting = true
+            MapTool.ONTO_LINE -> projecting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2678,6 +2680,26 @@ fun MapScreen(
             onDismiss = { segmenting = false },
             onDone = { about, name ->
                 segmenting = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (projecting) {
+        fun kind(point: Boolean) = layers.filter { l ->
+            val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            geometry.isNotEmpty() && ("POINT" in geometry) == point
+        }.mapNotNull { it.name() }
+        OntoLineDialog(
+            graph = graph,
+            points = kind(true),
+            lines = kind(false),
+            onDismiss = { projecting = false },
+            onDone = { about, name ->
+                projecting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

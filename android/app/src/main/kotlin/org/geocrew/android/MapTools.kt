@@ -79,6 +79,7 @@ import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalAlignCenter
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -166,6 +167,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SMOOTH("smooth", R.string.menu_analysis, R.string.tool_smooth, Icons.Rounded.Gesture),
     CROSSINGS("crossings", R.string.menu_analysis, R.string.tool_crossings, Icons.Rounded.Shuffle),
     SEGMENTS("segments", R.string.menu_analysis, R.string.tool_segments, Icons.Rounded.HorizontalRule),
+    ONTO_LINE("onto_line", R.string.menu_analysis, R.string.tool_onto_line, Icons.Rounded.VerticalAlignCenter),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

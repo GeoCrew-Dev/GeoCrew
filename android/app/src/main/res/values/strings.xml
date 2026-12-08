@@ -454,6 +454,16 @@
     <string name="segments_too_many">That would be more than 50000 segments.</string>
     <string name="segments_failed">The lines could not be split into segments.</string>
     <string name="ai_action_layer_segments">Split the lines or areas of a layer into one line a segment, with each one\'s bearing and length</string>
+    <string name="tool_onto_line">Points onto a line</string>
+    <string name="onto_line_name">%1$s onto line</string>
+    <string name="onto_line_points">Points</string>
+    <string name="onto_line_lines">Onto the lines of</string>
+    <string name="onto_line_body">Moves a copy of each saved point to the nearest place on the nearest line (or edge of an area), such as samples onto a section line, in a new layer with its values, how far it was from the line, how far along the line from its start, which side of it it was on, and the values of that line. Unsaved edits are left out.</string>
+    <string name="onto_line_no_layers">This needs a layer of points and a layer of lines or areas.</string>
+    <string name="onto_line_no_point">The layer has no point with a position.</string>
+    <string name="onto_line_no_line">The other layer has no line with a position.</string>
+    <string name="onto_line_failed">The points could not be put onto the line.</string>
+    <string name="ai_action_layer_onto_line">Put the points of a layer onto the nearest line of another, with how far off and how far along they are</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>
