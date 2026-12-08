@@ -92,4 +92,52 @@ class ClinometerTest {
         assertNull(attitudeFields(listOf(FormField("倾向", "string"), FormField("倾角", "real"))), "numbers only")
         assertNull(attitudeFields(listOf(FormField("倾角", "real"))), "both needed")
     }
+
+    // The phone's long edge along a line plunging [plunge] degrees toward [trend], its top toward that end.
+    private fun along(trend: Double, plunge: Double): DoubleArray {
+        val t = Math.toRadians(trend)
+        val p = Math.toRadians(plunge)
+        return doubleArrayOf(cos(p) * sin(t), cos(p) * cos(t), -sin(p))
+    }
+
+    private fun lineation(v: DoubleArray, declination: Double = 0.0) = assertNotNull(lineationOf(v[0], v[1], v[2], declination))
+
+    @Test
+    fun aLineIsReadAlongThePhonesLongEdge() {
+        for ((trend, plunge) in listOf(0.0 to 0.0, 90.0 to 30.0, 225.0 to 60.0)) {
+            val l = lineation(along(trend, plunge))
+            assertEquals(trend, l.trend, 1e-9)
+            assertEquals(plunge, l.plunge, 1e-9)
+        }
+        assertNull(lineationOf(0.0, 0.0, 0.0))
+    }
+
+    @Test
+    fun aLineHeldWithTheTopUpIsTurnedRound() {
+        // The top points up toward the south-west: the line plunges toward the north-east.
+        val down = along(45.0, 35.0)
+        val l = lineation(doubleArrayOf(-down[0], -down[1], -down[2]))
+        assertEquals(45.0, l.trend, 1e-9)
+        assertEquals(35.0, l.plunge, 1e-9)
+    }
+
+    @Test
+    fun aLinesTrendTakesTheDeclination() {
+        // 6 degrees west: magnetic 10 is true 4; past north it comes round.
+        assertEquals(4.0, lineation(along(10.0, 20.0), -6.0).trend, 1e-9)
+        assertEquals(355.0, lineation(along(3.0, 20.0), -8.0).trend, 1e-9)
+        assertEquals(20.0, lineation(along(10.0, 20.0), -6.0).plunge, 1e-9, "the plunge stays as it is")
+    }
+
+    @Test
+    fun aLineationIsFoundByItsFieldNamesInEitherLanguage() {
+        val chinese = lineationFields(listOf(FormField("倾伏向", "integer"), FormField("倾伏角", "integer"), FormField("备注", "string")))
+        assertEquals("倾伏向", chinese?.trend?.name)
+        assertEquals("倾伏角", chinese?.plunge?.name)
+        assertNotNull(lineationFields(listOf(FormField("Trend", "integer"), FormField(" PLUNGE ", "real"))))
+        assertNull(lineationFields(listOf(FormField("倾伏向", "string"), FormField("倾伏角", "integer"))), "a text field is no trend")
+        assertNull(lineationFields(listOf(FormField("倾伏向", "integer"))))
+        assertTrue(lineationTaken(listOf("岩性", "plunge"), listOf("倾伏向", "倾伏角")))
+        assertFalse(lineationTaken(listOf("倾向", "倾角"), listOf("倾伏向", "倾伏角")), "an attitude is not a lineation")
+    }
 }

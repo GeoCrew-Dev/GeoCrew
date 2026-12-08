@@ -536,11 +536,13 @@ fun LayersScreen(
     // A layer's fields change in a project with nothing unsaved: its file is opened again. An attitude is two
     // whole-number fields, dip direction and dip, added one after the other.
     val attitudeNames = attitudeNames()
+    val lineationNames = lineationNames()
     fun changeField(change: FieldChange) = scope.launch {
-        val steps = if (change is FieldChange.Add && change.type == ATTITUDE) {
-            attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
-        } else {
-            listOf(change)
+        val steps = when {
+            change is FieldChange.Add && change.type == ATTITUDE -> attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
+            // A lineation likewise: trend and plunge.
+            change is FieldChange.Add && change.type == LINEATION -> lineationNames.map { FieldChange.Add(change.layer, it, "integer") }
+            else -> listOf(change)
         }
         for (step in steps) {
             val params = buildJsonObject {
