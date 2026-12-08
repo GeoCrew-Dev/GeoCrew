@@ -325,6 +325,12 @@
     <string name="centroids_body">Makes a point at the centre of each saved line or area, with its values, in a new layer of points: of an area, the centre of its area; of a line, the middle of its length. On a curved or hollow shape the centre may lie outside it. The layer itself stays as it is. Unsaved edits are left out.</string>
     <string name="centroids_failed">The centre points could not be made.</string>
     <string name="ai_action_layer_centroids">Make a layer of points at the centres of the lines or areas of a layer</string>
+    <string name="tool_boundaries">Areas to lines</string>
+    <string name="boundaries_name">%1$s boundaries</string>
+    <string name="boundaries_body">Turns the edges of each saved area into a line, with its values, in a new layer of lines: the outer edge and the edges of holes, as one line of several parts. Shared edges of neighbouring areas come out twice, once for each. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="boundaries_no_layers">The project has no layer of areas yet.</string>
+    <string name="boundaries_failed">The areas could not be turned into lines.</string>
+    <string name="ai_action_layer_boundaries">Make a layer of lines from the edges of the areas of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

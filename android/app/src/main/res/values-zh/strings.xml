@@ -314,6 +314,12 @@
     <string name="centroids_body">在每条已保存的线、每个已保存的面的中心生成一个点，带着原来的值，放进一个新的点图层：面取面积的中心，线取长度的中点。弯的、中间空的形状，中心可能落在外面。原图层不变。没保存的修改不算。</string>
     <string name="centroids_failed">没有生成中心点。</string>
     <string name="ai_action_layer_centroids">在图层每条线、每个面的中心生成点图层</string>
+    <string name="tool_boundaries">面转线</string>
+    <string name="boundaries_name">%1$s_边界线</string>
+    <string name="boundaries_body">把每个已保存的面的边变成线，带着原来的值，放进一个新的线图层：外边和孔的边一起，算一条多部分的线。相邻两个面共用的边会出来两次，各算一条。原图层不变。没保存的修改不算。</string>
+    <string name="boundaries_no_layers">工程里还没有面图层。</string>
+    <string name="boundaries_failed">没有转成线。</string>
+    <string name="ai_action_layer_boundaries">用图层里面的边生成线图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

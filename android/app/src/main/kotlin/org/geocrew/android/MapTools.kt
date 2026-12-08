@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCut
@@ -136,6 +137,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SPLIT("split", R.string.menu_analysis, R.string.tool_split, Icons.Rounded.TableRows),
     MEASURE_FIELDS("measure-fields", R.string.menu_analysis, R.string.tool_measure_fields, Icons.Rounded.Numbers),
     CENTROIDS("centroids", R.string.menu_analysis, R.string.tool_centroids, Icons.Rounded.CenterFocusStrong),
+    BOUNDARIES("boundaries", R.string.menu_analysis, R.string.tool_boundaries, Icons.Rounded.BorderOuter),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

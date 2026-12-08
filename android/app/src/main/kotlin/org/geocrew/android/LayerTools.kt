@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -104,6 +105,18 @@ fun CentroidsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
     NewLayerDialog(
         graph, layers, Workspace.CENTROIDS, Icons.Rounded.CenterFocusStrong, R.string.tool_centroids, R.string.centroids_name,
         R.string.centroids_body, R.string.simplify_no_layers, R.string.centroids_failed, onDismiss, onDone,
+    )
+
+/**
+ * The edges of each area of a layer as lines (the tool 面转线 under 分析),
+ * with its values, in a new layer of lines made with the action
+ * layer.boundaries; as [MakeValidDialog], for layers of areas.
+ */
+@Composable
+fun BoundariesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.BOUNDARIES, Icons.Rounded.BorderOuter, R.string.tool_boundaries, R.string.boundaries_name,
+        R.string.boundaries_body, R.string.boundaries_no_layers, R.string.boundaries_failed, onDismiss, onDone,
     )
 
 /**

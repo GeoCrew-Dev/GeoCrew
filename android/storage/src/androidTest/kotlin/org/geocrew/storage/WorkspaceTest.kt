@@ -487,6 +487,34 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theEdgesOfEachAreaAreTurnedIntoALine() {
+        run(Workspace.CREATE, """{"name": "面转线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地层", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "地层"}""")
+        val outer = "[[114.3, 30.6], [114.32, 30.6], [114.32, 30.61], [114.3, 30.61], [114.3, 30.6]]"
+        val hole = "[[114.302, 30.602], [114.302, 30.608], [114.308, 30.608], [114.308, 30.602], [114.302, 30.602]]"
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [$outer, $hole]}, "properties": {"名称": "T1j"}}""")
+        assertEquals("unsaved", (run(Workspace.BOUNDARIES, """{"layer": "地层"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.BOUNDARIES, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.BOUNDARIES, """{"layer": "空面"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.BOUNDARIES, """{"layer": "地层"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "地层_boundaries" }
+        assertTrue("LINESTRING" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of lines")
+        val line = output(run(Workspace.FEATURES, """{"layer": "地层_boundaries"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("T1j", line.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "its values kept")
+        val geometry = line.getValue("geometry").jsonObject
+        assertEquals("MultiLineString", geometry.getValue("type").jsonPrimitive.content)
+        val parts = geometry.getValue("coordinates").jsonArray.map { part -> part.jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }.toSet() }
+        fun ring(text: String) = Json.parseToJsonElement(text).jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }.toSet()
+        assertEquals(listOf(ring(outer), ring(hole)), parts, "the outer edge and the hole's, each a part")
+        assertEquals(1, output(run(Workspace.FEATURES, """{"layer": "地层"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun aLayerIsSplitIntoALayerForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

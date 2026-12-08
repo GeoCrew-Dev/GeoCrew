@@ -363,6 +363,7 @@ fun MapScreen(
     var swapping by remember { mutableStateOf(false) }
     var measuringFields by remember { mutableStateOf(false) }
     var centring by remember { mutableStateOf(false) }
+    var outlining by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1840,6 +1841,7 @@ fun MapScreen(
             MapTool.SPLIT -> splitting = true
             MapTool.MEASURE_FIELDS -> measuringFields = true
             MapTool.CENTROIDS -> centring = true
+            MapTool.BOUNDARIES -> outlining = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2498,6 +2500,21 @@ fun MapScreen(
             onDismiss = { centring = false },
             onDone = { about, name ->
                 centring = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (outlining) {
+        BoundariesDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { outlining = false },
+            onDone = { about, name ->
+                outlining = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
