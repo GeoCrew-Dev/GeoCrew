@@ -943,6 +943,54 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLineFromStartToEndSaysHowStraightAndWhichWayALineRuns() {
+        fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        assertNull(chordOf(pts(1.0, 1.0)))
+        assertNull(chordOf(pts(0.0, 0.0, 5.0, 5.0, 0.0, 0.0)), "ends where it starts")
+        val straight = chordOf(pts(0.0, 0.0, 3.0, 4.0))!!
+        assertEquals(listOf(5.0, 5.0, 1.0), straight.take(3))
+        assertEquals(Math.toDegrees(kotlin.math.atan2(3.0, 4.0)), straight[3], 1e-9)
+        val bent = chordOf(pts(0.0, 0.0, 0.0, 10.0, 10.0, 10.0))!!
+        assertEquals(kotlin.math.sqrt(200.0), bent[0], 1e-9)
+        assertEquals(20.0, bent[1], 1e-9)
+        assertEquals(20.0 / kotlin.math.sqrt(200.0), bent[2], 1e-9)
+        assertEquals(45.0, bent[3], 1e-9)
+        assertEquals(270.0, chordOf(pts(0.0, 0.0, -2.0, 0.0))!![3], 1e-9, "west")
+        assertEquals(0.0, chordOf(pts(0.0, 0.0, 0.0, 2.0))!![3], 1e-9, "north")
+        assertEquals(180.0, chordOf(pts(0.0, 0.0, 0.0, -2.0))!![3], 1e-9, "south")
+    }
+
+    @Test
+    fun aLineFromStartToEndIsMadeForEachLine() {
+        run(Workspace.CREATE, """{"name": "首尾", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "断层"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.3, 30.601], [114.301, 30.601]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.31, 30.61], [114.311, 30.61], [114.31, 30.61]]}, "properties": {"名称": "环"}}""")
+        assertEquals("unsaved", (run(Workspace.CHORDS, """{"layer": "断层"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.CHORDS, """{"layer": "地块"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.CHORDS, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.CHORDS, """{"layer": "断层", "language": "zh"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the closed line")
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层_chords"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = line.getValue("properties").jsonObject
+        assertEquals("F1", properties.getValue("名称").jsonPrimitive.content)
+        assertEquals(
+            listOf(listOf(114.3, 30.6), listOf(114.301, 30.601)),
+            line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.take(2).map { it.jsonPrimitive.double } },
+        )
+        // About 111 m north, then about 96 m east.
+        assertEquals(207.0, properties.getValue("线长_米").jsonPrimitive.double, 3.0)
+        assertEquals(147.0, properties.getValue("首尾距离_米").jsonPrimitive.double, 3.0)
+        assertTrue(properties.getValue("曲折度").jsonPrimitive.double in 1.38..1.44)
+        assertEquals(41.0, properties.getValue("方位角").jsonPrimitive.double, 2.0)
+    }
+
+    @Test
     fun linesThatMeetEndToEndTwoAtATimeAreJoined() {
         fun line(vararg p: Int) = p.toList().chunked(2)
         fun join(vararg lines: List<List<Int>>) = joinLines(lines.toList()) { it }

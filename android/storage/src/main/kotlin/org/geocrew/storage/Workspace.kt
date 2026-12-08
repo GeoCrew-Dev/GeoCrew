@@ -1386,6 +1386,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            CHORDS, "Start to end lines",
+            "Adds a layer of lines to the open project: a straight line from the start to the end of each saved line of a layer (of " +
+                "each part of a multipart line), such as for the overall trend of a fault or a vein, with the line's values, the " +
+                "straight distance and the length along the line in metres, how many times longer the line is (its sinuosity) and the " +
+                "bearing from start to end in degrees clockwise from north (0 up to 360), worked out in metres in a projection centred " +
+                "on the layer, in fields named in the language given (首尾距离_米, 线长_米, 曲折度 and 方位角 for zh, chord_m, " +
+                "length_m, sinuosity and azimuth for en; numbered when taken), in the layer's CRS, named name (numbered when taken; " +
+                "the layer's name and _chords unless given). Lines that end where they start are left out: left_out says how many. " +
+                "Only for a layer of lines; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "断层", "name": "断层_首尾连线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_chords"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                chordLayer(project, layer, name, language).second
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             INSCRIBED, "Largest circles inside areas",
             "Adds a layer of areas to the open project: the largest circle inside each saved area of a layer (in the widest of its " +
                 "parts, keeping out of holes; found to within a thousandth of the area's longer side), such as how wide a dyke or a " +
@@ -2408,6 +2435,9 @@ class Workspace(private val projects: Projects) {
 
         /** Adds a layer of the lines of a layer joined where they meet end to end, of all or of each value of a field. */
         const val JOIN_LINES = "layer.join_lines"
+
+        /** Adds a layer of a straight line from the start to the end of each line of a layer. */
+        const val CHORDS = "layer.chords"
 
         /** Adds a layer of the largest circle inside each area of a layer. */
         const val INSCRIBED = "layer.inscribed"

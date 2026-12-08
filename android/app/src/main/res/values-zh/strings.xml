@@ -639,6 +639,15 @@
     <string name="join_lines_nothing">图层里没有两个点以上的已保存的线。</string>
     <string name="join_lines_failed">没能合并线。</string>
     <string name="ai_action_layer_join_lines">把图层里首尾相接的线连起来，全部一起或按字段的值分开</string>
+    <string name="tool_chords">首尾连线</string>
+    <string name="chords_name">%1$s_首尾连线</string>
+    <string name="chords_body">给每条已保存的线从起点到终点画一条直线，带着原来的值、首尾直线距离和沿线长度（米）、曲折度（线长是直线距离的几倍）和从起点到终点的方位角，放进新的线图层，比如看一条断层、一条矿脉的总体走向。起点和终点在同一处的线跳过。没保存的修改不算。</string>
+    <string name="chords_none">这里的线都首尾在同一处，或者不到两个点，没有生成图层。</string>
+    <string name="chords_failed">没能生成首尾连线。</string>
+    <plurals name="chords_left_out">
+        <item quantity="other">已加图层 %1$s；跳过了 %2$d 条首尾在同一处的线</item>
+    </plurals>
+    <string name="ai_action_layer_chords">给图层的每条线画首尾连线，带曲折度和方位角</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

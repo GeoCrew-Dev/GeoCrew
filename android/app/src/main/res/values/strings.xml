@@ -665,6 +665,16 @@
     <string name="join_lines_nothing">The layer has no saved line of two points or more.</string>
     <string name="join_lines_failed">The lines could not be joined.</string>
     <string name="ai_action_layer_join_lines">Join the lines of a layer that meet end to end, all or by the values of a field</string>
+    <string name="tool_chords">Start to end lines</string>
+    <string name="chords_name">%1$s start to end</string>
+    <string name="chords_body">Draws a straight line from the start to the end of each saved line, with its values, the straight distance and the length along the line in metres, how many times longer the line is, and the bearing from start to end, in a new layer of lines, such as for the overall trend of a fault or a vein. A line that ends where it starts is skipped. Unsaved edits are left out.</string>
+    <string name="chords_none">Every line here ends where it starts, or has fewer than two points, so no layer was made.</string>
+    <string name="chords_failed">The start to end lines could not be made.</string>
+    <plurals name="chords_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d line that ends where it starts was skipped</item>
+        <item quantity="other">Added the layer %1$s; %2$d lines that end where they start were skipped</item>
+    </plurals>
+    <string name="ai_action_layer_chords">Draw a straight line from the start to the end of each line of a layer, with how straight it is and its bearing</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>

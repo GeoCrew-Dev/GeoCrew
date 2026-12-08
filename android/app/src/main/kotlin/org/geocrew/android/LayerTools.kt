@@ -257,6 +257,27 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
     )
 
+/** What [ChordsDialog] says for each failure of layer.chords that is not a fault. */
+val chordsProblems: Map<String, Int> = mapOf(
+    Workspace.NOT_LINES to R.string.lines_to_areas_no_layers,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.chords_none,
+)
+
+/**
+ * A straight line from the start to the end of each line of a layer (the
+ * tool 首尾连线 under 分析), with its values, the straight distance, the
+ * length, the sinuosity and the bearing, in a new layer of lines made with
+ * the action layer.chords; as [MakeValidDialog], for layers of lines, the
+ * fields named in the app's language.
+ */
+@Composable
+fun ChordsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.CHORDS, Icons.Rounded.HorizontalRule, R.string.tool_chords, R.string.chords_name,
+        R.string.chords_body, R.string.lines_to_areas_no_layers, R.string.chords_failed, onDismiss, onDone,
+        language = true, problems = chordsProblems,
+    )
+
 /** What [InscribedDialog] says for each failure of layer.inscribed that is not a fault. */
 val inscribedProblems: Map<String, Int> = mapOf(
     Workspace.NOT_AREAS to R.string.boundaries_no_layers,

@@ -188,6 +188,9 @@ class AnalysisDialogs {
     var centring by mutableStateOf(false)
     var outlining by mutableStateOf(false)
     var joining by mutableStateOf(false)
+
+    /** Whether the start to end lines dialog (the tool 首尾连线) is open. */
+    var chording by mutableStateOf(false)
     var alonging by mutableStateOf(false)
     var nearing by mutableStateOf(false)
     var gridding by mutableStateOf(false)
@@ -233,7 +236,10 @@ class AnalysisDialogs {
     var inscribing by mutableStateOf(false)
 
     /** Whether the join lines dialog (the tool 合并相连的线) is open. */
-    var joining by mutableStateOf(false)
+    var joiningLines by mutableStateOf(false)
+
+    /** Whether the start to end lines dialog (the tool 首尾连线) is open. */
+    var chording by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -663,12 +669,12 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
-        if (hulling || collecting || averaging || ellipsing || joining) {
+        if (hulling || collecting || averaging || ellipsing || joiningLines) {
             // Every layer with a geometry on the map (of lines, to join them), with its fields as they read now (none is fine: one hull for all).
             val hullable = layers.mapNotNull { l ->
                 val name = l.name() ?: return@mapNotNull null
                 val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull
-                if (geometry.isNullOrEmpty() || joining && "LINE" !in geometry) return@mapNotNull null
+                if (geometry.isNullOrEmpty() || joiningLines && "LINE" !in geometry) return@mapNotNull null
                 val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
                 StatLayer(name, fields)
             }
@@ -676,20 +682,20 @@ fun ShowAnalysisDialogs(
                 hulling -> GroupTool.HULL
                 collecting -> GroupTool.COLLECT
                 averaging -> GroupTool.MEAN_CENTRE
-                joining -> GroupTool.JOIN_LINES
+                joiningLines -> GroupTool.JOIN_LINES
                 else -> GroupTool.ELLIPSE
             }
             PointLinesDialog(
                 graph = graph,
                 layers = hullable,
                 tool = tool,
-                onDismiss = { hulling = false; collecting = false; averaging = false; ellipsing = false; joining = false },
+                onDismiss = { hulling = false; collecting = false; averaging = false; ellipsing = false; joiningLines = false },
                 onDone = { about, name ->
                     hulling = false
                     collecting = false
                     averaging = false
                     ellipsing = false
-                    joining = false
+                    joiningLines = false
                     // Only layer.ellipse leaves groups out.
                     val left = leftOut(about)
                     scope.launch {
@@ -961,6 +967,24 @@ fun ShowAnalysisDialogs(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.oriented_box_left_out, left, name, left),
+                        )
+                    }
+                },
+            )
+        }
+        if (chording) {
+            ChordsDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+                onDismiss = { chording = false },
+                onDone = { about, name ->
+                    chording = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.chords_left_out, left, name, left),
                         )
                     }
                 },
