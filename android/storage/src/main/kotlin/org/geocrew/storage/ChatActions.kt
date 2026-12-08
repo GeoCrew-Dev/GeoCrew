@@ -98,15 +98,22 @@ class ChatActions(
             })
         },
         ChatAction(SEND, "Send message", "Sends a message to [channel]: [text], members @-mentioned in [mentions], [files] from this phone (a voice message is audio/mp4 with duration_ms; a photo or video may bring a JPEG thumb_path), " +
-            "a [place] or a [feature], replying to [reply_to]. Without signal it waits on the phone and goes later (queued)", Risk.SEND, SEND_PARAMS) { p, c ->
+            "a [place] or a [feature] (its layer id and row id, or the open project's layer by name and the feature's fid), replying to [reply_to]. Without signal it waits on the phone and goes later (queued)", Risk.SEND, SEND_PARAMS) { p, c ->
             val channel = p.text("channel")!!
+            // A feature of the open project by its layer's name and fid: the ids the team knows it by (protocol v1 11.3).
+            val feature = p["feature"] as? JsonObject
+            val ref = if (feature?.get("fid") != null) {
+                featureRef(feature) ?: return@ChatAction ActionResult.Failed(NOT_FOUND, "the feature is not the team's yet: save it first")
+            } else {
+                refOf(p)
+            }
             val kept = (p["files"] as? JsonArray).orEmpty().map { keep(c.project, it.jsonObject) }
             val out = OutgoingMessage(
                 id = UUID.randomUUID().toString(),
                 text = p.text("text").orEmpty().trim(),
                 mentions = (p["mentions"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 files = kept,
-                ref = refOf(p),
+                ref = ref,
                 replyTo = p.text("reply_to"),
             )
             if (out.text.isEmpty() && out.files.isEmpty() && out.ref == null) return@ChatAction ActionResult.Failed(EMPTY, "a message says something")
@@ -183,6 +190,15 @@ class ChatActions(
             ActionResult.Done()
         },
     )
+
+    // The team's ids of feature [o] ({layer: a layer's name, fid}) of the open project: null when it has no row id yet.
+    private fun featureRef(o: JsonObject): MessageRef? {
+        val project = workspace.current ?: return null
+        val fid = o.long("fid") ?: return null
+        val layer = project.layers.firstOrNull { it.name == o.text("layer") } ?: return null
+        val row = project.rowId(layer.id, fid) ?: return null
+        return MessageRef.feature(layer.id, row)
+    }
 
     // What every chat action needs: the open team project and its sign-in.
     private class Context(val project: String, val account: SyncAccount, val chat: ChatClient)
@@ -394,7 +410,7 @@ class ChatActions(
                 "files": {"type": "array", "maxItems": 9, "items": {"type": "object", "required": ["path", "type"], "properties": {"path": {"type": "string"},
                 "type": {"type": "string"}, "name": {"type": "string"}, "thumb_path": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0, "maximum": 120000}}}},
                 "place": {"type": "object", "required": ["lon", "lat"], "properties": {"lon": {"type": "number"}, "lat": {"type": "number"}}},
-                "feature": {"type": "object", "required": ["layer", "row"], "properties": {"layer": {"type": "string"}, "row": {"type": "string"}}},
+                "feature": {"type": "object", "required": ["layer"], "properties": {"layer": {"type": "string"}, "row": {"type": "string"}, "fid": {"type": "integer"}}},
                 "reply_to": {"type": "string"}""",
         )
         private val ID_PARAMS = obj("\"id\"", """"id": {"type": "string"}""")
