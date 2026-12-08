@@ -47,14 +47,10 @@ internal object Sending {
                 // What the workspace has not taken yet waits here (protocol v1 7.4): a layer made here, a field added here.
                 val entries = all.filter { unsent == null || goes(it, all, unsent) }
                 if (entries.isEmpty()) continue
-                val body = buildJsonObject {
-                    val set = entries.filter { it["field"] != Outbox.DELETED }
-                    if (set.isNotEmpty()) put("set", JsonObject(set.associate { it.getValue("field")!! to edit(it) }))
-                    entries.firstOrNull { it["field"] == Outbox.DELETED }?.let { put("delete", edit(it)) }
-                }
+                val made = body(entries)
                 ds.sql(
                     "INSERT INTO ${ProjectFormat.SENDING_TABLE} (change, row, layer_id, base_seq, body) VALUES " +
-                        "(${quote(UUID.randomUUID().toString())}, ${quote(row)}, ${quote(entries.first().getValue("layer_id")!!)}, ${seqs[row] ?: 0}, ${quote(body.toString())})",
+                        "(${quote(UUID.randomUUID().toString())}, ${quote(row)}, ${quote(entries.first().getValue("layer_id")!!)}, ${seqs[row] ?: 0}, ${quote(made.toString())})",
                 )
                 for (e in entries) ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(row)} AND field = ${quote(e.getValue("field")!!)}")
             }
@@ -74,6 +70,49 @@ internal object Sending {
             runCatching { Json.parseToJsonElement(t["value"].orEmpty()).let { (it as? JsonPrimitive)?.contentOrNull } }.getOrNull() !in unsent.layers
         } ?: true
         else -> layer !in unsent.layers && e["field"] !in unsent.fields[layer].orEmpty()
+    }
+
+    /**
+     * The changes of rows [rowIds] marked as refused, for [why] ("code: message"), in one transaction: what the outbox holds
+     * of them becomes one change a row, as [prepare] makes it, and those on their way are refused too. They stay on the
+     * phone, sent no more, to be sent again or given up (protocol v1 4.6). For rows this member no longer sees (10.4).
+     */
+    fun refuse(ds: VectorDataset, rowIds: Set<String>, why: String) {
+        if (rowIds.isEmpty()) return
+        ds.sql(ProjectFormat.SENDING_SCHEMA)
+        val which = rowIds.joinToString { quote(it) }
+        val pending = if (exists(ds, ProjectFormat.OUTBOX_TABLE)) {
+            rows(ds, "SELECT row, layer_id, field, value, edited_at FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row IN ($which) ORDER BY row, field")
+        } else {
+            emptyList()
+        }
+        val seqs = HashMap<String?, Long>()
+        for (table in listOf(ProjectFormat.ROWS_TABLE, ProjectFormat.SYSTEM_ROWS_TABLE)) {
+            if (exists(ds, table)) rows(ds, "SELECT uuid, seq FROM $table WHERE uuid IN ($which)").forEach { seqs[it["uuid"]] = it["seq"]?.toLongOrNull() ?: 0L }
+        }
+        ds.begin()
+        try {
+            ds.sql("UPDATE ${ProjectFormat.SENDING_TABLE} SET rejected = ${quote(why)} WHERE rejected IS NULL AND row IN ($which)")
+            for ((row, entries) in pending.groupBy { it.getValue("row")!! }) {
+                ds.sql(
+                    "INSERT INTO ${ProjectFormat.SENDING_TABLE} (change, row, layer_id, base_seq, body, rejected) VALUES " +
+                        "(${quote(UUID.randomUUID().toString())}, ${quote(row)}, ${quote(entries.first().getValue("layer_id")!!)}, ${seqs[row] ?: 0}, " +
+                        "${quote(body(entries).toString())}, ${quote(why)})",
+                )
+                ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(row)}")
+            }
+            ds.commit()
+        } catch (e: Exception) {
+            runCatching { ds.rollback() }
+            throw e
+        }
+    }
+
+    // A change's body from a row's outbox entries: the fields it sets, and its deletion.
+    private fun body(entries: List<Map<String, String?>>) = buildJsonObject {
+        val set = entries.filter { it["field"] != Outbox.DELETED }
+        if (set.isNotEmpty()) put("set", JsonObject(set.associate { it.getValue("field")!! to edit(it) }))
+        entries.firstOrNull { it["field"] == Outbox.DELETED }?.let { put("delete", edit(it)) }
     }
 
     /** At most [max] changes to send, oldest first: those the server has not refused. */

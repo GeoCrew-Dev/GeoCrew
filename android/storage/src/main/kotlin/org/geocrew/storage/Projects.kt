@@ -1610,7 +1610,7 @@ class Project internal constructor(
      * deleted stay hidden.
      */
     internal fun unlink() {
-        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)})")
+        dataset.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key IN (${quote(Outbox.WORKSPACE_KEY)}, ${quote(ProjectFormat.PULLED_KEY)}, ${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(ProjectFormat.NARROWED_KEY)})")
         for (table in listOf(
             ProjectFormat.ROWS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.CONFLICTS_TABLE,
             ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.LAYER_SCHEMA_TABLE, ProjectFormat.UPLOADS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE,

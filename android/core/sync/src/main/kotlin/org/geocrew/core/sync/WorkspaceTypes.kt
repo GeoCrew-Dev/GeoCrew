@@ -73,4 +73,46 @@ data class MyAccess(val version: Long, val leader: Boolean, val permissions: Map
             }
         }.keys
     }
+
+    /** Whether this member sees shared layer [layer]: it is listed, and not with view_layer off. */
+    fun sees(layer: String): Boolean = layers[layer]?.let { leader || (it[Workspace.VIEW_LAYER] ?: Level.ALL) != Level.NONE } == true
+
+    /** Whether only this member's own rows of [layer] show to them (view_rows own); never for the leader. */
+    fun onlyOwnRows(layer: String): Boolean = !leader && level(Workspace.VIEW_ROWS, layer) <= Level.OWN
+
+    /**
+     * What this access shows less of than [before] did (protocol v1 10.4 step 2): the shared layers [before] saw that
+     * this one does not, and those whose view_rows went down to own. Nothing when [before] is not known, or for the
+     * leader, who sees all.
+     */
+    fun narrowedFrom(before: MyAccess?): Narrowed {
+        if (before == null || leader) return Narrowed()
+        val was = before.layers.keys.filter(before::sees)
+        return Narrowed(
+            hidden = was.filterTo(HashSet()) { !sees(it) },
+            ownOnly = was.filterTo(HashSet()) { sees(it) && onlyOwnRows(it) && !before.onlyOwnRows(it) },
+        )
+    }
+}
+
+/**
+ * Shared layers a member came to see less of (protocol v1 10.4 step 2): [hidden] ones no longer seen at all, and
+ * [ownOnly] ones where only the member's own rows show now. The rows that went out of sight go from the phone.
+ */
+data class Narrowed(val hidden: Set<String> = emptySet(), val ownOnly: Set<String> = emptySet()) {
+    fun isEmpty(): Boolean = hidden.isEmpty() && ownOnly.isEmpty()
+
+    /**
+     * This narrowing and [other] as access [now] leaves them, for one not done yet when the access changed again: a
+     * layer seen again with all its rows drops out, one seen again with only one's own rows is [ownOnly], one no
+     * longer seen is [hidden]. Nothing for the leader.
+     */
+    fun plus(other: Narrowed, now: MyAccess): Narrowed {
+        if (now.leader) return Narrowed()
+        val all = hidden + ownOnly + other.hidden + other.ownOnly
+        return Narrowed(
+            hidden = all.filterTo(HashSet()) { !now.sees(it) },
+            ownOnly = all.filterTo(HashSet()) { now.sees(it) && now.onlyOwnRows(it) },
+        )
+    }
 }
