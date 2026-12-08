@@ -943,6 +943,60 @@ class WorkspaceTest {
     }
 
     @Test
+    fun linesThatMeetEndToEndTwoAtATimeAreJoined() {
+        fun line(vararg p: Int) = p.toList().chunked(2)
+        fun join(vararg lines: List<List<Int>>) = joinLines(lines.toList()) { it }
+        assertEquals(
+            listOf(line(0, 0, 1, 0, 2, 0, 3, 0) to 3),
+            join(line(0, 0, 1, 0), line(2, 0, 1, 0), line(2, 0, 3, 0)),
+            "the middle piece turned round",
+        )
+        assertEquals(
+            listOf(line(0, 0, 1, 0, 2, 0, 3, 0) to 3),
+            join(line(2, 0, 3, 0), line(1, 0, 2, 0), line(0, 0, 1, 0)).map { (l, n) -> (if (l.first() == listOf(3, 0)) l.reversed() else l) to n },
+            "given in any order",
+        )
+        assertEquals(3, join(line(0, 0, 1, 0), line(1, 0, 2, 0), line(1, 0, 1, 1)).size, "three meeting are not joined")
+        val ring = join(line(0, 0, 1, 0, 1, 1), line(1, 1, 0, 1, 0, 0)).single()
+        assertEquals(2, ring.second)
+        assertEquals(5, ring.first.size)
+        assertEquals(ring.first.first(), ring.first.last(), "closed")
+        assertEquals(listOf(line(0, 0, 1, 0) to 1, line(5, 5, 6, 6) to 1), join(line(0, 0, 1, 0), line(5, 5, 6, 6)))
+        assertEquals(listOf(line(0, 0, 1, 0, 1, 1, 0, 0) to 1), join(line(0, 0, 1, 0, 1, 1, 0, 0)), "one closed line alone")
+        assertTrue(join(line(0, 0)).isEmpty(), "a line of one point")
+    }
+
+    @Test
+    fun theLinesOfALayerAreJoinedAllOrByAField() {
+        run(Workspace.CREATE, """{"name": "接线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "断层"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.301, 30.6]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.302, 30.601], [114.301, 30.6]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.302, 30.601], [114.303, 30.603]]}, "properties": {"名称": "F2"}}""")
+        assertEquals("unsaved", (run(Workspace.JOIN_LINES, """{"layer": "断层"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.JOIN_LINES, """{"layer": "地块"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.JOIN_LINES, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.JOIN_LINES, """{"layer": "断层", "language": "zh"}"""))
+        assertTrue("LINE" in about.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "断层_joined" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        val all = output(run(Workspace.FEATURES, """{"layer": "断层_joined"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(3, all.getValue("properties").jsonObject.getValue("段数").jsonPrimitive.int)
+        assertEquals(4, all.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.size)
+
+        output(run(Workspace.JOIN_LINES, """{"layer": "断层", "by": "名称", "name": "按名称", "language": "zh"}"""))
+        val by = output(run(Workspace.FEATURES, """{"layer": "按名称"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(
+            listOf("F1" to 2, "F2" to 1),
+            by.map { it.getValue("名称").jsonPrimitive.content to it.getValue("段数").jsonPrimitive.int }.sortedBy { it.first },
+        )
+    }
+
+    @Test
     fun theLargestCircleInsideAnAreaKeepsOutOfItsHoles() {
         fun ring(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         assertNull(largestInscribedCircle(emptyList()))

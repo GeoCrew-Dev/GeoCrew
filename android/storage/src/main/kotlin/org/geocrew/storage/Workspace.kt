@@ -884,6 +884,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            JOIN_LINES, "Join lines that meet",
+            "Adds a layer of lines to the open project: the saved lines of a layer (each part of a multipart line on its own) joined " +
+                "where they meet end to end two at a time (the ends at exactly the same place; turned round where needed), of all of " +
+                "them or of those of each value of field by (those with no value one more), such as a fault drawn in several pieces " +
+                "made one line. Where three lines or more meet, or a line ends alone, a joined line stops; a run that closes on itself " +
+                "becomes a closed line. With the value of by and how many pieces each line is made of in a field named in the " +
+                "language given (段数 for zh, pieces for en; numbered when by has that name), in the layer's CRS, named name " +
+                "(numbered when taken; the layer's name and _joined unless given). Only for a layer of lines; the layer may have no " +
+                "unsaved edits. Saved at once, not undone",
+            Risk.EDIT, HULL_PARAMS, """{"layer": "断层", "by": "断层名", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_joined"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                joinLinesLayer(project, layer, by, name, language)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             VERTICES, "Vertices to points",
             "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
                 "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
@@ -2377,6 +2405,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the lines of a layer joined where they meet end to end, of all or of each value of a field. */
+        const val JOIN_LINES = "layer.join_lines"
 
         /** Adds a layer of the largest circle inside each area of a layer. */
         const val INSCRIBED = "layer.inscribed"

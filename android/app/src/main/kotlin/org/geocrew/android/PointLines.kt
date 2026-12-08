@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,11 @@ enum class GroupTool(
         R.string.ellipse_body, R.string.hull_no_layers, R.string.ellipse_nothing, R.string.ellipse_failed,
         R.string.ellipse_by, R.string.hull_one, ordered = false,
     ),
+    JOIN_LINES(
+        Workspace.JOIN_LINES, Icons.Rounded.Route, R.string.tool_join_lines, R.string.join_lines_name,
+        R.string.join_lines_body, R.string.lines_to_areas_no_layers, R.string.join_lines_nothing, R.string.join_lines_failed,
+        R.string.join_lines_by, R.string.hull_one, ordered = false,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -96,7 +102,8 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * COLLECT, their parts put together into multipart features (合成多部分),
  * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), with
  * layer.mean_centre; with ELLIPSE, their standard deviational ellipse
- * (标准差椭圆), with layer.ellipse.
+ * (标准差椭圆), with layer.ellipse; with JOIN_LINES, lines that meet end to
+ * end joined (合并相连的线), with layer.join_lines.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

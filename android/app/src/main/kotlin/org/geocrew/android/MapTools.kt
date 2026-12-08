@@ -191,6 +191,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ELLIPSE("ellipse", R.string.menu_analysis, R.string.tool_ellipse, Icons.Rounded.Explore),
     ENDPOINTS("endpoints", R.string.menu_analysis, R.string.tool_endpoints, Icons.Rounded.LinearScale),
     INSCRIBED("inscribed", R.string.menu_analysis, R.string.tool_inscribed, Icons.Rounded.Adjust),
+    JOIN_LINES("join_lines", R.string.menu_analysis, R.string.tool_join_lines, Icons.Rounded.Route),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

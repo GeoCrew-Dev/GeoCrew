@@ -658,6 +658,13 @@
         <item quantity="other">Added the layer %1$s; %2$d areas with no width were skipped</item>
     </plurals>
     <string name="ai_action_layer_inscribed">Draw the largest circle inside each area of a layer</string>
+    <string name="tool_join_lines">Join lines that meet</string>
+    <string name="join_lines_name">%1$s joined</string>
+    <string name="join_lines_by">One set of lines for each value of</string>
+    <string name="join_lines_body">Joins saved lines that meet end to end, two at a time, into longer lines, all of them or those of each value of a field, with how many pieces each is made of, in a new layer, such as a fault drawn in several pieces made one line. The ends must be at exactly the same place, as when drawn with snapping. Where three lines or more meet, a line stops. Unsaved edits are left out.</string>
+    <string name="join_lines_nothing">The layer has no saved line of two points or more.</string>
+    <string name="join_lines_failed">The lines could not be joined.</string>
+    <string name="ai_action_layer_join_lines">Join the lines of a layer that meet end to end, all or by the values of a field</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>

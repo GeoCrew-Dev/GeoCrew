@@ -54,6 +54,15 @@ class PointLinesTest {
     }
 
     @Test
+    fun linesThatMeetAreJoinedAllOrByAField() {
+        assertEquals(Workspace.JOIN_LINES, GroupTool.JOIN_LINES.action)
+        assertEquals(R.string.join_lines_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.JOIN_LINES))
+        assertEquals(R.string.join_lines_failed, pointLinesProblem(null, GroupTool.JOIN_LINES))
+        assertEquals(R.string.lines_to_areas_no_layers, GroupTool.JOIN_LINES.noLayers)
+        assertFalse(GroupTool.JOIN_LINES.ordered)
+    }
+
+    @Test
     fun theLinesLeftOutWhenTurningLinesIntoAreasAreCountedFromWhatTheActionGave() {
         assertEquals(2, leftOut(JsonObject(mapOf("left_out" to JsonPrimitive(2)))))
         assertEquals(0, leftOut(JsonObject(emptyMap())))

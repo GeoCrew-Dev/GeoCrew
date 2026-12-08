@@ -231,6 +231,9 @@ class AnalysisDialogs {
 
     /** Whether the largest circles inside dialog (the tool 最大内切圆) is open. */
     var inscribing by mutableStateOf(false)
+
+    /** Whether the join lines dialog (the tool 合并相连的线) is open. */
+    var joining by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -660,11 +663,12 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
-        if (hulling || collecting || averaging || ellipsing) {
-            // Every layer with a geometry on the map, with its fields as they read now (none is fine: one hull for all).
+        if (hulling || collecting || averaging || ellipsing || joining) {
+            // Every layer with a geometry on the map (of lines, to join them), with its fields as they read now (none is fine: one hull for all).
             val hullable = layers.mapNotNull { l ->
                 val name = l.name() ?: return@mapNotNull null
-                if ((l["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) return@mapNotNull null
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull
+                if (geometry.isNullOrEmpty() || joining && "LINE" !in geometry) return@mapNotNull null
                 val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
                 StatLayer(name, fields)
             }
@@ -672,18 +676,20 @@ fun ShowAnalysisDialogs(
                 hulling -> GroupTool.HULL
                 collecting -> GroupTool.COLLECT
                 averaging -> GroupTool.MEAN_CENTRE
+                joining -> GroupTool.JOIN_LINES
                 else -> GroupTool.ELLIPSE
             }
             PointLinesDialog(
                 graph = graph,
                 layers = hullable,
                 tool = tool,
-                onDismiss = { hulling = false; collecting = false; averaging = false; ellipsing = false },
+                onDismiss = { hulling = false; collecting = false; averaging = false; ellipsing = false; joining = false },
                 onDone = { about, name ->
                     hulling = false
                     collecting = false
                     averaging = false
                     ellipsing = false
+                    joining = false
                     // Only layer.ellipse leaves groups out.
                     val left = leftOut(about)
                     scope.launch {

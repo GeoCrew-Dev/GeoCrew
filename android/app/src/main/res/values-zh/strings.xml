@@ -632,6 +632,13 @@
         <item quantity="other">已加图层 %1$s；跳过了 %2$d 个没有宽度的面</item>
     </plurals>
     <string name="ai_action_layer_inscribed">给图层的每个面画最大内切圆</string>
+    <string name="tool_join_lines">合并相连的线</string>
+    <string name="join_lines_name">%1$s_合并线</string>
+    <string name="join_lines_by">按哪个字段分开</string>
+    <string name="join_lines_body">把首尾相接的已保存的线（两条两条地接）连成更长的线，全部一起或按某个字段的每个值分开，记下各由几段连成，放进新图层，比如分几段画的一条断层连成一条线。端点要正好在同一处，比如开着吸附画的。三条以上的线交在一处时在那里断开。没保存的修改不算。</string>
+    <string name="join_lines_nothing">图层里没有两个点以上的已保存的线。</string>
+    <string name="join_lines_failed">没能合并线。</string>
+    <string name="ai_action_layer_join_lines">把图层里首尾相接的线连起来，全部一起或按字段的值分开</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
