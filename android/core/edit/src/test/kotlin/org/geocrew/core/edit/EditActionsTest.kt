@@ -292,7 +292,8 @@ class EditActionsTest {
         assertIs<Outcome.Failed>(run(VALUES, """{"layer": "points", "fid": $a, "values": {"dip": "steep"}}"""))
         assertIs<Outcome.Failed>(run(GEOMETRY, """{"layer": "points", "fid": 99, "geometry": null}"""))
         assertIs<Outcome.Failed>(run(GEOMETRY, """{"layer": "points", "fid": $a, "geometry": "here"}"""))
-        assertIs<Outcome.Invalid>(run(DELETE, """{"layer": "points"}"""))
+        // With fid and fids both optional, saying neither is a refusal by the action rather than by the schema.
+        assertIs<Outcome.Failed>(run(DELETE, """{"layer": "points"}"""))
         assertFalse(editing.buffer("points")!!.isModified)
         assertFalse(registry.canUndo(Editing.scope("points")))
         assertIs<Outcome.Done>(run(DELETE, """{"layer": "points", "fid": $a}"""))
