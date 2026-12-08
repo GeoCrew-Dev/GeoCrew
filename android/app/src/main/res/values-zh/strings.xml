@@ -98,6 +98,8 @@
     <string name="about_source">源代码</string>
     <string name="about_licenses">开源许可</string>
     <string name="about_licenses_body">GDAL、PROJ、GEOS、SQLite、MapLibre Native、Kotlin、Jetpack Compose 等库，各自按其开源许可使用。</string>
+    <string name="about_crs_data">坐标系数据</string>
+    <string name="about_crs_data_body">坐标系的定义来自 EPSG 数据集，归国际油气生产者协会（IOGP）所有，随 PROJ 一起提供。按 EPSG 的使用条款使用，按原样提供，不作任何担保。点这里到 epsg.org 看条款。</string>
     <string name="about_map_data">地图数据</string>
     <string name="about_map_data_body">底图 © 天地图（国家地理信息公共服务平台）。</string>
     <string name="about_crashes">闪退记录</string>
