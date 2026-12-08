@@ -28,6 +28,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.SyncClient
 import org.geocrew.core.sync.Transport
@@ -41,6 +42,11 @@ class SyncPullTest {
     // A server whose pulls give the pages set for each since; pushes it takes, keeping them.
     private class FakeServer : Transport {
         val pages = mutableMapOf<Long, String>()
+        val backfills = mutableMapOf<String, String>() // pulls with layers=, by "since|layers"
+        var backfillFails = false
+        var workspaceInfo: String? = null // GET /workspaces/w2, when set
+        var accessInfo: String? = null // GET /workspaces/w2/access, when set
+        val pulls = mutableListOf<String>()
         val pushes = mutableListOf<JsonObject>()
         val resolved = mutableListOf<Pair<String, String>>()
         val files = mutableMapOf<String, ByteArray>()
@@ -58,8 +64,16 @@ class SyncPullTest {
             path == "/api/v1/info" -> Reply(200, """{"protocol": 1, "capabilities": ["sync"], "limits": {"max_push_batch": 100, "max_pull_batch": 100, "max_file_size": 1}}""")
             path == "/api/v1/join" -> Reply(200, """{"workspace": {"id": "w2", "name": "野外组", "leader": "m1"}, "member": {"id": "m2"}, "token": "t2"}""")
             path.contains("/changes?since=") -> {
+                pulls += path
                 val since = path.substringAfter("since=").substringBefore("&").toLong()
-                Reply(200, pages[since] ?: """{"layers": [], "rows": [], "conflicts": [], "seq": $since, "more": false}""")
+                val empty = """{"layers": [], "rows": [], "conflicts": [], "seq": $since, "more": false}"""
+                if ("&layers=" in path && backfillFails) {
+                    Reply(500, """{"error": "internal", "message": "down"}""")
+                } else if ("&layers=" in path) {
+                    Reply(200, backfills["$since|" + path.substringAfter("&layers=").substringBefore("&")] ?: empty)
+                } else {
+                    Reply(200, pages[since] ?: empty)
+                }
             }
             path.endsWith("/rows") -> {
                 val changes = Json.parseToJsonElement(body!!).jsonObject.getValue("changes").jsonArray.map { it.jsonObject }
@@ -70,6 +84,8 @@ class SyncPullTest {
                 Reply(200, buildJsonObject { put("results", results); put("seq", 100) }.toString())
             }
             path.endsWith("/members") -> Reply(200, """[{"id": "m1", "nickname": "张三"}, {"id": "m2", "nickname": "李四"}]""")
+            path == "/api/v1/workspaces/w2" && workspaceInfo != null -> Reply(200, workspaceInfo!!)
+            path == "/api/v1/workspaces/w2/access" && accessInfo != null -> Reply(200, accessInfo!!)
             path.endsWith("/resolve") -> {
                 val id = path.substringAfter("/conflicts/").substringBefore("/")
                 resolved += id to Json.parseToJsonElement(body!!).jsonObject.getValue("choose").jsonPrimitive.content
@@ -178,6 +194,105 @@ class SyncPullTest {
     }
 
     @Test
+    fun layersSeenAnewArePulledAgainFromTheStart() {
+        fun layer(id: String, name: String) = """{"id": "$id", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field(name, 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        fun row(layer: String, id: String, seq: Long) =
+            """{"layer": "$layer", "id": "$id", "conflicted": false, "deleted": null, "fields": {"f1": ${field(id, seq)}, "geom": ${point(114.3, seq)}}}"""
+        // Joined while only 野外点 showed; 钻孔 and its holes were there already, hidden from this member.
+        server.pages[0] = """{"layers": [${layer("L1", "野外点")}], "rows": [${row("L1", "r1", 2)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+
+        // 钻孔 shows now (protocol v1 10.4): its layer and rows are older than seq 5, so only a pull from the start brings them.
+        server.backfills["0|L2"] = """{"layers": [${layer("L2", "钻孔")}], "rows": [${row("L2", "h1", 3)}], "conflicts": [], "seq": 3, "more": true}"""
+        server.backfills["3|L2"] = """{"layers": [], "rows": [${row("L2", "h2", 4)}], "conflicts": [], "seq": 5, "more": false}"""
+        val sync = ProjectSync(project, SyncClient(server), SyncAccount("http://fake", "w2", "m2", "t2"))
+        sync.queueBackfill(setOf("L2"))
+        val pulled = sync.pull(100)
+        assertEquals(2, pulled.rows)
+        assertEquals(setOf("L1", "L2"), project.layers.map { it.id }.toSet())
+        assertTrue(project.data { Outbox.fidOf(it, "L2", "h1") } != null && project.data { Outbox.fidOf(it, "L2", "h2") } != null)
+        project.data { ds ->
+            val kept = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
+            assertEquals("5", kept[ProjectFormat.PULLED_KEY], "the backfill's seq is not the project's")
+            assertNull(kept[ProjectFormat.BACKFILL_KEY], "done, so no longer queued")
+        }
+
+        // Done once: the next pull asks for no layers.
+        server.pulls.clear()
+        sync.pull(100)
+        assertTrue(server.pulls.none { "layers=" in it }, server.pulls.toString())
+    }
+
+    @Test
+    fun accessWidenedOnTheMembersPageIsStillPulledAgain() {
+        fun layer(id: String, name: String) = """{"id": "$id", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field(name, 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        fun row(layer: String, id: String, seq: Long) =
+            """{"layer": "$layer", "id": "$id", "conflicted": false, "deleted": null, "fields": {"f1": ${field(id, seq)}, "geom": ${point(114.3, seq)}}}"""
+        fun access(version: Int, layers: String) =
+            """{"access_version": $version, "leader": false, "permissions": {"view_rows": "all", "keep_rows": "all"}, "layers": {$layers}}"""
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 1}"""
+        server.accessInfo = access(1, """"L1": {"view_rows": "all"}""")
+        server.pages[0] = """{"layers": [${layer("L1", "野外点")}], "rows": [${row("L1", "r1", 2)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+
+        // 钻孔 shows now. The members page comes to know it first and keeps the new access: the next sync still pulls it
+        // again from the start (protocol v1 10.4), though it finds the access it has unchanged.
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 2}"""
+        server.accessInfo = access(2, """"L1": {"view_rows": "all"}, "L2": {"view_rows": "all"}""")
+        server.backfills["0|L2"] = """{"layers": [${layer("L2", "钻孔")}], "rows": [${row("L2", "h1", 3)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.MEMBERS))
+        output(run(SyncActions.NOW))
+        assertTrue(project.data { Outbox.fidOf(it, "L2", "h1") } != null, server.pulls.toString())
+    }
+
+    @Test
+    fun rowsThatComeBeforeTheirLayerAreNotLost() {
+        // 野外点 was renamed at seq 6, so the page with its first row (seq 2) does not carry it (protocol v1 8.2).
+        val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 6,
+            "name": ${field("野外点", 6)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        fun row(id: String, seq: Long) =
+            """{"layer": "L1", "id": "$id", "conflicted": false, "deleted": null, "fields": {"f1": ${field(id, seq)}, "geom": ${point(114.3, seq)}}}"""
+        server.pages[0] = """{"layers": [], "rows": [${row("r1", 2)}], "conflicts": [], "seq": 5, "more": true}"""
+        server.pages[5] = """{"layers": [$layer], "rows": [${row("r2", 7)}], "conflicts": [], "seq": 8, "more": false}"""
+        server.backfills["0|L1"] = """{"layers": [$layer], "rows": [${row("r1", 2)}, ${row("r2", 7)}], "conflicts": [], "seq": 8, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+        assertTrue(project.data { Outbox.fidOf(it, "L1", "r1") } != null, "pulled again from the start once its layer was made")
+        assertTrue(project.data { Outbox.fidOf(it, "L1", "r2") } != null)
+        project.data { ds ->
+            val kept = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
+            assertEquals("8", kept[ProjectFormat.PULLED_KEY])
+            assertNull(kept[ProjectFormat.BACKFILL_KEY], "done, so no longer queued")
+        }
+    }
+
+    @Test
+    fun aBackfillThatFailsWaitsAndThePullStands() {
+        val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        fun row(id: String, seq: Long) =
+            """{"layer": "L1", "id": "$id", "conflicted": false, "deleted": null, "fields": {"f1": ${field(id, seq)}, "geom": ${point(114.3, seq)}}}"""
+        server.pages[0] = """{"layers": [$layer], "rows": [${row("r1", 2)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+
+        server.backfillFails = true
+        server.pages[5] = """{"layers": [], "rows": [${row("r2", 6)}], "conflicts": [], "seq": 6, "more": false}"""
+        val sync = ProjectSync(project, SyncClient(server), SyncAccount("http://fake", "w2", "m2", "t2"))
+        sync.queueBackfill(setOf("L2"))
+        assertEquals(1, sync.pull(100).rows, "the pull before the backfill stands")
+        project.data { ds ->
+            val kept = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
+            assertEquals("6", kept[ProjectFormat.PULLED_KEY])
+            assertEquals("L2", kept[ProjectFormat.BACKFILL_KEY], "left for the next sync")
+        }
+    }
+
+    @Test
     fun aPlaceInConflictComesInTheCrsAsked() {
         val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
             "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
@@ -215,6 +330,12 @@ class SyncPullTest {
         val lost = c.getValue("lost").jsonObject
         assertEquals(Triple("D001", "张三", false), Triple(kept.getValue("value").jsonPrimitive.content, kept.getValue("by").jsonPrimitive.content, kept.getValue("mine").jsonPrimitive.content.toBoolean()))
         assertEquals(Triple("D009", "李四", true), Triple(lost.getValue("value").jsonPrimitive.content, lost.getValue("by").jsonPrimitive.content, lost.getValue("mine").jsonPrimitive.content.toBoolean()))
+        // One side is this phone's, so it may settle it (protocol v1 8.3); a member on neither side, not the leader, may not.
+        assertTrue(c.getValue("settles").jsonPrimitive.content.toBoolean())
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m2\"', '\"m9\"') WHERE id = 'k1'") }
+        val others = output(run(SyncActions.CONFLICTS)).getValue("conflicts").jsonArray.single().jsonObject
+        assertFalse(others.getValue("settles").jsonPrimitive.content.toBoolean())
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m9\"', '\"m2\"') WHERE id = 'k1'") }
 
         // The lost value back: the server makes the change, and it comes in at once.
         server.pages[8] = """{"layers": [], "rows": [{"layer": "L1", "id": "r1", "conflicted": false, "deleted": null,

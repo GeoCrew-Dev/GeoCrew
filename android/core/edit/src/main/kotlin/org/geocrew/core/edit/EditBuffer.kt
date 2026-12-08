@@ -98,6 +98,24 @@ interface Journal {
     fun rewrite(entries: List<JournalEntry>)
 
     fun clear() = rewrite(emptyList())
+
+    /**
+     * Whether a buffer started on this journal would find something in it: edits a crash left, or a save that may
+     * not have ended, which [EditBuffer.recover] settles by what the store has then. A journal of edits all taken back
+     * holds nothing.
+     */
+    fun holdsEdits(): Boolean {
+        val changed = HashSet<Long>()
+        var saving = false
+        for (entry in entries()) {
+            when (entry) {
+                is JournalEntry.Set -> if (entry.slot.isEmpty) changed.remove(entry.fid) else changed.add(entry.fid)
+                is JournalEntry.Saving -> saving = true
+                JournalEntry.Failed -> saving = false
+            }
+        }
+        return changed.isNotEmpty() || saving
+    }
 }
 
 /** A journal in memory only: for tests, and for layers nothing needs to outlive a crash. */
@@ -170,7 +188,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
 
     /** Adds a new feature, with [attachments] if any; fields left out of [properties] are null. */
     fun add(geometry: JsonObject?, properties: JsonObject = NO_VALUES, attachments: List<Attachment> = emptyList()): Edit {
-        require(store.capabilities.add) { "this layer does not take new features" }
+        if (!store.capabilities.add) throw ReadOnlyLayer("this layer does not take new features")
         checkValues(properties)
         checkAttachments(attachments)
         val fid = nextNew--
@@ -370,7 +388,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         val slot = slot(fid)
         val exists = if (fid < 0) slot.added != null else !slot.deleted && store.feature(fid) != null
         require(exists) { "there is no feature $fid" }
-        require(fid < 0 || allowed) { "this layer does not allow $what its features" }
+        if (fid >= 0 && !allowed) throw ReadOnlyLayer("this layer does not allow $what its features")
         return slot
     }
 
@@ -402,3 +420,6 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         if (slot.isEmpty) slots.remove(fid) else slots[fid] = slot
     }
 }
+
+/** An edit the layer's store does not take (its [Capabilities]): the layer may only be looked at. */
+class ReadOnlyLayer(message: String) : IllegalArgumentException(message)

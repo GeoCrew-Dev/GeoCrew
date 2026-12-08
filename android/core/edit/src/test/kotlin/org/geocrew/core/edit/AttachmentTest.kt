@@ -103,6 +103,12 @@ class AttachmentTest {
         val kept = """{"id": "${first.id}", "file": "$file", "type": "image/jpeg", "size": 10}"""
         assertIs<Outcome.Done>(run(Editing.ATTACHMENTS, """{"layer": "points", "fid": $fid, "attachments": [$kept, {"file": "${"d".repeat(64)}", "type": "audio/mp4", "size": 5}]}"""))
         assertEquals(first.id, project.attachments("points", fid)!!.first().id, "one it had keeps its id")
+        val other = (run(Editing.ADD, """{"layer": "points", "attachments": [$kept]}""") as Outcome.Done).output.jsonObject.getValue("fid").jsonPrimitive.long
+        assertNotEquals(first.id, project.attachments("points", other)!!.single().id, "another feature's, given to a new one, is a new attachment")
+        assertIs<Outcome.Done>(run(Editing.ATTACHMENTS, """{"layer": "points", "fid": $other, "attachments": [$kept]}"""))
+        assertNotEquals(first.id, project.attachments("points", other)!!.single().id, "and given to one there already")
+        assertIs<Outcome.Failed>(run(Editing.ATTACHMENTS, """{"layer": "points", "fid": $other, "attachments": [$kept, $kept]}"""), "still once on a feature")
+        assertIs<Outcome.Done>(run(Editing.DELETE, """{"layer": "points", "fid": $other}"""))
 
         val moved = run(Editing.MOVE, """{"layer": "points", "fid": $fid, "to": "planes"}""")
         val to = (moved as Outcome.Done).output.jsonObject.getValue("fid").jsonPrimitive.long

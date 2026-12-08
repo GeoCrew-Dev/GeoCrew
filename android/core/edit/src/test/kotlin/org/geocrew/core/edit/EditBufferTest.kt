@@ -219,10 +219,10 @@ class EditBufferTest {
         val store = FakeStore(Capabilities(add = false, update = false, delete = false, transactions = false))
         val buffer = EditBuffer(store, journal)
         val a = store.put("a")
-        assertFailsWith<IllegalArgumentException> { buffer.add(point(0, 0)) }
-        assertFailsWith<IllegalArgumentException> { buffer.changeValues(a, json("""{"rock": "x"}""")) }
-        assertFailsWith<IllegalArgumentException> { buffer.changeGeometry(a, null) }
-        assertFailsWith<IllegalArgumentException> { buffer.delete(a) }
+        assertFailsWith<ReadOnlyLayer> { buffer.add(point(0, 0)) }
+        assertFailsWith<ReadOnlyLayer> { buffer.changeValues(a, json("""{"rock": "x"}""")) }
+        assertFailsWith<ReadOnlyLayer> { buffer.changeGeometry(a, null) }
+        assertFailsWith<ReadOnlyLayer> { buffer.delete(a) }
         assertFalse(buffer.isModified)
     }
 

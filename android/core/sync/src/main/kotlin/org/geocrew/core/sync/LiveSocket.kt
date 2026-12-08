@@ -48,7 +48,8 @@ class LiveSocket internal constructor(private val socket: Socket?, input: InputS
             var length = (second and 0x7f).toLong()
             if (length == 126L) length = ((read() shl 8) or read()).toLong()
             if (length == 127L) length = (0 until 8).fold(0L) { n, _ -> (n shl 8) or read().toLong() }
-            if (length > MAX_MESSAGE) throw IOException("a message of $length bytes")
+            // A 64-bit length must have its top bit clear (RFC 6455 5.2); one that is set reads as negative here.
+            if (length < 0 || length > MAX_MESSAGE) throw IOException("a message of $length bytes")
             val mask = if (masked) ByteArray(4) { read().toByte() } else null
             val payload = ByteArray(length.toInt())
             readFully(payload)

@@ -29,6 +29,19 @@ class FileJournalTest {
     }
 
     @Test
+    fun holdsEditsUntilTheyAreSavedOrDropped() {
+        assertFalse(journal.holdsEdits(), "empty")
+        journal.append(a)
+        assertTrue(journal.holdsEdits(), "an edit")
+        journal.append(JournalEntry.Set(-1, Slot()))
+        assertFalse(journal.holdsEdits(), "the edit undone")
+        journal.append(JournalEntry.Saving(7))
+        assertTrue(journal.holdsEdits(), "a save cut short")
+        journal.append(JournalEntry.Failed)
+        assertFalse(journal.holdsEdits(), "the save given up")
+    }
+
+    @Test
     fun aLineCutShortIsIgnored() {
         journal.append(a)
         file.appendText("""{"type":"set","fid":3,"slo""")

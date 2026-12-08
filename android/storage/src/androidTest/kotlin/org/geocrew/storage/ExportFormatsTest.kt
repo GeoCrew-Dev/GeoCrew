@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,6 +18,8 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.nativelib.GeoCrewNative
+import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,12 +30,13 @@ class ExportFormatsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val root = File(context.filesDir, "GeoCrew-formats")
     private lateinit var registry: ActionRegistry
+    private lateinit var workspace: Workspace
 
     @Before
     fun setUp() {
         NativeData.setup(context)
         root.deleteRecursively()
-        val workspace = Workspace(Projects(root, File(context.noBackupFilesDir, "journals-formats").apply { deleteRecursively() }))
+        workspace = Workspace(Projects(root, File(context.noBackupFilesDir, "journals-formats").apply { deleteRecursively() }))
         registry = ActionRegistry().apply { workspace.actions.forEach(::register) }
         run(Workspace.CREATE, """{"name": "格式", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
@@ -57,11 +61,45 @@ class ExportFormatsTest {
     private fun entries(zip: File): List<String> = ZipFile(zip).use { z -> z.entries().toList().map { it.name } }
 
     @Test
+    fun aLayerOfMixedGeometryGoesOutAsAShapefileForEachKind() {
+        val source = File(context.cacheDir, "mixed.gpkg").apply { delete() }
+        VectorDataset.create(source.path, "GPKG").use { ds ->
+            ds.createLayer("混合", "GEOMETRY", "EPSG:4326", """[{"name": "名称", "type": "string"}]""")
+            ds.add("混合", """{"geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"名称": "P1"}}""")
+            ds.add("混合", """{"geometry": {"type": "MultiPoint", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}, "properties": {"名称": "P2"}}""")
+            ds.add("混合", """{"geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {"名称": "L1"}}""")
+            ds.add("混合", """{"geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "A1"}}""")
+        }
+        VectorDataset.open(source.path, update = false, wal = false).use { workspace.current!!.importLayer(it, "混合", "混合") }
+
+        val zip = export("""{"format": "shp", "layer": "混合", "language": "zh"}""")
+        val names = entries(zip)
+        assertTrue(listOf("混合_点", "混合_线", "混合_面").all { "$it.shp" in names && "$it.dbf" in names }, names.toString())
+        // The two points, one of them multi-part, go in one file of multipoints.
+        val folder = File(context.cacheDir, "mixed-out").apply { deleteRecursively(); mkdirs() }
+        ZipFile(zip).use { z -> z.entries().toList().forEach { e -> z.getInputStream(e).use { File(folder, e.name).outputStream().use(it::copyTo) } } }
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("vector", "info", "--format", "json", File(folder, "混合_点.shp").path))).jsonObject
+        val layer = info.getValue("layers").jsonArray.single().jsonObject
+        assertEquals(2, layer.getValue("featureCount").jsonPrimitive.int, layer.toString())
+
+        // The whole project's export has them beside the other layers.
+        assertEquals(6, entries(export("""{"format": "shp", "language": "zh"}""")).count { it.endsWith(".shp") })
+    }
+
+    @Test
     fun aLayerGoesOutInEveryFormat() {
         val shp = export("""{"format": "shp", "layer": "野外点"}""")
         assertTrue(shp.name.endsWith(".zip"))
         assertTrue(listOf("shp", "shx", "dbf", "prj", "cpg").all { ext -> entries(shp).any { it == "野外点.$ext" } }, entries(shp).toString())
         ZipFile(shp).use { z -> assertEquals("UTF-8", z.getInputStream(z.getEntry("野外点.cpg")).reader().readText().trim()) }
+
+        // In GBK the text is in GBK, which older Chinese programs read without the code page file.
+        val gbk = export("""{"format": "shp-gbk", "layer": "野外点"}""")
+        ZipFile(gbk).use { z ->
+            val dbf = z.getInputStream(z.getEntry("野外点.dbf")).readBytes()
+            val wanted = "花岗岩".toByteArray(charset("GBK"))
+            assertTrue(dbf.toList().windowed(wanted.size).any { it == wanted.toList() }, "the value in GBK")
+        }
 
         val geojson = Json.parseToJsonElement(export("""{"format": "geojson", "layer": "野外点"}""").readText()).jsonObject
         val point = geojson.getValue("features").jsonArray.single().jsonObject

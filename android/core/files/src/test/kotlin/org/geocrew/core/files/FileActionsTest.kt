@@ -146,4 +146,45 @@ class FileActionsTest {
         assertTrue(NaturalOrder.compare("D010", "D9") > 0)
         assertTrue(NaturalOrder.compare("a", "B") < 0)
     }
+    @Test
+    fun zipsAndUnzipsWithChineseNames() {
+        val folder = File(geocrew, "导出").apply { mkdir() }
+        File(folder, "野外点.shp").writeText("shape")
+        File(folder, "野外点.dbf").writeText("table")
+        File(folder, "照片").mkdir()
+        File(folder, "照片/1.jpg").writeText("jpg")
+        val paths = listOf("野外点.shp", "野外点.dbf", "照片").joinToString { json(File(folder, it)) }
+        val zip = File(done(FileActions.ZIP, """{"paths": [$paths]}""").getValue("path").jsonPrimitive.content)
+        assertEquals(File(folder, "野外点.zip"), zip, "named after the first, beside them")
+        assertEquals(File(folder, "野外点 (2).zip").path, done(FileActions.ZIP, """{"paths": [${json(File(folder, "野外点.shp"))}]}""").getValue("path").jsonPrimitive.content)
+        val out = File(done(FileActions.UNZIP, """{"path": ${json(zip)}}""").getValue("path").jsonPrimitive.content)
+        assertEquals(File(folder, "野外点"), out)
+        assertEquals(listOf("shape", "table", "jpg"), listOf("野外点.shp", "野外点.dbf", "照片/1.jpg").map { File(out, it).readText() })
+        assertEquals(File(folder, "野外点 (2)").path, done(FileActions.UNZIP, """{"path": ${json(zip)}}""").getValue("path").jsonPrimitive.content, "a folder already there is left alone")
+        assertEquals(FileActions.OUTSIDE, failed(FileActions.ZIP, """{"paths": [${json(File(folder, "野外点.shp"))}, ${json(File(folder, "照片/1.jpg"))}]}"""), "all from one folder")
+        assertEquals(FileActions.UNREADABLE, failed(FileActions.UNZIP, """{"path": ${json(File(folder, "野外点.shp"))}}"""))
+    }
+
+    @Test
+    fun unzipsGbkNamesAndNothingOutsideItsFolder() {
+        val zip = File(storage, "旧.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream(), java.nio.charset.Charset.forName("GBK")).use { out ->
+            for ((name, text) in listOf("花岗岩.txt" to "a", "../逃出.txt" to "b", "子/片麻岩.txt" to "c")) {
+                out.putNextEntry(java.util.zip.ZipEntry(name))
+                out.write(text.toByteArray())
+                out.closeEntry()
+            }
+        }
+        val out = File(done(FileActions.UNZIP, """{"path": ${json(zip)}}""").getValue("path").jsonPrimitive.content)
+        assertEquals(File(storage, "旧"), out)
+        assertEquals("a", File(out, "花岗岩.txt").readText(), "GBK names read as GBK")
+        assertEquals("c", File(out, "子/片麻岩.txt").readText())
+        assertFalse(File(storage, "逃出.txt").exists(), "nothing written outside")
+        assertEquals(FileActions.OUTSIDE, failed(FileActions.UNZIP, """{"path": ${json(zip)}}""", Caller.AI), "the AI stays in the GeoCrew folder")
+        open = File(geocrew, "工程").apply { mkdir() }
+        File(open, "工程.gpkg").writeText("db")
+        assertEquals(FileActions.BUSY, failed(FileActions.ZIP, """{"paths": [${json(open!!)}]}"""))
+        val inside = File(open, "a.zip").apply { zip.copyTo(this) }
+        assertEquals(FileActions.BUSY, failed(FileActions.UNZIP, """{"path": ${json(inside)}}"""))
+    }
 }

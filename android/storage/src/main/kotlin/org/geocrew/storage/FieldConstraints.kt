@@ -213,7 +213,7 @@ internal object FieldConstraints {
     // The name of an enum constraint holding [options] in that order: the one already there, or a new one, one row
     // for each option. Written as sets are, cut short past a few; no slash, which GDAL's JSON takes for a path.
     private fun namedOptions(dataset: VectorDataset, options: List<String>): String {
-        val joined = options.joinToString(", ")
+        val joined = options.joinToString(", ").replace('/', '／')
         val base = "{" + (if (joined.length <= OPTIONS_NAME) joined else joined.take(OPTIONS_NAME - 1) + "…") + "}"
         var name = base
         var n = 1

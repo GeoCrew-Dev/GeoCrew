@@ -555,6 +555,7 @@
     <string name="format_kml" translatable="false">KML</string>
     <string name="format_gpkg" translatable="false">GeoPackage</string>
     <string name="format_shp" translatable="false">Shapefile</string>
+    <string name="format_shp_gbk">Shapefile (GBK, for older Chinese software)</string>
     <string name="format_geojson" translatable="false">GeoJSON</string>
     <string name="format_csv" translatable="false">CSV</string>
     <string name="format_xlsx" translatable="false">Excel</string>
