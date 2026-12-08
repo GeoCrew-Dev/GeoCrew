@@ -497,6 +497,17 @@
         <item quantity="other">已加图层 %1$s；有 %2$d 个点离得太近，没留下</item>
     </plurals>
     <string name="ai_action_layer_thin">复制图层的点，离得太近的只留一个</string>
+    <string name="tool_cluster">点聚类</string>
+    <string name="cluster_name">%1$s_聚类</string>
+    <string name="cluster_metres">相隔多近算挨着（米）</string>
+    <string name="cluster_least">至少几个点挨着才成一类</string>
+    <string name="cluster_least_wrong">1 到 %1$d</string>
+    <string name="cluster_body">把已保存的点复制到新图层，带原来的值和聚类号：一个点在这个距离内（连它自己）有够数的点，就成一类，挨着它的点也归进来，再接着往外找。哪一类都挨不上的点没有聚类号。没保存的修改不算。</string>
+    <string name="cluster_failed">没能聚类。</string>
+    <plurals name="cluster_done">
+        <item quantity="other">已加图层 %1$s，共 %2$d 类</item>
+    </plurals>
+    <string name="ai_action_layer_cluster">把挨在一起的点编成一类一类</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

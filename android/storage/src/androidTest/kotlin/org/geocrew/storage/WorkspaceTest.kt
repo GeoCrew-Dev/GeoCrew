@@ -1262,6 +1262,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsNearEnoughOthersAreClusteredAndTheRestAreInNone() {
+        val chain = listOf(0.0, 8.0, 16.0, 24.0).map { doubleArrayOf(it, 0.0) }
+        val apart = listOf(doubleArrayOf(100.0, 0.0), doubleArrayOf(105.0, 0.0), doubleArrayOf(300.0, 0.0), null)
+        assertEquals(
+            listOf(1, 1, 1, 1, 2, 2, null, null),
+            clustersOf(chain + apart, 10.0, 2),
+            "a chain each 8 m from the next is one cluster however long; a pair is another; a lone point and one with no place are in none",
+        )
+        assertEquals(listOf(1, 1, 1, 1, null, null, null, null), clustersOf(chain + apart, 10.0, 3), "a pair is not enough for three")
+        assertEquals(listOf(1, 2, 3), clustersOf(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(50.0, 0.0), doubleArrayOf(100.0, 0.0)), 10.0, 1), "alone is enough for one")
+        assertFailsWith<IllegalArgumentException> { clustersOf(chain, 0.0, 2) }
+
+        run(Workspace.CREATE, """{"name": "点聚类", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "化探样", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化探样", "name": "聚类号", "type": "string"}""")
+        run(Editing.START, """{"layer": "化探样"}""")
+        // 0.0001 degrees of latitude is about 11 m.
+        for ((i, y) in listOf("30.6", "30.6001", "30.6002", "30.61", "30.6101", "30.62").withIndex()) {
+            run(Editing.ADD, """{"layer": "化探样", "geometry": {"type": "Point", "coordinates": [114.3, $y]}, "properties": {"点名": "S$i", "聚类号": "旧"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.CLUSTER, """{"layer": "化探样", "metres": 20}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.CLUSTER, """{"layer": "地块", "metres": 20}""") as Outcome.Failed).code)
+
+        val out = output(run(Workspace.CLUSTER, """{"layer": "化探样", "metres": 20, "least": 2, "language": "zh"}"""))
+        assertEquals(2, out.getValue("clusters").jsonPrimitive.int)
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "化探样_clusters" }
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val numbered = output(run(Workspace.FEATURES, """{"layer": "化探样_clusters"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("S0", "S1", "S2", "S3", "S4", "S5"), numbered.map { it.getValue("点名").jsonPrimitive.content }, "every point, with its values")
+        assertEquals(
+            listOf(1, 1, 1, 2, 2, null),
+            numbered.map { it["聚类号2"]?.jsonPrimitive?.contentOrNull?.toInt() },
+            "the field taken, so numbered; the lone point in none",
+        )
+        assertEquals("旧", numbered.first().getValue("聚类号").jsonPrimitive.content)
+    }
+
+    @Test
     fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
         run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

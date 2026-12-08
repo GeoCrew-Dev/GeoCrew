@@ -513,6 +513,18 @@
         <item quantity="other">Added the layer %1$s; %2$d points were left out for lying too close</item>
     </plurals>
     <string name="ai_action_layer_thin">Copy the points of a layer, leaving out those that lie too close to one another</string>
+    <string name="tool_cluster">Cluster points</string>
+    <string name="cluster_name">%1$s clusters</string>
+    <string name="cluster_metres">Points this near are neighbours (m)</string>
+    <string name="cluster_least">Points needed to start a cluster</string>
+    <string name="cluster_least_wrong">From 1 to %1$d</string>
+    <string name="cluster_body">Copies the saved points into a new layer, each with its values and the number of its cluster: a point with at least that many points this near (itself among them) starts a cluster, and the points near it join, and so on. A point near no cluster gets no number. Unsaved edits are left out.</string>
+    <string name="cluster_failed">The points could not be clustered.</string>
+    <plurals name="cluster_done">
+        <item quantity="one">Added the layer %1$s, with %2$d cluster</item>
+        <item quantity="other">Added the layer %1$s, with %2$d clusters</item>
+    </plurals>
+    <string name="ai_action_layer_cluster">Number the clusters of points that lie near one another</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

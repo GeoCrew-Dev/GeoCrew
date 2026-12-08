@@ -383,6 +383,7 @@ fun MapScreen(
     var scattering by remember { mutableStateOf(false) }
     var summarizing by remember { mutableStateOf(false) }
     var thinning by remember { mutableStateOf(false) }
+    var clustering by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1880,6 +1881,7 @@ fun MapScreen(
             MapTool.RANDOM_POINTS -> scattering = true
             MapTool.SUMMARIZE -> summarizing = true
             MapTool.THIN -> thinning = true
+            MapTool.CLUSTER -> clustering = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2852,6 +2854,21 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (clustering) {
+        ClusterDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            onDismiss = { clustering = false },
+            onDone = { about, name, clusters ->
+                clustering = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
                 }
             },
         )
