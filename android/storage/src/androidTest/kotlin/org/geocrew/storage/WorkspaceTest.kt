@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -1288,6 +1289,46 @@ class WorkspaceTest {
         assertEquals(listOf("D0", "D2"), kept, "the first of each cluster kept, with its values")
         val all = output(run(Workspace.THIN, """{"layer": "野外点", "metres": 0.1, "name": "全留"}"""))
         assertEquals(0, all.getValue("left_out").jsonPrimitive.int, "none that close")
+    }
+
+    @Test
+    fun featuresRepeatingOneBeforeAreLeftOut() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        assertEquals(shapeOf(g("""{"type": "Point", "coordinates": [1, 2]}""")), shapeOf(g("""{"type": "Point", "coordinates": [1.0, 2.0]}""")))
+        assertNotEquals(shapeOf(g("""{"type": "Point", "coordinates": [1, 2]}""")), shapeOf(g("""{"type": "Point", "coordinates": [1, 3]}""")))
+        assertNull(shapeOf(null))
+
+        run(Workspace.CREATE, """{"name": "去重", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        for (l in listOf("野外点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        // The same place and name twice, the same place with another name, and another place.
+        for ((name, x) in listOf("D0" to "114.3", "D0" to "114.3", "D2" to "114.3", "D3" to "114.31")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"点名": "$name"}}""")
+        }
+        for (name in listOf("F1", "F1")) {
+            run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {"名称": "$name"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.DEDUPE, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.DEDUPE, """{"layer": "空点"}""") as Outcome.Failed).code)
+        fun names(layer: String, field: String = "点名") = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue(field).jsonPrimitive.content }
+
+        val out = output(run(Workspace.DEDUPE, """{"layer": "野外点"}"""))
+        assertEquals(1, out.getValue("left_out").jsonPrimitive.int)
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_deduped" }
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        assertEquals(listOf("D0", "D2", "D3"), names("野外点_deduped"), "a repeat of place and values left out")
+        val shapes = output(run(Workspace.DEDUPE, """{"layer": "野外点", "shape_only": true, "name": "只看位置"}"""))
+        assertEquals(2, shapes.getValue("left_out").jsonPrimitive.int)
+        assertEquals(listOf("D0", "D3"), names("只看位置"), "the same place whatever the values")
+        assertEquals(4, names("野外点").size, "the layer stays as it is")
+
+        assertEquals(1, output(run(Workspace.DEDUPE, """{"layer": "断层"}""")).getValue("left_out").jsonPrimitive.int)
+        assertEquals(listOf("F1"), names("断层_deduped", "名称"), "lines too")
+        assertEquals(Workspace.NO_DUPLICATES, (run(Workspace.DEDUPE, """{"layer": "断层_deduped"}""") as Outcome.Failed).code)
     }
 
     @Test

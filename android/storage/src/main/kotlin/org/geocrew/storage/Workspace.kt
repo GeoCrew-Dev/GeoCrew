@@ -1008,6 +1008,31 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            DEDUPE, "Leave out repeated features",
+            "Adds a layer to the open project: the saved features of a layer, in the order they were added, less each one with " +
+                "the same geometry and the same values as one before it (with shape_only true, the same geometry whatever the " +
+                "values), such as a point recorded twice or a layer imported twice into one; features with no geometry are all kept. " +
+                "With their values, in the layer's CRS, named name (numbered when taken; the layer's name and _deduped unless given). " +
+                "left_out says how many were left out. Fails with no_duplicates when none repeats. The layer may have no unsaved " +
+                "edits. Saved at once, not undone",
+            Risk.EDIT, DEDUPE_PARAMS, """{"layer": "野外点", "shape_only": true}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val shapeOnly = (p["shape_only"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_deduped"
+            val leftOut = try {
+                dedupeLayer(project, layer, shapeOnly, name).second
+            } catch (e: NoDuplicates) {
+                return@WorkspaceAction ActionResult.Failed(NO_DUPLICATES, e.message ?: "none repeats")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             CLUSTER, "Cluster points",
             "Adds a layer of points to the open project: the saved point features of a layer, with their values and the number of " +
                 "their cluster by DBSCAN (a point with at least least points, itself among them, within metres starts or grows a " +
@@ -2034,6 +2059,10 @@ class Workspace(private val projects: Projects) {
         const val THIN = "layer.thin"
         const val CLUSTER = "layer.cluster"
         const val LINE_LENGTH = "layer.line_length"
+        const val DEDUPE = "layer.dedupe"
+
+        /** layer.dedupe found no feature that repeats another. */
+        const val NO_DUPLICATES = "no_duplicates"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
@@ -2286,6 +2315,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val DEDUPE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "shape_only": {"type": "boolean"}}}""",
         )
         private val LINE_LENGTH_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "lines"],

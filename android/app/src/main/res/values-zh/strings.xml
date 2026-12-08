@@ -517,6 +517,18 @@
     <string name="line_length_no_layers">需要一个面图层和一个线图层。</string>
     <string name="line_length_failed">没能量线长。</string>
     <string name="ai_action_layer_line_length">量一个图层的线落在另一个图层每个面里的长度</string>
+    <string name="tool_dedupe">去掉重复要素</string>
+    <string name="dedupe_name">%1$s_去重</string>
+    <string name="dedupe_body">已保存的要素复制进新图层，和前面某个要素形状一样、值也一样的不要，比如同一个点记了两次、同一个文件导入了两次。没有位置的要素都留下。原图层不变。没保存的修改不算。</string>
+    <string name="dedupe_shape_only">位置一样就算重复</string>
+    <string name="dedupe_shape_only_hint">形状和前面某个要素一样就不要，不管值一不一样。留下的是最早的那个。</string>
+    <string name="dedupe_none">没有重复的要素，没有生成图层。</string>
+    <string name="dedupe_empty">图层里没有已保存的要素。</string>
+    <string name="dedupe_failed">没有去掉重复的要素。</string>
+    <plurals name="dedupe_left_out">
+        <item quantity="other">已加图层 %1$s；去掉了 %2$d 个重复的要素</item>
+    </plurals>
+    <string name="ai_action_layer_dedupe">复制图层，去掉和前面要素重复的</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

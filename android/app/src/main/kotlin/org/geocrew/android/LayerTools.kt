@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.CropDin
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FormatShapes
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
@@ -118,6 +119,26 @@ fun CentroidsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
         graph, layers, Workspace.CENTROIDS, Icons.Rounded.CenterFocusStrong, R.string.tool_centroids, R.string.centroids_name,
         R.string.centroids_body, R.string.simplify_no_layers, R.string.centroids_failed, onDismiss, onDone,
         option = "inside", optionLabel = R.string.centroids_inside, optionHint = R.string.centroids_inside_hint,
+    )
+
+/** What [DedupeDialog] says for each failure of layer.dedupe that is not a fault. */
+val dedupeProblems: Map<String, Int> = mapOf(
+    Workspace.NO_DUPLICATES to R.string.dedupe_none,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.dedupe_empty,
+)
+
+/**
+ * A layer less the features that repeat one before them (the tool 去掉重复要素
+ * under 分析), in a new layer made with the action layer.dedupe; as
+ * [MakeValidDialog], for layers of any kind. A switch, off at first, counts
+ * the same place as a repeat whatever the values.
+ */
+@Composable
+fun DedupeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.DEDUPE, Icons.Rounded.FileCopy, R.string.tool_dedupe, R.string.dedupe_name,
+        R.string.dedupe_body, R.string.swap_no_layers, R.string.dedupe_failed, onDismiss, onDone,
+        problems = dedupeProblems, option = "shape_only", optionLabel = R.string.dedupe_shape_only, optionHint = R.string.dedupe_shape_only_hint,
     )
 
 /**

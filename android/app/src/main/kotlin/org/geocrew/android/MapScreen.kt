@@ -385,6 +385,7 @@ fun MapScreen(
     var thinning by remember { mutableStateOf(false) }
     var clustering by remember { mutableStateOf(false) }
     var measuringLines by remember { mutableStateOf(false) }
+    var deduping by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1884,6 +1885,7 @@ fun MapScreen(
             MapTool.THIN -> thinning = true
             MapTool.CLUSTER -> clustering = true
             MapTool.LINE_LENGTH -> measuringLines = true
+            MapTool.DEDUPE -> deduping = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2888,6 +2890,22 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                }
+            },
+        )
+    }
+    if (deduping) {
+        DedupeDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            onDismiss = { deduping = false },
+            onDone = { about, name ->
+                deduping = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.dedupe_left_out, left, name, left))
                 }
             },
         )

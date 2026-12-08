@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatShapes
@@ -178,6 +179,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     THIN("thin", R.string.menu_analysis, R.string.tool_thin, Icons.Rounded.DeleteSweep),
     CLUSTER("cluster", R.string.menu_analysis, R.string.tool_cluster, Icons.Rounded.BubbleChart),
     LINE_LENGTH("line_length", R.string.menu_analysis, R.string.tool_line_length, Icons.Rounded.Straighten),
+    DEDUPE("dedupe", R.string.menu_analysis, R.string.tool_dedupe, Icons.Rounded.FileCopy),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
