@@ -852,6 +852,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SEGMENTS, "Split into segments",
+            "Adds a layer of lines to the open project: each segment of each saved line or edge of an area of a layer (from one " +
+                "vertex to the next; one whose two ends are the same place left out), with the feature's values, its place along the " +
+                "feature (1 for the first), the bearing from its first end to its second in degrees clockwise from true north (0 to " +
+                "360) and its length in metres along the ellipsoid, in fields named in the language given (线段序号, 方位角_度, 长度_米 " +
+                "for zh, segment, azimuth_deg, length_m for en; numbered when the layer has them), as x and y only, in the layer's CRS, " +
+                "named name (numbered when taken; the layer's name and _segments unless given). Fails with too_many_points past 50000. " +
+                "Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "构造线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_segments"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                segmentLayer(project, layer, name, language)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no segment")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many segments")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             SMOOTH, "Smooth",
             "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
                 "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
@@ -1780,6 +1808,7 @@ class Workspace(private val projects: Projects) {
 
         /** The points where the lines of two layers, or of one, cross. */
         const val CROSSINGS = "layer.crossings"
+        const val SEGMENTS = "layer.segments"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"

@@ -779,6 +779,43 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLineIsCutAtEachVertexAndEachPieceKnowsWhichWayItRuns() {
+        fun p(x: Double, y: Double) = doubleArrayOf(x, y)
+        val lines = listOf(listOf(p(0.0, 0.0), p(1.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)), listOf(p(5.0, 5.0)), listOf(p(2.0, 2.0), p(3.0, 2.0)))
+        assertEquals(listOf(0 to 0, 0 to 2, 2 to 0), segmentsOf(lines), "a segment going nowhere is left out")
+        assertEquals(0.0, bearingOf(p(114.0, 30.0), p(114.0, 30.1)), 0.01)
+        assertEquals(90.0, bearingOf(p(0.0, 0.0), p(0.1, 0.0)), 0.01)
+        assertEquals(180.0, bearingOf(p(114.0, 30.1), p(114.0, 30.0)), 0.01)
+        assertEquals(270.0, bearingOf(p(0.1, 0.0), p(0.0, 0.0)), 0.01)
+        assertEquals(listOf("线段序号", "方位角_度2", "长度_米"), segmentFields("zh", listOf("方位角_度")))
+    }
+
+    @Test
+    fun eachSegmentOfALayerBecomesALineWithItsBearingAndLength() {
+        run(Workspace.CREATE, """{"name": "拆成线段", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "构造线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "构造线"}""")
+        run(Editing.ADD, """{"layer": "构造线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.3, 30.61], [114.31, 30.61]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.SEGMENTS, """{"layer": "构造线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.SEGMENTS, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SEGMENTS, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        run(Workspace.SEGMENTS, """{"layer": "构造线", "language": "zh"}""")
+        val lines = output(run(Workspace.FEATURES, """{"layer": "构造线_segments"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(2, lines.size)
+        val values = lines.map { it.getValue("properties").jsonObject }.sortedBy { it.getValue("线段序号").jsonPrimitive.int }
+        assertEquals(listOf("L1", "L1"), values.map { it.getValue("名称").jsonPrimitive.content })
+        assertEquals(0.0, values[0].getValue("方位角_度").jsonPrimitive.double, 0.01, "north")
+        assertEquals(90.0, values[1].getValue("方位角_度").jsonPrimitive.double, 0.1, "about east")
+        assertEquals(1109.0, values[0].getValue("长度_米").jsonPrimitive.double, 5.0, "a hundredth of a degree of latitude")
+        val first = lines.single { it.getValue("properties").jsonObject.getValue("线段序号").jsonPrimitive.int == 1 }
+        assertEquals("LineString", first.getValue("geometry").jsonObject.getValue("type").jsonPrimitive.content)
+    }
+
+    @Test
     fun twoSegmentsMeetAtOnePlaceOrNone() {
         fun p(x: Double, y: Double) = doubleArrayOf(x, y)
         assertEquals(listOf(1.0, 1.0), crossing(p(0.0, 0.0), p(2.0, 2.0), p(0.0, 2.0), p(2.0, 0.0))?.toList())

@@ -377,6 +377,7 @@ fun MapScreen(
     var tiling by remember { mutableStateOf(false) }
     var smoothing by remember { mutableStateOf(false) }
     var crossing by remember { mutableStateOf(false) }
+    var segmenting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1868,6 +1869,7 @@ fun MapScreen(
             MapTool.VORONOI -> tiling = true
             MapTool.SMOOTH -> smoothing = true
             MapTool.CROSSINGS -> crossing = true
+            MapTool.SEGMENTS -> segmenting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2658,6 +2660,24 @@ fun MapScreen(
             onDismiss = { crossing = false },
             onDone = { about, name ->
                 crossing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (segmenting) {
+        SegmentsDialog(
+            graph = graph,
+            layers = layers.filter { l ->
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                geometry.isNotEmpty() && "POINT" !in geometry
+            }.mapNotNull { it.name() },
+            onDismiss = { segmenting = false },
+            onDone = { about, name ->
+                segmenting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

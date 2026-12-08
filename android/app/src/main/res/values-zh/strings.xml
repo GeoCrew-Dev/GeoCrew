@@ -434,6 +434,12 @@
     <string name="crossings_too_many">交点会超过 10000 个。</string>
     <string name="crossings_failed">没能找出交点。</string>
     <string name="ai_action_layer_crossings">找出两个图层（或一个图层自己）的线相交的点，生成点图层</string>
+    <string name="tool_segments">拆成线段</string>
+    <string name="segments_name">%1$s_线段</string>
+    <string name="segments_body">把每条已保存的线和面的边，从一个折点到下一个折点，各复制成一条线放进新图层，带着原来的值、它是第几段、方位角（从起点指向终点，真北起算的度数）和长度（米），比如拿来画构造线走向的玫瑰花图。高程不保留。没保存的修改不算。</string>
+    <string name="segments_too_many">线段会超过 50000 条。</string>
+    <string name="segments_failed">没能拆成线段。</string>
+    <string name="ai_action_layer_segments">把图层的线或面拆成一段一条线，带上每段的方位角和长度</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

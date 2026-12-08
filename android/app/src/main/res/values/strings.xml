@@ -448,6 +448,12 @@
     <string name="crossings_too_many">That would be more than 10000 crossings.</string>
     <string name="crossings_failed">The crossings could not be found.</string>
     <string name="ai_action_layer_crossings">Make a layer of the points where the lines of two layers, or of one, cross</string>
+    <string name="tool_segments">Split into segments</string>
+    <string name="segments_name">%1$s segments</string>
+    <string name="segments_body">Copies each segment of each saved line, and of the edges of areas, into a new layer as a line of its own, from one vertex to the next, with the values of its feature, its place along it, its bearing (degrees from true north, from its first end to its second) and its length in metres, such as for a rose diagram of how lineaments run. Heights are left out. Unsaved edits are left out.</string>
+    <string name="segments_too_many">That would be more than 50000 segments.</string>
+    <string name="segments_failed">The lines could not be split into segments.</string>
+    <string name="ai_action_layer_segments">Split the lines or areas of a layer into one line a segment, with each one\'s bearing and length</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

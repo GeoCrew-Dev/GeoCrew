@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatShapes
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapCalls
@@ -177,6 +178,21 @@ fun ReverseDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
     NewLayerDialog(
         graph, layers, Workspace.REVERSE, Icons.Rounded.SwapCalls, R.string.tool_reverse, R.string.reverse_name,
         R.string.reverse_body, R.string.lines_to_areas_no_layers, R.string.reverse_failed, onDismiss, onDone,
+    )
+
+/**
+ * Each segment of the lines and areas of a layer as a line of its own (the
+ * tool 拆成线段 under 分析), with its values, its place along the feature, its
+ * bearing and its length in fields named in the app's language, in a new
+ * layer of lines made with the action layer.segments; as [MakeValidDialog].
+ */
+@Composable
+fun SegmentsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.SEGMENTS, Icons.Rounded.HorizontalRule, R.string.tool_segments, R.string.segments_name,
+        R.string.segments_body, R.string.simplify_no_layers, R.string.segments_failed, onDismiss, onDone,
+        language = true,
+        problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.segments_too_many),
     )
 
 /**
