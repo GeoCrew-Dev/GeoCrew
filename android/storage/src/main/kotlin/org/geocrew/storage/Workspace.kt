@@ -419,6 +419,31 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CHECK, "Check geometries",
+            "Adds a layer of points to the open project: one where each saved line or area of a layer is not valid (crossing itself, " +
+                "a ring not closed, ...), with the feature's values and the reason in a field named in the language given (问题 for zh, " +
+                "problem for en), in the layer's CRS, named name (numbered when taken; the layer's name and _problems unless given). " +
+                "Fails with all_valid when nothing is wrong. Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "地块", "name": "地块_问题", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_problems"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                checkLayer(project, layer, name, language)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to check")
+            } catch (e: AllValid) {
+                return@WorkspaceAction ActionResult.Failed(ALL_VALID, e.message ?: "all valid")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             MAKE_VALID, "Make valid",
             "Adds a layer to the open project: the saved lines and areas of a layer with their geometries made valid (an area that crosses " +
                 "itself becomes the areas it bounds), keeping their values and CRS, named name (numbered when taken; the layer's name and _valid " +
@@ -1179,10 +1204,12 @@ class Workspace(private val projects: Projects) {
 
         const val CLIP = "layer.clip"
         const val MAKE_VALID = "layer.make_valid"
+        const val CHECK = "layer.check"
         const val EXPLODE = "layer.explode"
 
         /** Splitting into single parts fails for a layer whose features are of one part each. */
         const val NOT_MULTIPART = "not_multipart"
+        const val ALL_VALID = "all_valid"
 
         /** Clip failures: the layer to clip by holds no areas, has none with a position, no feature lies within. */
         const val NOT_AREAS = "not_areas"
@@ -1298,6 +1325,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val CHECK_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val MERGE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "with"],

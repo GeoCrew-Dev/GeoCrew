@@ -217,6 +217,13 @@
     <string name="clip_no_areas">工程里还没有面图层，先画一个范围面。</string>
     <string name="clip_no_other_areas">没有别的面图层。</string>
     <string name="ai_action_layer_clip">生成裁剪后的图层</string>
+    <string name="tool_check">检查几何</string>
+    <string name="check_name">%1$s_问题</string>
+    <string name="check_body">找出已保存的线和面哪里不是有效的几何，比如自己和自己相交的面、没有闭合的环。每处问题是新图层里的一个点，带着要素原来的值，原因写在「问题」字段里，原图层不变。没保存的修改不算。找到后可以用「修复几何」修。</string>
+    <string name="check_all_valid">没有发现问题：这个图层已保存的线和面都是有效的。</string>
+    <string name="check_failed">没有检查出来。</string>
+    <string name="check_done">已加图层 %1$s，每个点是一处问题</string>
+    <string name="ai_action_layer_check">检查图层的几何</string>
     <string name="tool_make_valid">修复几何</string>
     <string name="valid_name">%1$s_修复</string>
     <string name="valid_body">把已保存的线和面修成有效的几何：自己和自己相交的面（比如画成蝴蝶结形）拆成它围出的几块，重复的节点去掉。结果放进一个新图层，带着原来的值，原图层不变。没保存的修改不算。</string>

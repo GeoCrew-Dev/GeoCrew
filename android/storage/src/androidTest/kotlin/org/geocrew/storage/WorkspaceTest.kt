@@ -355,6 +355,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aCheckedLayerMarksWhereAnAreaCrossesItselfWithTheReasonInTheLanguageGiven() {
+        assertEquals("自相交", checkReason("Self-intersection", "zh"))
+        assertEquals("Self-intersection", checkReason("Self-intersection", "en"))
+        assertEquals("Something new", checkReason("Something new", "zh"), "a reason GeoCrew does not know stays as it is")
+        assertEquals("问题2", reasonField("zh", listOf("名称", "问题")))
+        run(Workspace.CREATE, """{"name": "检查", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.CHECK, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.CHECK, """{"layer": "地块"}""") as Outcome.Failed).code, "an empty layer")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "好的"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ALL_VALID, (run(Workspace.CHECK, """{"layer": "地块"}""") as Outcome.Failed).code, "nothing wrong")
+        run(Editing.START, """{"layer": "地块"}""")
+        // Drawn as a bow tie: its edges cross at (114.305, 30.605).
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.61], [114.31, 30.6], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "蝶形"}}""")
+        assertEquals("unsaved", (run(Workspace.CHECK, """{"layer": "地块"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+
+        val made = output(run(Workspace.CHECK, """{"layer": "地块", "name": "地块_问题", "language": "zh"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "地块_问题" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("POINT"), "points: ${made["geometry"]}")
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content)
+        val features = output(run(Workspace.FEATURES, """{"layer": "地块_问题"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(1, features.size, "only the bow tie: $features")
+        val properties = features.single().getValue("properties").jsonObject
+        assertEquals("蝶形", properties.getValue("名称").jsonPrimitive.content, "with the feature's values")
+        assertTrue(properties.getValue("问题").jsonPrimitive.content in setOf("自相交", "环自相交"), "the reason in Chinese: $properties")
+        val point = features.single().getValue("geometry").jsonObject.getValue("coordinates").jsonArray
+        assertEquals(114.305, Math.round(point[0].jsonPrimitive.double * 1e6) / 1e6, "where the edges cross: $point")
+        assertEquals(30.605, Math.round(point[1].jsonPrimitive.double * 1e6) / 1e6)
+        assertTrue(output(run(Workspace.CURRENT)).getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "地块" }, "the layer itself stays")
+    }
+
+    @Test
     fun aLayerOfMultipartAreasIsSplitIntoOneFeatureAPart() {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")

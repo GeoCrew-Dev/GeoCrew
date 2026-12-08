@@ -6,8 +6,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ScatterPlot
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,9 +60,28 @@ fun ExplodeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
     )
 
 /**
+ * Where a layer's lines and areas are not valid (the tool 检查几何 under 分析):
+ * a new layer of points, each with the feature's values and the reason in the
+ * app's language, made with the action layer.check; as [MakeValidDialog], and
+ * saying so when nothing is wrong.
+ */
+@Composable
+fun CheckDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.CHECK, Icons.Rounded.ErrorOutline, R.string.tool_check, R.string.check_name, R.string.check_body,
+        R.string.simplify_no_layers, R.string.check_failed, onDismiss, onDone,
+        language = true, problems = checkProblems,
+    )
+
+/** What [CheckDialog] says for each failure of layer.check that is not a fault. */
+val checkProblems: Map<String, Int> = mapOf(Workspace.ALL_VALID to R.string.check_all_valid)
+
+/**
  * A tool under 分析 that makes a new layer from one of [layers] with [action]
  * ({layer, name}): the layer and the new layer's name, [named] after the layer
- * until the user types their own, and [body] saying what it does.
+ * until the user types their own, and [body] saying what it does. With
+ * [language] the action is given the app's language too; [problems] says
+ * what to show for a failure code of its own.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -76,8 +97,11 @@ private fun NewLayerDialog(
     failed: Int,
     onDismiss: () -> Unit,
     onDone: (about: JsonObject, name: String) -> Unit,
+    language: Boolean = false,
+    problems: Map<String, Int> = emptyMap(),
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
@@ -98,10 +122,18 @@ private fun NewLayerDialog(
                     running = true
                     problem = null
                     scope.launch {
-                        val made = graph.invoke(action, buildJsonObject { put("layer", l); put("name", name.trim()) })
+                        val made = graph.invoke(
+                            action,
+                            buildJsonObject {
+                                put("layer", l)
+                                put("name", name.trim())
+                                if (language) put("language", AppLanguage.speaking(context))
+                            },
+                        )
                         running = false
                         when {
                             made is Outcome.Done -> onDone(made.output.jsonObject, name.trim())
+                            made is Outcome.Failed && made.code in problems -> problem = problems.getValue(made.code)
                             made is Outcome.Failed && made.code == "unsaved" -> problem = R.string.buffer_unsaved
                             made is Outcome.Failed && made.code == Workspace.NOTHING_TO_SIMPLIFY -> problem = R.string.simplify_nothing
                             else -> problem = failed

@@ -354,6 +354,7 @@ fun MapScreen(
     var identifying by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -415,6 +416,7 @@ fun MapScreen(
     val outsideText = stringResource(R.string.position_outside)
     val movedText = stringResource(R.string.moved)
     val bufferedText = stringResource(R.string.buffer_done)
+    val checkedText = stringResource(R.string.check_done)
     val changeLayerText = stringResource(R.string.change_layer)
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
@@ -1818,6 +1820,7 @@ fun MapScreen(
             MapTool.INTERSECT -> intersecting = true
             MapTool.IDENTITY -> identifying = true
             MapTool.MERGE -> merging = true
+            MapTool.CHECK -> checking = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
             MapTool.SYNC -> syncNow()
@@ -2299,6 +2302,22 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (checking) {
+        CheckDialog(
+            graph = graph,
+            // Points are always valid.
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { checking = false },
+            onDone = { about, name ->
+                checking = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(checkedText.format(name))
                 }
             },
         )

@@ -1551,9 +1551,18 @@ class Project internal constructor(
      * [name] (ADR 0002's import): its geometry type, its CRS, the fields
      * GeoCrew can edit, and every feature, in one transaction. Like a new
      * layer it is saved at once and not undone; a copy that fails leaves no
-     * layer behind. Refused for a layer that does not say its CRS.
+     * layer behind. Refused for a layer that does not say its CRS. A field
+     * named in [renamed] comes in under its new name, and each value as
+     * [value] (given the field's name in the project) makes it.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null): Layer {
+    fun importLayer(
+        source: VectorDataset,
+        sourceLayer: String,
+        name: String,
+        from: String? = null,
+        renamed: Map<String, String> = emptyMap(),
+        value: (field: String, value: JsonElement) -> JsonElement = { _, v -> v },
+    ): Layer {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1561,7 +1570,8 @@ class Project internal constructor(
         val declared = (info["geometryType"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "GEOMETRY"
         // Fields GeoCrew cannot edit (binary, lists) stay behind; so does a second field of the same name in another case.
         val fields = info.getValue("fields").jsonArray.map { f ->
-            Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
+            val named = f.jsonObject.getValue("name").jsonPrimitive.content
+            Field(renamed[named] ?: named, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
         val kept = fields.map { it.name }.toSet()
         val features = Json.parseToJsonElement(source.features(sourceLayer)).jsonArray
@@ -1575,7 +1585,8 @@ class Project internal constructor(
             dataset.begin()
             for (f in features) {
                 val feature = f.jsonObject
-                val properties = (feature["properties"] as? JsonObject).orEmpty().filterKeys { it in kept }
+                val properties = (feature["properties"] as? JsonObject).orEmpty()
+                    .entries.associate { (k, v) -> (renamed[k] ?: k).let { n -> n to value(n, v) } }.filterKeys { it in kept }
                 dataset.add(name, buildJsonObject { put("geometry", feature["geometry"] ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
             }
             dataset.commit()
