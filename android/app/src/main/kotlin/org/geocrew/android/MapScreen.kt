@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.hardware.GeomagneticField
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1567,14 +1568,15 @@ fun MapScreen(
                 "hello" -> {
                     reminders.trySend(Unit)
                     val self = (message["member"] as? JsonPrimitive)?.contentOrNull
-                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let(::teamPosition) }.filter { it.member != self }
+                    val got = SystemClock.elapsedRealtime()
+                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }
                     withContext(Dispatchers.Main) {
                         me = self
                         teammates.clear()
                         seen.forEach { teammates[it.member] = it }
                     }
                 }
-                "position" -> teamPosition(message)?.let { p -> withContext(Dispatchers.Main) { if (p.member != me) teammates[p.member] = p } }
+                "position" -> teamPosition(message, SystemClock.elapsedRealtime())?.let { p -> withContext(Dispatchers.Main) { if (p.member != me) teammates[p.member] = p } }
                 "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { teammates.remove(m) } }
             }
         }
@@ -1597,7 +1599,7 @@ fun MapScreen(
     LaunchedEffect(styleLoads, teammates.toMap()) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         while (true) {
-            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), style, density).toString())
+            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), SystemClock.elapsedRealtime(), style, density).toString())
             delay(60_000)
         }
     }

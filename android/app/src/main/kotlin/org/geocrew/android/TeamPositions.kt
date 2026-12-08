@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import android.location.Location
+import android.os.SystemClock
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,17 +22,20 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/** A teammate's last shared position (protocol v1 10.3): who, where, and when, on the server's clock. */
-data class TeamPosition(val member: String, val name: String, val lon: Double, val lat: Double, val at: Instant)
+/**
+ * A teammate's last shared position (protocol v1 10.3): who, where, when on the server's clock, and when this phone got
+ * it ([got], elapsed realtime in ms). It leaves the map by when it came, as this phone's clock may not match the server's.
+ */
+data class TeamPosition(val member: String, val name: String, val lon: Double, val lat: Double, val at: Instant, val got: Long)
 
-/** A position message of the realtime channel as a [TeamPosition]; null when it is not one. */
-internal fun teamPosition(o: JsonObject): TeamPosition? {
+/** A position message of the realtime channel, come at [got] (elapsed realtime, ms), as a [TeamPosition]; null when it is not one. */
+internal fun teamPosition(o: JsonObject, got: Long): TeamPosition? {
     fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
     val member = text("member") ?: return null
     val lon = (o["lon"] as? JsonPrimitive)?.doubleOrNull ?: return null
     val lat = (o["lat"] as? JsonPrimitive)?.doubleOrNull ?: return null
     val at = text("at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
-    return TeamPosition(member, text("nickname") ?: "", lon, lat, at)
+    return TeamPosition(member, text("nickname") ?: "", lon, lat, at, got)
 }
 
 /** What this phone sends to share its position (10.3): where, how well, and when, with its own clock to set against the server's. */
@@ -43,8 +47,12 @@ internal fun positionMessage(at: Location): String = buildJsonObject {
     if (at.hasAccuracy()) put("accuracy", at.accuracy.toDouble())
     if (at.hasBearing()) put("heading", at.bearing.toDouble())
     if (at.hasSpeed()) put("speed", at.speed.toDouble())
-    put("at", Instant.ofEpochMilli(at.time).toString())
-    put("client_now", Instant.now().toString())
+    // When the fix was taken on this phone's clock, as client_now is, for the server to set the two against each other:
+    // the fix's own time comes from the satellites, and a phone clock that is off would shift it on the server.
+    val now = Instant.now()
+    val age = (SystemClock.elapsedRealtimeNanos() - at.elapsedRealtimeNanos).coerceAtLeast(0) / 1_000_000
+    put("at", now.minusMillis(age).toString())
+    put("client_now", now.toString())
 }.toString()
 
 /** Teammates' positions on the map: an orange dot each, grey once older than [STALE_MS], their name beside it. */
@@ -69,11 +77,11 @@ internal fun addTeamLayers(style: Style) {
     )
 }
 
-/** [positions] as the team source's features at [now], their names drawn into [style]. */
-internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, style: Style, density: Float): JsonObject {
+/** [positions] as the team source's features at [now] ([elapsed] in elapsed realtime, ms), their names drawn into [style]. */
+internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, elapsed: Long, style: Style, density: Float): JsonObject {
     val features = buildJsonArray {
         for (p in positions) {
-            if (p.expired(now)) continue
+            if (p.expired(elapsed)) continue
             addJsonObject {
                 put("type", "Feature")
                 putJsonObject("geometry") {
@@ -102,11 +110,14 @@ private const val STALE_COLOR = "#9aa0a6"
 /** A position older than this shows grey: that teammate may have stopped sharing or lost signal. */
 const val STALE_MS = 5 * 60 * 1000L
 
-/** A position older than this leaves the map, as the server lets it go after 15 minutes (protocol v1 10.3). */
+/** A position nothing came after for this long leaves the map, as the server lets it go after 15 minutes (protocol v1 10.3). */
 const val EXPIRED_MS = 15 * 60 * 1000L
 
-/** Whether this position is too old to show at [now]: the teammate stopped sending long ago, or no longer may be seen. */
-internal fun TeamPosition.expired(now: Instant): Boolean = now.toEpochMilli() - at.toEpochMilli() > EXPIRED_MS
+/**
+ * Whether this position is too old to show at [now] (elapsed realtime, ms): nothing came from that teammate for
+ * [EXPIRED_MS], who stopped sending or no longer may be seen.
+ */
+internal fun TeamPosition.expired(now: Long): Boolean = now - got > EXPIRED_MS
 
 /** How often this phone shares its position while sharing is on. */
 const val SHARE_EVERY_MS = 10_000L
