@@ -224,6 +224,7 @@ func TestFiles(t *testing.T) {
 	for _, f := range []struct{ body, put, want string }{
 		{"<html><script>alert(1)</script>", "text/html", "application/octet-stream"},
 		{"<svg xmlns='http://www.w3.org/2000/svg'/>", "image/svg+xml", "application/octet-stream"},
+		{"<x:xmpmeta xmlns:x='adobe:ns:meta/'/>", "image/x-other+xml", "application/octet-stream"},
 		{"jpeg", "image/jpeg", "image/jpeg"},
 	} {
 		sum := sha256.Sum256([]byte(f.body))

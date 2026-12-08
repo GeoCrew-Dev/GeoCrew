@@ -85,10 +85,11 @@ func (s *Server) getFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", meta.CreatedAt, f)
 }
 
-// inlineType reports whether a stored file of media type mt may be shown in place: pictures but SVG, sound, video.
+// inlineType reports whether a stored file of media type mt may be shown in place: pictures, sound and video, but
+// none that is XML underneath (SVG, and any other "+xml" type), which can carry script.
 func inlineType(mt string) bool {
 	switch {
-	case mt == "image/svg+xml":
+	case strings.HasSuffix(mt, "+xml"):
 		return false
 	case strings.HasPrefix(mt, "image/"), strings.HasPrefix(mt, "audio/"), strings.HasPrefix(mt, "video/"):
 		return true
