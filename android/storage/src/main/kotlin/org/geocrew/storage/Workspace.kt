@@ -311,6 +311,27 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            EXPLODE, "Split into single parts",
+            "Adds a layer to the open project: the saved features of a layer with each part of a multi-part one (multipoint, multiline, " +
+                "multipolygon) a feature of its own with the same values, in the layer's CRS, named name (numbered when taken; the layer's name " +
+                "and _parts unless given). Only for a layer of multi-part geometries; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_单部分"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_parts"
+            try {
+                explodeLayer(project, layer, name)
+            } catch (e: NotMultipart) {
+                return@WorkspaceAction ActionResult.Failed(NOT_MULTIPART, e.message ?: "single parts")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to split")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1029,6 +1050,10 @@ class Workspace(private val projects: Projects) {
 
         const val CLIP = "layer.clip"
         const val MAKE_VALID = "layer.make_valid"
+        const val EXPLODE = "layer.explode"
+
+        /** Splitting into single parts fails for a layer whose features are of one part each. */
+        const val NOT_MULTIPART = "not_multipart"
 
         /** Clip failures: the layer to clip by holds no areas, has none with a position, no feature lies within. */
         const val NOT_AREAS = "not_areas"

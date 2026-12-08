@@ -145,6 +145,7 @@ import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 import org.geocrew.storage.fileVersion
+import org.geocrew.storage.holdsParts
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -348,6 +349,7 @@ fun MapScreen(
     var simplifying by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
+    var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1807,6 +1809,7 @@ fun MapScreen(
             MapTool.SIMPLIFY -> simplifying = true
             MapTool.CLIP -> clipping = true
             MapTool.MAKE_VALID -> validating = true
+            MapTool.EXPLODE -> exploding = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2216,6 +2219,22 @@ fun MapScreen(
             onDismiss = { validating = false },
             onDone = { about, name ->
                 validating = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (exploding) {
+        ExplodeDialog(
+            graph = graph,
+            // Only layers that can hold features of more than one part.
+            layers = layers.filter { holdsParts((it["geometry"] as? JsonPrimitive)?.contentOrNull) }.mapNotNull { it.name() },
+            onDismiss = { exploding = false },
+            onDone = { about, name ->
+                exploding = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

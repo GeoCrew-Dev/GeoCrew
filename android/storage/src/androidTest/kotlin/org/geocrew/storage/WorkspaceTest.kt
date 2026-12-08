@@ -201,6 +201,33 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerOfMultipartAreasIsSplitIntoOneFeatureAPart() {
+        run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.NOT_MULTIPART, (run(Workspace.EXPLODE, """{"layer": "野外点"}""") as Outcome.Failed).code, "points of one part")
+        assertEquals(Workspace.NOT_MULTIPART, (run(Workspace.EXPLODE, """{"layer": "地块"}""") as Outcome.Failed).code, "areas of one part")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.61], [114.31, 30.6], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "蝶形"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "好的"}}""")
+        run(Editing.SAVE_ALL)
+        // Made valid, the bow tie is an area of two parts, and the layer holds multi-part areas.
+        run(Workspace.MAKE_VALID, """{"layer": "地块", "name": "两块"}""")
+
+        val made = output(run(Workspace.EXPLODE, """{"layer": "两块", "name": "一块一块"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "一块一块" }
+        assertEquals("POLYGON", made.getValue("geometry").jsonPrimitive.content, "areas of one part each")
+        val features = output(run(Workspace.FEATURES, """{"layer": "一块一块"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("好的", "蝶形", "蝶形"),
+            features.map { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }.sorted(),
+            "each half of the tie a feature, with the tie's values",
+        )
+        assertTrue(features.all { it.getValue("geometry").jsonObject.getValue("type").jsonPrimitive.content == "Polygon" }, features.toString())
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "两块"}""")).getValue("features").jsonArray.size, "the layer itself stays")
+    }
+
+    @Test
     fun aSimplifiedLayerHasFewerVerticesWithinTheTolerance() {
         run(Workspace.CREATE, """{"name": "简化", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "轨迹", "language": "zh", "template": "field-line"}""")

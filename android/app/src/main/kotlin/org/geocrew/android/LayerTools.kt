@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,21 +39,56 @@ import org.geocrew.storage.Workspace
  * their own. Made with the action layer.make_valid from what is saved;
  * [onDone] gets the project as it is then and the new layer's name.
  */
+@Composable
+fun MakeValidDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.MAKE_VALID, Icons.Rounded.Healing, R.string.tool_make_valid, R.string.valid_name, R.string.valid_body,
+        R.string.simplify_no_layers, R.string.valid_failed, onDismiss, onDone,
+    )
+
+/**
+ * A layer's multi-part features split into one feature a part (the tool
+ * 拆成单部分 under 分析), with the action layer.explode; as [MakeValidDialog].
+ */
+@Composable
+fun ExplodeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.EXPLODE, Icons.Rounded.ScatterPlot, R.string.tool_explode, R.string.explode_name, R.string.explode_body,
+        R.string.explode_no_layers, R.string.explode_failed, onDismiss, onDone,
+    )
+
+/**
+ * A tool under 分析 that makes a new layer from one of [layers] with [action]
+ * ({layer, name}): the layer and the new layer's name, [named] after the layer
+ * until the user types their own, and [body] saying what it does.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MakeValidDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+private fun NewLayerDialog(
+    graph: AppGraph,
+    layers: List<String>,
+    action: String,
+    icon: ImageVector,
+    title: Int,
+    named: Int,
+    body: Int,
+    none: Int,
+    failed: Int,
+    onDismiss: () -> Unit,
+    onDone: (about: JsonObject, name: String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val named = stringResource(R.string.valid_name, layer.orEmpty())
-    val name = typedName ?: named
+    val defaultName = stringResource(named, layer.orEmpty())
+    val name = typedName ?: defaultName
     val valid = layer != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Healing, null) },
-        title = { Text(stringResource(R.string.tool_make_valid)) },
+        icon = { Icon(icon, null) },
+        title = { Text(stringResource(title)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -61,13 +98,13 @@ fun MakeValidDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
                     running = true
                     problem = null
                     scope.launch {
-                        val made = graph.invoke(Workspace.MAKE_VALID, buildJsonObject { put("layer", l); put("name", name.trim()) })
+                        val made = graph.invoke(action, buildJsonObject { put("layer", l); put("name", name.trim()) })
                         running = false
                         when {
                             made is Outcome.Done -> onDone(made.output.jsonObject, name.trim())
                             made is Outcome.Failed && made.code == "unsaved" -> problem = R.string.buffer_unsaved
                             made is Outcome.Failed && made.code == Workspace.NOTHING_TO_SIMPLIFY -> problem = R.string.simplify_nothing
-                            else -> problem = R.string.valid_failed
+                            else -> problem = failed
                         }
                     }
                 },
@@ -75,7 +112,7 @@ fun MakeValidDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (layers.isEmpty()) Text(stringResource(R.string.simplify_no_layers))
+                if (layers.isEmpty()) Text(stringResource(none))
                 if (layers.isNotEmpty()) Text(stringResource(R.string.stats_layer), style = MaterialTheme.typography.labelLarge)
                 if (layers.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (l in layers) {
@@ -95,7 +132,7 @@ fun MakeValidDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(R.string.valid_body),
+                    stringResource(body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
