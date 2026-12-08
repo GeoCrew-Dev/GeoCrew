@@ -336,7 +336,7 @@ fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: I
                 Property(stringResource(R.string.layer_property_kind), kind)
                 Property(stringResource(R.string.layer_property_count), count.toString())
                 Property(stringResource(R.string.layer_property_fields), fields.toString())
-                srs?.let { Property(stringResource(R.string.layer_crs), it) }
+                srs?.let { Property(stringResource(R.string.layer_crs), crsShort(it)) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },

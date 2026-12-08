@@ -122,6 +122,19 @@ suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
 }
 
 /** A CRS's name: from PROJ's database for AUTH:CODE, else as GDAL reads the definition (WKT, PROJ string); null when unknown. */
+/** Whether [srs] is a CRS's code (EPSG:4547), not a definition such as WKT or a PROJ string. */
+fun isCrsCode(srs: String): Boolean = CRS_CODE.matches(srs.trim())
+
+/** How a CRS shows where there is little room: its code, the name a WKT gives itself, or "custom". */
+@Composable
+fun crsShort(srs: String): String = when {
+    isCrsCode(srs) -> srs
+    else -> WKT_NAME.find(srs)?.groupValues?.get(1) ?: stringResource(R.string.crs_custom)
+}
+
+private val CRS_CODE = Regex("""[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+""")
+private val WKT_NAME = Regex("""^\s*[A-Z0-9_]+\[\s*"([^"]+)"""")
+
 suspend fun crsName(graph: AppGraph, srs: String): String? =
     lookUpCrs(graph, listOf(srs)).firstOrNull()?.name
         ?: ((graph.invoke(Workspace.CRS_DESCRIBE, buildJsonObject { put("srs", srs) }) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
@@ -144,18 +157,20 @@ fun CrsField(
     var name by remember(srs) { mutableStateOf<String?>(null) }
     LaunchedEffect(srs) { name = crsName(graph, srs) }
     Box(modifier.fillMaxWidth()) {
+        // A definition (WKT, a PROJ string) is no code to show: its name stands above "custom".
+        val code = if (isCrsCode(srs)) srs else stringResource(R.string.crs_custom)
         OutlinedTextField(
-            value = name ?: srs,
+            value = name ?: code,
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$srs · ${stringResource(R.string.crs_rough_datum)}" else srs) } },
+            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$code · ${stringResource(R.string.crs_rough_datum)}" else code) } },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
         )
         // The whole field opens the picker; the text field itself takes no typing.
-        val description = "$label: ${name ?: srs}"
+        val description = "$label: ${name ?: code}"
         Box(Modifier.matchParentSize().semantics { role = Role.DropdownList; contentDescription = description }.clickable { picking = true })
     }
     if (picking) {
