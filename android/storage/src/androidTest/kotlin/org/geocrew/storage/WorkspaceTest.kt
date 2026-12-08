@@ -739,6 +739,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun cuttingTheCornersKeepsTheEndsOfALineAndARingClosed() {
+        fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        assertEquals(
+            listOf(listOf(0.0, 0.0), listOf(1.0, 0.0), listOf(3.0, 0.0), listOf(4.0, 1.0), listOf(4.0, 3.0), listOf(4.0, 4.0)),
+            smoothed(pts(0.0, 0.0, 4.0, 0.0, 4.0, 4.0), 1, closed = false).map { it.toList() },
+        )
+        val ring = smoothed(pts(0.0, 0.0, 4.0, 0.0, 4.0, 4.0, 0.0, 4.0, 0.0, 0.0), 1, closed = true)
+        assertEquals(9, ring.size, "two points a side and the one that closes it")
+        assertEquals(listOf(1.0, 0.0), ring.first().toList())
+        assertEquals(ring.first().toList(), ring.last().toList())
+        assertEquals(2, smoothed(pts(0.0, 0.0, 1.0, 1.0), 3, closed = false).size, "a straight segment stays")
+        val point = Json.parseToJsonElement("""{"type": "Point", "coordinates": [1, 2]}""").jsonObject
+        assertEquals(point, smoothedGeometry(point, 2))
+    }
+
+    @Test
+    fun theLinesOfALayerAreCopiedWithTheirCornersCut() {
+        run(Workspace.CREATE, """{"name": "平滑", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "界线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "界线"}""")
+        run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6], [114.31, 30.61]]}, "properties": {"名称": "J1"}}""")
+        assertEquals("unsaved", (run(Workspace.SMOOTH, """{"layer": "界线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.SMOOTH, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SMOOTH, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        output(run(Workspace.SMOOTH, """{"layer": "界线", "times": 2}"""))
+        val lines = output(run(Workspace.FEATURES, """{"layer": "界线_smooth"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals("J1", lines.single().getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "its values kept")
+        val geometry = lines.single().getValue("geometry").jsonObject
+        val positions = (if (geometry.getValue("type").jsonPrimitive.content == "MultiLineString") geometry.getValue("coordinates").jsonArray.single() else geometry.getValue("coordinates"))
+            .jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double }.take(2) }
+        assertEquals(12, positions.size, "3 points, then 6, then 12")
+        assertEquals(listOf(114.3, 30.6), positions.first(), "the ends stay")
+        assertEquals(listOf(114.31, 30.61), positions.last())
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)

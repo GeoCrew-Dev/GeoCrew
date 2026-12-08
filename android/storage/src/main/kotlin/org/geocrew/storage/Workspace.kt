@@ -13,6 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -816,6 +817,30 @@ class Workspace(private val projects: Projects) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
                 return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no vertex")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
+            SMOOTH, "Smooth",
+            "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
+                "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
+                "two ends and rings stay closed. With the feature's values, as x and y only (a height is left out), in the layer's CRS, " +
+                "named name (numbered when taken; the layer's name and _smooth unless given). Not for a layer of points; the layer may " +
+                "have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, SMOOTH_PARAMS, """{"layer": "地质界线", "times": 3}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val times = (p["times"] as? JsonPrimitive)?.intOrNull ?: 3
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_smooth"
+            try {
+                smoothLayer(project, layer, times, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to smooth")
             }
             ActionResult.Done(about(project))
         },
@@ -1722,6 +1747,9 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** A copy of a layer's lines or areas with their corners cut, so they bend smoothly. */
+        const val SMOOTH = "layer.smooth"
+
         /** The Thiessen (Voronoi) polygon of each point of a layer. */
         const val VORONOI = "layer.voronoi"
 
@@ -1900,6 +1928,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val SMOOTH_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "times": {"type": "integer", "minimum": 1, "maximum": 5},
+                "name": {"type": "string"}}}""",
         )
         private val ALONG_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

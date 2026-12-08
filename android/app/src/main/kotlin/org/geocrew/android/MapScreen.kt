@@ -375,6 +375,7 @@ fun MapScreen(
     var reversing by remember { mutableStateOf(false) }
     var boxing by remember { mutableStateOf(false) }
     var tiling by remember { mutableStateOf(false) }
+    var smoothing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1864,6 +1865,7 @@ fun MapScreen(
             MapTool.REVERSE -> reversing = true
             MapTool.ENVELOPE -> boxing = true
             MapTool.VORONOI -> tiling = true
+            MapTool.SMOOTH -> smoothing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2636,6 +2638,24 @@ fun MapScreen(
             onDismiss = { hulling = false },
             onDone = { about, name ->
                 hulling = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (smoothing) {
+        SmoothDialog(
+            graph = graph,
+            layers = layers.filter { l ->
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                geometry.isNotEmpty() && "POINT" !in geometry
+            }.mapNotNull { it.name() },
+            onDismiss = { smoothing = false },
+            onDone = { about, name ->
+                smoothing = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
