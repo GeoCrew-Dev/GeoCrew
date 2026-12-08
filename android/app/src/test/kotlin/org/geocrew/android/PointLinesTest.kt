@@ -37,6 +37,15 @@ class PointLinesTest {
     }
 
     @Test
+    fun theMeanCentreIsFoundAllOrByAFieldInAnyOrder() {
+        assertEquals(Workspace.MEAN_CENTRE, GroupTool.MEAN_CENTRE.action)
+        assertEquals(R.string.collect_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.MEAN_CENTRE))
+        assertEquals(R.string.mean_centre_failed, pointLinesProblem(null, GroupTool.MEAN_CENTRE))
+        assertEquals(R.string.mean_centre_by, GroupTool.MEAN_CENTRE.by)
+        assertFalse(GroupTool.MEAN_CENTRE.ordered)
+    }
+
+    @Test
     fun theLinesLeftOutWhenTurningLinesIntoAreasAreCountedFromWhatTheActionGave() {
         assertEquals(2, leftOut(JsonObject(mapOf("left_out" to JsonPrimitive(2)))))
         assertEquals(0, leftOut(JsonObject(emptyMap())))

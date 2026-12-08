@@ -186,6 +186,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     DROP_SMALL("drop_small", R.string.menu_analysis, R.string.tool_drop_small, Icons.Rounded.DeleteSweep),
     DELAUNAY("delaunay", R.string.menu_analysis, R.string.tool_delaunay, Icons.Rounded.AutoAwesomeMosaic),
     MIN_CIRCLE("min_circle", R.string.menu_analysis, R.string.tool_min_circle, Icons.Rounded.Adjust),
+    MEAN_CENTRE("mean_centre", R.string.menu_analysis, R.string.tool_mean_centre, Icons.Rounded.CenterFocusStrong),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

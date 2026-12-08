@@ -607,7 +607,7 @@
     <string name="ai_action_layer_delaunay">Join the points of a layer into Delaunay triangles</string>
     <string name="tool_min_circle">Smallest circles</string>
     <string name="min_circle_name">%1$s circle</string>
-    <string name="min_circle_body">Draws the smallest circle around each saved line and area, with its values and the radius in metres, in a new layer of areas, such as for how far an outcrop or a target area reaches. The circles are measured on the ground, whatever the layer's coordinates. A line or area all at one point is skipped.</string>
+    <string name="min_circle_body">Draws the smallest circle around each saved line and area, with its values and the radius in metres, in a new layer of areas, such as for how far an outcrop or a target area reaches. The circles are measured on the ground, whatever the layer\'s coordinates. A line or area all at one point is skipped.</string>
     <string name="min_circle_none">No line or area here has any length, so no layer was made.</string>
     <string name="min_circle_failed">The circles could not be made.</string>
     <plurals name="min_circle_left_out">
@@ -615,6 +615,12 @@
         <item quantity="other">Added the layer %1$s; %2$d features all at one point were skipped</item>
     </plurals>
     <string name="ai_action_layer_min_circle">Draw the smallest circle around each line or area of a layer</string>
+    <string name="tool_mean_centre">Mean centre</string>
+    <string name="mean_centre_name">%1$s mean</string>
+    <string name="mean_centre_by">One point for each value of</string>
+    <string name="mean_centre_body">Puts a point at the middle of the saved features, all of them or those of each value of a field, such as where the samples of each rock unit lie on the whole, with how many features each counts and their standard distance in metres (how widely they spread around it), in a new layer of points. Each feature counts once, at its centre. Measured on the ground, whatever the layer\'s coordinates. Unsaved edits are left out.</string>
+    <string name="mean_centre_failed">The mean centre could not be found.</string>
+    <string name="ai_action_layer_mean_centre">Find the mean centre of the features of a layer, of all or of each value of a field</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>

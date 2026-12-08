@@ -739,6 +739,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theMeanCentreOfFeaturesIsMadeAPointAllOrByAField() {
+        val mean = meanCentre(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(4.0, 0.0), doubleArrayOf(2.0, 6.0)))!!
+        assertEquals(listOf(2.0, 2.0), mean.take(2))
+        assertEquals(kotlin.math.sqrt((8.0 + 8.0 + 16.0) / 3), mean[2], 1e-12)
+        assertNull(meanCentre(emptyList()))
+
+        run(Workspace.CREATE, """{"name": "平均中心", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}"""))
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((rock, x) in listOf("花岗岩" to "114.3", "砂岩" to "114.31", "花岗岩" to "114.32")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"岩性": "$rock"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.MEAN_CENTRE, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.MEAN_CENTRE, """{"layer": "空点"}""") as Outcome.Failed).code)
+        fun features(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        fun xy(f: JsonObject) = f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+
+        val made = output(run(Workspace.MEAN_CENTRE, """{"layer": "野外点", "by": "岩性", "language": "zh"}"""))
+        assertEquals("POINT", made.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "野外点_mean" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        val rocks = features("野外点_mean")
+        assertEquals(listOf("花岗岩", "砂岩"), rocks.map { it.getValue("properties").jsonObject.getValue("岩性").jsonPrimitive.content })
+        assertEquals(listOf(2, 1), rocks.map { it.getValue("properties").jsonObject.getValue("要素数").jsonPrimitive.int })
+        assertEquals(114.31, xy(rocks[0])[0], 1e-6, "halfway between the two granites")
+        assertEquals(30.6, xy(rocks[0])[1], 1e-4)
+        // Each granite is about 958 m from the middle, the sandstone is on its own.
+        assertEquals(958.0, rocks[0].getValue("properties").jsonObject.getValue("标准距离_米").jsonPrimitive.double, 5.0)
+        assertEquals(0.0, rocks[1].getValue("properties").jsonObject.getValue("标准距离_米").jsonPrimitive.double, 1e-6)
+
+        output(run(Workspace.MEAN_CENTRE, """{"layer": "野外点", "name": "全部", "language": "en"}"""))
+        val all = features("全部").single()
+        assertEquals(3, all.getValue("properties").jsonObject.getValue("features").jsonPrimitive.int)
+        assertEquals(114.31, xy(all)[0], 1e-6)
+        assertEquals(782.0, all.getValue("properties").jsonObject.getValue("std_distance_m").jsonPrimitive.double, 5.0)
+    }
+
+    @Test
     fun theSmallestCircleGoesThroughTheFurthestPoints() {
         fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         assertNull(smallestCircle(emptyList()))

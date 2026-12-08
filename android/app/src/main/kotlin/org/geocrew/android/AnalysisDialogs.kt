@@ -216,6 +216,9 @@ class AnalysisDialogs {
 
     /** Whether the smallest circles dialog (the tool 最小外接圆) is open. */
     var circling by mutableStateOf(false)
+
+    /** Whether the mean centre dialog (the tool 平均中心) is open. */
+    var averaging by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -645,7 +648,7 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
-        if (hulling || collecting) {
+        if (hulling || collecting || averaging) {
             // Every layer with a geometry on the map, with its fields as they read now (none is fine: one hull for all).
             val hullable = layers.mapNotNull { l ->
                 val name = l.name() ?: return@mapNotNull null
@@ -656,11 +659,12 @@ fun ShowAnalysisDialogs(
             PointLinesDialog(
                 graph = graph,
                 layers = hullable,
-                tool = if (hulling) GroupTool.HULL else GroupTool.COLLECT,
-                onDismiss = { hulling = false; collecting = false },
+                tool = if (hulling) GroupTool.HULL else if (collecting) GroupTool.COLLECT else GroupTool.MEAN_CENTRE,
+                onDismiss = { hulling = false; collecting = false; averaging = false },
                 onDone = { about, name ->
                     hulling = false
                     collecting = false
+                    averaging = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

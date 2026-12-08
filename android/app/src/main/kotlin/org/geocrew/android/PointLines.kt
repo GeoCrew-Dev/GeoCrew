@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,6 +64,11 @@ enum class GroupTool(
         Workspace.COLLECT, Icons.Rounded.Hub, R.string.tool_collect, R.string.collect_name, R.string.collect_body, R.string.hull_no_layers,
         R.string.collect_nothing, R.string.collect_failed, R.string.collect_by, R.string.hull_one, ordered = false,
     ),
+    MEAN_CENTRE(
+        Workspace.MEAN_CENTRE, Icons.Rounded.CenterFocusStrong, R.string.tool_mean_centre, R.string.mean_centre_name,
+        R.string.mean_centre_body, R.string.hull_no_layers, R.string.collect_nothing, R.string.mean_centre_failed,
+        R.string.mean_centre_by, R.string.hull_one, ordered = false,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -82,7 +88,8 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * the app's language. With [tool] HULL, the convex hull (凸包) of a layer's
  * features, of all or of each value of a field, with layer.hull; with
  * COLLECT, their parts put together into multipart features (合成多部分),
- * with layer.collect.
+ * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), with
+ * layer.mean_centre.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

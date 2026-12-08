@@ -830,6 +830,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            MEAN_CENTRE, "Mean centres",
+            "Adds a layer of points to the open project: the mean centre of the saved features of a layer, each counted once at " +
+                "its centre (of area, of length, or the mean of its points), of all of them, or of those of each value of field by " +
+                "(those with no value one more), such as where the samples of each rock unit are on the whole, worked out in metres " +
+                "in a projection centred on the layer, with the value of by, the number of features and the standard distance in " +
+                "metres (how far the centres are from it, as the square root of the mean square) in fields named in the language " +
+                "given (要素数 and 标准距离_米 for zh, features and std_distance_m for en; numbered when by has that name), in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _mean unless given). Features with no position " +
+                "are left out. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, HULL_PARAMS, """{"layer": "采样点", "by": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_mean"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                meanCentreLayer(project, layer, by, name, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature with a position")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             VERTICES, "Vertices to points",
             "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
                 "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
@@ -2246,6 +2272,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the mean centre of the features of a layer, of all or of each value of a field. */
+        const val MEAN_CENTRE = "layer.mean_centre"
 
         /** Adds a layer of the smallest circle around each line or area of a layer. */
         const val MIN_CIRCLE = "layer.min_circle"
