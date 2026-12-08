@@ -2269,9 +2269,11 @@ fun MapScreen(
         }
     }
     sendingToChat?.let { (layer, fid, title) ->
+        // Read here, not from the context in the callback, so a change of language shows (lint).
+        val sent = stringResource(R.string.chat_feature_sent)
         SendToChatDialog(graph, layer, fid, title, onDismiss = { sendingToChat = null }) { channel ->
             sendingToChat = null
-            scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_feature_sent, channel)) }
+            scope.launch { snackbar.showSnackbar(sent.format(channel)) }
         }
     }
     // The clinometer for the moment, from the measuring tools: nothing is recorded.
