@@ -19,84 +19,88 @@
 | 9. 属性表里选几行，一起删、一起转移 | CI 通过 | feat(android): pick rows in the attribute table to delete or move them |
 | 10. 权限收窄后去掉看不到的行 | CI 通过 | feat(android): drop rows a member can no longer see |
 | 顺手修：产状样式的测试期望 | CI 通过 | test(android): expect the schema to turn down a style's attitude that is no boolean |
-| backlog：属性表搜索写几个条件 | 本地已提交 | feat(android): search the attribute table by several conditions at once |
-| backlog：地图菜单里临时测线理 | 本地已提交 | feat(android): measure a lineation for the moment from the map menu |
-| backlog：点聊天里的要素回到地图，标出 @ 我的消息 | 本地已提交 | feat(android): open a feature from a chat message and mark messages that mention me |
-| backlog：新组长在冲突页不用等同步 | 本地已提交 | fix(android): let a new leader settle conflicts without waiting for a sync |
-| backlog：卫星状态页（RTK 部分没做） | 本地已提交 | feat(android): show what the satellite receiver hears |
-| backlog：标注的字号和颜色 | 本地已提交 | feat(android): pick how big and in what colour labels are |
-| backlog：闪退记录和诊断包 | 本地已提交 | feat(android): write down crashes and share them from the About page |
-| backlog：长线上重复标注 | 本地已提交 | feat(android): label a long line again along it |
-| backlog：标注按比例尺显隐 | 本地已提交 | feat(android): show a layer's labels only once the map is zoomed in |
-| backlog：合规清单里"联网权限从哪来"核实了 | 本地已提交 | docs: say which library brings in the network permission |
+| backlog：属性表搜索写几个条件 | CI 通过 | feat(android): search the attribute table by several conditions at once |
+| backlog：地图菜单里临时测线理 | CI 通过 | feat(android): measure a lineation for the moment from the map menu |
+| backlog：点聊天里的要素回到地图，标出 @ 我的消息 | CI 通过 | feat(android): open a feature from a chat message and mark messages that mention me |
+| backlog：新组长在冲突页不用等同步 | CI 通过 | fix(android): let a new leader settle conflicts without waiting for a sync |
+| backlog：卫星状态页（RTK 部分没做） | CI 通过 | feat(android): show what the satellite receiver hears |
+| backlog：标注的字号和颜色 | CI 通过 | feat(android): pick how big and in what colour labels are |
+| backlog：闪退记录和诊断包 | CI 通过 | feat(android): write down crashes and share them from the About page |
+| backlog：长线上重复标注 | CI 通过 | feat(android): label a long line again along it |
+| backlog：标注按比例尺显隐 | CI 通过 | feat(android): show a layer's labels only once the map is zoomed in |
+| backlog：合规清单里"联网权限从哪来"核实了 | CI 通过 | docs: say which library brings in the network permission |
 | 顺手修：批量删除不写要素时的测试期望 | CI 通过 | test(android): expect a delete naming no feature to be refused by the action |
-| backlog：编辑久了日志会重写一次，不再一直变长 | 本地已提交 | fix(android): keep a layer's edit journal short during a long edit |
-| backlog：栅格文件被换掉后重新试读 | 本地已提交 | feat(android): read a raster again when another file takes its place |
-| backlog：山体阴影选光照方向 | 本地已提交 | feat(android): light a hillshade from one side when asked |
-| backlog：从动作注册表生成给 AI 的三层手册 | 本地已提交 | feat(android): make the AI's three-layer manual from the action registry |
-| backlog：分类样式每类单独的大小、线宽 | 本地已提交 | feat(android): give each class of a categorized style its own size |
-| backlog：DEM 分层设色选色带 | 本地已提交 | feat(android): pick the colours a relief runs through |
-| backlog：栅格之间调上下顺序 | 本地已提交 | feat(android): move rasters up and down among themselves |
-| backlog：分类样式的取值不在界面线程上排 | 本地已提交 | perf(android): sort a categorized style's values off the main thread |
-| backlog：合规清单里核对 Copernicus DEM、AWS 地形瓦片的署名，写明 AI 对话保留期限 | 本地已提交 | docs: write down the DEM credits and the AI log retention |
-| backlog：DEM 分层设色按高程手动分段 | 本地已提交 | feat(android): break a relief into bands at heights the user types |
-| backlog：分层设色上叠山体阴影 | 本地已提交 | feat(android): shade a relief by its hillshade |
-| backlog：全图、跳到坐标、指北登记成动作（轨迹、测量没做） | 本地已提交 | feat(android): let the AI move the map: show all, go to a place, north up |
-| backlog：轨迹的开始、暂停、继续、结束登记成动作 | 本地已提交 | feat(android): let the AI start, pause and finish the GPS track |
-| backlog：测量登记成动作（距离、面积、方位角） | 本地已提交 | feat(android): let the AI measure on the map |
-| backlog：分析菜单加「字段统计」 | 本地已提交 | feat(android): sum up a field of a layer |
-| backlog：分析菜单加「缓冲区」 | 本地已提交 | feat(android): buffer a layer's features into a new layer |
-| backlog：核对 EPSG 数据集的使用条款，「关于」里加「坐标系数据」一行 | 本地已提交 | feat(android): credit the EPSG Dataset on the About page |
-| backlog：分析菜单加「等高线」，从 DEM 生成等高线图层 | 本地已提交 | feat(android): draw contours of a DEM into a new layer |
-| backlog：图层 ⋮ 里加「复制图层」 | 本地已提交 | feat(android): copy a layer with its features |
-| backlog：「图层信息」里加要素范围 | 本地已提交 | feat(android): show a layer's extent in its info |
-| backlog：分析菜单加「简化」，线和面去掉多余的折点 | 本地已提交 | feat(android): simplify a layer's lines and areas into a new layer |
-| backlog：分析菜单加「裁剪」，按面图层裁另一个图层 | 本地已提交 | feat(android): clip a layer by the areas of another |
-| backlog：「图层信息」里加来源（导入自哪个文件） | 本地已提交 | feat(android): note the file a layer was imported from |
-| backlog：分析菜单加「修复几何」 | 本地已提交 | feat(android): make a layer's geometries valid into a new layer |
-| backlog：分析菜单加「拆成单部分」 | 本地已提交 | feat(android): split a layer's multi-part features into a new layer |
-| backlog：分析菜单加「擦除」（裁剪的反面） | 本地已提交 | feat(android): erase what lies within the areas of another layer |
-| backlog：分析菜单加「相交」（按面切开并带上面的值） | 本地已提交 | feat(android): intersect a layer with the areas of another |
-| backlog：分析菜单加「标识」（按面切开，面外也留下） | 本地已提交 | feat(android): mark a layer with the values of the areas it lies in |
-| backlog：分析菜单加「合并图层」（两个同类图层合成一个） | 本地已提交 | feat(android): merge two layers of one kind into a new layer |
-| backlog：分析菜单加「加密折点」（简化的反面） | 本地已提交 | feat(android): densify the lines and areas of a layer |
-| backlog：分析菜单加「检查几何」（标出线和面不有效的地方） | 本地已提交 | feat(android): mark where a layer's lines and areas are not valid |
-| backlog：分析菜单加「检查缝隙和重叠」（面图层拼不上的地方） | 本地已提交 | feat(android): check that the areas of a layer fit together |
-| backlog：「简化」对面图层可以保持面与面拼接 | 本地已提交 | feat(android): simplify areas that share edges without a gap opening |
-| backlog：分析菜单加「修复缝隙和重叠」 | 本地已提交 | feat(android): make the areas of a layer fit together |
-| backlog：分析菜单加「联合」（两个面图层叠在一起切开） | 本地已提交 | feat(android): lay two layers of areas over each other |
-| backlog：分析菜单加「对称差」（两个面图层只被一个盖住的部分） | 本地已提交 | feat(android): keep what lies in only one of two layers of areas |
-| backlog：分析菜单加「互换 XY」（经纬度写反的数据） | 本地已提交 | feat(android): swap the X and Y of a layer written the wrong way round |
-| backlog：分析菜单加「按字段拆分」 | 本地已提交 | feat(android): split a layer into a layer for each value of a field |
-| backlog：分析菜单加「计算几何属性」 | 本地已提交 | feat(android): add the length, area or position of each feature in fields |
-| backlog：分析菜单加「转中心点」 | 本地已提交 | feat(android): make a point at the centre of each line and area |
-| backlog：分析菜单加「面转线」 | 本地已提交 | feat(android): turn the edges of areas into lines |
-| backlog：分析菜单加「点连成线」 | 本地已提交 | feat(android): join points into lines in order |
-| backlog：分析菜单加「线转面」 | 本地已提交 | feat(android): turn closed lines into areas |
-| backlog：分析菜单加「点数统计」 | 本地已提交 | feat(android): count the points within each area |
-| backlog：分析菜单加「折点转点」 | 本地已提交 | feat(android): turn the vertices of lines and areas into points |
-| backlog：分析菜单加「凸包」 | 本地已提交 | feat(android): make the convex hull of a layer's features |
-| backlog：分析菜单加「按值提取」 | 本地已提交 | feat(android): extract the features whose field matches a value |
-| 撤回上一条「按值提取」 | 本地已提交 | revert(android): take back extract by value until the expression language is decided |
-| backlog：分析菜单加「生成网格」 | 本地已提交 | feat(android): lay a grid of squares over a layer |
-| backlog：分析菜单加「最近距离」 | 本地已提交 | feat(android): measure from each point to the nearest feature of another layer |
-| backlog：分析菜单加「沿线等距点」 | 本地已提交 | feat(android): put points every so many metres along lines |
-| backlog：分析菜单加「反转线方向」 | 本地已提交 | feat(android): copy a layer's lines running the other way |
-| backlog：分析菜单加「外接矩形」 | 本地已提交 | feat(android): make the box around each line and area |
-| backlog：分析菜单加「泰森多边形」 | 本地已提交 | feat(android): make the Thiessen polygon of each point |
-| backlog：分析菜单加「平滑」 | 本地已提交 | feat(android): round off the corners of lines and areas |
-| backlog：分析菜单加「线交点」 | 本地已提交 | feat(android): put a point where lines cross |
-| backlog：分析菜单加「拆成线段」 | 本地已提交 | feat(android): split lines into segments with their bearing |
-| backlog：分析菜单加「投影到线」 | 本地已提交 | feat(android): put points onto the nearest line |
-| backlog：分析菜单加「按点打断线」 | 本地已提交 | feat(android): cut lines where points lie on them |
-| backlog：分析菜单加「随机点」 | 本地已提交 | feat(android): scatter random points in areas |
-| backlog：分析菜单加「按面汇总」 | 本地已提交 | feat(android): summarize a field of points in areas |
-| backlog：分析菜单加「点抽稀」 | 本地已提交 | feat(android): thin points closer than a spacing |
-| backlog：「最近距离」可画出连到最近处的线 | 本地已提交 | feat(android): draw lines to the nearest place |
-| backlog：分析菜单加「点聚类」 | 本地已提交 | feat(android): cluster points that lie near one another |
-| backlog：分析菜单加「按面算线长」 | 本地已提交 | feat(android): measure the length of lines in areas |
-| backlog：「转中心点」可选让点落在形状上 | 本地已提交 | feat(android): keep centroid points on their shape |
-| backlog：分析菜单加「去掉重复要素」 | 本地已提交 | feat(android): leave out repeated features |
+| backlog：编辑久了日志会重写一次，不再一直变长 | CI 通过 | fix(android): keep a layer's edit journal short during a long edit |
+| backlog：栅格文件被换掉后重新试读 | CI 通过 | feat(android): read a raster again when another file takes its place |
+| backlog：山体阴影选光照方向 | CI 通过 | feat(android): light a hillshade from one side when asked |
+| backlog：从动作注册表生成给 AI 的三层手册 | CI 通过 | feat(android): make the AI's three-layer manual from the action registry |
+| backlog：分类样式每类单独的大小、线宽 | CI 通过 | feat(android): give each class of a categorized style its own size |
+| backlog：DEM 分层设色选色带 | CI 通过 | feat(android): pick the colours a relief runs through |
+| backlog：栅格之间调上下顺序 | CI 通过 | feat(android): move rasters up and down among themselves |
+| backlog：分类样式的取值不在界面线程上排 | CI 通过 | perf(android): sort a categorized style's values off the main thread |
+| backlog：合规清单里核对 Copernicus DEM、AWS 地形瓦片的署名，写明 AI 对话保留期限 | CI 通过 | docs: write down the DEM credits and the AI log retention |
+| backlog：DEM 分层设色按高程手动分段 | CI 通过 | feat(android): break a relief into bands at heights the user types |
+| backlog：分层设色上叠山体阴影 | CI 通过 | feat(android): shade a relief by its hillshade |
+| backlog：全图、跳到坐标、指北登记成动作（轨迹、测量没做） | CI 通过 | feat(android): let the AI move the map: show all, go to a place, north up |
+| backlog：轨迹的开始、暂停、继续、结束登记成动作 | CI 通过 | feat(android): let the AI start, pause and finish the GPS track |
+| backlog：测量登记成动作（距离、面积、方位角） | CI 通过 | feat(android): let the AI measure on the map |
+| backlog：分析菜单加「字段统计」 | CI 通过 | feat(android): sum up a field of a layer |
+| backlog：分析菜单加「缓冲区」 | CI 通过 | feat(android): buffer a layer's features into a new layer |
+| backlog：核对 EPSG 数据集的使用条款，「关于」里加「坐标系数据」一行 | CI 通过 | feat(android): credit the EPSG Dataset on the About page |
+| backlog：分析菜单加「等高线」，从 DEM 生成等高线图层 | CI 通过 | feat(android): draw contours of a DEM into a new layer |
+| backlog：图层 ⋮ 里加「复制图层」 | CI 通过 | feat(android): copy a layer with its features |
+| backlog：「图层信息」里加要素范围 | CI 通过 | feat(android): show a layer's extent in its info |
+| backlog：分析菜单加「简化」，线和面去掉多余的折点 | CI 通过 | feat(android): simplify a layer's lines and areas into a new layer |
+| backlog：分析菜单加「裁剪」，按面图层裁另一个图层 | CI 通过 | feat(android): clip a layer by the areas of another |
+| backlog：「图层信息」里加来源（导入自哪个文件） | CI 通过 | feat(android): note the file a layer was imported from |
+| backlog：分析菜单加「修复几何」 | CI 通过 | feat(android): make a layer's geometries valid into a new layer |
+| backlog：分析菜单加「拆成单部分」 | CI 通过 | feat(android): split a layer's multi-part features into a new layer |
+| backlog：分析菜单加「擦除」（裁剪的反面） | CI 通过 | feat(android): erase what lies within the areas of another layer |
+| backlog：分析菜单加「相交」（按面切开并带上面的值） | CI 通过 | feat(android): intersect a layer with the areas of another |
+| backlog：分析菜单加「标识」（按面切开，面外也留下） | CI 通过 | feat(android): mark a layer with the values of the areas it lies in |
+| backlog：分析菜单加「合并图层」（两个同类图层合成一个） | CI 通过 | feat(android): merge two layers of one kind into a new layer |
+| backlog：分析菜单加「加密折点」（简化的反面） | CI 通过 | feat(android): densify the lines and areas of a layer |
+| backlog：分析菜单加「检查几何」（标出线和面不有效的地方） | CI 通过 | feat(android): mark where a layer's lines and areas are not valid |
+| backlog：分析菜单加「检查缝隙和重叠」（面图层拼不上的地方） | CI 通过 | feat(android): check that the areas of a layer fit together |
+| backlog：「简化」对面图层可以保持面与面拼接 | CI 通过 | feat(android): simplify areas that share edges without a gap opening |
+| backlog：分析菜单加「修复缝隙和重叠」 | CI 通过 | feat(android): make the areas of a layer fit together |
+| backlog：分析菜单加「联合」（两个面图层叠在一起切开） | CI 通过 | feat(android): lay two layers of areas over each other |
+| backlog：分析菜单加「对称差」（两个面图层只被一个盖住的部分） | CI 通过 | feat(android): keep what lies in only one of two layers of areas |
+| backlog：分析菜单加「互换 XY」（经纬度写反的数据） | CI 通过 | feat(android): swap the X and Y of a layer written the wrong way round |
+| backlog：分析菜单加「按字段拆分」 | CI 通过 | feat(android): split a layer into a layer for each value of a field |
+| backlog：分析菜单加「计算几何属性」 | CI 通过 | feat(android): add the length, area or position of each feature in fields |
+| backlog：分析菜单加「转中心点」 | CI 通过 | feat(android): make a point at the centre of each line and area |
+| backlog：分析菜单加「面转线」 | CI 通过 | feat(android): turn the edges of areas into lines |
+| backlog：分析菜单加「点连成线」 | CI 通过 | feat(android): join points into lines in order |
+| backlog：分析菜单加「线转面」 | CI 通过 | feat(android): turn closed lines into areas |
+| backlog：分析菜单加「点数统计」 | CI 通过 | feat(android): count the points within each area |
+| backlog：分析菜单加「折点转点」 | CI 通过 | feat(android): turn the vertices of lines and areas into points |
+| backlog：分析菜单加「凸包」 | CI 通过 | feat(android): make the convex hull of a layer's features |
+| backlog：分析菜单加「按值提取」 | 已撤回（见待负责人决定） | feat(android): extract the features whose field matches a value |
+| 撤回上一条「按值提取」 | CI 通过 | revert(android): take back extract by value until the expression language is decided |
+| backlog：分析菜单加「生成网格」 | CI 通过 | feat(android): lay a grid of squares over a layer |
+| backlog：分析菜单加「最近距离」 | CI 通过 | feat(android): measure from each point to the nearest feature of another layer |
+| backlog：分析菜单加「沿线等距点」 | CI 通过 | feat(android): put points every so many metres along lines |
+| backlog：分析菜单加「反转线方向」 | CI 通过 | feat(android): copy a layer's lines running the other way |
+| backlog：分析菜单加「外接矩形」 | CI 通过 | feat(android): make the box around each line and area |
+| backlog：分析菜单加「泰森多边形」 | CI 通过 | feat(android): make the Thiessen polygon of each point |
+| backlog：分析菜单加「平滑」 | CI 通过 | feat(android): round off the corners of lines and areas |
+| backlog：分析菜单加「线交点」 | CI 通过 | feat(android): put a point where lines cross |
+| backlog：分析菜单加「拆成线段」 | CI 通过 | feat(android): split lines into segments with their bearing |
+| backlog：分析菜单加「投影到线」 | CI 通过 | feat(android): put points onto the nearest line |
+| backlog：分析菜单加「按点打断线」 | CI 通过 | feat(android): cut lines where points lie on them |
+| backlog：分析菜单加「随机点」 | CI 通过 | feat(android): scatter random points in areas |
+| backlog：分析菜单加「按面汇总」 | CI 通过 | feat(android): summarize a field of points in areas |
+| backlog：分析菜单加「点抽稀」 | CI 通过 | feat(android): thin points closer than a spacing |
+| backlog：「最近距离」可画出连到最近处的线 | CI 通过 | feat(android): draw lines to the nearest place |
+| backlog：分析菜单加「点聚类」 | CI 通过 | feat(android): cluster points that lie near one another |
+| backlog：分析菜单加「按面算线长」 | CI 通过 | feat(android): measure the length of lines in areas |
+| backlog：「转中心点」可选让点落在形状上 | CI 通过 | feat(android): keep centroid points on their shape |
+| backlog：分析菜单加「去掉重复要素」 | CI 通过 | feat(android): leave out repeated features |
+| 顺手修：「发到聊天」测试读消息的地方 | CI 通过 | test(android): read where a sent feature is from the message list |
+| 顺手修：按字段拆分的测试把字段类型写错了 | CI 通过 | test(android): add the split test's field as a string |
+| 顺手修：泰森多边形的环没闭合好、拆分的图层顺序、凸包的共线判断、最近距离画线的测试 | CI 通过 | fix(android): close Thiessen rings with a position, list split layers in order |
+| 顺手修：地图页超过 JVM 单个方法的大小上限，分析对话框挪到单独文件 | CI 通过 | refactor(android): show the analysis dialogs outside MapScreen |
 
 ## 手机上要看什么
 
@@ -218,14 +222,15 @@
 - 拆成线段：方位角用安卓 `Location.distanceBetween` 给的起始方位角（WGS84 椭球，CGCS2000 当它算），是真北方位角，投影坐标系的图层不按坐标北给；方位角跟着画线方向，没有按走向折成 0 到 180，因为野外是用倾向还是走向、怎么折要看用途；最多 50000 段是我定的。高程坐标丢掉了。
 - 投影到线：在以两个图层中心为准的等距方位投影里按米算，几十公里的剖面上沿线距离会有一点投影变形；沿线距离从线（多部分时是那一部分）的起点算，不是剖面的起点桩号，剖面要是倒着画的，读数也倒过来；面的边按环的起点算，意义不大；逐点逐段算，几千个点对很长的线时会慢，还没在真机上量。"在线的哪边"正好在线上时留空。
 - 按点打断线：在以两个图层中心为准的等距方位投影里按米算，打断的位置是投影平面里直线上的最近点，长线段上和地理坐标的线差几厘米（2 公里的东西向线段中间约 4 厘米），所以「0 米」几乎打不断画出来的经纬度线，默认给了 1 米；断开的段经过投影换回去，坐标会有毫米级的差，和原线不是逐位相同；被打断的线丢了高程，没打断的线原样保留；默认 1 米、最多 100 米是我定的。
-- 随机点：在外接矩形里撒点、落在面里才留（每个点最多试 200 次），在以图层中心为准的等距方位投影里撒，几十公里以内算均匀；界面上不能填随机种子，动作能给 `seed` 让结果可重复，要不要放到界面上待负责人定；每个面最多 1000 个、总共最多 10000 个是我定的。只做了简单随机，没做分层或网格加抖动的布点。
+- 随机点：在外接矩形里撒点、落在面里才留（每个点最多试 200 次），在以图层中心为准的等距方位投影里撒，几十公里以内算均匀；界面上不能填随机种子，动作能给 `seed` 让结果可重复（放不放到界面上见待负责人决定）；每个面最多 1000 个、总共最多 10000 个是我定的。只做了简单随机，没做分层或网格加抖动的布点。
 - 按面汇总：平均和合计保留 6 位小数，最小和最大原样；文字字段里能读成数字的也算（"2.5" 算，"2.5 克" 不算）；只给平均、最小、最大、合计，没给中位数和标准差，也没给按文字字段数各个值有几个（要不要加待负责人定）；字段列表来自地图上已显示的图层，没在地图上显示的图层选不了；点很多、面很多时是逐对判断，没在真机上量过要多久。
 - 点抽稀：按添加的顺序贪心地留，留下哪个取决于先后，不是挑一团里最靠中间的；多点要素只看第一个点；最多 10000 米是我定的。没做按时间或按字段分组抽稀。
 - 最近距离画线：线在以两个图层为中心的米制投影里是直的，换回经纬度后离中心很远（几十公里外）时和真正的最短线会差一点；距离为 0 的点没有几何，在地图上看不到、属性表里有；线图层的字段和点图层的一样。
-- 点聚类：用的是 DBSCAN，边上的点同时挨着两类时归先编到的那类；没给每类的点数和类的范围（凸包可以按聚类号再做）；默认 100 米、3 个点是我定的；图标和「凸包」一样，要不要换待负责人定。
+- 点聚类：用的是 DBSCAN，边上的点同时挨着两类时归先编到的那类；没给每类的点数和类的范围（凸包可以按聚类号再做）；默认 100 米、3 个点是我定的。
 - 按面算线长：线在面的边上切开后按每段中点在不在面里算，正好沿着面的边走的线可能算也可能不算；逐条线逐个面算，线和面都很多时没量过要多久；图标（Straighten）和测距离的一样。
 - 转中心点落在形状上：面里横着取最宽一截的中点，不是"离边最远"的点（不是 polylabel），窄长弯曲的面上点可能离边很近；按图层自己的坐标算，经纬度图层也是按度横着穿。
 - 去掉重复要素：形状按坐标逐个比，要一模一样（1 和 1.0 算一样），只差一点点的不算；值按字段逐个比，"附件"这类其他类型的字段不比也不复制；没有位置的要素都留下（没去重）。默认要值也一样才算重复，是保守的选择。
+- CI 怎么验的：大多数提交是一个一个推、等上一个两项检查都绿了再推下一个。几处例外：3b90b20..8293e06 是 6162fba 那一轮一起验的；缓冲区 62e1be7 第一次红，6216875 修好后把后面的提交重新挑到修复上面（848cd05..de932ac），sha 都变了；晚上「按字段拆分」（e5a293e）仪器测试红了以后，后面 30 个提交连同修复一起推上去，由 171bda1、aba3d24、25cdd78 几轮验，25cdd78 两项都绿。所以 e5a293e 到 7b1d9e9 之间的单个提交没有单独跑过 CI，中间有的提交本身编不过（地图页超长）或测试不过，只有 25cdd78 这个结果是验过的。
 - 生成网格：格子在以图层中心为原点的等距方位投影里按米对齐，不对齐高斯投影或经纬度的整数；网格离中心几十公里以外时格子会略微变形。只铺外接矩形，不按面的形状裁（要裁可以再用「裁剪」）。
 - 凸包：在图层本身的坐标里按平面算，经纬度图层范围很大时和按米算的会略有不同。没有做"凹包"（贴着点走的不规则范围）。
 - 点数统计：点在面里用射线法在面图层的坐标系里判断，正好在边界上的点算不算不一定；经纬度坐标系下按平面算，面很大（跨几度）时边上的点可能和球面上的判断不同。
@@ -259,3 +264,7 @@
 - 「线转面」现在只转首尾完全重合的线。要不要把首尾差几米以内的线自动闭合再转（野外手画的线常常差一点），差多少算闭合，请定；我先按最保守的完全重合做了。
 - 「按字段拆分」一次最多 50 个值，是我定的保守上限（一次加太多图层，图层页和地图都会很挤）；值的比较不分数字和文字、区分大小写。要放宽或换规则请定。
 - 「融合」（按字段把相邻的面合成一块，QGIS 的 Dissolve）没做：GDAL 3.12 的管线里没有这一步，用 SQL 的 `ST_Union` 要开 SpatiaLite（backlog 里"定下是否开 SpatiaLite"那条还没定）。等定了 SpatiaLite，或升到有 dissolve 的 GDAL 再做。
+- 「分析」菜单现在有 40 多项，一页很长。要不要分成几组（比如叠加、几何、点、统计），分法请负责人定；我没动菜单的结构。
+- 几个分析工具的图标和别处重了（只用了应用里已经在用的图标，CI 能编过）：「点聚类」和「凸包」都是 BubbleChart，「按面算线长」和「测距离」都是 Straighten，「去掉重复要素」和图层 ⋮ 里的「复制图层」都是 FileCopy。要不要换请定。
+- 「随机点」的随机种子只在动作里能给，界面上没放。要不要在对话框里加一个"种子"框请定。
+- 插值成 DEM（反距离加权、克里金）没做：生成的栅格文件放在工程哪里、算不算工程数据、要不要同步，要先定。
