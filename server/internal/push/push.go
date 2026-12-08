@@ -183,11 +183,9 @@ func (s *Sender) work() {
 }
 
 func (s *Sender) deliver(j job) {
-	// The lookup has its own deadline; each delivery only the client's per-request timeout, so phones that cannot be
-	// reached use up no time of the others' (review finding 20).
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	targets, err := s.targets.PushTargets(ctx, j.notice.Workspace)
-	cancel()
 	if err != nil {
 		s.log.Warn("push targets", "workspace", j.notice.Workspace, "err", err)
 		return
@@ -202,7 +200,6 @@ func (s *Sender) deliver(j job) {
 		if t.Keys != nil {
 			keys = Keys{P256dh: t.Keys.P256dh, Auth: t.Keys.Auth}
 		}
-		ctx := context.Background()
 		gone, err := s.post(ctx, t.Endpoint, body, keys)
 		switch {
 		case gone:
