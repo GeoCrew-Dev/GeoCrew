@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -34,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
@@ -256,8 +260,47 @@ fun rangeOf(ranges: List<StyleRange>, value: Double): Int? = ranges.indices.firs
     value >= r.from && (value < r.to || (i == ranges.lastIndex && value <= r.to))
 }
 
-/** How the bounds of a number field's ranges are chosen. */
-enum class BreakMethod { EQUAL, QUANTILE, NATURAL }
+/** How the bounds of a number field's ranges are chosen: worked out from the values, or typed by hand (MANUAL). */
+enum class BreakMethod { EQUAL, QUANTILE, NATURAL, MANUAL }
+
+/** The colour at [t] (0 to 1) along [ramp], its colours spread evenly from one end to the other. */
+fun rampColor(ramp: List<Color>, t: Float): Color {
+    if (ramp.size == 1) return ramp.single()
+    val x = t.coerceIn(0f, 1f) * (ramp.size - 1)
+    val i = x.toInt().coerceAtMost(ramp.size - 2)
+    return lerp(ramp[i], ramp[i + 1], x - i)
+}
+
+/** [ranges] coloured along [ramp] again, from its first colour to its last; their bounds kept. */
+fun recolored(ranges: List<StyleRange>, ramp: List<Color>): List<StyleRange> =
+    ranges.mapIndexed { i, r -> r.copy(color = rampColor(ramp, if (ranges.size == 1) 0f else i.toFloat() / (ranges.lastIndex))) }
+
+/** The bounds of [ranges] as people read them, lowest first, to change by hand. */
+fun boundsOf(ranges: List<StyleRange>): List<String> =
+    if (ranges.isEmpty()) emptyList() else (listOf(ranges.first().from) + ranges.map { it.to }).map(::boundText)
+
+/**
+ * Ranges from one bound typed by hand to the next ([texts], lowest first),
+ * coloured along [ramp]: null unless each is a number bigger than the one
+ * before and they make from two to nine ranges.
+ */
+fun manualRanges(texts: List<String>, ramp: List<Color>): List<StyleRange>? {
+    if (texts.size !in MIN_RANGES + 1..MAX_RANGES + 1) return null
+    val bounds = texts.map { t -> t.trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null }
+    if (bounds.zipWithNext().any { (a, b) -> b <= a }) return null
+    return recolored(bounds.zipWithNext().map { (a, b) -> StyleRange(a, b, Color.Unspecified) }, ramp)
+}
+
+/** Ready-made colour ramps: blue to red, green through yellow to red, white to black, and the layer's own colour from light to dark. */
+enum class RampPreset { BLUE_RED, GREEN_YELLOW_RED, WHITE_BLACK, SHADES }
+
+/** The colours of [preset], lightest or first to last; SHADES goes from a light to a dark shade of [base]. */
+fun presetRamp(preset: RampPreset, base: Color): List<Color> = when (preset) {
+    RampPreset.BLUE_RED -> listOf(Color(0xFF2C7BB6), Color(0xFFD7191C))
+    RampPreset.GREEN_YELLOW_RED -> listOf(Color(0xFF1A9641), Color(0xFFFFEB3B), Color(0xFFD7191C))
+    RampPreset.WHITE_BLACK -> listOf(Color(0xFFF5F5F5), Color(0xFF212121))
+    RampPreset.SHADES -> base.copy(alpha = 1f).let { listOf(lerp(it, Color.White, 0.8f), lerp(it, Color.Black, 0.35f)) }
+}
 
 /**
  * [count] ranges over the numbers of [field] in [features], by [method]: of
@@ -267,7 +310,11 @@ enum class BreakMethod { EQUAL, QUANTILE, NATURAL }
  * [end]. Ranges that would have no width are merged; none when the field has
  * no numbers.
  */
-fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMethod, start: Color, end: Color): List<StyleRange> {
+fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMethod, start: Color, end: Color): List<StyleRange> =
+    rangesFor(features, field, count, method, listOf(start, end))
+
+/** [count] ranges as [rangesFor] makes them, coloured along [ramp]; MANUAL makes them of equal width, for the user to change. */
+fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMethod, ramp: List<Color>): List<StyleRange> {
     val values = features.mapNotNull { f ->
         (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
     }.sorted()
@@ -276,7 +323,7 @@ fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMetho
     val most = values.last()
     val breaks = when (method) {
         BreakMethod.NATURAL -> listOf(least) + naturalBreaks(values, count) + most
-        else -> (0..count).map { i ->
+        BreakMethod.EQUAL, BreakMethod.QUANTILE, BreakMethod.MANUAL -> (0..count).map { i ->
             when {
                 i == count -> most
                 method == BreakMethod.QUANTILE -> values[i * values.size / count]
@@ -285,7 +332,7 @@ fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMetho
         }
     }.distinct()
     val sides = if (breaks.size < 2) listOf(least to most) else breaks.zipWithNext()
-    return sides.mapIndexed { i, (a, b) -> StyleRange(a, b, lerp(start, end, if (sides.size == 1) 0f else i.toFloat() / (sides.size - 1))) }
+    return recolored(sides.map { (a, b) -> StyleRange(a, b, Color.Unspecified) }, ramp)
 }
 
 // Natural breaks look at no more values than this, a bigger field being sampled evenly, so that the dialog stays quick.
@@ -381,8 +428,10 @@ fun StyleDialog(
     var ranges by remember { mutableStateOf(style.ranges.orEmpty()) }
     var count by remember { mutableIntStateOf(style.ranges?.size?.coerceIn(MIN_RANGES, MAX_RANGES) ?: DEFAULT_RANGES) }
     var method by remember { mutableStateOf(style.method ?: BreakMethod.EQUAL) }
-    var rampStart by remember { mutableStateOf(style.ranges?.firstOrNull()?.color ?: RAMP_START) }
-    var rampEnd by remember { mutableStateOf(style.ranges?.lastOrNull()?.color ?: RAMP_END) }
+    // The colour ramp, its first colour to its last; a ready-made one may have one in the middle.
+    var ramp by remember { mutableStateOf(listOf(style.ranges?.firstOrNull()?.color ?: RAMP_START, style.ranges?.lastOrNull()?.color ?: RAMP_END)) }
+    // The bounds being typed by hand, while they are.
+    var bounding by remember { mutableStateOf<List<String>?>(null) }
     var label by remember { mutableStateOf(style.label) }
     var attitude by remember { mutableStateOf(style.attitude) }
     var picking by remember { mutableStateOf<Pick?>(null) }
@@ -400,7 +449,12 @@ fun StyleDialog(
     }
     fun grade() {
         val f = number ?: return
-        ranges = rangesFor(features, f, count, method, rampStart, rampEnd)
+        ranges = rangesFor(features, f, count, method, ramp)
+    }
+    // A new ramp colours the ranges anew: bounds typed by hand stay as they are.
+    fun recolor(colors: List<Color>) {
+        ramp = colors
+        if (method == BreakMethod.MANUAL) ranges = recolored(ranges, colors) else grade()
     }
     // Once the features are read: values added since the style was saved get colours of their own, and ranges are made.
     LaunchedEffect(collection) {
@@ -501,14 +555,19 @@ fun StyleDialog(
                     FieldChips(numbers, chosen) {
                         if (it != chosen) {
                             number = it
+                            // Bounds typed for another field mean nothing for this one.
+                            if (method == BreakMethod.MANUAL) method = BreakMethod.EQUAL
                             grade()
                         }
                     }
-                    StyleSlider(stringResource(R.string.style_count), count.toFloat(), MIN_RANGES.toFloat()..MAX_RANGES.toFloat(), steps = MAX_RANGES - MIN_RANGES - 1) {
-                        val n = it.roundToInt()
-                        if (n != count) {
-                            count = n
-                            grade()
+                    // Typed by hand, the bounds say how many ranges there are.
+                    if (method != BreakMethod.MANUAL) {
+                        StyleSlider(stringResource(R.string.style_count), count.toFloat(), MIN_RANGES.toFloat()..MAX_RANGES.toFloat(), steps = MAX_RANGES - MIN_RANGES - 1) {
+                            val n = it.roundToInt()
+                            if (n != count) {
+                                count = n
+                                grade()
+                            }
                         }
                     }
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -516,8 +575,14 @@ fun StyleDialog(
                             SegmentedButton(
                                 selected = method == m,
                                 onClick = {
-                                    method = m
-                                    grade()
+                                    if (m == BreakMethod.MANUAL) {
+                                        // From the ranges there are, or ones of equal width to begin with.
+                                        val from = ranges.ifEmpty { number?.let { f -> rangesFor(features, f, count, BreakMethod.EQUAL, ramp) }.orEmpty() }
+                                        bounding = boundsOf(from).ifEmpty { listOf("0", "1", "2") }
+                                    } else {
+                                        method = m
+                                        grade()
+                                    }
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(i, BreakMethod.entries.size),
                             ) {
@@ -525,20 +590,42 @@ fun StyleDialog(
                                     BreakMethod.EQUAL -> R.string.style_equal
                                     BreakMethod.QUANTILE -> R.string.style_quantile
                                     BreakMethod.NATURAL -> R.string.style_natural
+                                    BreakMethod.MANUAL -> R.string.style_manual
                                 }
                                 Text(stringResource(name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
+                    if (method == BreakMethod.MANUAL) {
+                        TextButton(onClick = { bounding = boundsOf(ranges) }) { Text(stringResource(R.string.style_bounds_change)) }
+                    }
                     // The colour ramp, from its first colour to its last; a tap on either chooses another.
                     Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.style_ramp), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        ColorDot(rampStart, 32.dp, Modifier.clickable { picking = Pick.RampStart })
+                        ColorDot(ramp.first(), 32.dp, Modifier.clickable { picking = Pick.RampStart })
                         Box(
                             Modifier.padding(horizontal = 8.dp).width(64.dp).height(12.dp).clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(rampStart, rampEnd))),
+                                .background(Brush.horizontalGradient(ramp)),
                         )
-                        ColorDot(rampEnd, 32.dp, Modifier.clickable { picking = Pick.RampEnd })
+                        ColorDot(ramp.last(), 32.dp, Modifier.clickable { picking = Pick.RampEnd })
+                    }
+                    // Ready-made ramps.
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (preset in RampPreset.entries) {
+                            val colors = presetRamp(preset, color)
+                            val name = when (preset) {
+                                RampPreset.BLUE_RED -> R.string.ramp_blue_red
+                                RampPreset.GREEN_YELLOW_RED -> R.string.ramp_green_yellow_red
+                                RampPreset.WHITE_BLACK -> R.string.ramp_white_black
+                                RampPreset.SHADES -> R.string.ramp_shades
+                            }
+                            FilterChip(
+                                selected = ramp == colors,
+                                onClick = { recolor(colors) },
+                                label = { Text(stringResource(name)) },
+                                leadingIcon = { Box(Modifier.width(24.dp).height(8.dp).clip(CircleShape).background(Brush.horizontalGradient(colors))) },
+                            )
+                        }
                     }
                     ranges.forEachIndexed { i, r -> ClassRow(rangeText(r), r.color) { picking = Pick.Range(i) } }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
@@ -574,8 +661,8 @@ fun StyleDialog(
             is Pick.Class -> classes.getOrNull(p.index)?.let { it.value to it.color } ?: (layer to color)
             is Pick.Range -> ranges.getOrNull(p.index)?.let { rangeText(it) to it.color } ?: (layer to color)
             Pick.Other -> (if (mode == StyleMode.SINGLE) layer else stringResource(R.string.style_other)) to color
-            Pick.RampStart -> stringResource(R.string.style_ramp) to rampStart
-            Pick.RampEnd -> stringResource(R.string.style_ramp) to rampEnd
+            Pick.RampStart -> stringResource(R.string.style_ramp) to ramp.first()
+            Pick.RampEnd -> stringResource(R.string.style_ramp) to ramp.last()
         }
         ColorPickerDialog(title = title, selected = current, onDismiss = { picking = null }) { picked ->
             picking = null
@@ -583,17 +670,62 @@ fun StyleDialog(
                 is Pick.Class -> classes = classes.mapIndexed { i, c -> if (i == p.index) c.copy(color = picked) else c }
                 is Pick.Range -> ranges = ranges.mapIndexed { i, r -> if (i == p.index) r.copy(color = picked) else r }
                 Pick.Other -> color = picked
-                Pick.RampStart -> {
-                    rampStart = picked
-                    grade()
-                }
-                Pick.RampEnd -> {
-                    rampEnd = picked
-                    grade()
-                }
+                Pick.RampStart -> recolor(listOf(picked) + ramp.drop(1))
+                Pick.RampEnd -> recolor(ramp.dropLast(1) + picked)
             }
         }
     }
+    bounding?.let { texts ->
+        BoundsDialog(texts, ramp, onDismiss = { bounding = null }) { made ->
+            bounding = null
+            method = BreakMethod.MANUAL
+            ranges = made
+            count = made.size
+        }
+    }
+}
+
+/**
+ * The bounds of a graduated style's ranges, typed by hand ([start], lowest
+ * first): one more or one fewer range, from two to nine; each bound bigger
+ * than the one before. [onDone] gets the ranges, coloured along [ramp].
+ */
+@Composable
+private fun BoundsDialog(start: List<String>, ramp: List<Color>, onDismiss: () -> Unit, onDone: (List<StyleRange>) -> Unit) {
+    val texts = remember { mutableStateListOf<String>().apply { addAll(start) } }
+    val made = manualRanges(texts, ramp)
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.style_bounds_title)) },
+        confirmButton = { TextButton(enabled = made != null, onClick = { made?.let(onDone) }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column {
+                Text(stringResource(R.string.style_bounds_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                texts.forEachIndexed { i, t ->
+                    OutlinedTextField(
+                        t, { texts[i] = it },
+                        singleLine = true,
+                        isError = t.trim().toDoubleOrNull() == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+                if (made == null && texts.all { it.trim().toDoubleOrNull() != null }) {
+                    Text(stringResource(R.string.style_bounds_order), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+                }
+                Row {
+                    TextButton(enabled = texts.size <= MAX_RANGES, onClick = {
+                        // One more range above the last, as wide as the one before it.
+                        val last = texts.last().trim().toDoubleOrNull()
+                        val before = texts.getOrNull(texts.size - 2)?.trim()?.toDoubleOrNull()
+                        texts += if (last != null && before != null && last > before) boundText(last + (last - before)) else ""
+                    }) { Text(stringResource(R.string.style_bounds_more)) }
+                    TextButton(enabled = texts.size > MIN_RANGES + 1, onClick = { texts.removeAt(texts.lastIndex) }) { Text(stringResource(R.string.style_bounds_fewer)) }
+                }
+            }
+        },
+    )
 }
 
 // Whose colour is being chosen: a class's, a range's, the rest's, or an end of the ramp.
