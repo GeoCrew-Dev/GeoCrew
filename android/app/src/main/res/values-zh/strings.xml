@@ -623,6 +623,15 @@
     <string name="endpoints_none">这个图层里没有两个点以上的线。</string>
     <string name="endpoints_failed">没能把线的端点转成点。</string>
     <string name="ai_action_layer_endpoints">在图层每条线的起点和终点各放一个点</string>
+    <string name="tool_inscribed">最大内切圆</string>
+    <string name="inscribed_name">%1$s_内切圆</string>
+    <string name="inscribed_body">给每个已保存的面画一个放得进去的最大的圆，避开面里的洞，带着原来的值和半径（米），放进一个新的面图层，比如看一条岩脉或一个透镜体最宽处有多宽。圆按实地的米画，不管图层用什么坐标。没有宽度的面跳过。</string>
+    <string name="inscribed_none">这里的面都没有宽度，没有生成图层。</string>
+    <string name="inscribed_failed">没能生成内切圆。</string>
+    <plurals name="inscribed_left_out">
+        <item quantity="other">已加图层 %1$s；跳过了 %2$d 个没有宽度的面</item>
+    </plurals>
+    <string name="ai_action_layer_inscribed">给图层的每个面画最大内切圆</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

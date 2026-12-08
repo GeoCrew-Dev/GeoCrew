@@ -228,6 +228,9 @@ class AnalysisDialogs {
 
     /** Whether the line ends to points dialog (the tool 线端点转点) is open. */
     var ending by mutableStateOf(false)
+
+    /** Whether the largest circles inside dialog (the tool 最大内切圆) is open. */
+    var inscribing by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -952,6 +955,24 @@ fun ShowAnalysisDialogs(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.oriented_box_left_out, left, name, left),
+                        )
+                    }
+                },
+            )
+        }
+        if (inscribing) {
+            InscribedDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+                onDismiss = { inscribing = false },
+                onDone = { about, name ->
+                    inscribing = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.inscribed_left_out, left, name, left),
                         )
                     }
                 },

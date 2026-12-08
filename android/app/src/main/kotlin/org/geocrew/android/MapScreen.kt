@@ -1856,6 +1856,7 @@ fun MapScreen(
             MapTool.ORIENTED_BOX -> analysis.turningBoxes = true
             MapTool.ELLIPSE -> analysis.ellipsing = true
             MapTool.ENDPOINTS -> analysis.ending = true
+            MapTool.INSCRIBED -> analysis.inscribing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

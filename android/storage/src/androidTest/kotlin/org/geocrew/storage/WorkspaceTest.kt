@@ -943,6 +943,58 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theLargestCircleInsideAnAreaKeepsOutOfItsHoles() {
+        fun ring(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        assertNull(largestInscribedCircle(emptyList()))
+        assertNull(largestInscribedCircle(listOf(ring(0.0, 0.0, 10.0, 0.0, 20.0, 0.0, 0.0, 0.0))), "no width")
+        val square = largestInscribedCircle(listOf(ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0, 0.0, 0.0)))!!
+        assertEquals(5.0, square[0], 0.02)
+        assertEquals(5.0, square[1], 0.02)
+        assertEquals(5.0, square[2], 0.02)
+        // A 100 by 10 strip: the circle is 5 across, anywhere along it.
+        val strip = largestInscribedCircle(listOf(ring(0.0, 0.0, 100.0, 0.0, 100.0, 10.0, 0.0, 10.0, 0.0, 0.0)))!!
+        assertEquals(5.0, strip[2], 0.1)
+        assertEquals(5.0, strip[1], 0.1)
+        // An L: the corner square of 10 by 10 holds the largest circle, not the middle of its box.
+        val l = largestInscribedCircle(listOf(ring(0.0, 0.0, 40.0, 0.0, 40.0, 10.0, 10.0, 10.0, 10.0, 40.0, 0.0, 40.0, 0.0, 0.0)))!!
+        assertTrue(edgeDistance(l[0], l[1], listOf(ring(0.0, 0.0, 40.0, 0.0, 40.0, 10.0, 10.0, 10.0, 10.0, 40.0, 0.0, 40.0, 0.0, 0.0))) > 0, "inside")
+        assertTrue(l[2] > 5.0 && l[2] < 7.1, "about the corner's circle, ${l[2]}")
+        // A square of 30 with a hole of 10 in the middle: the circle sits in a corner, between the hole and the outside.
+        val holed = listOf(ring(0.0, 0.0, 30.0, 0.0, 30.0, 30.0, 0.0, 30.0, 0.0, 0.0), ring(10.0, 10.0, 10.0, 20.0, 20.0, 20.0, 20.0, 10.0, 10.0, 10.0))
+        val h = largestInscribedCircle(holed)!!
+        assertTrue(edgeDistance(h[0], h[1], holed) > 0, "not in the hole")
+        assertTrue(h[2] > 5.0 && h[2] < 6.0, "about 5.86 in a corner, ${h[2]}")
+        assertEquals(h[2], edgeDistance(h[0], h[1], holed), 1e-9)
+        assertTrue(edgeDistance(15.0, 15.0, holed) < 0, "the hole is outside")
+    }
+
+    @Test
+    fun theLargestCircleInsideEachAreaIsMadeAnArea() {
+        run(Workspace.CREATE, """{"name": "内切圆", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.302, 30.6], [114.302, 30.602], [114.3, 30.602], [114.3, 30.6]]]}, "properties": {"名称": "D1"}}""")
+        assertEquals("unsaved", (run(Workspace.INSCRIBED, """{"layer": "地块"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.INSCRIBED, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.INSCRIBED, """{"layer": "空面"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.INSCRIBED, """{"layer": "地块", "language": "zh"}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val circle = output(run(Workspace.FEATURES, """{"layer": "地块_inscribed"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = circle.getValue("properties").jsonObject
+        assertEquals("D1", properties.getValue("名称").jsonPrimitive.content)
+        // Half the shorter side of a box of about 191 m by 222 m.
+        assertEquals(96.0, properties.getValue("半径_米").jsonPrimitive.double, 3.0)
+        val geometry = circle.getValue("geometry").jsonObject
+        assertEquals(73, geometry.getValue("coordinates").jsonArray[0].jsonArray.size, "72 sides and the point that closes it")
+        assertTrue(inArea(doubleArrayOf(114.301, 30.601), geometry), "the middle of the box")
+        assertFalse(inArea(doubleArrayOf(114.3002, 30.6002), geometry), "not near a corner")
+    }
+
+    @Test
     fun noPointIsInsideTheCircleOfADelaunayTriangle() {
         fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         assertEquals(emptyList<List<Int>>(), delaunay(pts(0.0, 0.0, 1.0, 1.0, 2.0, 2.0)).map { it.toList() }, "all on a line")

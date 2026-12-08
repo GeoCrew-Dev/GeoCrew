@@ -1358,6 +1358,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            INSCRIBED, "Largest circles inside areas",
+            "Adds a layer of areas to the open project: the largest circle inside each saved area of a layer (in the widest of its " +
+                "parts, keeping out of holes; found to within a thousandth of the area's longer side), such as how wide a dyke or a " +
+                "lens is at its widest, worked out in metres in a projection centred on the layer and drawn with 72 sides, with the " +
+                "feature's values and the radius in metres in a field named in the language given (半径_米 for zh, radius_m for en; " +
+                "numbered when taken), in the layer's CRS, named name (numbered when taken; the layer's name and _inscribed unless " +
+                "given). Areas with no width are left out: left_out says how many. Only for a layer of areas; the layer may have no " +
+                "unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "岩脉", "name": "岩脉_内切圆", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_inscribed"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                inscribedLayer(project, layer, name, language).second
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             ENDPOINTS, "Line ends to points",
             "Adds a layer of points to the open project: the start and the end of each saved line of a layer (of each part of a " +
                 "multipart line), such as the two ends of each trench or traverse, with the line's values and which end it is in a " +
@@ -2351,6 +2377,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the largest circle inside each area of a layer. */
+        const val INSCRIBED = "layer.inscribed"
 
         /** Adds a layer of the start and end of each line of a layer. */
         const val ENDPOINTS = "layer.endpoints"

@@ -257,6 +257,26 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
     )
 
+/** What [InscribedDialog] says for each failure of layer.inscribed that is not a fault. */
+val inscribedProblems: Map<String, Int> = mapOf(
+    Workspace.NOT_AREAS to R.string.boundaries_no_layers,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.inscribed_none,
+)
+
+/**
+ * The largest circle inside each area of a layer (the tool 最大内切圆 under
+ * 分析), with its values and its radius in metres, in a new layer of areas
+ * made with the action layer.inscribed; as [MakeValidDialog], for layers of
+ * areas, the field named in the app's language.
+ */
+@Composable
+fun InscribedDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.INSCRIBED, Icons.Rounded.Adjust, R.string.tool_inscribed, R.string.inscribed_name,
+        R.string.inscribed_body, R.string.boundaries_no_layers, R.string.inscribed_failed, onDismiss, onDone,
+        language = true, problems = inscribedProblems,
+    )
+
 /** What [EndpointsDialog] says for each failure of layer.endpoints that is not a fault. */
 val endpointsProblems: Map<String, Int> = mapOf(
     Workspace.NOTHING_TO_SIMPLIFY to R.string.endpoints_none,
