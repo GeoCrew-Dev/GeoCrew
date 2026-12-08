@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import android.content.Context
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -23,6 +24,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.nativelib.GeoCrewNative
+import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.fileVersion
@@ -52,6 +54,8 @@ data class RasterInfo(
     val light: String = LIGHT_ALL,
     /** The colours it runs through when coloured by height: one of [RELIEF_RAMPS]' keys. */
     val ramp: String = RAMP_TERRAIN,
+    /** The heights it is broken into bands at when coloured by height, lowest first; none for a smooth run of colours. */
+    val breaks: List<Double> = emptyList(),
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -87,6 +91,56 @@ val RELIEF_RAMPS: Map<String, List<String>> = linkedMapOf(
 fun reliefRamp(ramp: String): String =
     (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
 
+/**
+ * GDAL's colour map for [ramp] broken into bands at [breaks] (rising): one
+ * colour for each band, taken evenly along the ramp, the lowest band below the
+ * first break and the highest above the last; no data clear. Each band is a
+ * pair of entries of one colour, so nothing is blended but the last
+ * hundredth of a metre (or less) under each break. No breaks is the smooth [reliefRamp].
+ */
+fun bandedRamp(ramp: String, breaks: List<Double>): String {
+    if (breaks.isEmpty()) return reliefRamp(ramp)
+    val stops = (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).map { stop ->
+        val parts = stop.split(' ')
+        parts[0].removeSuffix("%").toDouble() / 100 to parts.drop(1).map { it.toDouble() }
+    }
+    fun colourAt(at: Double): String {
+        val above = stops.indexOfFirst { it.first >= at }.coerceAtLeast(1)
+        val (a, from) = stops[above - 1]
+        val (b, to) = stops[above]
+        val t = if (b > a) ((at - a) / (b - a)).coerceIn(0.0, 1.0) else 0.0
+        return from.zip(to) { x, y -> Math.round(x + (y - x) * t) }.joinToString(" ")
+    }
+    // Below and above any height on Earth.
+    val edges = listOf(-100_000.0) + breaks + 100_000.0
+    val bands = edges.size - 1
+    fun height(h: Double) = String.format(Locale.ROOT, "%.4f", h)
+    return (0 until bands).flatMap { i ->
+        val colour = colourAt(if (bands == 1) 0.0 else i.toDouble() / (bands - 1))
+        val (low, high) = edges[i] to edges[i + 1]
+        listOf("${height(low)} $colour", "${height(high - minOf((high - low) / 2, 0.01))} $colour")
+    }.plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
+}
+
+/** A break as it is typed: 1200, not 1200.0. */
+fun breakText(height: Double): String =
+    if (height == Math.floor(height) && Math.abs(height) < 1e15) height.toLong().toString() else height.toString()
+
+/**
+ * The breaks typed in [text]: heights parted by commas, spaces or 、, put in
+ * order with any typed twice once; none for an empty [text]. Null when one is
+ * not a number or there are more than [MAX_BREAKS].
+ */
+fun parseBreaks(text: String): List<Double>? {
+    val heights = text.split(',', '，', '、', ';', '；', ' ', '\t', '\n').filter { it.isNotBlank() }.map { it.trim().toDoubleOrNull() ?: return null }
+    if (heights.any { !it.isFinite() }) return null
+    return heights.distinct().sorted().takeIf { it.size <= MAX_BREAKS }
+}
+
+/** What tells one set of [breaks] from another in a file's name: nothing for none. */
+fun breaksKey(breaks: List<Double>): String =
+    if (breaks.isEmpty()) "" else "_b" + breaks.joinToString(",").hashCode().toUInt().toString(16)
+
 /** GDAL's arguments that shade [source] into the pipeline [made], lit as [light] says. */
 fun hillshadeArgs(light: String, source: String, made: String): Array<String> {
     val azimuth = LIGHT_AZIMUTHS[light]
@@ -118,6 +172,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         render = text("render") ?: RENDER_DEFAULT,
         light = text("light")?.takeIf { it in LIGHT_AZIMUTHS } ?: LIGHT_ALL,
         ramp = text("ramp")?.takeIf { it in RELIEF_RAMPS } ?: RAMP_TERRAIN,
+        breaks = (o["breaks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty(),
     )
 }
 
@@ -188,7 +243,9 @@ object RasterTiles : Interceptor {
             // Each light its own pipeline: the native library keeps what it opened by path.
             raster.single && raster.render == RENDER_HILLSHADE -> if (raster.light == LIGHT_ALL) "hillshade" else "hillshade_${raster.light}"
             // Each ramp its own too, the terrain one keeping the name it had.
-            raster.single && raster.render == RENDER_RELIEF -> if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}"
+            // And each set of breaks.
+            raster.single && raster.render == RENDER_RELIEF ->
+                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks)
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
             else -> return raster.file
@@ -209,7 +266,7 @@ object RasterTiles : Interceptor {
                 else -> if (how.startsWith("hillshade_")) {
                     hillshadeArgs(raster.light, raster.file.path, made.path)
                 } else if (how.startsWith("relief")) {
-                    val ramp = File(dir, "$how.txt").apply { writeText(reliefRamp(raster.ramp)) }
+                    val ramp = File(dir, "$how.txt").apply { writeText(bandedRamp(raster.ramp, raster.breaks)) }
                     arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
                 } else {
                     arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)

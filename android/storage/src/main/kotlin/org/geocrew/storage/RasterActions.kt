@@ -7,9 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
@@ -73,7 +75,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             DISPLAY, "Raster display",
             "Shows or hides raster [name] of the open project, sets its opacity (0 to 1) and, for a single band such as a DEM, how it is " +
                 "drawn (render: default, hillshade, relief) and where a hillshade is lit from (light: all directions, or n, ne … nw) and the colours a relief runs through " +
-                "(ramp: terrain, blue_red, earth); " +
+                "(ramp: terrain, blue_red, earth) and the heights it is broken into bands at (breaks: rising, at most 12; [] for a smooth run of colours); " +
                 "saved at once, not undone",
             Risk.EDIT, DISPLAY_PARAMS, """{"name": "影像", "opacity": 0.6}""",
         ) { _, p ->
@@ -84,8 +86,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 visible = (p["visible"] as? JsonPrimitive)?.booleanOrNull,
                 opacity = (p["opacity"] as? JsonPrimitive)?.doubleOrNull,
             )
-            if (p.text("render") != null || p.text("light") != null || p.text("ramp") != null) {
-                project.setRasterLook(name, render = p.text("render"), light = p.text("light"), ramp = p.text("ramp"))
+            val breaks = (p["breaks"] as? JsonArray)?.map { it.jsonPrimitive.double }
+            if (p.text("render") != null || p.text("light") != null || p.text("ramp") != null || breaks != null) {
+                project.setRasterLook(name, render = p.text("render"), light = p.text("light"), ramp = p.text("ramp"), breaks = breaks)
             }
             ActionResult.Done(workspace.about())
         },
@@ -163,7 +166,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "properties": {"name": {"type": "string"}, "visible": {"type": "boolean"}, "opacity": {"type": "number"},
                 "render": {"enum": ["default", "hillshade", "relief"]},
                 "light": {"enum": ["all", "n", "ne", "e", "se", "s", "sw", "w", "nw"]},
-                "ramp": {"enum": ["terrain", "blue_red", "earth"]}}}""",
+                "ramp": {"enum": ["terrain", "blue_red", "earth"]},
+                "breaks": {"type": "array", "items": {"type": "number"}}}}""",
         )
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "to"],
