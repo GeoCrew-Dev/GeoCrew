@@ -255,6 +255,12 @@ internal class ProjectSync(
         writeLayerProps(page.layers)
         val rows = writeRows(page.rows, page.seq)
         writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
+        // Attachment rows waiting for features that will not come: deleted rows' (save while this phone itself still has
+        // a deletion or restoration of the row to send), and deleted layers'. One restored comes again with its next change.
+        val waiting = project.data(Outbox::waiting)
+        val gone = page.rows.filter { it.deleted && it.layer != Outbox.ATTACHMENTS && Outbox.DELETED !in waiting[it.id].orEmpty() }.mapTo(HashSet()) { it.id }
+        val layersGone = page.layers.filter { it.deleted }.mapTo(HashSet()) { it.id }
+        project.data { ds -> dropPendingAttachments(ds, gone, layersGone) }
         keepConflicts(page.conflicts)
         // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
         followDeletions(page.layers, restored = false)
@@ -762,6 +768,22 @@ internal class ProjectSync(
             project.data { ds ->
                 val all = (backfilling(ds) + layers).sorted().joinToString(",")
                 ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
+            }
+        }
+
+        /**
+         * Drops the attachment rows waiting for their features ([ProjectFormat.PENDING_ATTACHMENTS_TABLE]) that hang on
+         * a row in [gone] or on any row of a layer in [layers]: those features will not come. Others wait on.
+         */
+        fun dropPendingAttachments(ds: org.geocrew.nativelib.VectorDataset, gone: Set<String>, layers: Set<String>) {
+            if (gone.isEmpty() && layers.isEmpty()) return
+            ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
+            for (p in rows(ds, "SELECT uuid, row FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}")) {
+                val fields = runCatching { Json.parseToJsonElement(p.getValue("row")!!).jsonObject["fields"] as? JsonObject }.getOrNull() ?: continue
+                fun text(field: String) = (fields[field] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (text("target_row") in gone || text("target_layer") in layers) {
+                    ds.sql("DELETE FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE} WHERE uuid = ${quote(p.getValue("uuid")!!)}")
+                }
             }
         }
 
