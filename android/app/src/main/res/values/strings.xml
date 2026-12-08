@@ -569,6 +569,11 @@
     <string name="clino_strike">Strike %1$s</string>
     <string name="clino_record">Record</string>
     <string name="clino_magnetic">No position, so the dip direction is from magnetic north, not true north. Find your position first.</string>
+    <string name="clino_line_title">Measure lineation</string>
+    <string name="clino_trend">Trend</string>
+    <string name="clino_plunge">Plunge</string>
+    <string name="clino_line_hint">Lay the phone\'s long edge along the lineation, either way round.</string>
+    <string name="clino_magnetic_line">No position, so the trend is from magnetic north, not true north. Find your position first.</string>
     <string name="clino_low_accuracy">The compass is not accurate</string>
     <string name="clino_no_sensor">This phone has no compass</string>
     <string name="snapshot_failed">Today\'s automatic backup failed</string>
@@ -582,6 +587,7 @@
     <string name="permission_background_body">Keep a track recording for long with the screen off, free of battery saving limits.</string>
     <string name="settings_permissions">Permissions</string>
     <string name="type_attitude">Attitude</string>
+    <string name="type_lineation">Lineation</string>
     <string name="clino_hold">Hold</string>
     <string name="clino_release">Let go</string>
     <string name="layer_fields">Fields</string>

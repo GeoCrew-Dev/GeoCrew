@@ -545,6 +545,11 @@
     <string name="clino_strike">走向 %1$s</string>
     <string name="clino_record">记下</string>
     <string name="clino_magnetic">没有位置，倾向按磁北算，不是真北。先定位再测。</string>
+    <string name="clino_line_title">测线理</string>
+    <string name="clino_trend">倾伏向</string>
+    <string name="clino_plunge">倾伏角</string>
+    <string name="clino_line_hint">把手机长边贴着线理放，朝哪头都行。</string>
+    <string name="clino_magnetic_line">没有位置，倾伏向按磁北算，不是真北。先定位再测。</string>
     <string name="clino_low_accuracy">指南针精度低</string>
     <string name="clino_no_sensor">这台手机没有罗盘</string>
     <string name="snapshot_failed">今天的自动备份没做成</string>
@@ -558,6 +563,7 @@
     <string name="permission_background_body">熄屏长时间记录轨迹时，不受系统省电限制。</string>
     <string name="settings_permissions">权限</string>
     <string name="type_attitude">产状</string>
+    <string name="type_lineation">线理</string>
     <string name="clino_hold">定住</string>
     <string name="clino_release">松开</string>
     <string name="layer_fields">字段</string>

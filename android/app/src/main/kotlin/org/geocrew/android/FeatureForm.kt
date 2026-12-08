@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -144,7 +145,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  *
  * A layer with dip direction and dip fields (attitudeFields) gets a button
  * that measures them with the phone (ClinometerScreen) and fills them in,
- * the strike too when the layer has it.
+ * the strike too when the layer has it; one with trend and plunge fields
+ * (lineationFields) gets one that measures a lineation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -218,6 +220,8 @@ fun FeatureForm(
     val openText = stringResource(R.string.attachment_open_with)
     val attitude = remember(fields) { attitudeFields(fields) }
     var measuring by remember { mutableStateOf(false) }
+    val lineation = remember(fields) { lineationFields(fields) }
+    var measuringLine by remember { mutableStateOf(false) }
     // The declination where the feature is, else where the phone was in the last ten minutes; none when neither is known.
     fun declinationHere(): Float? {
         val lon = Degrees.parse(longitude, Degrees.Axis.LONGITUDE) ?: coordinates?.first
@@ -394,6 +398,17 @@ fun FeatureForm(
                             }
                             continue
                         }
+                        if (lineation != null && field.name == lineation.plunge.name) continue
+                        if (lineation != null && field.name == lineation.trend.name) {
+                            // The lineation likewise: trend and plunge side by side, measured with the phone.
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (part in listOf(lineation.trend, lineation.plunge)) {
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f))
+                                }
+                                FilledTonalIconButton(onClick = { measuringLine = true }) { Icon(Icons.Rounded.Straighten, stringResource(R.string.clino_line_title)) }
+                            }
+                            continue
+                        }
                         FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field })
                     }
                     if (attachments != null) {
@@ -506,6 +521,21 @@ fun FeatureForm(
                 attitude.strike?.let { texts[it.name] = if (dip == 0) "" else ((direction + 270) % 360).toString() }
             },
             onDismiss = { measuring = false },
+        )
+    }
+    if (measuringLine && lineation != null) {
+        ClinometerScreen(
+            declination = remember { declinationHere() },
+            onRecord = null,
+            line = true,
+            onRecordLine = { l ->
+                measuringLine = false
+                val plunge = wholeDip(l.plunge)
+                // An upright line plunges toward nowhere: no trend.
+                texts[lineation.trend.name] = if (plunge == 90) "" else wholeDirection(l.trend).toString()
+                texts[lineation.plunge.name] = plunge.toString()
+            },
+            onDismiss = { measuringLine = false },
         )
     }
     if (shooting) {

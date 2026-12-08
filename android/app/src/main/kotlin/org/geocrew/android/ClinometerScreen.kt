@@ -54,20 +54,32 @@ import androidx.compose.ui.window.DialogProperties
  * reading, so the tap on the round button does not spoil it (the current one
  * when there was none). Without [onRecord] it measures for the moment only
  * (from the measuring tools): the round button holds the reading, and lets
- * it go. The screen stays on while it is open.
+ * it go. The screen stays on while it is open. With [line] it measures a
+ * lineation instead, along the phone's long edge, and [onRecordLine] takes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDismiss: () -> Unit) {
+fun ClinometerScreen(
+    declination: Float?,
+    onRecord: ((Attitude) -> Unit)?,
+    onDismiss: () -> Unit,
+    line: Boolean = false,
+    onRecordLine: ((Lineation) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val sensors = remember { context.getSystemService(SensorManager::class.java) }
     val rotationSensor = remember { sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) }
-    var reading by remember { mutableStateOf<Attitude?>(null) }
+    // A reading is a direction and an angle: a plane's dip direction and dip, or a line's trend and plunge.
+    var reading by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var steady by remember { mutableStateOf(false) }
-    var lastSteady by remember { mutableStateOf<Attitude?>(null) }
+    var lastSteady by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var lowAccuracy by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf<Attitude?>(null) }
+    var held by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val records = if (line) onRecordLine != null else onRecord != null
+    fun record(r: Pair<Double, Double>) {
+        if (line) onRecordLine?.invoke(Lineation(r.first, r.second)) else onRecord?.invoke(Attitude(r.first, r.second))
+    }
     val window = remember { NormalWindow() }
 
     DisposableEffect(rotationSensor) {
@@ -80,11 +92,23 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
                 SensorManager.getRotationMatrixFromVector(rotation, event.values)
                 val now = SystemClock.elapsedRealtime()
                 // The phone's z axis in east, north and up: the plane's normal while the phone's back lies on it.
-                window.add(now, rotation[2].toDouble(), rotation[5].toDouble(), rotation[8].toDouble())
+                // For a lineation its y axis: the line, while the phone's long edge lies along it.
+                if (line) {
+                    window.add(now, rotation[1].toDouble(), rotation[4].toDouble(), rotation[7].toDouble())
+                } else {
+                    window.add(now, rotation[2].toDouble(), rotation[5].toDouble(), rotation[8].toDouble())
+                }
                 // Shown ten times a second: enough to read, without redrawing for every reading.
                 if (now - shown >= 100) {
                     shown = now
-                    window.mean()?.let { m -> reading = attitudeOf(m[0], m[1], m[2], (declination ?: 0f).toDouble()) }
+                    window.mean()?.let { m ->
+                        val turn = (declination ?: 0f).toDouble()
+                        reading = if (line) {
+                            lineationOf(m[0], m[1], m[2], turn)?.let { it.trend to it.plunge }
+                        } else {
+                            attitudeOf(m[0], m[1], m[2], turn)?.let { it.dipDirection to it.dip }
+                        }
+                    }
                     steady = window.steady()
                     if (steady) lastSteady = reading
                 }
@@ -108,7 +132,7 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.clino_title)) },
+                    title = { Text(stringResource(if (line) R.string.clino_line_title else R.string.clino_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                 )
             },
@@ -119,7 +143,7 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
                     onClick = {
                         when {
                             !enabled -> Unit
-                            onRecord != null -> (lastSteady ?: reading)?.let(onRecord)
+                            records -> (lastSteady ?: reading)?.let(::record)
                             held != null -> held = null
                             else -> held = lastSteady ?: reading
                         }
@@ -129,7 +153,7 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
                     contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
                     when {
-                        onRecord != null -> Icon(Icons.Rounded.Check, stringResource(R.string.clino_record), modifier = Modifier.size(36.dp))
+                        records -> Icon(Icons.Rounded.Check, stringResource(R.string.clino_record), modifier = Modifier.size(36.dp))
                         held != null -> Icon(Icons.Rounded.LockOpen, stringResource(R.string.clino_release), modifier = Modifier.size(36.dp))
                         else -> Icon(Icons.Rounded.Lock, stringResource(R.string.clino_hold), modifier = Modifier.size(36.dp))
                     }
@@ -143,15 +167,23 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
             ) {
                 val shown = held ?: reading
                 val color = if (held != null || steady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                // Flat, a plane dips nowhere: its dip direction is not given.
-                val flat = shown == null || wholeDip(shown.dip) == 0
+                // Flat, a plane dips nowhere: its dip direction is not given. Upright, a line plunges toward nowhere.
+                val nowhere = shown == null || wholeDip(shown.second) == if (line) 90 else 0
                 Row(horizontalArrangement = Arrangement.spacedBy(48.dp), modifier = Modifier.padding(top = 24.dp)) {
-                    Readout(stringResource(R.string.clino_dip_direction), if (flat || shown == null) "—" else "${wholeDirection(shown.dipDirection)}°", color)
-                    Readout(stringResource(R.string.clino_dip), shown?.let { "${wholeDip(it.dip)}°" } ?: "—", color)
+                    Readout(
+                        stringResource(if (line) R.string.clino_trend else R.string.clino_dip_direction),
+                        if (nowhere || shown == null) "—" else "${wholeDirection(shown.first)}°",
+                        color,
+                    )
+                    Readout(stringResource(if (line) R.string.clino_plunge else R.string.clino_dip), shown?.let { "${wholeDip(it.second)}°" } ?: "—", color)
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    stringResource(R.string.clino_strike, if (flat || shown == null) "—" else "${(wholeDirection(shown.dipDirection) + 270) % 360}°"),
+                    if (line) {
+                        stringResource(R.string.clino_line_hint)
+                    } else {
+                        stringResource(R.string.clino_strike, if (nowhere || shown == null) "—" else "${(wholeDirection(shown.first) + 270) % 360}°")
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -163,7 +195,7 @@ fun ClinometerScreen(declination: Float?, onRecord: ((Attitude) -> Unit)?, onDis
                 // No position, no declination: the dip direction is from magnetic north, which the field does not show.
                 if (declination == null) {
                     Text(
-                        stringResource(R.string.clino_magnetic),
+                        stringResource(if (line) R.string.clino_magnetic_line else R.string.clino_magnetic),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
