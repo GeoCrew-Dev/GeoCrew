@@ -1087,8 +1087,8 @@ class SyncActions(
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
     // not say. This member's access is worked out again only when its version moved, and the type with it; the server's
     // [serverVersion] when given, else the one kept. Layers the new access shows more of are queued for the project's next
-    // pull to bring from the start (protocol v1 10.4) before the access is kept: whichever call comes to know it, the
-    // next sync compares with it.
+    // pull to bring from the start (protocol v1 10.4), and the rows it no longer shows to go from the phone, before the
+    // access is kept: whichever call comes to know it, the next sync compares with it.
     private fun keepTeam(project: Project, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
         val ws = known ?: runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
         val last = accounts.teamOf(project.id)
@@ -1100,7 +1100,10 @@ class SyncActions(
             last.type
         }
         val version = serverVersion?.takeIf { it.isNotBlank() } ?: last?.serverVersion
-        if (access != null && access !== last?.access) ProjectSync.queueBackfill(project, access.widenedFrom(last?.access))
+        if (access != null && access !== last?.access) {
+            ProjectSync.queueBackfill(project, access.widenedFrom(last?.access))
+            ProjectSync.queueNarrowing(project, access.narrowedFrom(last?.access), access)
+        }
         return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project.id, it) }
     }
 
