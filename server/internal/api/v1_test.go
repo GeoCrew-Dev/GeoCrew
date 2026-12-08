@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,6 +98,13 @@ func TestV1Info(t *testing.T) {
 	if !strings.Contains(strings.Join(info.Capabilities, ","), "create") || info.Limits.MaxPushBatch != 500 ||
 		info.Limits.MaxPullBatch != v1.MaxPull || info.Limits.MaxFileSize != v1.MaxFileSize {
 		t.Fatalf("info: %+v", info)
+	}
+	// Every section the server serves is declared, or a client following
+	// protocol 3.3 hides it.
+	for _, want := range []string{"sync", "files", "realtime", "chat", "web", "ai"} {
+		if !slices.Contains(info.Capabilities, want) {
+			t.Fatalf("capability %q missing: %v", want, info.Capabilities)
+		}
 	}
 
 	closed := newEnvWith(t, func(s *Server) { s.DisableCreate = true })

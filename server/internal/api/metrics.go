@@ -16,18 +16,33 @@ func (s *Server) MetricsHandler() http.Handler {
 	if s.Metrics == nil {
 		s.Metrics = metrics.New()
 	}
+	// Both hubs count: the old workspaces' and the teams phones make now (protocol v1), whose connections are all members' devices.
 	s.Metrics.Gauge("geocrew_realtime_connections", "Open realtime connections, by kind (member devices or web viewers).", func() []metrics.Sample {
-		if s.Hub == nil {
+		if s.Hub == nil && s.Live == nil {
 			return nil
 		}
-		_, m, w := s.Hub.Stats()
+		var m, w int
+		if s.Hub != nil {
+			_, m, w = s.Hub.Stats()
+		}
+		if s.Live != nil {
+			_, n := s.Live.Stats()
+			m += n
+		}
 		return []metrics.Sample{{Labels: []string{"kind", "member"}, Value: float64(m)}, {Labels: []string{"kind", "viewer"}, Value: float64(w)}}
 	})
 	s.Metrics.Gauge("geocrew_realtime_workspaces", "Workspaces with at least one open realtime connection.", func() []metrics.Sample {
-		if s.Hub == nil {
+		if s.Hub == nil && s.Live == nil {
 			return nil
 		}
-		n, _, _ := s.Hub.Stats()
+		var n int
+		if s.Hub != nil {
+			n, _, _ = s.Hub.Stats()
+		}
+		if s.Live != nil {
+			teams, _ := s.Live.Stats()
+			n += teams
+		}
 		return []metrics.Sample{{Value: float64(n)}}
 	})
 	s.Metrics.Gauge("geocrew_workspaces", "Workspaces stored on this server.", func() []metrics.Sample {
@@ -37,7 +52,18 @@ func (s *Server) MetricsHandler() http.Handler {
 		if err != nil {
 			return nil
 		}
-		return []metrics.Sample{{Value: float64(len(list))}}
+		n := len(list)
+		// The teams phones make now (protocol v1) are in their own store.
+		if t, ok := s.V1.(interface {
+			CountTeams(context.Context) (int, error)
+		}); ok {
+			teams, err := t.CountTeams(ctx)
+			if err != nil {
+				return nil
+			}
+			n += teams
+		}
+		return []metrics.Sample{{Value: float64(n)}}
 	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {

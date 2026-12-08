@@ -83,7 +83,7 @@ docker compose pull && docker compose up -d
 | `-name` | `GEOCREW_NAME` | `GeoCrew Server` | 服务器显示名称 |
 | `-data` | `GEOCREW_DATA_DIR` | `./data`（镜像内 `/data`） | 数据库与附件目录 |
 | `-database` | `GEOCREW_DATABASE_URL` | 空 | PostgreSQL 连接地址（`postgres://…`）；留空用数据目录里的 SQLite，见下文 |
-| `-max-upload-mb` | `GEOCREW_MAX_UPLOAD_MB` | `32` | 单个附件上限（MiB） |
+| `-max-upload-mb` | `GEOCREW_MAX_UPLOAD_MB` | `32` | 单个附件上限（MiB）。只管旧版（协议 v0）的工作组；手机上共享、加入的团队走协议 v1，一个文件固定最多 1 GiB，这个参数管不到 |
 | `-log-level` | `GEOCREW_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `-log-format` | `GEOCREW_LOG_FORMAT` | `text` | `text` 或 `json` |
 | `-disable-create` | `GEOCREW_DISABLE_CREATE` | `false` | 不再接受新建工作组（自己的组建好后可打开） |
@@ -101,6 +101,8 @@ docker compose pull && docker compose up -d
 | `-admin-token` | `GEOCREW_ADMIN_TOKEN` | 空 | 管理页令牌，至少 16 位；空则生成在数据目录的 `admin-token` |
 | `-update-check` | `GEOCREW_UPDATE_CHECK` | `true` | 每天检查一次新版本并写日志 |
 | `-update-url` | `GEOCREW_UPDATE_URL` | GitHub Releases | 版本检查地址（GitHub 接口格式，自建镜像或分叉时改） |
+| `-healthcheck` | 无 | 空 | 探一下这个地址的 `/healthz` 就退出，Docker 镜像的健康检查用它 |
+| `-version` | 无 | | 打印版本号后退出 |
 
 ### 使用 PostgreSQL
 
@@ -134,7 +136,20 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 # Docker：docker compose exec geocrew geocrew-server admin workspaces
 ```
 
-工作组和成员可以只写 ID 的开头几位。组长换了手机、旧设备找不回来时：用 `invite` 拿到新邀请码，在新手机上加入，再用 `role` 把新设备设为组长，最后 `revoke` 掉旧设备。
+上面这些只管旧版（协议 v1 以前）的工作组。手机上现在共享、加入的团队用这几条：
+
+```bash
+geocrew-server -data /var/lib/geocrew admin teams               # 列出团队
+geocrew-server -data /var/lib/geocrew admin team-members 5b2e   # 团队现在的成员
+geocrew-server -data /var/lib/geocrew admin team-leader 5b2e 9d40   # 把组长转给这个成员
+geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打开已解散的团队
+```
+
+工作组、团队和成员可以只写 ID 的开头几位。团队的组长丢了手机、没来得及记下换机码时：先 `team-members` 找到要接手的队友，再 `team-leader` 把组长转给这个人；这一步记进团队的操作日志（"由谁做的"一栏是空的，表示管服务器的人做的）。新组长在手机上同步一次就能管理团队，再给原组长生成换机码。
+
+`team-reopen` 重新打开组长在手机上解散的团队。打开以后组长还是原来那个人，可组长的手机解散时已经退出了团队，没人能管理：接着用 `team-leader` 把组长转给还在用的队友。
+
+旧版工作组的组长换了手机、旧设备找不回来时：用 `invite` 拿到新邀请码，在新手机上加入，再用 `role` 把新设备设为组长，最后 `revoke` 掉旧设备。
 
 ## 监控
 
@@ -142,8 +157,8 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 
 - `geocrew_http_requests_total`：按方法、路由模板（如 `GET /api/v0/workspaces/{ws}/features`，不含具体 ID）和状态码计数
 - `geocrew_http_request_duration_seconds`：按路由模板的耗时直方图
-- `geocrew_realtime_connections`：实时通道连接数，分组员设备和网页查看
-- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数
+- `geocrew_realtime_connections`：实时通道连接数，分组员设备和网页查看（手机现在建的团队，连接都算组员设备）
+- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数（都连同手机现在建的团队一起数）
 - `geocrew_uptime_seconds`：运行时长
 
 这个端口不做鉴权，请只监听本机或内网地址，不要通过反向代理公开。
@@ -154,7 +169,7 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 geocrew-server -data /var/lib/geocrew admin backup /backups/geocrew-$(date +%F).db
 ```
 
-服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
+服务运行时也能得到一致的数据库副本（目标文件已存在时不会覆盖）。附件在数据目录的 `files/` 下，按内容命名、只增不改，用 `rsync` 等工具增量复制即可。每个工作组目录下的 `.uploads/` 放的是还没传完的附件，不用备份（`rsync` 可以加 `--exclude=.uploads/`；下面的定时备份也跳过它）。恢复时把备份文件改名为 `geocrew.db`，和 `files/` 一起放回数据目录。
 
 也可以让服务端自己定时备份：设 `GEOCREW_BACKUP_DIR`（最好在另一块盘或挂载的网络存储上），启动约一分钟后备份一次，之后每隔 `GEOCREW_BACKUP_EVERY` 一次。每次在该目录写一份 `geocrew-年月日-时分秒.db`（UTC 时间，先写临时文件，写完才改名，不会留下半份），只保留最近 `GEOCREW_BACKUP_KEEP` 份；附件增量复制到该目录的 `files/`，服务器上清理掉的附件在这里保留，因为较早的快照可能还引用它们。恢复时挑一份快照改名为 `geocrew.db`，和备份目录的 `files/` 一起放回数据目录。失败只记日志，下一次照常重试。用 PostgreSQL 时这项设置会被忽略，请用 `pg_dump`。
 

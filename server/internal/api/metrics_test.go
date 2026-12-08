@@ -19,6 +19,10 @@ func TestMetricsCountRoutesNotIDs(t *testing.T) {
 		t.Fatalf("create: %d", c)
 	}
 	e.call("GET", "/api/v0/workspaces/"+leader.WorkspaceID+"/features", leader.Token, nil, nil)
+	// A team made the way phones make them now counts too.
+	if c := e.call("POST", "/api/v1/workspaces", "", map[string]string{"name": "队", "nickname": "组长", "device": "S24"}, nil); c != 201 {
+		t.Fatalf("create a team: %d", c)
+	}
 	e.call("GET", "/nope", "", nil, nil)
 
 	resp, err := http.Get(m.URL + "/metrics")
@@ -32,7 +36,7 @@ func TestMetricsCountRoutesNotIDs(t *testing.T) {
 		`geocrew_http_requests_total{method="POST",route="POST /api/v0/workspaces",code="201"} 1`,
 		`route="GET /api/v0/workspaces/{ws}/features",code="200"} 1`,
 		`route="unmatched",code="404"} 1`,
-		"geocrew_workspaces 1\n",
+		"geocrew_workspaces 2\n",
 		`geocrew_realtime_connections{kind="member"} 0`,
 	} {
 		if !strings.Contains(out, want) {
