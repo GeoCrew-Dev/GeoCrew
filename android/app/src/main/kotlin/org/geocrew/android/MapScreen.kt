@@ -1848,6 +1848,7 @@ fun MapScreen(
             MapTool.DEDUPE -> analysis.deduping = true
             MapTool.REPROJECT -> analysis.reprojecting = true
             MapTool.FILL_HOLES -> analysis.fillingHoles = true
+            MapTool.COLLECT -> analysis.collecting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

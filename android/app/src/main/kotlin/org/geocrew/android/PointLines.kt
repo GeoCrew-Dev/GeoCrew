@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,12 +59,18 @@ enum class GroupTool(
         Workspace.HULL, Icons.Rounded.BubbleChart, R.string.tool_hull, R.string.hull_name, R.string.hull_body, R.string.hull_no_layers,
         R.string.hull_nothing, R.string.hull_failed, R.string.hull_by, R.string.hull_one, ordered = false,
     ),
+    COLLECT(
+        Workspace.COLLECT, Icons.Rounded.Hub, R.string.tool_collect, R.string.collect_name, R.string.collect_body, R.string.hull_no_layers,
+        R.string.collect_nothing, R.string.collect_failed, R.string.collect_by, R.string.hull_one, ordered = false,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
 fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
     Workspace.NOTHING_TO_SIMPLIFY -> tool.nothing
+    // Only layer.collect fails so: a layer of points, lines and areas at once.
+    Workspace.NOT_SAME_KIND -> R.string.collect_mixed
     else -> tool.failed
 }
 
@@ -73,7 +80,9 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * the field that says which line each is on (or one line for all), made with
  * the action layer.point_lines from what is saved, its count field named in
  * the app's language. With [tool] HULL, the convex hull (凸包) of a layer's
- * features, of all or of each value of a field, with layer.hull.
+ * features, of all or of each value of a field, with layer.hull; with
+ * COLLECT, their parts put together into multipart features (合成多部分),
+ * with layer.collect.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -555,6 +555,14 @@
         <item quantity="other">已加图层 %1$s；填了 %2$d 个孔</item>
     </plurals>
     <string name="ai_action_layer_fill_holes">把面图层复制一份，填上里面的孔</string>
+    <string name="tool_collect">合成多部分</string>
+    <string name="collect_name">%1$s_合成</string>
+    <string name="collect_by">按哪个字段分开</string>
+    <string name="collect_body">把已保存的要素（全部，或按某个字段的每个值分开）合成一个多部分要素，记下各合了几个要素，放进新图层，比如同一个地层的几处露头合成一个要素。只是放在一起，不融合：重叠的面还是重叠。没保存的修改不算。</string>
+    <string name="collect_nothing">图层里没有带位置的已保存要素。</string>
+    <string name="collect_mixed">图层里点、线、面都有，合不成一个要素。</string>
+    <string name="collect_failed">没能合成多部分。</string>
+    <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

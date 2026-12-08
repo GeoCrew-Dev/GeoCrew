@@ -208,6 +208,7 @@ class AnalysisDialogs {
     var deduping by mutableStateOf(false)
     var reprojecting by mutableStateOf(false)
     var fillingHoles by mutableStateOf(false)
+    var collecting by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -637,7 +638,7 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
-        if (hulling) {
+        if (hulling || collecting) {
             // Every layer with a geometry on the map, with its fields as they read now (none is fine: one hull for all).
             val hullable = layers.mapNotNull { l ->
                 val name = l.name() ?: return@mapNotNull null
@@ -648,10 +649,11 @@ fun ShowAnalysisDialogs(
             PointLinesDialog(
                 graph = graph,
                 layers = hullable,
-                tool = GroupTool.HULL,
-                onDismiss = { hulling = false },
+                tool = if (hulling) GroupTool.HULL else GroupTool.COLLECT,
+                onDismiss = { hulling = false; collecting = false },
                 onDone = { about, name ->
                     hulling = false
+                    collecting = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

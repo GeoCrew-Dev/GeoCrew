@@ -575,6 +575,14 @@
         <item quantity="other">Added the layer %1$s; %2$d holes were filled</item>
     </plurals>
     <string name="ai_action_layer_fill_holes">Copy a layer of areas with their holes filled</string>
+    <string name="tool_collect">Collect into multipart</string>
+    <string name="collect_name">%1$s collected</string>
+    <string name="collect_by">One feature for each value of</string>
+    <string name="collect_body">Puts the parts of the saved features together into one multipart feature, all of them or those of each value of a field, with how many features each holds, in a new layer, such as all the outcrops of one rock unit as one feature. The parts are not joined: areas that overlap stay overlapping. Unsaved edits are left out.</string>
+    <string name="collect_nothing">The layer has no saved feature with a position.</string>
+    <string name="collect_mixed">The layer holds points, lines and areas together, which cannot go in one feature.</string>
+    <string name="collect_failed">The features could not be put together.</string>
+    <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

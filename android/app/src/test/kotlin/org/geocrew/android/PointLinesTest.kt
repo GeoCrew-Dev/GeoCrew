@@ -28,6 +28,15 @@ class PointLinesTest {
     }
 
     @Test
+    fun collectingSaysWhenALayerMixesKinds() {
+        assertEquals(Workspace.COLLECT, GroupTool.COLLECT.action)
+        assertEquals(R.string.collect_mixed, pointLinesProblem(Workspace.NOT_SAME_KIND, GroupTool.COLLECT))
+        assertEquals(R.string.collect_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.COLLECT))
+        assertEquals(R.string.collect_failed, pointLinesProblem(null, GroupTool.COLLECT))
+        assertFalse(GroupTool.COLLECT.ordered)
+    }
+
+    @Test
     fun theLinesLeftOutWhenTurningLinesIntoAreasAreCountedFromWhatTheActionGave() {
         assertEquals(2, leftOut(JsonObject(mapOf("left_out" to JsonPrimitive(2)))))
         assertEquals(0, leftOut(JsonObject(emptyMap())))

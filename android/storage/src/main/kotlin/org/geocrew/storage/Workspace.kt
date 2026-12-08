@@ -802,6 +802,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            COLLECT, "Collect into multipart",
+            "Adds a layer of multipart features to the open project: the parts of the saved features of a layer put together, of " +
+                "all of them in one, or of those of each value of field by (those with no value one more), in the order they were " +
+                "added, such as all the outcrops of one rock unit as one feature, with the value of by and the number of features in " +
+                "a field named in the language given (要素数 for zh, features for en; numbered when by has that name), in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _collected unless given). The parts are put together as " +
+                "they are, not joined: areas that overlap stay overlapping. Features with no geometry are left out. Fails with " +
+                "not_same_kind when the parts are not all points, all lines or all areas. The layer may have no unsaved edits. Saved " +
+                "at once, not undone",
+            Risk.EDIT, COLLECT_PARAMS, """{"layer": "地层", "by": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_collected"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                collectLayer(project, layer, by, name, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature with a position")
+            } catch (e: NotSameKind) {
+                return@WorkspaceAction ActionResult.Failed(NOT_SAME_KIND, e.message ?: "not the same kind")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             VERTICES, "Vertices to points",
             "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
                 "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
@@ -2135,6 +2163,9 @@ class Workspace(private val projects: Projects) {
         /** layer.fill_holes found no hole to fill. */
         const val NO_HOLES = "no_holes"
 
+        /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
+        const val COLLECT = "layer.collect"
+
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
 
@@ -2385,6 +2416,11 @@ class Workspace(private val projects: Projects) {
         private val COUNT_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val COLLECT_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "by": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
         )
         private val FILL_HOLES_PARAMS = schema(

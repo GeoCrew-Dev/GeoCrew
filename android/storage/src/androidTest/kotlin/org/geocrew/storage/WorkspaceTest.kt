@@ -1424,6 +1424,52 @@ class WorkspaceTest {
     }
 
     @Test
+    fun thePartsOfFeaturesArePutTogetherAllOrByAField() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        assertEquals(listOf(PartKind.POINT, PartKind.POINT), partsWithKind(g("""{"type": "MultiPoint", "coordinates": [[0, 0], [1, 1]]}""")).map { it.first })
+        assertEquals(
+            listOf(PartKind.LINE, PartKind.AREA),
+            partsWithKind(
+                g("""{"type": "GeometryCollection", "geometries": [{"type": "LineString", "coordinates": [[0, 0], [1, 1]]}, {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}]}"""),
+            ).map { it.first },
+        )
+        assertTrue(partsWithKind(null).isEmpty())
+
+        run(Workspace.CREATE, """{"name": "合成多部分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地层", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}"""))
+        for (l in listOf("野外点", "地层")) run(Editing.START, """{"layer": "$l"}""")
+        for ((rock, x) in listOf("花岗岩" to "114.3", "砂岩" to "114.31", "花岗岩" to "114.32")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"岩性": "$rock"}}""")
+        }
+        for (x in listOf(114.0, 114.2)) {
+            run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [[[$x, 30.0], [${x + 0.1}, 30.0], [${x + 0.1}, 30.1], [$x, 30.0]]]}, "properties": {"名称": "T"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.COLLECT, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.COLLECT, """{"layer": "空点"}""") as Outcome.Failed).code)
+        fun features(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        fun parts(f: JsonObject) = f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.size
+
+        val byRock = output(run(Workspace.COLLECT, """{"layer": "野外点", "by": "岩性", "language": "zh"}"""))
+        val made = byRock.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_collected" }
+        assertEquals("MULTIPOINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val rocks = features("野外点_collected")
+        assertEquals(listOf("花岗岩", "砂岩"), rocks.map { it.getValue("properties").jsonObject.getValue("岩性").jsonPrimitive.content })
+        assertEquals(listOf(2, 1), rocks.map { it.getValue("properties").jsonObject.getValue("要素数").jsonPrimitive.int })
+        assertEquals(listOf(2, 1), rocks.map { parts(it) })
+        assertEquals("MultiPoint", rocks.first().getValue("geometry").jsonObject.getValue("type").jsonPrimitive.content)
+
+        output(run(Workspace.COLLECT, """{"layer": "地层", "name": "一个地层", "language": "zh"}"""))
+        val one = features("一个地层").single()
+        assertEquals(2, parts(one), "every area in one")
+        assertEquals(2, one.getValue("properties").jsonObject.getValue("要素数").jsonPrimitive.int)
+        assertEquals(3, features("野外点").size, "the layer stays as it is")
+    }
+
+    @Test
     fun pointsNearEnoughOthersAreClusteredAndTheRestAreInNone() {
         val chain = listOf(0.0, 8.0, 16.0, 24.0).map { doubleArrayOf(it, 0.0) }
         val apart = listOf(doubleArrayOf(100.0, 0.0), doubleArrayOf(105.0, 0.0), doubleArrayOf(300.0, 0.0), null)
