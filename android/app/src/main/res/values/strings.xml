@@ -529,7 +529,7 @@
     <string name="pick_date">Choose a date</string>
     <string name="pick_time">Time</string>
     <string name="clear">Clear</string>
-    <string name="table_search_hint">Search, e.g. rock:limestone, depth&gt;10</string>
+    <string name="table_search_hint">Search, e.g. rock:limestone; depth&gt;10</string>
     <string name="table_no_matches">No matching features</string>
     <string name="field_rename">Rename field</string>
     <string name="field_delete_title">Delete field “%1$s”?</string>

@@ -51,6 +51,17 @@ class TableSearchTest {
     }
 
     @Test
+    fun partsSetApartBySemicolonsMustAllHold() {
+        assertTrue(matches(deep, "描述:灰岩; 深度>10", columns, numbers))
+        assertFalse(matches(deep, "描述:灰岩; 深度>20", columns, numbers), "every part, not any")
+        assertTrue(matches(deep, "描述:灰岩；深度＞１０", columns, numbers), "a full-width semicolon too")
+        assertTrue(matches(deep, "d003; 露头", columns), "plain text parts as well")
+        assertFalse(matches(deep, "d003; 玄武岩", columns))
+        assertTrue(matches(deep, "描述:灰岩;", columns), "a part not typed yet keeps the rows")
+        assertTrue(matches(deep, " ; ", columns))
+    }
+
+    @Test
     fun aNameThatIsNoColumnIsText() {
         assertTrue(matches(listOf("08:30"), "08:30", columns))
         assertFalse(matches(deep, "岩性:灰岩", columns))

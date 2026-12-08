@@ -112,10 +112,14 @@ private const val FID = "fid"
  * or <= for a number compared with another; full-width signs work too. Cells
  * that are no number never pass a comparison. A name that is no column's is
  * searched for as text; a condition with no value yet, as while it is typed,
- * holds every row.
+ * holds every row. Parts set apart by semicolons (half or full width) must all
+ * hold: 岩性:灰岩；深度>10.
  */
-internal fun matches(cells: List<String>, query: String, columns: List<String> = emptyList(), numbers: Set<Int> = emptySet()): Boolean {
-    val q = folded(query.trim())
+internal fun matches(cells: List<String>, query: String, columns: List<String> = emptyList(), numbers: Set<Int> = emptySet()): Boolean =
+    folded(query).split(';').all { holds(cells, it.trim(), columns, numbers) }
+
+// Whether a row's [cells] hold one part of a folded query, [q] (see matches).
+private fun holds(cells: List<String>, q: String, columns: List<String>, numbers: Set<Int>): Boolean {
     if (q.isEmpty()) return true
     condition(q, columns)?.let { (column, sign, value) ->
         if (value.isEmpty()) return true
