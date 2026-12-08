@@ -44,14 +44,28 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             } catch (e: Exception) {
                 return@RasterAction ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
             }
-            if ((info["kind"] as? JsonPrimitive)?.contentOrNull != "raster") {
-                return@RasterAction ActionResult.Failed(NOT_RASTER, "${file.name} is not a raster")
+            refusal(info, file)?.let { return@RasterAction it }
+            project.addRaster(file, withVersion(info, file), p.text("name"))
+            ActionResult.Done(workspace.about())
+        },
+        RasterAction(
+            REFRESH, "Read raster again",
+            "Probes raster [name]'s file again, as when a file of the same name took its place, and keeps what it now is; " +
+                "refused, keeping what was known, when the file is gone or no longer a raster with a CRS",
+            Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            val file = raster.file
+            if (!file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
+            val info = try {
+                probe(file)
+            } catch (e: Exception) {
+                return@RasterAction ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
             }
-            // Without a CRS and an extent there is no knowing where on the map it goes.
-            if (info["crs"] !is JsonObject || (info["extent"] as? JsonArray)?.size != 4) {
-                return@RasterAction ActionResult.Failed(NO_CRS, "${file.name} does not say where it is")
-            }
-            project.addRaster(file, info, p.text("name"))
+            refusal(info, file)?.let { return@RasterAction it }
+            project.setRasterInfo(name, withVersion(info, file))
             ActionResult.Done(workspace.about())
         },
         RasterAction(
@@ -80,6 +94,17 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         },
     )
 
+    // Why the probe's [info] of [file] is no raster to show, or null when it is one.
+    private fun refusal(info: JsonObject, file: File): ActionResult.Failed? = when {
+        (info["kind"] as? JsonPrimitive)?.contentOrNull != "raster" -> ActionResult.Failed(NOT_RASTER, "${file.name} is not a raster")
+        // Without a CRS and an extent there is no knowing where on the map it goes.
+        info["crs"] !is JsonObject || (info["extent"] as? JsonArray)?.size != 4 -> ActionResult.Failed(NO_CRS, "${file.name} does not say where it is")
+        else -> null
+    }
+
+    // What the probe said, with the version of the file it read, so that a file put in its place is seen.
+    private fun withVersion(info: JsonObject, file: File) = JsonObject(info + (FILE_VERSION to JsonPrimitive(fileVersion(file))))
+
     private fun within(file: File, folder: File) = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
 
     private class RasterAction(
@@ -100,6 +125,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val ADD = "raster.add"
         const val DISPLAY = "raster.display"
         const val REMOVE = "raster.remove"
+        const val REFRESH = "raster.refresh"
+
+        /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
+        const val FILE_VERSION = "file_version"
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), and what is wrong with the file. */
         const val NO_PROJECT = "no_project"
@@ -126,3 +155,6 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
 }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+/** The version of [file]: its size and when it last changed. Another version means another file in its place. */
+fun fileVersion(file: File): String = "${file.length().toString(36)}-${file.lastModified().toString(36)}"

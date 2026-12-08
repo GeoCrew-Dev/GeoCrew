@@ -96,4 +96,28 @@ class RasterActionsTest {
         val inside = tif.copyTo(File(root, "影像.tif"))
         assertIs<Outcome.Done>(run(RasterActions.ADD, """{"path": ${json(inside)}}""", Caller.AI))
     }
+
+    @Test
+    fun aFilePutInARastersPlaceIsReadAgain() {
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        val tif = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(tif.path)
+        fun version(o: Outcome) = rasters(o).single().getValue("info").jsonObject.getValue(RasterActions.FILE_VERSION).jsonPrimitive.content
+        val first = version(run(RasterActions.ADD, """{"path": ${json(tif)}}"""))
+        assertEquals(fileVersion(tif), first, "the version of the file the probe read is kept")
+
+        // Another file in its place: read again, its new version kept.
+        tif.delete()
+        GeoCrewNative.makeTestRaster(tif.path)
+        tif.setLastModified(tif.lastModified() + 60_000)
+        assertEquals(fileVersion(tif), version(run(RasterActions.REFRESH, """{"name": "影像"}""")))
+
+        // One that is no raster any more is refused, and what was known stays.
+        val known = fileVersion(tif)
+        tif.writeText("not a raster")
+        assertIs<Outcome.Failed>(run(RasterActions.REFRESH, """{"name": "影像"}"""))
+        run(Workspace.CLOSE)
+        assertEquals(known, version(run(Workspace.OPEN, """{"name": "栅格"}""")))
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.REFRESH, """{"name": "无"}""") as Outcome.Failed).code)
+    }
 }

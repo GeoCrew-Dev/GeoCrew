@@ -1,9 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.ShareLocation
-import java.time.Instant
-import androidx.compose.runtime.mutableStateMapOf
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -50,6 +46,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
@@ -57,6 +54,7 @@ import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
@@ -79,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +103,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.hypot
@@ -140,8 +140,10 @@ import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.Projects
+import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
+import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -282,6 +284,7 @@ fun MapScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     // The project's rasters, under its layers.
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
+    val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
     val convert: suspend (String, String, Double, Double) -> Pair<Double, Double>? = { from, to, x, y ->
@@ -799,6 +802,16 @@ fun MapScreen(
     // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
     LaunchedEffect(styleLoads, rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
+        // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
+        val replaced = withContext(Dispatchers.IO) { rasters.filter { probedAnother(it) && reprobed.add(it.id + "@" + fileVersion(it.file)) } }
+        if (replaced.isNotEmpty()) {
+            val refreshed = replaced.count { graph.invoke(RasterActions.REFRESH, buildJsonObject { put("name", it.name) }) is Outcome.Done }
+            if (refreshed > 0) {
+                reload()
+                return@LaunchedEffect
+            }
+        }
         val files = withContext(Dispatchers.IO) {
             if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
             rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()

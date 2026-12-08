@@ -17,7 +17,7 @@
 | 顺手修：任务 7 的 lint（提示文字的读法） | CI 通过 | fix(android): read the sent-to-chat note as a composable resource |
 | 8. 分级样式手动改分界，加现成的色带 | CI 通过 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
 | 9. 属性表里选几行，一起删、一起转移 | CI 通过 | feat(android): pick rows in the attribute table to delete or move them |
-| 10. 权限收窄后去掉看不到的行 | 本地已提交 | feat(android): drop rows a member can no longer see |
+| 10. 权限收窄后去掉看不到的行 | CI 通过 | feat(android): drop rows a member can no longer see |
 | 顺手修：产状样式的测试期望 | CI 通过 | test(android): expect the schema to turn down a style's attitude that is no boolean |
 | backlog：属性表搜索写几个条件 | 本地已提交 | feat(android): search the attribute table by several conditions at once |
 | backlog：地图菜单里临时测线理 | 本地已提交 | feat(android): measure a lineation for the moment from the map menu |
@@ -31,6 +31,7 @@
 | backlog：合规清单里"联网权限从哪来"核实了 | 本地已提交 | docs: say which library brings in the network permission |
 | 顺手修：批量删除不写要素时的测试期望 | CI 通过 | test(android): expect a delete naming no feature to be refused by the action |
 | backlog：编辑久了日志会重写一次，不再一直变长 | 本地已提交 | fix(android): keep a layer's edit journal short during a long edit |
+| backlog：栅格文件被换掉后重新试读 | 本地已提交 | feat(android): read a raster again when another file takes its place |
 
 ## 手机上要看什么
 
@@ -56,6 +57,7 @@
 - **长线重复标注**：画一条十几公里长的线（或导入一条长路线），名称字段填上字。放大到能看清整条线时，线上每隔约两公里有一个名字（最多 7 个）；缩小到挤在一起时只剩中间一个。短线还是只在中点一个。
 - **标注按比例尺显隐**：图层「样式」里选了标注字段后，最下面一行「一直显示」「放大后显示」「放得很大才显示」。选「放大后显示」保存，缩小到看一个县时标注不见了，放大到屏幕十几公里宽时出现；「放得很大才显示」要放到屏幕两公里宽左右。点、线、面的标注都一样。转动地图时线上的名字照旧跟着转。
 - **顺手修的分级样式**：图层样式里选「分级」，选一个数字字段，点保存。之前会存不上（报参数不对），现在存得上，再打开时分级方式还是刚才选的。
+- **栅格文件换掉后重新读**：加一个 DEM，看清它在地图上的范围；退出工程，在电脑上用另一块范围的 DEM 以同样的文件名把它盖掉，拷回原处，再打开工程。地图上应按新 DEM 的范围显示，不再是原来那块。
 
 ## 没法核实的地方
 
@@ -93,6 +95,8 @@
 
 - 编辑日志重写：256 行和「改动要素数的 4 倍」两个数是估的，没在真机上量过重写一次要多久；重写和原来一样先写新文件再换掉，崩溃时留下的是完整的旧日志或新日志。崩溃恢复后新要素的临时编号可能和撤销掉的新要素重复，这时撤销记录本来就没了，不影响。
 
+- 栅格重新试读：只看文件大小和修改时间，大小和时间都不变的替换看不出来；以前加的栅格没有记下这两样，升级后第一次打开地图时各重读一次。仪器测试里替换用的是同一份测试栅格，范围变了的情况没测到。
+
 ## 待负责人决定
 
 - 任务 2：失败码 too_large 在通用对照（MapSupport.kt）里已有一句「太大了，服务器不收」，说的是服务器，用在解压上不对。文件管理器里单独用了「解出来的文件太大或太多，手机上放不下」。要不要把通用的那句改成不提服务器的说法。
@@ -105,3 +109,4 @@
 - 待办里「编辑工具条」那条看起来已经由地图上的工具条做到了，我没有打勾，请负责人在真机上看过后决定。
 - 这一轮按顺序跳过的待办（要负责人定、要真机、要新依赖或要改协议，或者一次改动太大）：导出子集和 DXF、GPX 时间（每种格式的写法都要动，太大）；要内置字体文件的那条（新资源）；写着「或者」要挑一种做法的；要改协议的；写着要负责人定的几条；协议文档那条。
 - 压缩、解压和传文件占着动作锁的两条待办没做：动作注册表现在是一把锁串行跑所有动作（ADR 0010 的做法），要让长任务不占锁得先定哪些动作能并行，属于设计改动。
+- backlog「把工程搬到 /sdcard/GeoCrew」没做：没保存的改动按工程路径记日志，搬走就对不上；团队工程的副本会被当成新工程（打开副本时自立门户），搬家可能让团队工程脱离团队；还要定重名时怎么办、旧目录里的留不留、搬完要不要重启同勘。这几样要负责人定了再做。
