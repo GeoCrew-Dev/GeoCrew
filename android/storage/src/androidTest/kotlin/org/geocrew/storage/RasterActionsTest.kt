@@ -113,6 +113,22 @@ class RasterActionsTest {
     }
 
     @Test
+    fun aReliefCanBeShadedToo() {
+        val tif = File(outside, "高程.tif")
+        GeoCrewNative.makeTestRaster(tif.path)
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(tif)}}""")
+        fun shade(o: Outcome) = rasters(o).single().getValue("shade").jsonPrimitive.content
+        assertEquals("false", shade(run(Workspace.CURRENT)), "not shaded until told")
+        val shaded = rasters(run(RasterActions.DISPLAY, """{"name": "高程", "render": "relief", "shade": true, "light": "se"}""")).single()
+        assertEquals(listOf("relief", "true", "se"), listOf("render", "shade", "light").map { shaded.getValue(it).jsonPrimitive.content })
+        assertIs<Outcome.Invalid>(run(RasterActions.DISPLAY, """{"name": "高程", "shade": "yes"}"""))
+        run(Workspace.CLOSE)
+        assertEquals("true", shade(run(Workspace.OPEN, """{"name": "栅格"}""")), "kept in the project")
+        assertEquals("false", shade(run(RasterActions.DISPLAY, """{"name": "高程", "shade": false}""")))
+    }
+
+    @Test
     fun rastersCanBePutInAnotherOrder() {
         val tif = File(outside, "影像.tif")
         GeoCrewNative.makeTestRaster(tif.path)

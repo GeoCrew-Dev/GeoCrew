@@ -843,6 +843,7 @@ class Workspace(private val projects: Projects) {
                     put("light", raster.light)
                     put("ramp", raster.ramp)
                     putJsonArray("breaks") { raster.breaks.forEach { add(it) } }
+                    put("shade", raster.shade)
                     put("info", raster.info)
                 }
             }

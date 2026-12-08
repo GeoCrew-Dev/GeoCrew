@@ -526,6 +526,7 @@
     <string name="raster_breaks_title">%1$s 的分段</string>
     <string name="raster_breaks_body">输入从哪些高程分开，单位米，用逗号或空格隔开（最多 %1$d 个）。每段一种颜色，最低一段在第一个高程以下，最高一段在最后一个以上。留空就是颜色平滑过渡。</string>
     <string name="raster_breaks_wrong">只能填数字，最多 %1$d 个</string>
+    <string name="raster_shade">叠上山体阴影</string>
     <plurals name="files_received">
         <item quantity="other">已收到 %d 个文件</item>
     </plurals>
