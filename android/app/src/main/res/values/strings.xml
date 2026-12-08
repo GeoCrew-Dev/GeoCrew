@@ -541,6 +541,11 @@
     <string name="table_change_values">Edit values</string>
     <string name="table_change_done">Done</string>
     <string name="table_change_value">Edit value</string>
+    <plurals name="table_delete_title">
+        <item quantity="one">Delete %d feature?</item>
+        <item quantity="other">Delete %d features?</item>
+    </plurals>
+    <string name="table_move_none">There\'s no other layer of the same kind on the map</string>
     <string name="field_range">Value range</string>
     <string name="field_add_range">Value range (optional)</string>
     <string name="field_add_options">Dropdown list (optional)</string>

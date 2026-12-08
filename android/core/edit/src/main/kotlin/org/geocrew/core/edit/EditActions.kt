@@ -125,9 +125,7 @@ class Editing(
         ) { buffer, p ->
             buffer.changeAttachments(p.fid(), attachments(p["attachments"], buffer.attachments(p.fid()).map { it.id }.toSet()))
         },
-        FeatureAction(DELETE, "Delete feature", "Deletes a feature", Risk.DELETE, FID_PARAMS, """{"layer": "野外点", "fid": 12}""") { buffer, p ->
-            buffer.delete(p.fid())
-        },
+        Delete(),
         LayerAction(SAVE, "Save edits", "Writes a layer's edits to its file", Risk.EDIT) { layer, _ ->
             val ids = buffers.getValue(layer).save()
             ActionResult.Done(buildJsonObject { put("fids", fids(ids)) }, endsUndo = listOf(scopeOf(layer)))
@@ -164,22 +162,75 @@ class Editing(
     // range), the rest are dropped and named in the result. Both layers change in one step of the shared undo history.
     private inner class Move : Action {
         override val spec = ActionSpec(
-            MOVE, "Move feature", "Moves a feature to another layer being edited, its attachments too; values that layer's fields do not take are dropped",
+            MOVE, "Move feature",
+            "Moves a feature, or with fids several in one step, to another layer being edited, attachments too; values that layer's fields do not take are dropped",
             MOVE_PARAMS, Risk.EDIT, Stability.PREVIEW, inputs = listOf("vector"), outputs = listOf("vector"),
-            examples = listOf(schema("""{"layer": "野外点", "fid": 12, "to": "泉点"}""")),
+            examples = listOf(schema("""{"layer": "野外点", "fid": 12, "to": "泉点"}"""), schema("""{"layer": "野外点", "fids": [12, 13], "to": "泉点"}""")),
         )
 
         override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
             val layer = params.getValue("layer").jsonPrimitive.content
             val to = params.getValue("to").jsonPrimitive.content
-            val fid = params.fid()
+            val fids = params.fids() ?: return ActionResult.Failed(FIDS, "give fid or fids, not both or neither")
             if (layer == to) return ActionResult.Failed("same-layer", "the feature is in $to already")
             val source = buffers[layer] ?: return ActionResult.Failed("not-editing", "layer $layer is not being edited")
             val target = buffers[to] ?: return ActionResult.Failed("not-editing", "layer $to is not being edited")
             if (scopeOf(layer) != scopeOf(to)) return ActionResult.Failed(MOVE_APART, "moving needs one undo history for both layers")
             val from = targets.getValue(layer)
             val into = targets.getValue(to)
-            if (fid >= 0 && !from.store.capabilities.delete) return ActionResult.Failed("read-only", "layer $layer does not allow deleting its features")
+            if (fids.any { it >= 0 } && !from.store.capabilities.delete) return ActionResult.Failed("read-only", "layer $layer does not allow deleting its features")
+            // Several features move as one step: one that cannot takes back the ones before it, so none moves.
+            val done = ArrayList<Pair<Edit, Edit>>()
+            fun takeBack() = done.asReversed().forEach { (added, deleted) ->
+                source.revert(deleted)
+                target.revert(added)
+            }
+            val dropped = LinkedHashSet<String>()
+            try {
+                for (fid in fids) {
+                    moveOne(fid, layer, to, source, target, from, into, dropped, done)?.let { refused ->
+                        takeBack()
+                        return refused
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                takeBack()
+                throw e
+            }
+            val undo = Undo(
+                scopeOf(layer),
+                redo = {
+                    val t = live(to, target)
+                    val s = live(layer, source)
+                    done.forEach { (added, deleted) ->
+                        t.reapply(added)
+                        s.reapply(deleted)
+                    }
+                },
+            ) {
+                val s = live(layer, source)
+                val t = live(to, target)
+                done.asReversed().forEach { (added, deleted) ->
+                    s.revert(deleted)
+                    t.revert(added)
+                }
+            }
+            val output = buildJsonObject {
+                if (params.containsKey("fids")) {
+                    putJsonArray("fids") { done.forEach { add(it.first.fid) } }
+                } else {
+                    put("fid", done.single().first.fid)
+                }
+                putJsonArray("dropped") { dropped.forEach { add(it) } }
+            }
+            return ActionResult.Done(output, undo)
+        }
+
+        // One feature into the other layer: the copy and the deletion go into [done], or it says why the feature cannot move.
+        private fun moveOne(
+            fid: Long, layer: String, to: String, source: EditBuffer, target: EditBuffer,
+            from: EditTarget, into: EditTarget, dropped: MutableSet<String>, done: MutableList<Pair<Edit, Edit>>,
+        ): ActionResult.Failed? {
             val feature = requireNotNull(source.feature(fid)) { "there is no feature $fid" }
             // In another CRS the position is put into it; one that cannot be stays where it is.
             val geometry = when {
@@ -191,7 +242,6 @@ class Editing(
             }
             val fields = into.store.fields.associateBy { it.name }
             val kept = LinkedHashMap<String, JsonElement>()
-            val dropped = ArrayList<String>()
             for ((name, value) in feature.properties) {
                 if (value is JsonNull) continue
                 if (fields[name]?.accepts(value) == true) kept[name] = value else dropped += name
@@ -206,17 +256,40 @@ class Editing(
                 target.revert(added)
                 throw e
             }
+            done += added to deleted
+            return null
+        }
+    }
+
+    // Features deleted, one or several (as the attribute table deletes the rows picked): several are one step of undo,
+    // and when one cannot go, none goes.
+    private inner class Delete : Action {
+        override val spec = ActionSpec(
+            DELETE, "Delete feature", "Deletes a feature, or with fids several in one step", DELETE_PARAMS, Risk.DELETE, Stability.PREVIEW,
+            inputs = listOf("vector"), outputs = listOf("vector"),
+            examples = listOf(schema("""{"layer": "野外点", "fid": 12}"""), schema("""{"layer": "野外点", "fids": [12, 13]}""")),
+        )
+
+        override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+            val layer = params.getValue("layer").jsonPrimitive.content
+            val fids = params.fids() ?: return ActionResult.Failed(FIDS, "give fid or fids, not both or neither")
+            val buffer = buffers[layer] ?: return ActionResult.Failed("not-editing", "layer $layer is not being edited")
+            val edits = ArrayList<Edit>()
+            try {
+                for (fid in fids) edits += buffer.delete(fid)
+            } catch (e: IllegalArgumentException) {
+                edits.asReversed().forEach(buffer::revert)
+                if (e is ReadOnlyLayer) return ActionResult.Failed("read-only", e.message.orEmpty())
+                throw e
+            }
             val undo = Undo(
                 scopeOf(layer),
-                redo = {
-                    live(to, target).reapply(added)
-                    live(layer, source).reapply(deleted)
-                },
-            ) {
-                live(layer, source).revert(deleted)
-                live(to, target).revert(added)
+                redo = { live(layer, buffer).let { b -> edits.forEach(b::reapply) } },
+            ) { live(layer, buffer).let { b -> edits.asReversed().forEach(b::revert) } }
+            val output = buildJsonObject {
+                if (params.containsKey("fids")) putJsonArray("fids") { edits.forEach { add(it.fid) } } else put("fid", edits.single().fid)
             }
-            return ActionResult.Done(buildJsonObject { put("fid", added.fid); putJsonArray("dropped") { dropped.forEach { add(it) } } }, undo)
+            return ActionResult.Done(output, undo)
         }
     }
 
@@ -280,6 +353,9 @@ class Editing(
         /** A failure: the two layers keep separate undo histories, so a feature cannot move between them. */
         const val MOVE_APART = "move_apart"
 
+        /** A failure: a delete or a move was given both fid and fids, neither, or an empty list. */
+        const val FIDS = "fids"
+
         const val START = "layer.edit.start"
         const val SAVE = "layer.edit.save"
         const val DISCARD = "layer.edit.discard"
@@ -304,7 +380,9 @@ class Editing(
         private const val GEOMETRY_ARG = """"geometry": {"description": "a GeoJSON geometry in the layer's CRS, or null"}"""
         private val NO_PARAMS = schema("""{"type": "object", "additionalProperties": false}""")
         private val LAYER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {$LAYER}}""")
-        private val FID_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["layer", "fid"], "properties": {$LAYER, $FID}}""")
+        // The features of a step on several at once, such as the rows picked in the attribute table; fid or fids, not both.
+        private const val FIDS_ARG = """"fids": {"type": "array", "items": {"type": "integer"}, "description": "several features' ids, as fid gives one; they go in one step"}"""
+        private val DELETE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {$LAYER, $FID, $FIDS_ARG}}""")
         private const val ATTACHMENT_LIST = """"attachments": {"type": "array", "items": {"type": "object", "required": ["file", "type", "size"],
             "properties": {"id": {"type": "string"}, "file": {"type": "string"}, "thumb": {"type": "string"}, "type": {"type": "string"},
                            "size": {"type": "integer"}, "name": {"type": "string"}, "meta": {"type": "object"}}}}"""
@@ -321,8 +399,8 @@ class Editing(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "fid", "geometry"], "properties": {$LAYER, $FID, $GEOMETRY_ARG}}""",
         )
         private val MOVE_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["layer", "fid", "to"],
-                "properties": {$LAYER, $FID, "to": {"type": "string"}}}""",
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
+                "properties": {$LAYER, $FID, $FIDS_ARG, "to": {"type": "string"}}}""",
         )
         private val VALUES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "fid", "values"],
@@ -330,6 +408,17 @@ class Editing(
         )
 
         private fun JsonObject.fid(): Long = getValue("fid").jsonPrimitive.long
+
+        // The features a delete or a move is for: fid alone or fids alone (none twice), else null.
+        private fun JsonObject.fids(): List<Long>? {
+            val list = this["fids"] as? JsonArray
+            return when {
+                list != null && containsKey("fid") -> null
+                list != null -> list.map { it.jsonPrimitive.long }.distinct().takeIf { it.isNotEmpty() }
+                containsKey("fid") -> listOf(fid())
+                else -> null
+            }
+        }
 
         // New features' temporary fids and the fids the store gave them.
         private fun fids(ids: Map<Long, Long>) = JsonObject(ids.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) })

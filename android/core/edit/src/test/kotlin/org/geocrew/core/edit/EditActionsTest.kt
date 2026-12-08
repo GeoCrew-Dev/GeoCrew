@@ -194,6 +194,77 @@ class EditActionsTest {
         assertEquals(1, project.buffer("points")!!.features().size)
     }
 
+    // The rows picked in the attribute table go in one step: one undo brings them all back, and one that cannot go stops all.
+    @Test
+    fun severalFeaturesAreDeletedInOneStep() = runTest {
+        val store = stores.getValue("points")
+        val a = store.put("a")
+        val b = store.put("b")
+        val c = store.put("c")
+        run(START)
+        run(ADD, """{"layer": "points", "properties": {"rock": "new"}}""")
+        val deleted = output(run(DELETE, """{"layer": "points", "fids": [$a, -1, $b]}"""))
+        assertEquals(listOf(a, -1L, b), deleted.getValue("fids").jsonArray.map { it.jsonPrimitive.content.toLong() })
+        assertEquals(listOf("c"), rocks("points"), "the one not picked stays")
+
+        assertIs<Outcome.Done>(undo())
+        assertEquals(listOf("a", "b", "c", "new"), rocks("points").sorted(), "one undo brings back all three")
+        assertIs<Outcome.Done>(redo())
+        assertEquals(listOf("c"), rocks("points"))
+        assertIs<Outcome.Done>(undo())
+
+        // A feature that is not there: none of them goes.
+        assertIs<Outcome.Failed>(run(DELETE, """{"layer": "points", "fids": [$c, 99]}"""))
+        assertEquals(4, rocks("points").size, "c is still there")
+        assertEquals(Editing.FIDS, (run(DELETE, """{"layer": "points", "fid": $c, "fids": [$c]}""") as Outcome.Failed).code)
+        assertEquals(Editing.FIDS, (run(DELETE, """{"layer": "points", "fids": []}""") as Outcome.Failed).code)
+        assertEquals(Editing.FIDS, (run(DELETE, """{"layer": "points"}""") as Outcome.Failed).code)
+
+        // One fid alone still works as before.
+        assertEquals(JsonPrimitive(c), output(run(DELETE, """{"layer": "points", "fid": $c}"""))["fid"])
+        assertEquals(3, store.rows.size, "nothing written before saving")
+    }
+
+    @Test
+    fun severalFeaturesMoveInOneStep() = runTest {
+        val crs = mapOf("points" to "EPSG:4490", "lines" to "EPSG:4549")
+        // A stand-in for PROJ that cannot put a point at x 9.
+        val reproject = { g: JsonObject, _: String, _: String ->
+            val c = g.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+            if (c[0] == 9.0) null else json("""{"type": "Point", "coordinates": [${c[0] * 10}, ${c[1] * 10}]}""")
+        }
+        val project = Editing(sharedScope = "project", reproject = reproject) { layer ->
+            EditTarget(stores.getValue(layer), journals.getValue(layer), crs.getValue(layer))
+        }
+        val registry = ActionRegistry().apply { project.actions.forEach(::register) }
+        suspend fun run(action: String, params: String) = registry.invoke(Caller.USER, action, json(params))
+        val points = stores.getValue("points")
+        val a = points.put("a", 1)
+        val b = points.put("b", 9)
+        val c = points.put("c", 2)
+        run(START, """{"layer": "points"}""")
+        run(START, """{"layer": "lines"}""")
+
+        assertEquals("crs", (run(Editing.MOVE, """{"layer": "points", "fids": [$a, $b], "to": "lines"}""") as Outcome.Failed).code)
+        assertEquals(3, project.buffer("points")!!.features().size, "a went back when b could not move")
+        assertEquals(0, project.buffer("lines")!!.features().size)
+        assertFalse(registry.canUndo("project"), "nothing to undo")
+
+        val moved = output(run(Editing.MOVE, """{"layer": "points", "fids": [$a, $c], "to": "lines"}"""))
+        assertEquals(2, moved.getValue("fids").jsonArray.size)
+        assertEquals(listOf("b"), project.buffer("points")!!.features().map { (it.properties["rock"] as JsonPrimitive).content })
+        assertEquals(2, project.buffer("lines")!!.features().size)
+
+        assertIs<Outcome.Done>(registry.invoke(Caller.USER, ActionRegistry.UNDO, json("""{"scope": "project"}""")))
+        assertEquals(3, project.buffer("points")!!.features().size, "one undo takes back both moves")
+        assertEquals(0, project.buffer("lines")!!.features().size)
+        assertFalse(registry.canUndo("project"))
+        assertIs<Outcome.Done>(registry.invoke(Caller.USER, ActionRegistry.REDO, json("""{"scope": "project"}""")))
+        assertEquals(2, project.buffer("lines")!!.features().size)
+    }
+
+    private fun rocks(layer: String) = editing.buffer(layer)!!.features().map { (it.properties["rock"] as JsonPrimitive).content }
+
     @Test
     fun startingBringsBackEditsFromBeforeACrash() = runTest {
         run(START)

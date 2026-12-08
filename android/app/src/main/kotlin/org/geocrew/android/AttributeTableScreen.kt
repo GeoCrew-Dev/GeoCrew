@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,17 +26,23 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,7 +54,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +67,7 @@ import java.text.Normalizer
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -66,6 +76,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
@@ -74,10 +85,19 @@ import org.geocrew.storage.Workspace
 
 /**
  * A feature as a row of the table: its fid; its values as shown ([cells]) and as
- * a form keeps them ([values]), one per column; and the moments its dates and
- * times say (null elsewhere).
+ * a form keeps them ([values]), one per column; the moments its dates and
+ * times say (null elsewhere); and its values as the layer has them, for moving it.
  */
-private data class TableRow(val fid: Long, val cells: List<String>, val values: List<String>, val moments: List<Instant?>)
+private data class TableRow(
+    val fid: Long,
+    val cells: List<String>,
+    val values: List<String>,
+    val moments: List<Instant?>,
+    val properties: JsonObject = JsonObject(emptyMap()),
+)
+
+/** Rows picked to move to layer [to]: the values its fields do not take ([lost]), and whether it is being edited. */
+private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean)
 
 // The fid column's header, the name GeoPackage gives it.
 private const val FID = "fid"
@@ -140,6 +160,8 @@ private data class Sorting(val column: Int, val ascending: Boolean)
  * The search in the top bar keeps the rows that hold what is typed. With values
  * being changed, a tap on a cell changes its value as the feature's form does
  * (feature.values, ADR 0005), and the project's undo and redo are at hand.
+ * A long press on a row starts picking rows, to delete them (feature.delete) or
+ * move them to another layer of the same kind (feature.move), each in one step of undo.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -159,6 +181,14 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var history by remember { mutableStateOf(false to false) }
     // A change that failed, said over the table.
     var problem by remember { mutableStateOf<String?>(null) }
+    // The rows picked by a long press, by fid; the other layers a feature can move to (same kind, shown on the map).
+    var picked by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var others by remember { mutableStateOf<List<MapLayer>>(emptyList()) }
+    var deleting by remember { mutableStateOf<List<Long>?>(null) }
+    var moving by remember { mutableStateOf<List<Long>?>(null) }
+    var dropping by remember { mutableStateOf<RowsMove?>(null) }
+    // After rows were deleted or moved here, undo and redo stay at hand.
+    var acted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val yes = stringResource(R.string.yes)
     val no = stringResource(R.string.no)
@@ -177,6 +207,9 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
             rows = emptyList()
             return@LaunchedEffect
         }
+        val layers = drawLayers((opened as Outcome.Done).output.jsonObject["layers"]?.jsonArray.orEmpty().map { it.jsonObject }) { 0 }
+        val mine = layers.firstOrNull { it.name == layer }
+        others = layers.filter { it.visible && it.name != layer && sameKind(it.geometry, mine?.geometry) }
         val collection = listed.output.jsonObject
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
@@ -193,6 +226,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 listOf(fid.toString()) + read.mapIndexed { i, f -> cell(raw[i], f.type, yes, no, locale) },
                 listOf(fid.toString()) + raw,
                 listOf<Instant?>(null) + read.mapIndexed { i, f -> if (f.type == "datetime") instantOf(raw[i]) else null },
+                properties ?: JsonObject(emptyMap()),
             )
         }
     }
@@ -215,6 +249,43 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         loads++
     }
 
+    // The rows picked go in one step; the layer starts being edited first, as for a value.
+    fun delete(fids: List<Long>) = scope.launch {
+        if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
+        if (layerEditing && act(Editing.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { fids.forEach { add(JsonPrimitive(it)) } } })) {
+            picked = emptySet()
+            acted = true
+        }
+        loads++
+    }
+
+    fun move(m: RowsMove) = scope.launch {
+        if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
+        val ready = layerEditing && (m.toEditing || act(Editing.START, buildJsonObject { put("layer", m.to) }))
+        val params = buildJsonObject { put("layer", layer); putJsonArray("fids") { m.fids.forEach { add(JsonPrimitive(it)) } }; put("to", m.to) }
+        if (ready && act(Editing.MOVE, params)) {
+            picked = emptySet()
+            acted = true
+        }
+        loads++
+    }
+
+    // A move that would drop values asks first, as on the map; one that keeps them all goes ahead.
+    fun requestMove(fids: List<Long>, to: String) = scope.launch {
+        val listed = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", to) })
+        if (listed !is Outcome.Done) {
+            problem = texts.of(listed)
+            return@launch
+        }
+        val collection = listed.output.jsonObject
+        val takes = formFields(collection).associate { it.name to it.field() }
+        val lost = rows.orEmpty().filter { it.fid in fids }
+            .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys }
+            .distinct()
+        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true)
+        if (lost.isEmpty()) move(m) else dropping = m
+    }
+
     // The project's undo or redo, as on the map.
     fun step(action: String) = scope.launch {
         act(action, buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) })
@@ -223,16 +294,37 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
 
     BackHandler(enabled = query != null) { query = null }
     BackHandler(enabled = changing && query == null) { changing = false }
+    BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
     val shown = remember(rows, fields, sorting, query) {
         val names = fields.map(FormField::name)
         val numbers = fields.indices.filter { fields[it].type in NUMBER_TYPES }.toSet()
         sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), names, numbers) }
     }
+    // Only rows shown count as picked: a search that hides a picked row leaves it alone.
+    val pickedRows = shown.filter { it.fid in picked }.map { it.fid }
     val widths = remember(fields, rows) { fields.mapIndexed { i, f -> columnWidth(listOf(f.name) + rows.orEmpty().map { it.cells[i] }) } }
 
     Scaffold(
         topBar = {
-            if (query != null) {
+            if (picked.isNotEmpty()) {
+                TopAppBar(
+                    title = { Text(pluralStringResource(R.plurals.files_picked, pickedRows.size, pickedRows.size)) },
+                    navigationIcon = { IconButton(onClick = { picked = emptySet() }) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = {
+                        val all = shown.map { it.fid }.toSet()
+                        IconButton(onClick = { picked = if (picked.containsAll(all)) emptySet() else all }) {
+                            Icon(Icons.Rounded.SelectAll, stringResource(R.string.files_pick_all))
+                        }
+                        IconButton(onClick = { moving = pickedRows }, enabled = pickedRows.isNotEmpty()) {
+                            Icon(Icons.Rounded.Layers, stringResource(R.string.move_to_layer))
+                        }
+                        IconButton(onClick = { deleting = pickedRows }, enabled = pickedRows.isNotEmpty()) {
+                            Icon(Icons.Rounded.Delete, stringResource(R.string.delete))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+            } else if (query != null) {
                 TopAppBar(
                     title = { SearchField(query.orEmpty(), onChange = { query = it }, hint = stringResource(R.string.table_search_hint)) },
                     navigationIcon = { IconButton(onClick = { query = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
@@ -247,7 +339,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     title = { Text(layer, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
-                        if (changing) {
+                        if (changing || acted) {
                             IconButton(onClick = { step(ActionRegistry.UNDO) }, enabled = history.first) {
                                 Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))
                             }
@@ -314,7 +406,20 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                             }
                         }
                         items(shown, key = { it.fid }) { row ->
-                            Row(if (changing) Modifier else Modifier.clickable { onFeature(row.fid) }) {
+                            val rowModifier = when {
+                                changing -> Modifier
+                                else -> Modifier.combinedClickable(
+                                    onLongClick = { picked = picked + row.fid },
+                                    onClick = {
+                                        if (picked.isEmpty()) {
+                                            onFeature(row.fid)
+                                        } else {
+                                            picked = if (row.fid in picked) picked - row.fid else picked + row.fid
+                                        }
+                                    },
+                                ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                            }
+                            Row(rowModifier) {
                                 row.cells.forEachIndexed { i, value ->
                                     // Not the fid, which is GeoPackage's, nor values a form does not set either.
                                     val tappable = changing && i > 0 && settable(fields[i].type)
@@ -345,6 +450,60 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 change(fid, field, text)
             }
         }
+    }
+    deleting?.let { fids ->
+        AppDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(pluralStringResource(R.plurals.table_delete_title, fids.size, fids.size)) },
+            text = { Text(stringResource(R.string.feature_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    delete(fids)
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    moving?.let { fids ->
+        AppDialog(
+            onDismissRequest = { moving = null },
+            title = { Text(stringResource(R.string.move_title)) },
+            text = {
+                if (others.isEmpty()) {
+                    Text(stringResource(R.string.table_move_none))
+                } else {
+                    Column {
+                        for (other in others) {
+                            ListItem(
+                                headlineContent = { Text(other.name) },
+                                leadingContent = { LayerDot(other.color) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable {
+                                    moving = null
+                                    requestMove(fids, other.name)
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { moving = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    dropping?.let { m ->
+        AppDialog(
+            onDismissRequest = { dropping = null },
+            title = { Text(stringResource(R.string.move_drops_title)) },
+            text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    dropping = null
+                    move(m)
+                }) { Text(stringResource(R.string.move_anyway)) }
+            },
+            dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     problem?.let { message ->
         AppDialog(
