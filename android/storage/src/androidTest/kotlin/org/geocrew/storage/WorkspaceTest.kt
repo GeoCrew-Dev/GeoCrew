@@ -709,6 +709,15 @@ class WorkspaceTest {
         assertEquals("#e53935", byValue.getValue("classes").jsonArray.single().jsonObject.getValue("color").jsonPrimitive.content)
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "岩性", "classes": []}}"""), "no such field")
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名"}}"""), "a field without classes")
+        // A class can scale the layer's point size or line width, from a quarter to four times.
+        val scaled = style(
+            output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名", "classes": [{"value": "D001", "color": "#E53935", "scale": 1.5}]}}""")),
+        )!!
+        assertEquals("1.5", scaled.getValue("classes").jsonArray.single().jsonObject.getValue("scale").jsonPrimitive.content)
+        assertIs<Outcome.Failed>(
+            run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名", "classes": [{"value": "D001", "color": "#E53935", "scale": 9}]}}"""),
+            "too big a scale",
+        )
         assertIs<Outcome.Failed>(
             run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名", "classes": [{"value": "a", "color": "#000000"}, {"value": "a", "color": "#ffffff"}]}}"""),
             "one class a value",
