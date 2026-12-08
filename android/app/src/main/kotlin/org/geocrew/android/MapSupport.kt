@@ -360,3 +360,23 @@ internal suspend fun MapView.awaitMap(): MapLibreMap =
 
 /** 1e-7 degrees is about a centimetre. */
 internal fun round7(degrees: Double): Double = (degrees * 1e7).roundToLong() / 1e7
+
+/**
+ * What an export in GBK could not hold, from workspace.export's [output]: how
+ * many text values lose characters, and up to three of them; null when none do.
+ */
+internal fun unencodableOf(output: JsonObject?): Pair<Int, List<String>>? {
+    val count = (output?.get("unencodable") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: return null
+    if (count <= 0) return null
+    val examples = (output["unencodable_examples"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    return count to examples
+}
+
+/** Where an export went, and what of its text GBK could not hold ([lost], as [unencodableOf] gives it). */
+@Composable
+internal fun exportedText(path: String, lost: Pair<Int, List<String>>?): String {
+    val done = stringResource(R.string.exported, path)
+    if (lost == null) return done
+    val (count, examples) = lost
+    return done + "\n\n" + androidx.compose.ui.res.pluralStringResource(R.plurals.export_gbk_lost, count, count, examples.joinToString(stringResource(R.string.list_separator)))
+}

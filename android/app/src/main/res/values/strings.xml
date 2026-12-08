@@ -259,6 +259,10 @@
     <string name="unsaved_title">Unsaved changes</string>
     <string name="unsaved_body">Save your changes before leaving?</string>
     <string name="exported">Exported to %1$s</string>
+    <plurals name="export_gbk_lost">
+        <item quantity="one">%1$d value has characters GBK can\'t hold, and they\'ll be missing from the exported file, for example: %2$s</item>
+        <item quantity="other">%1$d values have characters GBK can\'t hold, and they\'ll be missing from the exported file, for example: %2$s</item>
+    </plurals>
     <string name="share">Share</string>
     <string name="share_title">Share the exported file</string>
 
