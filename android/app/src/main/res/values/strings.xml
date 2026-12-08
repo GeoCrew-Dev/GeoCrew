@@ -376,6 +376,23 @@
     <string name="hull_nothing">These features span no area: fewer than three points, or all on one line.</string>
     <string name="hull_failed">The hull could not be made.</string>
     <string name="ai_action_layer_hull">Make the convex hull of the features of a layer, of all or of each value of a field</string>
+    <string name="tool_extract">Extract by value</string>
+    <string name="extract_name">%1$s extract</string>
+    <string name="extract_value">Value</string>
+    <string name="extract_equal">=</string>
+    <string name="extract_not_equal">≠</string>
+    <string name="extract_less">&lt;</string>
+    <string name="extract_at_most">≤</string>
+    <string name="extract_more">&gt;</string>
+    <string name="extract_at_least">≥</string>
+    <string name="extract_contains">Contains</string>
+    <string name="extract_empty">Empty</string>
+    <string name="extract_filled">Not empty</string>
+    <string name="extract_body">Copies the layer into a new one with only the saved features whose field matches: numbers are compared as numbers, the rest as text, so dates go in order. An empty value only counts for ≠ and Empty. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="extract_no_layers">The project has no layer with fields yet.</string>
+    <string name="extract_no_match">No feature of this layer matches.</string>
+    <string name="extract_failed">The features could not be extracted.</string>
+    <string name="ai_action_layer_extract">Copy the features of a layer whose field matches a value into a new layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

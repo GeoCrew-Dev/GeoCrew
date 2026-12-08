@@ -561,6 +561,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun valuesAreComparedAsNumbersWhenBothAreElseAsText() {
+        fun m(v: String?, c: Compare, t: String? = null) = matches(v?.let { JsonPrimitive(it) }, c, t)
+        assertTrue(m("10", Compare.MORE, "9"), "as numbers")
+        assertFalse(m("10", Compare.MORE, "9a"), "as text")
+        assertTrue(m("2026-12-08", Compare.AT_LEAST, "2026-12-01"))
+        assertTrue(m(" 花岗岩 ", Compare.EQUAL, "花岗岩"))
+        assertTrue(m("Granite porphyry", Compare.CONTAINS, "GRANITE"))
+        assertTrue(m(null, Compare.NOT_EQUAL, "x"))
+        assertFalse(m(null, Compare.LESS, "5"))
+        assertTrue(m(" ", Compare.EMPTY))
+        assertFalse(m(" ", Compare.FILLED))
+        assertTrue(matches(JsonPrimitive(3), Compare.EQUAL, "3.0"))
+        assertEquals(Compare.AT_MOST, Compare.of("<="))
+    }
+
+    @Test
+    fun theFeaturesWhoseFieldMatchesAreCopiedIntoANewLayer() {
+        run(Workspace.CREATE, """{"name": "按值提取", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "品位", "type": "real"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((i, s) in listOf("花岗岩" to 0.5, "灰岩" to 2.0, "花岗岩" to 12.0).withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3$i, 30.6]}, "properties": {"点名": "D$i", "岩性": "${s.first}", "品位": ${s.second}}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.EXTRACT, """{"layer": "野外点", "field": "岩性", "op": "filled"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_MATCH, (run(Workspace.EXTRACT, """{"layer": "野外点", "field": "岩性", "op": "=", "value": "砂岩"}""") as Outcome.Failed).code)
+        assertTrue(output(run(Workspace.CURRENT)).getValue("layers").jsonArray.none { it.jsonObject.getValue("name").jsonPrimitive.content == "野外点_extract" }, "nothing added")
+
+        run(Workspace.EXTRACT, """{"layer": "野外点", "field": "岩性", "op": "=", "value": "花岗岩"}""")
+        val granite = output(run(Workspace.FEATURES, """{"layer": "野外点_extract"}""")).getValue("features").jsonArray
+        assertEquals(listOf("D0", "D2"), granite.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content })
+        run(Workspace.EXTRACT, """{"layer": "野外点", "field": "品位", "op": ">", "value": "1", "name": "高品位"}""")
+        val rich = output(run(Workspace.FEATURES, """{"layer": "高品位"}""")).getValue("features").jsonArray
+        assertEquals(listOf("D1", "D2"), rich.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }, "12 > 1 as numbers")
+        assertEquals(3, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun theConvexHullOfTheFeaturesIsMadeForAllOrForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "凸包", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

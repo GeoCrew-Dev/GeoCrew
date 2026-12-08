@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatShapes
@@ -148,6 +149,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     COUNT_POINTS("count-points", R.string.menu_analysis, R.string.tool_count_points, Icons.Rounded.Calculate),
     VERTICES("vertices", R.string.menu_analysis, R.string.tool_vertices, Icons.Rounded.Grain),
     HULL("hull", R.string.menu_analysis, R.string.tool_hull, Icons.Rounded.BubbleChart),
+    EXTRACT("extract", R.string.menu_analysis, R.string.tool_extract, Icons.Rounded.FilterAlt),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

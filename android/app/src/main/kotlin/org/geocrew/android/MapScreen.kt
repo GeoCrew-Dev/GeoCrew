@@ -369,6 +369,7 @@ fun MapScreen(
     var counting by remember { mutableStateOf(false) }
     var vertexing by remember { mutableStateOf(false) }
     var hulling by remember { mutableStateOf(false) }
+    var extracting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1852,6 +1853,7 @@ fun MapScreen(
             MapTool.COUNT_POINTS -> counting = true
             MapTool.VERTICES -> vertexing = true
             MapTool.HULL -> hulling = true
+            MapTool.EXTRACT -> extracting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2547,6 +2549,25 @@ fun MapScreen(
             onDismiss = { joining = false },
             onDone = { about, name ->
                 joining = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (extracting) {
+        ExtractDialog(
+            graph = graph,
+            layers = layers.mapNotNull { l ->
+                val name = l.name() ?: return@mapNotNull null
+                if ((l["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) return@mapNotNull null
+                StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+            },
+            onDismiss = { extracting = false },
+            onDone = { about, name ->
+                extracting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
