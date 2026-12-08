@@ -475,6 +475,13 @@
         <item quantity="other">已加图层 %1$s；有 %2$d 个点在很窄的面里放不下</item>
     </plurals>
     <string name="ai_action_layer_random_points">在图层的每个面里随机放一定数量的点</string>
+    <string name="tool_summary">按面汇总</string>
+    <string name="summary_name">%1$s_汇总</string>
+    <string name="summary_field">汇总哪个字段</string>
+    <string name="summary_body">把每个已保存的面复制到新图层，带原来的值，再加上落在这个面里的已保存点有几个，以及这些点里这个字段是数字的平均、最小、最大和合计。没有一个点是数字时这几项留空。正好落在边界上的点可能算也可能不算。没保存的修改不算。</string>
+    <string name="summary_no_layers">需要一个面图层和一个有字段的点图层。</string>
+    <string name="summary_failed">没能汇总。</string>
+    <string name="ai_action_layer_summarize">按另一个图层的每个面汇总点图层某个字段的值</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

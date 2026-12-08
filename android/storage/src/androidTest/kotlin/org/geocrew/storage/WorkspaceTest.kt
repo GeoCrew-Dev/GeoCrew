@@ -1175,6 +1175,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aFieldOfThePointsWithinEachAreaIsSummedUpInANewLayer() {
+        run(Workspace.CREATE, """{"name": "按面汇总", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "品位", "type": "string"}""")
+        for (l in listOf("野外点", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.32, 30.6], [114.32, 30.62], [114.3, 30.62], [114.3, 30.6]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "乙"}}""")
+        val placed = listOf("114.301, 30.601" to "1.5", "114.315, 30.615" to " 2.5 ", "114.31, 30.61" to "未测", "114.5, 30.5" to "100", "114.405, 30.605" to "")
+        for ((i, p) in placed.withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [${p.first}]}, "properties": {"点名": "D$i", "品位": "${p.second}"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.SUMMARIZE, """{"layer": "地块", "points": "野外点", "field": "品位"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.SUMMARIZE, """{"layer": "地块", "points": "地块", "field": "名称"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.SUMMARIZE, """{"layer": "野外点", "points": "野外点", "field": "品位"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.SUMMARIZE, """{"layer": "地块", "points": "野外点", "field": "品位", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "地块_summary" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of areas")
+        val areas = output(run(Workspace.FEATURES, """{"layer": "地块_summary"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("甲", "乙"), areas.map { it.getValue("名称").jsonPrimitive.content }, "each area, with its values")
+        assertEquals(listOf(3, 1), areas.map { it.getValue("点数").jsonPrimitive.int }, "every point within, a number or not")
+        val first = areas.first()
+        assertEquals(2.0, first.getValue("品位_平均").jsonPrimitive.double, "text that reads as a number counts; other text does not")
+        assertEquals(1.5, first.getValue("品位_最小").jsonPrimitive.double)
+        assertEquals(2.5, first.getValue("品位_最大").jsonPrimitive.double)
+        assertEquals(4.0, first.getValue("品位_合计").jsonPrimitive.double)
+        assertNull(areas[1]["品位_平均"]?.jsonPrimitive?.contentOrNull, "empty where no point within has a number")
+        run(Workspace.SUMMARIZE, """{"layer": "地块", "points": "野外点", "field": "品位", "language": "en", "name": "英文"}""")
+        val english = output(run(Workspace.FEATURES, """{"layer": "英文"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf(3, 1), english.map { it.getValue("points").jsonPrimitive.int }, "named in English when asked")
+        assertEquals(4.0, english.first().getValue("品位_sum").jsonPrimitive.double)
+    }
+
+    @Test
     fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
         run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

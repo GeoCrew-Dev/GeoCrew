@@ -1175,6 +1175,38 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SUMMARIZE, "Summarize points in areas",
+            "Adds a layer of areas to the open project: each saved area of a layer, with its values, how many saved point features of " +
+                "another layer (points) lie within it (a feature of several points once, when any of them does; a point right on an edge " +
+                "may fall either way), and the mean, least, greatest and sum of their field (a field of points) over those whose value of it " +
+                "is a number or text that reads as one, empty where none has, in fields named in the language given (点数, field_平均, " +
+                "field_最小, field_最大, field_合计 for zh; points, field_mean, field_min, field_max, field_sum for en; numbered when taken), " +
+                "in the layer's CRS, named name (numbered when taken; the layer's name and _summary unless given). layer holds areas, " +
+                "points holds points; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, SUMMARIZE_PARAMS, """{"layer": "地块", "points": "野外点", "field": "品位", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val points = p.getValue("points").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            for (l in listOf(layer, points)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_summary"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                summaryLayer(project, layer, points, field, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1953,6 +1985,7 @@ class Workspace(private val projects: Projects) {
 
         /** Counts the points of one layer within each area of another. */
         const val COUNT_POINTS = "layer.count_points"
+        const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
         const val NOT_LINES = "not_lines"
@@ -2148,6 +2181,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val SUMMARIZE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "field"],
+                "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "field": {"type": "string"},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val POINT_LINES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

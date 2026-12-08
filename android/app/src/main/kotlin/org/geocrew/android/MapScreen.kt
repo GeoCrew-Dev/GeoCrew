@@ -381,6 +381,7 @@ fun MapScreen(
     var projecting by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf(false) }
     var scattering by remember { mutableStateOf(false) }
+    var summarizing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1876,6 +1877,7 @@ fun MapScreen(
             MapTool.ONTO_LINE -> projecting = true
             MapTool.CUT_AT_POINTS -> cutting = true
             MapTool.RANDOM_POINTS -> scattering = true
+            MapTool.SUMMARIZE -> summarizing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2844,6 +2846,30 @@ fun MapScreen(
             onDismiss = { vertexing = false },
             onDone = { about, name ->
                 vertexing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (summarizing) {
+        fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }
+        // As for the statistics: the point layers on the map that have fields.
+        val summable = kind("POINT").mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+        }
+        SummaryDialog(
+            graph = graph,
+            areas = kind("POLYGON").mapNotNull { it.name() },
+            points = summable,
+            onDismiss = { summarizing = false },
+            onDone = { about, name ->
+                summarizing = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
