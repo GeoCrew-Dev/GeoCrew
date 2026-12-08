@@ -955,6 +955,10 @@
     <string name="ai_action_feature_geometry">改形状</string>
     <string name="ai_action_bookmark_add">加书签</string>
     <string name="ai_action_map_go_to">把地图移到一个地方</string>
+    <string name="ai_action_track_start">开始记录轨迹</string>
+    <string name="ai_action_track_pause">暂停轨迹</string>
+    <string name="ai_action_track_resume">继续记录轨迹</string>
+    <string name="ai_action_track_finish">结束轨迹，选存到哪个图层</string>
     <string name="ai_action_basemap_display">换底图</string>
     <string name="ai_action_project_export">导出工程</string>
     <string name="ai_action_project_create">新建工程</string>

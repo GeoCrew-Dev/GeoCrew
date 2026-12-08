@@ -81,6 +81,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1414,22 +1415,6 @@ fun MapScreen(
         map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), zoom ?: maxOf(map.cameraPosition.zoom, 15.0)))
     }
 
-    // The same view tools as actions (ADR 0010), for the AI assistant and plugins, while this map is on the screen.
-    DisposableEffect(graph) {
-        val showEverything = { showAll() }
-        val moveTo = { longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) }
-        val turnNorth = { northUp() }
-        val control = object : MapControl {
-            override suspend fun showAll() = showEverything().join()
-
-            override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
-
-            override suspend fun northUp() = turnNorth().join()
-        }
-        graph.mapActions.map = control
-        onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
-    }
-
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
         if (!mayLocate(context)) {
@@ -1551,6 +1536,44 @@ fun MapScreen(
     fun saveTrack(layer: String, values: JsonObject) {
         val t = ownTrack ?: return
         addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { graph.tracks.discard() }
+    }
+
+    // A step of the track asked for as an action: as its buttons do it; null when done, else why not.
+    fun trackStep(step: TrackStep): String? {
+        val now = graph.tracks.track.value
+        val own = now?.takeIf { it.projectId == projectId }
+        return when {
+            projectId == null -> MapActions.NO_MAP
+            now != null && own == null -> MapActions.TRACK_ELSEWHERE
+            step == TrackStep.START -> {
+                if (own == null) requestTrack()
+                null
+            }
+            own == null -> MapActions.NO_TRACK
+            step == TrackStep.PAUSE -> null.also { graph.tracks.pause() }
+            step == TrackStep.RESUME -> null.also { resumeTrack() }
+            else -> null.also { finishTrack() }
+        }
+    }
+
+    // The same view tools and track steps as actions (ADR 0010), for the AI assistant and plugins, while this map is on
+    // the screen; each as this screen has it now.
+    val showEverything by rememberUpdatedState({ showAll() })
+    val moveTo by rememberUpdatedState({ longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) })
+    val turnNorth by rememberUpdatedState({ northUp() })
+    val stepTrack by rememberUpdatedState(::trackStep)
+    DisposableEffect(graph) {
+        val control = object : MapControl {
+            override suspend fun showAll() = showEverything().join()
+
+            override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
+
+            override suspend fun northUp() = turnNorth().join()
+
+            override suspend fun track(step: TrackStep): String? = withContext(Dispatchers.Main) { stepTrack(step) }
+        }
+        graph.mapActions.map = control
+        onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
     fun measure(mode: MeasureMode) {

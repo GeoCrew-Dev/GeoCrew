@@ -12,7 +12,10 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 
-/** What the map can be asked to do while it is on the screen: only where it looks, nothing in the project. */
+/** A step of the GPS track, as the track's own buttons take it. */
+enum class TrackStep { START, PAUSE, RESUME, FINISH }
+
+/** What the map can be asked to do while it is on the screen: where it looks, and the GPS track. */
 interface MapControl {
     /** Shows every shown layer's features and rasters. */
     suspend fun showAll()
@@ -22,14 +25,24 @@ interface MapControl {
 
     /** Turns the map back to north up. */
     suspend fun northUp()
+
+    /**
+     * Takes [step] with the GPS track of the project on the map, as its
+     * buttons do: starting asks for location (and notifications) first when
+     * they are not granted, finishing asks where the track goes. Null when
+     * done, else why not: [MapActions.NO_TRACK], [MapActions.TRACK_ELSEWHERE].
+     */
+    suspend fun track(step: TrackStep): String?
 }
 
 /**
- * The map's view tools as actions (ADR 0010), so the AI assistant and plugins
- * can use them too: show all, go to a place, north up. They change only where
- * the map looks, so they run whatever the project is and undo nothing; with
- * no map on the screen they fail. The map's own buttons move it directly, so
- * they never wait behind a long action.
+ * The map's view tools and the GPS track's steps as actions (ADR 0010), so the
+ * AI assistant and plugins can use them too: show all, go to a place, north
+ * up (they change only where the map looks), and start, pause, go on with or
+ * end the track (which goes into the project only once it is saved, as the
+ * user chooses). None undoes anything; with no map on the screen they fail.
+ * The map's own buttons do the same directly, so they never wait behind a
+ * long action.
  */
 class MapActions {
     /** The map on the screen, set while it shows. */
@@ -67,7 +80,25 @@ class MapActions {
             map.northUp()
             ActionResult.Done()
         },
+        trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project; the user may first be asked for location", TrackStep.START),
+        trackAction(TRACK_PAUSE, "Pause track", "Stops recording the GPS track for a while; it stays, to go on with or to save", TrackStep.PAUSE),
+        trackAction(TRACK_RESUME, "Resume track", "Goes on recording a paused GPS track", TrackStep.RESUME),
+        trackAction(
+            TRACK_FINISH, "Finish track",
+            "Ends the GPS track and asks the user which line layer it goes into; nothing is saved until they choose", TrackStep.FINISH,
+        ),
     )
+
+    private fun trackAction(id: String, name: String, description: String, step: TrackStep) = MapAction(
+        id, name, description, """{"type": "object", "additionalProperties": false, "properties": {}}""", "{}", Risk.EDIT,
+    ) { map, _ ->
+        when (val why = map.track(step)) {
+            null -> ActionResult.Done()
+            NO_TRACK -> ActionResult.Failed(NO_TRACK, "there is no track for this project")
+            TRACK_ELSEWHERE -> ActionResult.Failed(TRACK_ELSEWHERE, "a track for another project is being recorded")
+            else -> ActionResult.Failed(why, "the track cannot take that step now")
+        }
+    }
 
     private inner class MapAction(
         id: String,
@@ -75,10 +106,11 @@ class MapActions {
         description: String,
         params: String,
         example: String,
+        risk: Risk = Risk.VIEW,
         private val body: suspend (MapControl, JsonObject) -> ActionResult,
     ) : Action {
         override val spec = ActionSpec(
-            id, name, description, Json.parseToJsonElement(params).jsonObject, Risk.VIEW, Stability.PREVIEW,
+            id, name, description, Json.parseToJsonElement(params).jsonObject, risk, Stability.PREVIEW,
             examples = listOf(Json.parseToJsonElement(example).jsonObject),
         )
 
@@ -92,9 +124,15 @@ class MapActions {
         const val SHOW_ALL = "map.show_all"
         const val GO_TO = "map.go_to"
         const val NORTH_UP = "map.north_up"
+        const val TRACK_START = "track.start"
+        const val TRACK_PAUSE = "track.pause"
+        const val TRACK_RESUME = "track.resume"
+        const val TRACK_FINISH = "track.finish"
 
         const val NO_MAP = "no_map"
         const val INVALID = "invalid"
+        const val NO_TRACK = "no_track"
+        const val TRACK_ELSEWHERE = "track_elsewhere"
 
         /** What is wrong with a place to go to, for people; null when it is a place on Earth and a zoom the map has. */
         fun goToProblem(longitude: Double?, latitude: Double?, zoom: Double?): String? = when {
