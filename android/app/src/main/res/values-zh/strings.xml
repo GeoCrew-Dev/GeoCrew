@@ -460,6 +460,7 @@
     <string name="style_categorized">分类</string>
     <string name="style_field">字段</string>
     <string name="style_other">其他</string>
+    <string name="style_class_size">这一类画成图层大小的 %1$s。点一下换一个</string>
     <plurals name="style_left_out">
         <item quantity="other">最多列 %2$d 类，还有 %1$d 个值归在“其他”里</item>
     </plurals>

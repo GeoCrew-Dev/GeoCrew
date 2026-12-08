@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -80,6 +81,38 @@ class LayerStyleTest {
         assertEquals("rock", json.getValue("field").jsonPrimitive.content)
         assertEquals("#e53935", json.getValue("classes").jsonArray.single().jsonObject.getValue("color").jsonPrimitive.content)
         assertEquals(null, LayerStyle(Color.Black).json()["field"])
+    }
+
+    @Test
+    fun aClassCanBeDrawnBiggerOrSmallerThanItsLayer() {
+        val style = LayerStyle(
+            Color(0xFF757575), size = 6f, width = 3f, field = "rock",
+            classes = listOf(StyleClass("砂岩", Color(0xFFE53935), 2f), StyleClass("灰岩", Color(0xFF1E88E5))),
+        )
+        assertEquals(12f, style.sizeFor(properties("砂岩")))
+        assertEquals(6f, style.widthFor(properties("砂岩")))
+        assertEquals(6f, style.sizeFor(properties("灰岩")), "a class without its own size keeps the layer's")
+        assertEquals(3f, style.widthFor(properties("页岩")), "so does a value with no class")
+        assertEquals(6f, style.sizeFor(null))
+
+        val saved = style.json().getValue("classes").jsonArray
+        assertEquals(2.0, saved[0].jsonObject.getValue("scale").jsonPrimitive.content.toDouble())
+        assertEquals(null, saved[1].jsonObject["scale"], "left out when it is the layer's")
+        val read = styleOf(buildJsonObject { put("style", style.json()) }, Color.Black)
+        assertEquals(listOf(2f, null), read.classes.map { it.scale }, "read back as saved")
+        val wild = Json.parseToJsonElement("""{"style": {"field": "rock", "classes": [{"value": "a", "color": "#000000", "scale": 40}]}}""").jsonObject
+        assertEquals(null, styleOf(wild, Color.Black).classes.single().scale, "a size past what the action takes is the layer's")
+    }
+
+    @Test
+    fun theClassSizeGoesRoundItsChoices() {
+        // The first choice is null (the layer's own), so the round is walked by hand.
+        val round = mutableListOf(CLASS_SCALES.first())
+        repeat(CLASS_SCALES.size - 1) { round += nextScale(round.last()) }
+        assertEquals(CLASS_SCALES, round)
+        assertEquals(CLASS_SCALES.first(), nextScale(CLASS_SCALES.last()))
+        assertEquals(CLASS_SCALES.first(), nextScale(3.3f), "one not listed starts over")
+        assertEquals(listOf("×1", "×0.6", "×1.5", "×2"), CLASS_SCALES.map(::scaleText))
     }
 
     @Test

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -551,6 +552,9 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
     }
 }
 
+// How much a class of a categorized style may scale the layer's point size or line width.
+private val CLASS_SCALES = 0.25..4.0
+
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
 private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label", "attitude", "label_size", "label_color", "label_zoom")
 
@@ -739,11 +743,14 @@ class Project internal constructor(
             listed.map { o ->
                 val value = (o?.get("value") as? JsonPrimitive)?.contentOrNull
                 val shown = (o?.get("color") as? JsonPrimitive)?.contentOrNull
-                require(o != null && o.keys == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
-                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa}"
+                require(o != null && o.keys - "scale" == setOf("value", "color") && value != null && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each class is {\"value\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\"}"
                 }
-                value to shown.lowercase()
-            }.also { pairs -> require(pairs.map { it.first }.toSet().size == pairs.size) { "each value has one class" } }
+                // How much bigger (or smaller) than the layer's size or width this class's points or lines are drawn.
+                val scale = o["scale"]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.doubleOrNull }
+                require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a class's scale is a number from 0.25 to 4" }
+                Triple(value, shown.lowercase(), scale)
+            }.also { classes -> require(classes.map { it.first }.toSet().size == classes.size) { "each value has one class" } }
         }
         val label = style["label"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["label"] == null || label != null) { "label is a field's name, or empty for none" }
@@ -786,7 +793,13 @@ class Project internal constructor(
                     method?.let { put("method", it) }
                 } else {
                     putJsonArray("classes") {
-                        for ((value, shown) in classes.orEmpty()) addJsonObject { put("value", value); put("color", shown) }
+                        for ((value, shown, scale) in classes.orEmpty()) {
+                            addJsonObject {
+                                put("value", value)
+                                put("color", shown)
+                                scale?.let { put("scale", it) }
+                            }
+                        }
                     }
                 }
             }
