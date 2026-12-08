@@ -365,6 +365,36 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerWrittenWithItsCoordinatesTheWrongWayRoundIsSwappedIntoANewLayer() {
+        run(Workspace.CREATE, """{"name": "互换", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        for (l in listOf("野外点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [3380000, 500100]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[3380000, 500100], [3380200, 500300]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SWAP_XY, """{"layer": "空点"}""") as Outcome.Failed).code, "an empty layer")
+
+        val made = output(run(Workspace.SWAP_XY, """{"layer": "野外点"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "野外点_swapped" }
+        assertEquals("EPSG:4547", made.getValue("srs").jsonPrimitive.content, "the layer's CRS kept")
+        val point = output(run(Workspace.FEATURES, """{"layer": "野外点_swapped"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(listOf(500100.0, 3380000.0), point.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double })
+        assertEquals("D001", point.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content, "its value kept")
+
+        assertIs<Outcome.Done>(run(Workspace.SWAP_XY, """{"layer": "断层", "name": "断层_对调"}"""))
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层_对调"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(
+            listOf(listOf(500100.0, 3380000.0), listOf(500300.0, 3380200.0)),
+            line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { v -> v.jsonArray.map { it.jsonPrimitive.double } },
+            "every vertex swapped",
+        )
+        assertEquals(listOf(3380000.0, 500100.0), output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.single()
+            .jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }, "the layer stays as it is")
+    }
+
+    @Test
     fun twoLayersOfOneKindAreMergedIntoOneWithTheFieldsOfBoth() {
         run(Workspace.CREATE, """{"name": "合并", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

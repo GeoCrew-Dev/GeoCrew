@@ -599,6 +599,25 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SWAP_XY, "Swap X and Y",
+            "Adds a layer to the open project: the saved features of a layer with the X and Y of every vertex swapped, for data written " +
+                "with latitude and longitude the wrong way round, keeping their values and the layer's CRS, named name (numbered when taken; " +
+                "the layer's name and _swapped unless given). The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "野外点", "name": "野外点_互换XY"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_swapped"
+            try {
+                swapLayer(project, layer, name)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to swap")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1321,6 +1340,7 @@ class Workspace(private val projects: Projects) {
         const val COVERAGE = "layer.check_coverage"
         const val CLEAN_COVERAGE = "layer.clean_coverage"
         const val EXPLODE = "layer.explode"
+        const val SWAP_XY = "layer.swap_xy"
 
         /** Splitting into single parts fails for a layer whose features are of one part each. */
         const val NOT_MULTIPART = "not_multipart"

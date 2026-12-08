@@ -288,6 +288,12 @@
     <string name="sym_difference_body">只留下两个图层的面（已保存的）里只被其中一个盖住的部分，两边重叠的地方去掉。每一块带上它所在那个图层的值，第二个图层的字段名前加它的名字。结果放进一个新图层，两个原图层都不变。没保存的修改不算。</string>
     <string name="sym_difference_same">两个图层盖住的地方完全一样，去掉重叠后什么也不剩。</string>
     <string name="sym_difference_failed">没有算出对称差。</string>
+    <string name="tool_swap">互换 XY</string>
+    <string name="swap_name">%1$s_互换XY</string>
+    <string name="swap_body">给经纬度写反了的数据用，比如点落到了离实际很远的地方：已保存要素的每个点的 X 和 Y 对调，带着原来的值，坐标系不变。结果放进一个新图层，原图层不变。没保存的修改不算。</string>
+    <string name="swap_no_layers">工程里还没有图层。</string>
+    <string name="swap_failed">没有互换成功。</string>
+    <string name="ai_action_layer_swap_xy">生成每个点 X 和 Y 对调的图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

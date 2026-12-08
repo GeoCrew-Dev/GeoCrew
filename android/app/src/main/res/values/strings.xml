@@ -298,6 +298,12 @@
     <string name="sym_difference_body">Keeps what lies in the saved areas of only one of the two layers and leaves out where they overlap. Each piece keeps the values of the layer it lies in, the second layer\'s in fields named after it. The result goes into a new layer; the layers themselves stay as they are. Unsaved edits are left out.</string>
     <string name="sym_difference_same">The two layers cover the same ground, so nothing would be left.</string>
     <string name="sym_difference_failed">What lies in only one of the layers could not be found.</string>
+    <string name="tool_swap">Swap X and Y</string>
+    <string name="swap_name">%1$s swapped</string>
+    <string name="swap_body">For data written with latitude and longitude the wrong way round, such as points that land far from where they should: swaps the X and Y of every point of the saved features, keeping their values and the layer\'s coordinate system. The result goes into a new layer; the layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="swap_no_layers">The project has no layer yet.</string>
+    <string name="swap_failed">X and Y could not be swapped.</string>
+    <string name="ai_action_layer_swap_xy">Make a layer with the X and Y of every point swapped</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.ScatterPlot
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,18 @@ fun ExplodeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
     NewLayerDialog(
         graph, layers, Workspace.EXPLODE, Icons.Rounded.ScatterPlot, R.string.tool_explode, R.string.explode_name, R.string.explode_body,
         R.string.explode_no_layers, R.string.explode_failed, onDismiss, onDone,
+    )
+
+/**
+ * A layer's features with the X and Y of every vertex swapped (the tool
+ * 互换 XY under 分析), for data written with latitude and longitude the wrong
+ * way round, with the action layer.swap_xy; as [MakeValidDialog].
+ */
+@Composable
+fun SwapDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.SWAP_XY, Icons.Rounded.SwapHoriz, R.string.tool_swap, R.string.swap_name, R.string.swap_body,
+        R.string.swap_no_layers, R.string.swap_failed, onDismiss, onDone,
     )
 
 /**

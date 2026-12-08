@@ -544,6 +544,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.CHECK to R.string.ai_action_layer_check,
     org.geocrew.storage.Workspace.MAKE_VALID to R.string.ai_action_layer_make_valid,
     org.geocrew.storage.Workspace.EXPLODE to R.string.ai_action_layer_explode,
+    org.geocrew.storage.Workspace.SWAP_XY to R.string.ai_action_layer_swap_xy,
     org.geocrew.storage.Workspace.ERASE to R.string.ai_action_layer_erase,
     org.geocrew.storage.Workspace.INTERSECT to R.string.ai_action_layer_intersect,
     org.geocrew.storage.Workspace.IDENTITY to R.string.ai_action_layer_identity,

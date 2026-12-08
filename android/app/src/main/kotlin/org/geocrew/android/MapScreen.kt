@@ -360,6 +360,7 @@ fun MapScreen(
     var covering by remember { mutableStateOf(false) }
     var cleaning by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
+    var swapping by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1832,6 +1833,7 @@ fun MapScreen(
             MapTool.CHECK -> checking = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
+            MapTool.SWAP_XY -> swapping = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2422,6 +2424,21 @@ fun MapScreen(
             onDismiss = { exploding = false },
             onDone = { about, name ->
                 exploding = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (swapping) {
+        SwapDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            onDismiss = { swapping = false },
+            onDone = { about, name ->
+                swapping = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
