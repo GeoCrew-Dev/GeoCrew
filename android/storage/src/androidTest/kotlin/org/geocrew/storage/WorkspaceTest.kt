@@ -1066,7 +1066,7 @@ class WorkspaceTest {
             .map { it.jsonObject.getValue("properties").jsonObject.getValue("nearest_m").jsonPrimitive.double }
         assertTrue(between.all { abs(it - 959.0) < 10 }, "to the other point, not itself: $between")
 
-        val links = output(run(Workspace.NEAREST, """{"layer": "野外点", "to": "断层", "lines": true, "language": "zh"}"""))
+        val links = output(run(Workspace.NEAREST, """{"layer": "野外点", "to": "断层", "field": "名称", "lines": true, "language": "zh"}"""))
             .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_nearest_lines" }
         assertEquals("LINESTRING", links.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of lines when asked")
         val drawn = output(run(Workspace.FEATURES, """{"layer": "野外点_nearest_lines"}""")).getValue("features").jsonArray.map { it.jsonObject }

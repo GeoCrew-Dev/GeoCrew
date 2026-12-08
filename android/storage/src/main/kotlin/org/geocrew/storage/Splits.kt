@@ -47,8 +47,8 @@ fun splitLayer(project: Project, layer: String, field: String, language: String)
     val none = if (language == "en") "no value" else "空值"
     val made = mutableListOf<String>()
     try {
-        // Each new layer goes on top: the last value first, so the first ends up on top.
-        for (key in keys.reversed()) {
+        // Each new layer is listed after the ones made before it, so the first value is made first.
+        for (key in keys) {
             val name = project.freeLayerName(splitName(layer, key, none))
             project.copyLayer(layer, name) { splitKey(it.properties[field]) == key }
             made += name
@@ -57,5 +57,5 @@ fun splitLayer(project: Project, layer: String, field: String, language: String)
         for (name in made) runCatching { project.deleteLayer(name) }
         throw e
     }
-    return made.reversed()
+    return made
 }

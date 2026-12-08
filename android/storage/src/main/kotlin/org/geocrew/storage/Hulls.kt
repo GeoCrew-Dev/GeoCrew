@@ -39,11 +39,15 @@ fun positionsOf(geometry: JsonObject?): List<DoubleArray> {
 fun convexHull(points: List<DoubleArray>): List<DoubleArray>? {
     val sorted = points.distinctBy { it[0] to it[1] }.sortedWith(compareBy({ it[0] }, { it[1] }))
     if (sorted.size < 3) return null
+    // Turns smaller than this, against the spread of the points, are taken for straight on, so points on a line written in
+    // decimal degrees (never quite on it in binary) span no area.
+    val spread = maxOf(sorted.last()[0] - sorted.first()[0], sorted.maxOf { it[1] } - sorted.minOf { it[1] })
+    val straight = 1e-9 * spread * spread
     fun cross(o: DoubleArray, a: DoubleArray, b: DoubleArray) = (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
     fun chain(ps: List<DoubleArray>): List<DoubleArray> {
         val h = ArrayList<DoubleArray>()
         for (p in ps) {
-            while (h.size >= 2 && cross(h[h.size - 2], h[h.size - 1], p) <= 0) h.removeAt(h.size - 1)
+            while (h.size >= 2 && cross(h[h.size - 2], h[h.size - 1], p) <= straight) h.removeAt(h.size - 1)
             h += p
         }
         return h.dropLast(1)

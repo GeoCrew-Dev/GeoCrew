@@ -99,7 +99,7 @@ fun voronoiLayer(project: Project, layer: String, name: String): Pair<Project.La
         if (cell.size < 3) return@map null
         buildJsonObject {
             put("type", "Polygon")
-            put("coordinates", JsonArray(listOf(JsonArray(cell.map { xy(it) } + xy(cell.first())))))
+            put("coordinates", JsonArray(listOf(JsonArray(cell.map { xy(it) } + listOf(xy(cell.first()))))))
         }
     }
     val back = Crs.transform(shapes, metric, srs)
