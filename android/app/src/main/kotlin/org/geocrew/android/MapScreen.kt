@@ -1556,12 +1556,34 @@ fun MapScreen(
         }
     }
 
-    // The same view tools and track steps as actions (ADR 0010), for the AI assistant and plugins, while this map is on
+    fun measure(mode: MeasureMode) {
+        placing = false
+        drawing = null // one tool at a time
+        measuring = mode
+        measured = emptyList()
+    }
+
+    // A measurement asked for as an action: shown with the measuring tool, as if tapped point by point; its length (m),
+    // area (m²) or azimuth (°), or null while a point is being placed or a shape drawn, which it would throw away.
+    fun measureShown(mode: MeasureMode, points: List<LatLng>): Double? {
+        if (placing || drawing != null) return null
+        measure(mode)
+        measured = points
+        return when (mode) {
+            MeasureMode.DISTANCE -> lengthOf(points)
+            MeasureMode.AREA -> areaOf(points)
+            MeasureMode.AZIMUTH -> azimuthOf(points[0], points[1])
+            MeasureMode.PICK -> 0.0
+        }
+    }
+
+    // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
     // the screen; each as this screen has it now.
     val showEverything by rememberUpdatedState({ showAll() })
     val moveTo by rememberUpdatedState({ longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) })
     val turnNorth by rememberUpdatedState({ northUp() })
     val stepTrack by rememberUpdatedState(::trackStep)
+    val measureOnMap by rememberUpdatedState(::measureShown)
     DisposableEffect(graph) {
         val control = object : MapControl {
             override suspend fun showAll() = showEverything().join()
@@ -1571,16 +1593,12 @@ fun MapScreen(
             override suspend fun northUp() = turnNorth().join()
 
             override suspend fun track(step: TrackStep): String? = withContext(Dispatchers.Main) { stepTrack(step) }
+
+            override suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double? =
+                withContext(Dispatchers.Main) { measureOnMap(mode, points.map { (longitude, latitude) -> LatLng(latitude, longitude) }) }
         }
         graph.mapActions.map = control
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
-    }
-
-    fun measure(mode: MeasureMode) {
-        placing = false
-        drawing = null // one tool at a time
-        measuring = mode
-        measured = emptyList()
     }
 
     // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
