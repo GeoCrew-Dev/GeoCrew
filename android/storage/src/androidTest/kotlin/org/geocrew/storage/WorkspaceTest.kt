@@ -417,6 +417,39 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aDensifiedLayerHasNoSegmentLongerThanAsked() {
+        run(Workspace.CREATE, """{"name": "加密", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val params = """{"layer": "断层", "metres": 50, "name": "断层_加密50米"}"""
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.DENSIFY, params) as Outcome.Failed).code, "an empty layer")
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.DENSIFY, """{"layer": "野外点", "metres": 50}""") as Outcome.Failed).code)
+        // About 192 m along 30.6° N, in one segment.
+        run(Editing.START, """{"layer": "断层"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.302, 30.6]]}, "properties": {"名称": "F1"}}""")
+        assertEquals("unsaved", (run(Workspace.DENSIFY, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.SIMPLIFY_DISTANCE, (run(Workspace.DENSIFY, """{"layer": "断层", "metres": 0}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.DENSIFY, params)).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "断层_加密50米" }
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content, "in the layer's own CRS")
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层_加密50米"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("F1", line.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "with its values")
+        val coordinates = line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.let { c ->
+            if (c[0].jsonArray[0] is JsonArray) c[0].jsonArray else c
+        }.map { it.jsonArray[0].jsonPrimitive.double to it.jsonArray[1].jsonPrimitive.double }
+        assertEquals(5, coordinates.size, "four segments of under 50 m: $coordinates")
+        assertEquals(114.3, coordinates.first().first, 1e-7)
+        assertEquals(114.302, coordinates.last().first, 1e-7)
+        assertTrue(coordinates.all { Math.abs(it.second - 30.6) < 1e-6 }, "on the line as it was: $coordinates")
+        // 50 m along 30.6° N is about 0.00052°.
+        assertTrue(coordinates.zipWithNext().all { (a, b) -> b.first - a.first in 0.0..0.00052 }, "in order, none longer: $coordinates")
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "断层"}""")).getValue("features").jsonArray.single().jsonObject
+            .getValue("geometry").jsonObject.getValue("coordinates").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun aLayersInfoGivesTheBoxAroundItsFeaturesWhenAsked() {
         run(Workspace.CREATE, """{"name": "范围", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

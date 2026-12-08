@@ -142,3 +142,18 @@ fun simplifyLayer(project: Project, layer: String, metres: Double, name: String)
     if ("POINT" in geometry) throw OnlyPoints("$layer holds points")
     return inMetres(project, layer, name, arrayOf("simplify", "--tolerance", metresArg(metres)))
 }
+
+/**
+ * Adds to [project] a new layer [name]: the saved lines and areas of [layer]
+ * with vertices added so that no segment is longer than [metres] (GDAL's
+ * segmentize), with their values; the shapes stay as they are. For a straight
+ * line that has to follow the curve of another CRS, say. Refused for a layer
+ * of points.
+ */
+fun densifyLayer(project: Project, layer: String, metres: Double, name: String): Project.Layer {
+    require(metres > 0 && metres <= MAX_SIMPLIFY_METRES) { "the length is more than 0 and at most ${MAX_SIMPLIFY_METRES.toInt()} metres" }
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    val geometry = own.geometry?.uppercase().orEmpty()
+    if ("POINT" in geometry) throw OnlyPoints("$layer holds points")
+    return inMetres(project, layer, name, arrayOf("segmentize", "--max-length", metresArg(metres)))
+}

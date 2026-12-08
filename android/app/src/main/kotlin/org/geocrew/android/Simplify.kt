@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,24 +44,32 @@ fun simplifyMetres(text: String): Double? = Numbers.double(text)?.takeIf { it > 
  * layer, the tolerance in metres and the new layer's name, named after the two
  * until the user types their own. Made with the action layer.simplify from
  * what is saved; [onDone] gets the project as it is then and the new layer's name.
+ * With [densify], the opposite (the tool 加密折点): vertices added so that no
+ * segment is longer than the length given, with layer.densify.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SimplifyDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+fun SimplifyDialog(
+    graph: AppGraph,
+    layers: List<String>,
+    onDismiss: () -> Unit,
+    densify: Boolean = false,
+    onDone: (about: JsonObject, name: String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
-    var distance by remember { mutableStateOf("5") }
+    var distance by remember { mutableStateOf(if (densify) "100" else "5") }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val metres = simplifyMetres(distance)
-    val named = stringResource(R.string.simplify_name, layer.orEmpty(), metres?.let(::metresText) ?: distance.trim())
+    val named = stringResource(if (densify) R.string.densify_name else R.string.simplify_name, layer.orEmpty(), metres?.let(::metresText) ?: distance.trim())
     val name = typedName ?: named
     val valid = layer != null && metres != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Timeline, null) },
-        title = { Text(stringResource(R.string.tool_simplify)) },
+        icon = { Icon(if (densify) Icons.Rounded.LinearScale else Icons.Rounded.Timeline, null) },
+        title = { Text(stringResource(if (densify) R.string.tool_densify else R.string.tool_simplify)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -71,14 +80,14 @@ fun SimplifyDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit,
                     running = true
                     problem = null
                     scope.launch {
-                        val made = graph.invoke(Workspace.SIMPLIFY, buildJsonObject { put("layer", l); put("metres", m); put("name", name.trim()) })
+                        val made = graph.invoke(if (densify) Workspace.DENSIFY else Workspace.SIMPLIFY, buildJsonObject { put("layer", l); put("metres", m); put("name", name.trim()) })
                         running = false
                         when {
                             made is Outcome.Done -> onDone(made.output.jsonObject, name.trim())
                             made is Outcome.Failed && made.code == "unsaved" -> problem = R.string.buffer_unsaved
-                            made is Outcome.Failed && made.code == Workspace.ONLY_POINTS -> problem = R.string.simplify_points
+                            made is Outcome.Failed && made.code == Workspace.ONLY_POINTS -> problem = if (densify) R.string.densify_points else R.string.simplify_points
                             made is Outcome.Failed && made.code == Workspace.NOTHING_TO_SIMPLIFY -> problem = R.string.simplify_nothing
-                            else -> problem = R.string.simplify_failed
+                            else -> problem = if (densify) R.string.densify_failed else R.string.simplify_failed
                         }
                     }
                 },
@@ -100,7 +109,7 @@ fun SimplifyDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit,
                 OutlinedTextField(
                     value = distance,
                     onValueChange = { distance = it; problem = null },
-                    label = { Text(stringResource(R.string.simplify_tolerance)) },
+                    label = { Text(stringResource(if (densify) R.string.densify_length else R.string.simplify_tolerance)) },
                     singleLine = true,
                     isError = metres == null,
                     supportingText = { if (metres == null) Text(stringResource(R.string.simplify_tolerance_wrong, MAX_SIMPLIFY_METRES.toInt())) },
@@ -116,7 +125,7 @@ fun SimplifyDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(R.string.simplify_body),
+                    stringResource(if (densify) R.string.densify_body else R.string.simplify_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

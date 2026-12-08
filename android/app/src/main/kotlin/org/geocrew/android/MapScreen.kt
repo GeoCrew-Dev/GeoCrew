@@ -347,6 +347,7 @@ fun MapScreen(
     var buffering by remember { mutableStateOf(false) }
     var contouring by remember { mutableStateOf(false) }
     var simplifying by remember { mutableStateOf(false) }
+    var densifying by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
     var intersecting by remember { mutableStateOf(false) }
@@ -1811,6 +1812,7 @@ fun MapScreen(
             MapTool.BUFFER -> buffering = true
             MapTool.CONTOUR -> contouring = true
             MapTool.SIMPLIFY -> simplifying = true
+            MapTool.DENSIFY -> densifying = true
             MapTool.CLIP -> clipping = true
             MapTool.ERASE -> erasing = true
             MapTool.INTERSECT -> intersecting = true
@@ -2195,6 +2197,22 @@ fun MapScreen(
             onDismiss = { simplifying = false },
             onDone = { about, name ->
                 simplifying = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (densifying) {
+        SimplifyDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { densifying = false },
+            densify = true,
+            onDone = { about, name ->
+                densifying = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
@@ -109,6 +110,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     BUFFER("buffer", R.string.menu_analysis, R.string.tool_buffer, Icons.Rounded.Adjust),
     CONTOUR("contour", R.string.menu_analysis, R.string.tool_contour, Icons.Rounded.Terrain),
     SIMPLIFY("simplify", R.string.menu_analysis, R.string.tool_simplify, Icons.Rounded.Timeline),
+    DENSIFY("densify", R.string.menu_analysis, R.string.tool_densify, Icons.Rounded.LinearScale),
     CLIP("clip", R.string.menu_analysis, R.string.tool_clip, Icons.Rounded.ContentCut),
     ERASE("erase", R.string.menu_analysis, R.string.tool_erase, Icons.Rounded.CropFree),
     INTERSECT("intersect", R.string.menu_analysis, R.string.tool_intersect, Icons.Rounded.Pentagon),

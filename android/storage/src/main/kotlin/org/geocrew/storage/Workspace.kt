@@ -264,6 +264,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            DENSIFY, "Densify",
+            "Adds a layer to the open project: the saved lines and areas of a layer with vertices added so that no segment is longer " +
+                "than metres, their shapes and values kept, named name (numbered when taken; the layer's name and _densified unless given). " +
+                "Metres from 0 to ${MAX_SIMPLIFY_METRES.toInt()}; not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, BUFFER_PARAMS, """{"layer": "断层", "metres": 100, "name": "断层_加密100米"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            if (!(metres > 0 && metres <= MAX_SIMPLIFY_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(SIMPLIFY_DISTANCE, "metres is more than 0 and at most ${MAX_SIMPLIFY_METRES.toInt()}")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_densified"
+            try {
+                densifyLayer(project, layer, metres, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to densify")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CLIP, "Clip",
             "Adds a layer to the open project: the saved features of a layer that lie within the saved areas of another layer (area), " +
                 "cut at their edges, keeping their values and the layer's CRS, named name (numbered when taken; the layer's name and _clipped unless given). " +
@@ -1168,6 +1192,7 @@ class Workspace(private val projects: Projects) {
         const val INTERSECT = "layer.intersect"
         const val IDENTITY = "layer.identity"
         const val MERGE = "layer.merge"
+        const val DENSIFY = "layer.densify"
 
         /** Merging fails when the two layers hold different kinds of features. */
         const val NOT_SAME_KIND = "not_same_kind"
