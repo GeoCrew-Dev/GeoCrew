@@ -77,6 +77,8 @@ internal object ShapefileText {
         var at = 0
         while (at + recordLength <= rows.size) {
             for ((offset, width) in cells) {
+                // Fields said to run past the record (a damaged header) are not looked at.
+                if (offset >= recordLength) continue
                 val cell = rows.copyOfRange(at + offset, minOf(at + offset + width, at + recordLength))
                 var end = cell.size
                 while (end > 0 && (cell[end - 1] == SPACE || cell[end - 1] == NUL)) end--
