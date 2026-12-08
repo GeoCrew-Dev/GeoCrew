@@ -818,6 +818,8 @@
     <string name="chat_discard">不发了</string>
     <string name="chat_place">位置</string>
     <string name="chat_feature">地图上的一个要素</string>
+    <string name="chat_feature_not_here">地图上的一个要素，这台手机上还没有，同步以后才能打开。</string>
+    <string name="chat_mentions_you">提到了你</string>
     <string name="chat_mention">@ 队友</string>
     <string name="chat_mention_title">@ 谁</string>
     <string name="chat_send_feature">发到聊天</string>

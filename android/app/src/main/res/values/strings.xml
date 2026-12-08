@@ -866,6 +866,8 @@
     <string name="chat_discard">Do not send</string>
     <string name="chat_place">Location</string>
     <string name="chat_feature">A feature on the map</string>
+    <string name="chat_feature_not_here">A feature on the map, not on this phone yet. Sync to open it.</string>
+    <string name="chat_mentions_you">Mentions you</string>
     <string name="chat_mention">Mention a teammate</string>
     <string name="chat_mention_title">Mention who?</string>
     <string name="chat_send_feature">Send to chat</string>
