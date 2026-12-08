@@ -821,6 +821,37 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CROSSINGS, "Line crossings",
+            "Adds a layer of points to the open project: where the saved lines (or edges of areas) of layer cross or touch those of " +
+                "with (the same layer when with is not given: two different features), each pair of features once, with the values of " +
+                "the layer's feature and those of the other in fields named after with and an underscore before their own names " +
+                "(numbered when taken), in the layer's CRS, named name (numbered when taken; the layer's name and _crossings unless " +
+                "given). Fails with no_crossing when none crosses and too_many_points past 10000. Not for layers of points; neither " +
+                "may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CROSSINGS_PARAMS, """{"layer": "断层", "with": "地层界线", "name": "交点"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val with = (p["with"] as? JsonPrimitive)?.contentOrNull ?: layer
+            for (l in listOf(layer, with)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_crossings"
+            try {
+                crossingLayer(project, layer, with, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            } catch (e: NoCrossing) {
+                return@WorkspaceAction ActionResult.Failed(NO_CROSSING, e.message ?: "no crossing")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             SMOOTH, "Smooth",
             "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
                 "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
@@ -1747,6 +1778,12 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** The points where the lines of two layers, or of one, cross. */
+        const val CROSSINGS = "layer.crossings"
+
+        /** A failure: no line crosses another. */
+        const val NO_CROSSING = "no_crossing"
+
         /** A copy of a layer's lines or areas with their corners cut, so they bend smoothly. */
         const val SMOOTH = "layer.smooth"
 
@@ -1928,6 +1965,10 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val CROSSINGS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "with": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val SMOOTH_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

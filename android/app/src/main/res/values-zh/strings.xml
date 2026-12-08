@@ -424,6 +424,16 @@
     <string name="smooth_body">把每条已保存的线和每个面复制到新图层，带着原来的值，把拐角磨圆，比如一个点一个点手画的地质界线。每加一级就把所有拐角再切一次：1 只是圆一点，5 很平滑，折点也多很多。线的两个端点不动；面的边在拐角处会往里收一点。高程不保留。没保存的修改不算。</string>
     <string name="smooth_failed">没能平滑。</string>
     <string name="ai_action_layer_smooth">把图层的线或面复制到新图层并把拐角磨圆</string>
+    <string name="tool_crossings">线交点</string>
+    <string name="crossings_name">%1$s_交点</string>
+    <string name="crossings_with">和哪个图层的线相交</string>
+    <string name="crossings_body">在第一个图层已保存的线（或面的边）和第二个图层的线相交或相接的地方各放一个点，放进新图层，带着两边的值，比如找断层切过地层界线的位置。两个都选同一个图层，就是找它自己的线互相交在哪里。没保存的修改不算。</string>
+    <string name="crossings_unsaved">请先保存或放弃这两个图层的修改。</string>
+    <string name="crossings_no_line">有一个图层里没有带位置的线。</string>
+    <string name="crossings_none">没有线相交或相接。</string>
+    <string name="crossings_too_many">交点会超过 10000 个。</string>
+    <string name="crossings_failed">没能找出交点。</string>
+    <string name="ai_action_layer_crossings">找出两个图层（或一个图层自己）的线相交的点，生成点图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

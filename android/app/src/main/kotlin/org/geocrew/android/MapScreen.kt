@@ -376,6 +376,7 @@ fun MapScreen(
     var boxing by remember { mutableStateOf(false) }
     var tiling by remember { mutableStateOf(false) }
     var smoothing by remember { mutableStateOf(false) }
+    var crossing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1866,6 +1867,7 @@ fun MapScreen(
             MapTool.ENVELOPE -> boxing = true
             MapTool.VORONOI -> tiling = true
             MapTool.SMOOTH -> smoothing = true
+            MapTool.CROSSINGS -> crossing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2638,6 +2640,24 @@ fun MapScreen(
             onDismiss = { hulling = false },
             onDone = { about, name ->
                 hulling = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (crossing) {
+        CrossingsDialog(
+            graph = graph,
+            layers = layers.filter { l ->
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                geometry.isNotEmpty() && "POINT" !in geometry
+            }.mapNotNull { it.name() },
+            onDismiss = { crossing = false },
+            onDone = { about, name ->
+                crossing = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

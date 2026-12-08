@@ -438,6 +438,16 @@
     <string name="smooth_body">Copies each saved line and area into a new layer, with its values, with its corners rounded off, such as for a boundary drawn by hand point by point. Each step cuts every corner once more: 1 is just a little rounder, 5 very smooth with many more vertices. Lines keep their ends; the edges of areas move inwards a little at the corners. Heights are left out. Unsaved edits are left out.</string>
     <string name="smooth_failed">The lines could not be smoothed.</string>
     <string name="ai_action_layer_smooth">Copy the lines or areas of a layer into a new layer with their corners rounded off</string>
+    <string name="tool_crossings">Line crossings</string>
+    <string name="crossings_name">%1$s crossings</string>
+    <string name="crossings_with">Where they cross the lines of</string>
+    <string name="crossings_body">Puts a point wherever a saved line (or the edge of an area) of the first layer crosses or touches one of the second, in a new layer with the values of both, such as where faults cut a contact. Choosing the same layer twice finds where its own lines cross each other. Unsaved edits are left out.</string>
+    <string name="crossings_unsaved">Save or discard the edits of these layers first.</string>
+    <string name="crossings_no_line">One of the layers has no line with a position.</string>
+    <string name="crossings_none">No line crosses or touches another.</string>
+    <string name="crossings_too_many">That would be more than 10000 crossings.</string>
+    <string name="crossings_failed">The crossings could not be found.</string>
+    <string name="ai_action_layer_crossings">Make a layer of the points where the lines of two layers, or of one, cross</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

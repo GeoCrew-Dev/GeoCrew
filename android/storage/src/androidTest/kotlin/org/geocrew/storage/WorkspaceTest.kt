@@ -779,6 +779,49 @@ class WorkspaceTest {
     }
 
     @Test
+    fun twoSegmentsMeetAtOnePlaceOrNone() {
+        fun p(x: Double, y: Double) = doubleArrayOf(x, y)
+        assertEquals(listOf(1.0, 1.0), crossing(p(0.0, 0.0), p(2.0, 2.0), p(0.0, 2.0), p(2.0, 0.0))?.toList())
+        assertEquals(listOf(1.0, 0.0), crossing(p(0.0, 0.0), p(1.0, 0.0), p(1.0, 0.0), p(1.0, 1.0))?.toList(), "touching at an end")
+        assertNull(crossing(p(0.0, 0.0), p(1.0, 0.0), p(0.0, 1.0), p(1.0, 1.0)), "side by side")
+        assertNull(crossing(p(0.0, 0.0), p(2.0, 0.0), p(1.0, 0.0), p(3.0, 0.0)), "along each other")
+        assertNull(crossing(p(0.0, 0.0), p(1.0, 1.0), p(3.0, 0.0), p(2.0, 1.0)), "would meet further on")
+        val once = crossingsOf(listOf(listOf(p(0.0, 0.0), p(1.0, 1.0), p(2.0, 0.0))), listOf(listOf(p(1.0, 0.0), p(1.0, 2.0))))
+        assertEquals(listOf(listOf(1.0, 1.0)), once.map { it.toList() }, "at a vertex, found on two segments, once")
+    }
+
+    @Test
+    fun whereTheLinesOfTwoLayersCrossIsMadeAPointWithTheValuesOfBoth() {
+        run(Workspace.CREATE, """{"name": "线交点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "界线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "远线", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("断层", "界线", "远线")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.62]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.615], [114.32, 30.615]]}, "properties": {"名称": "F2"}}""")
+        run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.62], [114.32, 30.6]]}, "properties": {"名称": "C1"}}""")
+        run(Editing.ADD, """{"layer": "远线", "geometry": {"type": "LineString", "coordinates": [[115.3, 31.6], [115.32, 31.6]]}, "properties": {"名称": "Y"}}""")
+        assertEquals("unsaved", (run(Workspace.CROSSINGS, """{"layer": "断层", "with": "界线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.CROSSINGS, """{"layer": "断层", "with": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_CROSSING, (run(Workspace.CROSSINGS, """{"layer": "断层", "with": "远线"}""") as Outcome.Failed).code)
+
+        run(Workspace.CROSSINGS, """{"layer": "断层", "with": "界线"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "断层_crossings"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val values = points.map { it.getValue("properties").jsonObject }
+        assertEquals(setOf("F1" to "C1", "F2" to "C1"), values.map { it.getValue("名称").jsonPrimitive.content to it.getValue("界线_名称").jsonPrimitive.content }.toSet())
+        val f1 = points.single { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content == "F1" }
+        val at = f1.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(114.31, at[0], 1e-9)
+        assertEquals(30.61, at[1], 1e-9)
+
+        run(Workspace.CROSSINGS, """{"layer": "断层", "name": "断层自交"}""")
+        val own = output(run(Workspace.FEATURES, """{"layer": "断层自交"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("F1" to "F2"), own.map { it.getValue("名称").jsonPrimitive.content to it.getValue("断层_名称").jsonPrimitive.content }, "each pair once")
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)
