@@ -55,6 +55,8 @@ internal object Sealing {
             out.write(cipher.iv)
             CipherOutputStream(out, cipher).use { sealed -> file.inputStream().use { it.copyTo(sealed) } }
         }
+        // On the disk before the plain file goes: power lost just after must not leave half a sealed file and no plain one.
+        flush(part)
         check(part.renameTo(target) || (target.delete() && part.renameTo(target))) { "cannot seal $file" }
         check(file.delete()) { "cannot delete $file once sealed" }
     }
@@ -70,8 +72,12 @@ internal object Sealing {
             out.write(cipher.iv)
             CipherOutputStream(out, cipher).use { it.write(bytes) }
         }
+        flush(part)
         check(part.renameTo(target) || (target.delete() && part.renameTo(target))) { "cannot seal $target" }
     }
+
+    // The file's content written through to the disk (fsync on a descriptor of its own: the stream that wrote it is closed).
+    private fun flush(file: File) = java.io.RandomAccessFile(file, "rw").use { it.fd.sync() }
 
     /** Sealed file [file] read back into memory, left as it is: for small ones only. */
     fun read(file: File): ByteArray = file.inputStream().use { input ->
@@ -94,6 +100,8 @@ internal object Sealing {
             val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv)) }
             part.outputStream().use { out -> CipherInputStream(input, cipher).use { it.copyTo(out) } }
         }
+        // On the disk before the sealed file goes, as in seal: power lost just after must leave one whole copy.
+        flush(part)
         check(part.renameTo(target) || (target.delete() && part.renameTo(target))) { "cannot unseal $file" }
         check(file.delete()) { "cannot delete $file once unsealed" }
     }

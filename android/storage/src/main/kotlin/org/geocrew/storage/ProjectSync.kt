@@ -59,6 +59,10 @@ internal class ProjectSync(
     /** The fields renamed so, to tell the user. */
     val renamed = mutableListOf<Renamed>()
 
+    // Layers whose rows came before the layer itself: a page carries a layer only when the layer's own seq falls in it
+    // (protocol v1 8.2), so rows of one changed later come first. Once it is made here, it is pulled again from the start.
+    private val unmade = mutableSetOf<String>()
+
     /** A layer the workspace cannot take: one whose features are of mixed kinds (backlog: GEOMETRY layers). */
     class Unsupported(val layer: String) : Exception("layer $layer mixes points, lines and areas")
 
@@ -66,7 +70,9 @@ internal class ProjectSync(
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
 
     /** What a pull did: rows written, layers made, conflict records kept. */
-    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int)
+    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int) {
+        operator fun plus(o: Pulled) = Pulled(rows + o.rows, layers + o.layers, conflicts + o.conflicts)
+    }
 
     /**
      * Shares the project with the workspace (protocol v1 5.6): makes each layer
@@ -140,6 +146,11 @@ internal class ProjectSync(
                 try {
                     client.sendFile(account.workspace, account.token, file, sha, type, until)
                 } catch (e: ServerError) {
+                    // Over the server's max_file_size (protocol v1 9.2): only this file waits, the ones after it still go.
+                    if (e.code == "too_large") {
+                        Log.w(TAG, "file $sha is over the server's limit: it waits")
+                        continue
+                    }
                     // Refused (a member who may edit nothing, an archived workspace): the files wait, the changes and the pull go on.
                     Log.w(TAG, "uploads refused: ${e.code}")
                     return
@@ -174,23 +185,69 @@ internal class ProjectSync(
         var done = Pulled(0, 0, 0)
         do {
             val page = client.pull(account.workspace, account.token, since, batch)
-            followDeletions(page.layers, restored = true)
-            val layers = makeLayers(page.layers)
-            followNames(page.layers)
-            restructure(page.layers)
-            writeLayerProps(page.layers)
-            val rows = writeRows(page.rows, page.seq)
-            writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
-            keepConflicts(page.conflicts)
-            // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
-            followDeletions(page.layers, restored = false)
-            done = Pulled(done.rows + rows, done.layers + layers, done.conflicts + page.conflicts.size)
+            done += take(page)
             since = page.seq
             // After the page is written: a pull cut short writes it again, to the same end.
             project.data { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
         } while (page.more)
+        done += backfillOrLater(batch)
+        val made = unmade.filterTo(mutableSetOf()) { id -> project.layers.any { it.id == id } }
+        unmade.clear()
+        if (made.isNotEmpty()) {
+            queueBackfill(made)
+            done += backfillOrLater(batch)
+        }
         fetchThumbs(until = System.currentTimeMillis() + thumbsFor)
         return done
+    }
+
+    /** Marks [layers] to be pulled again from the start by the next [pull] (see the companion's queueBackfill). */
+    fun queueBackfill(layers: Set<String>) = queueBackfill(project, layers)
+
+    // The queued layers pulled, or left queued for the next sync when that fails: the pull before it stands.
+    private fun backfillOrLater(batch: Int): Pulled = try {
+        backfill(batch)
+    } catch (e: Exception) {
+        Log.w(TAG, "backfill left for the next sync: $e")
+        Pulled(0, 0, 0)
+    }
+
+    // The layers queued by queueBackfill, pulled from the start with the layers parameter (protocol v1 8.2): this
+    // pull's seq only carries it on, the project's own stays. Dropped from the queue once all of it came.
+    private fun backfill(batch: Int): Pulled {
+        val layers = project.data { backfilling(it) }
+        if (layers.isEmpty()) return Pulled(0, 0, 0)
+        var done = Pulled(0, 0, 0)
+        var since = 0L
+        do {
+            val page = client.pull(account.workspace, account.token, since, batch, layers)
+            done += take(page)
+            since = page.seq
+        } while (page.more)
+        project.data { ds ->
+            val left = backfilling(ds) - layers // queued meanwhile, for the next pull
+            if (left.isEmpty()) {
+                ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}")
+            } else {
+                ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(left.sorted().joinToString(","))})")
+            }
+        }
+        return done
+    }
+
+    // One page of a pull into the project: layers made, renamed, restructured; rows, attachments and conflicts written.
+    private fun take(page: org.geocrew.core.sync.Pulled): Pulled {
+        followDeletions(page.layers, restored = true)
+        val layers = makeLayers(page.layers)
+        followNames(page.layers)
+        restructure(page.layers)
+        writeLayerProps(page.layers)
+        val rows = writeRows(page.rows, page.seq)
+        writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
+        keepConflicts(page.conflicts)
+        // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
+        followDeletions(page.layers, restored = false)
+        return Pulled(rows, layers, page.conflicts.size)
     }
 
     // The attachment rows of a page onto the features they hang on (protocol v1 9.1): new, changed or taken off. One
@@ -284,7 +341,8 @@ internal class ProjectSync(
      * folder (protocol v1 9.2), going on from where an earlier try stopped:
      * the original of a photo someone else took, when it is opened.
      */
-    fun fetch(sha: String, type: String): Received = client.receiveFile(account.workspace, account.token, sha, AttachmentFiles.fileOf(project.attachments, sha, type))
+    fun fetch(sha: String, type: String, until: Long = Long.MAX_VALUE): Received =
+        client.receiveFile(account.workspace, account.token, sha, AttachmentFiles.fileOf(project.attachments, sha, type), until)
 
     /**
      * The names the team gave its shared layers (protocol v1 7.1), taken
@@ -588,7 +646,11 @@ internal class ProjectSync(
         val waiting = project.data(Outbox::waiting)
         var written = 0
         for ((layerId, layerRows) in rows.groupBy { it.layer }) {
-            val layer = project.layers.firstOrNull { it.id == layerId } ?: continue // a layer deleted, or not made here
+            val layer = project.layers.firstOrNull { it.id == layerId }
+            if (layer == null) {
+                unmade += layerId // a layer deleted here, or not made yet (pulled again once it is)
+                continue
+            }
             val names = project.fieldIds(layer.name).entries.associate { (name, id) -> id to name }
             val store = project.target(layer.name).store
             store.begin()
@@ -680,6 +742,22 @@ internal class ProjectSync(
     }
 
     companion object {
+        /**
+         * Marks [layers] of [project] to be pulled again from the start by the next [pull]: this member came to see or
+         * keep more of them (protocol v1 10.4), and their rows from before never came in the pulls since.
+         */
+        fun queueBackfill(project: Project, layers: Set<String>) {
+            if (layers.isEmpty()) return
+            project.data { ds ->
+                val all = (backfilling(ds) + layers).sorted().joinToString(",")
+                ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
+            }
+        }
+
+        private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
+            rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")
+                ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
         // How long a sync spends on files: thumbnails, then originals (a phone in the field may have little signal).
         private const val THUMBS_MS = 30_000L
         private const val ORIGINALS_MS = 20_000L

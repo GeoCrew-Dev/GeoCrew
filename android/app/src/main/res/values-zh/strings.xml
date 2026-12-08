@@ -940,4 +940,5 @@
     <string name="update_nightly">接收每日构建</string>
     <string name="update_nightly_body">每天夜里编出的测试版本，可能不稳定。连着 Wi-Fi 时直接下载。关掉后要等下一个正式版才换回去</string>
     <string name="update_downloaded">新版本 %1$s 已经下好</string>
+    <string name="format_shp_gbk">Shapefile（GBK 编码，给较老的国内软件）</string>
 </resources>

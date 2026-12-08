@@ -1,7 +1,12 @@
 package org.geocrew.core.files
 
 import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -19,8 +24,8 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 
 /**
- * The built-in file manager's actions (ADR 0011): list a folder, make one, and
- * rename, copy, move or delete files and folders. The user reaches all of
+ * The built-in file manager's actions (ADR 0011): list a folder, make one,
+ * rename, copy, move or delete files and folders, and zip or unzip them. The user reaches all of
  * [top] (the phone's shared storage with all-files access, else the GeoCrew
  * folder itself); the AI, plugins and MCP only [geocrew]. Nothing inside the
  * folder [busy] gives (the open project's) is renamed, moved or deleted, nor
@@ -177,6 +182,75 @@ class FileActions(
             if (!file.deleteRecursively()) refuse(FAILED, "${file.path} could not be deleted in full")
             ActionResult.Done(buildJsonObject { put("path", file.parentFile?.path) })
         },
+        FileAction(
+            ZIP, "Zip files",
+            "Puts the files and folders at [paths], all in one folder, into a new zip there, named after the first of them " +
+                "(a (2).zip when taken); names inside are kept in UTF-8. The open project's files are not zipped while it is open",
+            Risk.EDIT, ZIP_PARAMS, """{"paths": ["/storage/emulated/0/GeoCrew/导出/点.shp", "/storage/emulated/0/GeoCrew/导出/点.dbf"]}""",
+        ) { caller, p ->
+            val files = (p["paths"] as? JsonArray).orEmpty().map { resolve(caller, (it as? JsonPrimitive)?.contentOrNull) }
+            if (files.isEmpty()) refuse(NOT_FOUND, "no files given")
+            files.firstOrNull { !it.exists() }?.let { refuse(NOT_FOUND, "${it.path} is not there") }
+            val folder = files.first().parentFile ?: refuse(PROTECTED, "${files.first().path} has no folder")
+            if (files.any { it.parentFile != folder }) refuse(OUTSIDE, "the files are not all in ${folder.path}")
+            busy()?.canonicalFile?.let { open ->
+                files.firstOrNull { within(it, open) || within(open, it) }?.let { refuse(BUSY, "${it.path} belongs to the open project") }
+            }
+            val first = files.first()
+            val zip = free(folder, (if (first.isDirectory) first.name else first.nameWithoutExtension.ifEmpty { first.name }) + ".zip")
+            try {
+                ZipOutputStream(zip.outputStream().buffered()).use { out ->
+                    for (file in files.distinct()) {
+                        file.walkTopDown().forEach { f ->
+                            val name = f.relativeTo(folder).invariantSeparatorsPath + if (f.isDirectory) "/" else ""
+                            out.putNextEntry(ZipEntry(name).apply { time = f.lastModified() })
+                            if (f.isFile) f.inputStream().use { it.copyTo(out) }
+                            out.closeEntry()
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                zip.delete()
+                refuse(FAILED, "${zip.path} could not be written: ${e.message}")
+            }
+            ActionResult.Done(buildJsonObject { put("path", zip.path) })
+        },
+        FileAction(
+            UNZIP, "Unzip file",
+            "Takes out what the zip at [path] holds into a new folder beside it, named after it (a (2) when taken). Names " +
+                "written in GBK, as by older Chinese software, are read as such. Nothing is written outside that folder",
+            Risk.EDIT, PATH_PARAMS, """{"path": "/storage/emulated/0/Download/WeiXin/图层.zip"}""",
+        ) { caller, p ->
+            val zip = resolve(caller, p.text("path"))
+            if (!zip.isFile) refuse(NOT_FOUND, "${zip.path} is not there")
+            val folder = zip.parentFile ?: refuse(PROTECTED, "${zip.path} has no folder")
+            busy()?.canonicalFile?.let { open ->
+                if (within(folder, open)) refuse(BUSY, "${folder.path} belongs to the open project")
+            }
+            val names = ZipNames.of(zip) ?: refuse(UNREADABLE, "${zip.path} is not a zip that can be read")
+            val into = free(folder, zip.nameWithoutExtension.ifEmpty { zip.name }).canonicalFile
+            try {
+                ZipFile(zip, names).use { z ->
+                    for (entry in z.entries()) {
+                        val target = File(into, entry.name).canonicalFile
+                        // A name with ".." or starting with "/" would write elsewhere: it is not taken out.
+                        if (!within(target, into) || target == into) continue
+                        if (entry.isDirectory) {
+                            target.mkdirs()
+                        } else {
+                            target.parentFile?.mkdirs()
+                            z.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                            if (entry.time >= 0) target.setLastModified(entry.time)
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                into.deleteRecursively()
+                refuse(FAILED, "${zip.path} could not be unzipped: ${e.message}")
+            }
+            into.mkdirs()
+            ActionResult.Done(buildJsonObject { put("path", into.path) })
+        },
     )
 
     // What the caller may reach: the user all of the storage, others the GeoCrew folder.
@@ -264,6 +338,8 @@ class FileActions(
         const val COPY = "file.copy"
         const val MOVE = "file.move"
         const val DELETE = "file.delete"
+        const val ZIP = "file.zip"
+        const val UNZIP = "file.unzip"
 
         /** Failure codes: a name already there, the open project's files, the storage or GeoCrew folder itself, and the rest. */
         const val EXISTS = "exists"
@@ -286,6 +362,9 @@ class FileActions(
         )
         private val NAMED_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["path", "name"], "properties": {"path": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val ZIP_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["paths"], "properties": {"paths": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}""",
         )
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["path", "to"], "properties": {"path": {"type": "string"}, "to": {"type": "string"}}}""",

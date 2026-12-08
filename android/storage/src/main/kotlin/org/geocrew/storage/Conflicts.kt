@@ -29,9 +29,11 @@ internal object Conflicts {
      * member, [members] the nicknames by member id. A feature this phone does
      * not have (a layer not here, a row deleted) comes without its fid. The two
      * places of a geometry in conflict are in the layer's CRS, or in [srs]
-     * when given (as the map wants them).
+     * when given (as the map wants them). Each says whether this phone may
+     * settle it (settles): the leader ([leader]) and the two sides may, as the
+     * server checks (protocol v1 8.3); one whose sides are unknown, yes.
      */
-    fun list(project: Project, me: String, members: Map<String, String>, srs: String? = null): JsonArray {
+    fun list(project: Project, me: String, members: Map<String, String>, srs: String? = null, leader: Boolean = false): JsonArray {
         val records = project.data { ds ->
             if (!exists(ds)) {
                 emptyList()
@@ -62,6 +64,8 @@ internal object Conflicts {
                             else -> put("field", layer?.let { l -> project.fieldIds(l.name).entries.firstOrNull { it.value == field }?.key } ?: field)
                         }
                         val place = if (field == Outbox.GEOMETRY) layer?.srs else null
+                        val sides = listOf(r["kept"], r["lost"]).map(::byOf)
+                        put("settles", leader || me in sides || sides.all { it == null })
                         side(r["kept"], me, members)?.let { put("kept", moved(it, place, srs)) }
                         side(r["lost"], me, members)?.let { put("lost", moved(it, place, srs)) }
                     },
@@ -78,6 +82,10 @@ internal object Conflicts {
         val there = Crs.transform(listOf(geometry), from, to).single() ?: return JsonObject(side - "value")
         return JsonObject(side + ("value" to there))
     }
+
+    // Whose side [text] is, when it says.
+    private fun byOf(text: String?): String? =
+        text?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }?.let { (it["by"] as? JsonPrimitive)?.contentOrNull }
 
     // One side of a conflict as kept: the value, whose it is (a nickname when known) and when.
     private fun side(text: String?, me: String, members: Map<String, String>): JsonObject? {

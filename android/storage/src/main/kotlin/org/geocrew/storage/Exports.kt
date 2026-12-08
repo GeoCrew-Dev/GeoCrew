@@ -5,8 +5,15 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.geocrew.core.edit.FieldType
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -19,6 +26,9 @@ import org.geocrew.nativelib.VectorDataset
 enum class ExportFormat(val id: String, val extension: String, val layers: Boolean) {
     GPKG("gpkg", "gpkg", true),
     SHP("shp", "zip", true),
+
+    /** Shapefile with its text in GBK, for older Chinese programs that do not read the code page file (backlog). */
+    SHP_GBK("shp-gbk", "zip", true),
     KML("kml", "kml", true),
     KMZ("kmz", "kmz", true),
     GEOJSON("geojson", "geojson", false),
@@ -55,7 +65,7 @@ internal class Exports(private val dir: File) {
      * The project's layers, or [layer] alone (ADR 0017: a layer's ⋮ menu), in
      * [format]; [language] (zh or en) names the coordinate columns of CSV and
      * Excel. GeoPackage keeps fields and CRS as they are (a whole project, its
-     * styles too); Shapefile is zipped, in UTF-8; GeoJSON is in WGS84, as RFC
+     * styles too); Shapefile is zipped, in UTF-8 or GBK; GeoJSON is in WGS84, as RFC
      * 7946 has it; CSV and Excel give a point's coordinates in two columns, a
      * line's or area's as WKT in CSV; GPX holds points and lines.
      */
@@ -82,8 +92,9 @@ internal class Exports(private val dir: File) {
         try {
             val names = layers.map { it.name }
             val written: File = when (format) {
-                ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project, names, "GPKG", it) }
-                ExportFormat.SHP -> File(work, "shp").also { convert(project, names, "ESRI Shapefile", it, "ENCODING=UTF-8") }
+                ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project.file, names, "GPKG", it) }
+                ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "UTF-8") }
+                ExportFormat.SHP_GBK -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "GBK") }
                 ExportFormat.XLSX -> File(work, "out.xlsx").also { excel(project, layers, it, language, work) }
                 else -> {
                     val taken = mutableSetOf<String>()
@@ -94,8 +105,8 @@ internal class Exports(private val dir: File) {
                         while (!taken.add(base.lowercase())) base = "${safe(l.name)} ${n++}"
                         val file = File(work, base + "." + format.extension)
                         when (format) {
-                            ExportFormat.GEOJSON -> convert(project, listOf(l.name), "GeoJSON", file, "RFC7946=YES")
-                            ExportFormat.DXF -> convert(project, listOf(l.name), "DXF", file)
+                            ExportFormat.GEOJSON -> convert(project.file, listOf(l.name), "GeoJSON", file, "RFC7946=YES")
+                            ExportFormat.DXF -> convert(project.file, listOf(l.name), "DXF", file)
                             else -> csv(project, l, file, language, forExcel = false)
                         }
                         file
@@ -111,6 +122,57 @@ internal class Exports(private val dir: File) {
             work.deleteRecursively()
         }
         return out
+    }
+
+    // [layers] as Shapefiles in folder [out], their text in [encoding]. Shapefile holds one kind of geometry a file, so a layer of mixed
+    // geometry goes as a file for each kind it has, named for it ("断层_线"), through a GeoPackage made for them in [work].
+    private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File, encoding: String) {
+        val (mixed, plain) = layers.partition { it.geometry?.uppercase()?.startsWith("GEOMETRY") == true }
+        if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=$encoding")
+        if (mixed.isEmpty()) return
+        val split = File(work, "split.gpkg")
+        val taken = layers.map { it.name.lowercase() }.toMutableSet()
+        val parts = mutableListOf<String>()
+        VectorDataset.create(split.path, "GPKG").use { ds ->
+            for (layer in mixed) {
+                val store = project.target(layer.name).store
+                val fields = store.fields.filter { it.type != FieldType.OTHER }
+                val described = buildJsonArray {
+                    for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
+                }.toString()
+                val kept = fields.map { it.name }.toSet()
+                for (part in shapefileParts(store.features().map { it.geometry to it.properties })) {
+                    val base = "${layer.name}_${partName(part.kind, language)}"
+                    var name = base
+                    var n = 2
+                    while (!taken.add(name.lowercase())) name = "$base ${n++}"
+                    ds.createLayer(name, part.geometry, layer.srs, described)
+                    // One transaction a file, as an import copies a layer: a row at a time would be slow.
+                    ds.begin()
+                    for ((geometry, properties) in part.features) {
+                        ds.add(name, buildJsonObject {
+                            put("geometry", geometry ?: JsonNull)
+                            put("properties", JsonObject(properties.filterKeys { it in kept }))
+                        }.toString())
+                    }
+                    ds.commit()
+                    parts += name
+                }
+            }
+        }
+        if (parts.isEmpty()) return
+        // GDAL writes into a folder of its own; the files then join the others.
+        val more = File(work, "shp-mixed")
+        convert(split, parts, "ESRI Shapefile", more, "ENCODING=$encoding")
+        out.mkdirs()
+        for (file in more.listFiles().orEmpty()) check(file.renameTo(File(out, file.name))) { "cannot move ${file.name} into the export" }
+    }
+
+    // What a mixed layer's file of [kind] is called after the layer's name.
+    private fun partName(kind: String, language: String): String = when (kind) {
+        "POINT" -> if (language == "zh") "点" else "points"
+        "LINESTRING" -> if (language == "zh") "线" else "lines"
+        else -> if (language == "zh") "面" else "areas"
     }
 
     // [layers] as KML at [out], or as KMZ: doc.kml first, as readers look for it, then the photos it shows under files/.
@@ -169,7 +231,7 @@ internal class Exports(private val dir: File) {
             if (point) add("GEOMETRY=AS_XY") else if (!forExcel && kind.isNotEmpty() && kind != "NONE") add("GEOMETRY=AS_WKT")
             if (forExcel) add("CREATE_CSVT=YES") else add("WRITE_BOM=YES")
         }
-        convert(project, listOf(layer.name), "CSV", file, *options.toTypedArray())
+        convert(project.file, listOf(layer.name), "CSV", file, *options.toTypedArray())
         if (!point) return
         // GDAL names them X and Y; in China X is the north of a projected coordinate, so they say which is which.
         val projected = layer.srs?.let { runCatching { (Crs.describe(it)["projected"] as? JsonPrimitive)?.booleanOrNull }.getOrNull() } == true
@@ -203,10 +265,10 @@ internal class Exports(private val dir: File) {
         }
     }
 
-    private fun convert(project: Project, layers: List<String>, driver: String, out: File, vararg options: String) {
+    private fun convert(source: File, layers: List<String>, driver: String, out: File, vararg options: String) {
         val inputs = layers.flatMap { listOf("--input-layer", it) }
         val creation = options.flatMap { listOf("--lco", it) }
-        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "LIST_ALL_TABLES=NO") + inputs + creation + arrayOf("--output-format", driver, project.file.path, out.path))
+        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "LIST_ALL_TABLES=NO") + inputs + creation + arrayOf("--output-format", driver, source.path, out.path))
     }
 
     // The files in [folder] as a zip at [out], by their paths in it.

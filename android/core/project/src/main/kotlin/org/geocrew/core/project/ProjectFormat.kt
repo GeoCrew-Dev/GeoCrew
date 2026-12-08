@@ -171,6 +171,12 @@ object ProjectFormat {
     /** The project's key in its own table for the seq its last pull reached (protocol v1 8.2): where the next one starts. */
     const val PULLED_KEY = "pulled_seq"
 
+    /**
+     * The project's key for the shared layers still to be pulled again from the start, comma separated, after this
+     * member came to see more of them (protocol v1 10.4): kept till done, so a pull cut short does it again.
+     */
+    const val BACKFILL_KEY = "backfill_layers"
+
     /** The statements that make GeoCrew's own tables in a new project. */
     val SCHEMA = listOf(
         "CREATE TABLE $PROJECT_TABLE (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)",

@@ -41,6 +41,7 @@ import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.LiveRefused
 import org.geocrew.core.sync.LiveSocket
+import org.geocrew.core.sync.WorkspaceInfo
 import org.geocrew.core.sync.WorkspaceTypes
 import org.geocrew.core.sync.Workspace as Rules
 import org.geocrew.core.sync.Pins
@@ -68,6 +69,15 @@ class SyncActions(
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
+
+    init {
+        // On a shared layer whose rows this member may not edit or delete at all (edit_rows, delete_rows none, protocol
+        // v1 4.2) the phone refuses it too, as the last sync found the team; the server still decides.
+        workspace.denies = { project, layer, permission ->
+            val access = accounts.teamOf(project.id)?.access
+            access != null && !access.leader && layer in access.layers && access.level(permission, layer) == Level.NONE
+        }
+    }
 
     val actions: List<Action> = listOf(
         SyncAction(
@@ -217,7 +227,7 @@ class SyncActions(
                 val sync = ProjectSync(project, client, account, changing(ended))
                 val pulled = sync.pull(info.maxPullBatch)
                 keepNicknames(sync.project, client, account)
-                keepTeam(sync.project.id, client, account)?.let { keepRules(sync.project, it, account) }
+                keepTeam(sync.project, client, account)?.let { keepRules(sync.project, it, account) }
                 ActionResult.Done(
                     buildJsonObject {
                         put("project", sync.project.name)
@@ -249,7 +259,7 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
-                val team = keepTeam(project.id, client, account, info.version)
+                val team = keepTeam(project, client, account, info.version)
                 team?.let { keepRules(project, it, account) }
                 val archived = team?.archived == true
                 // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
@@ -462,7 +472,7 @@ class SyncActions(
             FILE, "Fetch attachment file",
             "Fetches the file [file] (its SHA-256) of type [type], an attachment's original or thumbnail, from the workspace the open " +
                 "project syncs with into the project's attachment folder, going on from where an earlier try stopped; gives its path. " +
-                "not_uploaded: it is not up yet",
+                "not_uploaded: it is not up yet; later: time ran out (30 seconds, so the phone is not held up), the next try goes on",
             Risk.VIEW, FILE_PARAMS, """{"file": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "type": "image/jpeg"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -472,23 +482,25 @@ class SyncActions(
             if (!HASH.matches(sha)) return@SyncAction ActionResult.Failed(BAD_REQUEST, "file is a SHA-256 in lower-case hex")
             val type = p.text("type")!!
             remote {
-                when (ProjectSync(project, SyncClient(transport(account.server, account.pin)), account).fetch(sha, type)) {
+                when (ProjectSync(project, SyncClient(transport(account.server, account.pin)), account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
                     Received.DONE -> ActionResult.Done(buildJsonObject { put("path", AttachmentFiles.fileOf(project.attachments, sha, type).path) })
                     Received.NOT_UPLOADED -> ActionResult.Failed(NOT_UPLOADED, "the file is not uploaded yet")
                     Received.BROKEN -> ActionResult.Failed(BROKEN, "what came is not the file its hash names")
+                    Received.LATER -> ActionResult.Failed(LATER, "time ran out; the next try goes on from where this one stopped")
                 }
             }
         },
         SyncAction(
             CONFLICTS, "Conflicts",
             "The conflicts of the open project waiting to be settled (protocol v1 6.5), as their records came: the layer, the feature (fid, " +
-                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when. A " +
+                "name), the field (or geometry), and the value kept against the one that lost, each with whose it is and when, and whether this phone may settle it (settles: " +
+                "the leader and the two sides, protocol v1 8.3). A " +
                 "geometry's two places are in the layer's CRS, or in srs when given (as the map wants EPSG:4490)",
             Risk.VIEW, CONFLICTS_PARAMS, "{}",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
-            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"))) })
+            ActionResult.Done(buildJsonObject { put("conflicts", Conflicts.list(project, account.member, accounts.nicknames(project.id), p.text("srs"), leader = accounts.teamOf(project.id)?.leader == account.member)) })
         },
         SyncAction(
             TEAMS_ON, "Team projects on a server",
@@ -630,7 +642,7 @@ class SyncActions(
         SyncAction(
             MEMBERS, "Team members",
             "The members of the team the open project syncs with, as the server lists them now: id and nickname, which one is " +
-                "this phone's (me) and which one leads",
+                "this phone's (me), which one leads, and those this phone may not write to directly (direct false, protocol v1 11.2)",
             Risk.VIEW, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -639,9 +651,18 @@ class SyncActions(
                 val client = SyncClient(transport(account.server, account.pin))
                 val members = client.members(account.workspace, account.token)
                 accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
-                val leader = keepTeam(project.id, client, account)?.leader
+                val info = runCatching { client.workspace(account.workspace, account.token) }.getOrNull()
+                val leader = keepTeam(project, client, account, known = info)?.leader
+                val roles = runCatching { client.roles(account.workspace, account.token) }.getOrDefault(emptyList())
                 // Who has the read-only preset (ADR 0009), by what the role is.
-                val readOnly = runCatching { client.roles(account.workspace, account.token).filter { it.readOnly }.map { it.id }.toSet() }.getOrDefault(emptySet())
+                val readOnly = roles.filter { it.readOnly }.map { it.id }.toSet()
+                // Whom this phone's member may write to directly (protocol v1 11.2); the server decides, this only spares asking in vain.
+                val perms = Rules(
+                    leader.orEmpty(),
+                    roles.associate { it.id to org.geocrew.core.sync.Role(0, it.permissions) },
+                    members.associate { it.id to it.roles },
+                )
+                val memberDms = info?.memberDms ?: true
                 ActionResult.Done(
                     buildJsonObject {
                         putJsonArray("members") {
@@ -653,6 +674,7 @@ class SyncActions(
                                         if (m.id == account.member) put("me", true)
                                         if (m.id == leader) put("leader", true)
                                         if (m.roles.any { it in readOnly }) put("read_only", true)
+                                        if (!perms.mayMessageDirectly(memberDms, account.member, m.id)) put("direct", false)
                                     },
                                 )
                             }
@@ -1059,10 +1081,12 @@ class SyncActions(
 
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
     // not say. This member's access is worked out again only when its version moved, and the type with it; the server's
-    // [serverVersion] when given, else the one kept.
-    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null): Team? {
-        val ws = runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
-        val last = accounts.teamOf(project)
+    // [serverVersion] when given, else the one kept. Layers the new access shows more of are queued for the project's next
+    // pull to bring from the start (protocol v1 10.4) before the access is kept: whichever call comes to know it, the
+    // next sync compares with it.
+    private fun keepTeam(project: Project, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
+        val ws = known ?: runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
+        val last = accounts.teamOf(project.id)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
         val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access
         val type = if ((fresh && access !== last?.access) || last?.type == null) {
@@ -1071,7 +1095,8 @@ class SyncActions(
             last.type
         }
         val version = serverVersion?.takeIf { it.isNotBlank() } ?: last?.serverVersion
-        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project, it) }
+        if (access != null && access !== last?.access) ProjectSync.queueBackfill(project, access.widenedFrom(last?.access))
+        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project.id, it) }
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
@@ -1080,9 +1105,13 @@ class SyncActions(
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
     }
 
-    // Unsaved edits in the open project, which a pull must not write under.
+    // Unsaved edits in the open project, which a pull must not write under: those being made, and those left in a
+    // journal by a crash with the layer not edited since, which come back when it is (a pull under them could make an
+    // interrupted save look done, and they would be lost).
     private fun unsaved(): ActionResult.Failed? {
-        val layers = workspace.editing.layersBeingEdited.filter(workspace.editing::isModified)
+        val editing = workspace.editing.layersBeingEdited
+        val left = workspace.current?.let { p -> p.layers.filter { it.name !in editing && p.journaled(it.id) }.map { it.name } }.orEmpty()
+        val layers = editing.filter(workspace.editing::isModified) + left
         return if (layers.isEmpty()) null else ActionResult.Failed(UNSAVED, "save or discard the edits of ${layers.joinToString()} first")
     }
 
@@ -1218,6 +1247,10 @@ class SyncActions(
         const val KEY_CHANGED = "key_changed"
         const val NOT_UPLOADED = "not_uploaded"
         const val BROKEN = "broken"
+        const val LATER = "later"
+
+        // How long sync.file fetches at a time: every other action waits on it meanwhile.
+        private const val FETCH_MS = 30_000L
 
         private val HASH = Regex("[0-9a-f]{64}")
 

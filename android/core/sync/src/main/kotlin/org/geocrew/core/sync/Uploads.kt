@@ -2,6 +2,7 @@ package org.geocrew.core.sync
 
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
@@ -18,21 +19,46 @@ enum class Received {
 
     /** What came is not the file its hash names; nothing is kept. */
     BROKEN,
+
+    /** Time ran out first; what came is kept, and the next try goes on from there. */
+    LATER,
 }
+
+// Thrown into the download when its time is up, for receiveFile to tell from a network failure.
+private class TimeUp : IOException("time ran out")
 
 /**
  * Fetches file [sha256] of [workspace] into [target] (protocol v1 9.2), by way
  * of a part file next to it, so a download cut short goes on from where it
  * stopped the next time; the file takes its place only once its hash is
- * right. A file already there is not fetched again. Network failures and
- * other refusals are thrown.
+ * right. A file already there is not fetched again. Once the clock ([now])
+ * passes [until] it stops, keeping what came (a big file must not hold the
+ * phone up for long). Network failures and other refusals are thrown.
  */
-fun SyncClient.receiveFile(workspace: String, token: String, sha256: String, target: File): Received {
+fun SyncClient.receiveFile(
+    workspace: String,
+    token: String,
+    sha256: String,
+    target: File,
+    until: Long = Long.MAX_VALUE,
+    now: () -> Long = System::currentTimeMillis,
+): Received {
     if (target.isFile) return Received.DONE
     target.parentFile?.mkdirs()
     val part = File(target.path + ".part")
     try {
-        fetchFile(workspace, token, sha256, if (part.isFile) part.length() else 0) { whole -> FileOutputStream(part, !whole) }
+        fetchFile(workspace, token, sha256, if (part.isFile) part.length() else 0) { whole ->
+            object : FilterOutputStream(FileOutputStream(part, !whole)) {
+                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (now() > until) throw TimeUp()
+                    out.write(b, off, len)
+                }
+            }
+        }
+    } catch (e: TimeUp) {
+        return Received.LATER
     } catch (e: ServerError) {
         if (e.code == "not_uploaded") return Received.NOT_UPLOADED
         throw e

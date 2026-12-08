@@ -75,6 +75,51 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aGbkShapefileThatDoesNotSaySoIsReadAsGbk() {
+        // Made in GBK, then stripped of what says so, as Shapefiles from older Chinese programs often are.
+        val source = File(outside, "src.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"lith": "花岗岩"}}]}""")
+        }
+        val folder = File(outside, "gbk").apply { mkdirs() }
+        val shp = File(folder, "岩性.shp")
+        GeoCrewNative.run(arrayOf("vector", "convert", "--lco", "ENCODING=CP936", "--output-format", "ESRI Shapefile", source.path, shp.path))
+        File(folder, "岩性.cpg").delete()
+        val dbf = File(folder, "岩性.dbf")
+        dbf.writeBytes(dbf.readBytes().also { it[29] = 0 })
+        assertEquals("CP936", ShapefileText.undeclared(shp))
+
+        layers(run(ImportActions.IMPORT, """{"path": ${json(shp)}}"""))
+        val first = (run(Workspace.FEATURES, """{"layer": "岩性"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray[0].jsonObject
+        assertEquals("花岗岩", first.getValue("properties").jsonObject.getValue("lith").jsonPrimitive.content)
+    }
+
+    @Test
+    fun inAZipOnlyTheShapefilesInGbkAreReadAsGbk() {
+        val source = File(outside, "src.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"lith": "花岗岩"}}]}""")
+        }
+        // 岩性 in GBK, stripped of what says so; 产状 in UTF-8, saying so in its .cpg.
+        val folder = File(outside, "mixed").apply { mkdirs() }
+        GeoCrewNative.run(arrayOf("vector", "convert", "--lco", "ENCODING=CP936", "--output-format", "ESRI Shapefile", source.path, File(folder, "岩性.shp").path))
+        File(folder, "岩性.cpg").delete()
+        File(folder, "岩性.dbf").let { dbf -> dbf.writeBytes(dbf.readBytes().also { it[29] = 0 }) }
+        GeoCrewNative.run(arrayOf("vector", "convert", "--lco", "ENCODING=UTF-8", "--output-format", "ESRI Shapefile", source.path, File(folder, "产状.shp").path))
+        val zip = File(outside, "混合.zip")
+        ZipOutputStream(zip.outputStream()).use { out ->
+            for (part in folder.listFiles().orEmpty()) {
+                out.putNextEntry(ZipEntry(part.name))
+                part.inputStream().use { it.copyTo(out) }
+                out.closeEntry()
+            }
+        }
+        assertEquals(setOf("岩性", "产状"), layers(run(ImportActions.IMPORT, """{"path": ${json(zip)}}""")).keys)
+        for (layer in listOf("岩性", "产状")) {
+            val first = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray[0].jsonObject
+            assertEquals("花岗岩", first.getValue("properties").jsonObject.getValue("lith").jsonPrimitive.content, layer)
+        }
+    }
+
+    @Test
     fun theLayersAskedForAreImportedAndNamesTakenGetANumber() {
         val gpkg = File(outside, "资料.gpkg")
         VectorDataset.create(gpkg.path, "GPKG").use { ds ->
