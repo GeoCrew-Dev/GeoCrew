@@ -177,6 +177,12 @@ object ProjectFormat {
      */
     const val BACKFILL_KEY = "backfill_layers"
 
+    /**
+     * The project's key for the files the server refused as over its max_file_size (protocol v1 9.2), as JSON
+     * ({limit, files}): the limit it had then, and the files' hashes. They are not sent again while the limit stays.
+     */
+    const val TOO_LARGE_KEY = "too_large_files"
+
     /** The statements that make GeoCrew's own tables in a new project. */
     val SCHEMA = listOf(
         "CREATE TABLE $PROJECT_TABLE (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)",
