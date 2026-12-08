@@ -31,6 +31,17 @@ class MapLabelsTest {
     }
 
     @Test
+    fun labelsShowFromOneOfTheZoomsTheMapHasLayersFor() {
+        assertEquals(0, MapLabels.zoomClass(0))
+        assertEquals(0, MapLabels.zoomClass(10), "below the first, always")
+        assertEquals(11, MapLabels.zoomClass(11))
+        assertEquals(11, MapLabels.zoomClass(13))
+        assertEquals(14, MapLabels.zoomClass(22))
+        assertEquals(0, MapLabels.zoomClass(-3))
+        assertEquals(LabelLook().key, LabelLook(minZoom = 14).key, "the same image at any zoom")
+    }
+
+    @Test
     fun darkLabelsGetALightHalo() {
         assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFFFFF.toInt()), "white text, black halo")
         assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFEB3B.toInt()), "yellow is light")

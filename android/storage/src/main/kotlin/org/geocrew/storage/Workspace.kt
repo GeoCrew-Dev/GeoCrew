@@ -410,7 +410,7 @@ class Workspace(private val projects: Projects) {
             LAYER_STYLE, "Layer style",
             "Sets how a layer of the open project is drawn (ADR 0006): one colour (#rrggbb, or #rrggbbaa with its opacity), a point's size and a line's width in dp " +
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
-                "layer with dip direction and dip fields; label names the labelling field, drawn label_size dp (8 to 32) in label_color; what is left out takes its default, an empty style " +
+                "layer with dip direction and dip fields; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
         ) { p ->
@@ -979,7 +979,7 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "style"], "properties": {"layer": {"type": "string"},
                 "style": {"type": "object", "additionalProperties": false, "properties": {"color": {"type": "string"}, "size": {"type": "number"},
                 "width": {"type": "number"}, "fill": {"type": "number"}, "field": {"type": "string"}, "label": {"type": "string"},
-                "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"},
+                "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"}, "label_zoom": {"type": "number"},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],
                 "properties": {"value": {"type": "string"}, "color": {"type": "string"}}}},
                 "ranges": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["from", "to", "color"],

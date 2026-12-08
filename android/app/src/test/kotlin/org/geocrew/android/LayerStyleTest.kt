@@ -25,6 +25,11 @@ class LayerStyleTest {
         val none = styleOf(JsonObject(mapOf("style" to plain.json())), Color.Blue)
         assertEquals(LayerStyle.DEFAULT_LABEL_SIZE, none.labelSize)
         assertEquals(LayerStyle.DEFAULT_LABEL_COLOR, none.labelColor)
+        assertEquals(0, none.labelZoom, "labels show always unless the style says")
+        assertEquals(null, plain.json()["label_zoom"])
+        val closer = plain.copy(labelZoom = 11)
+        assertEquals(11, closer.json()["label_zoom"]!!.jsonPrimitive.content.toInt())
+        assertEquals(11, styleOf(JsonObject(mapOf("style" to closer.json())), Color.Blue).labelZoom)
     }
 
     private fun features(vararg rocks: String?): JsonArray = Json.parseToJsonElement(

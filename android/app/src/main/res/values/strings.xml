@@ -501,6 +501,9 @@
     <string name="style_label_middle">Medium</string>
     <string name="style_label_big">Large</string>
     <string name="style_label_color">Label colour</string>
+    <string name="style_label_always">Always</string>
+    <string name="style_label_closer">When zoomed in</string>
+    <string name="style_label_closest">When zoomed in far</string>
     <string name="tool_snap">Snap</string>
     <string name="style_graduated">Ranges</string>
     <string name="style_count">Classes</string>
