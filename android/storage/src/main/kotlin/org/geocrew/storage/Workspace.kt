@@ -240,6 +240,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SIMPLIFY, "Simplify",
+            "Adds a layer to the open project: the saved lines and areas of a layer with fewer vertices, none moved by more than metres " +
+                "(as a GPS track that wandered where it stood still), keeping their values, named name (numbered when taken). " +
+                "Metres from 0 to ${MAX_SIMPLIFY_METRES.toInt()}; not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, BUFFER_PARAMS, """{"layer": "轨迹", "metres": 5, "name": "轨迹_简化5米"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            if (!(metres > 0 && metres <= MAX_SIMPLIFY_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(SIMPLIFY_DISTANCE, "metres is more than 0 and at most ${MAX_SIMPLIFY_METRES.toInt()}")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_simplified"
+            try {
+                simplifyLayer(project, layer, metres, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to simplify")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -942,12 +966,18 @@ class Workspace(private val projects: Projects) {
         const val FEATURES = "layer.features"
         const val STATS = "layer.stats"
         const val BUFFER = "layer.buffer"
+        const val SIMPLIFY = "layer.simplify"
 
         /** A failure: a buffer's distance out of range. */
         const val BUFFER_DISTANCE = "buffer_distance"
 
         /** A failure: the layer has no feature with a position to buffer. */
         const val NOTHING_TO_BUFFER = "nothing_to_buffer"
+
+        /** Simplify failures: a tolerance out of range, a layer of points, a layer with no position. */
+        const val SIMPLIFY_DISTANCE = "simplify_distance"
+        const val ONLY_POINTS = "only_points"
+        const val NOTHING_TO_SIMPLIFY = "nothing_to_simplify"
 
         /** A failure: the layer has no field of that name. */
         const val NO_FIELD = "no_field"

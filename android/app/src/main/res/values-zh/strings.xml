@@ -188,6 +188,16 @@
     <string name="buffer_failed">缓冲区没有做出来。</string>
     <string name="buffer_no_layers">工程里还没有图层。</string>
     <string name="ai_action_layer_buffer">生成缓冲区图层</string>
+    <string name="tool_simplify">简化</string>
+    <string name="simplify_name">%1$s_简化%2$s米</string>
+    <string name="simplify_tolerance">容差（米）</string>
+    <string name="simplify_tolerance_wrong">大于 0，最多 %1$d 米</string>
+    <string name="simplify_body">每条已保存的线和面去掉多余的折点，偏离原来的位置不超过这个距离，面不会因此自相交。简化后的要素放进一个新图层，带着原来的值，原图层不变。没保存的修改不算。</string>
+    <string name="simplify_points">点图层没有折点可简化，请选线或面图层。</string>
+    <string name="simplify_nothing">这个图层没有带位置的要素。</string>
+    <string name="simplify_failed">没有简化出来。</string>
+    <string name="simplify_no_layers">工程里还没有线或面图层。</string>
+    <string name="ai_action_layer_simplify">生成简化后的图层</string>
     <string name="tool_contour">等高线</string>
     <string name="contour_raster">高程数据（DEM）</string>
     <string name="contour_interval">等高距（米）</string>

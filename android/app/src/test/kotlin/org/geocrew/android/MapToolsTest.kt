@@ -17,6 +17,7 @@ class MapToolsTest {
         assertEquals("statistics", MapTool.STATISTICS.id)
         assertEquals(R.string.menu_analysis, MapTool.BUFFER.group)
         assertEquals(R.string.menu_analysis, MapTool.CONTOUR.group)
+        assertEquals(R.string.menu_analysis, MapTool.SIMPLIFY.group)
     }
 
     @Test

@@ -130,6 +130,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aSimplifiedLayerHasFewerVerticesWithinTheTolerance() {
+        run(Workspace.CREATE, """{"name": "简化", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "轨迹", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val params = """{"layer": "轨迹", "metres": 5, "name": "轨迹_简化5米"}"""
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SIMPLIFY, params) as Outcome.Failed).code, "an empty layer")
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.SIMPLIFY, """{"layer": "野外点", "metres": 5}""") as Outcome.Failed).code)
+        // Along 30.6° N, wandering about a metre either side on the way.
+        val wandering = "[[114.3, 30.6], [114.3005, 30.60001], [114.301, 30.59999], [114.3015, 30.60001], [114.302, 30.6]]"
+        run(Editing.START, """{"layer": "轨迹"}""")
+        run(Editing.ADD, """{"layer": "轨迹", "geometry": {"type": "LineString", "coordinates": $wandering}, "properties": {"名称": "上午"}}""")
+        assertEquals("unsaved", (run(Workspace.SIMPLIFY, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.SIMPLIFY_DISTANCE, (run(Workspace.SIMPLIFY, """{"layer": "轨迹", "metres": 0}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.SIMPLIFY, params)).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "轨迹_简化5米" }
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content, "in the layer's own CRS")
+        val line = output(run(Workspace.FEATURES, """{"layer": "轨迹_简化5米"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("上午", line.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "with its values")
+        val coordinates = line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.let { c ->
+            if (c[0].jsonArray[0] is JsonArray) c[0].jsonArray else c
+        }.map { it.jsonArray[0].jsonPrimitive.double to it.jsonArray[1].jsonPrimitive.double }
+        assertEquals(2, coordinates.size, "the wandering goes: $coordinates")
+        assertEquals(114.3, coordinates.first().first, 1e-7)
+        assertEquals(114.302, coordinates.last().first, 1e-7)
+        // Within a metre's wandering, a smaller tolerance keeps it.
+        val kept = output(run(Workspace.SIMPLIFY, """{"layer": "轨迹", "metres": 0.5, "name": "轨迹_简化"}""")).getValue("layers").jsonArray
+        assertTrue(kept.any { it.jsonObject.getValue("name").jsonPrimitive.content == "轨迹_简化" })
+        val close = output(run(Workspace.FEATURES, """{"layer": "轨迹_简化"}""")).getValue("features").jsonArray.single().jsonObject
+            .getValue("geometry").jsonObject.getValue("coordinates").jsonArray
+        assertEquals(5, (if (close[0].jsonArray[0] is JsonArray) close[0].jsonArray else close).size)
+    }
+
+    @Test
     fun aLayersInfoGivesTheBoxAroundItsFeaturesWhenAsked() {
         run(Workspace.CREATE, """{"name": "范围", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

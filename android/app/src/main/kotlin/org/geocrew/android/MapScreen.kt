@@ -345,6 +345,7 @@ fun MapScreen(
     var summing by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var contouring by remember { mutableStateOf(false) }
+    var simplifying by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1801,6 +1802,7 @@ fun MapScreen(
             MapTool.STATISTICS -> summing = true
             MapTool.BUFFER -> buffering = true
             MapTool.CONTOUR -> contouring = true
+            MapTool.SIMPLIFY -> simplifying = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2162,6 +2164,22 @@ fun MapScreen(
             onDismiss = { buffering = false },
             onDone = { about, name ->
                 buffering = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (simplifying) {
+        SimplifyDialog(
+            graph = graph,
+            // Only lines and areas have vertices to drop.
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { simplifying = false },
+            onDone = { about, name ->
+                simplifying = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
