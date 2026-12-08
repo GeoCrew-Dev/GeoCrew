@@ -841,6 +841,7 @@ class Workspace(private val projects: Projects) {
                     put("opacity", raster.display.opacity)
                     put("render", raster.render)
                     put("light", raster.light)
+                    put("ramp", raster.ramp)
                     put("info", raster.info)
                 }
             }

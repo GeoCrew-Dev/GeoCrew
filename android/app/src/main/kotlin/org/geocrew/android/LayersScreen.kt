@@ -203,7 +203,6 @@ fun countOf(geometry: String?): Int = when {
     else -> R.plurals.points_count
 }
 
-/** A raster in a line: its format, and its size in pixels. */
 // Where a hillshade can be lit from, in the order the chips show them.
 private val LIGHT_LABELS = listOf(
     LIGHT_ALL to R.string.raster_light_all,
@@ -211,6 +210,10 @@ private val LIGHT_LABELS = listOf(
     "se" to R.string.raster_light_se, "s" to R.string.raster_light_s, "sw" to R.string.raster_light_sw, "w" to R.string.raster_light_w,
 )
 
+// The colours a relief can run through, in the order the chips show them.
+private val RAMP_LABELS = listOf(RAMP_TERRAIN to R.string.raster_ramp_terrain, "blue_red" to R.string.raster_ramp_blue_red, "earth" to R.string.raster_ramp_earth)
+
+/** A raster in a line: its format, and its size in pixels. */
 private fun rasterDetail(raster: RasterInfo): String {
     fun text(key: String) = (raster.info[key] as? JsonPrimitive)?.contentOrNull
     val size = text("width")?.let { w -> text("height")?.let { h -> "$w × $h" } }
@@ -732,6 +735,19 @@ fun LayersScreen(
                                             FilterChip(
                                                 selected = raster.light == light,
                                                 onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("light", light) }) },
+                                                label = { Text(stringResource(label)) },
+                                            )
+                                        }
+                                    }
+                                }
+                                // A relief runs through one of a few sets of colours, lowest to highest.
+                                if (raster.single && raster.render == RENDER_RELIEF && !raster.missing) {
+                                    Text(stringResource(R.string.raster_ramp), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        for ((ramp, label) in RAMP_LABELS) {
+                                            FilterChip(
+                                                selected = raster.ramp == ramp,
+                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("ramp", ramp) }) },
                                                 label = { Text(stringResource(label)) },
                                             )
                                         }
