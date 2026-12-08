@@ -389,6 +389,35 @@ class WorkspaceTest {
     }
 
     @Test
+    fun areasThatShareAZigzagEdgeAreSimplifiedTogetherWithoutAGapOpening() {
+        run(Workspace.CREATE, """{"name": "共边", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.SIMPLIFY, """{"layer": "路线", "metres": 20, "together": true}""") as Outcome.Failed).code, "lines")
+        run(Editing.START, """{"layer": "图斑"}""")
+        // 甲 and 乙 share the edge from (500100, 3390000) to (500100, 3390100), which zigzags 3 metres either way.
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500000, 3390000], [500100, 3390000], [500103, 3390025], [500097, 3390050], [500103, 3390075], [500100, 3390100], [500000, 3390100], [500000, 3390000]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500100, 3390000], [500200, 3390000], [500200, 3390100], [500100, 3390100], [500103, 3390075], [500097, 3390050], [500103, 3390025], [500100, 3390000]]]}, "properties": {"名称": "乙"}}""")
+        run(Editing.SAVE_ALL)
+
+        val made = output(run(Workspace.SIMPLIFY, """{"layer": "图斑", "metres": 20, "name": "简图", "together": true}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "简图" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("POLYGON"), "areas: ${made["geometry"]}")
+        val features = output(run(Workspace.FEATURES, """{"layer": "简图"}""")).getValue("features").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }
+        assertEquals(setOf("甲", "乙"), features.keys, "with their values")
+        for ((n, f) in features) {
+            val g = f.getValue("geometry").jsonObject
+            val ring = (if (g.getValue("type").jsonPrimitive.content == "MultiPolygon") g.getValue("coordinates").jsonArray[0] else g.getValue("coordinates")).jsonArray[0].jsonArray
+            assertTrue(ring.size < 8, "$n lost the zigzag: $g")
+        }
+        assertEquals(Workspace.ALL_VALID, (run(Workspace.COVERAGE, """{"layer": "简图"}""") as Outcome.Failed).code, "still fitting together")
+    }
+
+    @Test
     fun aCheckedLayerMarksWhereAnAreaCrossesItselfWithTheReasonInTheLanguageGiven() {
         assertEquals("自相交", checkReason("Self-intersection", "zh"))
         assertEquals("Self-intersection", checkReason("Self-intersection", "en"))

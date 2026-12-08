@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
@@ -243,8 +244,9 @@ class Workspace(private val projects: Projects) {
             SIMPLIFY, "Simplify",
             "Adds a layer to the open project: the saved lines and areas of a layer with fewer vertices, none moved by more than metres " +
                 "(as a GPS track that wandered where it stood still), keeping their values, named name (numbered when taken). " +
+                "With together, a layer of areas meant to fit together (a geological map) is simplified as a whole so that no gap or overlap opens. " +
                 "Metres from 0 to ${MAX_SIMPLIFY_METRES.toInt()}; not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, BUFFER_PARAMS, """{"layer": "轨迹", "metres": 5, "name": "轨迹_简化5米"}""",
+            Risk.EDIT, SIMPLIFY_PARAMS, """{"layer": "轨迹", "metres": 5, "name": "轨迹_简化5米"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -254,10 +256,13 @@ class Workspace(private val projects: Projects) {
                 return@WorkspaceAction ActionResult.Failed(SIMPLIFY_DISTANCE, "metres is more than 0 and at most ${MAX_SIMPLIFY_METRES.toInt()}")
             }
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_simplified"
+            val together = (p["together"] as? JsonPrimitive)?.booleanOrNull ?: false
             try {
-                simplifyLayer(project, layer, metres, name)
+                simplifyLayer(project, layer, metres, name, together)
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
             } catch (e: NothingToBuffer) {
                 return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to simplify")
             }
@@ -1355,6 +1360,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val SIMPLIFY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number"}, "name": {"type": "string"}, "together": {"type": "boolean"}}}""",
         )
         private val COVERAGE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

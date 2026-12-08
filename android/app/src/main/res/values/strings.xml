@@ -202,6 +202,8 @@
     <string name="simplify_name">%1$s simplified %2$s m</string>
     <string name="simplify_tolerance">Tolerance (m)</string>
     <string name="simplify_tolerance_wrong">More than 0 and at most %1$d m</string>
+    <string name="simplify_together">Keep the areas fitting together</string>
+    <string name="simplify_together_hint">For areas that share edges, such as a geological map: each shared edge is simplified once, so no gap or overlap opens</string>
     <string name="simplify_body">Each saved line and area loses the vertices it can spare, staying within this distance of where it was, without an area crossing itself because of it. The simplified features go into a new layer with their values; the layer itself stays as it is. Unsaved edits are left out.</string>
     <string name="simplify_points">A point layer has no vertices to drop: pick a line or area layer.</string>
     <string name="simplify_nothing">This layer has no feature with a position.</string>

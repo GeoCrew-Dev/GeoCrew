@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -13,6 +14,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,7 +48,8 @@ fun simplifyMetres(text: String): Double? = Numbers.double(text)?.takeIf { it > 
  * until the user types their own. Made with the action layer.simplify from
  * what is saved; [onDone] gets the project as it is then and the new layer's name.
  * With [densify], the opposite (the tool 加密折点): vertices added so that no
- * segment is longer than the length given, with layer.densify.
+ * segment is longer than the length given, with layer.densify. For a layer
+ * among [areas], simplifying can keep the areas fitting together (together).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -54,6 +58,7 @@ fun SimplifyDialog(
     layers: List<String>,
     onDismiss: () -> Unit,
     densify: Boolean = false,
+    areas: Set<String> = emptySet(),
     onDone: (about: JsonObject, name: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -62,6 +67,8 @@ fun SimplifyDialog(
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    var together by remember { mutableStateOf(false) }
+    val canTogether = !densify && layer in areas
     val metres = simplifyMetres(distance)
     val named = stringResource(if (densify) R.string.densify_name else R.string.simplify_name, layer.orEmpty(), metres?.let(::metresText) ?: distance.trim())
     val name = typedName ?: named
@@ -80,7 +87,15 @@ fun SimplifyDialog(
                     running = true
                     problem = null
                     scope.launch {
-                        val made = graph.invoke(if (densify) Workspace.DENSIFY else Workspace.SIMPLIFY, buildJsonObject { put("layer", l); put("metres", m); put("name", name.trim()) })
+                        val made = graph.invoke(
+                            if (densify) Workspace.DENSIFY else Workspace.SIMPLIFY,
+                            buildJsonObject {
+                                put("layer", l)
+                                put("metres", m)
+                                put("name", name.trim())
+                                if (canTogether && together) put("together", true)
+                            },
+                        )
                         running = false
                         when {
                             made is Outcome.Done -> onDone(made.output.jsonObject, name.trim())
@@ -116,6 +131,15 @@ fun SimplifyDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (canTogether) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.simplify_together), style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.simplify_together_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = together, onCheckedChange = { together = it; problem = null })
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { typedName = it },

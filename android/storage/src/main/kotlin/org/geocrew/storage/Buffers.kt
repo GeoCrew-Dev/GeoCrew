@@ -133,15 +133,23 @@ class OnlyPoints(message: String) : Exception(message)
  * with fewer vertices, none moved by more than [metres] (GDAL's simplify,
  * Douglas–Peucker that keeps each feature's own shape valid), with their
  * values. For a GPS track, say, that wanders where it stood still. Refused
- * for a layer of points.
+ * for a layer of points. With [together], a layer of areas meant to fit
+ * together (a geological map) is simplified as a whole, each shared edge
+ * once, so that no gap or overlap opens between them (GDAL's
+ * simplify-coverage, Visvalingam–Whyatt); refused for any other layer.
  */
-fun simplifyLayer(project: Project, layer: String, metres: Double, name: String): Project.Layer {
+fun simplifyLayer(project: Project, layer: String, metres: Double, name: String, together: Boolean = false): Project.Layer {
     require(metres > 0 && metres <= MAX_SIMPLIFY_METRES) { "the tolerance is more than 0 and at most ${MAX_SIMPLIFY_METRES.toInt()} metres" }
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val geometry = own.geometry?.uppercase().orEmpty()
     if ("POINT" in geometry) throw OnlyPoints("$layer holds points")
-    return inMetres(project, layer, name, arrayOf("simplify", "--tolerance", metresArg(metres)))
+    if (together && "POLYGON" !in geometry) throw NotAreas("$layer holds no areas")
+    return inMetres(project, layer, name, simplifyStep(metres, together))
 }
+
+/** The step that simplifies by [metres]: each feature on its own, or, [together], a layer of areas as a whole. */
+fun simplifyStep(metres: Double, together: Boolean): Array<String> =
+    if (together) arrayOf("simplify-coverage", "--tolerance", metresArg(metres)) else arrayOf("simplify", "--tolerance", metresArg(metres))
 
 /**
  * Adds to [project] a new layer [name]: the saved lines and areas of [layer]

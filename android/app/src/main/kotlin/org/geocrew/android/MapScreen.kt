@@ -2200,6 +2200,7 @@ fun MapScreen(
             graph = graph,
             // Only lines and areas have vertices to drop.
             layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() }.toSet(),
             onDismiss = { simplifying = false },
             onDone = { about, name ->
                 simplifying = false
