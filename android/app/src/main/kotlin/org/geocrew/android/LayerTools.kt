@@ -255,6 +255,27 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
     )
 
+/** What [DelaunayDialog] says for each failure of layer.delaunay that is not a fault. */
+val delaunayProblems: Map<String, Int> = mapOf(
+    Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.delaunay_no_area,
+)
+
+/**
+ * The Delaunay triangles between the points of a layer (the tool Delaunay
+ * 三角网 under 分析), numbered, in a new layer of areas made with the action
+ * layer.delaunay; as [MakeValidDialog], for layers of points, the field
+ * named in the app's language. [onDone] gets what the action gave, with how
+ * many points were left out ([leftOut]).
+ */
+@Composable
+fun DelaunayDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.DELAUNAY, Icons.Rounded.AutoAwesomeMosaic, R.string.tool_delaunay, R.string.delaunay_name,
+        R.string.delaunay_body, R.string.nearest_no_layers, R.string.delaunay_failed, onDismiss, onDone,
+        language = true, problems = delaunayProblems,
+    )
+
 /**
  * The box around each line or area of a layer (the tool 外接矩形 under 分析),
  * with its values, in a new layer of areas made with the action

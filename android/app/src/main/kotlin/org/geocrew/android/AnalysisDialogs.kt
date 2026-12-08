@@ -210,6 +210,9 @@ class AnalysisDialogs {
     var fillingHoles by mutableStateOf(false)
     var collecting by mutableStateOf(false)
     var droppingSmall by mutableStateOf(false)
+
+    /** Whether the Delaunay triangles dialog (the tool Delaunay 三角网) is open. */
+    var triangulating by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -887,6 +890,24 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                    }
+                },
+            )
+        }
+        if (triangulating) {
+            DelaunayDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+                onDismiss = { triangulating = false },
+                onDone = { about, name ->
+                    triangulating = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.delaunay_left_out, left, name, left),
+                        )
                     }
                 },
             )

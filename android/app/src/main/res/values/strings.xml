@@ -595,6 +595,16 @@
         <item quantity="other">Added the layer %1$s; %2$d small areas were left out</item>
     </plurals>
     <string name="ai_action_layer_drop_small">Copy a layer of areas without the small ones</string>
+    <string name="tool_delaunay">Delaunay triangles</string>
+    <string name="delaunay_name">%1$s triangles</string>
+    <string name="delaunay_body">Joins the saved points into triangles that cover the ground between them, in a new layer of areas, such as for a first look at how samples are spread or a surface from spot heights. No point lies inside the circle through the corners of any triangle, so the triangles are as little thin as they can be. Each triangle is numbered. Two points at the very same place count once. At most 2000 points. Unsaved edits are left out.</string>
+    <string name="delaunay_no_area">These points make no triangle: there are fewer than three, or they are all on one line.</string>
+    <string name="delaunay_failed">The triangles could not be made.</string>
+    <plurals name="delaunay_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point at the same place as another was left out</item>
+        <item quantity="other">Added the layer %1$s; %2$d points at the same place as others were left out</item>
+    </plurals>
+    <string name="ai_action_layer_delaunay">Join the points of a layer into Delaunay triangles</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>

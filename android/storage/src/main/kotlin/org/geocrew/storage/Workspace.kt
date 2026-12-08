@@ -1224,6 +1224,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            DELAUNAY, "Delaunay triangles",
+            "Adds a layer of areas to the open project: the Delaunay triangles between the saved points of a layer, those no point " +
+                "lies inside the circle through the corners of, worked out in metres in a projection centred on the layer, each with " +
+                "its number from 1 in a field named in the language given (序号 for zh, number for en), in the layer's CRS, named name " +
+                "(numbered when taken; the layer's name and _delaunay unless given). A point feature of several points goes by its " +
+                "first; a point at the very place of an earlier one is left out: left_out says how many. Fails with too_many_points " +
+                "past 2000 points and nothing_to_simplify when the points span no area (fewer than three, or all on a line). Only for " +
+                "a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "采样点", "name": "采样点_三角网", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_delaunay"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                delaunayLayer(project, layer, name, language).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             ENVELOPE, "Bounding boxes",
             "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
                 "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -2193,6 +2221,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the Delaunay triangles between the points of a layer. */
+        const val DELAUNAY = "layer.delaunay"
 
         /** Leaves the small areas of a layer out of a new layer. */
         const val DROP_SMALL = "layer.drop_small"

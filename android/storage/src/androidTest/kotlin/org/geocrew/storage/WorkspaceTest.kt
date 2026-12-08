@@ -739,6 +739,86 @@ class WorkspaceTest {
     }
 
     @Test
+    fun noPointIsInsideTheCircleOfADelaunayTriangle() {
+        fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        assertEquals(emptyList<List<Int>>(), delaunay(pts(0.0, 0.0, 1.0, 1.0, 2.0, 2.0)).map { it.toList() }, "all on a line")
+        assertEquals(emptyList<List<Int>>(), delaunay(pts(0.0, 0.0, 1.0, 1.0)).map { it.toList() })
+        val square = pts(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0, 5.0, 5.0)
+        val four = delaunay(square)
+        assertEquals(4, four.size, "the middle point splits the square into four")
+        assertTrue(four.all { 4 in it.toList() })
+        val random = kotlin.random.Random(7)
+        val points = List(60) { doubleArrayOf(random.nextDouble(0.0, 1000.0), random.nextDouble(0.0, 500.0)) }
+        val triangles = delaunay(points)
+        fun twice(t: IntArray): Double {
+            val (a, b, c) = t.map { points[it] }
+            return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        }
+        assertTrue(triangles.all { twice(it) > 0 }, "counterclockwise")
+        for (t in triangles) {
+            val (a, b, c) = t.map { points[it] }
+            val d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+            val ux = ((a[0] * a[0] + a[1] * a[1]) * (b[1] - c[1]) + (b[0] * b[0] + b[1] * b[1]) * (c[1] - a[1]) + (c[0] * c[0] + c[1] * c[1]) * (a[1] - b[1])) / d
+            val uy = ((a[0] * a[0] + a[1] * a[1]) * (c[0] - b[0]) + (b[0] * b[0] + b[1] * b[1]) * (a[0] - c[0]) + (c[0] * c[0] + c[1] * c[1]) * (b[0] - a[0])) / d
+            val r = kotlin.math.hypot(a[0] - ux, a[1] - uy)
+            for ((i, p) in points.withIndex()) {
+                if (i !in t.toList()) assertTrue(kotlin.math.hypot(p[0] - ux, p[1] - uy) >= r - 1e-6, "point $i inside the circle of ${t.toList()}")
+            }
+        }
+        // The triangles cover the hull: their area is that of the hull of the points.
+        val hull = points.sortedWith(compareBy({ it[0] }, { it[1] })).let { sorted ->
+            fun half(list: List<DoubleArray>): List<DoubleArray> {
+                val out = mutableListOf<DoubleArray>()
+                for (p in list) {
+                    while (out.size >= 2) {
+                        val o = out[out.size - 2]
+                        val a = out.last()
+                        if ((a[0] - o[0]) * (p[1] - o[1]) - (a[1] - o[1]) * (p[0] - o[0]) <= 0) out.removeAt(out.size - 1) else break
+                    }
+                    out += p
+                }
+                return out.dropLast(1)
+            }
+            half(sorted) + half(sorted.reversed())
+        }
+        val hullArea = hull.indices.sumOf { i -> hull[i][0] * hull[(i + 1) % hull.size][1] - hull[(i + 1) % hull.size][0] * hull[i][1] } / 2
+        assertEquals(hullArea, triangles.sumOf { twice(it) } / 2, 1e-6 * hullArea)
+    }
+
+    @Test
+    fun theDelaunayTrianglesBetweenPointsAreMadeAreas() {
+        run(Workspace.CREATE, """{"name": "三角网", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "两点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val places = listOf(listOf(114.3, 30.6), listOf(114.31, 30.6), listOf(114.31, 30.61), listOf(114.3, 30.61), listOf(114.305, 30.605), listOf(114.31, 30.6))
+        for ((i, p) in places.withIndex()) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${p[0]}, ${p[1]}]}, "properties": {"点名": "S$i"}}""")
+        }
+        run(Editing.START, """{"layer": "两点"}""")
+        run(Editing.ADD, """{"layer": "两点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {}}""")
+        run(Editing.ADD, """{"layer": "两点", "geometry": {"type": "Point", "coordinates": [114.31, 30.6]}, "properties": {}}""")
+        assertEquals("unsaved", (run(Workspace.DELAUNAY, """{"layer": "采样点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.DELAUNAY, """{"layer": "路线"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.DELAUNAY, """{"layer": "两点"}""") as Outcome.Failed).code, "no area")
+
+        val about = output(run(Workspace.DELAUNAY, """{"layer": "采样点", "language": "zh"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the second point at 114.31, 30.6")
+        assertTrue("POLYGON" in about.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "采样点_delaunay" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        val triangles = output(run(Workspace.FEATURES, """{"layer": "采样点_delaunay"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(4, triangles.size, "the middle point splits the square into four")
+        assertEquals(listOf(1, 2, 3, 4), triangles.map { it.getValue("properties").jsonObject.getValue("序号").jsonPrimitive.int })
+        for (t in triangles) {
+            val ring = t.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonArray
+            assertEquals(4, ring.size, "three corners and the one that closes it")
+            assertTrue(ring.any { it.jsonArray[0].jsonPrimitive.double == 114.305 || kotlin.math.abs(it.jsonArray[0].jsonPrimitive.double - 114.305) < 1e-7 })
+        }
+    }
+
+    @Test
     fun theThiessenPolygonOfEachPointIsMadeAnArea() {
         run(Workspace.CREATE, """{"name": "泰森多边形", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")

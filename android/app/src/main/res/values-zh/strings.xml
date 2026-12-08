@@ -574,6 +574,15 @@
         <item quantity="other">已加图层 %1$s；去掉了 %2$d 个小面</item>
     </plurals>
     <string name="ai_action_layer_drop_small">把面图层复制一份，去掉小的面</string>
+    <string name="tool_delaunay">Delaunay 三角网</string>
+    <string name="delaunay_name">%1$s_三角网</string>
+    <string name="delaunay_body">把已保存的点连成铺满点之间地面的三角形，放进一个新的面图层，比如粗看样品分布，或者用高程点连成面。任何三角形的外接圆里都没有别的点，所以三角形尽量不细长。每个三角形带序号。位置完全相同的两个点只算一个。最多 2000 个点。没保存的修改不算。</string>
+    <string name="delaunay_no_area">这些点连不成三角形：不到三个，或者都在一条线上。</string>
+    <string name="delaunay_failed">没能生成三角网。</string>
+    <plurals name="delaunay_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点和别的点位置相同，没有算进去</item>
+    </plurals>
+    <string name="ai_action_layer_delaunay">把图层的点连成 Delaunay 三角网</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

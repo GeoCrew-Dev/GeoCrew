@@ -1850,6 +1850,7 @@ fun MapScreen(
             MapTool.FILL_HOLES -> analysis.fillingHoles = true
             MapTool.COLLECT -> analysis.collecting = true
             MapTool.DROP_SMALL -> analysis.droppingSmall = true
+            MapTool.DELAUNAY -> analysis.triangulating = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
