@@ -11,10 +11,10 @@
 | 3. GBK 导出时存不下的字要说出来 | CI 通过 | feat(android): say what an export in GBK cannot hold |
 | 4. 等不到要素的附件行 | CI 通过 | fix(android): stop holding photos for features deleted on the server |
 | 顺手修：分级样式存不上 | CI 通过 | fix(android): let a graduated style keep how its ranges were made |
-| 5. 地图上的产状符号 | 本地已提交 | feat(android): draw attitudes on the map |
-| 6. 测线理 | 本地已提交 | feat(android): measure lineations with the phone |
-| 7. 把要素发到聊天，@ 队友 | 本地已提交 | feat(android): send features to the chat and mention teammates |
-| 顺手修：任务 7 的 lint（提示文字的读法） | CI 在跑 | fix(android): read the sent-to-chat note as a composable resource |
+| 5. 地图上的产状符号 | CI 通过 | feat(android): draw attitudes on the map |
+| 6. 测线理 | CI 通过 | feat(android): measure lineations with the phone |
+| 7. 把要素发到聊天，@ 队友 | CI 通过 | feat(android): send features to the chat and mention teammates |
+| 顺手修：任务 7 的 lint（提示文字的读法） | CI 通过 | fix(android): read the sent-to-chat note as a composable resource |
 | 8. 分级样式手动改分界，加现成的色带 | 本地已提交 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
 | 9. 属性表里选几行，一起删、一起转移 | 本地已提交 | feat(android): pick rows in the attribute table to delete or move them |
 | 10. 权限收窄后去掉看不到的行 | 本地已提交 | feat(android): drop rows a member can no longer see |
@@ -25,6 +25,7 @@
 | backlog：新组长在冲突页不用等同步 | 本地已提交 | fix(android): let a new leader settle conflicts without waiting for a sync |
 | backlog：卫星状态页（RTK 部分没做） | 本地已提交 | feat(android): show what the satellite receiver hears |
 | backlog：标注的字号和颜色 | 本地已提交 | feat(android): pick how big and in what colour labels are |
+| backlog：闪退记录和诊断包 | 本地已提交 | feat(android): write down crashes and share them from the About page |
 
 ## 手机上要看什么
 
@@ -46,6 +47,7 @@
 - **新组长处理冲突**：团队里先弄出一个冲突（两人改同一个点的同一个字段再同步），让不是这两人的 C 打开「冲突」页，卡片上写着不是自己的、没有按钮。组长 A 把组长转给 C，C 的冲突页不退出，几秒内卡片上出现「用现在的」「改用另一处修改」按钮。
 - **卫星状态**：地图「菜单」→「定位」→「卫星状态」。室内先看：一开始写「还没有定到位置」「正在找卫星」，过一会儿可能是「位置来自网络，不是卫星」。到室外空旷处等一分钟，变成「位置来自卫星」，「N 秒前定的」每秒跳一次，下面列出北斗、GPS 等各看到几颗、用上几颗、信号多少。关掉手机定位再打开这一页，写「手机的定位关着」。英文界面的每行是否挤得下要看一下。
 - **标注字号和颜色**：图层「样式」里选一个字段来标注，下面出现「小字」「中字」「大字」和五个颜色圆点。选大字、黄色保存，地图上的标注变大变黄，外面是黑边；选黑色，外面是白边。线、面的标注一样变。选「无」时这一行不出现。英文界面三个按钮和圆点是否挤得下要看一下。
+- **闪退记录**：「关于」里多了「闪退记录」一行，没闪退过写「这台手机上没有记下闪退」，点不了。要试的话，可以装调试版、用 adb 让应用闪退（如 `adb shell am crash org.geocrew.android.debug`，看系统是否走到应用自己的处理），再打开「关于」，写「记下了 1 次闪退」，点它弹出分享，发出去的 zip 里有一个文字文件，开头是版本、手机型号和时间。
 - **顺手修的分级样式**：图层样式里选「分级」，选一个数字字段，点保存。之前会存不上（报参数不对），现在存得上，再打开时分级方式还是刚才选的。
 
 ## 没法核实的地方
@@ -74,6 +76,8 @@
 
 - 标注字号和颜色：颜色只给了五种现成的，没有接调色板；第二行（谁最后改的）跟着第一行的颜色，大小按 11/13 缩。按比例尺显隐、长线重复标没做，那条待办没打勾。
 
+- 闪退记录：只记 Java/Kotlin 层的闪退；原生库（GDAL、MapLibre）里的崩溃和"应用无响应"记不到。`adb shell am crash` 是否会走到应用自己的处理，没试过。
+
 ## 待负责人决定
 
 - 任务 2：失败码 too_large 在通用对照（MapSupport.kt）里已有一句「太大了，服务器不收」，说的是服务器，用在解压上不对。文件管理器里单独用了「解出来的文件太大或太多，手机上放不下」。要不要把通用的那句改成不提服务器的说法。
@@ -84,3 +88,4 @@
 - 待办里「GNSS 状态页」那条还写着 RTK 固定解，那要外接接收机（蓝牙或 USB），牵涉新权限和接法，没做，条目留着没打勾。
 - 待办里「编辑工具条」那条看起来已经由地图上的工具条做到了，我没有打勾，请负责人在真机上看过后决定。
 - 这一轮按顺序跳过的待办（要负责人定、要真机、要新依赖或要改协议，或者一次改动太大）：导出子集和 DXF、GPX 时间（每种格式的写法都要动，太大）；要内置字体文件的那条（新资源）；写着「或者」要挑一种做法的；要改协议的；写着要负责人定的几条；协议文档那条。
+- 压缩、解压和传文件占着动作锁的两条待办没做：动作注册表现在是一把锁串行跑所有动作（ADR 0010 的做法），要让长任务不占锁得先定哪些动作能并行，属于设计改动。
