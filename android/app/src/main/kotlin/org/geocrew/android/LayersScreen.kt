@@ -684,7 +684,7 @@ fun LayersScreen(
             }
             if (rasters.isNotEmpty()) {
                 item(key = "rasters") { SectionHeader(stringResource(R.string.raster_section)) }
-                for (raster in rasters) {
+                for ((at, raster) in rasters.withIndex()) {
                     val expanded = folds["raster:${raster.id}"] == true
                     item(key = "raster:${raster.id}") {
                         LayerRow(
@@ -716,7 +716,17 @@ fun LayersScreen(
                                         MoreItem(label, icon, checked = raster.render == render) {
                                             display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("render", render) })
                                         }
-                                    } + listOf(null, MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster }),
+                                    } + listOf(
+                                        // The raster on top is drawn over the others.
+                                        MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
+                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at - 1) })
+                                        },
+                                        MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < rasters.size - 1) {
+                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at + 1) })
+                                        },
+                                        null,
+                                        MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster },
+                                    ),
                                 )
                             },
                         )

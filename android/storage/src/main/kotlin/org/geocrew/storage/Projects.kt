@@ -840,7 +840,10 @@ class Project internal constructor(
         val ramp: String = DEFAULT_RAMP,
     )
 
-    /** The rasters, newest on top: the first is drawn over the others. */
+    /**
+     * The rasters, the first drawn over the others: in the order they were
+     * moved into ([moveRaster]), with any added since on top, newest first.
+     */
     val rasters: List<Raster>
         get() {
             val made = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.RASTERS_TABLE}'").isNotEmpty()
@@ -856,8 +859,25 @@ class Project internal constructor(
                 val light = (looks[id]?.get("light") as? JsonPrimitive)?.contentOrNull?.takeIf { it in LIGHTS } ?: DEFAULT_LIGHT
                 val ramp = (looks[id]?.get("ramp") as? JsonPrimitive)?.contentOrNull?.takeIf { it in RAMPS } ?: DEFAULT_RAMP
                 Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp)
-            }
+            }.sortedBy { it.display.sort ?: -1 }
         }
+
+    /**
+     * Moves raster [name] to place [to] among the rasters, 0 on top; the
+     * others keep their order. Saved at once (as each raster's sort in the
+     * display table), not undone.
+     */
+    fun moveRaster(name: String, to: Int) {
+        val listed = rasters
+        val found = listed.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
+        require(to in listed.indices) { "a raster goes to a place from 0 to ${listed.size - 1}" }
+        val order = (listed - found).toMutableList().apply { add(to, found) }
+        dataset.sql(ProjectFormat.DISPLAY_SCHEMA)
+        for ((i, raster) in order.withIndex()) {
+            dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.DISPLAY_TABLE} (layer_id) VALUES (${quote(raster.id)})")
+            dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = $i WHERE layer_id = ${quote(raster.id)}")
+        }
+    }
 
     /**
      * Adds raster [file] under the layers, as [name] or else the file's own
