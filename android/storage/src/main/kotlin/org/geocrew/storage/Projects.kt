@@ -564,6 +564,14 @@ private val NUMBER_TYPES = setOf("integer", "integer64", "real")
 val RENDERS = listOf("default", "hillshade", "relief")
 const val DEFAULT_RENDER = "default"
 
+/**
+ * Where a raster's hillshade is lit from: from all directions at once (so no
+ * slope is lost in a shadow), or from one of eight, which brings out the
+ * lines across that light.
+ */
+val LIGHTS = listOf("all", "n", "ne", "e", "se", "s", "sw", "w", "nw")
+const val DEFAULT_LIGHT = "all"
+
 // The most values a categorized style may colour.
 private const val MAX_CLASSES = 100
 
@@ -805,6 +813,8 @@ class Project internal constructor(
         val added: String,
         /** How a single-band raster is drawn: one of [RENDERS]. */
         val render: String = DEFAULT_RENDER,
+        /** Where its hillshade is lit from: one of [LIGHTS]. */
+        val light: String = DEFAULT_LIGHT,
     )
 
     /** The rasters, newest on top: the first is drawn over the others. */
@@ -820,7 +830,8 @@ class Project internal constructor(
                 val info = runCatching { Json.parseToJsonElement(row["info"].orEmpty()).jsonObject }.getOrNull() ?: return@mapNotNull null
                 val file = File(path).let { if (it.isAbsolute) it else File(folder, path) }
                 val render = (looks[id]?.get("render") as? JsonPrimitive)?.contentOrNull?.takeIf { it in RENDERS } ?: DEFAULT_RENDER
-                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render)
+                val light = (looks[id]?.get("light") as? JsonPrimitive)?.contentOrNull?.takeIf { it in LIGHTS } ?: DEFAULT_LIGHT
+                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light)
             }
         }
 
@@ -872,14 +883,29 @@ class Project internal constructor(
      * single band in grey; its hillshade; or coloured by height. Kept in the
      * style table under the raster's id; saved at once, not undone.
      */
-    fun setRasterRender(name: String, render: String) {
+    fun setRasterRender(name: String, render: String) = setRasterLook(name, render = render)
+
+    /**
+     * Sets how raster [name] is drawn: [render] (one of [RENDERS]) and where
+     * its hillshade is lit from, [light] (one of [LIGHTS]); either left out
+     * stays as it is. Kept in the style table under the raster's id, nothing
+     * when both are the defaults; saved at once, not undone.
+     */
+    fun setRasterLook(name: String, render: String? = null, light: String? = null) {
         val found = rasters.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
-        require(render in RENDERS) { "render is one of ${RENDERS.joinToString()}" }
+        require(render == null || render in RENDERS) { "render is one of ${RENDERS.joinToString()}" }
+        require(light == null || light in LIGHTS) { "light is one of ${LIGHTS.joinToString()}" }
+        val r = render ?: found.render
+        val l = light ?: found.light
         dataset.sql(ProjectFormat.STYLE_SCHEMA)
-        if (render == DEFAULT_RENDER) {
+        if (r == DEFAULT_RENDER && l == DEFAULT_LIGHT) {
             dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         } else {
-            val style = buildJsonObject { put("kind", "raster"); put("render", render) }
+            val style = buildJsonObject {
+                put("kind", "raster")
+                put("render", r)
+                if (l != DEFAULT_LIGHT) put("light", l)
+            }
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(found.id)}, ${quote(style.toString())})")
         }
     }
