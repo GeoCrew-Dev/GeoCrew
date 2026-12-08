@@ -739,6 +739,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theEllipseOfOneStandardDeviationRunsTheWayFeaturesSpread() {
+        fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        val e = spreadEllipse(pts(0.0, 0.0, 10.0, 10.0, -10.0, -10.0, 1.0, -1.0, -1.0, 1.0))!!
+        assertEquals(0.0, e[0], 1e-12)
+        assertEquals(0.0, e[1], 1e-12)
+        assertEquals(kotlin.math.sqrt(80.0), e[2], 1e-9)
+        assertEquals(kotlin.math.sqrt(0.8), e[3], 1e-9)
+        assertEquals(45.0, e[4], 1e-9, "north-east")
+        assertEquals(0.0, spreadEllipse(pts(0.0, 5.0, 0.0, -5.0, 1.0, 0.0, -1.0, 0.0))!![4], 1e-9, "north and south")
+        assertNull(spreadEllipse(pts(0.0, 0.0, 1.0, 1.0)), "two points")
+        assertNull(spreadEllipse(pts(0.0, 0.0, 1.0, 1.0, 2.0, 2.0)), "on one line")
+
+        run(Workspace.CREATE, """{"name": "标准差椭圆", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "两点", "language": "zh"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}"""))
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((rock, place) in listOf("花岗岩" to "114.3, 30.6", "花岗岩" to "114.31, 30.601", "花岗岩" to "114.32, 30.6", "砂岩" to "114.31, 30.61")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$place]}, "properties": {"岩性": "$rock"}}""")
+        }
+        run(Editing.START, """{"layer": "两点"}""")
+        for (x in listOf("114.3", "114.31")) run(Editing.ADD, """{"layer": "两点", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {}}""")
+        assertEquals("unsaved", (run(Workspace.ELLIPSE, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ELLIPSE, """{"layer": "两点"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.ELLIPSE, """{"layer": "野外点", "by": "岩性", "language": "zh"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the sandstone on its own")
+        val made = output(run(Workspace.FEATURES, """{"layer": "野外点_ellipse"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = made.getValue("properties").jsonObject
+        assertEquals("花岗岩", properties.getValue("岩性").jsonPrimitive.content)
+        assertEquals(3, properties.getValue("要素数").jsonPrimitive.int)
+        // About 958 m either way east and west, 37 or 74 m north and south.
+        assertEquals(782.0, properties.getValue("长半轴_米").jsonPrimitive.double, 5.0)
+        assertEquals(52.3, properties.getValue("短半轴_米").jsonPrimitive.double, 2.0)
+        assertEquals(90.0, properties.getValue("长轴方位角").jsonPrimitive.double, 1.0, "east and west")
+        assertEquals(73, made.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonArray.size)
+        assertTrue(inArea(doubleArrayOf(114.31, 30.6003), made.getValue("geometry").jsonObject), "around the mean")
+    }
+
+    @Test
     fun theSmallestTurnedRectangleFitsAlongTheHull() {
         // A rectangle 10 long and 4 wide, its long sides turned 30 degrees from x, with a point inside.
         val c = kotlin.math.cos(Math.toRadians(30.0))

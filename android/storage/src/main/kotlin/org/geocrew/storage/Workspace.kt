@@ -856,6 +856,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ELLIPSE, "Standard deviational ellipses",
+            "Adds a layer of areas to the open project: the ellipse of one standard deviation of the saved features of a layer, " +
+                "each counted once at its centre (of area, of length, or the mean of its points), of all of them, or of those of each " +
+                "value of field by (those with no value one more), along the way they spread most and across it, such as which way " +
+                "the samples of each rock unit trend, worked out in metres in a projection centred on the layer and drawn with 72 " +
+                "sides, with the value of by, the number of features, the standard deviations along and across in metres and the " +
+                "azimuth of the way along (from north, 0 up to 180) in fields named in the language given (要素数, 长半轴_米, 短半轴_米 " +
+                "and 长轴方位角 for zh, features, major_m, minor_m and azimuth for en; numbered when by has that name), in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _ellipse unless given). Groups of fewer than three " +
+                "features or all on one line are left out: left_out says how many. The layer may have no unsaved edits. Saved at " +
+                "once, not undone",
+            Risk.EDIT, HULL_PARAMS, """{"layer": "采样点", "by": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_ellipse"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                ellipseLayer(project, layer, by, name, language).second
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no ellipse")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             VERTICES, "Vertices to points",
             "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
                 "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
@@ -2299,6 +2327,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the standard deviational ellipse of the features of a layer, of all or of each value of a field. */
+        const val ELLIPSE = "layer.ellipse"
 
         /** Adds a layer of the smallest turned rectangle around each line or area of a layer. */
         const val ORIENTED_BOX = "layer.oriented_box"

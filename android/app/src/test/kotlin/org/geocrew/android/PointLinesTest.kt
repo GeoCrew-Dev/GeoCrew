@@ -46,6 +46,14 @@ class PointLinesTest {
     }
 
     @Test
+    fun anEllipseNeedsThreeFeaturesOffOneLine() {
+        assertEquals(Workspace.ELLIPSE, GroupTool.ELLIPSE.action)
+        assertEquals(R.string.ellipse_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.ELLIPSE))
+        assertEquals(R.string.ellipse_failed, pointLinesProblem(null, GroupTool.ELLIPSE))
+        assertFalse(GroupTool.ELLIPSE.ordered)
+    }
+
+    @Test
     fun theLinesLeftOutWhenTurningLinesIntoAreasAreCountedFromWhatTheActionGave() {
         assertEquals(2, leftOut(JsonObject(mapOf("left_out" to JsonPrimitive(2)))))
         assertEquals(0, leftOut(JsonObject(emptyMap())))

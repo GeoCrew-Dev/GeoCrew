@@ -49,7 +49,8 @@ fun smallestBox(points: List<DoubleArray>): OrientedBox? {
     val across = v1 - v0
     // The direction of the long sides: u, or v (u turned a quarter left).
     val (dx, dy) = if (along >= across) ux to uy else -uy to ux
-    val azimuth = (Math.toDegrees(atan2(dx, dy)) % 180 + 180) % 180
+    // Just under 180 (from rounding) is north too.
+    val azimuth = ((Math.toDegrees(atan2(dx, dy)) % 180 + 180) % 180).let { if (it > 180 - 1e-9) 0.0 else it }
     return OrientedBox(corners, maxOf(along, across), minOf(along, across), azimuth)
 }
 

@@ -631,6 +631,17 @@
         <item quantity="other">Added the layer %1$s; %2$d straight lines were skipped</item>
     </plurals>
     <string name="ai_action_layer_oriented_box">Draw the smallest turned rectangle around each line or area of a layer, with its length, width and trend</string>
+    <string name="tool_ellipse">Standard deviational ellipse</string>
+    <string name="ellipse_name">%1$s ellipse</string>
+    <string name="ellipse_by">One ellipse for each value of</string>
+    <string name="ellipse_body">Draws an ellipse of one standard deviation around the saved features, all of them or those of each value of a field, longest the way they spread most, such as which way the samples of each rock unit trend, with how many features each counts, its half axes in metres and the azimuth of its long axis, in a new layer of areas. Each feature counts once, at its centre. Measured on the ground, whatever the layer\'s coordinates. A group needs three features or more, not all on one line. Unsaved edits are left out.</string>
+    <string name="ellipse_nothing">No group has three features or more off one line, so no layer was made.</string>
+    <string name="ellipse_failed">The ellipse could not be drawn.</string>
+    <plurals name="ellipse_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d group with fewer than three features or all on one line was skipped</item>
+        <item quantity="other">Added the layer %1$s; %2$d groups with fewer than three features or all on one line were skipped</item>
+    </plurals>
+    <string name="ai_action_layer_ellipse">Draw the standard deviational ellipse of the features of a layer, of all or of each value of a field</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>

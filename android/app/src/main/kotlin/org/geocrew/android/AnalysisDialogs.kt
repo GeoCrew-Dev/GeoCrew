@@ -222,6 +222,9 @@ class AnalysisDialogs {
 
     /** Whether the smallest turned rectangles dialog (the tool 最小外接矩形) is open. */
     var turningBoxes by mutableStateOf(false)
+
+    /** Whether the standard deviational ellipse dialog (the tool 标准差椭圆) is open. */
+    var ellipsing by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -651,7 +654,7 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
-        if (hulling || collecting || averaging) {
+        if (hulling || collecting || averaging || ellipsing) {
             // Every layer with a geometry on the map, with its fields as they read now (none is fine: one hull for all).
             val hullable = layers.mapNotNull { l ->
                 val name = l.name() ?: return@mapNotNull null
@@ -659,19 +662,30 @@ fun ShowAnalysisDialogs(
                 val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
                 StatLayer(name, fields)
             }
+            val tool = when {
+                hulling -> GroupTool.HULL
+                collecting -> GroupTool.COLLECT
+                averaging -> GroupTool.MEAN_CENTRE
+                else -> GroupTool.ELLIPSE
+            }
             PointLinesDialog(
                 graph = graph,
                 layers = hullable,
-                tool = if (hulling) GroupTool.HULL else if (collecting) GroupTool.COLLECT else GroupTool.MEAN_CENTRE,
-                onDismiss = { hulling = false; collecting = false; averaging = false },
+                tool = tool,
+                onDismiss = { hulling = false; collecting = false; averaging = false; ellipsing = false },
                 onDone = { about, name ->
                     hulling = false
                     collecting = false
                     averaging = false
+                    ellipsing = false
+                    // Only layer.ellipse leaves groups out.
+                    val left = leftOut(about)
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar(bufferedText.format(name))
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.ellipse_left_out, left, name, left),
+                        )
                     }
                 },
             )

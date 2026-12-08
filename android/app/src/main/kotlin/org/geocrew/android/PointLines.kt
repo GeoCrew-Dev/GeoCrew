@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -69,6 +70,11 @@ enum class GroupTool(
         R.string.mean_centre_body, R.string.hull_no_layers, R.string.collect_nothing, R.string.mean_centre_failed,
         R.string.mean_centre_by, R.string.hull_one, ordered = false,
     ),
+    ELLIPSE(
+        Workspace.ELLIPSE, Icons.Rounded.Explore, R.string.tool_ellipse, R.string.ellipse_name,
+        R.string.ellipse_body, R.string.hull_no_layers, R.string.ellipse_nothing, R.string.ellipse_failed,
+        R.string.ellipse_by, R.string.hull_one, ordered = false,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -89,7 +95,8 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * features, of all or of each value of a field, with layer.hull; with
  * COLLECT, their parts put together into multipart features (合成多部分),
  * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), with
- * layer.mean_centre.
+ * layer.mean_centre; with ELLIPSE, their standard deviational ellipse
+ * (标准差椭圆), with layer.ellipse.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

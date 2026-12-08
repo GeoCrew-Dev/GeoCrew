@@ -607,6 +607,16 @@
         <item quantity="other">已加图层 %1$s；跳过了 %2$d 条直线</item>
     </plurals>
     <string name="ai_action_layer_oriented_box">给图层的每条线、每个面画最小外接矩形，带长、宽和走向</string>
+    <string name="tool_ellipse">标准差椭圆</string>
+    <string name="ellipse_name">%1$s_标准差椭圆</string>
+    <string name="ellipse_by">按哪个字段分开</string>
+    <string name="ellipse_body">给已保存的要素（全部，或按某个字段的每个值分开）画一个一倍标准差的椭圆，长轴顺着散得最开的方向，比如看每种岩性的样品朝哪个方向展布，记下各算了几个要素、长短半轴（米）和长轴方位角，放进新的面图层。每个要素按它的中心算一次。按实地的米算，不管图层用什么坐标。每组至少要三个不在一条直线上的要素。没保存的修改不算。</string>
+    <string name="ellipse_nothing">没有哪组有三个以上不在一条直线上的要素，没有生成图层。</string>
+    <string name="ellipse_failed">没能画出标准差椭圆。</string>
+    <plurals name="ellipse_left_out">
+        <item quantity="other">已加图层 %1$s；跳过了 %2$d 组不到三个要素或都在一条直线上的</item>
+    </plurals>
+    <string name="ai_action_layer_ellipse">给图层的要素画标准差椭圆，全部或按字段的每个值</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
