@@ -529,6 +529,20 @@
         <item quantity="other">已加图层 %1$s；去掉了 %2$d 个重复的要素</item>
     </plurals>
     <string name="ai_action_layer_dedupe">复制图层，去掉和前面要素重复的</string>
+    <string name="tool_reproject">转换坐标系</string>
+    <string name="reproject_name">%1$s_转换</string>
+    <string name="reproject_body">已保存的要素连同属性值复制进新图层，坐标换成选的坐标系，比如把经纬度的野外点换成高斯投影的带号坐标交给别人。高程不变。换不过去的要素不要。原图层不变。没保存的修改不算。</string>
+    <string name="reproject_pick">选坐标系</string>
+    <string name="reproject_to">换成</string>
+    <string name="reproject_same">图层已经是这个坐标系了，换一个。</string>
+    <string name="reproject_unknown">读不懂这个坐标系，换一个。</string>
+    <string name="reproject_empty">图层里没有已保存的要素。</string>
+    <string name="reproject_failed">没能把图层换成这个坐标系。</string>
+    <string name="reproject_done">已加图层 %1$s</string>
+    <plurals name="reproject_left_out">
+        <item quantity="other">已加图层 %1$s；有 %2$d 个要素换不过去，没要</item>
+    </plurals>
+    <string name="ai_action_layer_reproject">把图层复制成另一个坐标系</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

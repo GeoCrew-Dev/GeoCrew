@@ -1846,6 +1846,7 @@ fun MapScreen(
             MapTool.CLUSTER -> analysis.clustering = true
             MapTool.LINE_LENGTH -> analysis.measuringLines = true
             MapTool.DEDUPE -> analysis.deduping = true
+            MapTool.REPROJECT -> analysis.reprojecting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

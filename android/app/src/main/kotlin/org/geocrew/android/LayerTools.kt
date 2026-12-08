@@ -21,12 +21,14 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -139,6 +141,27 @@ fun DedupeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, o
         graph, layers, Workspace.DEDUPE, Icons.Rounded.FileCopy, R.string.tool_dedupe, R.string.dedupe_name,
         R.string.dedupe_body, R.string.swap_no_layers, R.string.dedupe_failed, onDismiss, onDone,
         problems = dedupeProblems, option = "shape_only", optionLabel = R.string.dedupe_shape_only, optionHint = R.string.dedupe_shape_only_hint,
+    )
+
+/** What [ReprojectDialog] says for each failure of layer.reproject that is not a fault. */
+val reprojectProblems: Map<String, Int> = mapOf(
+    Workspace.SAME_CRS to R.string.reproject_same,
+    Workspace.UNKNOWN_CRS to R.string.reproject_unknown,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.reproject_empty,
+)
+
+/**
+ * A layer with its features moved into another CRS (the tool 转换坐标系
+ * under 分析), in a new layer made with the action layer.reproject; as
+ * [MakeValidDialog], for layers of any kind, with a CRS to pick before it can
+ * be made.
+ */
+@Composable
+fun ReprojectDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.REPROJECT, Icons.Rounded.Public, R.string.tool_reproject, R.string.reproject_name,
+        R.string.reproject_body, R.string.swap_no_layers, R.string.reproject_failed, onDismiss, onDone,
+        problems = reprojectProblems, crs = true,
     )
 
 /**
@@ -315,6 +338,7 @@ private fun NewLayerDialog(
     option: String? = null,
     optionLabel: Int = 0,
     optionHint: Int = 0,
+    crs: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -324,10 +348,12 @@ private fun NewLayerDialog(
     var problem by remember { mutableStateOf<Int?>(null) }
     var width by remember { mutableStateOf("0") }
     var on by remember { mutableStateOf(false) }
+    var srs by remember { mutableStateOf<String?>(null) }
+    var pickingCrs by remember { mutableStateOf(false) }
     val metres = if (gap) gapMetres(width) else 0.0
     val defaultName = stringResource(named, layer.orEmpty())
     val name = typedName ?: defaultName
-    val valid = layer != null && metres != null && name.isNotBlank() && !running
+    val valid = layer != null && metres != null && name.isNotBlank() && !running && (!crs || srs != null)
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
@@ -349,6 +375,7 @@ private fun NewLayerDialog(
                                 if (language) put("language", AppLanguage.speaking(context))
                                 if (gap && metres != null) put("gap", metres)
                                 if (option != null && on) put(option, true)
+                                if (crs) srs?.let { put("srs", it) }
                             },
                         )
                         running = false
@@ -388,6 +415,14 @@ private fun NewLayerDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (crs) {
+                    val to = srs
+                    if (to == null) {
+                        OutlinedButton(onClick = { pickingCrs = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.reproject_pick)) }
+                    } else {
+                        CrsField(graph, to, onPick = { srs = it; problem = null }, label = stringResource(R.string.reproject_to))
+                    }
+                }
                 if (option != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(optionLabel), style = MaterialTheme.typography.bodyMedium)
@@ -412,4 +447,18 @@ private fun NewLayerDialog(
             }
         },
     )
+    if (pickingCrs) {
+        CrsPickerDialog(
+            graph = graph,
+            current = null,
+            near = null,
+            onPick = {
+                pickingCrs = false
+                graph.settings.usedCrs(it)
+                srs = it
+                problem = null
+            },
+            onDismiss = { pickingCrs = false },
+        )
+    }
 }

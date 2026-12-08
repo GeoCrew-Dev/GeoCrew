@@ -205,6 +205,7 @@ class AnalysisDialogs {
     var measuringLines by mutableStateOf(false)
     var clustering by mutableStateOf(false)
     var deduping by mutableStateOf(false)
+    var reprojecting by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -881,6 +882,25 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                    }
+                },
+            )
+        }
+        if (reprojecting) {
+            ReprojectDialog(
+                graph = graph,
+                layers = layers.mapNotNull { it.name() },
+                onDismiss = { reprojecting = false },
+                onDone = { about, name ->
+                    reprojecting = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) context.getString(R.string.reproject_done, name)
+                            else context.resources.getQuantityString(R.plurals.reproject_left_out, left, name, left),
+                        )
                     }
                 },
             )

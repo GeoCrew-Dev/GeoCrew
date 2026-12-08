@@ -1332,6 +1332,44 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerIsCopiedIntoAnotherCrs() {
+        run(Workspace.CREATE, """{"name": "转换坐标系", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        for (l in listOf("野外点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6, 25.5]}, "properties": {"点名": "D1"}}""")
+        // No latitude is past 90 degrees, so no projection can take this one.
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 95.0]}, "properties": {"点名": "D2"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {"名称": "F1"}}""")
+        assertEquals("unsaved", (run(Workspace.REPROJECT, """{"layer": "野外点", "srs": "EPSG:4547"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.REPROJECT, """{"layer": "空点", "srs": "EPSG:4547"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.SAME_CRS, (run(Workspace.REPROJECT, """{"layer": "野外点", "srs": "epsg:4490"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.UNKNOWN_CRS, (run(Workspace.REPROJECT, """{"layer": "野外点", "srs": "EPSG:99999999"}""") as Outcome.Failed).code)
+
+        val out = output(run(Workspace.REPROJECT, """{"layer": "野外点", "srs": "EPSG:4547"}"""))
+        assertEquals(1, out.getValue("left_out").jsonPrimitive.int, "the point past the pole left out")
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_reprojected" }
+        assertEquals("EPSG:4547", made.getValue("srs").jsonPrimitive.content)
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val feature = output(run(Workspace.FEATURES, """{"layer": "野外点_reprojected"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("D1", feature.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content, "with its values")
+        val xyz = feature.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        val expected = Crs.transform("EPSG:4490", "EPSG:4547", doubleArrayOf(114.3, 30.6))
+        assertEquals(expected[0], xyz[0], 0.01)
+        assertEquals(expected[1], xyz[1], 0.01)
+        assertTrue(xyz[0] in 520_000.0..540_000.0 && xyz[1] in 3_380_000.0..3_400_000.0, "in metres of the 114° zone: $xyz")
+        if (xyz.size > 2) assertEquals(25.5, xyz[2], 1e-9, "an elevation kept is as it was")
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+
+        val lines = output(run(Workspace.REPROJECT, """{"layer": "断层", "srs": "EPSG:4547", "name": "断层投影"}"""))
+        assertEquals(0, lines.getValue("left_out").jsonPrimitive.int)
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层投影"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(2, line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.size, "a line keeps its vertices")
+    }
+
+    @Test
     fun pointsNearEnoughOthersAreClusteredAndTheRestAreInNone() {
         val chain = listOf(0.0, 8.0, 16.0, 24.0).map { doubleArrayOf(it, 0.0) }
         val apart = listOf(doubleArrayOf(100.0, 0.0), doubleArrayOf(105.0, 0.0), doubleArrayOf(300.0, 0.0), null)

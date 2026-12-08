@@ -1033,6 +1033,35 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            REPROJECT, "Reproject layer",
+            "Adds a layer to the open project: the saved features of a layer with their coordinates moved into srs (as GDAL " +
+                "reads it: EPSG:4549, WKT, a PROJ string), such as field points in longitude and latitude made into a Gauss-Krüger " +
+                "zone to hand on; a third coordinate stays as it was. With their values and the layer's kind of geometry, named name " +
+                "(numbered when taken; the layer's name and _reprojected unless given). A feature with a position that cannot be " +
+                "moved is left out, and left_out says how many; features with no geometry are kept. Fails with same_crs when the " +
+                "layer is already in srs, and unknown_crs for a CRS GDAL does not read. The layer may have no unsaved edits. Saved " +
+                "at once, not undone",
+            Risk.EDIT, REPROJECT_PARAMS, """{"layer": "野外点", "srs": "EPSG:4549"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val srs = p.getValue("srs").jsonPrimitive.content.trim()
+            if (srs.isEmpty() || runCatching { Crs.describe(srs) }.isFailure) {
+                return@WorkspaceAction ActionResult.Failed(UNKNOWN_CRS, "GDAL does not read the CRS $srs")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_reprojected"
+            val leftOut = try {
+                reprojectLayer(project, layer, srs, name).second
+            } catch (e: SameCrs) {
+                return@WorkspaceAction ActionResult.Failed(SAME_CRS, e.message ?: "already in that CRS")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             CLUSTER, "Cluster points",
             "Adds a layer of points to the open project: the saved point features of a layer, with their values and the number of " +
                 "their cluster by DBSCAN (a point with at least least points, itself among them, within metres starts or grows a " +
@@ -2064,6 +2093,15 @@ class Workspace(private val projects: Projects) {
         /** layer.dedupe found no feature that repeats another. */
         const val NO_DUPLICATES = "no_duplicates"
 
+        /** Reprojects a layer's saved features into a new layer. */
+        const val REPROJECT = "layer.reproject"
+
+        /** A layer is already in the CRS asked for. */
+        const val SAME_CRS = "same_crs"
+
+        /** A CRS that GDAL does not read. */
+        const val UNKNOWN_CRS = "unknown_crs"
+
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
 
@@ -2315,6 +2353,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val REPROJECT_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"],
+                "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val DEDUPE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
