@@ -35,7 +35,7 @@ fun chordOf(points: List<DoubleArray>): DoubleArray? {
 }
 
 /** The lines of a LineString or MultiLineString, as their positions, a line of fewer than two left as it is. */
-private fun partsOf(geometry: JsonObject?): List<List<JsonArray>> {
+private fun linePartsOf(geometry: JsonObject?): List<List<JsonArray>> {
     val coordinates = geometry?.get("coordinates") as? JsonArray ?: return emptyList()
     fun position(e: JsonElement?): JsonArray? {
         val a = e as? JsonArray ?: return null
@@ -68,7 +68,7 @@ fun chordLayer(project: Project, layer: String, name: String, language: String):
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("LINE" !in own.geometry?.uppercase().orEmpty()) throw NotLines("$layer holds no lines")
     val store = project.target(layer).store
-    val placed = store.features().filter { f -> partsOf(f.geometry).any { it.size >= 2 } }
+    val placed = store.features().filter { f -> linePartsOf(f.geometry).any { it.size >= 2 } }
     if (placed.isEmpty()) throw NothingToBuffer("$layer has no line of two points or more")
     val (longitude, latitude) = middleOf(Crs.transform(placed.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE))
         ?: throw NothingToBuffer("$layer has no line of two points or more")
@@ -82,8 +82,8 @@ fun chordLayer(project: Project, layer: String, name: String, language: String):
     val kept = fields.map { it.name }.toSet()
     var leftOut = 0
     val rows = placed.indices.flatMap { i ->
-        val parts = partsOf(placed[i].geometry)
-        val metricParts = partsOf(inMetres[i])
+        val parts = linePartsOf(placed[i].geometry)
+        val metricParts = linePartsOf(inMetres[i])
         parts.indices.mapNotNull { k ->
             if (parts[k].size < 2) return@mapNotNull null
             val chord = metricParts.getOrNull(k)
