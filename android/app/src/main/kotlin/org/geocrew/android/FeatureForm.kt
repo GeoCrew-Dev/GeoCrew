@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Straighten
@@ -135,7 +136,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  * A new point ([isNew]) is added only by its save, which gets every field that
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
- * changed; [onDelete] deletes it and [onMove] moves it to another layer.
+ * changed; [onDelete] deletes it and [onMove] moves it to another layer;
+ * [onShare] sends it into the team's chat.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS.
  *
@@ -161,6 +163,8 @@ fun FeatureForm(
     onDelete: (() -> Unit)?,
     onMove: (() -> Unit)? = null,
     onReshape: (() -> Unit)? = null,
+    // A team project's feature: it can go into the team's chat.
+    onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -464,6 +468,14 @@ fun FeatureForm(
                             Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.draw_reshape))
+                        }
+                    }
+                    if (onShare != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Forum, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.chat_send_feature))
                         }
                     }
                     if (onMove != null) {
