@@ -13,6 +13,12 @@ class MinCircleTest {
     }
 
     @Test
+    fun aLayerOfNoLongLinesIsSaidSoForLineEnds() {
+        assertEquals(R.string.endpoints_none, endpointsProblems[Workspace.NOTHING_TO_SIMPLIFY])
+        assertNull(endpointsProblems["unsaved"], "said as for any new layer")
+    }
+
+    @Test
     fun straightLinesAloneAreSaidSoForTurnedRectangles() {
         assertEquals(R.string.oriented_box_none, orientedBoxProblems[Workspace.NOTHING_TO_SIMPLIFY])
         assertNull(orientedBoxProblems["unsaved"], "said as for any new layer")

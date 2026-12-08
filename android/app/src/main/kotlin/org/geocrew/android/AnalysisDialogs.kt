@@ -225,6 +225,9 @@ class AnalysisDialogs {
 
     /** Whether the standard deviational ellipse dialog (the tool 标准差椭圆) is open. */
     var ellipsing by mutableStateOf(false)
+
+    /** Whether the line ends to points dialog (the tool 线端点转点) is open. */
+    var ending by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -834,6 +837,21 @@ fun ShowAnalysisDialogs(
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.envelope_left_out, left, name, left),
                         )
+                    }
+                },
+            )
+        }
+        if (ending) {
+            EndpointsDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+                onDismiss = { ending = false },
+                onDone = { about, name ->
+                    ending = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
             )

@@ -617,6 +617,12 @@
         <item quantity="other">已加图层 %1$s；跳过了 %2$d 组不到三个要素或都在一条直线上的</item>
     </plurals>
     <string name="ai_action_layer_ellipse">给图层的要素画标准差椭圆，全部或按字段的每个值</string>
+    <string name="tool_endpoints">线端点转点</string>
+    <string name="endpoints_name">%1$s_端点</string>
+    <string name="endpoints_body">在每条已保存的线的起点和终点各放一个点，带着线原来的值，记下是起点还是终点，放进新的点图层，比如探槽、剖面的两头。多部分的线每部分各有两头。没保存的修改不算。</string>
+    <string name="endpoints_none">这个图层里没有两个点以上的线。</string>
+    <string name="endpoints_failed">没能把线的端点转成点。</string>
+    <string name="ai_action_layer_endpoints">在图层每条线的起点和终点各放一个点</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

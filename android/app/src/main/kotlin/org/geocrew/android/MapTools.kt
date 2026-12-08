@@ -189,6 +189,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     MEAN_CENTRE("mean_centre", R.string.menu_analysis, R.string.tool_mean_centre, Icons.Rounded.CenterFocusStrong),
     ORIENTED_BOX("oriented_box", R.string.menu_analysis, R.string.tool_oriented_box, Icons.Rounded.CropDin),
     ELLIPSE("ellipse", R.string.menu_analysis, R.string.tool_ellipse, Icons.Rounded.Explore),
+    ENDPOINTS("endpoints", R.string.menu_analysis, R.string.tool_endpoints, Icons.Rounded.LinearScale),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

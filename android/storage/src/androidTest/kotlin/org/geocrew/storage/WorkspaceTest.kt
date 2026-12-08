@@ -739,6 +739,39 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theStartAndEndOfEachLineAreMadePoints() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        assertEquals(
+            listOf("[1,2,5]" to true, "[3,4]" to false),
+            endsOf(g("""{"type": "LineString", "coordinates": [[1, 2, 5], [2, 2], [3, 4]]}""")).map { it.first.toString() to it.second },
+        )
+        assertEquals(4, endsOf(g("""{"type": "MultiLineString", "coordinates": [[[0, 0], [1, 1]], [[5, 5], [6, 6]], [[9, 9]]]}""")).size, "a part of one point has no ends")
+        assertTrue(endsOf(g("""{"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}""")).isEmpty())
+
+        run(Workspace.CREATE, """{"name": "端点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "探槽", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "探槽"}""")
+        run(Editing.ADD, """{"layer": "探槽", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.301, 30.6], [114.302, 30.601]]}, "properties": {"名称": "TC1"}}""")
+        assertEquals("unsaved", (run(Workspace.ENDPOINTS, """{"layer": "探槽"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.ENDPOINTS, """{"layer": "地块"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ENDPOINTS, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.ENDPOINTS, """{"layer": "探槽", "language": "zh"}"""))
+        assertEquals("POINT", about.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "探槽_ends" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        val ends = output(run(Workspace.FEATURES, """{"layer": "探槽_ends"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("起点", "终点"), ends.map { it.getValue("properties").jsonObject.getValue("端点").jsonPrimitive.content })
+        assertEquals(listOf("TC1", "TC1"), ends.map { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content })
+        assertEquals(
+            listOf(listOf(114.3, 30.6), listOf(114.302, 30.601)),
+            ends.map { e -> e.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.take(2).map { it.jsonPrimitive.double } },
+        )
+    }
+
+    @Test
     fun theEllipseOfOneStandardDeviationRunsTheWayFeaturesSpread() {
         fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val e = spreadEllipse(pts(0.0, 0.0, 10.0, 10.0, -10.0, -10.0, 1.0, -1.0, -1.0, 1.0))!!

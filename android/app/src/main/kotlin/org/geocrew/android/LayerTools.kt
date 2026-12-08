@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScatterPlot
@@ -254,6 +255,25 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         graph, layers, Workspace.VORONOI, Icons.Rounded.AutoAwesomeMosaic, R.string.tool_voronoi, R.string.voronoi_name,
         R.string.voronoi_body, R.string.nearest_no_layers, R.string.voronoi_failed, onDismiss, onDone,
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
+    )
+
+/** What [EndpointsDialog] says for each failure of layer.endpoints that is not a fault. */
+val endpointsProblems: Map<String, Int> = mapOf(
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.endpoints_none,
+)
+
+/**
+ * The start and end of each line of a layer as points (the tool 线端点转点
+ * under 分析), with its values and which end, in a new layer of points made
+ * with the action layer.endpoints; as [MakeValidDialog], for layers of
+ * lines, the field named in the app's language.
+ */
+@Composable
+fun EndpointsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.ENDPOINTS, Icons.Rounded.LinearScale, R.string.tool_endpoints, R.string.endpoints_name,
+        R.string.endpoints_body, R.string.lines_to_areas_no_layers, R.string.endpoints_failed, onDismiss, onDone,
+        language = true, problems = endpointsProblems,
     )
 
 /** What [OrientedBoxDialog] says for each failure of layer.oriented_box that is not a fault. */
