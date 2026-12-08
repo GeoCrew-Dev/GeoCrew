@@ -88,6 +88,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     AZIMUTH("azimuth", R.string.menu_measure, R.string.tool_azimuth, Icons.Rounded.Explore),
     PICK("pick", R.string.menu_measure, R.string.tool_pick, Icons.Rounded.PinDrop),
     CLINOMETER("clinometer", R.string.menu_measure, R.string.clino_title, Icons.Rounded.Terrain),
+    LINEATION("lineation", R.string.menu_measure, R.string.clino_line_title, Icons.Rounded.Straighten),
     MY_LOCATION("my_location", R.string.menu_location, R.string.my_position, Icons.Rounded.MyLocation),
     TRACK("track", R.string.menu_location, R.string.tool_track, Icons.Rounded.Route),
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),

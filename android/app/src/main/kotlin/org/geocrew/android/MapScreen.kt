@@ -365,6 +365,7 @@ fun MapScreen(
     // Saving a finished track: which layer it goes into (or a new track layer), then its form.
     var trackPicking by remember { mutableStateOf(false) }
     var clinometer by remember { mutableStateOf(false) }
+    var lineationMeter by remember { mutableStateOf(false) }
     var trackNaming by remember { mutableStateOf(false) }
     var trackLayer by remember { mutableStateOf<String?>(null) }
     var discardingTrack by remember { mutableStateOf(false) }
@@ -1701,6 +1702,7 @@ fun MapScreen(
             MapTool.AZIMUTH -> measureOrStop(MeasureMode.AZIMUTH)
             MapTool.PICK -> measureOrStop(MeasureMode.PICK)
             MapTool.CLINOMETER -> clinometer = true
+            MapTool.LINEATION -> lineationMeter = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
             MapTool.SHARE_POSITION -> {
@@ -2284,6 +2286,17 @@ fun MapScreen(
             },
             onRecord = null,
             onDismiss = { clinometer = false },
+        )
+    }
+    // The same for a lineation, along the phone's long edge.
+    if (lineationMeter) {
+        ClinometerScreen(
+            declination = remember {
+                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
+            },
+            onRecord = null,
+            onDismiss = { lineationMeter = false },
+            line = true,
         )
     }
     if (trackPicking) {
