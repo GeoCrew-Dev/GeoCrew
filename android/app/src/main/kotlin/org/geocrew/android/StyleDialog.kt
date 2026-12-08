@@ -79,7 +79,13 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.files.NaturalOrder
 
 /** One value of a categorized style's field and the colour it is drawn in. */
-data class StyleClass(val value: String, val color: Color)
+data class StyleClass(val value: String, val color: Color, val scale: Float? = null)
+
+/** The sizes a class can take, as times the layer's own size or width: null for the layer's. */
+val CLASS_SCALES: List<Float?> = listOf(null, 0.6f, 1.5f, 2f)
+
+/** The class size after [scale] in [CLASS_SCALES], round to the first; one not listed goes back to the first too. */
+fun nextScale(scale: Float?): Float? = CLASS_SCALES[(CLASS_SCALES.indexOf(scale) + 1) % CLASS_SCALES.size]
 
 /** One range of a graduated style's field, from [from] up to [to] (the last range takes [to] too), and its colour. */
 data class StyleRange(val from: Double, val to: Double, val color: Color)
@@ -128,6 +134,21 @@ data class LayerStyle(
 
     private val byValue: Map<String, String> by lazy { classes.associate { it.value to mapColor(it.color) } }
     private val byRange: List<String> by lazy { ranges.orEmpty().map { mapColor(it.color) } }
+    private val scales: Map<String, Float> by lazy { classes.mapNotNull { c -> c.scale?.let { c.value to it } }.toMap() }
+
+    // How many times its layer's size or width a feature with [properties] is drawn: only a categorized style's classes say.
+    private fun scaleFor(properties: JsonObject?): Float {
+        if (ranges != null || scales.isEmpty()) return 1f
+        val field = field ?: return 1f
+        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return 1f
+        return scales[value] ?: 1f
+    }
+
+    /** A point's size for a feature with [properties], its class's own where it has one. */
+    fun sizeFor(properties: JsonObject?): Float = size * scaleFor(properties)
+
+    /** A line's width for a feature with [properties], its class's own where it has one. */
+    fun widthFor(properties: JsonObject?): Float = width * scaleFor(properties)
 
     /** The colour a feature with [properties] is drawn in, as MapLibre takes it (see [mapColor]). */
     fun mapColorFor(properties: JsonObject?): String {
@@ -162,7 +183,13 @@ data class LayerStyle(
                 method?.let { put("method", it.name.lowercase()) }
             } else {
                 putJsonArray("classes") {
-                    for (c in classes) addJsonObject { put("value", c.value); put("color", colorHex(c.color)) }
+                    for (c in classes) {
+                        addJsonObject {
+                            put("value", c.value)
+                            put("color", colorHex(c.color))
+                            c.scale?.let { put("scale", it.toDouble()) }
+                        }
+                    }
                 }
             }
         }
@@ -195,7 +222,9 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         val o = c as? JsonObject ?: return@mapNotNull null
         val value = (o["value"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         val shown = (o["color"] as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: return@mapNotNull null
-        StyleClass(value, shown)
+        // A size the style left out, or one past what the action takes, is the layer's own.
+        val scale = (o["scale"] as? JsonPrimitive)?.floatOrNull?.takeIf { it in 0.25f..4f }
+        StyleClass(value, shown, scale)
     }
     val ranges = (style?.get("ranges") as? JsonArray)?.mapNotNull { r ->
         val o = r as? JsonObject ?: return@mapNotNull null
@@ -575,7 +604,15 @@ fun StyleDialog(
                 StyleMode.CATEGORIZED -> {
                     val chosen = field
                     FieldChips(fields, chosen) { if (it != chosen) categorize(it) }
-                    classes.forEachIndexed { i, c -> ClassRow(c.value, c.color) { picking = Pick.Class(i) } }
+                    classes.forEachIndexed { i, c ->
+                        // A point's or a line's class can be drawn bigger or smaller than the rest; an area's keeps its outline.
+                        val resize: (() -> Unit)? = if (point || !area) {
+                            { classes = classes.mapIndexed { j, k -> if (j == i) k.copy(scale = nextScale(k.scale)) else k } }
+                        } else {
+                            null
+                        }
+                        ClassRow(c.value, c.color, c.scale, resize) { picking = Pick.Class(i) }
+                    }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
                     // Values past the most a style lists go to "Other": the user is told how many.
                     val leftOut = chosen?.let { remember(features, it, classes) { valuesLeftOut(features, it, classes) } } ?: 0
@@ -816,7 +853,7 @@ private fun FieldChips(fields: List<String>, chosen: String?, onChoose: (String)
 
 // A value of a categorized style and its colour; a tap chooses another.
 @Composable
-private fun ClassRow(value: String, color: Color, onClick: () -> Unit) {
+private fun ClassRow(value: String, color: Color, scale: Float? = null, onResize: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -824,7 +861,18 @@ private fun ClassRow(value: String, color: Color, onClick: () -> Unit) {
         ColorDot(color, 24.dp)
         Spacer(Modifier.width(12.dp))
         Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onResize != null) {
+            val times = scaleText(scale)
+            val described = stringResource(R.string.style_class_size, times)
+            TextButton(onClick = onResize, modifier = Modifier.semantics { contentDescription = described }) { Text(times) }
+        }
     }
+}
+
+/** A class's size as its row shows it: "×1" for the layer's own, "×1.5" for half as big again. */
+fun scaleText(scale: Float?): String {
+    val s = scale ?: 1f
+    return "×" + if (s == s.roundToInt().toFloat()) s.roundToInt().toString() else String.format(Locale.ROOT, "%.2f", s).trimEnd('0')
 }
 
 @Composable
