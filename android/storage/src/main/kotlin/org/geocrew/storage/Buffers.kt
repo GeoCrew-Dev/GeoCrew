@@ -59,6 +59,8 @@ fun bufferArgs(source: File, layer: String, metric: String, metres: Double, srs:
     "read", "--oo", "LIST_ALL_TABLES=NO", "--input-layer", layer, source.path,
     "!", "reproject", "--dst-crs", metric,
     "!", "buffer", "--distance", String.format(Locale.ROOT, "%.3f", metres),
+    // The step keeps the layer's own geometry type (points, say); what it makes is areas.
+    "!", "set-geom-type", "--layer-only", "--geometry-type", "POLYGON",
     "!", "reproject", "--dst-crs", srs,
     "!", "write", "--output-format", "GPKG", "--output-layer", out, made.path,
 )
