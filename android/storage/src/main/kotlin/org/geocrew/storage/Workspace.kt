@@ -1386,6 +1386,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            SHAPE, "Shape of areas",
+            "Adds a layer of areas to the open project: a copy of the saved areas of a layer with their values and how each is " +
+                "shaped: how round it is (4πA over the perimeter squared: 1 for a circle, about 0.785 for a square, near 0 for a long " +
+                "thin strip), how many times longer than wide its smallest turned rectangle is, worked out in metres in a projection " +
+                "centred on the layer, and which way that rectangle's long side runs (0 up to 180 clockwise from north), in fields " +
+                "named in the language given (紧凑度, 长宽比 and 长轴方位角 for zh, compactness, elongation and azimuth for en; " +
+                "numbered when taken; empty for an area with no width), such as to tell long lenses from round stocks, in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _shape unless given). Only for a layer of areas; the " +
+                "layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "岩体", "name": "岩体_形状", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_shape"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                shapeLayer(project, layer, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CHORDS, "Start to end lines",
             "Adds a layer of lines to the open project: a straight line from the start to the end of each saved line of a layer (of " +
                 "each part of a multipart line), such as for the overall trend of a fault or a vein, with the line's values, the " +
@@ -2435,6 +2462,9 @@ class Workspace(private val projects: Projects) {
 
         /** Adds a layer of the lines of a layer joined where they meet end to end, of all or of each value of a field. */
         const val JOIN_LINES = "layer.join_lines"
+
+        /** Adds a copy of a layer of areas with how round and how long each is and which way it runs. */
+        const val SHAPE = "layer.shape"
 
         /** Adds a layer of a straight line from the start to the end of each line of a layer. */
         const val CHORDS = "layer.chords"

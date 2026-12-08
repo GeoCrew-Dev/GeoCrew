@@ -13,6 +13,13 @@ class MinCircleTest {
     }
 
     @Test
+    fun anEmptyLayerOfAreasIsSaidSoForShapes() {
+        assertEquals(R.string.shape_none, shapeProblems[Workspace.NOTHING_TO_SIMPLIFY])
+        assertEquals(R.string.boundaries_no_layers, shapeProblems[Workspace.NOT_AREAS])
+        assertNull(shapeProblems["unsaved"], "said as for any new layer")
+    }
+
+    @Test
     fun closedLinesAloneAreSaidSoForStartToEndLines() {
         assertEquals(R.string.chords_none, chordsProblems[Workspace.NOTHING_TO_SIMPLIFY])
         assertEquals(R.string.lines_to_areas_no_layers, chordsProblems[Workspace.NOT_LINES])

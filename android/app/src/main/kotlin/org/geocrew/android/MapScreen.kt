@@ -1859,6 +1859,7 @@ fun MapScreen(
             MapTool.INSCRIBED -> analysis.inscribing = true
             MapTool.JOIN_LINES -> analysis.joiningLines = true
             MapTool.CHORDS -> analysis.chording = true
+            MapTool.SHAPE -> analysis.shaping = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

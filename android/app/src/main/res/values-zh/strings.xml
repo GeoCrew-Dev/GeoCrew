@@ -648,6 +648,12 @@
         <item quantity="other">已加图层 %1$s；跳过了 %2$d 条首尾在同一处的线</item>
     </plurals>
     <string name="ai_action_layer_chords">给图层的每条线画首尾连线，带曲折度和方位角</string>
+    <string name="tool_shape">形状指标</string>
+    <string name="shape_name">%1$s_形状</string>
+    <string name="shape_body">把已保存的面连同原来的值复制到新图层，加上每个面的形状：紧凑度（圆是 1，正方形约 0.79，细长条接近 0）、长宽比和长轴方位角，比如区分长条的透镜体和圆的岩株。按实地的米算，不管图层用什么坐标。没保存的修改不算。</string>
+    <string name="shape_none">图层里没有已保存的面。</string>
+    <string name="shape_failed">没能算出形状。</string>
+    <string name="ai_action_layer_shape">复制面图层并给每个面加上紧凑度、长宽比和长轴方位角</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Pentagon
+import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapCalls
@@ -255,6 +256,26 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         graph, layers, Workspace.VORONOI, Icons.Rounded.AutoAwesomeMosaic, R.string.tool_voronoi, R.string.voronoi_name,
         R.string.voronoi_body, R.string.nearest_no_layers, R.string.voronoi_failed, onDismiss, onDone,
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
+    )
+
+/** What [ShapeDialog] says for each failure of layer.shape that is not a fault. */
+val shapeProblems: Map<String, Int> = mapOf(
+    Workspace.NOT_AREAS to R.string.boundaries_no_layers,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.shape_none,
+)
+
+/**
+ * A copy of a layer of areas with how round and how long each is and which
+ * way it runs (the tool 形状指标 under 分析), made with the action
+ * layer.shape; as [MakeValidDialog], for layers of areas, the fields named in
+ * the app's language.
+ */
+@Composable
+fun ShapeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.SHAPE, Icons.Rounded.SquareFoot, R.string.tool_shape, R.string.shape_name,
+        R.string.shape_body, R.string.boundaries_no_layers, R.string.shape_failed, onDismiss, onDone,
+        language = true, problems = shapeProblems,
     )
 
 /** What [ChordsDialog] says for each failure of layer.chords that is not a fault. */

@@ -943,6 +943,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun howRoundAnAreaIsGoesFromNearlyNothingToOne() {
+        assertNull(compactness(0.0, 10.0))
+        assertNull(compactness(10.0, 0.0))
+        assertEquals(1.0, compactness(kotlin.math.PI * 25, 2 * kotlin.math.PI * 5)!!, 1e-12, "a circle")
+        assertEquals(kotlin.math.PI / 4, compactness(100.0, 40.0)!!, 1e-12, "a square")
+        assertTrue(compactness(100.0, 202.0)!! < 0.05, "a strip of 100 by 1")
+    }
+
+    @Test
+    fun theShapeOfEachAreaIsAddedToACopy() {
+        run(Workspace.CREATE, """{"name": "形状", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "岩体", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "探槽", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "岩体"}""")
+        // About 96 m wide and 444 m long, north and south.
+        run(Editing.ADD, """{"layer": "岩体", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.301, 30.6], [114.301, 30.604], [114.3, 30.604], [114.3, 30.6]]]}, "properties": {"名称": "长条"}}""")
+        assertEquals("unsaved", (run(Workspace.SHAPE, """{"layer": "岩体"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.SHAPE, """{"layer": "探槽"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SHAPE, """{"layer": "空面"}""") as Outcome.Failed).code)
+
+        output(run(Workspace.SHAPE, """{"layer": "岩体", "language": "zh"}"""))
+        val area = output(run(Workspace.FEATURES, """{"layer": "岩体_shape"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = area.getValue("properties").jsonObject
+        assertEquals("长条", properties.getValue("名称").jsonPrimitive.content)
+        assertEquals(4.63, properties.getValue("长宽比").jsonPrimitive.double, 0.1)
+        val azimuth = properties.getValue("长轴方位角").jsonPrimitive.double
+        assertTrue(minOf(azimuth, 180 - azimuth) < 0.5, "north and south, $azimuth")
+        // 4π × 96 × 444 over (2 × (96 + 444)) squared.
+        assertEquals(0.46, properties.getValue("紧凑度").jsonPrimitive.double, 0.02)
+        assertEquals(5, area.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonArray.size, "the area as it was")
+    }
+
+    @Test
     fun aLineFromStartToEndSaysHowStraightAndWhichWayALineRuns() {
         fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         assertNull(chordOf(pts(1.0, 1.0)))

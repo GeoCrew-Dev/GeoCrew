@@ -237,6 +237,9 @@ class AnalysisDialogs {
 
     /** Whether the start to end lines dialog (the tool 首尾连线) is open. */
     var chording by mutableStateOf(false)
+
+    /** Whether the shape of areas dialog (the tool 形状指标) is open. */
+    var shaping by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -965,6 +968,21 @@ fun ShowAnalysisDialogs(
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.oriented_box_left_out, left, name, left),
                         )
+                    }
+                },
+            )
+        }
+        if (shaping) {
+            ShapeDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+                onDismiss = { shaping = false },
+                onDone = { about, name ->
+                    shaping = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
             )

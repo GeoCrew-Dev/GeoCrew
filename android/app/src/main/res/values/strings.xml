@@ -675,6 +675,12 @@
         <item quantity="other">Added the layer %1$s; %2$d lines that end where they start were skipped</item>
     </plurals>
     <string name="ai_action_layer_chords">Draw a straight line from the start to the end of each line of a layer, with how straight it is and its bearing</string>
+    <string name="tool_shape">Shape of areas</string>
+    <string name="shape_name">%1$s shape</string>
+    <string name="shape_body">Copies the saved areas, with their values, into a new layer and adds how each is shaped: how round it is (1 for a circle, about 0.79 for a square, near 0 for a long thin strip), how many times longer than wide it is, and which way its long side runs, such as to tell long lenses from round stocks. Measured on the ground, whatever the layer\'s coordinates. Unsaved edits are left out.</string>
+    <string name="shape_none">The layer has no saved area.</string>
+    <string name="shape_failed">The shapes could not be worked out.</string>
+    <string name="ai_action_layer_shape">Copy a layer of areas with how round and how long each area is and which way it runs</string>
     <string name="ai_action_layer_collect">Put the parts of a layer\'s features together into multipart features</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
