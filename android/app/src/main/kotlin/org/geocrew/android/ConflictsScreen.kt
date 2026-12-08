@@ -43,7 +43,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +60,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.Workspace
 
 // Kinds of conflict (protocol v1 6.5).
 private const val VALUE = "value"
@@ -102,6 +105,14 @@ fun ConflictsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeat
             return@LaunchedEffect
         }
         load()
+        // Who may settle follows who leads: when the lead or this member's access changes (protocol v1 10.2), the
+        // team is read again, then the list, so a new leader gets the buttons without waiting for a sync.
+        val id = (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.text("id") ?: return@LaunchedEffect
+        graph.followTeam(id) { m ->
+            if (!rereadsTeam(m.text("type"))) return@followTeam
+            graph.invoke(SyncActions.MEMBERS)
+            withContext(Dispatchers.Main) { load() }
+        }
     }
 
     fun settle(id: String, choose: String) = scope.launch {
@@ -159,6 +170,13 @@ fun ConflictsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeat
         )
     }
 }
+
+/**
+ * Whether a message of the team's realtime channel of [type] calls for the
+ * team to be read again before the conflicts: on connecting, and when this
+ * member's access changed, as on taking over the lead.
+ */
+internal fun rereadsTeam(type: String?): Boolean = type == "hello" || type == "access_changed"
 
 @Composable
 private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onSettle: (String) -> Unit, onShow: (() -> Unit)?) {
