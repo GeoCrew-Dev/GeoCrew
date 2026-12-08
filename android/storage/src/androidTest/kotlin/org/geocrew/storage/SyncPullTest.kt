@@ -29,6 +29,9 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.sync.Level
+import org.geocrew.core.sync.MyAccess
+import org.geocrew.core.sync.Narrowed
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.SyncClient
 import org.geocrew.core.sync.Transport
@@ -247,6 +250,111 @@ class SyncPullTest {
         output(run(SyncActions.MEMBERS))
         output(run(SyncActions.NOW))
         assertTrue(project.data { Outbox.fidOf(it, "L2", "h1") } != null, server.pulls.toString())
+    }
+
+    private fun shared(id: String, name: String) = """{"id": "$id", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+        "name": ${field(name, 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+
+    // Row [id] of [layer], made by member [owner]; this phone is m2.
+    private fun made(layer: String, id: String, owner: String, seq: Long) =
+        """{"layer": "$layer", "id": "$id", "owner": "$owner", "conflicted": false, "deleted": null, "fields": {"f1": ${field(id, seq)}, "geom": ${point(114.3, seq)}}}"""
+
+    private fun photo(id: String, layer: String, row: String, seq: Long) = """{"layer": "attachments", "id": "$id", "conflicted": false, "deleted": null,
+        "fields": {"target_layer": ${value("\"$layer\"", seq)}, "target_row": ${value("\"$row\"", seq)}, "file": ${value("\"${"0".repeat(64)}\"", seq)},
+        "thumb": ${value("null", seq)}, "type": ${value("\"image/jpeg\"", seq)}, "size": ${value("18", seq)},
+        "name": ${value("\"$id.jpg\"", seq)}, "meta": ${value("null", seq)}}}"""
+
+    // This member's access at [version], seeing [layers] (id to view_rows).
+    private fun accessSeeing(version: Int, layers: Map<String, String>) =
+        """{"access_version": $version, "leader": false, "permissions": {"view_rows": "all", "keep_rows": "all"}, "layers": {""" +
+            layers.entries.joinToString { (id, view) -> """"$id": {"view_layer": true, "view_rows": "$view"}""" } + "}}"
+
+    private fun here(layer: String, row: String): Boolean {
+        val project = workspace.current!!
+        val l = project.layers.first { it.id == layer }
+        val fid = project.data { Outbox.fidOf(it, layer, row) } ?: return false
+        return project.target(l.name).store.feature(fid) != null
+    }
+
+    private fun attachments(): List<String?> = workspace.current!!.data { rows(it, "SELECT uuid FROM geocrew_attachments ORDER BY uuid") }.map { it["uuid"] }
+
+    @Test
+    fun rowsOfOthersGoWhenOnlyOnesOwnShowAndOnesOwnStay() {
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 1}"""
+        server.accessInfo = accessSeeing(1, mapOf("L1" to "all", "L2" to "all"))
+        server.pages[0] = """{"layers": [${shared("L1", "野外点")}, ${shared("L2", "钻孔")}], "rows": [
+            ${made("L1", "r1", "m1", 2)}, ${made("L1", "r2", "m2", 3)}, ${made("L2", "h1", "m1", 4)},
+            ${photo("a1", "L1", "r1", 5)}, ${photo("a2", "L1", "r2", 5)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        assertTrue(here("L1", "r1") && here("L1", "r2") && here("L2", "h1"))
+        assertEquals(listOf("a1", "a2"), attachments())
+
+        // 野外点 now shows this member only the rows they made (protocol v1 10.4 step 2): 张三's goes, with its photo.
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 2}"""
+        server.accessInfo = accessSeeing(2, mapOf("L1" to "own", "L2" to "all"))
+        output(run(SyncActions.NOW))
+        assertFalse(here("L1", "r1"), "张三's row goes")
+        assertTrue(here("L1", "r2"), "one's own stays")
+        assertTrue(here("L2", "h1"), "a layer still seen whole keeps everyone's rows")
+        assertEquals(listOf("a2"), attachments(), "the photo on one's own row stays")
+        val project = workspace.current!!
+        assertNull(project.data { Outbox.fidOf(it, "L1", "r1") }, "its row id goes too")
+        assertEquals(setOf("L1", "L2"), project.layers.map { it.id }.toSet())
+        project.data { ds ->
+            val kept = rows(ds, "SELECT key, value FROM ${ProjectFormat.PROJECT_TABLE}").associate { it["key"] to it["value"] }
+            assertNull(kept[ProjectFormat.NARROWED_KEY], "done, so no longer queued")
+        }
+
+        // Done once: the next sync takes nothing more.
+        output(run(SyncActions.NOW))
+        assertTrue(here("L1", "r2") && here("L2", "h1"))
+    }
+
+    @Test
+    fun aLayerNoLongerSeenLosesTheOthersRows() {
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 1}"""
+        server.accessInfo = accessSeeing(1, mapOf("L1" to "all", "L2" to "all"))
+        server.pages[0] = """{"layers": [${shared("L1", "野外点")}, ${shared("L2", "钻孔")}], "rows": [
+            ${made("L1", "r1", "m1", 2)}, ${made("L2", "h1", "m1", 3)}, ${made("L2", "h2", "m2", 4)}, ${photo("a1", "L2", "h1", 5)}],
+            "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        assertTrue(here("L2", "h1") && here("L2", "h2"))
+
+        // 钻孔 is no longer seen at all.
+        server.workspaceInfo = """{"id": "w2", "name": "野外组", "leader": "m1", "access_version": 2}"""
+        server.accessInfo = accessSeeing(2, mapOf("L1" to "all"))
+        output(run(SyncActions.NOW))
+        assertFalse(here("L2", "h1"), "张三's hole goes")
+        assertTrue(attachments().isEmpty(), "with its photo")
+        assertTrue(here("L2", "h2"), "the hole this member made stays")
+        assertTrue(here("L1", "r1"), "other layers are not touched")
+        assertEquals(setOf("L1", "L2"), workspace.current!!.layers.map { it.id }.toSet(), "the layer itself stays")
+    }
+
+    @Test
+    fun aRowNoLongerSeenWithAnEditNotSentStaysTheEditMarkedNotAccepted() {
+        server.pages[0] = """{"layers": [${shared("L1", "野外点")}], "rows": [
+            ${made("L1", "r1", "m1", 2)}, ${made("L1", "r2", "m1", 3)}, ${made("L1", "r3", "m2", 4)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+        // This member edited 张三's r1 and has not sent it yet when only their own rows come to show.
+        val r1 = project.data { Outbox.fidOf(it, "L1", "r1") }!!
+        run(Editing.START, """{"layer": "野外点"}""")
+        output(run(Editing.VALUES, """{"layer": "野外点", "fid": $r1, "values": {"点名": "改过"}}"""))
+        output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        val sync = ProjectSync(project, SyncClient(server), SyncAccount("http://fake", "w2", "m2", "t2"))
+        val now = MyAccess(2, false, mapOf("view_rows" to Level.ALL), mapOf("L1" to mapOf("view_layer" to Level.ALL, "view_rows" to Level.OWN)))
+        ProjectSync.queueNarrowing(project, Narrowed(ownOnly = setOf("L1")), now)
+        sync.pull(100)
+
+        assertTrue(here("L1", "r1"), "the row with the edit stays")
+        assertEquals("改过", project.target("野外点").store.feature(r1)!!.properties["点名"]?.jsonPrimitive?.contentOrNull, "and so does the edit")
+        assertFalse(here("L1", "r2"), "张三's other row goes")
+        assertTrue(here("L1", "r3"), "one's own stays")
+        val refused = Rejected.list(project).single().jsonObject
+        assertEquals("forbidden", refused.getValue("reason").jsonPrimitive.content, "not accepted, not dropped (protocol v1 4.6)")
+        assertEquals(listOf("点名"), refused.getValue("fields").jsonArray.map { it.jsonPrimitive.content })
+        assertTrue(project.data { Outbox.pending(it) }.isEmpty(), "sent no more")
     }
 
     @Test
