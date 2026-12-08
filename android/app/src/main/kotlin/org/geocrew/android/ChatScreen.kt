@@ -369,7 +369,10 @@ private fun FailureDialog(text: String, onDismiss: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ConversationScreen(graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit, onPlace: (lon: Double, lat: Double) -> Unit) {
+fun ConversationScreen(
+    graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit,
+    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit,
+) {
     val messages = remember { mutableStateListOf<JsonObject>() }
     var more by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<JsonObject?>(null) }
@@ -718,7 +721,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, player.playing, onPlace, ::openFile, ::pathOf, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, onFeature, ::openFile, ::pathOf, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -810,7 +813,8 @@ private fun JsonObject.reactors(e: String): List<String> =
 
 @Composable
 private fun Bubble(
-    m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit, onFile: (JsonObject) -> Unit,
+    m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit,
+    onFeature: (String, Long) -> Unit, onFile: (JsonObject) -> Unit,
     pathOf: suspend (String) -> String?, onReact: (String, Boolean) -> Unit, modifier: Modifier,
 ) {
     val mine = m.text("mine") == "true"
@@ -830,6 +834,9 @@ private fun Bubble(
                 if (m.text("deleted") == "true") {
                     Text(stringResource(R.string.chat_deleted), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     return@Column
+                }
+                if (mentionsMe(m, me)) {
+                    Text(stringResource(R.string.chat_mentions_you), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 m.text("reply_to")?.let { r ->
                     val quoted = all.firstOrNull { it.text("id") == r }
@@ -875,9 +882,12 @@ private fun Bubble(
                 (m["ref"] as? JsonObject)?.let { ref ->
                     val lon = (ref["lon"] as? JsonPrimitive)?.doubleOrNull
                     val lat = (ref["lat"] as? JsonPrimitive)?.doubleOrNull
+                    val here = featureHere(ref)
                     when {
                         ref.text("hidden") == "true" -> Text(stringResource(R.string.chat_hidden), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         lon != null && lat != null -> AssistChip(onClick = { onPlace(lon, lat) }, label = { Text(stringResource(R.string.chat_place)) }, leadingIcon = { Icon(Icons.Rounded.Place, null) })
+                        here != null -> AssistChip(onClick = { onFeature(here.first, here.second) }, label = { Text(stringResource(R.string.chat_feature)) }, leadingIcon = { Icon(Icons.Rounded.Place, null) })
+                        ref.text("kind") == "feature" -> Text(stringResource(R.string.chat_feature_not_here), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         else -> Text(stringResource(R.string.chat_feature), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -911,6 +921,18 @@ private fun Bubble(
         }
     }
 }
+
+/** Where the feature a message points at ([ref]) is on this phone: its layer's name and fid, once it has been here. */
+internal fun featureHere(ref: JsonObject): Pair<String, Long>? {
+    if (ref.text("kind") != "feature" || ref.text("hidden") == "true") return null
+    val layer = ref.text("layer_name") ?: return null
+    return (ref["fid"] as? JsonPrimitive)?.longOrNull?.let { layer to it }
+}
+
+/** Whether message [m] @-mentions [me]; one's own messages never. */
+internal fun mentionsMe(m: JsonObject, me: String?): Boolean =
+    me != null && m.text("mine") != "true" && m.text("deleted") != "true" &&
+        (m["mentions"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull == me }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.longOrNull ?: 0

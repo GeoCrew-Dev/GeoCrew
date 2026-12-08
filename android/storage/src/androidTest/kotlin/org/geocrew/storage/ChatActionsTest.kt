@@ -243,4 +243,28 @@ class ChatActionsTest {
         output(run(ChatActions.SEND, """{"channel": "lobby", "feature": {"layer": "$layerId", "row": "$row"}}"""))
         assertEquals(row, server.messages.last().getValue("ref").jsonObject.getValue("row").jsonPrimitive.content)
     }
+
+    @Test
+    fun aFeatureInAMessageSaysWhereItIsOnThisPhone() {
+        run(Workspace.CREATE, """{"name": "要素在哪", "language": "zh"}""")
+        val project = workspace.current!!
+        SyncAccounts(accountsDir).put(project.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        project.link("w1")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val added = output(run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D003"}}"""))
+        val saved = output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        val fid = saved.getValue("fids").jsonObject.getValue(added.getValue("fid").jsonPrimitive.content).jsonPrimitive.long
+        val layerId = project.layers.single().id
+        val row = project.rowId(layerId, fid)!!
+
+        val sent = output(run(ChatActions.SEND, """{"channel": "lobby", "text": "D003", "feature": {"layer": "野外点", "fid": $fid}}""")).getValue("ref").jsonObject
+        assertEquals("野外点", sent.getValue("layer_name").jsonPrimitive.content)
+        assertEquals(fid, sent.getValue("fid").jsonPrimitive.long)
+        // A row this phone has not had yet: the team's ids alone, nothing to open.
+        output(run(ChatActions.SEND, """{"channel": "lobby", "feature": {"layer": "$layerId", "row": "not-here-yet"}}"""))
+        val listed = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.map { it.jsonObject.getValue("ref").jsonObject }
+        assertEquals(listOf(fid, null), listed.map { it["fid"]?.jsonPrimitive?.long })
+        assertEquals(listOf(row, "not-here-yet"), listed.map { it.getValue("row").jsonPrimitive.content })
+    }
 }

@@ -366,6 +366,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             is Screen.Conversation -> ConversationScreen(
                 graph, screen.name, screen.channel, screen.title, onBack = ::pop,
                 onPlace = { lon, lat -> backToMap(Zoom("", bounds = listOf(lon, lat, lon, lat))) },
+                onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) },
             )
             is Screen.Table -> AttributeTableScreen(graph, screen.name, screen.layer, onBack = ::pop, onFeature = { backToMap(Zoom(screen.layer, it)) })
         }
