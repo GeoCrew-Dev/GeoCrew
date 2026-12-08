@@ -16,7 +16,7 @@
 | 7. 把要素发到聊天，@ 队友 | CI 通过 | feat(android): send features to the chat and mention teammates |
 | 顺手修：任务 7 的 lint（提示文字的读法） | CI 通过 | fix(android): read the sent-to-chat note as a composable resource |
 | 8. 分级样式手动改分界，加现成的色带 | CI 通过 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
-| 9. 属性表里选几行，一起删、一起转移 | 本地已提交 | feat(android): pick rows in the attribute table to delete or move them |
+| 9. 属性表里选几行，一起删、一起转移 | CI 通过 | feat(android): pick rows in the attribute table to delete or move them |
 | 10. 权限收窄后去掉看不到的行 | 本地已提交 | feat(android): drop rows a member can no longer see |
 | 顺手修：产状样式的测试期望 | CI 通过 | test(android): expect the schema to turn down a style's attitude that is no boolean |
 | backlog：属性表搜索写几个条件 | 本地已提交 | feat(android): search the attribute table by several conditions at once |
@@ -29,6 +29,8 @@
 | backlog：长线上重复标注 | 本地已提交 | feat(android): label a long line again along it |
 | backlog：标注按比例尺显隐 | 本地已提交 | feat(android): show a layer's labels only once the map is zoomed in |
 | backlog：合规清单里"联网权限从哪来"核实了 | 本地已提交 | docs: say which library brings in the network permission |
+| 顺手修：批量删除不写要素时的测试期望 | CI 通过 | test(android): expect a delete naming no feature to be refused by the action |
+| backlog：编辑久了日志会重写一次，不再一直变长 | 本地已提交 | fix(android): keep a layer's edit journal short during a long edit |
 
 ## 手机上要看什么
 
@@ -88,6 +90,8 @@
 - 标注按比例尺显隐：两档用的是地图的 11 级和 14 级，手册里写成屏幕"十几公里宽""两公里宽"，是按竖屏手机估的，各地纬度和手机屏幕不同会差一些；要不要写成比例尺（如 1:10 万）请负责人看过再定。动作里 label_zoom 可以填 0 到 22 的任何数，地图按不超过它的那一档显示。
 
 - 合规清单的联网权限：看的是 Maven Central 上 MapLibre 13.7.1 的 AAR 里的清单，没有看 CI 构建出的合并清单。这是文档改动，没有测试。
+
+- 编辑日志重写：256 行和「改动要素数的 4 倍」两个数是估的，没在真机上量过重写一次要多久；重写和原来一样先写新文件再换掉，崩溃时留下的是完整的旧日志或新日志。崩溃恢复后新要素的临时编号可能和撤销掉的新要素重复，这时撤销记录本来就没了，不影响。
 
 ## 待负责人决定
 

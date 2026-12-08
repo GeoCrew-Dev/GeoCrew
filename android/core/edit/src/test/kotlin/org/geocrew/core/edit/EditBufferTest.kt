@@ -141,6 +141,23 @@ class EditBufferTest {
     }
 
     @Test
+    fun aLongEditKeepsTheJournalShort() {
+        val a = store.put("a")
+        val b = store.put("b")
+        for (i in 1..1000) buffer.changeValues(a, json("""{"rock": "a$i"}"""))
+        val new = buffer.add(point(3, 3), json("""{"rock": "c"}"""))
+        buffer.delete(b)
+        for (i in 1..1000) buffer.changeGeometry(new.fid, point(i, i))
+        assertTrue(journal.entries().size < 300, "the journal holds ${journal.entries().size} lines for three edited features")
+        val view = buffer.features()
+        val restarted = EditBuffer(store, journal)
+        assertEquals(Recovery.RESTORED, restarted.recover())
+        assertEquals(view, restarted.features(), "written again, the journal still brings back every edit")
+        buffer.save()
+        assertEquals(listOf("a1000", "c"), store.rows.values.map { (it.properties["rock"] as JsonPrimitive).content })
+    }
+
+    @Test
     fun aSaveThatWentThroughIsNotDoneTwice() {
         val a = store.put("a")
         buffer.changeValues(a, json("""{"rock": "a2"}"""))
