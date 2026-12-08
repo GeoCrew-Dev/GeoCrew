@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatShapes
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.ScatterPlot
@@ -108,6 +109,20 @@ fun CentroidsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
     NewLayerDialog(
         graph, layers, Workspace.CENTROIDS, Icons.Rounded.CenterFocusStrong, R.string.tool_centroids, R.string.centroids_name,
         R.string.centroids_body, R.string.simplify_no_layers, R.string.centroids_failed, onDismiss, onDone,
+    )
+
+/**
+ * A point at each vertex of the lines or areas of a layer (the tool 折点转点
+ * under 分析), with its values and its place along the feature, in a new
+ * layer of points made with the action layer.vertices; as [MakeValidDialog],
+ * for layers of lines and areas, the field named in the app's language.
+ */
+@Composable
+fun VerticesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.VERTICES, Icons.Rounded.Grain, R.string.tool_vertices, R.string.vertices_name,
+        R.string.vertices_body, R.string.simplify_no_layers, R.string.vertices_failed, onDismiss, onDone,
+        language = true,
     )
 
 /**

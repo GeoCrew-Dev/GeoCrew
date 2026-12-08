@@ -561,6 +561,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun eachVertexOfTheLinesAndAreasIsMadeAPointNumberedAlongItsFeature() {
+        run(Workspace.CREATE, """{"name": "折点转点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "地块", "name": "vertex", "type": "string"}""")
+        for (l in listOf("路线", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6], [114.31, 30.61]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.32, 30.6], [114.32, 30.62], [114.3, 30.6]]]}, "properties": {"名称": "甲", "vertex": "旧"}}""")
+        assertEquals("unsaved", (run(Workspace.VERTICES, """{"layer": "路线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.VERTICES, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.VERTICES, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.VERTICES, """{"layer": "路线", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "路线_vertices" }
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val points = output(run(Workspace.FEATURES, """{"layer": "路线_vertices"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf(1, 2, 3), points.map { it.getValue("properties").jsonObject.getValue("折点序号").jsonPrimitive.int })
+        assertEquals(listOf("L1"), points.map { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }.distinct(), "its values kept")
+        assertEquals(
+            listOf(listOf(114.3, 30.6), listOf(114.31, 30.6), listOf(114.31, 30.61)),
+            points.map { f -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double } },
+        )
+
+        run(Workspace.VERTICES, """{"layer": "地块", "language": "en"}""")
+        val corners = output(run(Workspace.FEATURES, """{"layer": "地块_vertices"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf(1, 2, 3), corners.map { it.getValue("vertex2").jsonPrimitive.int }, "the closing point left out; the field taken, so numbered")
+        assertEquals("旧", corners.first().getValue("vertex").jsonPrimitive.content)
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

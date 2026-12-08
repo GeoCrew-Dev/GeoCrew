@@ -66,11 +66,7 @@ fun inArea(point: DoubleArray, geometry: JsonObject?): Boolean = partsOf(geometr
 }
 
 /** The name of the field of counts in [language], numbered when [taken] has it. */
-fun countField(language: String, taken: Collection<String>): String {
-    val base = if (language == "zh") "点数" else "points"
-    if (base !in taken) return base
-    return generateSequence(2) { it + 1 }.map { "$base$it" }.first { it !in taken }
-}
+fun countField(language: String, taken: Collection<String>): String = freeField(if (language == "zh") "点数" else "points", taken)
 
 /**
  * Adds to [project] a new layer [name] of areas: each saved area of [layer],

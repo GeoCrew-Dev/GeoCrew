@@ -685,6 +685,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            VERTICES, "Vertices to points",
+            "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
+                "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
+                "the first) in a field named in the language given (折点序号 for zh, vertex for en; numbered when the layer has that " +
+                "field), in the layer's CRS, named name (numbered when taken; the layer's name and _vertices unless given). Not for a " +
+                "layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "路线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_vertices"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                vertexLayer(project, layer, name, language)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no vertex")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             BOUNDARIES, "Areas to lines",
             "Adds a layer of lines to the open project: the edges of each saved area of a layer (every ring, the holes' too, as one " +
                 "multi-part line), with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -1516,6 +1540,9 @@ class Workspace(private val projects: Projects) {
         const val BOUNDARIES = "layer.boundaries"
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
+
+        /** Each vertex of the lines and areas of a layer as a point. */
+        const val VERTICES = "layer.vertices"
 
         /** Counts the points of one layer within each area of another. */
         const val COUNT_POINTS = "layer.count_points"

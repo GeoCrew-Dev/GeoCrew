@@ -350,6 +350,11 @@
     <string name="count_points_no_area">这个图层里没有带位置的面。</string>
     <string name="count_points_failed">没能统计点数。</string>
     <string name="ai_action_layer_count_points">统计一个点图层落在另一个图层每个面里的点数</string>
+    <string name="tool_vertices">折点转点</string>
+    <string name="vertices_name">%1$s_折点</string>
+    <string name="vertices_body">在每条已保存的线、每个已保存的面的每个折点上生成一个点，带着原来的值和它是第几个折点（从 1 数起），放进一个新的点图层。面的每一圈回到起点的那个点不重复生成。原图层不变。没保存的修改不算。</string>
+    <string name="vertices_failed">没能把折点转成点。</string>
+    <string name="ai_action_layer_vertices">在图层每条线、每个面的每个折点上生成点图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

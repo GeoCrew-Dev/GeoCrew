@@ -367,6 +367,7 @@ fun MapScreen(
     var joining by remember { mutableStateOf(false) }
     var filling by remember { mutableStateOf(false) }
     var counting by remember { mutableStateOf(false) }
+    var vertexing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1848,6 +1849,7 @@ fun MapScreen(
             MapTool.POINT_LINES -> joining = true
             MapTool.LINES_TO_AREAS -> filling = true
             MapTool.COUNT_POINTS -> counting = true
+            MapTool.VERTICES -> vertexing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2565,6 +2567,21 @@ fun MapScreen(
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.lines_to_areas_left_out, left, name, left),
                     )
+                }
+            },
+        )
+    }
+    if (vertexing) {
+        VerticesDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { vertexing = false },
+            onDone = { about, name ->
+                vertexing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
                 }
             },
         )
