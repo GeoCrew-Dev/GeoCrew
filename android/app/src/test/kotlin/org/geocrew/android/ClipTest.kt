@@ -26,9 +26,11 @@ class ClipTest {
         assertEquals(R.string.identity_failed, clipProblem("failed", AreaTool.IDENTITY))
         assertEquals(R.string.buffer_nothing, clipProblem(Workspace.NOTHING_TO_BUFFER, AreaTool.IDENTITY), "an empty layer")
         assertEquals(R.string.union_failed, clipProblem("failed", AreaTool.UNION))
+        assertEquals(R.string.sym_difference_same, clipProblem(Workspace.NOTHING_OUTSIDE, AreaTool.SYM_DIFFERENCE), "not said as erasing")
+        assertEquals(R.string.sym_difference_failed, clipProblem("failed", AreaTool.SYM_DIFFERENCE))
         assertEquals(R.string.clip_no_area, clipProblem(Workspace.NO_AREA, AreaTool.UNION), "the second layer has no area")
         assertEquals(
-            listOf(Workspace.CLIP, Workspace.ERASE, Workspace.INTERSECT, Workspace.IDENTITY, Workspace.UNION),
+            listOf(Workspace.CLIP, Workspace.ERASE, Workspace.INTERSECT, Workspace.IDENTITY, Workspace.UNION, Workspace.SYM_DIFFERENCE),
             AreaTool.entries.map { it.action },
         )
     }

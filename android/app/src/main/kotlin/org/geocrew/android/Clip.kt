@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material3.FilterChip
@@ -46,7 +47,7 @@ fun clipAreas(areas: List<String>, layer: String?): List<String> = areas.filter 
  * from what is saved; [onDone] gets the project as it is then and the new layer's name.
  * With another [tool], 擦除 (what lies outside), 相交 (what lies within, with the areas' values too)
  * or 标识 (all of it, cut, with the areas' values where within); 联合 lays two layers of areas
- * over each other, so [layers] are then areas too.
+ * over each other, and 对称差 keeps what lies in only one of them, so [layers] are then areas too.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -171,6 +172,10 @@ enum class AreaTool(
         Workspace.UNION, Icons.Rounded.Contrast, R.string.tool_union, R.string.union_name, R.string.union_layer, R.string.union_by,
         R.string.union_no_areas, R.string.union_body, R.string.union_failed,
     ),
+    SYM_DIFFERENCE(
+        Workspace.SYM_DIFFERENCE, Icons.Rounded.Deselect, R.string.tool_sym_difference, R.string.sym_difference_name,
+        R.string.union_layer, R.string.union_by, R.string.union_no_areas, R.string.sym_difference_body, R.string.sym_difference_failed,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -178,7 +183,7 @@ fun clipProblem(code: String, tool: AreaTool = AreaTool.CLIP): Int = when (code)
     "unsaved" -> R.string.clip_unsaved
     Workspace.NO_AREA -> R.string.clip_no_area
     Workspace.NOTHING_INSIDE -> R.string.clip_nothing_inside
-    Workspace.NOTHING_OUTSIDE -> R.string.erase_nothing_outside
+    Workspace.NOTHING_OUTSIDE -> if (tool == AreaTool.SYM_DIFFERENCE) R.string.sym_difference_same else R.string.erase_nothing_outside
     Workspace.NOTHING_TO_BUFFER -> R.string.buffer_nothing
     else -> tool.failed
 }

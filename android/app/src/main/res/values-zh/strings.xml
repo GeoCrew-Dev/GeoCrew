@@ -283,6 +283,12 @@
     <string name="union_no_areas">要有两个面图层才能联合。</string>
     <string name="union_failed">没有联合成功。</string>
     <string name="ai_action_layer_union">生成两个面图层叠在一起切开的图层</string>
+    <string name="tool_sym_difference">对称差</string>
+    <string name="sym_difference_name">%1$s_%2$s对称差</string>
+    <string name="sym_difference_body">只留下两个图层的面（已保存的）里只被其中一个盖住的部分，两边重叠的地方去掉。每一块带上它所在那个图层的值，第二个图层的字段名前加它的名字。结果放进一个新图层，两个原图层都不变。没保存的修改不算。</string>
+    <string name="sym_difference_same">两个图层盖住的地方完全一样，去掉重叠后什么也不剩。</string>
+    <string name="sym_difference_failed">没有算出对称差。</string>
+    <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>
     <string name="merge_body">把两个点图层（或两个线图层、两个面图层）里已保存的要素放进一个新图层，字段是两个图层的字段合起来：只有一个图层有的字段，另一个图层的要素那里是空的。第二个图层的要素换到第一个图层的坐标系。两个原图层都不变。没保存的修改不算。</string>

@@ -293,6 +293,12 @@
     <string name="union_no_areas">The project needs two area layers to lay over each other.</string>
     <string name="union_failed">The areas could not be laid over each other.</string>
     <string name="ai_action_layer_union">Make a layer of two layers of areas laid over each other</string>
+    <string name="tool_sym_difference">Symmetric difference</string>
+    <string name="sym_difference_name">%1$s or %2$s</string>
+    <string name="sym_difference_body">Keeps what lies in the saved areas of only one of the two layers and leaves out where they overlap. Each piece keeps the values of the layer it lies in, the second layer\'s in fields named after it. The result goes into a new layer; the layers themselves stay as they are. Unsaved edits are left out.</string>
+    <string name="sym_difference_same">The two layers cover the same ground, so nothing would be left.</string>
+    <string name="sym_difference_failed">What lies in only one of the layers could not be found.</string>
+    <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>
     <string name="merge_body">Puts the saved features of two layers of points, lines or areas into a new layer, with the fields of both: a field only one of them has stays empty for the other\'s features. Features of the second layer are moved into the first layer\'s coordinate system. The layers themselves stay as they are. Unsaved edits are left out.</string>

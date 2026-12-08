@@ -427,6 +427,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SYM_DIFFERENCE, "Symmetric difference",
+            "Adds a layer to the open project: what lies in the saved areas of a layer or of another layer of areas (area) but not in " +
+                "both, each piece keeping the values of the layer it lies in (the second layer's fields named after it and _), in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _sym_difference unless given). Neither layer may have " +
+                "unsaved edits; both hold areas. Saved at once, not undone; nothing is added when the two cover the same ground",
+            Risk.EDIT, CLIP_PARAMS, """{"layer": "地层", "area": "蚀变带", "name": "地层_蚀变带"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val area = p.getValue("area").jsonPrimitive.content
+            for (l in listOf(layer, area)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_sym_difference"
+            try {
+                symDifferenceLayer(project, layer, area, name)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "no area")
+            } catch (e: NothingOutside) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_OUTSIDE, e.message ?: "nothing outside")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             MERGE, "Merge layers",
             "Adds a layer to the open project: the saved features of a layer and of another (with), which hold the same kind of features " +
                 "(points, lines or areas), with the fields of both, in the layer's CRS, named name (numbered when taken; the two names joined " +
@@ -1308,6 +1335,7 @@ class Workspace(private val projects: Projects) {
         const val INTERSECT = "layer.intersect"
         const val IDENTITY = "layer.identity"
         const val UNION = "layer.union"
+        const val SYM_DIFFERENCE = "layer.sym_difference"
         const val MERGE = "layer.merge"
         const val DENSIFY = "layer.densify"
 

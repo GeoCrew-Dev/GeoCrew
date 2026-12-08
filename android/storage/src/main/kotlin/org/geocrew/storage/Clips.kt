@@ -192,3 +192,19 @@ fun unionLayer(project: Project, layer: String, area: String, name: String): Pro
         algebraArgs("union", project.file, layer, areas, by, "${area}_", made, "made")
     }
 }
+
+/**
+ * Adds to [project] a new layer [name]: what lies in the saved areas of
+ * [layer] or of layer [area] but not in both, each piece with the values of
+ * the layer it lies in (the second layer's fields named after it, as
+ * [unionLayer] names them). Both hold areas ([NotAreas] when [layer] does not);
+ * in [layer]'s own CRS; when the two cover the same ground, nothing is added
+ * ([NothingOutside]). Like an imported layer it is saved at once and not undone.
+ */
+fun symDifferenceLayer(project: Project, layer: String, area: String, name: String): Project.Layer {
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    if ("POLYGON" !in own.geometry?.uppercase().orEmpty()) throw NotAreas("$layer holds no areas")
+    return byAreas(project, layer, area, name, { NothingOutside("$layer and $area cover the same ground") }) { areas, by, made ->
+        algebraArgs("sym-difference", project.file, layer, areas, by, "${area}_", made, "made")
+    }
+}
