@@ -11,6 +11,22 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class LayerStyleTest {
+    @Test
+    fun labelSizeAndColourAreKeptAndDefaultsLeftOut() {
+        val plain = LayerStyle(Color.Red, label = "name")
+        assertEquals(null, plain.json()["label_size"], "the default size is not written")
+        assertEquals(null, plain.json()["label_color"], "nor the default colour")
+        val big = plain.copy(labelSize = 17f, labelColor = Color.Black)
+        assertEquals(17.0, big.json()["label_size"]!!.jsonPrimitive.content.toDouble())
+        assertEquals("#000000", big.json()["label_color"]!!.jsonPrimitive.content)
+        val back = styleOf(JsonObject(mapOf("style" to big.json())), Color.Blue)
+        assertEquals(17f, back.labelSize)
+        assertEquals(Color.Black, back.labelColor)
+        val none = styleOf(JsonObject(mapOf("style" to plain.json())), Color.Blue)
+        assertEquals(LayerStyle.DEFAULT_LABEL_SIZE, none.labelSize)
+        assertEquals(LayerStyle.DEFAULT_LABEL_COLOR, none.labelColor)
+    }
+
     private fun features(vararg rocks: String?): JsonArray = Json.parseToJsonElement(
         rocks.joinToString(",", "[", "]") { r -> """{"type": "Feature", "properties": {"rock": ${r?.let { "\"$it\"" } ?: "null"}}}""" },
     ).jsonArray

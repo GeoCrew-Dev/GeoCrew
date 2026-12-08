@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,7 +93,8 @@ enum class StyleMode { SINGLE, CATEGORIZED, GRADUATED }
  * and a colour for each of its values ([classes]); features with any other
  * value keep [color]. A graduated style has a number [field] and [ranges]
  * instead. [label] is the field whose values label the features: null for
- * the layer's name field, empty for no labels.
+ * the layer's name field, empty for no labels; [labelSize] and [labelColor]
+ * are how big and in what colour the labels are drawn.
  */
 data class LayerStyle(
     val color: Color,
@@ -104,6 +109,10 @@ data class LayerStyle(
     val method: BreakMethod? = null,
     /** Whether each point's attitude is drawn as a symbol (a point layer with attitude fields). */
     val attitude: Boolean = false,
+    /** The labels' type size in dp. */
+    val labelSize: Float = DEFAULT_LABEL_SIZE,
+    /** The labels' colour; a dark one gets a light halo. */
+    val labelColor: Color = DEFAULT_LABEL_COLOR,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -156,14 +165,21 @@ data class LayerStyle(
         }
         if (label != null) put("label", label)
         if (attitude) put("attitude", true)
+        if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
+        if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
     }
 
     companion object {
+        const val DEFAULT_LABEL_SIZE = 13f
+        val DEFAULT_LABEL_COLOR = Color.White
         const val DEFAULT_SIZE = 6f
         const val DEFAULT_WIDTH = 3f
         const val DEFAULT_FILL = 0.25f
     }
 }
+
+/** How this style's labels are drawn on the map. */
+internal fun LayerStyle.labelLook() = LabelLook(labelSize, labelColor.toArgb())
 
 /** A layer's style as project.current lists it, with [fallback] for its colour when it has none of its own. */
 fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
@@ -195,6 +211,8 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         if (field == null) null else ranges,
         (style?.get("method") as? JsonPrimitive)?.contentOrNull?.let { m -> BreakMethod.entries.firstOrNull { it.name.equals(m, ignoreCase = true) } },
         (style?.get("attitude") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true,
+        number("label_size") ?: LayerStyle.DEFAULT_LABEL_SIZE,
+        (style?.get("label_color") as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: LayerStyle.DEFAULT_LABEL_COLOR,
     )
 }
 
@@ -249,6 +267,12 @@ val NUMBER_TYPES = setOf("integer", "integer64", "real")
 
 // How many ranges a graduated style makes: at least, at most, and to begin with; and its ramp to begin with.
 private const val MIN_RANGES = 2
+
+/** The label sizes to choose from: small, middle (the default) and big. */
+private val LABEL_SIZES = listOf(R.string.style_label_small to 11f, R.string.style_label_middle to LayerStyle.DEFAULT_LABEL_SIZE, R.string.style_label_big to 17f)
+
+/** The label colours to choose from: white (the default), black, yellow, red and blue. */
+private val LABEL_COLORS = listOf(LayerStyle.DEFAULT_LABEL_COLOR, Color.Black, Color(0xFFFFEB3B), Color(0xFFE53935), Color(0xFF1E88E5))
 private const val MAX_RANGES = 9
 private const val DEFAULT_RANGES = 5
 private val RAMP_START = Color(0xFFFFF59D)
@@ -434,6 +458,8 @@ fun StyleDialog(
     var bounding by remember { mutableStateOf<List<String>?>(null) }
     var label by remember { mutableStateOf(style.label) }
     var attitude by remember { mutableStateOf(style.attitude) }
+    var labelSize by remember { mutableFloatStateOf(style.labelSize) }
+    var labelColor by remember { mutableStateOf(style.labelColor) }
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
@@ -520,6 +546,8 @@ fun StyleDialog(
                             ranges = if (mode == StyleMode.GRADUATED) ranges else null,
                             method = method.takeIf { mode == StyleMode.GRADUATED },
                             attitude = attitude && attitudes,
+                            labelSize = labelSize,
+                            labelColor = labelColor,
                         ),
                     )
                 },
@@ -652,6 +680,25 @@ fun StyleDialog(
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = labelled == null, onClick = { label = "" }, label = { Text(stringResource(R.string.style_label_none)) })
                     for (f in fields) FilterChip(selected = f == labelled, onClick = { label = f }, label = { Text(f) })
+                }
+                if (labelled != null) {
+                    // How big the labels are, and their colour.
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((text, size) in LABEL_SIZES) {
+                            FilterChip(selected = labelSize == size, onClick = { labelSize = size }, label = { Text(stringResource(text)) })
+                        }
+                        for (c in LABEL_COLORS) {
+                            val described = stringResource(R.string.style_label_color)
+                            ColorDot(
+                                c, 32.dp,
+                                Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .border(if (c == labelColor) 3.dp else 1.dp, if (c == labelColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable { labelColor = c }
+                                    .semantics { contentDescription = described; selected = c == labelColor },
+                            )
+                        }
+                    }
                 }
             }
         }

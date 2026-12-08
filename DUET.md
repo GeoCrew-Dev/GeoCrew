@@ -14,15 +14,17 @@
 | 5. 地图上的产状符号 | 本地已提交 | feat(android): draw attitudes on the map |
 | 6. 测线理 | 本地已提交 | feat(android): measure lineations with the phone |
 | 7. 把要素发到聊天，@ 队友 | 本地已提交 | feat(android): send features to the chat and mention teammates |
+| 顺手修：任务 7 的 lint（提示文字的读法） | CI 在跑 | fix(android): read the sent-to-chat note as a composable resource |
 | 8. 分级样式手动改分界，加现成的色带 | 本地已提交 | feat(android): type a graduated style's bounds by hand and pick a ready-made ramp |
 | 9. 属性表里选几行，一起删、一起转移 | 本地已提交 | feat(android): pick rows in the attribute table to delete or move them |
 | 10. 权限收窄后去掉看不到的行 | 本地已提交 | feat(android): drop rows a member can no longer see |
-| 顺手修：产状样式的测试期望 | CI 仪器测试通过，构建在跑 | test(android): expect the schema to turn down a style's attitude that is no boolean |
+| 顺手修：产状样式的测试期望 | CI 通过 | test(android): expect the schema to turn down a style's attitude that is no boolean |
 | backlog：属性表搜索写几个条件 | 本地已提交 | feat(android): search the attribute table by several conditions at once |
 | backlog：地图菜单里临时测线理 | 本地已提交 | feat(android): measure a lineation for the moment from the map menu |
 | backlog：点聊天里的要素回到地图，标出 @ 我的消息 | 本地已提交 | feat(android): open a feature from a chat message and mark messages that mention me |
 | backlog：新组长在冲突页不用等同步 | 本地已提交 | fix(android): let a new leader settle conflicts without waiting for a sync |
 | backlog：卫星状态页（RTK 部分没做） | 本地已提交 | feat(android): show what the satellite receiver hears |
+| backlog：标注的字号和颜色 | 本地已提交 | feat(android): pick how big and in what colour labels are |
 
 ## 手机上要看什么
 
@@ -43,6 +45,7 @@
 - **聊天里的要素和 @**：A 把一个点发到大厅，B 同步后打开大厅，点消息里的「地图上的一个要素」，回到地图、移到这个点并打开表单。B 没同步就看，写的是「这台手机上还没有，同步以后才能打开」，点不了。A 发消息时 @ 了 B，B 看到的气泡顶上有蓝色的「提到了你」；A 自己看不到这行。
 - **新组长处理冲突**：团队里先弄出一个冲突（两人改同一个点的同一个字段再同步），让不是这两人的 C 打开「冲突」页，卡片上写着不是自己的、没有按钮。组长 A 把组长转给 C，C 的冲突页不退出，几秒内卡片上出现「用现在的」「改用另一处修改」按钮。
 - **卫星状态**：地图「菜单」→「定位」→「卫星状态」。室内先看：一开始写「还没有定到位置」「正在找卫星」，过一会儿可能是「位置来自网络，不是卫星」。到室外空旷处等一分钟，变成「位置来自卫星」，「N 秒前定的」每秒跳一次，下面列出北斗、GPS 等各看到几颗、用上几颗、信号多少。关掉手机定位再打开这一页，写「手机的定位关着」。英文界面的每行是否挤得下要看一下。
+- **标注字号和颜色**：图层「样式」里选一个字段来标注，下面出现「小字」「中字」「大字」和五个颜色圆点。选大字、黄色保存，地图上的标注变大变黄，外面是黑边；选黑色，外面是白边。线、面的标注一样变。选「无」时这一行不出现。英文界面三个按钮和圆点是否挤得下要看一下。
 - **顺手修的分级样式**：图层样式里选「分级」，选一个数字字段，点保存。之前会存不上（报参数不对），现在存得上，再打开时分级方式还是刚才选的。
 
 ## 没法核实的地方
@@ -69,6 +72,8 @@
 
 - 卫星状态：信号是用上的卫星的平均载噪比（dB-Hz），「30 以上算好」是常见的经验说法，手册里这样写了，没有在 S24 上对过。没显示海拔：手机给的是椭球高，不是海拔，写出来会误导。
 
+- 标注字号和颜色：颜色只给了五种现成的，没有接调色板；第二行（谁最后改的）跟着第一行的颜色，大小按 11/13 缩。按比例尺显隐、长线重复标没做，那条待办没打勾。
+
 ## 待负责人决定
 
 - 任务 2：失败码 too_large 在通用对照（MapSupport.kt）里已有一句「太大了，服务器不收」，说的是服务器，用在解压上不对。文件管理器里单独用了「解出来的文件太大或太多，手机上放不下」。要不要把通用的那句改成不提服务器的说法。
@@ -77,3 +82,5 @@
 - 任务 10：协议 10.4 第 2 步说看不到的图层上的行都删掉。这里按任务写的"自己建的行一律不动"，看不到了的图层上自己建的行也留着；图层本身也留在工程里（不像队友删掉的图层那样藏起来，因为藏起来的图层会列在"队友删掉的图层"里，可以恢复，意思不对）。之后在这个图层上改的东西会被服务器拒收。要不要把自己的行也删掉、把图层藏起来，请负责人决定。
 - 待办「没有附件行引用的文件的清理」没做：快照和撤销会用到工程里的附件文件，哪些算"没人用"要先定规则，删错就丢照片。跳过，等负责人定。
 - 待办里「GNSS 状态页」那条还写着 RTK 固定解，那要外接接收机（蓝牙或 USB），牵涉新权限和接法，没做，条目留着没打勾。
+- 待办里「编辑工具条」那条看起来已经由地图上的工具条做到了，我没有打勾，请负责人在真机上看过后决定。
+- 这一轮按顺序跳过的待办（要负责人定、要真机、要新依赖或要改协议，或者一次改动太大）：导出子集和 DXF、GPX 时间（每种格式的写法都要动，太大）；要内置字体文件的那条（新资源）；写着「或者」要挑一种做法的；要改协议的；写着要负责人定的几条；协议文档那条。
