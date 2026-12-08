@@ -1409,9 +1409,25 @@ fun MapScreen(
 
     fun northUp() = scope.launch { mapView.awaitMap().resetNorth() }
 
-    fun goTo(longitude: Double, latitude: Double) = scope.launch {
+    fun goTo(longitude: Double, latitude: Double, zoom: Double? = null) = scope.launch {
         val map = mapView.awaitMap()
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), maxOf(map.cameraPosition.zoom, 15.0)))
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), zoom ?: maxOf(map.cameraPosition.zoom, 15.0)))
+    }
+
+    // The same view tools as actions (ADR 0010), for the AI assistant and plugins, while this map is on the screen.
+    DisposableEffect(graph) {
+        val showEverything = { showAll() }
+        val moveTo = { longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) }
+        val turnNorth = { northUp() }
+        val control = object : MapControl {
+            override suspend fun showAll() = showEverything().join()
+
+            override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
+
+            override suspend fun northUp() = turnNorth().join()
+        }
+        graph.mapActions.map = control
+        onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
     // To where the phone is: the map's last position at once, else one asked for.

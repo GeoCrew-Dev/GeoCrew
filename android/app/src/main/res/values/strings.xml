@@ -1003,6 +1003,7 @@
     <string name="ai_action_feature_move">Move feature</string>
     <string name="ai_action_feature_geometry">Change shape</string>
     <string name="ai_action_bookmark_add">Add bookmark</string>
+    <string name="ai_action_map_go_to">Move the map to a place</string>
     <string name="ai_action_basemap_display">Change basemap</string>
     <string name="ai_action_project_export">Export project</string>
     <string name="ai_action_project_create">Create project</string>
