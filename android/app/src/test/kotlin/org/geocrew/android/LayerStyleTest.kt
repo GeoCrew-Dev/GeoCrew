@@ -60,4 +60,27 @@ class LayerStyleTest {
         assertEquals("#e53935", json.getValue("classes").jsonArray.single().jsonObject.getValue("color").jsonPrimitive.content)
         assertEquals(null, LayerStyle(Color.Black).json()["field"])
     }
+
+    @Test
+    fun anAttitudeSymbolIsSavedOnlyWhenOnAndReadBack() {
+        assertEquals(null, LayerStyle(Color(0xFF757575)).json()["attitude"], "off by default, and left out")
+        val on = LayerStyle(Color(0xFF757575), attitude = true).json()
+        assertEquals("true", on.getValue("attitude").jsonPrimitive.content)
+        val layer = Json.parseToJsonElement("""{"style": $on}""").jsonObject
+        assertEquals(true, styleOf(layer, Color.Black).attitude)
+        assertEquals(false, styleOf(Json.parseToJsonElement("""{"style": {"attitude": "true"}}""").jsonObject, Color.Black).attitude, "only a true")
+    }
+
+    @Test
+    fun aFeaturesColourIsItsClasssOrItsRangesOrTheLayers() {
+        val red = Color(0xFFE53935)
+        val grey = Color(0xFF757575)
+        val byValue = LayerStyle(grey, field = "rock", classes = listOf(StyleClass("砂岩", red)))
+        assertEquals(red, byValue.colorFor(properties("砂岩")))
+        assertEquals(grey, byValue.colorFor(properties("灰岩")))
+        val byRange = LayerStyle(grey, field = "rock", ranges = listOf(StyleRange(0.0, 10.0, red)))
+        assertEquals(red, byRange.colorFor(properties("5")))
+        assertEquals(grey, byRange.colorFor(properties("50")))
+        assertEquals(grey, LayerStyle(grey).colorFor(properties("砂岩")))
+    }
 }

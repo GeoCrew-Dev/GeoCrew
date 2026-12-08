@@ -3,6 +3,7 @@ package org.geocrew.android
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.sqrt
+import org.geocrew.core.project.Attitudes
 
 /** A plane's attitude: the direction it dips toward, in degrees clockwise from north (0 to 360), and how steeply (0 to 90). */
 data class Attitude(val dipDirection: Double, val dip: Double) {
@@ -73,15 +74,15 @@ class NormalWindow(private val millis: Long = 800) {
 /** The fields an attitude goes into: number fields called dip direction and dip, and strike when the layer has one. */
 data class AttitudeFields(val dipDirection: FormField, val dip: FormField, val strike: FormField?)
 
-private val DIP_DIRECTION_NAMES = setOf("倾向", "dip direction", "dipdirection", "dip_direction", "dipdir", "dip dir")
-private val DIP_NAMES = setOf("倾角", "dip", "dip angle", "dip_angle", "dipangle")
+private val DIP_DIRECTION_NAMES = Attitudes.DIP_DIRECTION_NAMES
+private val DIP_NAMES = Attitudes.DIP_NAMES
 
 /** The layer's attitude fields, found by their names in Chinese or English; null without both dip direction and dip. */
 fun attitudeFields(fields: List<FormField>): AttitudeFields? {
     fun find(names: Set<String>) = fields.firstOrNull { it.type in NUMBER_TYPES && it.name.trim().lowercase() in names }
     val direction = find(DIP_DIRECTION_NAMES) ?: return null
     val dip = find(DIP_NAMES) ?: return null
-    return AttitudeFields(direction, dip, find(setOf("走向", "strike")))
+    return AttitudeFields(direction, dip, find(Attitudes.STRIKE_NAMES))
 }
 
 /**
