@@ -2,7 +2,6 @@ package org.geocrew.storage
 
 import android.util.Log
 import java.io.File
-import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -392,7 +391,7 @@ class Projects(private val root: File, private val journals: File, online: File?
         project.checkpoint()
         val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "$EXPORT_COPY${System.nanoTime()}")
         try {
-            copyLinkingAttachments(project.folder, File(File(root, ProjectFormat.PROJECTS), project.name))
+            project.folder.copyRecursively(File(File(root, ProjectFormat.PROJECTS), project.name))
             val copies = Projects(root, File(root, ".journals"))
             val copy = copies.open(project.name, snapshot = false)
             try {
@@ -403,20 +402,6 @@ class Projects(private val root: File, private val journals: File, online: File?
             }
         } finally {
             root.deleteRecursively()
-        }
-    }
-
-    // Project folder [from] copied to [to], but its attachments linked to where the file system allows: the copy only
-    // reads them or takes some away, so an export needs no second copy of gigabytes of video (review finding 38).
-    private fun copyLinkingAttachments(from: File, to: File) {
-        val attachments = File(from, ProjectFormat.ATTACHMENTS)
-        for (file in from.walkTopDown()) {
-            val target = File(to, file.relativeTo(from).path)
-            when {
-                file.isDirectory -> target.mkdirs()
-                file.parentFile == attachments && runCatching { Files.createLink(target.toPath(), file.toPath()) }.isSuccess -> Unit
-                else -> file.copyTo(target)
-            }
         }
     }
 

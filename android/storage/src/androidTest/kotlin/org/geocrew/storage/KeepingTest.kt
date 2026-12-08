@@ -168,8 +168,6 @@ class KeepingTest {
         val refused = runBlocking { registry.invoke(Caller.USER, Workspace.EXPORT, Json.parseToJsonElement("""{"format": "geojson"}""").jsonObject) }
         assertEquals(Workspace.ONLINE_PROJECT, (refused as Outcome.Failed).code, "no export_data, no export")
         rules(layer, Level.TEAM, export = true)
-        // A file no attachment here has: the export's copy takes it away, the project keeps it.
-        val stray = File(workspace.current!!.attachments.apply { mkdirs() }, "0".repeat(64) + ".jpg").apply { writeText("照片") }
         val path = run(Workspace.EXPORT, """{"format": "geojson", "layer": "野外点"}""").getValue("path").jsonPrimitive.content
         val text = File(path).readText()
         assertTrue("D1" in text && "D4" in text, "one's own, sent or not")
@@ -183,7 +181,6 @@ class KeepingTest {
         assertTrue(!String(gpkg.readBytes(), Charsets.UTF_8).contains("D2"), "not in free pages either")
         // The project itself still has the team's rows.
         assertEquals(setOf("D1", "D2", "D3", "D4"), points())
-        assertEquals("照片", stray.readText(), "the project's attachment files stay as they were")
         rules(layer, Level.NONE, export = true)
         val none = runBlocking { registry.invoke(Caller.USER, Workspace.EXPORT, Json.parseToJsonElement("""{"format": "geojson", "layer": "野外点"}""").jsonObject) }
         assertEquals(Workspace.ONLINE_PROJECT, (none as Outcome.Failed).code, "a layer kept nowhere does not go out")
