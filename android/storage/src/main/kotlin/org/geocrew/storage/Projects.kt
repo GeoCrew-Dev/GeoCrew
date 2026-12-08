@@ -1612,6 +1612,33 @@ class Project internal constructor(
     }
 
     /**
+     * Copies layer [layer] into new layer [name]: made like it ([createLayerLike]:
+     * fields with their ranges and options, geometry type, CRS, template, style),
+     * with every saved feature and its values, in one transaction. The copies'
+     * attachments stay with the original features. Like a new layer it is saved
+     * at once and not undone; a copy that fails leaves no layer behind.
+     */
+    fun copyLayer(layer: String, name: String): Layer {
+        createLayerLike(name, layer)
+        try {
+            val features = VectorLayerStore(dataset, layer).features()
+            val kept = VectorLayerStore(dataset, name).fields.map { it.name }.toSet()
+            dataset.begin()
+            for (f in features) {
+                dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(f.properties.filterKeys { it in kept })) }.toString())
+            }
+            dataset.commit()
+        } catch (e: Exception) {
+            runCatching { dataset.rollback() }
+            layers = readLayers(dataset)
+            runCatching { deleteLayer(name) }
+            throw e
+        }
+        layers = readLayers(dataset)
+        return layers.single { it.name == name }
+    }
+
+    /**
      * Renames layer [layer] to [to] in the file (GDAL keeps GeoPackage's own tables
      * in step) and in GeoCrew's; its id, fields' ids and display stay. Open the
      * project again afterwards, see [Projects.reopen].

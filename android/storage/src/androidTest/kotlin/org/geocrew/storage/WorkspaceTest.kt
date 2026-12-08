@@ -129,6 +129,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerIsCopiedWithItsFeaturesFieldsAndLook() {
+        run(Workspace.CREATE, """{"name": "复制", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        run(Workspace.FIELD_OPTIONS, """{"layer": "野外点", "field": "岩性", "options": ["花岗岩", "灰岩"]}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001", "岩性": "灰岩"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "D002"}}""")
+        assertEquals("unsaved", (run(Workspace.LAYER_COPY, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"color": "#e53935", "size": 9}}""")
+
+        val about = output(run(Workspace.LAYER_COPY, """{"layer": "野外点", "name": "野外点 副本"}"""))
+        val listed = about.getValue("layers").jsonArray.map { it.jsonObject }
+        val copy = listed.single { it.getValue("name").jsonPrimitive.content == "野外点 副本" }
+        assertEquals("EPSG:4490", copy.getValue("srs").jsonPrimitive.content)
+        assertEquals("#e53935", copy.getValue("style").jsonObject.getValue("color").jsonPrimitive.content, "its look too")
+        val features = output(run(Workspace.FEATURES, """{"layer": "野外点 副本"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("D001", "D002"), features.map { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }.sorted())
+        assertEquals("灰岩", features.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "D001" }
+            .getValue("properties").jsonObject.getValue("岩性").jsonPrimitive.content)
+        assertEquals(listOf(114.3, 30.6), features.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "D001" }
+            .getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double })
+        val options = output(run(Workspace.LAYER_INFO, """{"layer": "野外点 副本"}""")).getValue("fields").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "岩性" }.getValue("options").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("花岗岩", "灰岩"), options, "with its drop-down list")
+
+        // The two are apart: an edit of the copy leaves the original as it was.
+        run(Editing.START, """{"layer": "野外点 副本"}""")
+        run(Editing.ADD, """{"layer": "野外点 副本", "properties": {"点名": "D003"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size)
+        // Numbered when the name is taken; named after the layer unless told.
+        val names = output(run(Workspace.LAYER_COPY, """{"layer": "野外点", "name": "野外点 副本"}""")).getValue("layers").jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertTrue("野外点 副本 2" in names, "$names")
+        assertTrue("野外点_copy" in output(run(Workspace.LAYER_COPY, """{"layer": "野外点"}""")).getValue("layers").jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content })
+    }
+
+    @Test
     fun aBufferIsANewLayerOfAreasMeasuredInMetres() {
         run(Workspace.CREATE, """{"name": "缓冲", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

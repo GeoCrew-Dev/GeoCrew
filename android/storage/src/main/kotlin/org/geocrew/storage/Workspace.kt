@@ -413,6 +413,21 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            LAYER_COPY, "Copy layer",
+            "Adds a copy of a layer to the open project: its fields with their ranges and options, geometry type, CRS and style, " +
+                "and every feature with its values but not its attachments, named name (numbered when taken; the layer's name and _copy unless given), " +
+                "on top. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "野外点", "name": "野外点 副本"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_copy"
+            project.copyLayer(layer, project.freeLayerName(name))
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LAYER_RENAME, "Rename layer", "Renames a layer of the open project; no layer may have unsaved edits",
             Risk.EDIT, RENAME_PARAMS, """{"layer": "野外点", "to": "泉点"}""",
         ) { p ->
@@ -952,6 +967,7 @@ class Workspace(private val projects: Projects) {
         const val CRS_SEARCH = "crs.search"
         const val LAYER_DISPLAY = "layer.display"
         const val LAYER_RENAME = "layer.rename"
+        const val LAYER_COPY = "layer.copy"
         const val LAYER_DELETE = "layer.delete"
         const val BASEMAP_DISPLAY = "basemap.display"
         const val LAYER_ORDER = "layer.order"
@@ -1018,6 +1034,9 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track"]},
                                "language": {"enum": ["zh", "en"]}, "srs": {"type": "string"}}}""",
+        )
+        private val COPY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val BUFFER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

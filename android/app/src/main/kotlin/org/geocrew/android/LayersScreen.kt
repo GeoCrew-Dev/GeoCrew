@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
@@ -336,6 +337,7 @@ fun LayersScreen(
     var showDeleted by remember { mutableStateOf(false) }
     val sync = syncTexts()
     var liking by remember { mutableStateOf<LayerInfo?>(null) }
+    var copying by remember { mutableStateOf<LayerInfo?>(null) }
     var exporting by remember { mutableStateOf<LayerInfo?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
     // What of the text the last export in GBK could not hold.
@@ -517,6 +519,7 @@ fun LayersScreen(
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
+                                MoreItem(R.string.layer_copy, Icons.Rounded.FileCopy) { copying = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },
                                 MoreItem(R.string.layer_properties, Icons.Rounded.Info) { describing = layer },
                             ) + listOfNotNull(
@@ -1072,6 +1075,21 @@ fun LayersScreen(
             },
         )
     }
+    copying?.let { layer ->
+        val copyName = stringResource(R.string.layer_copy_name, layer.name)
+        RenameLayerDialog(
+            current = freeCopyName(copyName, layers.map { it.name }),
+            existing = layers.map { it.name },
+            title = R.string.layer_copy,
+            confirm = R.string.layer_copy_make,
+            renaming = false,
+            onDismiss = { copying = null },
+            onRename = { to ->
+                copying = null
+                display(Workspace.LAYER_COPY, buildJsonObject { put("layer", layer.name); put("name", to) })
+            },
+        )
+    }
     renaming?.let { layer ->
         RenameLayerDialog(
             current = layer.name,
@@ -1373,16 +1391,25 @@ private fun RenameFieldDialog(current: String, existing: List<String>, onDismiss
 
 /** A layer's new name, checked like a new layer's. */
 @Composable
-private fun RenameLayerDialog(current: String, existing: List<String>, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+private fun RenameLayerDialog(
+    current: String,
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    title: Int = R.string.layer_rename,
+    confirm: Int = R.string.save,
+    // false for a new layer's name (a copy's): [current] is only where it starts, and may be kept.
+    renaming: Boolean = true,
+    onRename: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(current) }
     val trimmed = name.trim()
-    val taken = existing.any { it.equals(trimmed, ignoreCase = true) && !it.equals(current, ignoreCase = true) }
+    val taken = existing.any { it.equals(trimmed, ignoreCase = true) && !(renaming && it.equals(current, ignoreCase = true)) }
     val reserved = listOf("gpkg_", "rtree_", "sqlite_", "geocrew_").any { trimmed.startsWith(it, ignoreCase = true) }
-    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && trimmed != current && !taken && !reserved
+    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && (!renaming || trimmed != current) && !taken && !reserved
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
-        title = { Text(stringResource(R.string.layer_rename)) },
+        title = { Text(stringResource(title)) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -1398,9 +1425,18 @@ private fun RenameLayerDialog(current: String, existing: List<String>, onDismiss
                 },
             )
         },
-        confirmButton = { TextButton(onClick = { onRename(trimmed) }, enabled = valid) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = { onRename(trimmed) }, enabled = valid) { Text(stringResource(confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** [wanted], or else it with the first free number after it ("野外点 副本 2"), as a layer copy's name: none of [taken], in any case. */
+internal fun freeCopyName(wanted: String, taken: List<String>): String {
+    fun free(name: String) = taken.none { it.equals(name, ignoreCase = true) }
+    if (free(wanted)) return wanted
+    var n = 2
+    while (!free("$wanted $n")) n++
+    return "$wanted $n"
 }
 
 /** How opaque a layer is, set when the finger lifts: each change is written to the project. */
