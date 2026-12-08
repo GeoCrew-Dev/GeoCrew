@@ -750,7 +750,7 @@ class WorkspaceTest {
 
         // The attitude symbol: for a point layer with dip direction and dip fields only.
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"attitude": true}}"""), "no attitude fields yet")
-        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"attitude": "yes"}}"""), "true or false")
+        assertIs<Outcome.Invalid>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"attitude": "yes"}}"""), "true or false, by the schema")
         for (name in listOf("倾向", "倾角")) assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "$name", "type": "integer"}"""))
         val withAttitude = style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"color": "#1E88E5", "attitude": true}}""")))!!
         assertEquals(true, withAttitude.getValue("attitude").jsonPrimitive.boolean)
