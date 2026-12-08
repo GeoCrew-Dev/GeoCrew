@@ -258,7 +258,9 @@ class ChatActionsTest {
         val layerId = project.layers.single().id
         val row = project.rowId(layerId, fid)!!
 
-        val sent = output(run(ChatActions.SEND, """{"channel": "lobby", "text": "D003", "feature": {"layer": "野外点", "fid": $fid}}""")).getValue("ref").jsonObject
+        output(run(ChatActions.SEND, """{"channel": "lobby", "text": "D003", "feature": {"layer": "野外点", "fid": $fid}}"""))
+        // Sending answers with the message's id; the listing says where its feature is.
+        val sent = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.single().jsonObject.getValue("ref").jsonObject
         assertEquals("野外点", sent.getValue("layer_name").jsonPrimitive.content)
         assertEquals(fid, sent.getValue("fid").jsonPrimitive.long)
         // A row this phone has not had yet: the team's ids alone, nothing to open.
