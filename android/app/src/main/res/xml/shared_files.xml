@@ -9,4 +9,6 @@
     <cache-path name="chat" path="chat-open/" />
     <!-- The app's own update, handed to the system installer. -->
     <cache-path name="updates" path="updates/" />
+    <!-- The crash reports packed on the About page, for the user to send. -->
+    <cache-path name="diagnostics" path="diagnostics/" />
 </paths>

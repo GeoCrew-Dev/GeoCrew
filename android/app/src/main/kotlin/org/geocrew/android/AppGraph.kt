@@ -52,6 +52,12 @@ data class JoinLink(val server: String, val code: String, val pin: String?)
 /** The application: it keeps the app's parts for as long as the process lives. */
 class GeoCrewApplication : Application() {
     val graph by lazy { AppGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Before anything else, so a crash anywhere is written down (see Crashes).
+        Crashes.install(this)
+    }
 }
 
 /**
