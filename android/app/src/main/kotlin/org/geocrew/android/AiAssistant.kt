@@ -533,6 +533,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.GO_TO to R.string.ai_action_map_go_to,
     MapActions.NORTH_UP to R.string.tool_north_up,
     MapActions.MEASURE to R.string.ai_action_map_measure,
+    "layer.stats" to R.string.tool_statistics,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

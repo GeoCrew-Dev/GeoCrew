@@ -342,6 +342,7 @@ fun MapScreen(
     var measured by remember { mutableStateOf(emptyList<LatLng>()) }
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
+    var summing by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1794,6 +1795,7 @@ fun MapScreen(
                 }
             }
             MapTool.CONVERT -> converting = true
+            MapTool.STATISTICS -> summing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2137,6 +2139,16 @@ fun MapScreen(
     if (webLogin) WebLoginDialog(graph, webLoginCode.orEmpty()) {
         webLogin = false
         webLoginCode = null
+    }
+    if (summing) {
+        // The project's layers on the map that have fields, as they read now.
+        val summable = layers.mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+        }
+        StatisticsDialog(graph = graph, layers = summable, onDismiss = { summing = false })
     }
     if (converting) {
         CoordinateConvertDialog(

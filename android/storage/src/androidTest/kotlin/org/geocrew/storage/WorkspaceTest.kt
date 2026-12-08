@@ -106,6 +106,29 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aFieldIsSummedUpAsEdited() {
+        run(Workspace.CREATE, """{"name": "统计", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "倾角", "type": "real"}"""))
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((name, dip) in listOf("D001" to "30", "D002" to "40", "D003" to "null", "D004" to "50")) {
+            run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "$name", "描述": "砂岩", "倾角": $dip}}""")
+        }
+        // The unsaved points count: the summary is of the layer as edited.
+        val dips = output(run(Workspace.STATS, """{"layer": "野外点", "field": "倾角"}"""))
+        assertEquals(4, dips.getValue("features").jsonPrimitive.content.toInt())
+        assertEquals(1, dips.getValue("empty").jsonPrimitive.content.toInt())
+        val numbers = dips.getValue("numbers").jsonObject
+        assertEquals(40.0, numbers.getValue("mean").jsonPrimitive.content.toDouble())
+        assertEquals(30.0, numbers.getValue("min").jsonPrimitive.content.toDouble())
+        assertEquals(10.0, numbers.getValue("sd").jsonPrimitive.content.toDouble(), 1e-9)
+        val rocks = output(run(Workspace.STATS, """{"layer": "野外点", "field": "描述"}"""))
+        assertFalse(rocks.containsKey("numbers"), "a text field has no numbers")
+        assertEquals("砂岩", rocks.getValue("common").jsonArray.single().jsonObject.getValue("value").jsonPrimitive.content)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.STATS, """{"layer": "野外点", "field": "走向"}""") as Outcome.Failed).code)
+    }
+
+    @Test
     fun exportsHoldWhatIsSaved() {
         run(Workspace.CREATE, """{"name": "出图", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

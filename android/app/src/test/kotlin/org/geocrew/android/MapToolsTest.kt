@@ -12,6 +12,12 @@ class MapToolsTest {
     }
 
     @Test
+    fun fieldStatisticsAreAnAnalysis() {
+        assertEquals(R.string.menu_analysis, MapTool.STATISTICS.group)
+        assertEquals("statistics", MapTool.STATISTICS.id)
+    }
+
+    @Test
     fun everyToolKeepsAnIdOfItsOwn() {
         assertEquals(MapTool.entries.size, MapTool.entries.map { it.id }.toSet().size)
     }

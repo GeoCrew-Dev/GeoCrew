@@ -25,6 +25,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.Field
+import org.geocrew.core.edit.FieldSummary
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
@@ -199,6 +200,22 @@ class Workspace(private val projects: Projects) {
                     put("projectModified", editing.layersBeingEdited.any(editing::isModified))
                 },
             )
+        },
+        WorkspaceAction(
+            STATS, "Field statistics",
+            "Sums up a field of a layer of the open project, as edited: how many features and how many without a value, " +
+                "for a number field the count, min, max, sum, mean, median and sample standard deviation (sd) of its numbers, " +
+                "and how many different values there are with the ${FieldSummary.COMMON} most common, each with its count",
+            Risk.VIEW, STATS_PARAMS, """{"layer": "野外点", "field": "岩性"}""",
+        ) { p ->
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val name = p.getValue("field").jsonPrimitive.content
+            val project = checkNotNull(current) { "no project is open" }
+            val store = project.target(layer).store
+            val field = store.fields.firstOrNull { it.name == name }
+                ?: return@WorkspaceAction ActionResult.Failed(NO_FIELD, "the layer has no field $name")
+            val features = editing.features(layer) ?: store.features()
+            ActionResult.Done(FieldSummary.of(features.map { it.properties[name] }, field.type).toJson())
         },
         WorkspaceAction(
             EXPORT, "Export project",
@@ -880,6 +897,10 @@ class Workspace(private val projects: Projects) {
         const val CLOSE = "project.close"
         const val CURRENT = "project.current"
         const val FEATURES = "layer.features"
+        const val STATS = "layer.stats"
+
+        /** A failure: the layer has no field of that name. */
+        const val NO_FIELD = "no_field"
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
@@ -968,6 +989,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track"]},
                                "language": {"enum": ["zh", "en"]}, "srs": {"type": "string"}}}""",
+        )
+        private val STATS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}}}""",
         )
         private val FEATURES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}}}""",
