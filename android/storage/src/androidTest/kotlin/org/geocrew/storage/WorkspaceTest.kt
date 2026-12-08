@@ -10,17 +10,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.project.GaussCrs
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
@@ -487,6 +491,18 @@ class WorkspaceTest {
         assertEquals("CGCS2000 / 3-degree Gauss-Kruger CM 114E", name(4547))
         assertEquals("CGCS2000 / Gauss-Kruger zone 19", name(4497))
         assertEquals("CGCS2000 / Gauss-Kruger CM 111E", name(4508))
+
+        // A Gauss projection with a central meridian of its own: named, on CGCS2000, and at 114°E as EPSG:4547 is.
+        val local = GaussCrs.wkt(114.0)
+        val described = output(run(Workspace.CRS_DESCRIBE, buildJsonObject { put("srs", local) }.toString()))
+        assertEquals("CGCS2000 / Gauss-Kruger CM 114E", described.getValue("name").jsonPrimitive.content)
+        assertEquals(true, described.getValue("projected").jsonPrimitive.content.toBoolean())
+        fun projected(to: String) = output(run(Workspace.CRS_TRANSFORM, buildJsonObject { put("from", "EPSG:4490"); put("to", to); put("xy", JsonArray(listOf(JsonPrimitive(114.5), JsonPrimitive(30.0)))) }.toString()))
+            .getValue("xy").jsonArray.map { it.jsonPrimitive.double }
+        val (x, y) = projected(local)
+        val (x4547, y4547) = projected("EPSG:4547")
+        assertEquals(x4547, x, 1e-6)
+        assertEquals(y4547, y, 1e-6)
     }
 
     // As in QGIS's layer panel: shown or not, how opaque, and which is on top; kept in the project.

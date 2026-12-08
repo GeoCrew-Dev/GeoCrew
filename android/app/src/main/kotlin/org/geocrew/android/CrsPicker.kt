@@ -66,6 +66,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Degrees
+import org.geocrew.core.project.GaussCrs
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.Workspace
 
@@ -332,25 +334,16 @@ private fun CrsRow(crs: CrsItem, selected: Boolean, custom: Boolean = false, onC
 }
 
 /**
- * A Gauss-Krüger (transverse Mercator) projection on CGCS2000 (the GRS80
- * ellipsoid, as for its Gauss-Kruger zones, EPSG:4491 to 4554), as a PROJ string: central
- * meridian [meridian] in degrees, [falseEasting] and [falseNorthing] in
- * metres and [scale] on the meridian. GDAL checks it when it is used.
+ * The numbers of a local Gauss-Krüger projection on CGCS2000, the central meridian first ([meridian] to start with, in
+ * degrees as people write them); [onPick] gets it as WKT ([GaussCrs]).
  */
-fun gaussProj(meridian: Double, falseEasting: Double = GAUSS_EASTING, falseNorthing: Double = 0.0, scale: Double = 1.0): String =
-    "+proj=tmerc +lat_0=0 +lon_0=${plainNumber(meridian)} +k=${plainNumber(scale)} +x_0=${plainNumber(falseEasting)} " +
-        "+y_0=${plainNumber(falseNorthing)} +ellps=GRS80 +units=m +no_defs"
-
-private const val GAUSS_EASTING = 500000.0
-
-/** The numbers of a local Gauss-Krüger projection on CGCS2000, the central meridian first ([meridian] to start with); [onPick] gets it as a PROJ string. */
 @Composable
 private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var lon by remember { mutableStateOf(meridian) }
-    var east by remember { mutableStateOf(plainNumber(GAUSS_EASTING)) }
+    var east by remember { mutableStateOf(plainNumber(GaussCrs.EASTING)) }
     var north by remember { mutableStateOf("0") }
     var k by remember { mutableStateOf("1") }
-    val lonValue = Numbers.double(lon)?.takeIf { it in -180.0..180.0 }
+    val lonValue = Degrees.parse(lon, Degrees.Axis.LONGITUDE)?.takeIf { it in -180.0..180.0 }
     val eastValue = Numbers.double(east)
     val northValue = Numbers.double(north)
     val kValue = Numbers.double(k)?.takeIf { it > 0 }
@@ -360,7 +353,8 @@ private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String
         title = { Text(stringResource(R.string.crs_gauss)) },
         text = {
             Column {
-                GaussNumber(lon, { lon = it }, stringResource(R.string.crs_gauss_meridian), lonValue == null && lon.isNotBlank(), R.string.crs_gauss_meridian_range)
+                // Degrees, minutes and seconds too, which a number keyboard cannot type.
+                GaussNumber(lon, { lon = it }, stringResource(R.string.crs_gauss_meridian), lonValue == null && lon.isNotBlank(), R.string.crs_gauss_meridian_range, KeyboardType.Text)
                 GaussNumber(east, { east = it }, stringResource(R.string.crs_gauss_easting), eastValue == null, R.string.field_not_a_number)
                 GaussNumber(north, { north = it }, stringResource(R.string.crs_gauss_northing), northValue == null, R.string.field_not_a_number)
                 GaussNumber(k, { k = it }, stringResource(R.string.crs_gauss_scale), kValue == null, R.string.crs_gauss_scale_positive)
@@ -374,7 +368,7 @@ private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String
         },
         confirmButton = {
             TextButton(
-                onClick = { onPick(gaussProj(lonValue!!, eastValue!!, northValue!!, kValue!!)) },
+                onClick = { onPick(GaussCrs.wkt(lonValue!!, eastValue!!, northValue!!, kValue!!)) },
                 enabled = lonValue != null && eastValue != null && northValue != null && kValue != null,
             ) { Text(stringResource(R.string.ok)) }
         },
@@ -384,7 +378,7 @@ private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String
 
 // One number of the projection, with what is wrong with it when [wrong].
 @Composable
-private fun GaussNumber(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, problem: Int) {
+private fun GaussNumber(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, problem: Int, keyboard: KeyboardType = KeyboardType.Decimal) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -392,7 +386,7 @@ private fun GaussNumber(value: String, onChange: (String) -> Unit, label: String
         singleLine = true,
         isError = wrong,
         supportingText = if (wrong) ({ Text(stringResource(problem)) }) else null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         modifier = Modifier.fillMaxWidth(),
     )
 }

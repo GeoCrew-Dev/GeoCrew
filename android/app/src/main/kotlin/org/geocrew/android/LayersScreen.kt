@@ -647,7 +647,7 @@ fun LayersScreen(
                                                 display(Workspace.LAYER_MOVE, buildJsonObject { put("group", group.id); put("index", top + 1) })
                                             },
                                             MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renamingGroup = group },
-                                            MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = group.layers.isNotEmpty()) { onZoomLayers(group.layers) },
+                                            MoreItem(R.string.zoom_to_group, Icons.Rounded.ZoomIn, enabled = group.layers.isNotEmpty()) { onZoomLayers(group.layers) },
                                             null,
                                             MoreItem(R.string.group_ungroup, Icons.Rounded.FolderOff) {
                                                 display(Workspace.GROUP_REMOVE, buildJsonObject { put("group", group.id) })
@@ -992,7 +992,7 @@ fun LayersScreen(
         )
     }
     rangingField?.let { (layer, field) ->
-        RangeDialog(field, onlyHere = linked && !layer.unsent, onDismiss = { rangingField = null }) { min, max ->
+        RangeDialog(field, onlyHere = linked, onDismiss = { rangingField = null }) { min, max ->
             rangingField = null
             setRange(layer.name, field.name, min, max)
         }

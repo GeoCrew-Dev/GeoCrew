@@ -7,8 +7,11 @@ import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 class GraduatedStyleTest {
     private fun features(vararg depths: Any?): JsonArray = Json.parseToJsonElement(
@@ -85,5 +88,13 @@ class GraduatedStyleTest {
         assertEquals("120", boundText(120.0))
         assertEquals("0.0001", boundText(0.0001), "small values keep their digits")
         assertEquals("3.33333", boundText(10.0 / 3))
+    }
+
+    @Test
+    fun howTheRangesWereMadeIsKept() {
+        val saved = LayerStyle(Color.Black, field = "depth", ranges = listOf(StyleRange(0.0, 5.5, red)), method = BreakMethod.NATURAL).json()
+        assertEquals("natural", saved.getValue("method").jsonPrimitive.content)
+        assertEquals(BreakMethod.NATURAL, styleOf(buildJsonObject { put("style", saved) }, Color.Black).method)
+        assertNull(styleOf(buildJsonObject { put("style", LayerStyle(Color.Black).json()) }, Color.Black).method, "a style of one colour says none")
     }
 }

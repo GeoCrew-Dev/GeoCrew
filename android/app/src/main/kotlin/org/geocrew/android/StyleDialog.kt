@@ -94,6 +94,8 @@ data class LayerStyle(
     val classes: List<StyleClass> = emptyList(),
     val label: String? = null,
     val ranges: List<StyleRange>? = null,
+    /** How the [ranges] were made, to make them so again; null when the style did not say. */
+    val method: BreakMethod? = null,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -129,6 +131,7 @@ data class LayerStyle(
                 putJsonArray("ranges") {
                     for (r in ranges) addJsonObject { put("from", r.from); put("to", r.to); put("color", colorHex(r.color)) }
                 }
+                method?.let { put("method", it.name.lowercase()) }
             } else {
                 putJsonArray("classes") {
                     for (c in classes) addJsonObject { put("value", c.value); put("color", colorHex(c.color)) }
@@ -173,6 +176,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         if (field == null) emptyList() else classes,
         (style?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content,
         if (field == null) null else ranges,
+        (style?.get("method") as? JsonPrimitive)?.contentOrNull?.let { m -> BreakMethod.entries.firstOrNull { it.name.equals(m, ignoreCase = true) } },
     )
 }
 
@@ -362,7 +366,7 @@ fun StyleDialog(
     var number by remember { mutableStateOf(style.field.takeIf { style.mode == StyleMode.GRADUATED }) }
     var ranges by remember { mutableStateOf(style.ranges.orEmpty()) }
     var count by remember { mutableIntStateOf(style.ranges?.size?.coerceIn(MIN_RANGES, MAX_RANGES) ?: DEFAULT_RANGES) }
-    var method by remember { mutableStateOf(BreakMethod.EQUAL) }
+    var method by remember { mutableStateOf(style.method ?: BreakMethod.EQUAL) }
     var rampStart by remember { mutableStateOf(style.ranges?.firstOrNull()?.color ?: RAMP_START) }
     var rampEnd by remember { mutableStateOf(style.ranges?.lastOrNull()?.color ?: RAMP_END) }
     var label by remember { mutableStateOf(style.label) }
@@ -443,6 +447,7 @@ fun StyleDialog(
                             classes = if (mode == StyleMode.CATEGORIZED) classes else emptyList(),
                             label = label,
                             ranges = if (mode == StyleMode.GRADUATED) ranges else null,
+                            method = method.takeIf { mode == StyleMode.GRADUATED },
                         ),
                     )
                 },

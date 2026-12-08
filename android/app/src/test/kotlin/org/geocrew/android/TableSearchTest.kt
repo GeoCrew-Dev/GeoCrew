@@ -30,6 +30,7 @@ class TableSearchTest {
     }
 
     private val columns = listOf("fid", "点号", "描述", "深度")
+    private val numbers = setOf(0, 3)
     private val deep = listOf("3", "D003", "灰岩露头", "12.5")
 
     @Test
@@ -38,7 +39,10 @@ class TableSearchTest {
         assertFalse(matches(deep, "点号:灰岩", columns), "only in the column named")
         assertTrue(matches(deep, "点号=d003", columns), "the whole cell, whatever the case")
         assertFalse(matches(deep, "点号=D00", columns))
-        assertTrue(matches(deep, "深度=12.50", columns), "the same number")
+        assertTrue(matches(deep, "深度=12.50", columns, numbers), "the same number")
+        assertFalse(matches(listOf("4", "007"), "点号=7", columns, numbers), "text is compared as text")
+        assertTrue(matches(listOf("4", "007"), "点号=007", columns, numbers))
+        assertTrue(matches(deep, "深度>", columns, numbers), "a condition with no value yet keeps every row")
         assertTrue(matches(deep, "深度>10", columns))
         assertTrue(matches(deep, "深度 >= 12.5", columns))
         assertFalse(matches(deep, "深度<12.5", columns))

@@ -87,21 +87,25 @@ private const val FID = "fid"
  * case, full-width letters and digits as their plain forms. A blank query holds
  * every row. A query that starts with the name of one of [columns] (the
  * headers, in the cells' order) and a sign looks in that column alone:
- * 岩性:灰岩 for a cell that holds the text, 岩性=灰岩 for one that is it (or
- * the same number), and 深度>10, <, >= or <= for a number compared with
- * another; full-width signs work too. Cells that are no number never pass a
- * comparison. A name that is no column's is searched for as text.
+ * 岩性:灰岩 for a cell that holds the text, 岩性=灰岩 for one that is it (in
+ * the columns of [numbers], their places, the same number), and 深度>10, <, >=
+ * or <= for a number compared with another; full-width signs work too. Cells
+ * that are no number never pass a comparison. A name that is no column's is
+ * searched for as text; a condition with no value yet, as while it is typed,
+ * holds every row.
  */
-internal fun matches(cells: List<String>, query: String, columns: List<String> = emptyList()): Boolean {
+internal fun matches(cells: List<String>, query: String, columns: List<String> = emptyList(), numbers: Set<Int> = emptySet()): Boolean {
     val q = folded(query.trim())
     if (q.isEmpty()) return true
     condition(q, columns)?.let { (column, sign, value) ->
+        if (value.isEmpty()) return true
         val cell = folded(cells.getOrNull(column) ?: return false).trim()
         val a = Numbers.double(cell)
         val b = Numbers.double(value)
         return when (sign) {
             ":" -> cell.contains(value)
-            "=" -> if (a != null && b != null) a == b else cell == value
+            // Text as text: 点号=7 is not 007.
+            "=" -> if (column in numbers && a != null && b != null) a == b else cell == value
             else -> a != null && b != null && when (sign) {
                 ">" -> a > b
                 "<" -> a < b
@@ -219,7 +223,11 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
 
     BackHandler(enabled = query != null) { query = null }
     BackHandler(enabled = changing && query == null) { changing = false }
-    val shown = remember(rows, fields, sorting, query) { sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), fields.map(FormField::name)) } }
+    val shown = remember(rows, fields, sorting, query) {
+        val names = fields.map(FormField::name)
+        val numbers = fields.indices.filter { fields[it].type in NUMBER_TYPES }.toSet()
+        sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), names, numbers) }
+    }
     val widths = remember(fields, rows) { fields.mapIndexed { i, f -> columnWidth(listOf(f.name) + rows.orEmpty().map { it.cells[i] }) } }
 
     Scaffold(

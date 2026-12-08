@@ -453,7 +453,7 @@ private fun ChoiceDialog(title: String, body: String, choices: List<Int>, chosen
     )
 }
 
-// A snapping distance as people read it: a word for it, and the dp.
+// A snapping distance as people read it: a word for it.
 @Composable
 private fun snapReachName(dp: Int): String = stringResource(
     when (dp) {
@@ -462,7 +462,6 @@ private fun snapReachName(dp: Int): String = stringResource(
         32 -> R.string.snap_reach_farther
         else -> R.string.snap_reach_default
     },
-    dp,
 )
 
 // A cache size in MB as people read it: 500 MB, 1 GB.
