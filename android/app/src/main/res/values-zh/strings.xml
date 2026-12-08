@@ -505,6 +505,16 @@
     <string name="raster_grey">灰度</string>
     <string name="raster_hillshade">山体阴影</string>
     <string name="raster_relief">分层设色</string>
+    <string name="raster_light">光从哪边照</string>
+    <string name="raster_light_all">四面都照</string>
+    <string name="raster_light_n">北</string>
+    <string name="raster_light_ne">东北</string>
+    <string name="raster_light_e">东</string>
+    <string name="raster_light_se">东南</string>
+    <string name="raster_light_s">南</string>
+    <string name="raster_light_sw">西南</string>
+    <string name="raster_light_w">西</string>
+    <string name="raster_light_nw">西北</string>
     <plurals name="files_received">
         <item quantity="other">已收到 %d 个文件</item>
     </plurals>

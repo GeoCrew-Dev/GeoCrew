@@ -70,10 +70,15 @@ class RasterActionsTest {
         assertEquals("hillshade", shaded.getValue("render").jsonPrimitive.content)
         assertEquals("0.5", shaded.getValue("opacity").jsonPrimitive.content, "the rest of the display stays")
         assertIs<Outcome.Invalid>(run(RasterActions.DISPLAY, """{"name": "影像", "render": "contours"}"""))
+        val lit = rasters(run(RasterActions.DISPLAY, """{"name": "影像", "light": "nw"}""")).single { it.getValue("name").jsonPrimitive.content == "影像" }
+        assertEquals(listOf("hillshade", "nw"), listOf("render", "light").map { lit.getValue(it).jsonPrimitive.content }, "the light alone changes, the shading stays")
+        assertIs<Outcome.Invalid>(run(RasterActions.DISPLAY, """{"name": "影像", "light": "up"}"""))
 
         // Kept in the project: open it again and they are there; taken out, the file stays.
         run(Workspace.CLOSE)
-        assertEquals(2, rasters(run(Workspace.OPEN, """{"name": "栅格"}""")).size)
+        val reopened = rasters(run(Workspace.OPEN, """{"name": "栅格"}"""))
+        assertEquals(2, reopened.size)
+        assertEquals("nw", reopened.single { it.getValue("name").jsonPrimitive.content == "影像" }.getValue("light").jsonPrimitive.content)
         assertEquals(listOf("影像"), rasters(run(RasterActions.REMOVE, """{"name": "影像 2"}""")).map { it.getValue("name").jsonPrimitive.content })
         assertTrue(tif.exists())
     }

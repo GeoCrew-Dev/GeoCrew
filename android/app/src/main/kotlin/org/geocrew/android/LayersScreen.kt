@@ -62,6 +62,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -203,6 +204,13 @@ fun countOf(geometry: String?): Int = when {
 }
 
 /** A raster in a line: its format, and its size in pixels. */
+// Where a hillshade can be lit from, in the order the chips show them.
+private val LIGHT_LABELS = listOf(
+    LIGHT_ALL to R.string.raster_light_all,
+    "nw" to R.string.raster_light_nw, "n" to R.string.raster_light_n, "ne" to R.string.raster_light_ne, "e" to R.string.raster_light_e,
+    "se" to R.string.raster_light_se, "s" to R.string.raster_light_s, "sw" to R.string.raster_light_sw, "w" to R.string.raster_light_w,
+)
+
 private fun rasterDetail(raster: RasterInfo): String {
     fun text(key: String) = (raster.info[key] as? JsonPrimitive)?.contentOrNull
     val size = text("width")?.let { w -> text("height")?.let { h -> "$w × $h" } }
@@ -715,6 +723,19 @@ fun LayersScreen(
                             Column(Modifier.animateItem().padding(start = ROW_TEXT, end = 16.dp, bottom = 8.dp)) {
                                 OpacitySlider(raster.opacity) { opacity ->
                                     display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("opacity", opacity.toDouble()) })
+                                }
+                                // A hillshade is lit from all sides, or from one, which brings out what runs across that light.
+                                if (raster.single && raster.render == RENDER_HILLSHADE && !raster.missing) {
+                                    Text(stringResource(R.string.raster_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        for ((light, label) in LIGHT_LABELS) {
+                                            FilterChip(
+                                                selected = raster.light == light,
+                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("light", light) }) },
+                                                label = { Text(stringResource(label)) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
