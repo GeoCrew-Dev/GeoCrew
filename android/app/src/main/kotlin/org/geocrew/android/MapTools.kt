@@ -181,6 +181,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     LINE_LENGTH("line_length", R.string.menu_analysis, R.string.tool_line_length, Icons.Rounded.Straighten),
     DEDUPE("dedupe", R.string.menu_analysis, R.string.tool_dedupe, Icons.Rounded.FileCopy),
     REPROJECT("reproject", R.string.menu_analysis, R.string.tool_reproject, Icons.Rounded.Public),
+    FILL_HOLES("fill_holes", R.string.menu_analysis, R.string.tool_fill_holes, Icons.Rounded.Pentagon),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

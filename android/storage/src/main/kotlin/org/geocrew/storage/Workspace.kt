@@ -1062,6 +1062,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            FILL_HOLES, "Fill holes",
+            "Adds a layer of areas to the open project: the saved areas of a layer with their holes filled, or with below " +
+                "(square metres, more than 0, at most 100000000) only the holes smaller than that, measured on the sphere whatever " +
+                "the layer's CRS, such as the slivers left inside a digitised outcrop; areas with no hole are copied as they are. " +
+                "With their values, in the layer's CRS, named name (numbered when taken; the layer's name and _filled unless given). " +
+                "filled says how many holes were filled. Fails with not_areas for a layer of no areas and no_holes when no hole is " +
+                "filled. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, FILL_HOLES_PARAMS, """{"layer": "地层", "below": 500}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val below = (p["below"] as? JsonPrimitive)?.doubleOrNull
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_filled"
+            val filled = try {
+                fillHolesLayer(project, layer, below, name).second
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoHoles) {
+                return@WorkspaceAction ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("filled" to JsonPrimitive(filled))))
+        },
+        WorkspaceAction(
             CLUSTER, "Cluster points",
             "Adds a layer of points to the open project: the saved point features of a layer, with their values and the number of " +
                 "their cluster by DBSCAN (a point with at least least points, itself among them, within metres starts or grows a " +
@@ -2102,6 +2129,12 @@ class Workspace(private val projects: Projects) {
         /** A CRS that GDAL does not read. */
         const val UNKNOWN_CRS = "unknown_crs"
 
+        /** Fills the holes of a layer's saved areas in a new layer. */
+        const val FILL_HOLES = "layer.fill_holes"
+
+        /** layer.fill_holes found no hole to fill. */
+        const val NO_HOLES = "no_holes"
+
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
 
@@ -2353,6 +2386,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val FILL_HOLES_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "below": {"type": "number"}, "name": {"type": "string"}}}""",
         )
         private val REPROJECT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"],

@@ -1370,6 +1370,60 @@ class WorkspaceTest {
     }
 
     @Test
+    fun holesOfAreasAreFilledAllOrUnderAnArea() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        val square = "[[114.0, 30.0], [114.1, 30.0], [114.1, 30.1], [114.0, 30.1], [114.0, 30.0]]"
+        // About 96 m by 111 m, and about 1.9 km by 2.2 km.
+        val small = "[[114.01, 30.01], [114.011, 30.01], [114.011, 30.011], [114.01, 30.011], [114.01, 30.01]]"
+        val big = "[[114.05, 30.05], [114.07, 30.05], [114.07, 30.07], [114.05, 30.07], [114.05, 30.05]]"
+        val holed = g("""{"type": "Polygon", "coordinates": [$square, $small, $big]}""")
+        assertEquals(2, holesOf(holed).size)
+        assertEquals(0, holesOf(g("""{"type": "LineString", "coordinates": [[0, 0], [1, 1]]}""")).size)
+        val parts = g("""{"type": "MultiPolygon", "coordinates": [[$square, $small], [$big]]}""")
+        assertEquals(1, holesOf(parts).size, "the holes of each part")
+        assertEquals(listOf(1, 1), withoutHoles(parts, listOf(true)).getValue("coordinates").jsonArray.map { it.jsonArray.size })
+        val less = withoutHoles(holed, listOf(true, false))
+        assertEquals(2, less.getValue("coordinates").jsonArray.size, "the small hole filled, the big one kept")
+        assertEquals(holed.getValue("coordinates").jsonArray[2], less.getValue("coordinates").jsonArray[1])
+
+        run(Workspace.CREATE, """{"name": "填孔", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地层", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "实心", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        for (l in listOf("地层", "实心")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地层", "geometry": $holed, "properties": {"名称": "T1"}}""")
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [[[115.0, 30.0], [115.1, 30.0], [115.1, 30.1], [115.0, 30.1], [115.0, 30.0]], [[115.05, 30.05], [115.07, 30.05], [115.07, 30.07], [115.05, 30.07], [115.05, 30.05]]]}, "properties": {"名称": "T2"}}""")
+        run(Editing.ADD, """{"layer": "实心", "geometry": {"type": "Polygon", "coordinates": [$square]}, "properties": {"名称": "T3"}}""")
+        assertEquals("unsaved", (run(Workspace.FILL_HOLES, """{"layer": "地层"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.FILL_HOLES, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.FILL_HOLES, """{"layer": "空面"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_HOLES, (run(Workspace.FILL_HOLES, """{"layer": "实心"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_HOLES, (run(Workspace.FILL_HOLES, """{"layer": "地层", "below": 100}""") as Outcome.Failed).code, "no hole under 100 m²")
+        fun rings(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map {
+            val geometry = it.jsonObject.getValue("geometry").jsonObject
+            val c = geometry.getValue("coordinates").jsonArray
+            // A layer saved by GDAL may give a lone area as a MultiPolygon of one.
+            if (geometry.getValue("type").jsonPrimitive.content == "MultiPolygon") c.sumOf { p -> p.jsonArray.size } else c.size
+        }
+
+        val all = output(run(Workspace.FILL_HOLES, """{"layer": "地层"}"""))
+        assertEquals(3, all.getValue("filled").jsonPrimitive.int)
+        val made = all.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "地层_filled" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase())
+        assertEquals(listOf(1, 1), rings("地层_filled"), "only the outer rings left")
+        val names = output(run(Workspace.FEATURES, """{"layer": "地层_filled"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }
+        assertEquals(listOf("T1", "T2"), names, "with their values")
+
+        val under = output(run(Workspace.FILL_HOLES, """{"layer": "地层", "below": 50000, "name": "小孔填上"}"""))
+        assertEquals(1, under.getValue("filled").jsonPrimitive.int, "only the hole of about 10000 m²")
+        assertEquals(listOf(2, 2), rings("小孔填上"))
+        assertEquals(listOf(3, 2), rings("地层"), "the layer stays as it is")
+    }
+
+    @Test
     fun pointsNearEnoughOthersAreClusteredAndTheRestAreInNone() {
         val chain = listOf(0.0, 8.0, 16.0, 24.0).map { doubleArrayOf(it, 0.0) }
         val apart = listOf(doubleArrayOf(100.0, 0.0), doubleArrayOf(105.0, 0.0), doubleArrayOf(300.0, 0.0), null)

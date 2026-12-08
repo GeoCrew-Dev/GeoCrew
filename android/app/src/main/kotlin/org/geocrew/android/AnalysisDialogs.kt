@@ -126,6 +126,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -206,6 +207,7 @@ class AnalysisDialogs {
     var clustering by mutableStateOf(false)
     var deduping by mutableStateOf(false)
     var reprojecting by mutableStateOf(false)
+    var fillingHoles by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -886,6 +888,22 @@ fun ShowAnalysisDialogs(
                 },
             )
         }
+        if (fillingHoles) {
+            FillHolesDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+                onDismiss = { fillingHoles = false },
+                onDone = { about, name ->
+                    fillingHoles = false
+                    val filled = (about["filled"] as? JsonPrimitive)?.intOrNull ?: 0
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.fill_holes_done, filled, name, filled))
+                    }
+                },
+            )
+        }
         if (reprojecting) {
             ReprojectDialog(
                 graph = graph,
@@ -898,7 +916,7 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
-                            if (left == 0) context.getString(R.string.reproject_done, name)
+                            if (left == 0) bufferedText.format(name)
                             else context.resources.getQuantityString(R.plurals.reproject_left_out, left, name, left),
                         )
                     }

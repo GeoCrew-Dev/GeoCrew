@@ -538,11 +538,23 @@
     <string name="reproject_unknown">读不懂这个坐标系，换一个。</string>
     <string name="reproject_empty">图层里没有已保存的要素。</string>
     <string name="reproject_failed">没能把图层换成这个坐标系。</string>
-    <string name="reproject_done">已加图层 %1$s</string>
     <plurals name="reproject_left_out">
         <item quantity="other">已加图层 %1$s；有 %2$d 个要素换不过去，没要</item>
     </plurals>
     <string name="ai_action_layer_reproject">把图层复制成另一个坐标系</string>
+    <string name="tool_fill_holes">填孔</string>
+    <string name="fill_holes_name">%1$s_填孔</string>
+    <string name="fill_holes_body">已保存的面复制进新图层，面里的孔填上，比如圈地质体时里面留下的小碎孔。没有孔的面原样复制，属性值都带着。原图层不变。没保存的修改不算。</string>
+    <string name="fill_holes_below">只填小于这个面积的孔（平方米）</string>
+    <string name="fill_holes_below_hint">空着就所有的孔都填上。</string>
+    <string name="fill_holes_below_wrong">填大于 0、不超过 100000000 的数，或者空着。</string>
+    <string name="fill_holes_none">没有要填的孔，没有生成图层。</string>
+    <string name="fill_holes_empty">图层里没有已保存的要素。</string>
+    <string name="fill_holes_failed">没能填孔。</string>
+    <plurals name="fill_holes_done">
+        <item quantity="other">已加图层 %1$s；填了 %2$d 个孔</item>
+    </plurals>
+    <string name="ai_action_layer_fill_holes">把面图层复制一份，填上里面的孔</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

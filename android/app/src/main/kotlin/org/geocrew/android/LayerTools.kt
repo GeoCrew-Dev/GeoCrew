@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapCalls
@@ -57,6 +58,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.MAX_GAP_METRES
+import org.geocrew.storage.MAX_HOLE_AREA
 import org.geocrew.storage.Workspace
 
 /**
@@ -141,6 +143,34 @@ fun DedupeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, o
         graph, layers, Workspace.DEDUPE, Icons.Rounded.FileCopy, R.string.tool_dedupe, R.string.dedupe_name,
         R.string.dedupe_body, R.string.swap_no_layers, R.string.dedupe_failed, onDismiss, onDone,
         problems = dedupeProblems, option = "shape_only", optionLabel = R.string.dedupe_shape_only, optionHint = R.string.dedupe_shape_only_hint,
+    )
+
+/** What [FillHolesDialog] says for each failure of layer.fill_holes that is not a fault. */
+val fillHolesProblems: Map<String, Int> = mapOf(
+    Workspace.NO_HOLES to R.string.fill_holes_none,
+    Workspace.NOT_AREAS to R.string.boundaries_no_layers,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.fill_holes_empty,
+)
+
+/**
+ * The area typed for 填孔 in square metres: null when nothing is typed (every
+ * hole is filled), NaN for what is not a number more than 0 and at most
+ * [MAX_HOLE_AREA].
+ */
+fun holeArea(text: String): Double? =
+    if (text.isBlank()) null else Numbers.double(text)?.takeIf { it > 0 && it <= MAX_HOLE_AREA } ?: Double.NaN
+
+/**
+ * The areas of a layer with their holes filled (the tool 填孔 under 分析),
+ * all of them or only those smaller than the area typed, in a new layer made
+ * with the action layer.fill_holes; as [MakeValidDialog], for layers of areas.
+ */
+@Composable
+fun FillHolesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.FILL_HOLES, Icons.Rounded.Pentagon, R.string.tool_fill_holes, R.string.fill_holes_name,
+        R.string.fill_holes_body, R.string.boundaries_no_layers, R.string.fill_holes_failed, onDismiss, onDone,
+        problems = fillHolesProblems, holes = true,
     )
 
 /** What [ReprojectDialog] says for each failure of layer.reproject that is not a fault. */
@@ -339,6 +369,7 @@ private fun NewLayerDialog(
     optionLabel: Int = 0,
     optionHint: Int = 0,
     crs: Boolean = false,
+    holes: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -350,10 +381,12 @@ private fun NewLayerDialog(
     var on by remember { mutableStateOf(false) }
     var srs by remember { mutableStateOf<String?>(null) }
     var pickingCrs by remember { mutableStateOf(false) }
+    var area by remember { mutableStateOf("") }
+    val below = if (holes) holeArea(area) else null
     val metres = if (gap) gapMetres(width) else 0.0
     val defaultName = stringResource(named, layer.orEmpty())
     val name = typedName ?: defaultName
-    val valid = layer != null && metres != null && name.isNotBlank() && !running && (!crs || srs != null)
+    val valid = layer != null && metres != null && name.isNotBlank() && !running && (!crs || srs != null) && below?.isNaN() != true
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
@@ -376,6 +409,7 @@ private fun NewLayerDialog(
                                 if (gap && metres != null) put("gap", metres)
                                 if (option != null && on) put(option, true)
                                 if (crs) srs?.let { put("srs", it) }
+                                if (below != null) put("below", below)
                             },
                         )
                         running = false
@@ -411,6 +445,18 @@ private fun NewLayerDialog(
                     isError = metres == null,
                     supportingText = {
                         Text(if (metres == null) stringResource(R.string.coverage_gap_wrong, MAX_GAP_METRES.toInt()) else stringResource(gapHint))
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (holes) OutlinedTextField(
+                    value = area,
+                    onValueChange = { area = it; problem = null },
+                    label = { Text(stringResource(R.string.fill_holes_below)) },
+                    singleLine = true,
+                    isError = below?.isNaN() == true,
+                    supportingText = {
+                        Text(stringResource(if (below?.isNaN() == true) R.string.fill_holes_below_wrong else R.string.fill_holes_below_hint))
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),

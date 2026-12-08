@@ -556,12 +556,25 @@
     <string name="reproject_unknown">This CRS cannot be read. Pick another.</string>
     <string name="reproject_empty">The layer has no saved feature.</string>
     <string name="reproject_failed">The layer could not be moved into this CRS.</string>
-    <string name="reproject_done">Added the layer %1$s</string>
     <plurals name="reproject_left_out">
         <item quantity="one">Added the layer %1$s; %2$d feature could not be moved and was left out</item>
         <item quantity="other">Added the layer %1$s; %2$d features could not be moved and were left out</item>
     </plurals>
     <string name="ai_action_layer_reproject">Copy a layer into another CRS</string>
+    <string name="tool_fill_holes">Fill holes</string>
+    <string name="fill_holes_name">%1$s filled</string>
+    <string name="fill_holes_body">Copies the saved areas into a new layer with their holes filled, such as the slivers left inside a digitised outcrop. Areas with no hole are copied as they are, with their values. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="fill_holes_below">Only holes smaller than (m²)</string>
+    <string name="fill_holes_below_hint">Leave empty to fill every hole.</string>
+    <string name="fill_holes_below_wrong">Type a number more than 0 and at most 100000000, or leave it empty.</string>
+    <string name="fill_holes_none">No hole is to be filled, so no layer was made.</string>
+    <string name="fill_holes_empty">The layer has no saved feature.</string>
+    <string name="fill_holes_failed">The holes could not be filled.</string>
+    <plurals name="fill_holes_done">
+        <item quantity="one">Added the layer %1$s; %2$d hole was filled</item>
+        <item quantity="other">Added the layer %1$s; %2$d holes were filled</item>
+    </plurals>
+    <string name="ai_action_layer_fill_holes">Copy a layer of areas with their holes filled</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>
