@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -584,6 +585,17 @@ const val DEFAULT_LIGHT = "all"
 val RAMPS = listOf("terrain", "blue_red", "earth")
 const val DEFAULT_RAMP = "terrain"
 
+/**
+ * The most heights a relief may be broken at: with breaks it is drawn in
+ * bands, one colour each, the lowest below the first break and the highest
+ * above the last.
+ */
+const val MAX_BREAKS = 12
+
+/** Whether [breaks] can break a relief into bands: finite, each above the one before, at most [MAX_BREAKS]. */
+fun validBreaks(breaks: List<Double>): Boolean =
+    breaks.size <= MAX_BREAKS && breaks.all { it.isFinite() } && breaks.zipWithNext().all { (a, b) -> b > a }
+
 // The most values a categorized style may colour.
 private const val MAX_CLASSES = 100
 
@@ -838,6 +850,8 @@ class Project internal constructor(
         val light: String = DEFAULT_LIGHT,
         /** The colours it runs through when coloured by height: one of [RAMPS]. */
         val ramp: String = DEFAULT_RAMP,
+        /** The heights its relief is broken into bands at, lowest first; none for a smooth run of colours. */
+        val breaks: List<Double> = emptyList(),
     )
 
     /**
@@ -858,7 +872,8 @@ class Project internal constructor(
                 val render = (looks[id]?.get("render") as? JsonPrimitive)?.contentOrNull?.takeIf { it in RENDERS } ?: DEFAULT_RENDER
                 val light = (looks[id]?.get("light") as? JsonPrimitive)?.contentOrNull?.takeIf { it in LIGHTS } ?: DEFAULT_LIGHT
                 val ramp = (looks[id]?.get("ramp") as? JsonPrimitive)?.contentOrNull?.takeIf { it in RAMPS } ?: DEFAULT_RAMP
-                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp)
+                val breaks = (looks[id]?.get("breaks") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf(::validBreaks).orEmpty()
+                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp, breaks)
             }.sortedBy { it.display.sort ?: -1 }
         }
 
@@ -932,20 +947,24 @@ class Project internal constructor(
     /**
      * Sets how raster [name] is drawn: [render] (one of [RENDERS]) and where
      * its hillshade is lit from, [light] (one of [LIGHTS]), and the colours
-     * it runs through when coloured by height, [ramp] (one of [RAMPS]); what
-     * is left out stays as it is. Kept in the style table under the raster's
-     * id, nothing when all are the defaults; saved at once, not undone.
+     * it runs through when coloured by height, [ramp] (one of [RAMPS]), and
+     * the heights it is broken into bands at, [breaks] (rising, at most
+     * [MAX_BREAKS]; empty for none); what is left out stays as it is. Kept in
+     * the style table under the raster's id, nothing when all are the
+     * defaults; saved at once, not undone.
      */
-    fun setRasterLook(name: String, render: String? = null, light: String? = null, ramp: String? = null) {
+    fun setRasterLook(name: String, render: String? = null, light: String? = null, ramp: String? = null, breaks: List<Double>? = null) {
         val found = rasters.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
         require(render == null || render in RENDERS) { "render is one of ${RENDERS.joinToString()}" }
         require(light == null || light in LIGHTS) { "light is one of ${LIGHTS.joinToString()}" }
         require(ramp == null || ramp in RAMPS) { "ramp is one of ${RAMPS.joinToString()}" }
+        require(breaks == null || validBreaks(breaks)) { "breaks rise, at most $MAX_BREAKS of them" }
         val r = render ?: found.render
         val l = light ?: found.light
         val c = ramp ?: found.ramp
+        val b = breaks ?: found.breaks
         dataset.sql(ProjectFormat.STYLE_SCHEMA)
-        if (r == DEFAULT_RENDER && l == DEFAULT_LIGHT && c == DEFAULT_RAMP) {
+        if (r == DEFAULT_RENDER && l == DEFAULT_LIGHT && c == DEFAULT_RAMP && b.isEmpty()) {
             dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         } else {
             val style = buildJsonObject {
@@ -953,6 +972,7 @@ class Project internal constructor(
                 put("render", r)
                 if (l != DEFAULT_LIGHT) put("light", l)
                 if (c != DEFAULT_RAMP) put("ramp", c)
+                if (b.isNotEmpty()) putJsonArray("breaks") { b.forEach { add(it) } }
             }
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(found.id)}, ${quote(style.toString())})")
         }

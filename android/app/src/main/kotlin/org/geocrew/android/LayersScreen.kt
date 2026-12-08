@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -117,6 +118,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -213,6 +215,37 @@ private val LIGHT_LABELS = listOf(
 // The colours a relief can run through, in the order the chips show them.
 private val RAMP_LABELS = listOf(RAMP_TERRAIN to R.string.raster_ramp_terrain, "blue_red" to R.string.raster_ramp_blue_red, "earth" to R.string.raster_ramp_earth)
 
+/**
+ * The heights [raster]'s relief is broken into bands at, typed as a line of
+ * numbers; left empty, a smooth run of colours again.
+ */
+@Composable
+private fun BreaksDialog(raster: RasterInfo, onDismiss: () -> Unit, onDone: (List<Double>) -> Unit) {
+    var text by remember { mutableStateOf(raster.breaks.joinToString(", ", transform = ::breakText)) }
+    val breaks = parseBreaks(text)
+    AppDialog(
+        onDismissRequest = onDismiss,
+        twoPane = true,
+        title = { Text(stringResource(R.string.raster_breaks_title, raster.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.raster_breaks_body, MAX_BREAKS))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.raster_breaks)) },
+                    singleLine = true,
+                    isError = breaks == null,
+                    supportingText = if (breaks == null) ({ Text(stringResource(R.string.raster_breaks_wrong, MAX_BREAKS)) }) else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { breaks?.let(onDone) }, enabled = breaks != null) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** A raster in a line: its format, and its size in pixels. */
 private fun rasterDetail(raster: RasterInfo): String {
     fun text(key: String) = (raster.info[key] as? JsonPrimitive)?.contentOrNull
@@ -277,6 +310,7 @@ fun LayersScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
+    var breaking by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
@@ -762,6 +796,16 @@ fun LayersScreen(
                                             )
                                         }
                                     }
+                                    // Or in bands, one colour each, broken at heights the user types.
+                                    Text(stringResource(R.string.raster_breaks), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (raster.breaks.isEmpty()) stringResource(R.string.raster_breaks_none) else raster.breaks.joinToString(", ", transform = ::breakText),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { breaking = raster }) { Text(stringResource(R.string.raster_breaks_set)) }
+                                    }
                                 }
                             }
                         }
@@ -817,6 +861,16 @@ fun LayersScreen(
         }
     }
 
+    breaking?.let { raster ->
+        BreaksDialog(
+            raster = raster,
+            onDismiss = { breaking = null },
+            onDone = { breaks ->
+                breaking = null
+                display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); putJsonArray("breaks") { breaks.forEach { add(it) } } })
+            },
+        )
+    }
     removing?.let { raster ->
         AppDialog(
             onDismissRequest = { removing = null },

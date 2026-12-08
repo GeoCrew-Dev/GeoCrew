@@ -89,6 +89,30 @@ class RasterActionsTest {
     }
 
     @Test
+    fun aReliefCanBeBrokenIntoBandsAtHeights() {
+        val tif = File(outside, "高程.tif")
+        GeoCrewNative.makeTestRaster(tif.path)
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(tif)}}""")
+        fun breaks(o: Outcome) = rasters(o).single().getValue("breaks").jsonArray.map { it.jsonPrimitive.content.toDouble() }
+        assertEquals(emptyList<Double>(), breaks(run(Workspace.CURRENT)), "a smooth run of colours until told otherwise")
+
+        val banded = run(RasterActions.DISPLAY, """{"name": "高程", "render": "relief", "breaks": [500, 1000.5, 2000]}""")
+        assertEquals(listOf(500.0, 1000.5, 2000.0), breaks(banded))
+        assertEquals("relief", rasters(banded).single().getValue("render").jsonPrimitive.content)
+        assertEquals(listOf(500.0, 1000.5, 2000.0), breaks(run(RasterActions.DISPLAY, """{"name": "高程", "ramp": "earth"}""")), "kept when the colours change")
+        assertIs<Outcome.Failed>(run(RasterActions.DISPLAY, """{"name": "高程", "breaks": [1000, 500]}"""), "they rise")
+        assertIs<Outcome.Failed>(run(RasterActions.DISPLAY, """{"name": "高程", "breaks": [${(1..13).joinToString()}]}"""), "at most 12")
+        assertIs<Outcome.Invalid>(run(RasterActions.DISPLAY, """{"name": "高程", "breaks": ["高"]}"""))
+        assertEquals(listOf(500.0, 1000.5, 2000.0), breaks(run(Workspace.CURRENT)), "a refused change changes nothing")
+
+        // Kept in the project; none again, a smooth run.
+        run(Workspace.CLOSE)
+        assertEquals(listOf(500.0, 1000.5, 2000.0), breaks(run(Workspace.OPEN, """{"name": "栅格"}""")))
+        assertEquals(emptyList<Double>(), breaks(run(RasterActions.DISPLAY, """{"name": "高程", "breaks": []}""")))
+    }
+
+    @Test
     fun rastersCanBePutInAnotherOrder() {
         val tif = File(outside, "影像.tif")
         GeoCrewNative.makeTestRaster(tif.path)
