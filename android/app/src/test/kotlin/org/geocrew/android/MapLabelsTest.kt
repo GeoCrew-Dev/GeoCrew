@@ -12,6 +12,20 @@ import kotlinx.serialization.json.jsonObject
 class MapLabelsTest {
     private fun geometry(json: String): JsonObject = Json.parseToJsonElement(json).jsonObject
 
+    @Test
+    fun darkLabelsGetALightHalo() {
+        assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFFFFF.toInt()), "white text, black halo")
+        assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFEB3B.toInt()), "yellow is light")
+        assertEquals(0xFFFFFFFF.toInt(), MapLabels.haloFor(0xFF000000.toInt()), "black text, white halo")
+        assertEquals(0xFFFFFFFF.toInt(), MapLabels.haloFor(0xFF1E88E5.toInt()), "blue is dark enough")
+    }
+
+    @Test
+    fun labelsOfAnotherLookAreOtherImages() {
+        assertTrue(LabelLook().key != LabelLook(size = 17f).key)
+        assertTrue(LabelLook().key != LabelLook(color = 0xFF000000.toInt()).key)
+    }
+
     private fun near(expected: Double, actual: Double, within: Double = 1e-9) = assertEquals(expected, actual, within)
 
     @Test

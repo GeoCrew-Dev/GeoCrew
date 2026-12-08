@@ -51,11 +51,18 @@ internal object MapLabels {
      * [second] line under it in smaller type (who last edited it, say), and
      * the label images added to [style] that it does not have yet.
      */
-    fun label(features: JsonArray, field: String?, style: Style, density: Float, second: (JsonObject) -> String? = { null }): JsonArray = JsonArray(
+    fun label(
+        features: JsonArray,
+        field: String?,
+        style: Style,
+        density: Float,
+        look: LabelLook = LabelLook(),
+        second: (JsonObject) -> String? = { null },
+    ): JsonArray = JsonArray(
         features.map { feature ->
             val f = feature as? JsonObject ?: return@map feature
             val properties = f["properties"] as? JsonObject ?: return@map feature
-            val image = image(textOf(properties, field), second(f)?.let(::shown), style, density) ?: return@map feature
+            val image = image(textOf(properties, field), second(f)?.let(::shown), look, style, density) ?: return@map feature
             JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)))))
         },
     )
@@ -64,11 +71,11 @@ internal object MapLabels {
     private fun textOf(properties: JsonObject?, field: String?): String? =
         field?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull?.let(::shown) }
 
-    // The name of the label image of [text] over [under], added to [style] the first time; null with neither.
-    private fun image(text: String?, under: String?, style: Style, density: Float): String? {
+    // The name of the label image of [text] over [under] drawn as [look], added to [style] the first time; null with neither.
+    private fun image(text: String?, under: String?, look: LabelLook, style: Style, density: Float): String? {
         if (text == null && under == null) return null
-        val image = PREFIX + text.orEmpty() + (under?.let { "\n$it" } ?: "")
-        if (style.getImage(image) == null) style.addImage(image, draw(text, under, density))
+        val image = PREFIX + look.key + ":" + text.orEmpty() + (under?.let { "\n$it" } ?: "")
+        if (style.getImage(image) == null) style.addImage(image, draw(text, under, look, density))
         return image
     }
 
@@ -89,13 +96,14 @@ internal object MapLabels {
         field: String?,
         style: Style,
         density: Float,
+        look: LabelLook = LabelLook(),
         second: (JsonObject) -> String? = { null },
         tag: (JsonObject) -> JsonObject,
     ): List<JsonObject> =
         features.mapNotNull { feature ->
             val f = feature as? JsonObject ?: return@mapNotNull null
             val (at, rotate, kind) = anchor(f["geometry"] as? JsonObject) ?: return@mapNotNull null
-            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), style, density) ?: return@mapNotNull null
+            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look, style, density) ?: return@mapNotNull null
             tag(
                 buildJsonObject {
                     put("type", "Feature")
@@ -381,22 +389,23 @@ internal object MapLabels {
     }
 
     // [text] in white bold over [under] in smaller, plainer type, each with a dark halo to read on any map.
-    private fun draw(text: String?, under: String?, density: Float): Bitmap {
+    private fun draw(text: String?, under: String?, look: LabelLook, density: Float): Bitmap {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 13f * density
+            textSize = look.size * density
             typeface = Typeface.DEFAULT_BOLD
-            color = Color.WHITE
+            color = look.color
         }
         val small = Paint(fill).apply {
-            textSize = 11f * density
+            textSize = look.size * SECOND_LINE * density
             typeface = Typeface.DEFAULT
-            color = Color.rgb(230, 230, 230)
+            // White labels keep their softer grey second line.
+            color = if (look.color == Color.WHITE) Color.rgb(230, 230, 230) else look.color
         }
         fun halo(paint: Paint) = Paint(paint).apply {
             style = Paint.Style.STROKE
             strokeWidth = 3f * density
             strokeJoin = Paint.Join.ROUND
-            color = Color.BLACK
+            color = haloFor(look.color)
         }
         val lines = listOfNotNull(text?.let { it to fill }, under?.let { it to small })
         val margin = 3f * density
@@ -414,4 +423,24 @@ internal object MapLabels {
         }
         return bitmap
     }
+
+    // The second line's type, as a share of the first's.
+    private const val SECOND_LINE = 11f / 13f
+
+    /**
+     * The halo around a label in [color] (ARGB): black around a light colour,
+     * white around a dark one, so the text stands out from the map either way.
+     */
+    internal fun haloFor(color: Int): Int {
+        val r = (color shr 16) and 0xff
+        val g = (color shr 8) and 0xff
+        val b = color and 0xff
+        return if (0.299 * r + 0.587 * g + 0.114 * b < 128) Color.WHITE else Color.BLACK
+    }
+}
+
+/** How a layer's labels are drawn: their type [size] in dp and their [color] (ARGB). */
+internal data class LabelLook(val size: Float = 13f, val color: Int = Color.WHITE) {
+    /** What tells label images of this look from others. */
+    val key: String get() = "${size}_${Integer.toHexString(color)}"
 }
