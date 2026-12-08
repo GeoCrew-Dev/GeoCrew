@@ -356,6 +356,7 @@ fun MapScreen(
     var validating by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var covering by remember { mutableStateOf(false) }
+    var cleaning by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1823,6 +1824,7 @@ fun MapScreen(
             MapTool.IDENTITY -> identifying = true
             MapTool.MERGE -> merging = true
             MapTool.COVERAGE -> covering = true
+            MapTool.CLEAN_COVERAGE -> cleaning = true
             MapTool.CHECK -> checking = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
@@ -2321,6 +2323,21 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(coveredText.format(name))
+                }
+            },
+        )
+    }
+    if (cleaning) {
+        CleanCoverageDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { cleaning = false },
+            onDone = { about, name ->
+                cleaning = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
                 }
             },
         )

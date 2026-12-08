@@ -389,6 +389,31 @@ class WorkspaceTest {
     }
 
     @Test
+    fun areasWithAGapAndAnOverlapAreMadeToFitTogether() {
+        run(Workspace.CREATE, """{"name": "拼好", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.CLEAN_COVERAGE, """{"layer": "野外点"}""") as Outcome.Failed).code, "points")
+        run(Editing.START, """{"layer": "图斑"}""")
+        // Half a metre between 甲 and 乙, closed off by 丙 below and 丁 above; 丙 overlaps both by a metre.
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500000, 3390000], [500100, 3390000], [500100, 3390100], [500000, 3390100], [500000, 3390000]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500100.5, 3390000], [500200, 3390000], [500200, 3390100], [500100.5, 3390100], [500100.5, 3390000]]]}, "properties": {"名称": "乙"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500000, 3389900], [500200, 3389900], [500200, 3390001], [500000, 3390001], [500000, 3389900]]]}, "properties": {"名称": "丙"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500000, 3390100], [500200, 3390100], [500200, 3390200], [500000, 3390200], [500000, 3390100]]]}, "properties": {"名称": "丁"}}""")
+        run(Editing.SAVE_ALL)
+        assertTrue(run(Workspace.COVERAGE, """{"layer": "图斑", "gap": 1, "name": "原来"}""") is Outcome.Done, "a gap and overlaps")
+
+        val made = output(run(Workspace.CLEAN_COVERAGE, """{"layer": "图斑", "gap": 1, "name": "拼好的"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "拼好的" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("POLYGON"), "areas: ${made["geometry"]}")
+        assertEquals("EPSG:4547", made.getValue("srs").jsonPrimitive.content)
+        val names = output(run(Workspace.FEATURES, """{"layer": "拼好的"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }
+        assertEquals(listOf("丁", "丙", "乙", "甲"), names.sorted(), "each area with its values")
+        assertEquals(Workspace.ALL_VALID, (run(Workspace.COVERAGE, """{"layer": "拼好的", "gap": 1}""") as Outcome.Failed).code, "fitting together now")
+    }
+
+    @Test
     fun areasThatShareAZigzagEdgeAreSimplifiedTogetherWithoutAGapOpening() {
         run(Workspace.CREATE, """{"name": "共边", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon", "srs": "EPSG:4547"}""")

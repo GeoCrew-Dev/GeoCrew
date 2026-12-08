@@ -452,6 +452,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CLEAN_COVERAGE, "Fix gaps and overlaps",
+            "Adds a layer to the open project: the saved areas of a layer, meant to fit together (a geological map), made to: each overlap goes " +
+                "to the area it shares the longest border with, a gap enclosed by the areas and narrower than gap metres (0 or left out: none; at most " +
+                "${MAX_GAP_METRES.toInt()}) to a neighbour, and edges that nearly meet are made to; keeping their values and CRS, named name (numbered " +
+                "when taken; the layer's name and _fitted unless given). Only for a layer of areas; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COVERAGE_PARAMS, """{"layer": "地质图", "gap": 1, "name": "地质图_拼好"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val gap = (p["gap"] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+            if (!(gap >= 0 && gap <= MAX_GAP_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(GAP_WIDTH, "gap is from 0 to ${MAX_GAP_METRES.toInt()} metres")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_fitted"
+            try {
+                cleanCoverage(project, layer, gap, name)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to fix")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CHECK, "Check geometries",
             "Adds a layer of points to the open project: one where each saved line or area of a layer is not valid (crossing itself, " +
                 "a ring not closed, ...), with the feature's values and the reason in a field named in the language given (问题 for zh, " +
@@ -1239,6 +1265,7 @@ class Workspace(private val projects: Projects) {
         const val MAKE_VALID = "layer.make_valid"
         const val CHECK = "layer.check"
         const val COVERAGE = "layer.check_coverage"
+        const val CLEAN_COVERAGE = "layer.clean_coverage"
         const val EXPLODE = "layer.explode"
 
         /** Splitting into single parts fails for a layer whose features are of one part each. */

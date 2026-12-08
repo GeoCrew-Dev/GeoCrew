@@ -28,6 +28,8 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.DENSIFY.group)
         assertEquals(R.string.menu_analysis, MapTool.CHECK.group)
         assertEquals(R.string.menu_analysis, MapTool.COVERAGE.group)
+        assertEquals(R.string.menu_analysis, MapTool.CLEAN_COVERAGE.group)
+        assertEquals(MapTool.COVERAGE.ordinal + 1, MapTool.CLEAN_COVERAGE.ordinal, "checked, then fixed, in the menu")
     }
 
     @Test

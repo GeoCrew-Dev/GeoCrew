@@ -136,3 +136,27 @@ fun checkCoverage(project: Project, layer: String, gap: Double, name: String): P
         made.delete()
     }
 }
+
+/**
+ * The step that cleans a layer of areas as a coverage (GDAL's clean-coverage):
+ * each overlap given to the area it shares the longest border with, and gaps
+ * narrower than [gap] metres to a neighbouring area, the edges noded so that
+ * neighbours share them exactly.
+ */
+fun cleanStep(gap: Double): Array<String> = arrayOf("clean-coverage", "--maximum-gap-width", metresArg(gap))
+
+/**
+ * Adds to [project] a new layer [name]: the saved areas of [layer] made to fit
+ * together (as [checkCoverage] finds them wrong): an overlap goes to the area
+ * it shares the longest border with, a gap enclosed by the areas and narrower
+ * than [gap] metres (0: none) to a neighbour, and edges that nearly meet are
+ * made to. With their values, in the layer's CRS, measured in a projection in
+ * metres centred on the layer. Like an imported layer it is saved at once and
+ * not undone. Refused for a layer that holds no areas.
+ */
+fun cleanCoverage(project: Project, layer: String, gap: Double, name: String): Project.Layer {
+    require(gap >= 0 && gap <= MAX_GAP_METRES) { "the gap is from 0 to ${MAX_GAP_METRES.toInt()} metres" }
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    if ("POLYGON" !in own.geometry?.uppercase().orEmpty()) throw NotAreas("$layer holds no areas")
+    return inMetres(project, layer, name, cleanStep(gap))
+}

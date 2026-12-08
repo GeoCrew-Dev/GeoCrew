@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
@@ -91,6 +92,19 @@ fun CoverageDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit,
         problems = mapOf(Workspace.ALL_VALID to R.string.coverage_all_valid), gap = true,
     )
 
+/**
+ * The areas of a layer made to fit together (the tool 修复缝隙和重叠 under
+ * 分析): overlaps given to a neighbour, gaps narrower than the width typed
+ * filled, as a new layer, with the action layer.clean_coverage.
+ */
+@Composable
+fun CleanCoverageDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.CLEAN_COVERAGE, Icons.Rounded.Architecture, R.string.tool_clean_coverage, R.string.clean_name, R.string.clean_body,
+        R.string.coverage_no_layers, R.string.clean_failed, onDismiss, onDone,
+        gap = true, gapHint = R.string.clean_gap_hint,
+    )
+
 /** A gap width as typed, in metres: from 0 to [MAX_GAP_METRES]; null for anything else. */
 fun gapMetres(text: String): Double? = Numbers.double(text)?.takeIf { it >= 0 && it <= MAX_GAP_METRES }
 
@@ -103,7 +117,7 @@ val checkProblems: Map<String, Int> = mapOf(Workspace.ALL_VALID to R.string.chec
  * until the user types their own, and [body] saying what it does. With
  * [language] the action is given the app's language too; [problems] says
  * what to show for a failure code of its own. With [gap] the action is given
- * a gap width in metres too, typed by the user.
+ * a gap width in metres too, typed by the user, with [gapHint] under it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -122,6 +136,7 @@ private fun NewLayerDialog(
     language: Boolean = false,
     problems: Map<String, Int> = emptyMap(),
     gap: Boolean = false,
+    gapHint: Int = R.string.coverage_gap_hint,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -188,7 +203,7 @@ private fun NewLayerDialog(
                     singleLine = true,
                     isError = metres == null,
                     supportingText = {
-                        Text(if (metres == null) stringResource(R.string.coverage_gap_wrong, MAX_GAP_METRES.toInt()) else stringResource(R.string.coverage_gap_hint))
+                        Text(if (metres == null) stringResource(R.string.coverage_gap_wrong, MAX_GAP_METRES.toInt()) else stringResource(gapHint))
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),

@@ -540,6 +540,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.SIMPLIFY to R.string.ai_action_layer_simplify,
     org.geocrew.storage.Workspace.CLIP to R.string.ai_action_layer_clip,
     org.geocrew.storage.Workspace.COVERAGE to R.string.ai_action_layer_check_coverage,
+    org.geocrew.storage.Workspace.CLEAN_COVERAGE to R.string.ai_action_layer_clean_coverage,
     org.geocrew.storage.Workspace.CHECK to R.string.ai_action_layer_check,
     org.geocrew.storage.Workspace.MAKE_VALID to R.string.ai_action_layer_make_valid,
     org.geocrew.storage.Workspace.EXPLODE to R.string.ai_action_layer_explode,

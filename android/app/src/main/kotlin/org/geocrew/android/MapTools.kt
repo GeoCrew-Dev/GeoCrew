@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Adjust
+import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Badge
@@ -119,6 +120,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     IDENTITY("identity", R.string.menu_analysis, R.string.tool_identity, Icons.Rounded.GridOn),
     MERGE("merge", R.string.menu_analysis, R.string.tool_merge, Icons.Rounded.LibraryAdd),
     COVERAGE("coverage", R.string.menu_analysis, R.string.tool_coverage, Icons.Rounded.DashboardCustomize),
+    CLEAN_COVERAGE("clean-coverage", R.string.menu_analysis, R.string.tool_clean_coverage, Icons.Rounded.Architecture),
     CHECK("check", R.string.menu_analysis, R.string.tool_check, Icons.Rounded.ErrorOutline),
     MAKE_VALID("make-valid", R.string.menu_analysis, R.string.tool_make_valid, Icons.Rounded.Healing),
     EXPLODE("explode", R.string.menu_analysis, R.string.tool_explode, Icons.Rounded.ScatterPlot),
