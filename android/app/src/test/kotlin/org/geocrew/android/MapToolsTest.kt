@@ -24,6 +24,8 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)
+        assertEquals(R.string.menu_analysis, MapTool.UNION.group)
+        assertEquals(MapTool.IDENTITY.ordinal + 1, MapTool.UNION.ordinal, "with the other tools that lay areas over a layer")
         assertEquals(R.string.menu_analysis, MapTool.MERGE.group)
         assertEquals(R.string.menu_analysis, MapTool.DENSIFY.group)
         assertEquals(R.string.menu_analysis, MapTool.CHECK.group)

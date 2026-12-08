@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -118,6 +119,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ERASE("erase", R.string.menu_analysis, R.string.tool_erase, Icons.Rounded.CropFree),
     INTERSECT("intersect", R.string.menu_analysis, R.string.tool_intersect, Icons.Rounded.Pentagon),
     IDENTITY("identity", R.string.menu_analysis, R.string.tool_identity, Icons.Rounded.GridOn),
+    UNION("union", R.string.menu_analysis, R.string.tool_union, Icons.Rounded.Contrast),
     MERGE("merge", R.string.menu_analysis, R.string.tool_merge, Icons.Rounded.LibraryAdd),
     COVERAGE("coverage", R.string.menu_analysis, R.string.tool_coverage, Icons.Rounded.DashboardCustomize),
     CLEAN_COVERAGE("clean-coverage", R.string.menu_analysis, R.string.tool_clean_coverage, Icons.Rounded.Architecture),

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Pentagon
@@ -44,7 +45,8 @@ fun clipAreas(areas: List<String>, layer: String?): List<String> = areas.filter 
  * the two until the user types their own. Made with the action layer.clip
  * from what is saved; [onDone] gets the project as it is then and the new layer's name.
  * With another [tool], 擦除 (what lies outside), 相交 (what lies within, with the areas' values too)
- * or 标识 (all of it, cut, with the areas' values where within).
+ * or 标识 (all of it, cut, with the areas' values where within); 联合 lays two layers of areas
+ * over each other, so [layers] are then areas too.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -164,6 +166,10 @@ enum class AreaTool(
     IDENTITY(
         Workspace.IDENTITY, Icons.Rounded.GridOn, R.string.tool_identity, R.string.identity_name, R.string.identity_layer, R.string.identity_by,
         R.string.clip_no_areas, R.string.identity_body, R.string.identity_failed,
+    ),
+    UNION(
+        Workspace.UNION, Icons.Rounded.Contrast, R.string.tool_union, R.string.union_name, R.string.union_layer, R.string.union_by,
+        R.string.union_no_areas, R.string.union_body, R.string.union_failed,
     ),
 }
 

@@ -176,3 +176,19 @@ fun identityLayer(project: Project, layer: String, area: String, name: String): 
     byAreas(project, layer, area, name, { NothingToBuffer("$layer has no feature with a position") }) { areas, by, made ->
         algebraArgs("identity", project.file, layer, areas, by, "${area}_", made, "made")
     }
+
+/**
+ * Adds to [project] a new layer [name]: the saved areas of [layer] and of
+ * layer [area] laid over each other and cut where they meet, so each piece
+ * lies in one, the other or both and keeps the values of each it lies in
+ * (the second layer's fields named after it, as [intersectLayer] names them).
+ * Both hold areas ([NotAreas] when [layer] does not); in [layer]'s own CRS.
+ * Like an imported layer it is saved at once and not undone.
+ */
+fun unionLayer(project: Project, layer: String, area: String, name: String): Project.Layer {
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    if ("POLYGON" !in own.geometry?.uppercase().orEmpty()) throw NotAreas("$layer holds no areas")
+    return byAreas(project, layer, area, name, { NothingToBuffer("$layer and $area have no area with a position") }) { areas, by, made ->
+        algebraArgs("union", project.file, layer, areas, by, "${area}_", made, "made")
+    }
+}

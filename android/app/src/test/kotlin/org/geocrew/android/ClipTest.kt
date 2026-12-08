@@ -25,6 +25,11 @@ class ClipTest {
         assertEquals(R.string.clip_nothing_inside, clipProblem(Workspace.NOTHING_INSIDE, AreaTool.INTERSECT))
         assertEquals(R.string.identity_failed, clipProblem("failed", AreaTool.IDENTITY))
         assertEquals(R.string.buffer_nothing, clipProblem(Workspace.NOTHING_TO_BUFFER, AreaTool.IDENTITY), "an empty layer")
-        assertEquals(listOf(Workspace.CLIP, Workspace.ERASE, Workspace.INTERSECT, Workspace.IDENTITY), AreaTool.entries.map { it.action })
+        assertEquals(R.string.union_failed, clipProblem("failed", AreaTool.UNION))
+        assertEquals(R.string.clip_no_area, clipProblem(Workspace.NO_AREA, AreaTool.UNION), "the second layer has no area")
+        assertEquals(
+            listOf(Workspace.CLIP, Workspace.ERASE, Workspace.INTERSECT, Workspace.IDENTITY, Workspace.UNION),
+            AreaTool.entries.map { it.action },
+        )
     }
 }

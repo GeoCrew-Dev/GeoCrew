@@ -352,6 +352,7 @@ fun MapScreen(
     var erasing by remember { mutableStateOf(false) }
     var intersecting by remember { mutableStateOf(false) }
     var identifying by remember { mutableStateOf(false) }
+    var uniting by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -1822,6 +1823,7 @@ fun MapScreen(
             MapTool.ERASE -> erasing = true
             MapTool.INTERSECT -> intersecting = true
             MapTool.IDENTITY -> identifying = true
+            MapTool.UNION -> uniting = true
             MapTool.MERGE -> merging = true
             MapTool.COVERAGE -> covering = true
             MapTool.CLEAN_COVERAGE -> cleaning = true
@@ -2289,6 +2291,24 @@ fun MapScreen(
             tool = AreaTool.IDENTITY,
             onDone = { about, name ->
                 identifying = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (uniting) {
+        val areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() }
+        ClipDialog(
+            graph = graph,
+            layers = areas,
+            areas = areas,
+            onDismiss = { uniting = false },
+            tool = AreaTool.UNION,
+            onDone = { about, name ->
+                uniting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

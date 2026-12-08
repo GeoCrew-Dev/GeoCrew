@@ -275,6 +275,14 @@
     <string name="identity_by">按哪个面图层标识</string>
     <string name="identity_failed">没有标识成功。</string>
     <string name="ai_action_layer_identity">生成按面切开、面外部分也留下的图层</string>
+    <string name="tool_union">联合</string>
+    <string name="union_name">%1$s_%2$s联合</string>
+    <string name="union_body">把两个图层的面（已保存的）叠在一起，在相交的地方切开。每一块带上它所在的每个图层的值：两个图层都盖住的，两边的值都有，第二个图层的字段名前加它的名字；只在一个图层里的，只带那个图层的值。结果放进一个新图层，两个原图层都不变。没保存的修改不算。</string>
+    <string name="union_layer">第一个面图层</string>
+    <string name="union_by">第二个面图层</string>
+    <string name="union_no_areas">要有两个面图层才能联合。</string>
+    <string name="union_failed">没有联合成功。</string>
+    <string name="ai_action_layer_union">生成两个面图层叠在一起切开的图层</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>
     <string name="merge_body">把两个点图层（或两个线图层、两个面图层）里已保存的要素放进一个新图层，字段是两个图层的字段合起来：只有一个图层有的字段，另一个图层的要素那里是空的。第二个图层的要素换到第一个图层的坐标系。两个原图层都不变。没保存的修改不算。</string>

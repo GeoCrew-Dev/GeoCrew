@@ -294,6 +294,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun twoLayersOfAreasLaidOverEachOtherAreCutWhereTheyMeetKeepingTheValuesOfBoth() {
+        run(Workspace.CREATE, """{"name": "联合", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地层", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "蚀变带", "language": "zh", "template": "field-polygon"}""")
+        for (l in listOf("野外点", "地层", "蚀变带")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "蚀变带", "geometry": {"type": "Polygon", "coordinates": [[[114.305, 30.6], [114.315, 30.6], [114.315, 30.61], [114.305, 30.61], [114.305, 30.6]]]}, "properties": {"名称": "A"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D001"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.UNION, """{"layer": "野外点", "area": "蚀变带"}""") as Outcome.Failed).code, "points")
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.UNION, """{"layer": "地层", "area": "野外点"}""") as Outcome.Failed).code)
+
+        assertIs<Outcome.Done>(run(Workspace.UNION, """{"layer": "地层", "area": "蚀变带"}"""))
+        val pieces = output(run(Workspace.FEATURES, """{"layer": "地层_union"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val spans = pieces.associate { piece ->
+            val v = piece.getValue("properties").jsonObject
+            val g = piece.getValue("geometry").jsonObject
+            val coordinates = g.getValue("coordinates").jsonArray
+            val xs = (if (g.getValue("type").jsonPrimitive.content.startsWith("Multi")) coordinates.flatMap { it.jsonArray } else coordinates)
+                .flatMap { it.jsonArray }.map { Math.round(it.jsonArray[0].jsonPrimitive.double * 1e6) / 1e6 }
+            listOf((v["名称"] as? JsonPrimitive)?.contentOrNull, (v["蚀变带_名称"] as? JsonPrimitive)?.contentOrNull) to listOf(xs.min(), xs.max())
+        }
+        assertEquals(
+            mapOf(
+                listOf("甲", null) to listOf(114.3, 114.305),
+                listOf("甲", "A") to listOf(114.305, 114.31),
+                listOf(null, "A") to listOf(114.31, 114.315),
+            ),
+            spans, "one piece in the first only, one in both and one in the second only: $pieces",
+        )
+        assertEquals(1, output(run(Workspace.FEATURES, """{"layer": "地层"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun twoLayersOfOneKindAreMergedIntoOneWithTheFieldsOfBoth() {
         run(Workspace.CREATE, """{"name": "合并", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
