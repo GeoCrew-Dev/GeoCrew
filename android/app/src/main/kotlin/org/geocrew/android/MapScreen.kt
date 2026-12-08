@@ -348,6 +348,7 @@ fun MapScreen(
     var contouring by remember { mutableStateOf(false) }
     var simplifying by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
+    var erasing by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
@@ -1808,6 +1809,7 @@ fun MapScreen(
             MapTool.CONTOUR -> contouring = true
             MapTool.SIMPLIFY -> simplifying = true
             MapTool.CLIP -> clipping = true
+            MapTool.ERASE -> erasing = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
             MapTool.SYNC -> syncNow()
@@ -2203,6 +2205,23 @@ fun MapScreen(
             onDismiss = { clipping = false },
             onDone = { about, name ->
                 clipping = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (erasing) {
+        ClipDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { erasing = false },
+            erase = true,
+            onDone = { about, name ->
+                erasing = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

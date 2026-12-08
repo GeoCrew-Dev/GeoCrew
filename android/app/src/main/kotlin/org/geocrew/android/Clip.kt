@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,10 +40,18 @@ fun clipAreas(areas: List<String>, layer: String?): List<String> = areas.filter 
  * 分析): the layer, the layer of areas and the new layer's name, named after
  * the two until the user types their own. Made with the action layer.clip
  * from what is saved; [onDone] gets the project as it is then and the new layer's name.
+ * With [erase], the opposite (the tool 擦除): what lies outside, with layer.erase.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+fun ClipDialog(
+    graph: AppGraph,
+    layers: List<String>,
+    areas: List<String>,
+    onDismiss: () -> Unit,
+    erase: Boolean = false,
+    onDone: (about: JsonObject, name: String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(layers.firstOrNull { it !in areas } ?: layers.firstOrNull()) }
     var area by remember { mutableStateOf<String?>(null) }
@@ -51,13 +60,13 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val named = stringResource(R.string.clip_name, layer.orEmpty(), by.orEmpty())
+    val named = stringResource(if (erase) R.string.erase_name else R.string.clip_name, layer.orEmpty(), by.orEmpty())
     val name = typedName ?: named
     val valid = layer != null && by != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.ContentCut, null) },
-        title = { Text(stringResource(R.string.tool_clip)) },
+        icon = { Icon(if (erase) Icons.Rounded.CropFree else Icons.Rounded.ContentCut, null) },
+        title = { Text(stringResource(if (erase) R.string.tool_erase else R.string.tool_clip)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -68,11 +77,11 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
                     running = true
                     problem = null
                     scope.launch {
-                        val made = graph.invoke(Workspace.CLIP, buildJsonObject { put("layer", l); put("area", a); put("name", name.trim()) })
+                        val made = graph.invoke(if (erase) Workspace.ERASE else Workspace.CLIP, buildJsonObject { put("layer", l); put("area", a); put("name", name.trim()) })
                         running = false
                         problem = when {
                             made is Outcome.Done -> { onDone(made.output.jsonObject, name.trim()); null }
-                            made is Outcome.Failed -> clipProblem(made.code)
+                            made is Outcome.Failed -> clipProblem(made.code, erase)
                             else -> R.string.clip_failed
                         }
                     }
@@ -81,9 +90,9 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (layers.isEmpty() || areas.isEmpty()) Text(stringResource(R.string.clip_no_areas))
+                if (layers.isEmpty() || areas.isEmpty()) Text(stringResource(if (erase) R.string.erase_no_areas else R.string.clip_no_areas))
                 if (layers.isNotEmpty() && areas.isNotEmpty()) {
-                    Text(stringResource(R.string.clip_layer), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(if (erase) R.string.erase_layer else R.string.clip_layer), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (l in layers) {
                             FilterChip(
@@ -93,7 +102,7 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
                             )
                         }
                     }
-                    Text(stringResource(R.string.clip_by), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(if (erase) R.string.erase_by else R.string.clip_by), style = MaterialTheme.typography.labelLarge)
                     if (choices.isEmpty()) Text(stringResource(R.string.clip_no_other_areas))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (a in choices) {
@@ -114,7 +123,7 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(R.string.clip_body),
+                    stringResource(if (erase) R.string.erase_body else R.string.clip_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -124,10 +133,11 @@ fun ClipDialog(graph: AppGraph, layers: List<String>, areas: List<String>, onDis
     )
 }
 
-/** What the user is told when clipping failed with [code]. */
-fun clipProblem(code: String): Int = when (code) {
+/** What the user is told when clipping (or, with [erase], erasing) failed with [code]. */
+fun clipProblem(code: String, erase: Boolean = false): Int = when (code) {
     "unsaved" -> R.string.clip_unsaved
     Workspace.NO_AREA -> R.string.clip_no_area
     Workspace.NOTHING_INSIDE -> R.string.clip_nothing_inside
-    else -> R.string.clip_failed
+    Workspace.NOTHING_OUTSIDE -> R.string.erase_nothing_outside
+    else -> if (erase) R.string.erase_failed else R.string.clip_failed
 }

@@ -21,6 +21,7 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.CLIP.group)
         assertEquals(R.string.menu_analysis, MapTool.MAKE_VALID.group)
         assertEquals(R.string.menu_analysis, MapTool.EXPLODE.group)
+        assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
     }
 
     @Test

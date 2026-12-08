@@ -220,6 +220,15 @@
     <string name="explode_body">已保存的多部分要素（几个点、几条线或几块面记成一个要素）每一部分拆成一个要素，带着原来的值。结果放进一个新图层，原图层不变。没保存的修改不算。</string>
     <string name="explode_no_layers">没有多部分要素的图层。</string>
     <string name="explode_failed">没有拆分出来。</string>
+    <string name="tool_erase">擦除</string>
+    <string name="erase_name">%1$s_%2$s外</string>
+    <string name="erase_body">去掉第二个图层的面（已保存的）里面的部分：面里的点去掉，线和面在边界处切开、只留外面。剩下的放进一个新图层，带着原来的值，原图层不变。没保存的修改不算。</string>
+    <string name="erase_nothing_outside">都在这些面里，擦除后什么也不剩。</string>
+    <string name="erase_layer">要擦除的图层</string>
+    <string name="erase_by">擦掉哪个面图层里的部分</string>
+    <string name="erase_no_areas">工程里还没有面图层，先画要擦掉的范围面。</string>
+    <string name="erase_failed">没有擦除成功。</string>
+    <string name="ai_action_layer_erase">生成在某些面以外部分的图层</string>
     <string name="ai_action_layer_explode">把图层的多部分要素拆成新图层</string>
     <string name="tool_contour">等高线</string>
     <string name="contour_raster">高程数据（DEM）</string>

@@ -171,6 +171,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerErasedByAreasKeepsWhatLiesOutsideCutAtTheEdges() {
+        run(Workspace.CREATE, """{"name": "擦除", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "保护区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "里点", "language": "zh"}""")
+        val params = """{"layer": "野外点", "area": "保护区", "name": "野外点_保护区外"}"""
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.ERASE, """{"layer": "断层", "area": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_AREA, (run(Workspace.ERASE, """{"layer": "野外点", "area": "空区"}""") as Outcome.Failed).code)
+        for (l in listOf("野外点", "断层", "保护区", "里点")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "保护区", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "一号区"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.32, 30.62]}, "properties": {"点名": "D002"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.295, 30.605], [114.315, 30.605]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "里点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D009"}}""")
+        assertEquals("unsaved", (run(Workspace.ERASE, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_OUTSIDE, (run(Workspace.ERASE, """{"layer": "里点", "area": "保护区"}""") as Outcome.Failed).code)
+        assertTrue(output(run(Workspace.CURRENT)).getValue("layers").jsonArray.none { it.jsonObject.getValue("name").jsonPrimitive.content.startsWith("里点_") }, "nothing added")
+
+        val layers = output(run(Workspace.ERASE, params)).getValue("layers").jsonArray.map { it.jsonObject }
+        val points = layers.single { it.getValue("name").jsonPrimitive.content == "野外点_保护区外" }
+        assertEquals("EPSG:4490", points.getValue("srs").jsonPrimitive.content)
+        val outside = output(run(Workspace.FEATURES, """{"layer": "野外点_保护区外"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("D002", outside.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content, "with its value, under its own name")
+
+        assertIs<Outcome.Done>(run(Workspace.ERASE, """{"layer": "断层", "area": "保护区"}"""))
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层_erased"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("F1", line.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        val geometry = line.getValue("geometry").jsonObject
+        assertEquals("MultiLineString", geometry.getValue("type").jsonPrimitive.content, "both ends, the middle taken away: $geometry")
+        val xs = geometry.getValue("coordinates").jsonArray.map { part -> part.jsonArray.map { it.jsonArray[0].jsonPrimitive.double } }
+            .sortedBy { it.min() }
+        assertEquals(listOf(114.295, 114.3), xs[0].sorted().map { Math.round(it * 1e6) / 1e6 }, "the west end: $xs")
+        assertEquals(listOf(114.31, 114.315), xs[1].sorted().map { Math.round(it * 1e6) / 1e6 }, "the east end: $xs")
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun anAreaCrossingItselfIsMadeValidIntoTheAreasItBounds() {
         run(Workspace.CREATE, """{"name": "修复", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")

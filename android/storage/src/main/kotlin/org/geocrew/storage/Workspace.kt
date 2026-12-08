@@ -290,6 +290,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ERASE, "Erase",
+            "Adds a layer to the open project: the saved features of a layer with what lies within the saved areas of another layer (area) " +
+                "taken away (points within go, lines and areas are cut at the edges), keeping their values and the layer's CRS, named name " +
+                "(numbered when taken; the layer's name and _erased unless given); the opposite of layer.clip. Neither layer may have unsaved " +
+                "edits; area holds areas. Saved at once, not undone; nothing is added when nothing is left",
+            Risk.EDIT, CLIP_PARAMS, """{"layer": "野外点", "area": "保护区", "name": "野外点_保护区外"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val area = p.getValue("area").jsonPrimitive.content
+            for (l in listOf(layer, area)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_erased"
+            try {
+                eraseLayer(project, layer, area, name)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "no area")
+            } catch (e: NothingOutside) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_OUTSIDE, e.message ?: "nothing outside")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             MAKE_VALID, "Make valid",
             "Adds a layer to the open project: the saved lines and areas of a layer with their geometries made valid (an area that crosses " +
                 "itself becomes the areas it bounds), keeping their values and CRS, named name (numbered when taken; the layer's name and _valid " +
@@ -1058,6 +1085,11 @@ class Workspace(private val projects: Projects) {
         /** Clip failures: the layer to clip by holds no areas, has none with a position, no feature lies within. */
         const val NOT_AREAS = "not_areas"
         const val NO_AREA = "no_area"
+
+        const val ERASE = "layer.erase"
+
+        /** Erasing fails, besides as clipping does, when every feature lies within the areas. */
+        const val NOTHING_OUTSIDE = "nothing_outside"
         const val NOTHING_INSIDE = "nothing_inside"
 
         /** A failure: the layer has no field of that name. */
