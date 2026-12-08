@@ -549,6 +549,7 @@
     <string name="raster_breaks_title">Bands for %1$s</string>
     <string name="raster_breaks_body">Type the heights to break it at, in metres, parted by commas or spaces (up to %1$d). Each band gets one colour, the lowest below the first height and the highest above the last. Leave it empty for a smooth run of colours.</string>
     <string name="raster_breaks_wrong">Only numbers, up to %1$d of them</string>
+    <string name="raster_shade">Shade the slopes too</string>
     <plurals name="files_received">
         <item quantity="one">Received %d file</item>
         <item quantity="other">Received %d files</item>

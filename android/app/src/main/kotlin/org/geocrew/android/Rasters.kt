@@ -56,6 +56,8 @@ data class RasterInfo(
     val ramp: String = RAMP_TERRAIN,
     /** The heights it is broken into bands at when coloured by height, lowest first; none for a smooth run of colours. */
     val breaks: List<Double> = emptyList(),
+    /** Whether its relief is shaded too, by its hillshade lit as [light] says. */
+    val shade: Boolean = false,
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -141,6 +143,18 @@ fun parseBreaks(text: String): List<Double>? {
 fun breaksKey(breaks: List<Double>): String =
     if (breaks.isEmpty()) "" else "_b" + breaks.joinToString(",").hashCode().toUInt().toString(16)
 
+/** What tells a shaded relief from one that is not, and one light from another, in a file's name: nothing unshaded. */
+fun shadeKey(raster: RasterInfo): String =
+    if (!raster.shade) "" else if (raster.light == LIGHT_ALL) "_shaded" else "_shaded_${raster.light}"
+
+/**
+ * GDAL's arguments that make the pipeline [made] that shades the coloured
+ * relief [relief] by the hillshade [shade]: the colours keep their hue, and
+ * take how light they are from the shade.
+ */
+fun shadedReliefArgs(relief: String, shade: String, made: String): Array<String> =
+    arrayOf("raster", "blend", "--of", "GDALG", "--operator", "hsv-value", "--overlay", shade, relief, made)
+
 /** GDAL's arguments that shade [source] into the pipeline [made], lit as [light] says. */
 fun hillshadeArgs(light: String, source: String, made: String): Array<String> {
     val azimuth = LIGHT_AZIMUTHS[light]
@@ -173,6 +187,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         light = text("light")?.takeIf { it in LIGHT_AZIMUTHS } ?: LIGHT_ALL,
         ramp = text("ramp")?.takeIf { it in RELIEF_RAMPS } ?: RAMP_TERRAIN,
         breaks = (o["breaks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty(),
+        shade = (o["shade"] as? JsonPrimitive)?.booleanOrNull == true,
     )
 }
 
@@ -245,7 +260,7 @@ object RasterTiles : Interceptor {
             // Each ramp its own too, the terrain one keeping the name it had.
             // And each set of breaks.
             raster.single && raster.render == RENDER_RELIEF ->
-                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks)
+                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks) + shadeKey(raster)
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
             else -> return raster.file
@@ -260,7 +275,17 @@ object RasterTiles : Interceptor {
             // version stays: the native library keeps what it opened by path, so a path is never made twice.
             dir.listFiles { f -> f.name.startsWith("${raster.id}-") && !(f.name.contains("-$current.") && f.name.endsWith(".gdalg.json")) }
                 ?.forEach { it.delete() }
-            val args = when (how) {
+            // A shaded relief blends the relief and the hillshade, each its own pipeline, made first.
+            val blended = if (raster.shade && how.startsWith("relief")) {
+                val relief = fileFor(context, raster.copy(shade = false))
+                val shade = fileFor(context, raster.copy(render = RENDER_HILLSHADE))
+                // One of them not made (GDAL could not), the relief as it is.
+                if (!relief.name.contains("-relief") || !shade.name.contains("-hillshade")) return relief
+                shadedReliefArgs(relief.path, shade.path, made.path)
+            } else {
+                null
+            }
+            val args = blended ?: when (how) {
                 "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", raster.file.path, made.path)
                 "hillshade" -> hillshadeArgs(LIGHT_ALL, raster.file.path, made.path)
                 else -> if (how.startsWith("hillshade_")) {
@@ -276,6 +301,7 @@ object RasterTiles : Interceptor {
             val failure = runCatching { GeoCrewNative.run(args) }.exceptionOrNull()
             if (!made.exists()) {
                 // Shading or colouring that GDAL could not do falls back to the plain way of drawing it.
+                if (raster.shade && raster.render == RENDER_RELIEF) return fileFor(context, raster.copy(shade = false))
                 if (raster.render != RENDER_DEFAULT) return fileFor(context, raster.copy(render = RENDER_DEFAULT))
                 throw failure ?: IllegalStateException("GDAL made no ${made.name}")
             }

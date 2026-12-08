@@ -71,4 +71,23 @@ class ReliefRampTest {
         assertEquals(null, parseBreaks((1..13).joinToString(",")), "at most 12")
         assertEquals("1200, 1500.5", listOf(1200.0, 1500.5).joinToString(", ", transform = ::breakText))
     }
+
+    @Test
+    fun aShadedReliefIsDrawnFromItsOwnPipelineForEachLight() {
+        val about = Json.parseToJsonElement(
+            """{"rasters": [{"id": "a", "name": "DEM", "path": "/x/dem.tif", "render": "relief", "shade": true, "light": "nw"},
+                {"id": "b", "name": "旧的", "path": "/x/old.tif", "render": "relief"}]}""",
+        ).jsonObject
+        val (shaded, plain) = listedRasters(about)
+        assertEquals(listOf(true, false), listOf(shaded.shade, plain.shade), "not shaded unless the project says so")
+        assertEquals("_shaded_nw", shadeKey(shaded))
+        assertEquals("_shaded", shadeKey(shaded.copy(light = LIGHT_ALL)))
+        assertEquals("", shadeKey(plain), "an unshaded relief keeps the name it had")
+        val args = shadedReliefArgs("/r.json", "/s.json", "/m.json").toList()
+        assertEquals(listOf("raster", "blend"), args.take(2))
+        assertEquals("/m.json", args.last(), "made last")
+        assertEquals("/r.json", args[args.size - 2], "the relief's colours are what is shaded")
+        assertEquals("/s.json", args[args.indexOf("--overlay") + 1])
+        assertEquals("hsv-value", args[args.indexOf("--operator") + 1])
+    }
 }

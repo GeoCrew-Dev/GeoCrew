@@ -852,6 +852,8 @@ class Project internal constructor(
         val ramp: String = DEFAULT_RAMP,
         /** The heights its relief is broken into bands at, lowest first; none for a smooth run of colours. */
         val breaks: List<Double> = emptyList(),
+        /** Whether its relief is shaded too, lit as [light] says. */
+        val shade: Boolean = false,
     )
 
     /**
@@ -873,7 +875,8 @@ class Project internal constructor(
                 val light = (looks[id]?.get("light") as? JsonPrimitive)?.contentOrNull?.takeIf { it in LIGHTS } ?: DEFAULT_LIGHT
                 val ramp = (looks[id]?.get("ramp") as? JsonPrimitive)?.contentOrNull?.takeIf { it in RAMPS } ?: DEFAULT_RAMP
                 val breaks = (looks[id]?.get("breaks") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf(::validBreaks).orEmpty()
-                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp, breaks)
+                Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp, breaks,
+                    shade = (looks[id]?.get("shade") as? JsonPrimitive)?.booleanOrNull == true)
             }.sortedBy { it.display.sort ?: -1 }
         }
 
@@ -949,11 +952,12 @@ class Project internal constructor(
      * its hillshade is lit from, [light] (one of [LIGHTS]), and the colours
      * it runs through when coloured by height, [ramp] (one of [RAMPS]), and
      * the heights it is broken into bands at, [breaks] (rising, at most
-     * [MAX_BREAKS]; empty for none); what is left out stays as it is. Kept in
+     * [MAX_BREAKS]; empty for none), and whether that relief is shaded too,
+     * [shade]; what is left out stays as it is. Kept in
      * the style table under the raster's id, nothing when all are the
      * defaults; saved at once, not undone.
      */
-    fun setRasterLook(name: String, render: String? = null, light: String? = null, ramp: String? = null, breaks: List<Double>? = null) {
+    fun setRasterLook(name: String, render: String? = null, light: String? = null, ramp: String? = null, breaks: List<Double>? = null, shade: Boolean? = null) {
         val found = rasters.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
         require(render == null || render in RENDERS) { "render is one of ${RENDERS.joinToString()}" }
         require(light == null || light in LIGHTS) { "light is one of ${LIGHTS.joinToString()}" }
@@ -963,8 +967,9 @@ class Project internal constructor(
         val l = light ?: found.light
         val c = ramp ?: found.ramp
         val b = breaks ?: found.breaks
+        val h = shade ?: found.shade
         dataset.sql(ProjectFormat.STYLE_SCHEMA)
-        if (r == DEFAULT_RENDER && l == DEFAULT_LIGHT && c == DEFAULT_RAMP && b.isEmpty()) {
+        if (r == DEFAULT_RENDER && l == DEFAULT_LIGHT && c == DEFAULT_RAMP && b.isEmpty() && !h) {
             dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         } else {
             val style = buildJsonObject {
@@ -973,6 +978,7 @@ class Project internal constructor(
                 if (l != DEFAULT_LIGHT) put("light", l)
                 if (c != DEFAULT_RAMP) put("ramp", c)
                 if (b.isNotEmpty()) putJsonArray("breaks") { b.forEach { add(it) } }
+                if (h) put("shade", true)
             }
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(found.id)}, ${quote(style.toString())})")
         }
