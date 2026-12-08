@@ -26,10 +26,13 @@ import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.Workspace
 
 /** The field types a user can add, in the order offered. */
-private val TYPES = listOf("string", "real", "integer", "date", "datetime", "boolean", ATTITUDE)
+private val TYPES = listOf("string", "real", "integer", "date", "datetime", "boolean", ATTITUDE, LINEATION)
 
 /** The attitude, a field of its own kind: a dip direction and a dip, whole degrees, measured with the phone. */
 const val ATTITUDE = "attitude"
+
+/** The lineation, a field of its own kind: a trend and a plunge, whole degrees, measured with the phone. */
+const val LINEATION = "lineation"
 
 /** What a new field takes, set with it: a number field's range ends, a text field's options; none, anything. */
 data class FieldLimits(val min: Double? = null, val max: Double? = null, val options: List<String> = emptyList())
@@ -69,8 +72,12 @@ fun AddFieldDialog(
     val taken = (existing + Workspace.RESERVED).any { it.equals(trimmed, ignoreCase = true) }
     // The attitude's fields are named for it, and a layer has one attitude.
     val attitudeTaken = attitudeTaken(existing, attitudeNames())
+    // So are the lineation's, and a layer has one lineation.
+    val lineationTaken = lineationTaken(existing, lineationNames())
     val valid = if (type == ATTITUDE) {
         !attitudeTaken
+    } else if (type == LINEATION) {
+        !lineationTaken
     } else {
         trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && !taken && minProblem == null && maxProblem == null
     }
@@ -81,7 +88,7 @@ fun AddFieldDialog(
         title = { Text(stringResource(R.string.field_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (type != ATTITUDE) OutlinedTextField(
+                if (type != ATTITUDE && type != LINEATION) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.field_name)) },
@@ -141,9 +148,14 @@ fun typeName(type: String): String = when (type) {
     "datetime" -> stringResource(R.string.type_datetime)
     "boolean" -> stringResource(R.string.type_boolean)
     ATTITUDE -> stringResource(R.string.type_attitude)
+    LINEATION -> stringResource(R.string.type_lineation)
     else -> type
 }
 
 /** The names the attitude's fields get: dip direction and dip, in the app's language (attitudeFields finds them). */
 @Composable
 fun attitudeNames(): List<String> = listOf(stringResource(R.string.clino_dip_direction), stringResource(R.string.clino_dip))
+
+/** The names the lineation's fields get: trend and plunge, in the app's language (lineationFields finds them). */
+@Composable
+fun lineationNames(): List<String> = listOf(stringResource(R.string.clino_trend), stringResource(R.string.clino_plunge))
