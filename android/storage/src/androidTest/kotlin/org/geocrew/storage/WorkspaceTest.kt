@@ -3,6 +3,7 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -559,6 +560,50 @@ class WorkspaceTest {
         assertEquals(7, all.getValue("properties").jsonObject.getValue("points").jsonPrimitive.int)
         assertEquals(listOf(114.32, 30.6), all.positions().first(), "in the order they were added")
         assertEquals(7, lines("野外点").size, "the layer stays as it is")
+    }
+
+    @Test
+    fun theDistanceToAFeatureIsToItsNearestPlace() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        val p = doubleArrayOf(0.0, 0.0)
+        assertEquals(5.0, distanceTo(p, g("""{"type": "MultiPoint", "coordinates": [[3, 4], [6, 8]]}""")))
+        assertEquals(2.0, distanceTo(p, g("""{"type": "LineString", "coordinates": [[-5, 2], [5, 2]]}""")), "to the middle of a segment")
+        assertEquals(5.0, distanceTo(p, g("""{"type": "LineString", "coordinates": [[3, 4], [9, 4]]}""")), "to its end")
+        val square = """{"type": "Polygon", "coordinates": [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]]}"""
+        assertEquals(0.0, distanceTo(p, g(square)), "within")
+        assertEquals(2.0, distanceTo(doubleArrayOf(3.0, 0.0), g(square)), "to the edge from outside")
+        assertNull(distanceTo(p, g("""{"type": "LineString", "coordinates": []}""")))
+    }
+
+    @Test
+    fun eachPointGetsTheDistanceToTheNearestFeatureOfAnotherLayer() {
+        run(Workspace.CREATE, """{"name": "最近距离", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("野外点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        // Two faults running north, 0.02 degrees of longitude apart; 0.001 degrees is about 96 metres at 30.6 degrees north.
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.5], [114.3, 30.7]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.32, 30.5], [114.32, 30.7]]}, "properties": {"名称": "F2"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.308, 30.6]}, "properties": {"点名": "D1"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.318, 30.6]}, "properties": {"点名": "D2"}}""")
+        assertEquals("unsaved", (run(Workspace.NEAREST, """{"layer": "野外点", "to": "断层"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.NEAREST, """{"layer": "断层", "to": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_AREA, (run(Workspace.NEAREST, """{"layer": "野外点", "to": "空线"}""") as Outcome.Failed).code)
+
+        run(Workspace.NEAREST, """{"layer": "野外点", "to": "断层", "field": "名称", "language": "zh"}""")
+        val near = output(run(Workspace.FEATURES, """{"layer": "野外点_nearest"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("D1", "D2"), near.map { it.getValue("点名").jsonPrimitive.content })
+        assertEquals(listOf("F1", "F2"), near.map { it.getValue("最近_名称").jsonPrimitive.content }, "each to the fault nearer it")
+        val metres = near.map { it.getValue("最近距离_米").jsonPrimitive.double }
+        assertTrue(abs(metres[0] - 767.0) < 10, "about 767 metres: ${metres[0]}")
+        assertTrue(abs(metres[1] - 192.0) < 5, "about 192 metres: ${metres[1]}")
+
+        run(Workspace.NEAREST, """{"layer": "野外点", "to": "野外点", "language": "en", "name": "相邻"}""")
+        val between = output(run(Workspace.FEATURES, """{"layer": "相邻"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("nearest_m").jsonPrimitive.double }
+        assertTrue(between.all { abs(it - 959.0) < 10 }, "to the other point, not itself: $between")
     }
 
     @Test

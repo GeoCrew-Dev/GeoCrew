@@ -685,6 +685,38 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            NEAREST, "Distance to nearest",
+            "Adds a layer of points to the open project: each saved point feature of a layer, with its values, the distance in metres " +
+                "(to the centimetre) to the nearest saved feature of layer to (another feature when to is the layer itself; to a line, " +
+                "its nearest place; within an area, 0), and when field is given that feature's value of field of to, in fields named in " +
+                "the language given (最近距离_米 and 最近_ and the field for zh, nearest_m and nearest_ and the field for en; numbered when " +
+                "taken), measured in a projection in metres centred on the two layers, in the layer's CRS, named name (numbered when " +
+                "taken; the layer's name and _nearest unless given). Only for a layer of points; neither layer may have unsaved edits. " +
+                "Saved at once, not undone",
+            Risk.EDIT, NEAREST_PARAMS, """{"layer": "野外点", "to": "断层", "field": "名称", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val to = p.getValue("to").jsonPrimitive.content
+            for (l in listOf(layer, to).distinct()) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val field = (p["field"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_nearest"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                nearestLayer(project, layer, to, field, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "nothing to measure to")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             GRID, "Grid",
             "Adds a layer to the open project: a grid of squares of metres (at least 1, at most 100000), or with points the points at " +
                 "their centres, over the box around the saved features of a layer, lined up on whole multiples of metres in a projection " +
@@ -1616,6 +1648,9 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** The distance from each point of a layer to the nearest feature of another. */
+        const val NEAREST = "layer.nearest"
+
         /** A grid of squares, or their centres, over a layer. */
         const val GRID = "layer.grid"
 
@@ -1782,6 +1817,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val NEAREST_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
+                "properties": {"layer": {"type": "string"}, "to": {"type": "string"}, "field": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val GRID_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Satellite
@@ -152,6 +153,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     HULL("hull", R.string.menu_analysis, R.string.tool_hull, Icons.Rounded.BubbleChart),
     EXTRACT("extract", R.string.menu_analysis, R.string.tool_extract, Icons.Rounded.FilterAlt),
     GRID("grid", R.string.menu_analysis, R.string.tool_grid, Icons.Rounded.Apps),
+    NEAREST("nearest", R.string.menu_analysis, R.string.tool_nearest, Icons.Rounded.Radar),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
