@@ -851,6 +851,12 @@ class Project internal constructor(
         return rasters.single { it.id == id }
     }
 
+    /** Keeps [info] as what raster [name]'s file now is, after it was probed again. Saved at once. */
+    fun setRasterInfo(name: String, info: JsonObject) {
+        val found = rasters.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
+        dataset.sql("UPDATE ${ProjectFormat.RASTERS_TABLE} SET info = ${quote(info.toString())} WHERE id = ${quote(found.id)}")
+    }
+
     /** Takes raster [name] out of the project; its file stays. */
     fun removeRaster(name: String) {
         val found = rasters.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")

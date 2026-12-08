@@ -24,6 +24,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.storage.NativeData
+import org.geocrew.storage.RasterActions
+import org.geocrew.storage.fileVersion
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -59,6 +61,14 @@ data class RasterInfo(
 const val RENDER_DEFAULT = "default"
 const val RENDER_HILLSHADE = "hillshade"
 const val RENDER_RELIEF = "relief"
+
+/**
+ * Whether [raster]'s file is no longer the one the project probed (another file
+ * was put in its place), so it is to be read again before it is drawn. A raster
+ * added before versions were kept has none and is read again once.
+ */
+fun probedAnother(raster: RasterInfo): Boolean =
+    !raster.missing && (raster.info[RasterActions.FILE_VERSION] as? JsonPrimitive)?.contentOrNull != fileVersion(raster.file)
 
 fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonArray.orEmpty().mapNotNull { r ->
     val o = r as? JsonObject ?: return@mapNotNull null
@@ -182,7 +192,7 @@ object RasterTiles : Interceptor {
     ).joinToString("\n", postfix = "\n")
 
     /** The version of [file] the map shows: its size and when it last changed. */
-    fun version(file: File): String = "${file.length().toString(36)}-${file.lastModified().toString(36)}"
+    fun version(file: File): String = fileVersion(file)
 }
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where
