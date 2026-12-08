@@ -88,7 +88,8 @@ internal object MapLabels {
     /**
      * Labels for the lines and areas of [features] that have a [field] value,
      * as points: a line's in the middle of its length, turned to run with it
-     * and kept upright; an area's at its centre. The images go into [style];
+     * and kept upright, and on a long line again along it (see [anchors]);
+     * an area's at its centre. The images go into [style];
      * [tag] adds what the map needs to each (its layer's opacity, say).
      */
     fun shapes(
@@ -100,24 +101,26 @@ internal object MapLabels {
         second: (JsonObject) -> String? = { null },
         tag: (JsonObject) -> JsonObject,
     ): List<JsonObject> =
-        features.mapNotNull { feature ->
-            val f = feature as? JsonObject ?: return@mapNotNull null
-            val (at, rotate, kind) = anchor(f["geometry"] as? JsonObject) ?: return@mapNotNull null
-            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look, style, density) ?: return@mapNotNull null
-            tag(
-                buildJsonObject {
-                    put("type", "Feature")
-                    putJsonObject("properties") {
-                        put(PROPERTY, image)
-                        put(ROTATE, rotate)
-                        put(KIND, kind)
-                    }
-                    putJsonObject("geometry") {
-                        put("type", "Point")
-                        putJsonArray("coordinates") { add(at.first); add(at.second) }
-                    }
-                },
-            )
+        features.flatMap { feature ->
+            val f = feature as? JsonObject ?: return@flatMap emptyList()
+            val places = anchors(f["geometry"] as? JsonObject).takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
+            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look, style, density) ?: return@flatMap emptyList()
+            places.map { (at, rotate, kind) ->
+                tag(
+                    buildJsonObject {
+                        put("type", "Feature")
+                        putJsonObject("properties") {
+                            put(PROPERTY, image)
+                            put(ROTATE, rotate)
+                            put(KIND, kind)
+                        }
+                        putJsonObject("geometry") {
+                            put("type", "Point")
+                            putJsonArray("coordinates") { add(at.first); add(at.second) }
+                        }
+                    },
+                )
+            }
         }
 
     /**
@@ -126,9 +129,17 @@ internal object MapLabels {
      * length (of its longest part), along the side there; an area's the centre
      * of its outer ring (of its biggest part), unturned. Null for anything else.
      */
-    internal fun anchor(geometry: JsonObject?): Triple<Pair<Double, Double>, Double, String>? {
-        val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return null
-        val coordinates = geometry["coordinates"] as? JsonArray ?: return null
+    internal fun anchor(geometry: JsonObject?): Triple<Pair<Double, Double>, Double, String>? = anchors(geometry, repeat = false).firstOrNull()
+
+    /**
+     * Where the labels of a feature go, as [anchor] says; with [repeat], a
+     * long line's label again along it, about every [REPEAT_METRES], at most
+     * [MOST_REPEATS] times: the middle one first, then outwards, so the map
+     * keeps the middle one when they are too close to all show.
+     */
+    internal fun anchors(geometry: JsonObject?, repeat: Boolean = true): List<Triple<Pair<Double, Double>, Double, String>> {
+        val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return emptyList()
+        val coordinates = geometry["coordinates"] as? JsonArray ?: return emptyList()
         fun positions(e: JsonElement?): List<Pair<Double, Double>> = (e as? JsonArray).orEmpty().mapNotNull { p ->
             val xy = p as? JsonArray ?: return@mapNotNull null
             val x = (xy.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
@@ -144,23 +155,28 @@ internal object MapLabels {
         return when (type) {
             "LineString", "MultiLineString" -> {
                 val line = if (type == "LineString") positions(coordinates) else coordinates.map(::positions).maxByOrNull(::length).orEmpty()
-                if (line.size < 2) return null
+                if (line.size < 2) return emptyList()
                 val k = scale(line)
-                var left = length(line) / 2
-                for ((a, b) in line.zipWithNext()) {
-                    val step = hypot((b.first - a.first) * k, b.second - a.second)
-                    if (step >= left && step > 0) {
-                        val t = left / step
-                        val at = (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
-                        // On a conformal map the side runs at this angle from east, counterclockwise; MapLibre turns clockwise.
-                        var rotate = -Math.toDegrees(atan2(b.second - a.second, (b.first - a.first) * k))
-                        if (rotate > 90) rotate -= 180
-                        if (rotate < -90) rotate += 180
-                        return Triple(at, rotate, "line")
+                val total = length(line)
+                // The point [distance] along the line, turned with the side there.
+                fun along(distance: Double): Triple<Pair<Double, Double>, Double, String>? {
+                    var left = distance
+                    for ((a, b) in line.zipWithNext()) {
+                        val step = hypot((b.first - a.first) * k, b.second - a.second)
+                        if (step >= left && step > 0) {
+                            val t = left / step
+                            val at = (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
+                            // On a conformal map the side runs at this angle from east, counterclockwise; MapLibre turns clockwise.
+                            var rotate = -Math.toDegrees(atan2(b.second - a.second, (b.first - a.first) * k))
+                            if (rotate > 90) rotate -= 180
+                            if (rotate < -90) rotate += 180
+                            return Triple(at, rotate, "line")
+                        }
+                        left -= step
                     }
-                    left -= step
+                    return null
                 }
-                null
+                repeatsAlong(if (repeat) total * METRES_PER_DEGREE else 0.0).mapNotNull { along(total * it) }
             }
             "Polygon", "MultiPolygon" -> {
                 // The rings of the polygon, or of the multipolygon's biggest part: its outline first, then its holes.
@@ -170,11 +186,11 @@ internal object MapLabels {
                     coordinates.map { part -> (part as? JsonArray).orEmpty().map(::positions) }.maxByOrNull { abs(signedArea(it.firstOrNull().orEmpty())) }.orEmpty()
                 }
                 val ring = rings.firstOrNull().orEmpty()
-                if (ring.size < 3) return null
+                if (ring.size < 3) return emptyList()
                 val area = signedArea(ring)
                 if (area == 0.0) {
                     val open = if (ring.first() == ring.last()) ring.dropLast(1) else ring
-                    return Triple(open.map { it.first }.average() to open.map { it.second }.average(), 0.0, "area")
+                    return listOf(Triple(open.map { it.first }.average() to open.map { it.second }.average(), 0.0, "area"))
                 }
                 // The centroid of the ring, by the shoelace formula.
                 var cx = 0.0
@@ -186,10 +202,29 @@ internal object MapLabels {
                 }
                 val centroid = (cx / (6 * area)) to (cy / (6 * area))
                 // A bent area's centroid may lie outside it, or in a hole: then a point inside instead.
-                Triple(if (inside(rings, centroid)) centroid else pointInside(rings) ?: centroid, 0.0, "area")
+                listOf(Triple(if (inside(rings, centroid)) centroid else pointInside(rings) ?: centroid, 0.0, "area"))
             }
-            else -> null
+            else -> emptyList()
         }
+    }
+
+    // About how far apart a long line's labels are, and how many there are at most.
+    private const val REPEAT_METRES = 2_000.0
+    private const val MOST_REPEATS = 7
+
+    // A degree of latitude, near enough to space labels by.
+    private const val METRES_PER_DEGREE = 111_320.0
+
+    /**
+     * Where along a line [metres] long its labels go, as shares of its length:
+     * the middle alone for a short line; an odd number spread evenly for a
+     * long one, the middle first, then outwards in pairs.
+     */
+    internal fun repeatsAlong(metres: Double): List<Double> {
+        var n = (metres / REPEAT_METRES).toInt().coerceIn(1, MOST_REPEATS)
+        if (n % 2 == 0) n -= 1
+        val middle = n / 2
+        return (0 until n).sortedBy { abs(it - middle) * 2 + if (it < middle) 0 else 1 }.map { (it + 0.5) / n }
     }
 
     /**
