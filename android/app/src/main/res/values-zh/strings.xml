@@ -387,6 +387,15 @@
     <string name="nearest_nothing_to">要量到的图层里没有带位置的要素。</string>
     <string name="nearest_failed">没能量出距离。</string>
     <string name="ai_action_layer_nearest">给图层的每个点加上到另一个图层最近要素的距离</string>
+    <string name="tool_along">沿线等距点</string>
+    <string name="along_name">%1$s_沿线点</string>
+    <string name="along_from">沿哪个图层的线</string>
+    <string name="along_every">每隔（米）</string>
+    <string name="along_every_wrong">1 到 %1$d 米</string>
+    <string name="along_body">在每条已保存的线（和面的每条边）的起点放一个点，再沿着它每隔这么多米放一个，放进新图层，带线原来的值和每个点离起点有多远，比如沿路线等距采样。终点正好在间隔上时才有点。最多 %1$d 个点。</string>
+    <string name="along_too_many">点太多了，把间隔调大一些。</string>
+    <string name="along_failed">没能生成沿线点。</string>
+    <string name="ai_action_layer_along">沿图层的线或面的边每隔一段距离放一个点</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

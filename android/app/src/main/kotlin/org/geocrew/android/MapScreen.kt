@@ -371,6 +371,7 @@ fun MapScreen(
     var hulling by remember { mutableStateOf(false) }
     var gridding by remember { mutableStateOf(false) }
     var nearing by remember { mutableStateOf(false) }
+    var alonging by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1856,6 +1857,7 @@ fun MapScreen(
             MapTool.HULL -> hulling = true
             MapTool.GRID -> gridding = true
             MapTool.NEAREST -> nearing = true
+            MapTool.ALONG -> alonging = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2551,6 +2553,24 @@ fun MapScreen(
             onDismiss = { joining = false },
             onDone = { about, name ->
                 joining = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (alonging) {
+        AlongDialog(
+            graph = graph,
+            layers = layers.filter { l ->
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                geometry.isNotEmpty() && "POINT" !in geometry
+            }.mapNotNull { it.name() },
+            onDismiss = { alonging = false },
+            onDone = { about, name ->
+                alonging = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

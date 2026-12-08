@@ -399,6 +399,15 @@
     <string name="nearest_nothing_to">The layer to measure to has no feature with a position.</string>
     <string name="nearest_failed">The distances could not be measured.</string>
     <string name="ai_action_layer_nearest">Add to each point of a layer the distance to the nearest feature of another layer</string>
+    <string name="tool_along">Points along lines</string>
+    <string name="along_name">%1$s along</string>
+    <string name="along_from">Along the lines of</string>
+    <string name="along_every">Every (metres)</string>
+    <string name="along_every_wrong">From 1 to %1$d metres</string>
+    <string name="along_body">Puts a point at the start of each saved line (and each edge of an area) and one every so many metres along it, in a new layer with the line\'s values and how far along it each point is, such as for sampling along a traverse. The end gets a point only when it falls on a step. At most %1$d points.</string>
+    <string name="along_too_many">That would be too many points: make the distance longer.</string>
+    <string name="along_failed">The points could not be made.</string>
+    <string name="ai_action_layer_along">Put points every so many metres along the lines or edges of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

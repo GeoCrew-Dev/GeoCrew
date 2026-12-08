@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Numbers
@@ -152,6 +153,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     HULL("hull", R.string.menu_analysis, R.string.tool_hull, Icons.Rounded.BubbleChart),
     GRID("grid", R.string.menu_analysis, R.string.tool_grid, Icons.Rounded.Apps),
     NEAREST("nearest", R.string.menu_analysis, R.string.tool_nearest, Icons.Rounded.Radar),
+    ALONG("along", R.string.menu_analysis, R.string.tool_along, Icons.Rounded.MoreHoriz),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

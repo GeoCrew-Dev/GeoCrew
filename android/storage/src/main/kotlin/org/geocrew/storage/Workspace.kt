@@ -685,6 +685,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ALONG, "Points along lines",
+            "Adds a layer of points to the open project: along each line of each saved line or area of a layer (each part and each " +
+                "ring on its own), a point at its start and one every metres (at least 1, at most 100000) on, the end only when it " +
+                "falls on one, with the feature's values and the distance in metres from the start of its line in a field named in the " +
+                "language given (距离_米 for zh, distance_m for en; numbered when taken), measured in a projection centred on the layer " +
+                "and taken back into its CRS, named name (numbered when taken; the layer's name and _along unless given). Fails with " +
+                "too_many_points past 10000 points. Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ALONG_PARAMS, """{"layer": "路线", "metres": 50, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_along"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                alongLayer(project, layer, metres, name, language)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             NEAREST, "Distance to nearest",
             "Adds a layer of points to the open project: each saved point feature of a layer, with its values, the distance in metres " +
                 "(to the centimetre) to the nearest saved feature of layer to (another feature when to is the layer itself; to a line, " +
@@ -1624,6 +1652,12 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** Points every so many metres along the lines and edges of a layer. */
+        const val ALONG = "layer.along"
+
+        /** A failure: there would be more than 10000 points. */
+        const val TOO_MANY_POINTS = "too_many_points"
+
         /** The distance from each point of a layer to the nearest feature of another. */
         const val NEAREST = "layer.nearest"
 
@@ -1787,6 +1821,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val ALONG_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NEAREST_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],

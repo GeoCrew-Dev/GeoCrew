@@ -563,6 +563,54 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsAreMadeEverySoFarAlongALineFromItsStart() {
+        val line = listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0), doubleArrayOf(10.0, 5.0))
+        assertEquals(
+            listOf(listOf(0.0, 0.0, 0.0), listOf(4.0, 0.0, 4.0), listOf(8.0, 0.0, 8.0), listOf(10.0, 2.0, 12.0)),
+            pointsAlong(line, 4.0).map { it.toList() },
+            "round the corner, and not the end",
+        )
+        assertEquals(listOf(10.0, 5.0, 15.0), pointsAlong(line, 5.0).last().toList(), "the end when it falls on a step")
+        assertEquals(1, pointsAlong(line, 100.0).size, "only the start")
+        assertEquals(15.0, planeLength(line))
+        assertEquals(
+            2,
+            linesOf(Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [[[0, 0], [4, 0], [4, 4], [0, 0]], [[1, 1], [2, 1], [2, 2], [1, 1]]]}""").jsonObject).size,
+            "each ring",
+        )
+    }
+
+    @Test
+    fun pointsAreLaidEverySoManyMetresAlongTheLinesOfALayer() {
+        run(Workspace.CREATE, """{"name": "沿线等距点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "长线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("路线", "长线")) run(Editing.START, """{"layer": "$l"}""")
+        // About 958 metres east along the parallel.
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.ADD, """{"layer": "长线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.5, 30.6]]}, "properties": {"名称": "L2"}}""")
+        assertEquals("unsaved", (run(Workspace.ALONG, """{"layer": "路线", "metres": 300}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.ALONG, """{"layer": "野外点", "metres": 300}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ALONG, """{"layer": "空线", "metres": 300}""") as Outcome.Failed).code)
+        assertEquals(Workspace.TOO_MANY_POINTS, (run(Workspace.ALONG, """{"layer": "长线", "metres": 1}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.ALONG, """{"layer": "路线", "metres": 300, "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "路线_along" }
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val points = output(run(Workspace.FEATURES, """{"layer": "路线_along"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf(0.0, 300.0, 600.0, 900.0), points.map { it.getValue("properties").jsonObject.getValue("距离_米").jsonPrimitive.double })
+        assertEquals(listOf("L1"), points.map { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }.distinct(), "its values kept")
+        val places = points.map { f -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double } }
+        assertTrue(abs(places[0][0] - 114.3) < 1e-7 && abs(places[0][1] - 30.6) < 1e-7, "the first at the start: ${places[0]}")
+        assertTrue(places.all { abs(it[1] - 30.6) < 1e-4 }, "on the line: $places")
+        assertTrue(places.zipWithNext().all { (a, b) -> b[0] > a[0] }, "eastwards in order: $places")
+        assertTrue(places.last()[0] < 114.31, "not past the end")
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)
