@@ -1,0 +1,18 @@
+package org.geocrew.android
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class MapToolsTest {
+    @Test
+    fun lineationsAreMeasuredForTheMomentFromTheMeasuringTools() {
+        assertEquals(R.string.menu_measure, MapTool.LINEATION.group)
+        assertEquals(R.string.clino_line_title, MapTool.LINEATION.label)
+        assertEquals(MapTool.CLINOMETER.ordinal + 1, MapTool.LINEATION.ordinal, "next to the attitude, in the menu")
+    }
+
+    @Test
+    fun everyToolKeepsAnIdOfItsOwn() {
+        assertEquals(MapTool.entries.size, MapTool.entries.map { it.id }.toSet().size)
+    }
+}
