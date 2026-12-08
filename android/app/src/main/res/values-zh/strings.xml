@@ -517,6 +517,10 @@
     <string name="table_change_values">改值</string>
     <string name="table_change_done">完成</string>
     <string name="table_change_value">改值</string>
+    <plurals name="table_delete_title">
+        <item quantity="other">删除选中的 %d 个要素？</item>
+    </plurals>
+    <string name="table_move_none">地图上没有同类的其他图层</string>
     <string name="field_range">取值范围</string>
     <string name="field_add_range">取值范围（可以不填）</string>
     <string name="field_add_options">下拉列表（可以不填）</string>
