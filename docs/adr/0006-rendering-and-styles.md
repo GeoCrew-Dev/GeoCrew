@@ -73,3 +73,5 @@
 - [ADR 0004](0004-project-storage.md)
 - [ADR 0007](0007-expressions.md)
 - [ADR 0015](0015-map-sources.md)
+
+2026-12-08 山体阴影的光照方向：样式表里栅格的样式可以多一个 `light`（`n`、`ne`、`e`、`se`、`s`、`sw`、`w`、`nw`），有它时用 `gdal raster hillshade --azimuth` 从那个方向打光（北 0、东 90，和 GDAL 一样），没有时照旧多方向光照；动作 `raster.display` 加了 `light`，`all` 是四面都照。每个方向一份管线文件，因为原生库按路径缓存打开的数据集。

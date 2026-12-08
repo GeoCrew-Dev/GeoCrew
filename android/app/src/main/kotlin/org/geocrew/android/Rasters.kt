@@ -48,6 +48,8 @@ data class RasterInfo(
     val opacity: Float,
     val info: JsonObject,
     val render: String = RENDER_DEFAULT,
+    /** Where its hillshade is lit from: [LIGHT_ALL] or a direction, n to nw. */
+    val light: String = LIGHT_ALL,
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -61,6 +63,19 @@ data class RasterInfo(
 const val RENDER_DEFAULT = "default"
 const val RENDER_HILLSHADE = "hillshade"
 const val RENDER_RELIEF = "relief"
+
+/** A hillshade lit from all directions; the others are lit from one, as GDAL's azimuth has it (0 north, 90 east). */
+const val LIGHT_ALL = "all"
+val LIGHT_AZIMUTHS = linkedMapOf("n" to 0, "ne" to 45, "e" to 90, "se" to 135, "s" to 180, "sw" to 225, "w" to 270, "nw" to 315)
+
+/** GDAL's arguments that shade [source] into the pipeline [made], lit as [light] says. */
+fun hillshadeArgs(light: String, source: String, made: String): Array<String> {
+    val azimuth = LIGHT_AZIMUTHS[light]
+    // Lit from several directions, so no slope is lost in a shadow; or from one, which brings out what runs across it.
+    // GDAL scales degrees to metres itself.
+    val how = if (azimuth == null) arrayOf("--variant", "multidirectional") else arrayOf("--azimuth", azimuth.toString())
+    return arrayOf("raster", "hillshade", "--of", "GDALG", *how, source, made)
+}
 
 /**
  * Whether [raster]'s file is no longer the one the project probed (another file
@@ -82,6 +97,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         opacity = text("opacity")?.toFloatOrNull() ?: 1f,
         info = o["info"] as? JsonObject ?: JsonObject(emptyMap()),
         render = text("render") ?: RENDER_DEFAULT,
+        light = text("light")?.takeIf { it in LIGHT_AZIMUTHS } ?: LIGHT_ALL,
     )
 }
 
@@ -149,7 +165,8 @@ object RasterTiles : Interceptor {
         val palette = (raster.info["palette"] as? JsonPrimitive)?.booleanOrNull == true
         val types = bands.mapNotNull { (it["type"] as? JsonPrimitive)?.contentOrNull }
         val how = when {
-            raster.single && raster.render == RENDER_HILLSHADE -> "hillshade"
+            // Each light its own pipeline: the native library keeps what it opened by path.
+            raster.single && raster.render == RENDER_HILLSHADE -> if (raster.light == LIGHT_ALL) "hillshade" else "hillshade_${raster.light}"
             raster.single && raster.render == RENDER_RELIEF -> "relief"
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
@@ -167,13 +184,16 @@ object RasterTiles : Interceptor {
                 ?.forEach { it.delete() }
             val args = when (how) {
                 "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", raster.file.path, made.path)
-                // Lit from several directions, so no slope is lost in a shadow; GDAL scales degrees to metres itself.
-                "hillshade" -> arrayOf("raster", "hillshade", "--of", "GDALG", "--variant", "multidirectional", raster.file.path, made.path)
+                "hillshade" -> hillshadeArgs(LIGHT_ALL, raster.file.path, made.path)
                 "relief" -> {
                     val ramp = File(dir, "relief.txt").apply { writeText(RELIEF_RAMP) }
                     arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
                 }
-                else -> arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
+                else -> if (how.startsWith("hillshade_")) {
+                    hillshadeArgs(raster.light, raster.file.path, made.path)
+                } else {
+                    arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
+                }
             }
             // GDAL may raise a warning (a colour for no data in a raster without it) and still write the file: the file is what counts.
             val failure = runCatching { GeoCrewNative.run(args) }.exceptionOrNull()
