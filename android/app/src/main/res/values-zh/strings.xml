@@ -516,6 +516,10 @@
     <string name="raster_light_sw">西南</string>
     <string name="raster_light_w">西</string>
     <string name="raster_light_nw">西北</string>
+    <string name="raster_ramp">从低到高的颜色</string>
+    <string name="raster_ramp_terrain">地形色</string>
+    <string name="raster_ramp_blue_red">蓝到红</string>
+    <string name="raster_ramp_earth">土黄到深棕</string>
     <plurals name="files_received">
         <item quantity="other">已收到 %d 个文件</item>
     </plurals>

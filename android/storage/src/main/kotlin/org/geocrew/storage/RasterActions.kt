@@ -71,7 +71,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         RasterAction(
             DISPLAY, "Raster display",
             "Shows or hides raster [name] of the open project, sets its opacity (0 to 1) and, for a single band such as a DEM, how it is " +
-                "drawn (render: default, hillshade, relief) and where a hillshade is lit from (light: all directions, or n, ne … nw); " +
+                "drawn (render: default, hillshade, relief) and where a hillshade is lit from (light: all directions, or n, ne … nw) and the colours a relief runs through " +
+                "(ramp: terrain, blue_red, earth); " +
                 "saved at once, not undone",
             Risk.EDIT, DISPLAY_PARAMS, """{"name": "影像", "opacity": 0.6}""",
         ) { _, p ->
@@ -82,7 +83,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 visible = (p["visible"] as? JsonPrimitive)?.booleanOrNull,
                 opacity = (p["opacity"] as? JsonPrimitive)?.doubleOrNull,
             )
-            if (p.text("render") != null || p.text("light") != null) project.setRasterLook(name, render = p.text("render"), light = p.text("light"))
+            if (p.text("render") != null || p.text("light") != null || p.text("ramp") != null) {
+                project.setRasterLook(name, render = p.text("render"), light = p.text("light"), ramp = p.text("ramp"))
+            }
             ActionResult.Done(workspace.about())
         },
         RasterAction(
@@ -148,7 +151,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             """{"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "visible": {"type": "boolean"}, "opacity": {"type": "number"},
                 "render": {"enum": ["default", "hillshade", "relief"]},
-                "light": {"enum": ["all", "n", "ne", "e", "se", "s", "sw", "w", "nw"]}}}""",
+                "light": {"enum": ["all", "n", "ne", "e", "se", "s", "sw", "w", "nw"]},
+                "ramp": {"enum": ["terrain", "blue_red", "earth"]}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",
