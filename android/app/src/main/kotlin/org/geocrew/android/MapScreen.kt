@@ -349,6 +349,7 @@ fun MapScreen(
     var simplifying by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
+    var intersecting by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
@@ -1810,6 +1811,7 @@ fun MapScreen(
             MapTool.SIMPLIFY -> simplifying = true
             MapTool.CLIP -> clipping = true
             MapTool.ERASE -> erasing = true
+            MapTool.INTERSECT -> intersecting = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
             MapTool.SYNC -> syncNow()
@@ -2219,9 +2221,26 @@ fun MapScreen(
             layers = layers.mapNotNull { it.name() },
             areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
             onDismiss = { erasing = false },
-            erase = true,
+            tool = AreaTool.ERASE,
             onDone = { about, name ->
                 erasing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (intersecting) {
+        ClipDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { intersecting = false },
+            tool = AreaTool.INTERSECT,
+            onDone = { about, name ->
+                intersecting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

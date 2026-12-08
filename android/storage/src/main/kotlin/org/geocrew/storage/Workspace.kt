@@ -317,6 +317,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            INTERSECT, "Intersect",
+            "Adds a layer to the open project: each saved feature of a layer cut by each saved area of another layer (area) it meets, " +
+                "keeping its values and adding that area's (their fields named after the area layer and _), in the layer's CRS, named name " +
+                "(numbered when taken; the layer's name and _intersected unless given). A feature across two areas becomes two. Neither layer " +
+                "may have unsaved edits; area holds areas. Saved at once, not undone; nothing is added when no feature lies within",
+            Risk.EDIT, CLIP_PARAMS, """{"layer": "野外点", "area": "地块", "name": "野外点_地块"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val area = p.getValue("area").jsonPrimitive.content
+            for (l in listOf(layer, area)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_intersected"
+            try {
+                intersectLayer(project, layer, area, name)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "no area")
+            } catch (e: NothingInside) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_INSIDE, e.message ?: "nothing inside")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             MAKE_VALID, "Make valid",
             "Adds a layer to the open project: the saved lines and areas of a layer with their geometries made valid (an area that crosses " +
                 "itself becomes the areas it bounds), keeping their values and CRS, named name (numbered when taken; the layer's name and _valid " +
@@ -1087,6 +1114,7 @@ class Workspace(private val projects: Projects) {
         const val NO_AREA = "no_area"
 
         const val ERASE = "layer.erase"
+        const val INTERSECT = "layer.intersect"
 
         /** Erasing fails, besides as clipping does, when every feature lies within the areas. */
         const val NOTHING_OUTSIDE = "nothing_outside"

@@ -18,8 +18,11 @@ class ClipTest {
         assertEquals(R.string.clip_no_area, clipProblem(Workspace.NO_AREA))
         assertEquals(R.string.clip_nothing_inside, clipProblem(Workspace.NOTHING_INSIDE))
         assertEquals(R.string.clip_failed, clipProblem("failed"))
-        assertEquals(R.string.erase_nothing_outside, clipProblem(Workspace.NOTHING_OUTSIDE, erase = true))
-        assertEquals(R.string.clip_no_area, clipProblem(Workspace.NO_AREA, erase = true), "as clipping says")
-        assertEquals(R.string.erase_failed, clipProblem("failed", erase = true))
+        assertEquals(R.string.erase_nothing_outside, clipProblem(Workspace.NOTHING_OUTSIDE, AreaTool.ERASE))
+        assertEquals(R.string.clip_no_area, clipProblem(Workspace.NO_AREA, AreaTool.ERASE), "as clipping says")
+        assertEquals(R.string.erase_failed, clipProblem("failed", AreaTool.ERASE))
+        assertEquals(R.string.intersect_failed, clipProblem("failed", AreaTool.INTERSECT))
+        assertEquals(R.string.clip_nothing_inside, clipProblem(Workspace.NOTHING_INSIDE, AreaTool.INTERSECT))
+        assertEquals(listOf(Workspace.CLIP, Workspace.ERASE, Workspace.INTERSECT), AreaTool.entries.map { it.action })
     }
 }

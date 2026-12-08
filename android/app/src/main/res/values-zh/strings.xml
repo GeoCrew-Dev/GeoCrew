@@ -229,6 +229,13 @@
     <string name="erase_no_areas">工程里还没有面图层，先画要擦掉的范围面。</string>
     <string name="erase_failed">没有擦除成功。</string>
     <string name="ai_action_layer_erase">生成在某些面以外部分的图层</string>
+    <string name="tool_intersect">相交</string>
+    <string name="intersect_name">%1$s_%2$s</string>
+    <string name="intersect_body">用第二个图层的面（已保存的）去切每个要素，切出的每一块再带上所在那个面的值，字段名前加面图层的名字。一个要素跨两个面就成两条；落在所有面之外的部分不要。结果放进一个新图层，两个原图层都不变。没保存的修改不算。</string>
+    <string name="intersect_layer">要相交的图层</string>
+    <string name="intersect_by">和哪个面图层相交</string>
+    <string name="intersect_failed">没有相交成功。</string>
+    <string name="ai_action_layer_intersect">生成按面切开并带上面属性的图层</string>
     <string name="ai_action_layer_explode">把图层的多部分要素拆成新图层</string>
     <string name="tool_contour">等高线</string>
     <string name="contour_raster">高程数据（DEM）</string>

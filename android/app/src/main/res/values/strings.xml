@@ -239,6 +239,13 @@
     <string name="erase_no_areas">The project has no area layer: draw the areas to erase first.</string>
     <string name="erase_failed">The layer could not be erased.</string>
     <string name="ai_action_layer_erase">Make a layer of what lies outside some areas</string>
+    <string name="tool_intersect">Intersect</string>
+    <string name="intersect_name">%1$s by %2$s</string>
+    <string name="intersect_body">Cuts each feature by each saved area of the second layer it meets and gives it that area\'s values too, in fields named after the area layer. A feature across two areas becomes two; what lies outside every area is left out. The result goes into a new layer; the layers themselves stay as they are. Unsaved edits are left out.</string>
+    <string name="intersect_layer">Layer to intersect</string>
+    <string name="intersect_by">With the areas of</string>
+    <string name="intersect_failed">The layers could not be intersected.</string>
+    <string name="ai_action_layer_intersect">Make a layer of features cut by areas, with the areas\' values</string>
     <string name="ai_action_layer_explode">Split a layer\'s multi-part features into a new layer</string>
     <string name="tool_contour">Contours</string>
     <string name="contour_raster">DEM</string>
