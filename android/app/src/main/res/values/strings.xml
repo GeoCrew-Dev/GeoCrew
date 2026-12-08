@@ -766,6 +766,10 @@
         <item quantity="one">%d file to upload</item>
         <item quantity="other">%d files to upload</item>
     </plurals>
+    <plurals name="team_too_large">
+        <item quantity="one">%1$d file is over the server's limit (%2$s) and can't be uploaded</item>
+        <item quantity="other">%1$d files are over the server's limit (%2$s) and can't be uploaded</item>
+    </plurals>
     <plurals name="team_rejected">
         <item quantity="one">%d change refused by the server</item>
         <item quantity="other">%d changes refused by the server</item>
