@@ -343,6 +343,7 @@ fun MapScreen(
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var summing by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -402,6 +403,7 @@ fun MapScreen(
     val addedText = stringResource(R.string.place_added)
     val outsideText = stringResource(R.string.position_outside)
     val movedText = stringResource(R.string.moved)
+    val bufferedText = stringResource(R.string.buffer_done)
     val changeLayerText = stringResource(R.string.change_layer)
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
@@ -1796,6 +1798,7 @@ fun MapScreen(
             }
             MapTool.CONVERT -> converting = true
             MapTool.STATISTICS -> summing = true
+            MapTool.BUFFER -> buffering = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2149,6 +2152,21 @@ fun MapScreen(
             StatLayer(name, fields).takeIf { fields.isNotEmpty() }
         }
         StatisticsDialog(graph = graph, layers = summable, onDismiss = { summing = false })
+    }
+    if (buffering) {
+        BufferDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            onDismiss = { buffering = false },
+            onDone = { about, name ->
+                buffering = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
     }
     if (converting) {
         CoordinateConvertDialog(

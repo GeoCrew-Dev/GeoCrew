@@ -129,6 +129,39 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aBufferIsANewLayerOfAreasMeasuredInMetres() {
+        run(Workspace.CREATE, """{"name": "缓冲", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val params = """{"layer": "野外点", "metres": 100, "name": "野外点_缓冲100米"}"""
+        assertEquals(Workspace.NOTHING_TO_BUFFER, (run(Workspace.BUFFER, params) as Outcome.Failed).code, "an empty layer")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+        assertEquals("unsaved", (run(Workspace.BUFFER, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.BUFFER_DISTANCE, (run(Workspace.BUFFER, """{"layer": "野外点", "metres": 0}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.BUFFER, params))
+        val made = about.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_缓冲100米" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("POLYGON"), "areas: ${made["geometry"]}")
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content, "in the layer's own CRS")
+        val area = output(run(Workspace.FEATURES, """{"layer": "野外点_缓冲100米"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("D001", area.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content, "with its values")
+        // A circle 200 m across: about 0.0018° of latitude, 0.0021° of longitude at 30.6° N.
+        val ring = area.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.let { c ->
+            (if (c[0].jsonArray[0] is JsonArray && c[0].jsonArray[0].jsonArray[0] is JsonArray) c[0].jsonArray[0] else c[0]).jsonArray
+        }.map { it.jsonArray[0].jsonPrimitive.double to it.jsonArray[1].jsonPrimitive.double }
+        val across = ring.maxOf { it.second } - ring.minOf { it.second }
+        val wide = ring.maxOf { it.first } - ring.minOf { it.first }
+        assertEquals(200 / 110_850.0, across, 0.00003)
+        assertEquals(200 / (111_320.0 * kotlin.math.cos(Math.toRadians(30.6))), wide, 0.00003)
+        assertEquals(114.3, (ring.maxOf { it.first } + ring.minOf { it.first }) / 2, 0.00001, "round the point")
+
+        // Again: a name taken is numbered.
+        val again = output(run(Workspace.BUFFER, params)).getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertTrue("野外点_缓冲100米 2" in again, again.toString())
+    }
+
+    @Test
     fun exportsHoldWhatIsSaved() {
         run(Workspace.CREATE, """{"name": "出图", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

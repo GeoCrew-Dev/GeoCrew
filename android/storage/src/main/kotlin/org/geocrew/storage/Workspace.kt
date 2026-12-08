@@ -218,6 +218,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(FieldSummary.of(features.map { it.properties[name] }, field.type).toJson())
         },
         WorkspaceAction(
+            BUFFER, "Buffer",
+            "Adds a layer of areas to the open project: the saved features of a layer, each grown by metres all round " +
+                "(a point a circle, a line a band, an area wider), keeping their values, named name (numbered when taken). " +
+                "Metres from 0 to ${MAX_BUFFER_METRES.toInt()}; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, BUFFER_PARAMS, """{"layer": "野外点", "metres": 100, "name": "野外点_缓冲100米"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(BUFFER_DISTANCE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_buffer"
+            try {
+                bufferLayer(project, layer, metres, name)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_BUFFER, e.message ?: "nothing to buffer")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -898,6 +920,13 @@ class Workspace(private val projects: Projects) {
         const val CURRENT = "project.current"
         const val FEATURES = "layer.features"
         const val STATS = "layer.stats"
+        const val BUFFER = "layer.buffer"
+
+        /** A failure: a buffer's distance out of range. */
+        const val BUFFER_DISTANCE = "buffer_distance"
+
+        /** A failure: the layer has no feature with a position to buffer. */
+        const val NOTHING_TO_BUFFER = "nothing_to_buffer"
 
         /** A failure: the layer has no field of that name. */
         const val NO_FIELD = "no_field"
@@ -989,6 +1018,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track"]},
                                "language": {"enum": ["zh", "en"]}, "srs": {"type": "string"}}}""",
+        )
+        private val BUFFER_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number"}, "name": {"type": "string"}}}""",
         )
         private val STATS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
