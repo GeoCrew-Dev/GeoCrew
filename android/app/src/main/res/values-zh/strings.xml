@@ -354,6 +354,10 @@
     <string name="files_unzip">解压</string>
     <string name="files_zipped">已压缩成「%1$s」</string>
     <string name="files_unzipped">已解压到「%1$s」</string>
+    <string name="files_unzip_too_large">解出来的文件太大或太多，手机上放不下</string>
+    <plurals name="files_unzip_skipped">
+        <item quantity="other">有 %d 个文件的名字不安全，没有解出来</item>
+    </plurals>
     <string name="files_location">位置</string>
     <string name="files_modified">修改时间</string>
     <string name="files_size">大小</string>
