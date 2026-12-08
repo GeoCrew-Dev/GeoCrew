@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.ScatterPlot
+import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -135,6 +136,18 @@ fun BoundariesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
     NewLayerDialog(
         graph, layers, Workspace.BOUNDARIES, Icons.Rounded.BorderOuter, R.string.tool_boundaries, R.string.boundaries_name,
         R.string.boundaries_body, R.string.boundaries_no_layers, R.string.boundaries_failed, onDismiss, onDone,
+    )
+
+/**
+ * The lines of a layer each running the other way (the tool 反转线方向 under
+ * 分析), with their values, in a new layer of lines made with the action
+ * layer.reverse; as [MakeValidDialog], for layers of lines.
+ */
+@Composable
+fun ReverseDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.REVERSE, Icons.Rounded.SwapCalls, R.string.tool_reverse, R.string.reverse_name,
+        R.string.reverse_body, R.string.lines_to_areas_no_layers, R.string.reverse_failed, onDismiss, onDone,
     )
 
 /**

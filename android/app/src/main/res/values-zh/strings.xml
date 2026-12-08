@@ -396,6 +396,11 @@
     <string name="along_too_many">点太多了，把间隔调大一些。</string>
     <string name="along_failed">没能生成沿线点。</string>
     <string name="ai_action_layer_along">沿图层的线或面的边每隔一段距离放一个点</string>
+    <string name="tool_reverse">反转线方向</string>
+    <string name="reverse_name">%1$s_反向</string>
+    <string name="reverse_body">把每条已保存的线复制到一个新的线图层，带着原来的值，方向反过来：从终点走到起点。剖面线、路线画反了方向时用。原图层不变。没保存的修改不算。</string>
+    <string name="reverse_failed">没能反转线的方向。</string>
+    <string name="ai_action_layer_reverse">把图层的线复制到新图层，每条线方向反过来</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

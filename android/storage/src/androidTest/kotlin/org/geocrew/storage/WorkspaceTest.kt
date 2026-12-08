@@ -611,6 +611,45 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLineRunsTheOtherWayAndAMultiLinesPartsLastFirst() {
+        fun g(s: String) = Json.parseToJsonElement(s).jsonObject
+        assertEquals(g("""{"type": "LineString", "coordinates": [[2, 0], [1, 0], [0, 0]]}"""), reversedLines(g("""{"type": "LineString", "coordinates": [[0, 0], [1, 0], [2, 0]]}""")))
+        assertEquals(
+            g("""{"type": "MultiLineString", "coordinates": [[[5, 1], [4, 1]], [[1, 0], [0, 0]]]}"""),
+            reversedLines(g("""{"type": "MultiLineString", "coordinates": [[[0, 0], [1, 0]], [[4, 1], [5, 1]]]}""")),
+        )
+        val point = g("""{"type": "Point", "coordinates": [1, 2]}""")
+        assertEquals(point, reversedLines(point))
+        assertNull(reversedLines(null))
+    }
+
+    @Test
+    fun theLinesOfALayerAreCopiedRunningTheOtherWay() {
+        run(Workspace.CREATE, """{"name": "反转线方向", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "剖面线"}""")
+        run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6], [114.31, 30.61]]}, "properties": {"名称": "P1"}}""")
+        assertEquals("unsaved", (run(Workspace.REVERSE, """{"layer": "剖面线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.REVERSE, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.REVERSE, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.REVERSE, """{"layer": "剖面线"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "剖面线_reversed" }
+        assertTrue("LINE" in made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val lines = output(run(Workspace.FEATURES, """{"layer": "剖面线_reversed"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals("P1", lines.single().getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "its values kept")
+        val geometry = lines.single().getValue("geometry").jsonObject
+        val positions = (if (geometry.getValue("type").jsonPrimitive.content == "MultiLineString") geometry.getValue("coordinates").jsonArray.single() else geometry.getValue("coordinates"))
+            .jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double }.take(2) }
+        assertEquals(listOf(listOf(114.31, 30.61), listOf(114.31, 30.6), listOf(114.3, 30.6)), positions)
+        val before = output(run(Workspace.FEATURES, """{"layer": "剖面线"}""")).getValue("features").jsonArray.single().jsonObject.getValue("geometry").jsonObject
+        assertEquals(114.3, (if (before.getValue("type").jsonPrimitive.content == "MultiLineString") before.getValue("coordinates").jsonArray.single() else before.getValue("coordinates")).jsonArray.first().jsonArray.first().jsonPrimitive.double, "the layer stays as it is")
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableRows
@@ -154,6 +155,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     GRID("grid", R.string.menu_analysis, R.string.tool_grid, Icons.Rounded.Apps),
     NEAREST("nearest", R.string.menu_analysis, R.string.tool_nearest, Icons.Rounded.Radar),
     ALONG("along", R.string.menu_analysis, R.string.tool_along, Icons.Rounded.MoreHoriz),
+    REVERSE("reverse", R.string.menu_analysis, R.string.tool_reverse, Icons.Rounded.SwapCalls),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

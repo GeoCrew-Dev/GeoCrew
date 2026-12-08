@@ -820,6 +820,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            REVERSE, "Reverse lines",
+            "Adds a layer of lines to the open project: the saved lines of a layer, each running the other way (from its end to its " +
+                "start; a multi-part line's parts last first), with the feature's values, in the layer's CRS, named name (numbered when " +
+                "taken; the layer's name and _reversed unless given). Only for a layer of lines; the layer may have no unsaved edits. " +
+                "Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "剖面线", "name": "剖面线_反向"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_reversed"
+            try {
+                reverseLayer(project, layer, name)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             BOUNDARIES, "Areas to lines",
             "Adds a layer of lines to the open project: the edges of each saved area of a layer (every ring, the holes' too, as one " +
                 "multi-part line), with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -1651,6 +1673,9 @@ class Workspace(private val projects: Projects) {
         const val BOUNDARIES = "layer.boundaries"
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
+
+        /** A copy of a layer's lines, each running the other way. */
+        const val REVERSE = "layer.reverse"
 
         /** Points every so many metres along the lines and edges of a layer. */
         const val ALONG = "layer.along"

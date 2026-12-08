@@ -372,6 +372,7 @@ fun MapScreen(
     var gridding by remember { mutableStateOf(false) }
     var nearing by remember { mutableStateOf(false) }
     var alonging by remember { mutableStateOf(false) }
+    var reversing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1858,6 +1859,7 @@ fun MapScreen(
             MapTool.GRID -> gridding = true
             MapTool.NEAREST -> nearing = true
             MapTool.ALONG -> alonging = true
+            MapTool.REVERSE -> reversing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2630,6 +2632,21 @@ fun MapScreen(
             onDismiss = { hulling = false },
             onDone = { about, name ->
                 hulling = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (reversing) {
+        ReverseDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            onDismiss = { reversing = false },
+            onDone = { about, name ->
+                reversing = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
