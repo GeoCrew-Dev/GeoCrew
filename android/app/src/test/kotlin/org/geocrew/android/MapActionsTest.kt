@@ -25,6 +25,12 @@ class MapActionsTest {
         override suspend fun northUp() {
             calls += "north"
         }
+
+        var answer: String? = null
+        override suspend fun track(step: TrackStep): String? {
+            calls += "track $step"
+            return answer
+        }
     }
 
     private val map = MapActions()
@@ -35,8 +41,24 @@ class MapActionsTest {
 
     @Test
     fun theMapsViewToolsAreActionsThatOnlyLook() {
-        assertEquals(listOf(MapActions.SHOW_ALL, MapActions.GO_TO, MapActions.NORTH_UP), map.actions.map { it.spec.id })
-        assertEquals(setOf(Risk.VIEW), map.actions.map { it.spec.risk }.toSet(), "they change nothing in the project")
+        val views = listOf(MapActions.SHOW_ALL, MapActions.GO_TO, MapActions.NORTH_UP)
+        assertEquals(views, map.actions.map { it.spec.id }.take(3))
+        assertEquals(setOf(Risk.VIEW), map.actions.filter { it.spec.id in views }.map { it.spec.risk }.toSet(), "they change nothing in the project")
+    }
+
+    @Test
+    fun theTracksStepsAreActionsThatEditAsItsButtonsDo() {
+        val steps = listOf(MapActions.TRACK_START, MapActions.TRACK_PAUSE, MapActions.TRACK_RESUME, MapActions.TRACK_FINISH)
+        assertEquals(setOf(Risk.EDIT), map.actions.filter { it.spec.id in steps }.map { it.spec.risk }.toSet(), "as protocol/docs/actions.md has start_track")
+        assertEquals(MapActions.NO_MAP, (run(MapActions.TRACK_START) as Outcome.Failed).code)
+        val shown = Recorded()
+        map.map = shown
+        for (step in steps) assertIs<Outcome.Done>(run(step))
+        assertEquals(TrackStep.entries.map { "track $it" }, shown.calls, "each step to the map, in turn")
+        shown.answer = MapActions.NO_TRACK
+        assertEquals(MapActions.NO_TRACK, (run(MapActions.TRACK_PAUSE) as Outcome.Failed).code)
+        shown.answer = MapActions.TRACK_ELSEWHERE
+        assertEquals(MapActions.TRACK_ELSEWHERE, (run(MapActions.TRACK_START) as Outcome.Failed).code)
     }
 
     @Test
