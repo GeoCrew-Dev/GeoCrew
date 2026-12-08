@@ -73,12 +73,24 @@ class NormalWindow(private val millis: Long = 800) {
 /** The fields an attitude goes into: number fields called dip direction and dip, and strike when the layer has one. */
 data class AttitudeFields(val dipDirection: FormField, val dip: FormField, val strike: FormField?)
 
+private val DIP_DIRECTION_NAMES = setOf("倾向", "dip direction", "dipdirection", "dip_direction", "dipdir", "dip dir")
+private val DIP_NAMES = setOf("倾角", "dip", "dip angle", "dip_angle", "dipangle")
+
 /** The layer's attitude fields, found by their names in Chinese or English; null without both dip direction and dip. */
 fun attitudeFields(fields: List<FormField>): AttitudeFields? {
     fun find(names: Set<String>) = fields.firstOrNull { it.type in NUMBER_TYPES && it.name.trim().lowercase() in names }
-    val direction = find(setOf("倾向", "dip direction", "dipdirection", "dip_direction", "dipdir", "dip dir")) ?: return null
-    val dip = find(setOf("倾角", "dip", "dip angle", "dip_angle", "dipangle")) ?: return null
+    val direction = find(DIP_DIRECTION_NAMES) ?: return null
+    val dip = find(DIP_NAMES) ?: return null
     return AttitudeFields(direction, dip, find(setOf("走向", "strike")))
+}
+
+/**
+ * Whether a layer with the fields [existing] already has an attitude, or a field an attitude's would
+ * clash with: any name attitudeFields knows, in any language, or one of [own] (the app's language).
+ */
+fun attitudeTaken(existing: List<String>, own: List<String>): Boolean = existing.any { e ->
+    val name = e.trim().lowercase()
+    name in DIP_DIRECTION_NAMES || name in DIP_NAMES || own.any { it.equals(e.trim(), ignoreCase = true) }
 }
 
 /** Whole degrees, as a compass is read: 0 to 359 for a direction (359.6 is 0). */

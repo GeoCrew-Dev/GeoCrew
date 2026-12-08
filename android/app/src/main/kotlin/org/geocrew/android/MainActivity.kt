@@ -359,6 +359,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoom = { backToMap(Zoom(it)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onZoomTo = { backToMap(Zoom("", bounds = it)) },
+                onZoomLayers = { backToMap(Zoom("", layers = it)) },
                 onAddFile = { push(Screen.Files()) },
             )
             is Screen.Chat -> ChatListScreen(graph, screen.name, onBack = ::pop, onOpen = { channel, title -> push(Screen.Conversation(screen.name, channel, title)) })

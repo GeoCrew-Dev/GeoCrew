@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
+import android.os.SystemClock
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,11 +24,10 @@ fun mayLocate(context: Context): Boolean =
 fun lastLocation(context: Context, maxAgeMs: Long): Location? {
     if (!mayLocate(context)) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
-    val now = System.currentTimeMillis()
     return listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER)
         .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
         .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
-        .filter { now - it.time <= maxAgeMs }
+        .filter { it.ageMs() <= maxAgeMs }
         .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
 }
 
@@ -47,9 +47,8 @@ suspend fun currentFix(context: Context, freshMs: Long = 10_000, waitMs: Long = 
         .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
     if (providers.isEmpty()) return null
     fun best(maxAge: Long): Location? {
-        val now = System.currentTimeMillis()
         return providers.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
-            .filter { now - it.time <= maxAge }
+            .filter { it.ageMs() <= maxAge }
             .minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
     }
     best(freshMs)?.let { return it.toFix() }
@@ -68,3 +67,7 @@ suspend fun currentFix(context: Context, freshMs: Long = 10_000, waitMs: Long = 
 }
 
 private fun Location.toFix() = Fix(longitude, latitude, if (hasAccuracy()) accuracy else null, time)
+
+// How long ago the phone took this position, by the clock that counts since it started: the wall clock may be wrong
+// in the field (no network to set it), and a position from an hour ago must not pass for one just taken.
+private fun Location.ageMs(): Long = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000

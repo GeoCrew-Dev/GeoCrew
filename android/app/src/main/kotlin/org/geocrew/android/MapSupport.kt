@@ -92,6 +92,7 @@ internal fun failures() = Failures(
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
+        Workspace.DAMAGED to stringResource(R.string.failure_damaged),
         SyncActions.LINKED to stringResource(R.string.failure_linked),
         SyncActions.BROKEN to stringResource(R.string.failure_broken),
         "rate_limited" to stringResource(R.string.failure_rate_limited),

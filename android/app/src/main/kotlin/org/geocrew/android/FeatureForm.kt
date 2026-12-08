@@ -219,10 +219,10 @@ fun FeatureForm(
     val attitude = remember(fields) { attitudeFields(fields) }
     var measuring by remember { mutableStateOf(false) }
     // The declination where the feature is, else where the phone was in the last ten minutes; none when neither is known.
-    fun declinationHere(): Float {
+    fun declinationHere(): Float? {
         val lon = Degrees.parse(longitude, Degrees.Axis.LONGITUDE) ?: coordinates?.first
         val lat = Degrees.parse(latitude, Degrees.Axis.LATITUDE) ?: coordinates?.second
-        val (x, y) = if (lon != null && lat != null) lon to lat else lastLocation(context, 600_000)?.let { it.longitude to it.latitude } ?: return 0f
+        val (x, y) = if (lon != null && lat != null) lon to lat else lastLocation(context, 600_000)?.let { it.longitude to it.latitude } ?: return null
         return GeomagneticField(y.toFloat(), x.toFloat(), 0f, System.currentTimeMillis()).declination
     }
     var shooting by remember { mutableStateOf(false) }

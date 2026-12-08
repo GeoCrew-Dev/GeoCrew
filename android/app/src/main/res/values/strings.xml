@@ -52,10 +52,6 @@
         <item quantity="one">%d vertex</item>
         <item quantity="other">%d vertices</item>
     </plurals>
-    <plurals name="fields_count">
-        <item quantity="one">%d field</item>
-        <item quantity="other">%d fields</item>
-    </plurals>
     <plurals name="layers_count">
         <item quantity="one">%d layer</item>
         <item quantity="other">%d layers</item>
@@ -151,6 +147,16 @@
     <string name="crs_common">Common</string>
     <string name="crs_none">Nothing found</string>
     <string name="crs_custom">Custom</string>
+    <string name="crs_gauss">Gauss-Krüger with your own central meridian</string>
+    <string name="crs_gauss_body">A local system on CGCS2000, with the central meridian you set</string>
+    <string name="crs_gauss_meridian">Central meridian (°)</string>
+    <string name="crs_gauss_meridian_range">Degrees from -180 to 180, such as 114.5 or 114°30′</string>
+    <string name="crs_gauss_easting">False easting (m)</string>
+    <string name="crs_gauss_northing">False northing (m)</string>
+    <string name="crs_gauss_scale">Scale factor on the meridian</string>
+    <string name="crs_gauss_scale_positive">Must be more than 0</string>
+    <string name="crs_rough_datum">Converting it to CGCS2000 or WGS 84 is not exact: it may be tens of metres off</string>
+    <string name="crs_gauss_datum">For CGCS2000 only. Systems on Xian 1980 or Beijing 1954 cannot be set here.</string>
     <string name="menu_analysis">Analysis</string>
     <string name="tool_convert">Convert coordinates</string>
     <string name="convert_from">From</string>
@@ -164,8 +170,8 @@
     <string name="coord_xy">X/Y</string>
     <string name="northing">Northing (X)</string>
     <string name="easting">Easting (Y)</string>
-    <string name="layer_crs_value">Coordinate system %1$s</string>
     <string name="zoom_to_layer">Zoom to layer</string>
+    <string name="zoom_to_group">Zoom to group</string>
     <string name="layer_rename">Rename</string>
     <string name="layer_delete_title">Delete “%1$s”?</string>
     <plurals name="layer_delete_body">
@@ -307,6 +313,7 @@
     <string name="track_save_title">Save track to which layer</string>
     <string name="track_new_in">New track · %1$s</string>
     <string name="layer_default_track">Tracks</string>
+    <string name="location_precise_needed">GeoCrew needs precise location. Turn it on for GeoCrew in the system settings.</string>
     <string name="location_off">Location is off</string>
     <string name="files">Files</string>
     <string name="files_geocrew">GeoCrew</string>
@@ -355,6 +362,10 @@
     <string name="files_clear">Clear</string>
     <string name="files_not_found">Nothing found</string>
     <string name="files_details">Details</string>
+    <string name="files_zip">Zip</string>
+    <string name="files_unzip">Unzip</string>
+    <string name="files_zipped">Zipped as “%1$s”</string>
+    <string name="files_unzipped">Unzipped into “%1$s”</string>
     <string name="files_location">Location</string>
     <string name="files_modified">Modified</string>
     <string name="files_size">Size</string>
@@ -434,6 +445,18 @@
     <string name="draw_unpick">Put down</string>
     <string name="draw_put_here">Put here</string>
     <string name="settings_map_cache">Map cache</string>
+    <string name="settings_track_interval">Position interval</string>
+    <string name="track_interval_value">%d s</string>
+    <string name="track_interval_body">Shorter is finer and uses more battery. It applies from the next time a track starts.</string>
+    <string name="settings_track_step">Minimum distance</string>
+    <string name="track_step_value">%d m</string>
+    <string name="track_step_body">A position nearer than this to the last point is left out, so standing still adds no points.</string>
+    <string name="settings_snap_reach">Snapping distance</string>
+    <string name="snap_reach_body">How near the crosshair must come to a point, line or area to snap to it.</string>
+    <string name="snap_reach_near">Near</string>
+    <string name="snap_reach_default">Medium (default)</string>
+    <string name="snap_reach_far">Far</string>
+    <string name="snap_reach_farther">Farther</string>
     <string name="map_cache_value">%1$s used of %2$s</string>
     <string name="map_cache_limit">Map cache size</string>
     <string name="map_cache_clear">Clear</string>
@@ -443,6 +466,10 @@
     <string name="style_categorized">By value</string>
     <string name="style_field">Field</string>
     <string name="style_other">Other</string>
+    <plurals name="style_left_out">
+        <item quantity="one">At most %2$d classes are listed; %1$d more value goes to Other</item>
+        <item quantity="other">At most %2$d classes are listed; %1$d more values go to Other</item>
+    </plurals>
     <string name="color_more">More colours</string>
     <string name="color_hex">Hex</string>
     <string name="color_red">Red</string>
@@ -455,10 +482,10 @@
     <string name="tool_snap">Snap</string>
     <string name="style_graduated">Ranges</string>
     <string name="style_count">Classes</string>
-    <string name="style_equal">Equal interval</string>
+    <string name="style_equal">Equal</string>
     <string name="style_quantile">Quantile</string>
+    <string name="style_natural">Natural</string>
     <string name="style_ramp">Colour ramp</string>
-    <string name="legend">Legend</string>
     <string name="line_untitled">Line %1$d</string>
     <string name="area_untitled">Area %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
@@ -480,7 +507,7 @@
     <string name="pick_date">Choose a date</string>
     <string name="pick_time">Time</string>
     <string name="clear">Clear</string>
-    <string name="table_search_hint">Search features</string>
+    <string name="table_search_hint">Search, e.g. rock:limestone, depth&gt;10</string>
     <string name="table_no_matches">No matching features</string>
     <string name="field_rename">Rename field</string>
     <string name="field_delete_title">Delete field “%1$s”?</string>
@@ -493,6 +520,9 @@
     <string name="table_change_done">Done</string>
     <string name="table_change_value">Edit value</string>
     <string name="field_range">Value range</string>
+    <string name="field_add_range">Value range (optional)</string>
+    <string name="field_add_options">Dropdown list (optional)</string>
+    <string name="field_range_only_here">This range works on your phone only, not on your teammates\' phones.</string>
     <string name="field_range_title">Value range of “%1$s”</string>
     <string name="range_min">Minimum</string>
     <string name="range_max">Maximum</string>
@@ -527,6 +557,7 @@
     <string name="clino_dip">Dip</string>
     <string name="clino_strike">Strike %1$s</string>
     <string name="clino_record">Record</string>
+    <string name="clino_magnetic">No position, so the dip direction is from magnetic north, not true north. Find your position first.</string>
     <string name="clino_low_accuracy">The compass is not accurate</string>
     <string name="clino_no_sensor">This phone has no compass</string>
     <string name="snapshot_failed">Today\'s automatic backup failed</string>
@@ -562,6 +593,7 @@
     <string name="format_gpx" translatable="false">GPX</string>
     <string name="format_dxf" translatable="false">DXF</string>
     <string name="layer_move_to_group">Move to group</string>
+    <string name="layer_snap">Snap to this layer</string>
     <string name="layer_move_title">Move %1$s to</string>
     <string name="layer_move_out">Out of the group</string>
     <string name="layer_group_new">New group</string>
@@ -604,6 +636,7 @@
     <string name="team_key_matches">Same as the leader\'s</string>
     <string name="team_fingerprint">Server ID code</string>
     <string name="unsent">Not on the server yet</string>
+    <string name="layer_unsaved">Has unsaved edits</string>
     <string name="rejected_title">Changes the server refused</string>
     <string name="rejected_none">No refused changes</string>
     <string name="rejected_retry">Send again</string>
@@ -677,7 +710,7 @@
     <string name="team_not_shared">Not shared</string>
     <string name="team_leave_here">Leave on this phone only</string>
     <string name="team_leave_here_body">On the server you\'re still a member. The leader can remove you.</string>
-    <string name="team_leave_here_leader">The server still has you as the leader.</string>
+    <string name="team_leave_here_leader">The team stays on the server with you as its leader. Once this phone leaves, no one can dissolve it or change its leader. Better to dissolve it once the server can be reached.</string>
     <string name="team_leave">Leave the team</string>
     <string name="team_leave_title">Leave the team?</string>
     <string name="team_leave_body">The project stays on this phone and stops syncing with the team.</string>
@@ -691,6 +724,7 @@
     <string name="sync_name_taken">A teammate already uses this field name in this layer</string>
     <string name="sync_forbidden">You don\'t have permission for this. Ask your team leader</string>
     <string name="attachment_fetching">Downloading</string>
+    <string name="attachment_later">The file is big and not all here yet. Tap it again to fetch the rest.</string>
     <string name="attachment_not_uploaded">The original hasn\'t been uploaded yet</string>
     <string name="conflicts">Conflicting changes</string>
     <string name="conflicts_none">No conflicting changes</string>
@@ -711,6 +745,7 @@
     <string name="conflict_delete_rejected">Not deleted: someone changed it at the same time</string>
     <string name="conflict_delete_overridden">Someone deleted it, but it was changed again and is back</string>
     <string name="conflict_me">Me</string>
+    <string name="conflict_not_yours">The leader or one of the two who made these changes settles this</string>
     <string name="conflict_empty">Empty</string>
     <string name="conflict_location">Location</string>
     <string name="conflict_shape">Shape</string>
@@ -758,6 +793,7 @@
     <string name="failure_too_large">Too large for the server</string>
     <string name="failure_move_apart">Features can\'t move between these two layers</string>
     <string name="failure_read_only">This layer can be viewed but not changed</string>
+    <string name="failure_damaged">The project file is damaged and cannot be opened. Do not delete it: copy the project folder to a computer first.</string>
     <string name="failure_same_layer">It\'s already in this layer</string>
     <string name="failure_not_editing">Start editing this layer first</string>
     <string name="failure_nothing">Nothing to undo or redo</string>
@@ -773,6 +809,7 @@
     <string name="chat_leader_only_here">Only the leader can post here</string>
     <string name="chat_cannot_send">You cannot post here</string>
     <string name="chat_no_one">No teammates yet</string>
+    <string name="chat_direct_not_private">Direct messages are kept on the server: whoever runs it can read them.</string>
     <string name="chat_rename">Rename</string>
     <string name="chat_delete_channel">Delete channel</string>
     <string name="chat_delete_channel_title">Delete %1$s?</string>
@@ -822,7 +859,7 @@
     <string name="web_login_code">Code on the computer</string>
     <string name="web_login_next">Next</string>
     <string name="web_login_confirm">Let %1$s use your account?</string>
-    <string name="web_login_warning">Only allow your own computer. You can sign it out later in the device list of the team.</string>
+    <string name="web_login_warning">Only allow your own computer, and sign out on the web page when you are done.</string>
     <string name="web_login_allow">Allow</string>
     <string name="web_login_done">%1$s is signed in.</string>
     <string name="web_login_bad_code">That code is wrong or has run out. Check the code on the computer.</string>
@@ -833,7 +870,6 @@
     <string name="lan_start">Start</string>
     <string name="lan_stop">Stop</string>
     <string name="lan_starting">Starting…</string>
-    <string name="lan_running_here">This phone is the team server. Teammates connect to:</string>
     <string name="lan_key">Key to check</string>
     <string name="lan_no_network">Turn on Wi-Fi or the hotspot first</string>
     <string name="lan_battery">Keep the phone charging: the server and hotspot use a lot of battery.</string>

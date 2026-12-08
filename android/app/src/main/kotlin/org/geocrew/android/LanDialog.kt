@@ -102,7 +102,15 @@ fun LanDialog(graph: AppGraph, project: String, onDismiss: () -> Unit) {
         confirmButton = {
             when (state) {
                 is LanState.Running, LanState.Starting -> TextButton(onClick = { LanService.stop(context) }) { Text(stringResource(R.string.lan_stop)) }
-                else -> TextButton(onClick = { LanService.start(context) }) { Text(stringResource(R.string.lan_start)) }
+                else -> TextButton(onClick = {
+                    LanService.start(context)
+                    // As for a track: the first time, the phone asks whether the app may run unrestricted, so the
+                    // server is not stopped to save battery while the screen is off.
+                    if (!unrestricted(context) && !graph.settings.batteryPrompted) {
+                        graph.settings.markBatteryPrompted()
+                        askUnrestricted(context)
+                    }
+                }) { Text(stringResource(R.string.lan_start)) }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },

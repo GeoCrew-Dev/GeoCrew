@@ -20,6 +20,19 @@ class ClinometerTest {
     private fun attitude(n: DoubleArray, declination: Double = 0.0) = assertNotNull(attitudeOf(n[0], n[1], n[2], declination))
 
     @Test
+    fun anAttitudeInAnyLanguageCountsAsTaken() {
+        val chinese = listOf("倾向", "倾角")
+        assertFalse(attitudeTaken(listOf("岩性", "备注"), chinese))
+        assertTrue(attitudeTaken(listOf("岩性", "倾向"), chinese))
+        // A teammate's phone in English, or a layer brought in from other software.
+        assertTrue(attitudeTaken(listOf("Dip direction", "Dip"), chinese))
+        assertTrue(attitudeTaken(listOf("dipdir", "dip"), chinese))
+        assertTrue(attitudeTaken(listOf(" DIP_DIRECTION "), chinese))
+        assertTrue(attitudeTaken(listOf("倾角"), listOf("Dip direction", "Dip")))
+        assertFalse(attitudeTaken(listOf("dipping beds"), chinese))
+    }
+
+    @Test
     fun aPlaneDipsTowardWhereItsNormalLeans() {
         for ((direction, dip) in listOf(90.0 to 30.0, 225.0 to 60.0, 10.0 to 85.0, 300.0 to 5.0)) {
             val a = attitude(normal(direction, dip))
