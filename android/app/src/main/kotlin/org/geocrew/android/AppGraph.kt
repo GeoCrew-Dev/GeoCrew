@@ -41,7 +41,7 @@ import org.maplibre.android.camera.CameraPosition
  * opens; or with [bounds] (west, south, east, north) a place to show, as a
  * raster's extent.
  */
-data class Zoom(val layer: String, val fid: Long? = null, val bounds: List<Double>? = null)
+data class Zoom(val layer: String, val fid: Long? = null, val bounds: List<Double>? = null, val layers: List<String> = emptyList())
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
 data class WebLink(val server: String, val code: String)
@@ -70,7 +70,7 @@ class AppGraph(private val app: Application) {
     val registry = ActionRegistry()
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
-    val tracks = TrackRecorder(app)
+    val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
 
     /** Where each project's map was looking, for the next visit in this session. */
     val cameras = HashMap<String, CameraPosition>()

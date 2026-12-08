@@ -47,9 +47,6 @@
     <plurals name="vertices_count">
         <item quantity="other">%d 个节点</item>
     </plurals>
-    <plurals name="fields_count">
-        <item quantity="other">%d 个字段</item>
-    </plurals>
     <plurals name="layers_count">
         <item quantity="other">%d 个图层</item>
     </plurals>
@@ -141,6 +138,16 @@
     <string name="crs_common">常用</string>
     <string name="crs_none">没有找到</string>
     <string name="crs_custom">自定义</string>
+    <string name="crs_gauss">自定义中央经线的高斯投影</string>
+    <string name="crs_gauss_body">地方坐标系，国家 2000，中央经线自己填</string>
+    <string name="crs_gauss_meridian">中央经线（度）</string>
+    <string name="crs_gauss_meridian_range">填 -180 到 180 之间的度数，如 114.5 或 114°30′</string>
+    <string name="crs_gauss_easting">东偏移（米）</string>
+    <string name="crs_gauss_northing">北偏移（米）</string>
+    <string name="crs_gauss_scale">中央经线的比例因子</string>
+    <string name="crs_gauss_scale_positive">要大于 0</string>
+    <string name="crs_rough_datum">换算成国家 2000 或 WGS 84 不准，可能差几十米</string>
+    <string name="crs_gauss_datum">只用于国家 2000 坐标系，西安 80、北京 54 的不能在这里填。</string>
     <string name="menu_analysis">分析</string>
     <string name="tool_convert">坐标换算</string>
     <string name="convert_from">原坐标系</string>
@@ -154,8 +161,8 @@
     <string name="coord_xy">X/Y</string>
     <string name="northing">X（北）</string>
     <string name="easting">Y（东）</string>
-    <string name="layer_crs_value">坐标系 %1$s</string>
     <string name="zoom_to_layer">缩放到图层</string>
+    <string name="zoom_to_group">缩放到这个分组</string>
     <string name="layer_rename">改名</string>
     <string name="layer_delete_title">删除「%1$s」？</string>
     <plurals name="layer_delete_body">
@@ -296,6 +303,7 @@
     <string name="track_save_title">轨迹存到哪个图层</string>
     <string name="track_new_in">新轨迹 · %1$s</string>
     <string name="layer_default_track">轨迹</string>
+    <string name="location_precise_needed">同勘要用精确位置，请在系统设置里给同勘打开精确位置。</string>
     <string name="location_off">定位已关闭</string>
     <string name="files">文件</string>
     <string name="files_geocrew">GeoCrew</string>
@@ -342,6 +350,10 @@
     <string name="files_clear">清除</string>
     <string name="files_not_found">没有找到</string>
     <string name="files_details">属性</string>
+    <string name="files_zip">压缩</string>
+    <string name="files_unzip">解压</string>
+    <string name="files_zipped">已压缩成「%1$s」</string>
+    <string name="files_unzipped">已解压到「%1$s」</string>
     <string name="files_location">位置</string>
     <string name="files_modified">修改时间</string>
     <string name="files_size">大小</string>
@@ -414,6 +426,18 @@
     <string name="draw_unpick">取消选择</string>
     <string name="draw_put_here">放在这里</string>
     <string name="settings_map_cache">地图缓存</string>
+    <string name="settings_track_interval">取点间隔</string>
+    <string name="track_interval_value">%d 秒</string>
+    <string name="track_interval_body">间隔越短，轨迹越细，也越费电。下次开始记录时生效。</string>
+    <string name="settings_track_step">最小距离</string>
+    <string name="track_step_value">%d 米</string>
+    <string name="track_step_body">离上一个点不到这么远就不记，站着不动不会多出点。</string>
+    <string name="settings_snap_reach">吸附距离</string>
+    <string name="snap_reach_body">准星离已有的点、线、面多近时自动吸过去。</string>
+    <string name="snap_reach_near">近</string>
+    <string name="snap_reach_default">中（默认）</string>
+    <string name="snap_reach_far">远</string>
+    <string name="snap_reach_farther">很远</string>
     <string name="map_cache_value">已用 %1$s，上限 %2$s</string>
     <string name="map_cache_limit">地图缓存上限</string>
     <string name="map_cache_clear">清除</string>
@@ -423,6 +447,9 @@
     <string name="style_categorized">分类</string>
     <string name="style_field">字段</string>
     <string name="style_other">其他</string>
+    <plurals name="style_left_out">
+        <item quantity="other">最多列 %2$d 类，还有 %1$d 个值归在“其他”里</item>
+    </plurals>
     <string name="color_more">更多颜色</string>
     <string name="color_hex">十六进制</string>
     <string name="color_red">红</string>
@@ -432,13 +459,13 @@
     <string name="color_percent">%1$d%%</string>
     <string name="style_label">标注</string>
     <string name="style_label_none">无</string>
-    <string name="tool_snap">捕捉</string>
+    <string name="tool_snap">吸附</string>
     <string name="style_graduated">分级</string>
     <string name="style_count">级数</string>
     <string name="style_equal">等距</string>
     <string name="style_quantile">分位数</string>
+    <string name="style_natural">自然分组</string>
     <string name="style_ramp">色带</string>
-    <string name="legend">图例</string>
     <string name="line_untitled">线 %1$d</string>
     <string name="area_untitled">面 %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
@@ -458,7 +485,7 @@
     <string name="pick_date">选择日期</string>
     <string name="pick_time">时间</string>
     <string name="clear">清空</string>
-    <string name="table_search_hint">搜索要素</string>
+    <string name="table_search_hint">搜索，如 岩性:灰岩、深度&gt;10</string>
     <string name="table_no_matches">没有匹配的要素</string>
     <string name="field_rename">字段改名</string>
     <string name="field_delete_title">删除字段「%1$s」？</string>
@@ -471,6 +498,9 @@
     <string name="table_change_done">完成</string>
     <string name="table_change_value">改值</string>
     <string name="field_range">取值范围</string>
+    <string name="field_add_range">取值范围（可以不填）</string>
+    <string name="field_add_options">下拉列表（可以不填）</string>
+    <string name="field_range_only_here">这个范围只在你的手机上管用，队友的手机上没有。</string>
     <string name="field_range_title">「%1$s」的取值范围</string>
     <string name="range_min">最小值</string>
     <string name="range_max">最大值</string>
@@ -505,6 +535,7 @@
     <string name="clino_dip">倾角</string>
     <string name="clino_strike">走向 %1$s</string>
     <string name="clino_record">记下</string>
+    <string name="clino_magnetic">没有位置，倾向按磁北算，不是真北。先定位再测。</string>
     <string name="clino_low_accuracy">指南针精度低</string>
     <string name="clino_no_sensor">这台手机没有罗盘</string>
     <string name="snapshot_failed">今天的自动备份没做成</string>
@@ -531,6 +562,7 @@
     <string name="layer_export">导出</string>
     <string name="layer_export_title">导出「%1$s」</string>
     <string name="layer_move_to_group">移到分组</string>
+    <string name="layer_snap">吸附到这个图层</string>
     <string name="layer_move_title">把「%1$s」移到</string>
     <string name="layer_move_out">移出分组</string>
     <string name="layer_group_new">新建分组</string>
@@ -572,6 +604,7 @@
     <string name="team_key_matches">和组长给的一样</string>
     <string name="team_fingerprint">服务器身份码</string>
     <string name="unsent">还没传到服务器</string>
+    <string name="layer_unsaved">有没保存的修改</string>
     <string name="rejected_title">服务器没收下的修改</string>
     <string name="rejected_none">没有被拒收的修改</string>
     <string name="rejected_retry">再发一次</string>
@@ -642,7 +675,7 @@
     <string name="team_not_shared">还没共享</string>
     <string name="team_leave_here">只让这台手机退出</string>
     <string name="team_leave_here_body">服务器上你还是队员，组长可以把你移出。</string>
-    <string name="team_leave_here_leader">服务器上你还是组长。</string>
+    <string name="team_leave_here_leader">服务器上的团队还在，你还是组长。这台手机退出后就没人能解散它或换组长了，最好连上服务器再解散。</string>
     <string name="team_leave">离开团队</string>
     <string name="team_leave_title">离开团队？</string>
     <string name="team_leave_body">工程留在手机上，不再和团队同步。</string>
@@ -655,6 +688,7 @@
     <string name="sync_name_taken">这个图层里队友已经用了这个字段名</string>
     <string name="sync_forbidden">你没有这个权限，可以问组长</string>
     <string name="attachment_fetching">正在下载</string>
+    <string name="attachment_later">文件大，还没下完。再点一次，接着下剩下的。</string>
     <string name="attachment_not_uploaded">队友还没上传原图</string>
     <string name="conflicts">冲突的修改</string>
     <string name="conflicts_none">没有冲突的修改</string>
@@ -670,9 +704,10 @@
     <string name="conflict_keep">用现在的</string>
     <string name="conflict_use_other">改用另一处修改</string>
     <string name="conflict_field_deleted">这个字段已被删除</string>
-    <string name="conflict_delete_rejected">你删的要素有人同时改过，没有删掉</string>
+    <string name="conflict_delete_rejected">有人删了它，但同时有人改过，没有删掉</string>
     <string name="conflict_delete_overridden">有人删了它，但又被改过，已恢复</string>
     <string name="conflict_me">我</string>
+    <string name="conflict_not_yours">由组长或改动的两个人处理</string>
     <string name="conflict_empty">空</string>
     <string name="conflict_location">位置</string>
     <string name="conflict_shape">形状</string>
@@ -714,6 +749,7 @@
     <string name="failure_too_large">太大了，服务器不收</string>
     <string name="failure_move_apart">这两个图层之间不能移动要素</string>
     <string name="failure_read_only">这个图层只能看，不能改</string>
+    <string name="failure_damaged">工程文件坏了，打不开。先别删，把工程文件夹拷到电脑上。</string>
     <string name="failure_same_layer">它已经在这个图层里了</string>
     <string name="failure_not_editing">先开始编辑这个图层</string>
     <string name="failure_nothing">没有可以撤销或重做的了</string>
@@ -729,6 +765,7 @@
     <string name="chat_leader_only_here">这里只有组长能发消息</string>
     <string name="chat_cannot_send">你不能在这里发消息</string>
     <string name="chat_no_one">还没有队友</string>
+    <string name="chat_direct_not_private">私信存在服务器上，管服务器的人能看到。</string>
     <string name="chat_rename">改名</string>
     <string name="chat_delete_channel">删除频道</string>
     <string name="chat_delete_channel_title">删除“%1$s”？</string>
@@ -778,7 +815,7 @@
     <string name="web_login_code">电脑上显示的码</string>
     <string name="web_login_next">下一步</string>
     <string name="web_login_confirm">让“%1$s”用你的身份登录？</string>
-    <string name="web_login_warning">只在你自己的电脑上同意。以后可以在团队的设备列表里让它退出。</string>
+    <string name="web_login_warning">只在你自己的电脑上同意。用完记得在网页上退出登录。</string>
     <string name="web_login_allow">同意</string>
     <string name="web_login_done">“%1$s”已经登录。</string>
     <string name="web_login_bad_code">码不对或已经过期，看看电脑上显示的码。</string>
@@ -789,7 +826,6 @@
     <string name="lan_start">开启</string>
     <string name="lan_stop">关闭</string>
     <string name="lan_starting">正在开启…</string>
-    <string name="lan_running_here">这台手机正在当团队的服务器。队友连这个地址：</string>
     <string name="lan_key">核对用的密钥</string>
     <string name="lan_no_network">先打开 Wi-Fi 或热点</string>
     <string name="lan_battery">服务器和热点很耗电，手机请一直充着电。</string>

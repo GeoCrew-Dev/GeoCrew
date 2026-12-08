@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +94,8 @@ data class LayerStyle(
     val classes: List<StyleClass> = emptyList(),
     val label: String? = null,
     val ranges: List<StyleRange>? = null,
+    /** How the [ranges] were made, to make them so again; null when the style did not say. */
+    val method: BreakMethod? = null,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -128,6 +131,7 @@ data class LayerStyle(
                 putJsonArray("ranges") {
                     for (r in ranges) addJsonObject { put("from", r.from); put("to", r.to); put("color", colorHex(r.color)) }
                 }
+                method?.let { put("method", it.name.lowercase()) }
             } else {
                 putJsonArray("classes") {
                     for (c in classes) addJsonObject { put("value", c.value); put("color", colorHex(c.color)) }
@@ -172,6 +176,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         if (field == null) emptyList() else classes,
         (style?.get("label") as? JsonPrimitive)?.takeIf { it.isString }?.content,
         if (field == null) null else ranges,
+        (style?.get("method") as? JsonPrimitive)?.contentOrNull?.let { m -> BreakMethod.entries.firstOrNull { it.name.equals(m, ignoreCase = true) } },
     )
 }
 
@@ -204,13 +209,22 @@ const val MAX_CLASSES = 100
  * palette. Blank values are left to the layer's colour.
  */
 fun classesFor(features: JsonArray, field: String, kept: List<StyleClass>): List<StyleClass> {
-    val values = features.mapNotNull { f ->
-        (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    }.distinct().sortedWith(NaturalOrder)
+    val values = valuesOf(features, field).sortedWith(NaturalOrder)
     val known = kept.map { it.value }.toSet()
     val added = values.filter { it !in known }.mapIndexed { i, v -> StyleClass(v, CLASS_COLORS[(kept.size + i) % CLASS_COLORS.size]) }
     return (kept + added).take(MAX_CLASSES)
 }
+
+/** How many values of [field] in [features] have no class of their own, past [MAX_CLASSES], and so take the layer's colour. */
+fun valuesLeftOut(features: JsonArray, field: String, classes: List<StyleClass>): Int {
+    val listed = classes.map { it.value }.toSet()
+    return valuesOf(features, field).count { it !in listed }
+}
+
+// The values of [field] in [features], each once; blank ones are left out.
+private fun valuesOf(features: JsonArray, field: String): List<String> = features.mapNotNull { f ->
+    (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+}.distinct()
 
 /** The number field types: a graduated style ranges over them, and they can have a value range. */
 val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -228,28 +242,86 @@ fun rangeOf(ranges: List<StyleRange>, value: Double): Int? = ranges.indices.firs
     value >= r.from && (value < r.to || (i == ranges.lastIndex && value <= r.to))
 }
 
+/** How the bounds of a number field's ranges are chosen. */
+enum class BreakMethod { EQUAL, QUANTILE, NATURAL }
+
 /**
- * [count] ranges over the numbers of [field] in [features]: of equal width
- * from the least to the most, or ([quantile]) with about as many values in
- * each; coloured along the ramp from [start] to [end]. Ranges that would have
- * no width are merged; none when the field has no numbers.
+ * [count] ranges over the numbers of [field] in [features], by [method]: of
+ * equal width from the least to the most; with about as many values in each;
+ * or at the natural breaks of the values, so that the values in each range lie
+ * as close together as they can. Coloured along the ramp from [start] to
+ * [end]. Ranges that would have no width are merged; none when the field has
+ * no numbers.
  */
-fun rangesFor(features: JsonArray, field: String, count: Int, quantile: Boolean, start: Color, end: Color): List<StyleRange> {
+fun rangesFor(features: JsonArray, field: String, count: Int, method: BreakMethod, start: Color, end: Color): List<StyleRange> {
     val values = features.mapNotNull { f ->
         (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
     }.sorted()
     if (values.isEmpty()) return emptyList()
     val least = values.first()
     val most = values.last()
-    val breaks = (0..count).map { i ->
-        when {
-            i == count -> most
-            quantile -> values[i * values.size / count]
-            else -> least + (most - least) * i / count
+    val breaks = when (method) {
+        BreakMethod.NATURAL -> listOf(least) + naturalBreaks(values, count) + most
+        else -> (0..count).map { i ->
+            when {
+                i == count -> most
+                method == BreakMethod.QUANTILE -> values[i * values.size / count]
+                else -> least + (most - least) * i / count
+            }
         }
     }.distinct()
     val sides = if (breaks.size < 2) listOf(least to most) else breaks.zipWithNext()
     return sides.mapIndexed { i, (a, b) -> StyleRange(a, b, lerp(start, end, if (sides.size == 1) 0f else i.toFloat() / (sides.size - 1))) }
+}
+
+// Natural breaks look at no more values than this, a bigger field being sampled evenly, so that the dialog stays quick.
+private const val MOST_FOR_BREAKS = 500
+
+/**
+ * The inner bounds that split [sorted] into at most [count] groups with the
+ * least sum of squared distances from each group's mean (Jenks' natural
+ * breaks, by Fisher's exact method): each bound is the least value of the
+ * group above it.
+ */
+internal fun naturalBreaks(sorted: List<Double>, count: Int): List<Double> {
+    val v = if (sorted.size <= MOST_FOR_BREAKS) sorted else List(MOST_FOR_BREAKS) { sorted[it * (sorted.size - 1) / (MOST_FOR_BREAKS - 1)] }
+    val n = v.size
+    val k = count.coerceIn(1, n)
+    if (k == 1) return emptyList()
+    // Sums and sums of squares of the first i values, to price any run of values at once.
+    val sum = DoubleArray(n + 1)
+    val squares = DoubleArray(n + 1)
+    for (i in 0 until n) {
+        sum[i + 1] = sum[i] + v[i]
+        squares[i + 1] = squares[i] + v[i] * v[i]
+    }
+    fun cost(from: Int, to: Int): Double {
+        val s = sum[to + 1] - sum[from]
+        return (squares[to + 1] - squares[from] - s * s / (to - from + 1)).coerceAtLeast(0.0)
+    }
+    // best[c][j]: the least cost of the first j + 1 values in c + 1 groups; first[c][j]: where its last group starts.
+    val best = Array(k) { DoubleArray(n) { Double.POSITIVE_INFINITY } }
+    val first = Array(k) { IntArray(n) }
+    for (j in 0 until n) best[0][j] = cost(0, j)
+    for (c in 1 until k) {
+        for (j in c until n) {
+            for (i in c..j) {
+                val total = best[c - 1][i - 1] + cost(i, j)
+                if (total < best[c][j]) {
+                    best[c][j] = total
+                    first[c][j] = i
+                }
+            }
+        }
+    }
+    val starts = ArrayList<Int>()
+    var j = n - 1
+    for (c in k - 1 downTo 1) {
+        val i = first[c][j]
+        starts += i
+        j = i - 1
+    }
+    return starts.reversed().map { v[it] }
 }
 
 /** A range as people read it: 10 – 20. */
@@ -294,7 +366,7 @@ fun StyleDialog(
     var number by remember { mutableStateOf(style.field.takeIf { style.mode == StyleMode.GRADUATED }) }
     var ranges by remember { mutableStateOf(style.ranges.orEmpty()) }
     var count by remember { mutableIntStateOf(style.ranges?.size?.coerceIn(MIN_RANGES, MAX_RANGES) ?: DEFAULT_RANGES) }
-    var quantile by remember { mutableStateOf(false) }
+    var method by remember { mutableStateOf(style.method ?: BreakMethod.EQUAL) }
     var rampStart by remember { mutableStateOf(style.ranges?.firstOrNull()?.color ?: RAMP_START) }
     var rampEnd by remember { mutableStateOf(style.ranges?.lastOrNull()?.color ?: RAMP_END) }
     var label by remember { mutableStateOf(style.label) }
@@ -311,7 +383,7 @@ fun StyleDialog(
     }
     fun grade() {
         val f = number ?: return
-        ranges = rangesFor(features, f, count, quantile, rampStart, rampEnd)
+        ranges = rangesFor(features, f, count, method, rampStart, rampEnd)
     }
     // Once the features are read: values added since the style was saved get colours of their own, and ranges are made.
     LaunchedEffect(collection) {
@@ -375,6 +447,7 @@ fun StyleDialog(
                             classes = if (mode == StyleMode.CATEGORIZED) classes else emptyList(),
                             label = label,
                             ranges = if (mode == StyleMode.GRADUATED) ranges else null,
+                            method = method.takeIf { mode == StyleMode.GRADUATED },
                         ),
                     )
                 },
@@ -394,6 +467,16 @@ fun StyleDialog(
                     FieldChips(fields, chosen) { if (it != chosen) categorize(it) }
                     classes.forEachIndexed { i, c -> ClassRow(c.value, c.color) { picking = Pick.Class(i) } }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    // Values past the most a style lists go to "Other": the user is told how many.
+                    val leftOut = chosen?.let { remember(features, it, classes) { valuesLeftOut(features, it, classes) } } ?: 0
+                    if (leftOut > 0) {
+                        Text(
+                            pluralStringResource(R.plurals.style_left_out, leftOut, leftOut, MAX_CLASSES),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 StyleMode.GRADUATED -> {
                     val chosen = number
@@ -411,15 +494,22 @@ fun StyleDialog(
                         }
                     }
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        for ((i, q) in listOf(false, true).withIndex()) {
+                        for ((i, m) in BreakMethod.entries.withIndex()) {
                             SegmentedButton(
-                                selected = quantile == q,
+                                selected = method == m,
                                 onClick = {
-                                    quantile = q
+                                    method = m
                                     grade()
                                 },
-                                shape = SegmentedButtonDefaults.itemShape(i, 2),
-                            ) { Text(stringResource(if (q) R.string.style_quantile else R.string.style_equal), maxLines = 1) }
+                                shape = SegmentedButtonDefaults.itemShape(i, BreakMethod.entries.size),
+                            ) {
+                                val name = when (m) {
+                                    BreakMethod.EQUAL -> R.string.style_equal
+                                    BreakMethod.QUANTILE -> R.string.style_quantile
+                                    BreakMethod.NATURAL -> R.string.style_natural
+                                }
+                                Text(stringResource(name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                     // The colour ramp, from its first colour to its last; a tap on either chooses another.

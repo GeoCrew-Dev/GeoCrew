@@ -87,6 +87,7 @@ internal class SyncTexts(
     private val keyChanged: String,
     private val forbidden: String,
     private val notUploaded: String,
+    private val later: String,
     private val stale: String,
     private val nameTaken: String,
     private val leaderStays: String,
@@ -110,6 +111,7 @@ internal class SyncTexts(
         SyncActions.KEY_CHANGED -> keyChanged
         "forbidden" -> forbidden
         SyncActions.NOT_UPLOADED -> notUploaded
+        SyncActions.LATER -> later
         SyncActions.STALE -> stale
         SyncActions.NAME_TAKEN -> nameTaken
         SyncActions.LEADER_MUST_TRANSFER -> leaderStays
@@ -136,6 +138,7 @@ internal fun syncTexts() = SyncTexts(
     keyChanged = stringResource(R.string.sync_key_changed),
     forbidden = stringResource(R.string.sync_forbidden),
     notUploaded = stringResource(R.string.attachment_not_uploaded),
+    later = stringResource(R.string.attachment_later),
     stale = stringResource(R.string.sync_stale),
     nameTaken = stringResource(R.string.sync_name_taken),
     leaderStays = stringResource(R.string.sync_leader_stays),

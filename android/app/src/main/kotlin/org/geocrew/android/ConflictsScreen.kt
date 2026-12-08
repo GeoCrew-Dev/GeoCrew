@@ -167,6 +167,8 @@ private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onS
     val kind = c.text("kind")
     val feature = c.text("name") ?: (c["fid"] as? JsonPrimitive)?.longOrNull?.let { "#$it" }
     val field = if (geometry) stringResource(R.string.conflict_location) else c.text("field")
+    // Only the leader and the two sides settle a conflict (protocol v1 8.3); the others see it without the buttons.
+    val settles = (c["settles"] as? JsonPrimitive)?.booleanOrNull != false
     OutlinedCard(Modifier.fillMaxWidth()) {
         ListItem(
             headlineContent = { Text(listOfNotNull(feature, field).joinToString(" · ").ifEmpty { c.text("layer").orEmpty() }) },
@@ -181,12 +183,16 @@ private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onS
             VALUE -> {
                 Side(stringResource(R.string.conflict_now), kept, geometry)
                 Side(stringResource(R.string.conflict_other), lost, geometry)
-                Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.conflict_use_other), onSettle)
+                if (settles) Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.conflict_use_other), onSettle) else NotYours()
             }
             DELETED_FIELD -> {
                 Side(stringResource(R.string.conflict_field_deleted), lost, geometry)
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { onSettle(SyncActions.KEEP) }, enabled = enabled) { Text(stringResource(R.string.ok)) }
+                if (settles) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { onSettle(SyncActions.KEEP) }, enabled = enabled) { Text(stringResource(R.string.ok)) }
+                    }
+                } else {
+                    NotYours()
                 }
             }
             else -> {
@@ -197,7 +203,7 @@ private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onS
                     supportingContent = whoAndWhen(lost)?.let { { Text(it) } },
                     colors = clear,
                 )
-                Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.delete), onSettle)
+                if (settles) Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.delete), onSettle) else NotYours()
             }
         }
     }
@@ -212,6 +218,16 @@ private fun Side(label: String, side: JsonObject?, geometry: Boolean) {
         headlineContent = { Text(valueText(side["value"], geometry)) },
         supportingContent = whoAndWhen(side)?.let { { Text(it) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
+@Composable
+private fun NotYours() {
+    Text(
+        stringResource(R.string.conflict_not_yours),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

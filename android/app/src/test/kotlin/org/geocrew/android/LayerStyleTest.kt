@@ -28,6 +28,15 @@ class LayerStyleTest {
     }
 
     @Test
+    fun valuesPastTheMostGoToOtherAndAreCounted() {
+        val many = features(*Array(MAX_CLASSES + 3) { "层$it" }, null, " ")
+        val classes = classesFor(many, "rock", emptyList())
+        assertEquals(MAX_CLASSES, classes.size)
+        assertEquals(3, valuesLeftOut(many, "rock", classes), "blank and missing values are not counted")
+        assertEquals(0, valuesLeftOut(features("砂岩", "砂岩"), "rock", classesFor(features("砂岩"), "rock", emptyList())))
+    }
+
+    @Test
     fun keptClassesStayAsTheyWereAndNewValuesFollow() {
         val kept = listOf(StyleClass("灰岩", Color.Black))
         val classes = classesFor(features("砂岩", "灰岩"), "rock", kept)

@@ -53,14 +53,17 @@ fun rememberPhonePosition(enabled: Boolean): State<Location?> {
         if (!enabled || manager == null) return@DisposableEffect onDispose {}
         val listener = LocationListener { location ->
             val last = position.value
-            // GNSS wins; another provider only fills in while GNSS has had nothing for a while.
+            // GNSS wins; another provider only fills in while GNSS has had nothing for a while (by the clock since the
+            // phone started: GNSS times and the phone's own clock differ when the phone's clock is wrong).
             val gnss = location.provider == LocationManager.GPS_PROVIDER
-            if (gnss || last == null || last.provider != LocationManager.GPS_PROVIDER || location.time - last.time > GNSS_PATIENCE_MS) {
+            if (gnss || last == null || last.provider != LocationManager.GPS_PROVIDER || (location.elapsedRealtimeNanos - last.elapsedRealtimeNanos) / 1_000_000 > GNSS_PATIENCE_MS) {
                 position.value = location
             }
         }
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        // Every provider the phone has, on or off: one turned on later (from the quick settings, without leaving the
+        // map) then starts sending, which a list of those on now would miss.
+        val has = runCatching { manager.allProviders }.getOrDefault(emptyList())
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in has }
         for (provider in providers) {
             runCatching { manager.requestLocationUpdates(provider, 1_000L, 0f, context.mainExecutor, listener) }
         }

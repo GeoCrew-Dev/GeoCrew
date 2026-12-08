@@ -134,7 +134,7 @@ fun askUnrestricted(context: Context) {
  * a phone turned off, keeps its points: the track comes back paused, and said
  * to be cut off ([Track.interrupted]).
  */
-class TrackRecorder(private val context: Context) {
+class TrackRecorder(private val context: Context, private val minStep: () -> Double = { DEFAULT_TRACK_STEP.toDouble() }) {
     private val file = File(context.noBackupFilesDir, "track.csv")
 
     // There while the user means the track to record: one there when the app starts was cut off. Made before the track is read.
@@ -214,7 +214,7 @@ class TrackRecorder(private val context: Context) {
 
     /**
      * Adds [fix] to the track being recorded, unless it may be more than
-     * [MAX_ACCURACY_M] off or is within [MIN_STEP_M] (or half its accuracy)
+     * [MAX_ACCURACY_M] off or is within [minStep] metres (or half its accuracy)
      * of the last point: standing still adds nothing.
      */
     @Synchronized
@@ -224,7 +224,7 @@ class TrackRecorder(private val context: Context) {
         if (accuracy != null && accuracy > MAX_ACCURACY_M) return
         val last = track.points.lastOrNull()
         val step = last?.let { distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
-        if (last != null && step < maxOf(MIN_STEP_M, (accuracy ?: 0f) / 2.0)) return
+        if (last != null && step < maxOf(minStep(), (accuracy ?: 0f) / 2.0)) return
         val point = TrackPoint(fix.longitude, fix.latitude, if (fix.hasAltitude()) fix.altitude else null, accuracy, fix.time)
         // A point that cannot be written is still shown and saved with the track; only a crash would lose it.
         runCatching { file.appendText(line(point)) }
@@ -260,6 +260,7 @@ class TrackRecorder(private val context: Context) {
     // service of the location kind start again from the background. Recording when the app stopped, it was cut off.
     private fun read(): Track? {
         val lines = runCatching { file.readLines() }.getOrNull() ?: return null
+        runCatching { endLine(file) }
         val head = lines.firstOrNull()?.split(",", limit = 4) ?: return null
         if (head.size < 4 || head[0] != HEADER) return null
         val started = head[2].toLongOrNull() ?: return null
@@ -291,9 +292,6 @@ class TrackRecorder(private val context: Context) {
 
         // A fix that may be further off than this is left out: under trees GNSS gives 20 to 50 metres.
         const val MAX_ACCURACY_M = 50f
-
-        // The least a point is from the last before it is recorded.
-        const val MIN_STEP_M = 5.0
     }
 }
 
@@ -336,7 +334,7 @@ class TrackService : Service() {
                 tracks.record(fix)
                 update()
             }
-            val asked = runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, INTERVAL_MS, 0f, executor, l) }.isSuccess
+            val asked = runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, interval(), 0f, executor, l) }.isSuccess
             if (!asked) {
                 tracks.stopped()
                 stopSelf()
@@ -348,6 +346,9 @@ class TrackService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    // How often GNSS gives a position while recording, as the user set it.
+    private fun interval(): Long = (application as GeoCrewApplication).graph.settings.trackInterval * 1_000L
 
     // The notification follows the track's length as points come, every few seconds at most: under the recorder's
     // lock, so that it never comes back for a track paused meanwhile, after stopping the service took it away.
@@ -433,9 +434,6 @@ class TrackService : Service() {
 
         // The wake lock's limit, should the service never end: a long field day.
         const val WAKE_LIMIT_MS = 16 * 3_600_000L
-
-        // How often GNSS gives a position while recording.
-        const val INTERVAL_MS = 2_000L
     }
 }
 
@@ -505,6 +503,17 @@ private fun trackGeoJson(points: List<TrackPoint>?): String = buildJsonObject {
         }
     }
 }.toString()
+
+/**
+ * Ends the last line of track file [file] when the process died writing it,
+ * so the points recorded after go on their own lines and are not lost with it.
+ */
+internal fun endLine(file: File) {
+    val length = file.length()
+    if (length == 0L) return
+    val last = java.io.RandomAccessFile(file, "r").use { it.seek(length - 1); it.read() }
+    if (last != '\n'.code) file.appendText("\n")
+}
 
 /**
  * The values a saved track starts with in layer [layer] (as project.current

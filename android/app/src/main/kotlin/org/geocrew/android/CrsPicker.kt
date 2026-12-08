@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +66,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Degrees
+import org.geocrew.core.project.GaussCrs
+import org.geocrew.core.project.Numbers
 import org.geocrew.storage.Workspace
 
 /** A CRS as the picker lists it: how GDAL names it, its name, PROJ's type for it, and where it applies. */
@@ -98,6 +104,16 @@ fun commonCrs(near: Pair<Double, Double>?): List<String> = buildList {
     add("EPSG:4214")
 }
 
+/**
+ * Whether a CRS named [name] (as PROJ names it) is on Xian 1980, Beijing 1954
+ * or New Beijing: for these PROJ's database has no exact transformation to
+ * CGCS2000 or WGS 84 over most of China, so a conversion is mostly an
+ * estimate (the backlog's datum item).
+ */
+fun roughDatum(name: String): Boolean = ROUGH_DATUMS.any { name.startsWith(it) }
+
+private val ROUGH_DATUMS = listOf("Xian 1980", "Beijing 1954", "New Beijing")
+
 /** The CRSs named by [srs] (AUTH:CODE), in that order, with their names; through crs.search. */
 suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
     if (srs.isEmpty()) return emptyList()
@@ -106,6 +122,19 @@ suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
 }
 
 /** A CRS's name: from PROJ's database for AUTH:CODE, else as GDAL reads the definition (WKT, PROJ string); null when unknown. */
+/** Whether [srs] is a CRS's code (EPSG:4547), not a definition such as WKT or a PROJ string. */
+fun isCrsCode(srs: String): Boolean = CRS_CODE.matches(srs.trim())
+
+/** How a CRS shows where there is little room: its code, the name a WKT gives itself, or "custom". */
+@Composable
+fun crsShort(srs: String): String = when {
+    isCrsCode(srs) -> srs
+    else -> WKT_NAME.find(srs)?.groupValues?.get(1) ?: stringResource(R.string.crs_custom)
+}
+
+private val CRS_CODE = Regex("""[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+""")
+private val WKT_NAME = Regex("""^\s*[A-Z0-9_]+\[\s*"([^"]+)"""")
+
 suspend fun crsName(graph: AppGraph, srs: String): String? =
     lookUpCrs(graph, listOf(srs)).firstOrNull()?.name
         ?: ((graph.invoke(Workspace.CRS_DESCRIBE, buildJsonObject { put("srs", srs) }) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
@@ -128,18 +157,20 @@ fun CrsField(
     var name by remember(srs) { mutableStateOf<String?>(null) }
     LaunchedEffect(srs) { name = crsName(graph, srs) }
     Box(modifier.fillMaxWidth()) {
+        // A definition (WKT, a PROJ string) is no code to show: its name stands above "custom".
+        val code = if (isCrsCode(srs)) srs else stringResource(R.string.crs_custom)
         OutlinedTextField(
-            value = name ?: srs,
+            value = name ?: code,
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = if (name != null) ({ Text(srs) }) else null,
+            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$code · ${stringResource(R.string.crs_rough_datum)}" else code) } },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
         )
         // The whole field opens the picker; the text field itself takes no typing.
-        val description = "$label: ${name ?: srs}"
+        val description = "$label: ${name ?: code}"
         Box(Modifier.matchParentSize().semantics { role = Role.DropdownList; contentDescription = description }.clickable { picking = true })
     }
     if (picking) {
@@ -175,6 +206,7 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
     var recent by remember { mutableStateOf<List<CrsItem>>(emptyList()) }
     var common by remember { mutableStateOf<List<CrsItem>>(emptyList()) }
     var custom by remember { mutableStateOf<CrsItem?>(null) }
+    var gauss by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val used = graph.settings.recentCrs
@@ -238,6 +270,16 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
                     custom?.let { c -> item(key = "custom") { CrsRow(c, c.srs == current, custom = true) { onPick(c.srs) } } }
                     val found = results
                     if (found == null) {
+                        // A local system: a Gauss-Krüger projection with a central meridian of its own.
+                        item(key = "gauss") {
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.crs_gauss)) },
+                                supportingContent = { Text(stringResource(R.string.crs_gauss_body)) },
+                                leadingContent = { Icon(Icons.Rounded.Tune, null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { gauss = true },
+                            )
+                        }
                         if (recent.isNotEmpty()) {
                             item(key = "recent") { Section(stringResource(R.string.crs_recent)) }
                             items(recent, key = { "recent:" + it.srs }) { c -> CrsRow(c, c.srs == current) { onPick(c.srs) } }
@@ -261,6 +303,16 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
                 }
             }
         }
+    }
+    if (gauss) {
+        GaussDialog(
+            meridian = near?.let { plainNumber(Math.round(it.first / 3) * 3.0) }.orEmpty(),
+            onDismiss = { gauss = false },
+            onPick = {
+                gauss = false
+                onPick(it)
+            },
+        )
     }
 }
 
@@ -293,5 +345,63 @@ private fun CrsRow(crs: CrsItem, selected: Boolean, custom: Boolean = false, onC
         trailingContent = if (selected) ({ Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/**
+ * The numbers of a local Gauss-Krüger projection on CGCS2000, the central meridian first ([meridian] to start with, in
+ * degrees as people write them); [onPick] gets it as WKT ([GaussCrs]).
+ */
+@Composable
+private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var lon by remember { mutableStateOf(meridian) }
+    var east by remember { mutableStateOf(plainNumber(GaussCrs.EASTING)) }
+    var north by remember { mutableStateOf("0") }
+    var k by remember { mutableStateOf("1") }
+    val lonValue = Degrees.parse(lon, Degrees.Axis.LONGITUDE)?.takeIf { it in -180.0..180.0 }
+    val eastValue = Numbers.double(east)
+    val northValue = Numbers.double(north)
+    val kValue = Numbers.double(k)?.takeIf { it > 0 }
+    AppDialog(
+        onDismissRequest = onDismiss,
+        twoPane = true,
+        title = { Text(stringResource(R.string.crs_gauss)) },
+        text = {
+            Column {
+                // Degrees, minutes and seconds too, which a number keyboard cannot type.
+                GaussNumber(lon, { lon = it }, stringResource(R.string.crs_gauss_meridian), lonValue == null && lon.isNotBlank(), R.string.crs_gauss_meridian_range, KeyboardType.Text)
+                GaussNumber(east, { east = it }, stringResource(R.string.crs_gauss_easting), eastValue == null, R.string.field_not_a_number)
+                GaussNumber(north, { north = it }, stringResource(R.string.crs_gauss_northing), northValue == null, R.string.field_not_a_number)
+                GaussNumber(k, { k = it }, stringResource(R.string.crs_gauss_scale), kValue == null, R.string.crs_gauss_scale_positive)
+                Text(
+                    stringResource(R.string.crs_gauss_datum),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onPick(GaussCrs.wkt(lonValue!!, eastValue!!, northValue!!, kValue!!)) },
+                enabled = lonValue != null && eastValue != null && northValue != null && kValue != null,
+            ) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// One number of the projection, with what is wrong with it when [wrong].
+@Composable
+private fun GaussNumber(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, problem: Int, keyboard: KeyboardType = KeyboardType.Decimal) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = wrong,
+        supportingText = if (wrong) ({ Text(stringResource(problem)) }) else null,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
