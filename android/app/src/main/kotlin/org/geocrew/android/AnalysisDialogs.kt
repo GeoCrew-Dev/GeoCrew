@@ -188,9 +188,6 @@ class AnalysisDialogs {
     var centring by mutableStateOf(false)
     var outlining by mutableStateOf(false)
     var joining by mutableStateOf(false)
-
-    /** Whether the start to end lines dialog (the tool 首尾连线) is open. */
-    var chording by mutableStateOf(false)
     var alonging by mutableStateOf(false)
     var nearing by mutableStateOf(false)
     var gridding by mutableStateOf(false)
