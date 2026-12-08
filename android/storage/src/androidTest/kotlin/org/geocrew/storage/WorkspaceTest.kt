@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -558,6 +559,48 @@ class WorkspaceTest {
         assertEquals(7, all.getValue("properties").jsonObject.getValue("points").jsonPrimitive.int)
         assertEquals(listOf(114.32, 30.6), all.positions().first(), "in the order they were added")
         assertEquals(7, lines("野外点").size, "the layer stays as it is")
+    }
+
+    @Test
+    fun aGridLinesUpOnWholeSquaresAndCoversTheBox() {
+        val cells = gridCells(-480.0, -555.0, 480.0, 555.0, 500.0)
+        assertEquals(8, cells.size, "two columns from -500, four rows down from 1000")
+        assertEquals(listOf(1.0, 1.0, -500.0, 500.0), cells.first().toList())
+        assertEquals(listOf(4.0, 2.0, 0.0, -1000.0), cells.last().toList())
+        assertEquals(1, gridCells(10.0, 10.0, 10.0, 10.0, 100.0).size, "a point still gets a square")
+        assertFailsWith<TooManyCells> { gridCells(0.0, 0.0, 1_000_000.0, 1_000_000.0, 1.0) }
+    }
+
+    @Test
+    fun aGridOfSquaresOrTheirCentresIsLaidOverALayer() {
+        run(Workspace.CREATE, """{"name": "网格", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "工作区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空区", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "工作区"}""")
+        val corners = listOf(listOf(114.3, 30.6), listOf(114.31, 30.6), listOf(114.31, 30.61), listOf(114.3, 30.61))
+        run(Editing.ADD, """{"layer": "工作区", "geometry": {"type": "Polygon", "coordinates": [${(corners + listOf(corners.first())).joinToString(prefix = "[", postfix = "]")}]}, "properties": {"名称": "甲"}}""")
+        assertEquals("unsaved", (run(Workspace.GRID, """{"layer": "工作区", "metres": 500}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_BUFFER, (run(Workspace.GRID, """{"layer": "空区", "metres": 500}""") as Outcome.Failed).code)
+        assertEquals(Workspace.TOO_MANY_CELLS, (run(Workspace.GRID, """{"layer": "工作区", "metres": 1}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.GRID, """{"layer": "工作区", "metres": 500, "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "工作区_grid" }
+        assertEquals("POLYGON", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content, "in the layer's CRS")
+        val squares = output(run(Workspace.FEATURES, """{"layer": "工作区_grid"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertTrue(squares.size in 4..12, "about a kilometre each way in squares of 500 metres: ${squares.size}")
+        assertEquals(1 to 1, squares.first().getValue("properties").jsonObject.let { it.getValue("行").jsonPrimitive.int to it.getValue("列").jsonPrimitive.int })
+        for (c in corners) {
+            val inward = doubleArrayOf(c[0] + (114.305 - c[0]) * 0.01, c[1] + (30.605 - c[1]) * 0.01)
+            assertEquals(1, squares.count { inArea(inward, it.getValue("geometry").jsonObject) }, "each corner of the area in one square")
+        }
+
+        run(Workspace.GRID, """{"layer": "工作区", "metres": 500, "points": true, "language": "en", "name": "中心点"}""")
+        val centres = output(run(Workspace.FEATURES, """{"layer": "中心点"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(squares.size, centres.size)
+        assertEquals("Point", centres.first().getValue("geometry").jsonObject.getValue("type").jsonPrimitive.content)
+        assertEquals(1, centres.first().getValue("properties").jsonObject.getValue("column").jsonPrimitive.int)
     }
 
     @Test

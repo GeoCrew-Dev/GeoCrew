@@ -370,6 +370,7 @@ fun MapScreen(
     var vertexing by remember { mutableStateOf(false) }
     var hulling by remember { mutableStateOf(false) }
     var extracting by remember { mutableStateOf(false) }
+    var gridding by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1854,6 +1855,7 @@ fun MapScreen(
             MapTool.VERTICES -> vertexing = true
             MapTool.HULL -> hulling = true
             MapTool.EXTRACT -> extracting = true
+            MapTool.GRID -> gridding = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2549,6 +2551,21 @@ fun MapScreen(
             onDismiss = { joining = false },
             onDone = { about, name ->
                 joining = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (gridding) {
+        GridDialog(
+            graph = graph,
+            layers = layers.filter { !(it["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty() }.mapNotNull { it.name() },
+            onDismiss = { gridding = false },
+            onDone = { about, name ->
+                gridding = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

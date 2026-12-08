@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Adjust
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -150,6 +151,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     VERTICES("vertices", R.string.menu_analysis, R.string.tool_vertices, Icons.Rounded.Grain),
     HULL("hull", R.string.menu_analysis, R.string.tool_hull, Icons.Rounded.BubbleChart),
     EXTRACT("extract", R.string.menu_analysis, R.string.tool_extract, Icons.Rounded.FilterAlt),
+    GRID("grid", R.string.menu_analysis, R.string.tool_grid, Icons.Rounded.Apps),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

@@ -381,6 +381,17 @@
     <string name="extract_no_match">这个图层里没有符合条件的要素。</string>
     <string name="extract_failed">没能提取要素。</string>
     <string name="ai_action_layer_extract">把图层里字段的值符合条件的要素复制到新图层</string>
+    <string name="tool_grid">生成网格</string>
+    <string name="grid_name">%1$s_网格</string>
+    <string name="grid_over">覆盖哪个图层的要素</string>
+    <string name="grid_size">格子边长（米）</string>
+    <string name="grid_size_wrong">1 到 %1$d 米</string>
+    <string name="grid_squares">方格</string>
+    <string name="grid_points">格子中心点</string>
+    <string name="grid_body">在图层已保存要素的外接矩形上铺一层方格（或方格的中心点），放进新图层，每格记下第几行（从北数）、第几列，比如用来规划采样点。格线对齐边长的整数倍。最多 %1$d 格。</string>
+    <string name="grid_too_many">格子太多了，把边长调大一些。</string>
+    <string name="grid_failed">没能生成网格。</string>
+    <string name="ai_action_layer_grid">在图层范围上按给定边长生成方格网或格子中心点</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

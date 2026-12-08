@@ -393,6 +393,17 @@
     <string name="extract_no_match">No feature of this layer matches.</string>
     <string name="extract_failed">The features could not be extracted.</string>
     <string name="ai_action_layer_extract">Copy the features of a layer whose field matches a value into a new layer</string>
+    <string name="tool_grid">Grid</string>
+    <string name="grid_name">%1$s grid</string>
+    <string name="grid_over">Over the features of</string>
+    <string name="grid_size">Size of a square (metres)</string>
+    <string name="grid_size_wrong">From 1 to %1$d metres</string>
+    <string name="grid_squares">Squares</string>
+    <string name="grid_points">Their centres</string>
+    <string name="grid_body">Lays a grid of squares, or the points at their centres, over the box around the saved features of the layer, in a new layer with the row (from the north) and column of each, such as for planning where to sample. The squares line up on whole multiples of the size. At most %1$d squares.</string>
+    <string name="grid_too_many">That would be too many squares: make them bigger.</string>
+    <string name="grid_failed">The grid could not be made.</string>
+    <string name="ai_action_layer_grid">Make a grid of squares, or their centres, of a given size over a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

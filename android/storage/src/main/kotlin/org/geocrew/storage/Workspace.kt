@@ -685,6 +685,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            GRID, "Grid",
+            "Adds a layer to the open project: a grid of squares of metres (at least 1, at most 100000), or with points the points at " +
+                "their centres, over the box around the saved features of a layer, lined up on whole multiples of metres in a projection " +
+                "centred on the layer and taken back into the layer's CRS, with the row (from the north) and column (from the west) of " +
+                "each in fields named in the language given (行 and 列 for zh, row and column for en), named name (numbered when taken; " +
+                "the layer's name and _grid unless given). Fails with too_many_cells past 10000 cells. The layer may have no unsaved " +
+                "edits. Saved at once, not undone",
+            Risk.EDIT, GRID_PARAMS, """{"layer": "工作区", "metres": 500, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val points = (p["points"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_grid"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                gridLayer(project, layer, metres, points, name, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_BUFFER, e.message ?: "nothing to lay a grid over")
+            } catch (e: TooManyCells) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_CELLS, e.message ?: "too many cells")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXTRACT, "Extract by value",
             "Adds a copy of a layer to the open project with only the saved features whose field stands to value as op says: = != < <= > >= " +
                 "(as numbers when both are, else as text, so dates written yyyy-mm-dd go in order), contains (any case), empty or filled " +
@@ -1589,6 +1616,12 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** A grid of squares, or their centres, over a layer. */
+        const val GRID = "layer.grid"
+
+        /** A failure: the grid would have more than 10000 cells. */
+        const val TOO_MANY_CELLS = "too_many_cells"
+
         /** A copy of a layer with only the features whose field matches a value. */
         const val EXTRACT = "layer.extract"
 
@@ -1749,6 +1782,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val GRID_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
+                "points": {"type": "boolean"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val EXTRACT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "op"],
