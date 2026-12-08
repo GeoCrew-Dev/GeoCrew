@@ -820,6 +820,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ENVELOPE, "Bounding boxes",
+            "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
+                "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
+                "_box unless given). Features whose box has no width or height (a line straight along x or y) are left out: left_out " +
+                "says how many. Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_外接矩形"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_box"
+            val leftOut = try {
+                envelopeLayer(project, layer, name).second
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no box")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             REVERSE, "Reverse lines",
             "Adds a layer of lines to the open project: the saved lines of a layer, each running the other way (from its end to its " +
                 "start; a multi-part line's parts last first), with the feature's values, in the layer's CRS, named name (numbered when " +
@@ -1673,6 +1695,9 @@ class Workspace(private val projects: Projects) {
         const val BOUNDARIES = "layer.boundaries"
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
+
+        /** The box around each feature of a layer, as an area. */
+        const val ENVELOPE = "layer.envelope"
 
         /** A copy of a layer's lines, each running the other way. */
         const val REVERSE = "layer.reverse"

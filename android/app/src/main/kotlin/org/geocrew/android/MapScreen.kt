@@ -373,6 +373,7 @@ fun MapScreen(
     var nearing by remember { mutableStateOf(false) }
     var alonging by remember { mutableStateOf(false) }
     var reversing by remember { mutableStateOf(false) }
+    var boxing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1860,6 +1861,7 @@ fun MapScreen(
             MapTool.NEAREST -> nearing = true
             MapTool.ALONG -> alonging = true
             MapTool.REVERSE -> reversing = true
+            MapTool.ENVELOPE -> boxing = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2636,6 +2638,27 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (boxing) {
+        EnvelopeDialog(
+            graph = graph,
+            layers = layers.filter { l ->
+                val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                geometry.isNotEmpty() && "POINT" !in geometry
+            }.mapNotNull { it.name() },
+            onDismiss = { boxing = false },
+            onDone = { about, name ->
+                boxing = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.envelope_left_out, left, name, left),
+                    )
                 }
             },
         )

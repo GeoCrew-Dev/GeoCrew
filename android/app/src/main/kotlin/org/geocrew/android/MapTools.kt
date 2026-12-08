@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.CropDin
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Deselect
@@ -156,6 +157,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     NEAREST("nearest", R.string.menu_analysis, R.string.tool_nearest, Icons.Rounded.Radar),
     ALONG("along", R.string.menu_analysis, R.string.tool_along, Icons.Rounded.MoreHoriz),
     REVERSE("reverse", R.string.menu_analysis, R.string.tool_reverse, Icons.Rounded.SwapCalls),
+    ENVELOPE("envelope", R.string.menu_analysis, R.string.tool_envelope, Icons.Rounded.CropDin),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

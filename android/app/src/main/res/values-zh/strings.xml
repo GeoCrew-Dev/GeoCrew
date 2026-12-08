@@ -401,6 +401,14 @@
     <string name="reverse_body">把每条已保存的线复制到一个新的线图层，带着原来的值，方向反过来：从终点走到起点。剖面线、路线画反了方向时用。原图层不变。没保存的修改不算。</string>
     <string name="reverse_failed">没能反转线的方向。</string>
     <string name="ai_action_layer_reverse">把图层的线复制到新图层，每条线方向反过来</string>
+    <string name="tool_envelope">外接矩形</string>
+    <string name="envelope_name">%1$s_外接矩形</string>
+    <string name="envelope_body">给每条已保存的线和每个面画一个外接矩形，带着原来的值，放进一个新的面图层。矩形的边对着图层自己的东西、南北方向（高斯投影图层就是对着方里网）。正东西或正南北的直线没有矩形，不算进去。没保存的修改不算。</string>
+    <string name="envelope_failed">没能生成外接矩形。</string>
+    <plurals name="envelope_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个要素没有宽或高，没有生成</item>
+    </plurals>
+    <string name="ai_action_layer_envelope">给图层的每条线、每个面生成外接矩形</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

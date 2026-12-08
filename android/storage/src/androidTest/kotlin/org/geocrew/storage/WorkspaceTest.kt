@@ -650,6 +650,49 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theBoxAroundAFeatureIsAnAreaUnlessItHasNoWidthOrHeight() {
+        fun g(s: String) = Json.parseToJsonElement(s).jsonObject
+        val box = envelopeOf(g("""{"type": "LineString", "coordinates": [[0, 0], [3, 1], [1, 4]]}"""))!!
+        assertEquals(
+            listOf(listOf(0.0, 0.0), listOf(3.0, 0.0), listOf(3.0, 4.0), listOf(0.0, 4.0), listOf(0.0, 0.0)),
+            box.getValue("coordinates").jsonArray.single().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } },
+        )
+        assertEquals("Polygon", box.getValue("type").jsonPrimitive.content)
+        assertNull(envelopeOf(g("""{"type": "LineString", "coordinates": [[0, 0], [3, 0]]}""")), "straight along x")
+        assertNull(envelopeOf(g("""{"type": "Point", "coordinates": [1, 2]}""")))
+        assertNull(envelopeOf(null))
+    }
+
+    @Test
+    fun theBoxAroundEachLineAndAreaIsMadeAnArea() {
+        run(Workspace.CREATE, """{"name": "外接矩形", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.61], [114.31, 30.63]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.7], [114.32, 30.7]]}, "properties": {"名称": "L2"}}""")
+        assertEquals("unsaved", (run(Workspace.ENVELOPE, """{"layer": "路线"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.ENVELOPE, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ENVELOPE, """{"layer": "空线"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.ENVELOPE, """{"layer": "路线"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the line straight east")
+        val made = about.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "路线_box" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val boxes = output(run(Workspace.FEATURES, """{"layer": "路线_box"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals("L1", boxes.single().getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "its values kept")
+        val geometry = boxes.single().getValue("geometry").jsonObject
+        val ring = (if (geometry.getValue("type").jsonPrimitive.content == "MultiPolygon") geometry.getValue("coordinates").jsonArray.single() else geometry.getValue("coordinates"))
+            .jsonArray.first().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double }.take(2) }
+        assertEquals(114.3, ring.minOf { it[0] }, 1e-9)
+        assertEquals(114.32, ring.maxOf { it[0] }, 1e-9)
+        assertEquals(30.6, ring.minOf { it[1] }, 1e-9)
+        assertEquals(30.63, ring.maxOf { it[1] }, 1e-9)
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)

@@ -413,6 +413,15 @@
     <string name="reverse_body">Copies each saved line into a new layer of lines, with its values, running the other way: from its end to its start. Useful when a section or traverse was drawn from the wrong end. The layer itself stays as it is. Unsaved edits are left out.</string>
     <string name="reverse_failed">The lines could not be reversed.</string>
     <string name="ai_action_layer_reverse">Copy the lines of a layer into a new layer, each running the other way</string>
+    <string name="tool_envelope">Bounding boxes</string>
+    <string name="envelope_name">%1$s box</string>
+    <string name="envelope_body">Puts a rectangle around each saved line and area, with its values, in a new layer of areas. The rectangles line up with the layer\'s own east and north (in a Gauss–Krüger layer, its grid). A line straight east–west or north–south has no rectangle and is left out. Unsaved edits are left out.</string>
+    <string name="envelope_failed">The rectangles could not be made.</string>
+    <plurals name="envelope_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d feature has no width or height and was left out</item>
+        <item quantity="other">Added the layer %1$s; %2$d features have no width or height and were left out</item>
+    </plurals>
+    <string name="ai_action_layer_envelope">Make a layer of the rectangle around each line or area of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

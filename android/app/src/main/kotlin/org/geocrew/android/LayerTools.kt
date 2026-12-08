@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.CropDin
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FormatShapes
@@ -136,6 +137,19 @@ fun BoundariesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
     NewLayerDialog(
         graph, layers, Workspace.BOUNDARIES, Icons.Rounded.BorderOuter, R.string.tool_boundaries, R.string.boundaries_name,
         R.string.boundaries_body, R.string.boundaries_no_layers, R.string.boundaries_failed, onDismiss, onDone,
+    )
+
+/**
+ * The box around each line or area of a layer (the tool 外接矩形 under 分析),
+ * with its values, in a new layer of areas made with the action
+ * layer.envelope; as [MakeValidDialog]. [onDone] gets what the action gave,
+ * with how many features were left out ([leftOut]).
+ */
+@Composable
+fun EnvelopeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.ENVELOPE, Icons.Rounded.CropDin, R.string.tool_envelope, R.string.envelope_name,
+        R.string.envelope_body, R.string.simplify_no_layers, R.string.envelope_failed, onDismiss, onDone,
     )
 
 /**
