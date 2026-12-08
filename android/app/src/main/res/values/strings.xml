@@ -490,6 +490,10 @@
     <string name="style_attitude">Attitude symbols</string>
     <string name="style_attitude_hint">A short line along the strike, a tick toward the dip, and the dip angle</string>
     <string name="style_label_none">None</string>
+    <string name="style_label_small">Small</string>
+    <string name="style_label_middle">Medium</string>
+    <string name="style_label_big">Large</string>
+    <string name="style_label_color">Label colour</string>
     <string name="tool_snap">Snap</string>
     <string name="style_graduated">Ranges</string>
     <string name="style_count">Classes</string>

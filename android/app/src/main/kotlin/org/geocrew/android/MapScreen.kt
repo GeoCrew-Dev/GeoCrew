@@ -864,7 +864,7 @@ fun MapScreen(
                 val field = labelField(look, collection)
                 // Under its name, who last edited it, while that shows.
                 val who = editors[l.name()].orEmpty()
-                val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density) { fidOf(it)?.let(who::get) } else own
+                val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density, look.labelLook()) { fidOf(it)?.let(who::get) } else own
                 labelled.map { tagged(it.jsonObject, index, look, opacity) }
             },
         )
@@ -878,12 +878,13 @@ fun MapScreen(
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
             if ((l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT") return@flatMap emptyList()
             val collection = collections[l.name()] ?: return@flatMap emptyList()
-            val field = labelField(styleOf(l, layerColor(madeIndex(l))), collection)
+            val look = styleOf(l, layerColor(madeIndex(l)))
+            val field = labelField(look, collection)
             val who = editors[l.name()].orEmpty()
             if (field == null && who.isEmpty()) return@flatMap emptyList()
             val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
             val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
-            MapLabels.shapes(features, field, style, density, second = { f -> fidOf(f)?.let(who::get) }) { label ->
+            MapLabels.shapes(features, field, style, density, look.labelLook(), second = { f -> fidOf(f)?.let(who::get) }) { label ->
                 JsonObject(label + ("properties" to JsonObject((label["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
             }
         }

@@ -716,6 +716,12 @@ class WorkspaceTest {
         assertEquals("描述", style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label": "描述"}}""")))!!.getValue("label").jsonPrimitive.content)
         assertEquals("", style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label": ""}}""")))!!.getValue("label").jsonPrimitive.content, "no labels")
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label": "岩性"}}"""), "no such field to label")
+        // How big and in what colour the labels are drawn.
+        val looked = style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label": "描述", "label_size": 17, "label_color": "#FFEB3B"}}""")))!!
+        assertEquals(17.0, looked.getValue("label_size").jsonPrimitive.double)
+        assertEquals("#ffeb3b", looked.getValue("label_color").jsonPrimitive.content)
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label_size": 99}}"""), "labels too big")
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label_color": "yellow"}}"""), "a label colour is #rrggbb")
 
         assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "深度", "type": "real"}"""))
         val graded = style(
