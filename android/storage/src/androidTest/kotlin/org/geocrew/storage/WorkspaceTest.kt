@@ -727,6 +727,16 @@ class WorkspaceTest {
         )!!
         assertEquals("graduated", graded.getValue("kind").jsonPrimitive.content)
         assertEquals("#c62828", graded.getValue("ranges").jsonArray.last().jsonObject.getValue("color").jsonPrimitive.content)
+        // How the ranges were made goes with them, as the style dialog saves it.
+        val made = style(
+            output(
+                run(
+                    Workspace.LAYER_STYLE,
+                    """{"layer": "野外点", "style": {"field": "深度", "ranges": [{"from": 0, "to": 5, "color": "#FFF59D"}], "method": "quantile"}}""",
+                ),
+            ),
+        )!!
+        assertEquals("quantile", made.getValue("method").jsonPrimitive.content)
         assertIs<Outcome.Failed>(
             run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名", "ranges": [{"from": 0, "to": 5, "color": "#000000"}]}}"""),
             "ranges need a number field",
