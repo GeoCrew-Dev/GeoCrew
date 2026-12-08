@@ -414,6 +414,31 @@ class SyncPullTest {
     }
 
     @Test
+    fun aPhotoWaitingForAFeatureDeletedOnTheServerWaitsNoLonger() {
+        val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
+        fun attachment(id: String, row: String, seq: Long) = """{"layer": "attachments", "id": "$id", "conflicted": false, "deleted": null,
+            "fields": {"target_layer": ${value("\"L1\"", seq)}, "target_row": ${value("\"$row\"", seq)}, "file": ${value("\"${"0".repeat(64)}\"", seq)},
+            "thumb": ${value("null", seq)}, "type": ${value("\"image/jpeg\"", seq)}, "size": ${value("18", seq)},
+            "name": ${value("\"D002.jpg\"", seq)}, "meta": ${value("null", seq)}}}"""
+        // Photos come before their features: r2's and r3's.
+        server.pages[0] = """{"layers": [$layer], "rows": [
+            {"layer": "L1", "id": "r1", "conflicted": false, "deleted": null, "fields": {"f1": ${field("D001", 2)}, "geom": ${point(114.3, 2)}}},
+            ${attachment("a2", "r2", 3)}, ${attachment("a3", "r3", 4)}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+        fun pending() = project.data { rows(it, "SELECT uuid FROM geocrew_pending_attachments ORDER BY uuid") }.map { it["uuid"] }
+        assertEquals(listOf("a2", "a3"), pending())
+
+        // r2 comes deleted: its photo waits no longer; r3's still does.
+        server.pages[5] = """{"layers": [], "rows": [
+            {"layer": "L1", "id": "r2", "conflicted": false, "deleted": {"value": true, "by": "m1", "at": "2026-11-28T10:00:00Z", "seq": 6},
+             "fields": {"f1": ${field("D002", 6)}, "geom": ${point(114.4, 6)}}}], "conflicts": [], "seq": 6, "more": false}"""
+        output(run(SyncActions.NOW))
+        assertEquals(listOf("a3"), pending())
+    }
+
+    @Test
     fun layersComeWithTheirStyleAndPlace() {
         fun layer(id: String, name: String, order: Int, color: String) = """{"id": "$id", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 2,
             "name": ${field(name, 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}],
