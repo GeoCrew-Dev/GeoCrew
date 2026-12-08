@@ -539,6 +539,10 @@
     <string name="raster_light_sw">Southwest</string>
     <string name="raster_light_w">West</string>
     <string name="raster_light_nw">Northwest</string>
+    <string name="raster_ramp">Colours, low to high</string>
+    <string name="raster_ramp_terrain">Terrain</string>
+    <string name="raster_ramp_blue_red">Blue to red</string>
+    <string name="raster_ramp_earth">Earth</string>
     <plurals name="files_received">
         <item quantity="one">Received %d file</item>
         <item quantity="other">Received %d files</item>

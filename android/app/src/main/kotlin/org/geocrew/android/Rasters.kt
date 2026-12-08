@@ -50,6 +50,8 @@ data class RasterInfo(
     val render: String = RENDER_DEFAULT,
     /** Where its hillshade is lit from: [LIGHT_ALL] or a direction, n to nw. */
     val light: String = LIGHT_ALL,
+    /** The colours it runs through when coloured by height: one of [RELIEF_RAMPS]' keys. */
+    val ramp: String = RAMP_TERRAIN,
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -67,6 +69,23 @@ const val RENDER_RELIEF = "relief"
 /** A hillshade lit from all directions; the others are lit from one, as GDAL's azimuth has it (0 north, 90 east). */
 const val LIGHT_ALL = "all"
 val LIGHT_AZIMUTHS = linkedMapOf("n" to 0, "ne" to 45, "e" to 90, "se" to 135, "s" to 180, "sw" to 225, "w" to 270, "nw" to 315)
+
+/**
+ * The colours a raster coloured by height runs through, lowest to highest, as
+ * GDAL's colour map takes them (a percent of the way from its lowest to its
+ * highest value, then red, green, blue): terrain (green lowlands, yellow,
+ * brown, white tops), blue to red, earth (pale sand to dark brown).
+ */
+const val RAMP_TERRAIN = "terrain"
+val RELIEF_RAMPS: Map<String, List<String>> = linkedMapOf(
+    RAMP_TERRAIN to listOf("0% 0 97 71", "20% 16 122 47", "40% 232 215 125", "60% 161 67 0", "80% 130 30 30", "100% 255 255 255"),
+    "blue_red" to listOf("0% 49 54 149", "25% 116 173 209", "50% 255 255 191", "75% 244 109 67", "100% 165 0 38"),
+    "earth" to listOf("0% 246 232 195", "35% 223 194 125", "70% 140 81 10", "100% 84 48 5"),
+)
+
+/** GDAL's colour map for [ramp], no data clear; a ramp it does not know is terrain. */
+fun reliefRamp(ramp: String): String =
+    (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
 
 /** GDAL's arguments that shade [source] into the pipeline [made], lit as [light] says. */
 fun hillshadeArgs(light: String, source: String, made: String): Array<String> {
@@ -98,6 +117,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         info = o["info"] as? JsonObject ?: JsonObject(emptyMap()),
         render = text("render") ?: RENDER_DEFAULT,
         light = text("light")?.takeIf { it in LIGHT_AZIMUTHS } ?: LIGHT_ALL,
+        ramp = text("ramp")?.takeIf { it in RELIEF_RAMPS } ?: RAMP_TERRAIN,
     )
 }
 
@@ -167,7 +187,8 @@ object RasterTiles : Interceptor {
         val how = when {
             // Each light its own pipeline: the native library keeps what it opened by path.
             raster.single && raster.render == RENDER_HILLSHADE -> if (raster.light == LIGHT_ALL) "hillshade" else "hillshade_${raster.light}"
-            raster.single && raster.render == RENDER_RELIEF -> "relief"
+            // Each ramp its own too, the terrain one keeping the name it had.
+            raster.single && raster.render == RENDER_RELIEF -> if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}"
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
             else -> return raster.file
@@ -185,12 +206,11 @@ object RasterTiles : Interceptor {
             val args = when (how) {
                 "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", raster.file.path, made.path)
                 "hillshade" -> hillshadeArgs(LIGHT_ALL, raster.file.path, made.path)
-                "relief" -> {
-                    val ramp = File(dir, "relief.txt").apply { writeText(RELIEF_RAMP) }
-                    arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
-                }
                 else -> if (how.startsWith("hillshade_")) {
                     hillshadeArgs(raster.light, raster.file.path, made.path)
+                } else if (how.startsWith("relief")) {
+                    val ramp = File(dir, "$how.txt").apply { writeText(reliefRamp(raster.ramp)) }
+                    arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
                 } else {
                     arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
                 }
@@ -205,11 +225,6 @@ object RasterTiles : Interceptor {
         }
         return made
     }
-
-    // Heights from the lowest to the highest of the raster: green lowlands, yellow, brown, and white at the top.
-    private val RELIEF_RAMP = listOf(
-        "0% 0 97 71", "20% 16 122 47", "40% 232 215 125", "60% 161 67 0", "80% 130 30 30", "100% 255 255 255", "nv 0 0 0 0",
-    ).joinToString("\n", postfix = "\n")
 
     /** The version of [file] the map shows: its size and when it last changed. */
     fun version(file: File): String = fileVersion(file)
