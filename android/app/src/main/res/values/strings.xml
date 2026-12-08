@@ -252,6 +252,16 @@
     <string name="identity_by">Mark with the areas of</string>
     <string name="identity_failed">The layer could not be marked with the areas.</string>
     <string name="ai_action_layer_identity">Make a layer of features cut by areas, keeping what lies outside</string>
+    <string name="tool_merge">Merge layers</string>
+    <string name="merge_name">%1$s and %2$s</string>
+    <string name="merge_body">Puts the saved features of two layers of points, lines or areas into a new layer, with the fields of both: a field only one of them has stays empty for the other\'s features. Features of the second layer are moved into the first layer\'s coordinate system. The layers themselves stay as they are. Unsaved edits are left out.</string>
+    <string name="merge_layer">Layer</string>
+    <string name="merge_with">Merge with</string>
+    <string name="merge_no_layers">Merging needs two layers of the same kind: two of points, of lines or of areas.</string>
+    <string name="merge_not_same_kind">The two layers hold different kinds of features.</string>
+    <string name="merge_nothing">Neither layer has a feature.</string>
+    <string name="merge_failed">The layers could not be merged.</string>
+    <string name="ai_action_layer_merge">Make one layer of the features of two layers</string>
     <string name="ai_action_layer_intersect">Make a layer of features cut by areas, with the areas\' values</string>
     <string name="ai_action_layer_explode">Split a layer\'s multi-part features into a new layer</string>
     <string name="tool_contour">Contours</string>

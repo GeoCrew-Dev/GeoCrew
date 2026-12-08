@@ -294,6 +294,37 @@ class WorkspaceTest {
     }
 
     @Test
+    fun twoLayersOfOneKindAreMergedIntoOneWithTheFieldsOfBoth() {
+        run(Workspace.CREATE, """{"name": "合并", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "补充点", "language": "zh", "srs": "EPSG:4326"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点二", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "补充点", "name": "岩性", "type": "string"}""")
+        for (l in listOf("野外点", "补充点")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "补充点", "geometry": {"type": "Point", "coordinates": [114.31, 30.61]}, "properties": {"点名": "B001", "岩性": "花岗岩"}}""")
+        val params = """{"layer": "野外点", "with": "补充点"}"""
+        assertEquals("unsaved", (run(Workspace.MERGE, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_SAME_KIND, (run(Workspace.MERGE, """{"layer": "野外点", "with": "断层"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_BUFFER, (run(Workspace.MERGE, """{"layer": "空点", "with": "空点二"}""") as Outcome.Failed).code)
+
+        val layers = output(run(Workspace.MERGE, params)).getValue("layers").jsonArray.map { it.jsonObject }
+        val merged = layers.single { it.getValue("name").jsonPrimitive.content == "野外点_补充点" }
+        assertEquals("EPSG:4490", merged.getValue("srs").jsonPrimitive.content, "in the first layer's CRS")
+        val features = output(run(Workspace.FEATURES, """{"layer": "野外点_补充点"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val byName = features.associateBy { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(setOf("D001", "B001"), byName.keys)
+        assertEquals("花岗岩", byName.getValue("B001").getValue("properties").jsonObject.getValue("岩性").jsonPrimitive.content)
+        assertNull((byName.getValue("D001").getValue("properties").jsonObject["岩性"] as? JsonPrimitive)?.contentOrNull, "a field the layer lacks stays empty")
+        val x = byName.getValue("B001").getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonPrimitive.double
+        assertEquals(114.31, Math.round(x * 1e6) / 1e6, "moved into the first layer's CRS, in place")
+        assertEquals(1, output(run(Workspace.FEATURES, """{"layer": "补充点"}""")).getValue("features").jsonArray.size, "the layers stay as they are")
+    }
+
+    @Test
     fun anAreaCrossingItselfIsMadeValidIntoTheAreasItBounds() {
         run(Workspace.CREATE, """{"name": "修复", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")

@@ -351,6 +351,7 @@ fun MapScreen(
     var erasing by remember { mutableStateOf(false) }
     var intersecting by remember { mutableStateOf(false) }
     var identifying by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
@@ -1814,6 +1815,7 @@ fun MapScreen(
             MapTool.ERASE -> erasing = true
             MapTool.INTERSECT -> intersecting = true
             MapTool.IDENTITY -> identifying = true
+            MapTool.MERGE -> merging = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
             MapTool.SYNC -> syncNow()
@@ -2260,6 +2262,21 @@ fun MapScreen(
             tool = AreaTool.IDENTITY,
             onDone = { about, name ->
                 identifying = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (merging) {
+        MergeDialog(
+            graph = graph,
+            kinds = layers.mapNotNull { l -> l.name()?.let { it to (l["geometry"] as? JsonPrimitive)?.contentOrNull } }.toMap(),
+            onDismiss = { merging = false },
+            onDone = { about, name ->
+                merging = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

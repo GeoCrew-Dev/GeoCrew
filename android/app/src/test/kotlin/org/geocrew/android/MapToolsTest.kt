@@ -24,6 +24,7 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)
+        assertEquals(R.string.menu_analysis, MapTool.MERGE.group)
     }
 
     @Test

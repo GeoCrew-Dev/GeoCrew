@@ -242,6 +242,16 @@
     <string name="identity_by">按哪个面图层标识</string>
     <string name="identity_failed">没有标识成功。</string>
     <string name="ai_action_layer_identity">生成按面切开、面外部分也留下的图层</string>
+    <string name="tool_merge">合并图层</string>
+    <string name="merge_name">%1$s_%2$s</string>
+    <string name="merge_body">把两个点图层（或两个线图层、两个面图层）里已保存的要素放进一个新图层，字段是两个图层的字段合起来：只有一个图层有的字段，另一个图层的要素那里是空的。第二个图层的要素换到第一个图层的坐标系。两个原图层都不变。没保存的修改不算。</string>
+    <string name="merge_layer">图层</string>
+    <string name="merge_with">和哪个图层合并</string>
+    <string name="merge_no_layers">要有两个同类的图层才能合并：两个点图层、两个线图层或两个面图层。</string>
+    <string name="merge_not_same_kind">两个图层的要素不是同一类。</string>
+    <string name="merge_nothing">两个图层都没有要素。</string>
+    <string name="merge_failed">没有合并成功。</string>
+    <string name="ai_action_layer_merge">把两个图层的要素合成一个图层</string>
     <string name="ai_action_layer_intersect">生成按面切开并带上面属性的图层</string>
     <string name="ai_action_layer_explode">把图层的多部分要素拆成新图层</string>
     <string name="tool_contour">等高线</string>

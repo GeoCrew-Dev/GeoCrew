@@ -371,6 +371,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            MERGE, "Merge layers",
+            "Adds a layer to the open project: the saved features of a layer and of another (with), which hold the same kind of features " +
+                "(points, lines or areas), with the fields of both, in the layer's CRS, named name (numbered when taken; the two names joined " +
+                "by _ unless given); multi-part when either is. Neither layer may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, MERGE_PARAMS, """{"layer": "野外点", "with": "补充点", "name": "全部野外点"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val with = p.getValue("with").jsonPrimitive.content
+            for (l in listOf(layer, with)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_$with"
+            try {
+                mergeLayers(project, layer, with, name)
+            } catch (e: NotSameKind) {
+                return@WorkspaceAction ActionResult.Failed(NOT_SAME_KIND, e.message ?: "not the same kind")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_BUFFER, e.message ?: "nothing to merge")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             MAKE_VALID, "Make valid",
             "Adds a layer to the open project: the saved lines and areas of a layer with their geometries made valid (an area that crosses " +
                 "itself becomes the areas it bounds), keeping their values and CRS, named name (numbered when taken; the layer's name and _valid " +
@@ -1143,6 +1167,10 @@ class Workspace(private val projects: Projects) {
         const val ERASE = "layer.erase"
         const val INTERSECT = "layer.intersect"
         const val IDENTITY = "layer.identity"
+        const val MERGE = "layer.merge"
+
+        /** Merging fails when the two layers hold different kinds of features. */
+        const val NOT_SAME_KIND = "not_same_kind"
 
         /** Erasing fails, besides as clipping does, when every feature lies within the areas. */
         const val NOTHING_OUTSIDE = "nothing_outside"
@@ -1245,6 +1273,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val MERGE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "with"],
+                "properties": {"layer": {"type": "string"}, "with": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val CLIP_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "area"],
