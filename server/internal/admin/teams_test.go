@@ -81,6 +81,18 @@ func TestTeamLeaderByOperator(t *testing.T) {
 		t.Fatal("an empty actor transferred the leadership")
 	}
 
+	// Roles show by their names, not their IDs.
+	surveyor, err := v.CreateRole(ctx, ws.ID, li.Member.ID, "记录员", 1, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.SetMemberRoles(ctx, ws.ID, li.Member.ID, zhang.Member.ID, []string{surveyor.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, db, "team-members", ref); err != nil || !strings.Contains(out, "记录员") || strings.Contains(out, surveyor.ID) {
+		t.Fatalf("team-members, with role names: %v\n%s", err, out)
+	}
+
 	// Dissolved from the leader's phone, which then let go: the operator opens it again.
 	if _, err := run(t, db, "team-reopen", ref); err == nil {
 		t.Fatal("reopening an open team passed")
@@ -92,7 +104,8 @@ func TestTeamLeaderByOperator(t *testing.T) {
 	if out, err := run(t, db, "teams"); err != nil || !strings.Contains(out, "已归档") {
 		t.Fatalf("teams after dissolving: %v\n%s", err, out)
 	}
-	if out, err := run(t, db, "team-reopen", ref); err != nil || !strings.Contains(out, "南山填图") {
+	// Still led by the member whose phone dissolved it: the operator is told to hand it on.
+	if out, err := run(t, db, "team-reopen", ref); err != nil || !strings.Contains(out, "南山填图") || !strings.Contains(out, "team-leader") || !strings.Contains(out, "小李") {
 		t.Fatalf("team-reopen: %v\n%s", err, out)
 	}
 	if ws, err := v.Workspace(ctx, ws.ID); err != nil || ws.ArchivedAt != nil {

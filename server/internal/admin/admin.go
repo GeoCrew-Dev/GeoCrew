@@ -379,6 +379,10 @@ func listMembers(ctx context.Context, st store.Store, ws store.Workspace, out io
 }
 
 func findWorkspace(ctx context.Context, st store.Store, ref string) (store.Workspace, error) {
+	// An empty reference is a prefix of every ID: with one workspace on the server it would pick that one.
+	if ref == "" {
+		return store.Workspace{}, errors.New("请写上工作组 ID，可以只写前几位")
+	}
 	all, err := st.Workspaces(ctx)
 	if err != nil {
 		return store.Workspace{}, err
@@ -406,6 +410,9 @@ func findMember(ctx context.Context, st store.Store, wsRef, memberRef string) (s
 	ws, err := findWorkspace(ctx, st, wsRef)
 	if err != nil {
 		return ws, store.Member{}, err
+	}
+	if memberRef == "" {
+		return ws, store.Member{}, errors.New("请写上成员 ID，可以只写前几位")
 	}
 	ms, err := st.Members(ctx, ws.ID)
 	if err != nil {

@@ -53,15 +53,33 @@ func listTeamMembers(ctx context.Context, v *sqldb.V1, ws v1.Workspace, out io.W
 	if err != nil {
 		return err
 	}
+	// Members carry their roles' IDs; the operator reads the names.
+	roles, err := v.Roles(ctx, ws.ID)
+	if err != nil {
+		return err
+	}
+	names := map[string]string{}
+	for _, r := range roles {
+		names[r.ID] = r.Name
+	}
 	fmt.Fprintf(out, "「%s」\n", ws.Name)
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\t昵称\t身份\t加入时间")
 	for _, m := range ms {
-		roles := strings.Join(m.Roles, "、")
-		if m.ID == ws.Leader {
-			roles = "组长"
+		var named []string
+		for _, id := range m.Roles {
+			if n := names[id]; n != "" {
+				id = n
+			}
+			named = append(named, id)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", m.ID, m.Nickname, roles, m.JoinedAt.Local().Format(time.DateTime))
+		shown := strings.Join(named, "、")
+		if m.ID == ws.Leader {
+			shown = "组长"
+		} else if shown == "" {
+			shown = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", m.ID, m.Nickname, shown, m.JoinedAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()
 }
@@ -88,6 +106,16 @@ func reopenTeam(ctx context.Context, v *sqldb.V1, ws v1.Workspace, out io.Writer
 		return err
 	}
 	fmt.Fprintf(out, "已重新打开「%s」；组员的手机下次同步时就能接着改\n", ws.Name)
+	// The leader is still the one whose phone dissolved it and let go: nobody can manage the team until it is handed on.
+	leader := ws.Leader
+	if ms, err := v.Members(ctx, ws.ID); err == nil {
+		for _, m := range ms {
+			if m.ID == ws.Leader {
+				leader = m.Nickname
+			}
+		}
+	}
+	fmt.Fprintf(out, "组长还是 %s，解散团队的那台手机已经不在团队里了。请接着把组长转给还在用的队友：admin team-leader %s <成员 ID>\n", leader, ws.ID)
 	return nil
 }
 

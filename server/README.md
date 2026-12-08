@@ -136,7 +136,7 @@ geocrew-server -data /var/lib/geocrew admin update              # 有没有新�
 # Docker：docker compose exec geocrew geocrew-server admin workspaces
 ```
 
-上面这些只管旧版（协议 v1 以前）的工作组。手机上现在共享、加入的团队用这三条：
+上面这些只管旧版（协议 v1 以前）的工作组。手机上现在共享、加入的团队用这几条：
 
 ```bash
 geocrew-server -data /var/lib/geocrew admin teams               # 列出团队
@@ -147,6 +147,8 @@ geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打�
 
 工作组、团队和成员可以只写 ID 的开头几位。团队的组长丢了手机、没来得及记下换机码时：先 `team-members` 找到要接手的队友，再 `team-leader` 把组长转给这个人；这一步记进团队的操作日志（"由谁做的"一栏是空的，表示管服务器的人做的）。新组长在手机上同步一次就能管理团队，再给原组长生成换机码。
 
+`team-reopen` 重新打开组长在手机上解散的团队。打开以后组长还是原来那个人，可组长的手机解散时已经退出了团队，没人能管理：接着用 `team-leader` 把组长转给还在用的队友。
+
 旧版工作组的组长换了手机、旧设备找不回来时：用 `invite` 拿到新邀请码，在新手机上加入，再用 `role` 把新设备设为组长，最后 `revoke` 掉旧设备。
 
 ## 监控
@@ -155,8 +157,8 @@ geocrew-server -data /var/lib/geocrew admin team-reopen 5b2e        # 重新打�
 
 - `geocrew_http_requests_total`：按方法、路由模板（如 `GET /api/v0/workspaces/{ws}/features`，不含具体 ID）和状态码计数
 - `geocrew_http_request_duration_seconds`：按路由模板的耗时直方图
-- `geocrew_realtime_connections`：实时通道连接数，分组员设备和网页查看
-- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数（`geocrew_workspaces` 连同手机现在建的团队一起数）
+- `geocrew_realtime_connections`：实时通道连接数，分组员设备和网页查看（手机现在建的团队，连接都算组员设备）
+- `geocrew_realtime_workspaces`、`geocrew_workspaces`：有人在线的工作组数、服务器上的工作组总数（都连同手机现在建的团队一起数）
 - `geocrew_uptime_seconds`：运行时长
 
 这个端口不做鉴权，请只监听本机或内网地址，不要通过反向代理公开。
