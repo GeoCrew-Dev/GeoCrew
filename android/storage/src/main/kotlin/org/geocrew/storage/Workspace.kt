@@ -744,30 +744,6 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
-            EXTRACT, "Extract by value",
-            "Adds a copy of a layer to the open project with only the saved features whose field stands to value as op says: = != < <= > >= " +
-                "(as numbers when both are, else as text, so dates written yyyy-mm-dd go in order), contains (any case), empty or filled " +
-                "(no value needed); an empty value matches only empty and !=. The copy has the layer's fields, style and CRS, named name " +
-                "(numbered when taken; the layer's name and _extract unless given); the attachments stay with the original features. Fails " +
-                "with no_match when none matches. The layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, EXTRACT_PARAMS, """{"layer": "野外点", "field": "岩性", "op": "=", "value": "花岗岩", "name": "花岗岩点"}""",
-        ) { p ->
-            val project = checkNotNull(current) { "no project is open" }
-            val layer = p.getValue("layer").jsonPrimitive.content
-            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
-            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
-            val field = p.getValue("field").jsonPrimitive.content
-            val compare = checkNotNull(Compare.of(p.getValue("op").jsonPrimitive.content))
-            val value = (p["value"] as? JsonPrimitive)?.contentOrNull
-            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_extract"
-            try {
-                extractLayer(project, layer, field, compare, value, name)
-            } catch (e: NoMatch) {
-                return@WorkspaceAction ActionResult.Failed(NO_MATCH, e.message ?: "no match")
-            }
-            ActionResult.Done(about(project))
-        },
-        WorkspaceAction(
             HULL, "Convex hull",
             "Adds a layer of areas to the open project: the convex hull (the smallest area with no inward corner that holds them) of " +
                 "the saved features of a layer, of all of them, or of those of each value of field by (those with no value one more), " +
@@ -1657,12 +1633,6 @@ class Workspace(private val projects: Projects) {
         /** A failure: the grid would have more than 10000 cells. */
         const val TOO_MANY_CELLS = "too_many_cells"
 
-        /** A copy of a layer with only the features whose field matches a value. */
-        const val EXTRACT = "layer.extract"
-
-        /** A failure: no feature has a value that matches. */
-        const val NO_MATCH = "no_match"
-
         /** The convex hull of a layer's features, of all or of each value of a field. */
         const val HULL = "layer.hull"
 
@@ -1827,12 +1797,6 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
                 "points": {"type": "boolean"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
-        )
-        private val EXTRACT_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "op"],
-                "properties": {"layer": {"type": "string"}, "field": {"type": "string"},
-                "op": {"enum": ["=", "!=", "<", "<=", ">", ">=", "contains", "empty", "filled"]}, "value": {"type": "string"},
-                "name": {"type": "string"}}}""",
         )
         private val HULL_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

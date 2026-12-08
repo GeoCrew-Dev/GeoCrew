@@ -364,23 +364,6 @@
     <string name="hull_nothing">这些要素围不出面：不到三个点，或者都在一条直线上。</string>
     <string name="hull_failed">没能生成凸包。</string>
     <string name="ai_action_layer_hull">用图层的要素（全部或按字段的每个值）生成凸包面图层</string>
-    <string name="tool_extract">按值提取</string>
-    <string name="extract_name">%1$s_提取</string>
-    <string name="extract_value">值</string>
-    <string name="extract_equal">=</string>
-    <string name="extract_not_equal">≠</string>
-    <string name="extract_less">&lt;</string>
-    <string name="extract_at_most">≤</string>
-    <string name="extract_more">&gt;</string>
-    <string name="extract_at_least">≥</string>
-    <string name="extract_contains">包含</string>
-    <string name="extract_empty">为空</string>
-    <string name="extract_filled">不为空</string>
-    <string name="extract_body">把图层复制成新图层，只留下字段的值符合条件的已保存要素：数字按大小比，其他按文字比，日期也能按先后比。没填值的要素只在「≠」和「为空」时算符合。原图层不变。没保存的修改不算。</string>
-    <string name="extract_no_layers">工程里还没有带字段的图层。</string>
-    <string name="extract_no_match">这个图层里没有符合条件的要素。</string>
-    <string name="extract_failed">没能提取要素。</string>
-    <string name="ai_action_layer_extract">把图层里字段的值符合条件的要素复制到新图层</string>
     <string name="tool_grid">生成网格</string>
     <string name="grid_name">%1$s_网格</string>
     <string name="grid_over">覆盖哪个图层的要素</string>

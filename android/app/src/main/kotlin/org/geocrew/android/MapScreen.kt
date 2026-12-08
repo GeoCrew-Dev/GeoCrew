@@ -369,7 +369,6 @@ fun MapScreen(
     var counting by remember { mutableStateOf(false) }
     var vertexing by remember { mutableStateOf(false) }
     var hulling by remember { mutableStateOf(false) }
-    var extracting by remember { mutableStateOf(false) }
     var gridding by remember { mutableStateOf(false) }
     var nearing by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
@@ -1855,7 +1854,6 @@ fun MapScreen(
             MapTool.COUNT_POINTS -> counting = true
             MapTool.VERTICES -> vertexing = true
             MapTool.HULL -> hulling = true
-            MapTool.EXTRACT -> extracting = true
             MapTool.GRID -> gridding = true
             MapTool.NEAREST -> nearing = true
             MapTool.SYNC -> syncNow()
@@ -2589,25 +2587,6 @@ fun MapScreen(
             onDismiss = { gridding = false },
             onDone = { about, name ->
                 gridding = false
-                scope.launch {
-                    show(about)
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(bufferedText.format(name))
-                }
-            },
-        )
-    }
-    if (extracting) {
-        ExtractDialog(
-            graph = graph,
-            layers = layers.mapNotNull { l ->
-                val name = l.name() ?: return@mapNotNull null
-                if ((l["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) return@mapNotNull null
-                StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
-            },
-            onDismiss = { extracting = false },
-            onDone = { about, name ->
-                extracting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
