@@ -1004,6 +1004,7 @@
     <string name="ai_action_feature_geometry">Change shape</string>
     <string name="ai_action_bookmark_add">Add bookmark</string>
     <string name="ai_action_map_go_to">Move the map to a place</string>
+    <string name="ai_action_map_measure">Measure on the map</string>
     <string name="ai_action_track_start">Start recording a track</string>
     <string name="ai_action_track_pause">Pause the track</string>
     <string name="ai_action_track_resume">Go on recording the track</string>
