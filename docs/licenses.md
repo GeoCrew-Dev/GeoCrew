@@ -52,8 +52,8 @@
 |---|---|
 | EPSG 数据集 | EPSG 的使用条款：允许随软件分发，须保留出处和条款说明（细节待核实）。随 PROJ 的 proj.db 打进安卓应用 |
 | OpenStreetMap | ODbL，须署名；衍生数据库须以同样条款共享。我们不分发 |
-| Copernicus DEM | 免费，须署名，署名原文待核实 |
-| AWS Terrain Tiles | 按数据来源署名，待核实 |
+| Copernicus DEM | 免费，须署名。GLO-30 的署名原文见[合规清单](compliance.md)（2026-12-08 核对了许可 PDF）；GLO-90 没核对 |
+| AWS Terrain Tiles | 按数据来源署名，清单见[合规清单](compliance.md)（2026-12-08 核对了 joerd 的署名文件；只用国内一块时列哪几句没定） |
 | 天地图及各家商业图源 | 按各自的服务条款，由用户自带 Key 使用 |
 
 ## 4. 模型
