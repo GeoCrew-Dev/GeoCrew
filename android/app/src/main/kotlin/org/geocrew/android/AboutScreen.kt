@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Map
@@ -46,11 +47,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val SOURCE = "https://github.com/GeoCrew-Dev/GeoCrew"
 
@@ -136,6 +141,26 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     colors = colors,
                     modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE.toUri())) },
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                // The crash reports kept on this phone, packed and handed to the share sheet.
+                val crashes = remember { Crashes.reports(Crashes.dir(context)).size }
+                val shareTitle = stringResource(R.string.about_crashes_share)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.about_crashes)) },
+                    supportingContent = {
+                        Text(if (crashes == 0) stringResource(R.string.about_crashes_none) else pluralStringResource(R.plurals.about_crashes_some, crashes, crashes))
+                    },
+                    leadingContent = { Icon(Icons.Rounded.BugReport, null) },
+                    colors = colors,
+                    modifier = Modifier.clickable(enabled = crashes > 0) {
+                        scope.launch {
+                            val packed = withContext(Dispatchers.IO) {
+                                runCatching { Crashes.pack(Crashes.dir(context), File(File(context.cacheDir, "diagnostics"), "geocrew-crashes.zip")) }.getOrNull()
+                            }
+                            packed?.let { shareAll(context, listOf(it), shareTitle) }
+                        }
+                    },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(

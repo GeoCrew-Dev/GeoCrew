@@ -109,6 +109,13 @@
     <string name="about_licenses_body">GDAL, PROJ, GEOS, SQLite, MapLibre Native, Kotlin, Jetpack Compose and other libraries, each under its own open-source licence.</string>
     <string name="about_map_data">Map data</string>
     <string name="about_map_data_body">Basemap © Tianditu, the National Platform for Common GeoSpatial Information Services.</string>
+    <string name="about_crashes">Crash reports</string>
+    <string name="about_crashes_none">No crashes written down on this phone</string>
+    <plurals name="about_crashes_some">
+        <item quantity="one">%d crash written down. Tap to share it with the developers</item>
+        <item quantity="other">%d crashes written down. Tap to share them with the developers</item>
+    </plurals>
+    <string name="about_crashes_share">Share crash reports</string>
 
     <!-- Map -->
     <string name="map_menu">Menu</string>

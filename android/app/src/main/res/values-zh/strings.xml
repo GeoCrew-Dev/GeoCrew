@@ -100,6 +100,12 @@
     <string name="about_licenses_body">GDAL、PROJ、GEOS、SQLite、MapLibre Native、Kotlin、Jetpack Compose 等库，各自按其开源许可使用。</string>
     <string name="about_map_data">地图数据</string>
     <string name="about_map_data_body">底图 © 天地图（国家地理信息公共服务平台）。</string>
+    <string name="about_crashes">闪退记录</string>
+    <string name="about_crashes_none">这台手机上没有记下闪退</string>
+    <plurals name="about_crashes_some">
+        <item quantity="other">记下了 %d 次闪退，点这里打包发给开发者</item>
+    </plurals>
+    <string name="about_crashes_share">分享闪退记录</string>
 
     <!-- 地图 -->
     <string name="map_menu">菜单</string>
