@@ -60,6 +60,8 @@ class SyncPushTest {
         val events = mutableListOf<String>()
         var refuseUploads = false
         val tooLarge = mutableSetOf<String>() // files over max_file_size, by hash
+        var maxFileSize = 1L
+        val asked = mutableListOf<String>() // every upload started, by hash
         var leaderStays = false // the member leaving is the leader, who must hand over first
         val left = mutableListOf<String>()
 
@@ -79,8 +81,9 @@ class SyncPushTest {
 
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
             val o = body?.let { Json.parseToJsonElement(it).jsonObject }
+            if (path.endsWith("/uploads")) asked += o!!.getValue("sha256").jsonPrimitive.content
             return when {
-                path == "/api/v1/info" -> Reply(200, """{"protocol": 1, "capabilities": ["sync", "create"], "limits": {"max_push_batch": 2, "max_pull_batch": 1000, "max_file_size": 1}}""")
+                path == "/api/v1/info" -> Reply(200, """{"protocol": 1, "capabilities": ["sync", "create"], "limits": {"max_push_batch": 2, "max_pull_batch": 1000, "max_file_size": $maxFileSize}}""")
                 path == "/api/v1/workspaces" -> Reply(
                     201,
                     """{"workspace": {"id": "w1", "name": "${o!!.getValue("name").jsonPrimitive.content}", "leader": "m1", "invite_code": "K7QX2MPA"}, "member": {"id": "m1"}, "token": "t1"}""",
@@ -328,7 +331,26 @@ class SyncPushTest {
         assertTrue(small.getValue("file").jsonPrimitive.content in server.files, server.events.toString())
         assertTrue(big.getValue("thumb").jsonPrimitive.content in server.files)
         assertTrue(bigFile !in server.files)
-        assertEquals(1, output(run(SyncActions.STATUS)).getValue("files").jsonPrimitive.int, "only the one too large waits")
+        // Said apart, with the server's limit, and not counted among the files to upload.
+        val status = output(run(SyncActions.STATUS))
+        assertEquals(0, status.getValue("files").jsonPrimitive.int, "the one too large is not counted as waiting")
+        assertEquals(1, status.getValue("too_large").jsonPrimitive.int)
+        assertEquals(1L, status.getValue("max_file_size").jsonPrimitive.long)
+
+        // The limit as it was: it is not sent again.
+        assertEquals(1, server.asked.count { it == bigFile })
+        output(run(SyncActions.NOW))
+        assertEquals(1, server.asked.count { it == bigFile }, "not tried again while the limit stays")
+        assertEquals(1, output(run(SyncActions.STATUS)).getValue("too_large").jsonPrimitive.int)
+
+        // The limit raised: it is tried again, and goes.
+        server.maxFileSize = 1L shl 30
+        server.tooLarge -= bigFile
+        output(run(SyncActions.NOW))
+        assertTrue(bigFile in server.files, "sent once the limit changed")
+        val after = output(run(SyncActions.STATUS))
+        assertEquals(0, after.getValue("too_large").jsonPrimitive.int)
+        assertEquals(0, after.getValue("files").jsonPrimitive.int)
     }
 
     @Test

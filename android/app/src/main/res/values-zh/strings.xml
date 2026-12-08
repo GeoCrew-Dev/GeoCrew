@@ -724,6 +724,9 @@
     <plurals name="team_files">
         <item quantity="other">%d 个文件待上传</item>
     </plurals>
+    <plurals name="team_too_large">
+        <item quantity="other">%1$d 个文件超过服务器的上限（%2$s），传不上去</item>
+    </plurals>
     <plurals name="team_rejected">
         <item quantity="other">服务器没收下 %d 处修改</item>
     </plurals>

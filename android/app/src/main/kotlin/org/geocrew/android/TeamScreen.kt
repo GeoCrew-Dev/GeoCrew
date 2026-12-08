@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Dns
@@ -379,6 +380,17 @@ fun TeamScreen(
                         )
                     }
                 }
+                // Files the server refused as over its limit (protocol v1 9.2): said once, not counted as waiting.
+                (team?.number("too_large") ?: 0).takeIf { it > 0 }?.let { big ->
+                    item {
+                        val limit = team?.text("max_file_size")?.toLongOrNull() ?: 0
+                        ListItem(
+                            headlineContent = { Text(pluralStringResource(R.plurals.team_too_large, big, big, sizeLimit(limit))) },
+                            leadingContent = { Icon(Icons.Rounded.Block, null) },
+                            colors = clear,
+                        )
+                    }
+                }
                 // The workspace type (ADR 0019): the leader picks, the others see it.
                 item {
                     ListItem(
@@ -659,6 +671,23 @@ internal fun teamState(team: JsonObject?): String {
         pluralStringResource(R.plurals.team_files, files, files).takeIf { files > 0 },
     ).joinToString(" · ").ifEmpty { stringResource(R.string.team_up_to_date) }
     return if (team?.text("archived") == "true") stringResource(R.string.sync_archived) + " · " + state else state
+}
+
+/**
+ * A size limit as people say it: in the largest unit of 1024 it is at least
+ * one of, whole when it is, otherwise to one place ("1 GB", "1.5 GB").
+ */
+internal fun sizeLimit(bytes: Long): String {
+    val units = listOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.coerceAtLeast(0).toDouble()
+    var unit = 0
+    while (value >= 1024 && unit < units.lastIndex) {
+        value /= 1024
+        unit++
+    }
+    val rounded = Math.round(value * 10) / 10.0
+    val number = if (rounded == Math.floor(rounded)) rounded.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", rounded)
+    return "$number ${units[unit]}"
 }
 
 private fun JsonObject?.flag(key: String): Boolean = (this?.get(key) as? JsonPrimitive)?.contentOrNull == "true"

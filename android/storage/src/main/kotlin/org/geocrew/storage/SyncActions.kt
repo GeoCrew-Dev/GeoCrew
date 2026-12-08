@@ -176,7 +176,7 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.share()
-                val pushed = sync.push(info.maxPushBatch)
+                val pushed = sync.push(info.maxPushBatch, info.maxFileSize)
                 ActionResult.Done(
                     buildJsonObject {
                         put("workspace", joined.workspace)
@@ -266,7 +266,7 @@ class SyncActions(
                 if (archived && online) return@remote letGoOnline(project, DISSOLVED, "the team was dissolved")
                 val out = try {
                     if (!archived && !project.data(Outbox::linked)) sync.share()
-                    val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch)
+                    val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch, info.maxFileSize)
                     // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
                     val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
                     keepNicknames(sync.project, client, account)
@@ -433,13 +433,15 @@ class SyncActions(
         },
         SyncAction(
             STATUS, "Sync status",
-            "Whether the open project syncs with a workspace, which, and how many changes wait to be sent or were refused",
+            "Whether the open project syncs with a workspace, which, and how many changes wait to be sent or were refused; " +
+                "files over the server's limit (too_large, with max_file_size) are not among those waiting (files)",
             Risk.VIEW, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id)
             val (waiting, rejected) = project.data(Sending::counts)
             val files = project.data(Outbox::filesWaiting)
+            val tooLarge = project.data(Outbox::filesTooLarge)
             ActionResult.Done(
                 buildJsonObject {
                     put("linked", account != null)
@@ -463,6 +465,9 @@ class SyncActions(
                     put("waiting", waiting)
                     put("rejected", rejected)
                     put("files", files)
+                    // Files the server refused as over its limit, not counted among those to upload: with that limit.
+                    put("too_large", tooLarge)
+                    if (tooLarge > 0) put("max_file_size", project.data(Outbox::tooLarge).limit)
                     put("structure", project.data { SharedSchema.unsent(it, project) }.size)
                     put("conflicts", Conflicts.open(project))
                 },

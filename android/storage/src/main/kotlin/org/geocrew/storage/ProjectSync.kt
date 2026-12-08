@@ -66,6 +66,9 @@ internal class ProjectSync(
     /** A layer the workspace cannot take: one whose features are of mixed kinds (backlog: GEOMETRY layers). */
     class Unsupported(val layer: String) : Exception("layer $layer mixes points, lines and areas")
 
+    // The server's max_file_size, as the push in hand has it.
+    private var limit = 0L
+
     /** What a push did: changes the server has, changes it refused (all so far), conflicts it recorded, and files still to upload. */
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
 
@@ -112,11 +115,15 @@ internal class ProjectSync(
      * [thumbsFor] at most, so the team sees a photo as soon as its row is in
      * (protocol v1 9.3); then the changes; then the original files for
      * [originalsFor], the rest going on from where it stopped the next time.
+     * Files the server refused as over its limit are not sent again while its
+     * limit stays [maxFileSize] (protocol v1 9.2); once it changes, they are.
      */
-    fun push(batch: Int, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
+    fun push(batch: Int, maxFileSize: Long, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
         // The structure first (protocol v1 7.4): what the workspace has not taken waits, the rest goes.
         sendStructure()
         project.data { Sending.prepare(it, SharedSchema.unsent(it, project)) }
+        project.data { Outbox.limitNow(it, maxFileSize) }
+        limit = maxFileSize
         sendFiles(thumbs = true, until = System.currentTimeMillis() + thumbsFor)
         var sent = 0
         var conflicts = 0
@@ -137,8 +144,10 @@ internal class ProjectSync(
     // The files waiting, thumbnails or originals, until the clock passes [until]. One gone from the phone, or not
     // the file its hash names, can never go: it waits no more.
     private fun sendFiles(thumbs: Boolean, until: Long) {
+        val tooLarge = project.data(Outbox::tooLarge).files
         for ((sha, type) in project.data { Outbox.uploads(it, thumbs) }) {
             if (System.currentTimeMillis() > until) return
+            if (sha in tooLarge) continue
             val file = AttachmentFiles.fileOf(project.attachments, sha, type)
             val sent = if (!file.isFile) {
                 Sent.BROKEN
@@ -147,8 +156,10 @@ internal class ProjectSync(
                     client.sendFile(account.workspace, account.token, file, sha, type, until)
                 } catch (e: ServerError) {
                     // Over the server's max_file_size (protocol v1 9.2): only this file waits, the ones after it still go.
+                    // It is not sent again till the limit changes.
                     if (e.code == "too_large") {
                         Log.w(TAG, "file $sha is over the server's limit: it waits")
+                        project.data { Outbox.refusedTooLarge(it, sha, limit) }
                         continue
                     }
                     // Refused (a member who may edit nothing, an archived workspace): the files wait, the changes and the pull go on.
