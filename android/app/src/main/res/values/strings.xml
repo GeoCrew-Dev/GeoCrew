@@ -496,6 +496,17 @@
     <string name="style_equal">Equal</string>
     <string name="style_quantile">Quantile</string>
     <string name="style_natural">Natural</string>
+    <string name="style_manual">Manual</string>
+    <string name="style_bounds_change">Change the bounds</string>
+    <string name="style_bounds_title">Set the bounds</string>
+    <string name="style_bounds_hint">Fill them in from smallest to largest. Each two next to each other make one range. Values below the first or above the last count as Other.</string>
+    <string name="style_bounds_order">Each one has to be bigger than the one before</string>
+    <string name="style_bounds_more">One more range</string>
+    <string name="style_bounds_fewer">One fewer</string>
+    <string name="ramp_blue_red">Blue to red</string>
+    <string name="ramp_green_yellow_red">Green, yellow, red</string>
+    <string name="ramp_white_black">White to black</string>
+    <string name="ramp_shades">Light to dark</string>
     <string name="style_ramp">Colour ramp</string>
     <string name="line_untitled">Line %1$d</string>
     <string name="area_untitled">Area %1$d</string>

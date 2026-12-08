@@ -738,6 +738,21 @@ class WorkspaceTest {
             ),
         )!!
         assertEquals("quantile", made.getValue("method").jsonPrimitive.content)
+        // Bounds typed by hand are kept as typed, and say so; a method the dialog does not know is refused.
+        val typed = style(
+            output(
+                run(
+                    Workspace.LAYER_STYLE,
+                    """{"layer": "野外点", "style": {"field": "深度", "ranges": [{"from": 0, "to": 2.5, "color": "#2C7BB6"}, {"from": 2.5, "to": 40, "color": "#D7191C"}], "method": "manual"}}""",
+                ),
+            ),
+        )!!
+        assertEquals("manual", typed.getValue("method").jsonPrimitive.content)
+        assertEquals(listOf(0.0, 2.5, 40.0), typed.getValue("ranges").jsonArray.map { it.jsonObject.getValue("from").jsonPrimitive.double } + 40.0)
+        assertIs<Outcome.Failed>(
+            run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "深度", "ranges": [{"from": 0, "to": 5, "color": "#000000"}], "method": "by eye"}}"""),
+            "an unknown method",
+        )
         assertIs<Outcome.Failed>(
             run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"field": "点名", "ranges": [{"from": 0, "to": 5, "color": "#000000"}]}}"""),
             "ranges need a number field",

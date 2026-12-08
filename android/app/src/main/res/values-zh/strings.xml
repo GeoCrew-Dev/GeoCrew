@@ -474,6 +474,17 @@
     <string name="style_equal">等距</string>
     <string name="style_quantile">分位数</string>
     <string name="style_natural">自然分组</string>
+    <string name="style_manual">手动</string>
+    <string name="style_bounds_change">改分界</string>
+    <string name="style_bounds_title">手动改分界</string>
+    <string name="style_bounds_hint">从小到大填，相邻两个数之间是一级。比第一个小、比最后一个大的值算「其他」。</string>
+    <string name="style_bounds_order">要一个比一个大</string>
+    <string name="style_bounds_more">多一级</string>
+    <string name="style_bounds_fewer">少一级</string>
+    <string name="ramp_blue_red">蓝到红</string>
+    <string name="ramp_green_yellow_red">绿黄红</string>
+    <string name="ramp_white_black">白到黑</string>
+    <string name="ramp_shades">单色由浅到深</string>
     <string name="style_ramp">色带</string>
     <string name="line_untitled">线 %1$d</string>
     <string name="area_untitled">面 %1$d</string>

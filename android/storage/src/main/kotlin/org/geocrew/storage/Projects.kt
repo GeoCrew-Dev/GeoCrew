@@ -555,7 +555,7 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label", "attitude")
 
 // How a graduated style's ranges were made, for the style dialog to make them so again.
-private val BREAK_METHODS = setOf("equal", "quantile", "natural")
+private val BREAK_METHODS = setOf("equal", "quantile", "natural", "manual")
 
 // The field types a graduated style can range over.
 private val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -681,7 +681,7 @@ class Project internal constructor(
      * "color"}], each value once, at most 100) features are coloured by that
      * field's value, the rest in the colour; with a number field and "ranges"
      * ([{"from", "to", "color"}], at most 100) by the range the value falls
-     * in, "method" saying how they were made (equal, quantile or natural). "label" names the field whose
+     * in, "method" saying how they were made (equal, quantile, natural, or manual for bounds typed by hand). "label" names the field whose
      * values label the features, empty for none; without it the name field
      * labels them. "attitude" true draws each feature's attitude as a symbol,
      * for a point layer with dip direction and dip fields (see Attitudes). An
