@@ -169,12 +169,27 @@ func (v *V1) RemoveMember(ctx context.Context, workspaceID, actor, target string
 }
 
 func (v *V1) TransferLeader(ctx context.Context, workspaceID, actor, to string) error {
+	if actor == "" {
+		return store.ErrForbidden
+	}
+	return v.transferLeader(ctx, workspaceID, actor, to)
+}
+
+// AdminTransferLeader makes another current member the leader on the server
+// operator's word, for a leader who lost their phone (protocol 5.1, 5.3).
+// The audit entry has an empty by: no member did it.
+func (v *V1) AdminTransferLeader(ctx context.Context, workspaceID, to string) error {
+	return v.transferLeader(ctx, workspaceID, "", to)
+}
+
+// transferLeader moves the leadership to to; an empty actor is the operator.
+func (v *V1) transferLeader(ctx context.Context, workspaceID, actor, to string) error {
 	tx, ws, acc, err := v.begin(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if actor != ws.Leader {
+	if actor != "" && actor != ws.Leader {
 		return store.ErrForbidden
 	}
 	if _, ok := acc.Members[to]; !ok {
@@ -188,7 +203,7 @@ func (v *V1) TransferLeader(ctx context.Context, workspaceID, actor, to string) 
 	}
 	// Both now may do something else (protocol 10.2).
 	if _, err := tx.ExecContext(ctx, `UPDATE v1_members SET access_version = access_version + 1 WHERE workspace_id = ? AND id IN (?, ?)`,
-		ws.ID, actor, to); err != nil {
+		ws.ID, ws.Leader, to); err != nil {
 		return err
 	}
 	if err := v.audit(ctx, tx, ws.ID, actor, v1.AuditTransferLeader, to, nil, v.clock()); err != nil {

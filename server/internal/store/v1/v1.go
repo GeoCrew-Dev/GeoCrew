@@ -530,3 +530,18 @@ type Store interface {
 	// the newest), at most limit entries (1 to 100). Only the leader may read it.
 	Audit(ctx context.Context, workspaceID, actor string, before int64, limit int) ([]AuditEntry, error)
 }
+
+// Summary sums up one team for the operator console (protocol v1 teams;
+// the v0 workspaces have their own store).
+type Summary struct {
+	Workspace Workspace
+	// Members counts the members not removed; Leader is the leader's nickname.
+	Members int
+	Leader  string
+	// Rows counts the rows not deleted, attachments not among them; Changes is the last seq.
+	Rows    int
+	Changes int64
+	// LastSeen is the latest request of any of the team's devices; zero
+	// before the first.
+	LastSeen time.Time
+}

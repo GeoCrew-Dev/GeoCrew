@@ -2190,7 +2190,7 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
-        "404": { description: "not_found: no attachment the caller can see refers to the file; not_uploaded: one does, but the file is not up yet", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "not_found: no attachment the caller can see refers to the file (a deleted attachment, or one on a deleted row, does not count until restored); not_uploaded: one does, but the file is not up yet", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
 components:
   securitySchemes:

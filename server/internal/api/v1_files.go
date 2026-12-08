@@ -142,9 +142,15 @@ func (s *Server) v1GetFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	h := w.Header()
-	// Content-addressed: the bytes behind a hash never change. The type is sniffed; the attachment row has the real one.
+	// Content-addressed: the bytes behind a hash never change.
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	h.Set("ETag", `"`+sha+`"`)
+	// Never shown as a page under the server's own address: anyone who may attach can upload HTML, and a browser
+	// signed in to the web pages sends its cookie along (review finding 4). The attachment row has the real type.
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Disposition", "attachment")
+	h.Set("Content-Security-Policy", "sandbox")
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
 

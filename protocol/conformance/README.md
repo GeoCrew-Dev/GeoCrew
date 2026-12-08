@@ -1,6 +1,6 @@
 # 协议一致性检查
 
-从外部（只用 HTTP 和 WebSocket）检查一个服务端是否按[协议 v0](../docs/protocol-v0.md)工作。自己实现服务端、改了官方服务端，或者升级前想确认新版本没有破坏客户端，都可以跑一遍。
+从外部（只用 HTTP 和 WebSocket）检查一个服务端是否按[协议 v0](../docs/protocol-v0.md)和[协议 v1](../docs/protocol-v1.md)工作。服务端没有 `/api/v1/info` 时，v1 的检查都跳过。自己实现服务端、改了官方服务端，或者升级前想确认新版本没有破坏客户端，都可以跑一遍。
 
 ```
 go run github.com/GeoCrew-Dev/GeoCrew/protocol/conformance@latest -server https://geo.example.org
@@ -14,6 +14,7 @@ go run github.com/GeoCrew-Dev/GeoCrew/protocol/conformance@latest -server https:
 - 新建一个名为 `conformance 日期 时间` 的工作组，再用小写邀请码加入一位组员；
 - 检查鉴权和错误格式、组长和组员各自看到的信息、提交与重复提交、同一请求里 id 重复、`updated_by` 由服务端填写、按 `version`、`updated_at` 定胜负和 `stale` 带回当前版本、历史版本、分页拉取和删除、只读角色、最后一位组长、共享设置的版本和 `409 stale`、附件的 201 / 204 / HEAD / 哈希不符 / Range、实时通道的 `hello`、位置转发和 `feature_changed`，以及声明了相应能力时的讨论（重试、`409 id_conflict`、删除留痕）、紧急消息、点名、查看链接（只读、越界时长、撤销）和 GPX 导出（轨迹按 `times_s` 给每个点时间）；
 - 最后重置邀请码并吊销那位组员。
+- 协议 v1（前面标"v1 §"）：读 `/api/v1/info`，另建一个工作区再加入一位组员，检查令牌、改名和归档、重置邀请码、成员和转移码、身份（`base_version`、图层覆盖、身份的图层默认覆盖）、共享图层和结构变更（`409 stale`、`id_taken`、`name_taken`）、提交和重复提交、同一字段的并发修改和处理冲突、`/access`、工作区类型、分块上传和下载文件、聊天（大厅、频道、私信、同一 ID 重发）、团队的模型服务和对话记录、操作日志、实时通道和网页登录（会话 Cookie、`X-GeoCrew-Web`、不缓存）。
 
 注意：
 
@@ -21,4 +22,4 @@ go run github.com/GeoCrew-Dev/GeoCrew/protocol/conformance@latest -server https:
 - 协议没有删除工作组的接口，检查完会留下这个工作组（组员已吊销）；官方服务端可以用运维命令 `admin delete` 清理，或者直接用一个临时数据目录。
 - 新建和加入按客户端地址限流，遇到 `429` 会按 `Retry-After` 等一次再试。
 
-本仓库的 CI 会拉取官方服务端最新代码，用临时数据目录启动后跑这套检查，协议文档和服务端实现一旦对不上就会发现。
+本仓库的 CI（`.github/workflows/protocol.yml`）在改了 `protocol/` 或 `server/` 时，用同一次提交里的 `server/` 编出服务端，以临时数据目录启动后跑这套检查，协议文档和服务端实现一旦对不上就会发现。

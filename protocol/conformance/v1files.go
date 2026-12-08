@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -22,8 +23,9 @@ type v1Upload struct {
 func (s *suite) v1FileChecks() []check {
 	file := []byte(fmt.Sprintf("GeoCrew conformance %s: a photo's bytes", randomID()))
 	sha, size := sha256Hex(file), int64(len(file))
-	layer, row := randomID(), randomID()
+	layer, row, attachment := randomID(), randomID(), randomID()
 	var upload string
+	var seq int64 // the workspace's seq after the last change these checks pushed
 	ready := func() error {
 		if s.v1 == nil || s.v1.member == "" {
 			return skipped("没有建好 v1 的测试工作区")
@@ -85,7 +87,7 @@ func (s *suite) v1FileChecks() []check {
 			}
 			return nil
 		}},
-		{section: "v1 §9.2", name: "没有附件行引用的文件下载返回 404；引用了、没传完返回 404 not_uploaded；最后一块返回 201，之后能下载，支持 Range", v1: true, run: func() error {
+		{section: "v1 §9.2", name: "没有附件行引用的文件下载返回 404；引用了、没传完返回 404 not_uploaded；最后一块返回 201，之后能下载（按 application/octet-stream 和 attachment），支持 Range", v1: true, run: func() error {
 			if err := ready(); err != nil {
 				return err
 			}
@@ -111,7 +113,7 @@ func (s *suite) v1FileChecks() []check {
 			edit := func(v any) map[string]any { return map[string]any{"value": v, "edited_at": at} }
 			changes := []any{
 				map[string]any{"id": randomID(), "layer": layer, "row": row, "base_seq": 0, "set": map[string]any{"f1": edit("D001")}},
-				map[string]any{"id": randomID(), "layer": "attachments", "row": randomID(), "base_seq": 0, "set": map[string]any{
+				map[string]any{"id": randomID(), "layer": "attachments", "row": attachment, "base_seq": 0, "set": map[string]any{
 					"target_layer": edit(layer), "target_row": edit(row), "file": edit(sha), "type": edit("image/jpeg"), "size": edit(size), "name": edit("D001.jpg")}},
 			}
 			if r, err = s.c.do(http.MethodPost, v1Path(s.v1.ws, "/rows"), s.v1.leader, map[string]any{"client_now": nowish().Format(time.RFC3339), "changes": changes}, nil); err != nil {
@@ -120,6 +122,13 @@ func (s *suite) v1FileChecks() []check {
 			if err := expect(r, http.StatusOK, ""); err != nil {
 				return fmt.Errorf("提交附件行：%w", err)
 			}
+			var pushed struct {
+				Seq int64 `json:"seq"`
+			}
+			if err := r.json(&pushed); err != nil {
+				return err
+			}
+			seq = pushed.Seq
 			if r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/files/"+sha), s.v1.member, nil, nil); err != nil {
 				return err
 			}
@@ -145,6 +154,9 @@ func (s *suite) v1FileChecks() []check {
 			if !bytes.Equal(r.body, file) {
 				return fmt.Errorf("下载的内容和上传的不一样：%s", clip(r.body))
 			}
+			if t, d := r.header.Get("Content-Type"), r.header.Get("Content-Disposition"); t != "application/octet-stream" || !strings.HasPrefix(d, "attachment") {
+				return fmt.Errorf("下载应按 application/octet-stream、Content-Disposition: attachment 返回，实际是 %q、%q", t, d)
+			}
 			if r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/files/"+sha), s.v1.member, nil, map[string]string{"Range": "bytes=5-9"}); err != nil {
 				return err
 			}
@@ -153,6 +165,55 @@ func (s *suite) v1FileChecks() []check {
 			}
 			if !bytes.Equal(r.body, file[5:10]) {
 				return fmt.Errorf("Range 取到的内容不对：%q", r.body)
+			}
+			return nil
+		}},
+		{section: "v1 §9.2", name: "附件行删除了、或者它挂的行删除了，文件下载返回 404 not_found；恢复后又能下载", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			if seq == 0 {
+				return skipped("上一条检查没有提交附件行")
+			}
+			steps := []struct {
+				layer, row string
+				deleted    bool
+				status     int
+				code, what string
+			}{
+				{"attachments", attachment, true, http.StatusNotFound, "not_found", "删除附件以后"},
+				{"attachments", attachment, false, http.StatusOK, "", "恢复附件以后"},
+				{layer, row, true, http.StatusNotFound, "not_found", "删除附件挂的行以后"},
+				{layer, row, false, http.StatusOK, "", "恢复那一行以后"},
+			}
+			for i, step := range steps {
+				at := nowish().Add(time.Duration(i-40) * time.Second).Format(time.RFC3339)
+				change := map[string]any{"id": randomID(), "layer": step.layer, "row": step.row, "base_seq": seq,
+					"delete": map[string]any{"value": step.deleted, "edited_at": at}}
+				r, err := s.c.do(http.MethodPost, v1Path(s.v1.ws, "/rows"), s.v1.leader, map[string]any{"client_now": nowish().Format(time.RFC3339), "changes": []any{change}}, nil)
+				if err != nil {
+					return err
+				}
+				if err := expect(r, http.StatusOK, ""); err != nil {
+					return fmt.Errorf("%s：提交：%w", step.what, err)
+				}
+				var out struct {
+					Results []v1PushResult `json:"results"`
+					Seq     int64          `json:"seq"`
+				}
+				if err := r.json(&out); err != nil {
+					return err
+				}
+				if len(out.Results) != 1 || out.Results[0].Status != "applied" {
+					return fmt.Errorf("%s：修改应被接受：%s", step.what, clip(r.body))
+				}
+				seq = out.Seq
+				if r, err = s.c.do(http.MethodGet, v1Path(s.v1.ws, "/files/"+sha), s.v1.member, nil, nil); err != nil {
+					return err
+				}
+				if err := expect(r, step.status, step.code); err != nil {
+					return fmt.Errorf("%s下载：%w", step.what, err)
+				}
 			}
 			return nil
 		}},

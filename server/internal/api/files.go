@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/blob"
@@ -68,9 +69,30 @@ func (s *Server) getFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	h := w.Header()
-	h.Set("Content-Type", meta.ContentType)
+	// Only pictures, sound and video keep the type the uploader gave; anything else (HTML above all) is a download, so
+	// no uploaded file runs as a page under the server's own address. SVG can carry script and counts as anything else.
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox")
+	if mt, _, _ := mime.ParseMediaType(meta.ContentType); inlineType(mt) {
+		h.Set("Content-Type", meta.ContentType)
+	} else {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", "attachment")
+	}
 	// Content-addressed: the bytes behind a hash never change.
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	h.Set("ETag", `"`+sha+`"`)
 	http.ServeContent(w, r, "", meta.CreatedAt, f)
+}
+
+// inlineType reports whether a stored file of media type mt may be shown in place: pictures, sound and video, but
+// none that is XML underneath (SVG, and any other "+xml" type), which can carry script.
+func inlineType(mt string) bool {
+	switch {
+	case strings.HasSuffix(mt, "+xml"):
+		return false
+	case strings.HasPrefix(mt, "image/"), strings.HasPrefix(mt, "audio/"), strings.HasPrefix(mt, "video/"):
+		return true
+	}
+	return false
 }

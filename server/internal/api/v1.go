@@ -19,8 +19,10 @@ import (
 // (sections 3.3, 3.4) and the workspace itself (5.1).
 
 // v1Capabilities are the v1 features served so far (protocol 3.3): rows,
-// merge and conflicts with members and permissions (sections 4-8).
-var v1Capabilities = []string{"sync", "chat", "web", "ai"}
+// merge and conflicts with members and permissions (sections 4-8),
+// attachments (9), the realtime channel (10), chat (11), the web console
+// (12) and the team's AI service (13).
+var v1Capabilities = []string{"sync", "files", "realtime", "chat", "web", "ai"}
 
 func (s *Server) v1Routes(mux *http.ServeMux, joins *limiter) {
 	mux.HandleFunc("GET /api/v1/info", s.v1Info)
