@@ -202,7 +202,8 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             EXPORT, "Export project",
-            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK), " +
+            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
+                "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "language (zh or en) names the coordinate columns of CSV and Excel",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",
@@ -228,12 +229,22 @@ class Workspace(private val projects: Projects) {
                 return@WorkspaceAction ActionResult.Failed(GPX_SHAPES, "GPX holds points and lines only")
             }
             val exports = Exports(projects.exports)
-            val file = if (projects.isOnline(project.name)) {
-                projects.exportable(project) { exports.export(it, format, layer, language) }
-            } else {
-                exports.export(project, format, layer, language)
+            // In GBK, the text it cannot hold is left out of the file: said, so the user knows.
+            var lost: Exports.Unencodable? = null
+            val write = { p: Project ->
+                if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
+                exports.export(p, format, layer, language)
             }
-            ActionResult.Done(buildJsonObject { put("path", file.path) })
+            val file = if (projects.isOnline(project.name)) projects.exportable(project, write) else write(project)
+            ActionResult.Done(
+                buildJsonObject {
+                    put("path", file.path)
+                    lost?.let { l ->
+                        put("unencodable", l.count)
+                        putJsonArray("unencodable_examples") { l.examples.forEach { add(it) } }
+                    }
+                },
+            )
         },
         WorkspaceAction(
             FIELD_ADD, "Add field", "Adds a field to a layer of the open project; no layer may have unsaved edits",

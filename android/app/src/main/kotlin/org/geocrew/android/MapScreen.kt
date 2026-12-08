@@ -369,6 +369,8 @@ fun MapScreen(
     var ai by remember { mutableStateOf(false) }
     var aiModel by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<File?>(null) }
+    // What of the text the last export in GBK could not hold.
+    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     val syncFailures = syncTexts()
     val syncedText = stringResource(R.string.team_synced)
     val dissolvedText = stringResource(R.string.sync_archived)
@@ -1616,7 +1618,10 @@ fun MapScreen(
     // The whole project, in a format chosen from the list.
     fun export(format: String) = once {
         when (val outcome = graph.invoke(Workspace.EXPORT, buildJsonObject { put("format", format); put("language", AppLanguage.speaking(context)) })) {
-            is Outcome.Done -> exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
+            is Outcome.Done -> {
+                lostInGbk = unencodableOf(outcome.output.jsonObject)
+                exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
+            }
             else -> failure = texts.of(outcome)
         }
     }
@@ -1651,6 +1656,7 @@ fun MapScreen(
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
                 val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, attributionText.takeIf { key != null }, density)
+                lostInGbk = null
                 if (file != null) exported = file else failure = screenshotFailedText
             }
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
@@ -2368,7 +2374,7 @@ fun MapScreen(
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(stringResource(R.string.exported, file.path)) },
+            text = { Text(exportedText(file.path, lostInGbk)) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null
