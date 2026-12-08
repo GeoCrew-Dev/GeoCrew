@@ -38,6 +38,7 @@
 | backlog：DEM 分层设色选色带 | 本地已提交 | feat(android): pick the colours a relief runs through |
 | backlog：栅格之间调上下顺序 | 本地已提交 | feat(android): move rasters up and down among themselves |
 | backlog：分类样式的取值不在界面线程上排 | 本地已提交 | perf(android): sort a categorized style's values off the main thread |
+| backlog：合规清单里核对 Copernicus DEM、AWS 地形瓦片的署名，写明 AI 对话保留期限 | 本地已提交 | docs: write down the Copernicus DEM credit and the AI log retention |
 
 ## 手机上要看什么
 
@@ -120,6 +121,8 @@
 
 - 分类取值在后台排：没在大图层上量过快了多少；读图层本身（`layer.features`）照旧一次读完。
 
+- Copernicus DEM 署名：只读了 GLO-30 的许可 PDF（Copernicus 数据空间站点上的那份），GLO-90 和欧洲 EEA-10 各有自己的许可，没核对。AWS 地形瓦片：joerd 的署名文件没给短署名，地图上只用国内数据时列哪几句（大概是 SRTM、GMTED2010、ETOPO1 三句）没定，要等真接入这个图源时再定。
+
 ## 待负责人决定
 
 - 任务 2：失败码 too_large 在通用对照（MapSupport.kt）里已有一句「太大了，服务器不收」，说的是服务器，用在解压上不对。文件管理器里单独用了「解出来的文件太大或太多，手机上放不下」。要不要把通用的那句改成不提服务器的说法。
@@ -135,3 +138,4 @@
 - backlog「把工程搬到 /sdcard/GeoCrew」没做：没保存的改动按工程路径记日志，搬走就对不上；团队工程的副本会被当成新工程（打开副本时自立门户），搬家可能让团队工程脱离团队；还要定重名时怎么办、旧目录里的留不留、搬完要不要重启同勘。这几样要负责人定了再做。
 - 给 AI 的手册里「每次都带上的十几个常用工具」是哪些，代码里留给调用方传，没有定；手册用英文写（和动作说明一致），要不要中文请负责人定。
 - backlog「大图层的取值放到存储层用 DISTINCT 查」只做了一半（挪到后台线程）：样式页打开时本来就读整个图层，分级要用全部数值，单把分类取值改成 DISTINCT 省不下读图层这一步；要省得先定样式页按需向存储层取数据（分类取值、分级的统计）的做法，算设计改动，请负责人定。
+- 合规清单里 AI 对话的保留期限：现在代码是组长定 1 到 30 天、默认 7 天，我照实写进清单，原来的"待定"改成"够不够待负责人确认"。
