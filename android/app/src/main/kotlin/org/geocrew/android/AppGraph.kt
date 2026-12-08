@@ -75,6 +75,9 @@ class AppGraph(private val app: Application) {
     val ai = AiSettings(app)
     val registry = ActionRegistry()
 
+    /** The map's view tools as actions, reaching the map while it shows. */
+    val mapActions = MapActions()
+
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
 
@@ -144,6 +147,7 @@ class AppGraph(private val app: Application) {
         projects.putAwayLeftovers(except = null)
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
+        mapActions.actions.forEach(registry::register)
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
         @Suppress("DEPRECATION") // with all-files access the shared storage is read by path
