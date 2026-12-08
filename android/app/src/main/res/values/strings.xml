@@ -849,7 +849,14 @@
     <string name="chat_not_sent">Could not send</string>
     <string name="chat_discard">Do not send</string>
     <string name="chat_place">Location</string>
-    <string name="chat_feature">A point on the map</string>
+    <string name="chat_feature">A feature on the map</string>
+    <string name="chat_mention">Mention a teammate</string>
+    <string name="chat_mention_title">Mention who?</string>
+    <string name="chat_send_feature">Send to chat</string>
+    <string name="chat_send_feature_title">Send it to</string>
+    <string name="chat_no_channel_to_send">There\'s no channel you can write in</string>
+    <string name="chat_feature_not_saved">Save this feature first, then send it</string>
+    <string name="chat_feature_sent">Sent to %1$s</string>
     <string name="chat_hidden">You cannot see this</string>
     <string name="chat_earlier">Earlier messages</string>
     <string name="chat_empty">No messages yet</string>

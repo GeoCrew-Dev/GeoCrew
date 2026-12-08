@@ -267,6 +267,8 @@ fun MapScreen(
     // Cancelling a drawing that has changes asks first.
     var cancellingDrawing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    // A team project's feature on its way into the chat: its layer, fid and what it is called.
+    var sendingToChat by remember { mutableStateOf<Triple<String, Long, String>?>(null) }
     // The selected feature's attachments, once read (feature.attachments).
     var selectedFiles by remember { mutableStateOf<List<JsonObject>?>(null) }
     LaunchedEffect(selected) {
@@ -2211,17 +2213,18 @@ fun MapScreen(
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
             val name = nameField(collection)?.let { (properties[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }
+            // Without a name, what it is and its number: point, line or area.
+            val title = name ?: stringResource(
+                when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
+                    "LineString", "MultiLineString" -> R.string.line_untitled
+                    "Polygon", "MultiPolygon" -> R.string.area_untitled
+                    else -> R.string.feature_untitled
+                },
+                fid,
+            )
             FeatureForm(
                 handOut = !online,
-                // Without a name, what it is and its number: point, line or area.
-                title = name ?: stringResource(
-                    when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
-                        "LineString", "MultiLineString" -> R.string.line_untitled
-                        "Polygon", "MultiPolygon" -> R.string.area_untitled
-                        else -> R.string.feature_untitled
-                    },
-                    fid,
-                ),
+                title = title,
                 fields = formFields(collection),
                 properties = properties,
                 coordinates = coordinatesOf(feature),
@@ -2239,6 +2242,14 @@ fun MapScreen(
                     selected = null
                     moving = layer to fid
                 },
+                onShare = if (linked) {
+                    {
+                        selected = null
+                        sendingToChat = Triple(layer, fid, title)
+                    }
+                } else {
+                    null
+                },
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {
                         selected = null
@@ -2255,6 +2266,12 @@ fun MapScreen(
                 importFile = { importAttachment(context, graph, it) },
                 fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
             )
+        }
+    }
+    sendingToChat?.let { (layer, fid, title) ->
+        SendToChatDialog(graph, layer, fid, title, onDismiss = { sendingToChat = null }) { channel ->
+            sendingToChat = null
+            scope.launch { snackbar.showSnackbar(context.getString(R.string.chat_feature_sent, channel)) }
         }
     }
     // The clinometer for the moment, from the measuring tools: nothing is recorded.

@@ -802,7 +802,14 @@
     <string name="chat_not_sent">没能发出</string>
     <string name="chat_discard">不发了</string>
     <string name="chat_place">位置</string>
-    <string name="chat_feature">地图上的一个点</string>
+    <string name="chat_feature">地图上的一个要素</string>
+    <string name="chat_mention">@ 队友</string>
+    <string name="chat_mention_title">@ 谁</string>
+    <string name="chat_send_feature">发到聊天</string>
+    <string name="chat_send_feature_title">发到哪里</string>
+    <string name="chat_no_channel_to_send">没有能发消息的频道</string>
+    <string name="chat_feature_not_saved">这个要素还没存好，存好后再发</string>
+    <string name="chat_feature_sent">已发到「%1$s」</string>
     <string name="chat_hidden">你看不到这项内容</string>
     <string name="chat_earlier">更早的消息</string>
     <string name="chat_empty">还没有消息</string>
