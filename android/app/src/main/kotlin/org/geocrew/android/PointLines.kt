@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,11 +34,37 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.Workspace
 
-/** What the user is told when joining points failed with [code]. */
-fun pointLinesProblem(code: String?): Int = when (code) {
+/** The tools under 分析 that make one feature of a layer's features, of all or of each value of a field. */
+enum class GroupTool(
+    val action: String,
+    val icon: ImageVector,
+    val title: Int,
+    val named: Int,
+    val body: Int,
+    val noLayers: Int,
+    val nothing: Int,
+    val failed: Int,
+    val by: Int,
+    val one: Int,
+    // Whether the features go in an order, of a field or as added.
+    val ordered: Boolean,
+) {
+    POINT_LINES(
+        Workspace.POINT_LINES, Icons.AutoMirrored.Rounded.ShowChart, R.string.tool_point_lines, R.string.point_lines_name,
+        R.string.point_lines_body, R.string.point_lines_no_layers, R.string.point_lines_nothing, R.string.point_lines_failed,
+        R.string.point_lines_by, R.string.point_lines_one, ordered = true,
+    ),
+    HULL(
+        Workspace.HULL, Icons.Rounded.BubbleChart, R.string.tool_hull, R.string.hull_name, R.string.hull_body, R.string.hull_no_layers,
+        R.string.hull_nothing, R.string.hull_failed, R.string.hull_by, R.string.hull_one, ordered = false,
+    ),
+}
+
+/** What the user is told when [tool] failed with [code]. */
+fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
-    Workspace.NOTHING_TO_SIMPLIFY -> R.string.point_lines_nothing
-    else -> R.string.point_lines_failed
+    Workspace.NOTHING_TO_SIMPLIFY -> tool.nothing
+    else -> tool.failed
 }
 
 /**
@@ -44,11 +72,18 @@ fun pointLinesProblem(code: String?): Int = when (code) {
  * points, the field they go in order of (or the order they were added) and
  * the field that says which line each is on (or one line for all), made with
  * the action layer.point_lines from what is saved, its count field named in
- * the app's language.
+ * the app's language. With [tool] HULL, the convex hull (凸包) of a layer's
+ * features, of all or of each value of a field, with layer.hull.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+fun PointLinesDialog(
+    graph: AppGraph,
+    layers: List<StatLayer>,
+    onDismiss: () -> Unit,
+    tool: GroupTool = GroupTool.POINT_LINES,
+    onDone: (about: JsonObject, name: String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
@@ -57,7 +92,7 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val defaultName = stringResource(R.string.point_lines_name, layer?.name.orEmpty())
+    val defaultName = stringResource(tool.named, layer?.name.orEmpty())
     val name = typedName ?: defaultName
     val valid = layer != null && name.isNotBlank() && !running
     // A row of chips: the first says what happens with no field, then the layer's fields.
@@ -77,8 +112,8 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
     }
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.AutoMirrored.Rounded.ShowChart, null) },
-        title = { Text(stringResource(R.string.tool_point_lines)) },
+        icon = { Icon(tool.icon, null) },
+        title = { Text(stringResource(tool.title)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -89,7 +124,7 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
                     problem = null
                     scope.launch {
                         val made = graph.invoke(
-                            Workspace.POINT_LINES,
+                            tool.action,
                             buildJsonObject {
                                 put("layer", l)
                                 order?.let { put("order", it) }
@@ -101,8 +136,8 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
                         running = false
                         when (made) {
                             is Outcome.Done -> onDone(made.output.jsonObject, name.trim())
-                            is Outcome.Failed -> problem = pointLinesProblem(made.code)
-                            else -> problem = R.string.point_lines_failed
+                            is Outcome.Failed -> problem = pointLinesProblem(made.code, tool)
+                            else -> problem = tool.failed
                         }
                     }
                 },
@@ -110,7 +145,7 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (layers.isEmpty()) Text(stringResource(R.string.point_lines_no_layers))
+                if (layers.isEmpty()) Text(stringResource(tool.noLayers))
                 if (layers.isNotEmpty()) {
                     Text(stringResource(R.string.stats_layer), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,8 +164,8 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
                             )
                         }
                     }
-                    FieldChips(R.string.point_lines_order, R.string.point_lines_added, order) { order = it; problem = null }
-                    FieldChips(R.string.point_lines_by, R.string.point_lines_one, by) { by = it; problem = null }
+                    if (tool.ordered) FieldChips(R.string.point_lines_order, R.string.point_lines_added, order) { order = it; problem = null }
+                    FieldChips(tool.by, tool.one, by) { by = it; problem = null }
                     OutlinedTextField(
                         value = name,
                         onValueChange = { typedName = it },
@@ -140,7 +175,7 @@ fun PointLinesDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> 
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        stringResource(R.string.point_lines_body),
+                        stringResource(tool.body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

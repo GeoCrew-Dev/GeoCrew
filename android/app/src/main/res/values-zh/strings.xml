@@ -355,6 +355,15 @@
     <string name="vertices_body">在每条已保存的线、每个已保存的面的每个折点上生成一个点，带着原来的值和它是第几个折点（从 1 数起），放进一个新的点图层。面的每一圈回到起点的那个点不重复生成。原图层不变。没保存的修改不算。</string>
     <string name="vertices_failed">没能把折点转成点。</string>
     <string name="ai_action_layer_vertices">在图层每条线、每个面的每个折点上生成点图层</string>
+    <string name="tool_hull">凸包</string>
+    <string name="hull_name">%1$s_凸包</string>
+    <string name="hull_by">按哪个字段分开</string>
+    <string name="hull_one">全部一个</string>
+    <string name="hull_body">把已保存的要素（全部，或按某个字段的每个值分开）用一个没有凹角的最小的面围起来，记下各围了几个要素，放进一个新的面图层，比如每种岩性的采样范围。没保存的修改不算。</string>
+    <string name="hull_no_layers">工程里还没有图层。</string>
+    <string name="hull_nothing">这些要素围不出面：不到三个点，或者都在一条直线上。</string>
+    <string name="hull_failed">没能生成凸包。</string>
+    <string name="ai_action_layer_hull">用图层的要素（全部或按字段的每个值）生成凸包面图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

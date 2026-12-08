@@ -685,6 +685,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            HULL, "Convex hull",
+            "Adds a layer of areas to the open project: the convex hull (the smallest area with no inward corner that holds them) of " +
+                "the saved features of a layer, of all of them, or of those of each value of field by (those with no value one more), " +
+                "with the value of by and the number of features in a field named in the language given (要素数 for zh, features for " +
+                "en; numbered when by has that name), in the layer's CRS, taken in the layer's own coordinates, named name (numbered " +
+                "when taken; the layer's name and _hull unless given). Features that span no area (fewer than three points, or all on " +
+                "a line) are left out. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, HULL_PARAMS, """{"layer": "野外点", "by": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_hull"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                hullLayer(project, layer, by, name, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area spanned")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             VERTICES, "Vertices to points",
             "Adds a layer of points to the open project: each vertex of each saved line or area of a layer (part after part, ring " +
                 "after ring; the point that closes a ring left out), with the feature's values and its place along the feature (1 for " +
@@ -1541,6 +1565,9 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** The convex hull of a layer's features, of all or of each value of a field. */
+        const val HULL = "layer.hull"
+
         /** Each vertex of the lines and areas of a layer as a point. */
         const val VERTICES = "layer.vertices"
 
@@ -1692,6 +1719,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val HULL_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "by": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val COUNT_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],

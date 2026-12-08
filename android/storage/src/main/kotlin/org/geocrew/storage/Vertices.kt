@@ -40,9 +40,11 @@ fun verticesOf(geometry: JsonObject?): List<JsonArray> {
     }
 }
 
-/** [base], or the first of base2, base3 and on that [taken] does not have. */
-fun freeField(base: String, taken: Collection<String>): String =
-    if (base !in taken) base else generateSequence(2) { it + 1 }.map { "$base$it" }.first { it !in taken }
+/** [base], or the first of base2, base3 and on that [taken] does not have, whatever the case of its letters. */
+fun freeField(base: String, taken: Collection<String>): String {
+    fun free(name: String) = taken.none { it.equals(name, ignoreCase = true) }
+    return if (free(base)) base else generateSequence(2) { it + 1 }.map { "$base$it" }.first { free(it) }
+}
 
 /**
  * Adds to [project] a new layer [name] of points: each vertex of each saved

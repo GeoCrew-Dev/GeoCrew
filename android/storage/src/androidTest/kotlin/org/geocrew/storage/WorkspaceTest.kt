@@ -561,6 +561,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theConvexHullOfTheFeaturesIsMadeForAllOrForEachValueOfAField() {
+        run(Workspace.CREATE, """{"name": "凸包", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val samples = listOf(
+            "114.3, 30.6" to "花岗岩", "114.32, 30.6" to "花岗岩", "114.31, 30.62" to "花岗岩", "114.31, 30.605" to "花岗岩",
+            "114.4, 30.6" to "灰岩", "114.41, 30.61" to "灰岩", "114.42, 30.62" to "灰岩",
+            "114.5, 30.5" to "",
+        )
+        for ((i, s) in samples.withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [${s.first}]}, "properties": {"点名": "D$i", "岩性": "${s.second}"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.HULL, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.HULL, """{"layer": "空点"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.HULL, """{"layer": "野外点", "by": "岩性", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_hull" }
+        assertEquals("POLYGON", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val hulls = output(run(Workspace.FEATURES, """{"layer": "野外点_hull"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("花岗岩" to 4), hulls.map { h -> h.getValue("properties").jsonObject.let { it.getValue("岩性").jsonPrimitive.content to it.getValue("要素数").jsonPrimitive.int } },
+            "the points on a line and the lone point span no area")
+        val ring = hulls.single().getValue("geometry").jsonObject.getValue("coordinates").jsonArray.single().jsonArray
+            .map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(listOf(listOf(114.3, 30.6), listOf(114.32, 30.6), listOf(114.31, 30.62), listOf(114.3, 30.6)), ring, "the point inside is no corner")
+
+        run(Workspace.HULL, """{"layer": "野外点", "language": "en", "name": "全部"}""")
+        val all = output(run(Workspace.FEATURES, """{"layer": "全部"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(8, all.getValue("properties").jsonObject.getValue("features").jsonPrimitive.int, "one for all")
+    }
+
+    @Test
     fun eachVertexOfTheLinesAndAreasIsMadeAPointNumberedAlongItsFeature() {
         run(Workspace.CREATE, """{"name": "折点转点", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

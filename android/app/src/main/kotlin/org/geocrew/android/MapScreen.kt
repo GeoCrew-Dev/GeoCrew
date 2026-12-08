@@ -368,6 +368,7 @@ fun MapScreen(
     var filling by remember { mutableStateOf(false) }
     var counting by remember { mutableStateOf(false) }
     var vertexing by remember { mutableStateOf(false) }
+    var hulling by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1850,6 +1851,7 @@ fun MapScreen(
             MapTool.LINES_TO_AREAS -> filling = true
             MapTool.COUNT_POINTS -> counting = true
             MapTool.VERTICES -> vertexing = true
+            MapTool.HULL -> hulling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2545,6 +2547,29 @@ fun MapScreen(
             onDismiss = { joining = false },
             onDone = { about, name ->
                 joining = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (hulling) {
+        // Every layer with a geometry on the map, with its fields as they read now (none is fine: one hull for all).
+        val hullable = layers.mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields)
+        }
+        PointLinesDialog(
+            graph = graph,
+            layers = hullable,
+            tool = GroupTool.HULL,
+            onDismiss = { hulling = false },
+            onDone = { about, name ->
+                hulling = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
