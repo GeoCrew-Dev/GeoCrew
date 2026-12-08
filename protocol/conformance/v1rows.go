@@ -287,5 +287,40 @@ func (s *suite) v1RowChecks() []check {
 			}
 			return nil
 		}},
+		{section: "v1 §7.2", name: "整数、实数字段只收 JSON 数字：带引号的 \"12\" 被拒（invalid_value），12 被接受", v1: true, run: func() error {
+			if err := ready(); err != nil {
+				return err
+			}
+			numbers := randomID()
+			body := map[string]any{"id": numbers, "name": "数字检查", "geometry_type": "Point", "crs": "EPSG:4490",
+				"fields": []any{map[string]any{"id": "n", "name": "深度", "type": "integer"}, map[string]any{"id": "x", "name": "高程", "type": "real"}}}
+			r, err := s.c.do(http.MethodPost, v1Path(s.v1.ws, "/layers"), s.v1.leader, body, nil)
+			if err != nil {
+				return err
+			}
+			if r.status != http.StatusOK && r.status != http.StatusCreated {
+				return fmt.Errorf("建图层：HTTP %d %s", r.status, clip(r.body))
+			}
+			now := nowish()
+			at := now.Add(-time.Minute).Format(time.RFC3339)
+			for _, c := range []struct {
+				field string
+				value any
+				ok    bool
+			}{{"n", "12", false}, {"x", "1.5", false}, {"n", 12, true}, {"x", 1.5, true}} {
+				res, err := push(s.v1.leader, map[string]any{"id": randomID(), "layer": numbers, "row": randomID(), "base_seq": 0,
+					"set": map[string]any{c.field: map[string]any{"value": c.value, "edited_at": at}}}, now)
+				if err != nil {
+					return err
+				}
+				if c.ok && res.Status != "applied" {
+					return fmt.Errorf("%s 写 %v 应被接受：%+v", c.field, c.value, res)
+				}
+				if !c.ok && (res.Status != "rejected" || res.Error != "invalid_value") {
+					return fmt.Errorf("%s 写带引号的 %v 应被拒（invalid_value）：%+v", c.field, c.value, res)
+				}
+			}
+			return nil
+		}},
 	}
 }
