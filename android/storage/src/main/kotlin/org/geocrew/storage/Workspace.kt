@@ -914,6 +914,40 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CUT_AT_POINTS, "Cut lines at points",
+            "Adds a layer of lines to the open project: the saved lines of layer cut where a saved point of at lies within metres " +
+                "(0 to 100; 1 unless given) of them, at the place on the line nearest the point, such as a route cut at its stations, " +
+                "each piece a feature with the line's values and its place along the line (1 for the first) in a field named in the " +
+                "language given (段序号 for zh, piece for en; numbered when taken); a line no point cuts is copied as it was, a piece " +
+                "keeps x and y only. Worked out in metres around the two layers, in layer's CRS, named name (numbered when taken; the " +
+                "layer's name and _cut unless given). Fails with not_lines for a layer of no lines, not_points for an at of no points " +
+                "and no_cut when no point is near enough a line. Neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CUT_AT_POINTS_PARAMS, """{"layer": "路线", "at": "野外点", "metres": 1, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val at = p.getValue("at").jsonPrimitive.content
+            for (l in listOf(layer, at)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 1.0
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_cut"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                cutLayer(project, layer, at, metres, name, language)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing")
+            } catch (e: NoCut) {
+                return@WorkspaceAction ActionResult.Failed(NO_CUT, e.message ?: "no cut")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             SMOOTH, "Smooth",
             "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
                 "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
@@ -1844,9 +1878,13 @@ class Workspace(private val projects: Projects) {
         const val CROSSINGS = "layer.crossings"
         const val SEGMENTS = "layer.segments"
         const val ONTO_LINE = "layer.onto_line"
+        const val CUT_AT_POINTS = "layer.cut_at_points"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
+
+        /** Failure code: no point lies near enough a line to cut it. */
+        const val NO_CUT = "no_cut"
 
         /** A copy of a layer's lines or areas with their corners cut, so they bend smoothly. */
         const val SMOOTH = "layer.smooth"
@@ -2042,6 +2080,11 @@ class Workspace(private val projects: Projects) {
         private val ALONG_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val CUT_AT_POINTS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "at"],
+                "properties": {"layer": {"type": "string"}, "at": {"type": "string"}, "metres": {"type": "number", "minimum": 0, "maximum": 100},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val ONTO_LINE_PARAMS = schema(

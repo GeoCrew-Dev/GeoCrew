@@ -379,6 +379,7 @@ fun MapScreen(
     var crossing by remember { mutableStateOf(false) }
     var segmenting by remember { mutableStateOf(false) }
     var projecting by remember { mutableStateOf(false) }
+    var cutting by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1872,6 +1873,7 @@ fun MapScreen(
             MapTool.CROSSINGS -> crossing = true
             MapTool.SEGMENTS -> segmenting = true
             MapTool.ONTO_LINE -> projecting = true
+            MapTool.CUT_AT_POINTS -> cutting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2700,6 +2702,23 @@ fun MapScreen(
             onDismiss = { projecting = false },
             onDone = { about, name ->
                 projecting = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (cutting) {
+        fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+        CutDialog(
+            graph = graph,
+            lines = kind("LINE"),
+            points = kind("POINT"),
+            onDismiss = { cutting = false },
+            onDone = { about, name ->
+                cutting = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

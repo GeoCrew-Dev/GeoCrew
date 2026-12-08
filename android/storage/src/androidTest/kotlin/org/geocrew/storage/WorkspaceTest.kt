@@ -779,6 +779,53 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLineIsCutAtThePlacesAlongItAndNowhereElse() {
+        fun p(x: Double, y: Double) = doubleArrayOf(x, y)
+        fun shape(pieces: List<List<DoubleArray>>) = pieces.map { piece -> piece.map { it.toList() } }
+        val line = listOf(p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0))
+        assertEquals(
+            listOf(listOf(listOf(0.0, 0.0), listOf(4.0, 0.0)), listOf(listOf(4.0, 0.0), listOf(10.0, 0.0), listOf(10.0, 5.0)), listOf(listOf(10.0, 5.0), listOf(10.0, 10.0))),
+            shape(cutLine(line, listOf(15.0, 4.0, 4.0000001))),
+            "in order, and places that close count once",
+        )
+        assertEquals(
+            listOf(listOf(listOf(0.0, 0.0), listOf(10.0, 0.0)), listOf(listOf(10.0, 0.0), listOf(10.0, 10.0))),
+            shape(cutLine(line, listOf(10.0))),
+            "at a vertex, no point twice",
+        )
+        assertEquals(shape(listOf(line)), shape(cutLine(line, listOf(0.0, 20.0, -3.0, 25.0))), "the ends and past them cut nothing")
+    }
+
+    @Test
+    fun aRouteIsCutAtItsStations() {
+        run(Workspace.CREATE, """{"name": "按点打断线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "观察点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "观察点"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.6]]}, "properties": {"名称": "R1"}}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.7], [114.32, 30.7]]}, "properties": {"名称": "R2"}}""")
+        run(Editing.ADD, """{"layer": "观察点", "geometry": {"type": "Point", "coordinates": [114.31, 30.6]}, "properties": {"点名": "D1"}}""")
+        run(Editing.ADD, """{"layer": "观察点", "geometry": {"type": "Point", "coordinates": [114.315, 30.60005]}, "properties": {"点名": "D2"}}""")
+        assertEquals("unsaved", (run(Workspace.CUT_AT_POINTS, """{"layer": "路线", "at": "观察点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.CUT_AT_POINTS, """{"layer": "观察点", "at": "观察点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.CUT_AT_POINTS, """{"layer": "路线", "at": "路线"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_CUT, (run(Workspace.CUT_AT_POINTS, """{"layer": "路线", "at": "观察点", "metres": 0}""") as Outcome.Failed).code, "D1 on, D2 5 m off")
+
+        run(Workspace.CUT_AT_POINTS, """{"layer": "路线", "at": "观察点", "metres": 1, "language": "zh"}""")
+        val one = output(run(Workspace.FEATURES, """{"layer": "路线_cut"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("R1" to 1, "R1" to 2, "R2" to 1), one.map { it.getValue("名称").jsonPrimitive.content to it.getValue("段序号").jsonPrimitive.int }.sortedBy { "${it.first}${it.second}" })
+
+        run(Workspace.CUT_AT_POINTS, """{"layer": "路线", "at": "观察点", "metres": 10, "name": "路线_10米"}""")
+        val pieces = output(run(Workspace.FEATURES, """{"layer": "路线_10米"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val r1 = pieces.filter { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content == "R1" }
+        assertEquals(3, r1.size, "D2 too, within 10 m")
+        val ends = r1.map { f -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { c -> c.jsonArray[0].jsonPrimitive.double } }
+        assertEquals(listOf(114.3, 114.31, 114.315, 114.32), ends.flatten().distinctBy { Math.round(it * 1e6) }.sorted().map { Math.round(it * 1e6) / 1e6 })
+    }
+
+    @Test
     fun thePlaceOnALineNearestAPointKnowsHowFarAlongAndWhichSide() {
         fun p(x: Double, y: Double) = doubleArrayOf(x, y)
         val lines = listOf(listOf(p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0)), listOf(p(20.0, 20.0)))
