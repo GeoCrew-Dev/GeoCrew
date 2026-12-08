@@ -13,6 +13,24 @@ class MapLabelsTest {
     private fun geometry(json: String): JsonObject = Json.parseToJsonElement(json).jsonObject
 
     @Test
+    fun aLongLineIsLabelledAgainAlongIt() {
+        assertEquals(listOf(0.5), MapLabels.repeatsAlong(500.0), "a short line once, in the middle")
+        assertEquals(listOf(0.5), MapLabels.repeatsAlong(5_000.0), "two would leave the middle bare: still one")
+        val five = MapLabels.repeatsAlong(10_000.0)
+        assertEquals(5, five.size)
+        assertEquals(0.5, five.first(), "the middle first")
+        assertEquals(listOf(0.1, 0.3, 0.5, 0.7, 0.9), five.sorted().map { Math.round(it * 10) / 10.0 })
+        assertEquals(7, MapLabels.repeatsAlong(1_000_000.0).size, "at most seven")
+        // About 11 km along the equator: five labels, each turned with the line, the first in the middle.
+        val placed = MapLabels.anchors(geometry("""{"type":"LineString","coordinates":[[0,0],[0.1,0]]}"""))
+        assertEquals(5, placed.size)
+        near(0.05, placed.first().first.first, 1e-9)
+        assertTrue(placed.all { it.third == "line" && kotlin.math.abs(it.second) < 1e-9 })
+        assertEquals(1, MapLabels.anchors(geometry("""{"type":"LineString","coordinates":[[0,0],[0.1,0]]}"""), repeat = false).size)
+        assertEquals(1, MapLabels.anchors(geometry("""{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]}""")).size, "an area once")
+    }
+
+    @Test
     fun darkLabelsGetALightHalo() {
         assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFFFFF.toInt()), "white text, black halo")
         assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFEB3B.toInt()), "yellow is light")
