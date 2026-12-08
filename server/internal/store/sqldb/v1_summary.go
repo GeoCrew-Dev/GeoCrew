@@ -38,7 +38,9 @@ func (v *V1) Summaries(ctx context.Context) ([]v1.Summary, error) {
 		if len(leader) > 0 {
 			s.Leader = leader[0]
 		}
-		if err := v.d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_rows WHERE workspace_id = ? AND deleted = ''`, id).Scan(&s.Rows); err != nil {
+		// The records: rows not deleted, a restored one among them; attachments are not records of their own.
+		if err := v.d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_rows WHERE workspace_id = ? AND layer_id <> ? AND (deleted = '' OR deleted LIKE ?)`,
+			id, v1.TableAttachments, `%"value":false%`).Scan(&s.Rows); err != nil {
 			return nil, err
 		}
 		if err := v.d.db.QueryRowContext(ctx, `SELECT last_seq FROM v1_workspaces WHERE id = ?`, id).Scan(&s.Changes); err != nil {
@@ -55,6 +57,13 @@ func (v *V1) Summaries(ctx context.Context) ([]v1.Summary, error) {
 		}
 	}
 	return out, nil
+}
+
+// CountTeams counts the teams stored, for the metrics: every scrape asks, so it sums nothing up.
+func (v *V1) CountTeams(ctx context.Context) (int, error) {
+	var n int
+	err := v.d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_workspaces`).Scan(&n)
+	return n, err
 }
 
 func scanStrings(ctx context.Context, q querier, out *[]string, query string, args ...any) error {

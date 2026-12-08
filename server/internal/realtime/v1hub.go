@@ -76,6 +76,19 @@ type V1Hub struct {
 // NewV1Hub returns an empty hub on the system clock.
 func NewV1Hub() *V1Hub { return &V1Hub{rooms: map[string]*v1Room{}, now: time.Now} }
 
+// Stats reports how many workspaces have a device connected, and how many connections are open.
+func (h *V1Hub) Stats() (workspaces, connections int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.rooms {
+		if len(r.clients) > 0 {
+			workspaces++
+		}
+		connections += len(r.clients)
+	}
+	return
+}
+
 func (h *V1Hub) room(ws string) *v1Room {
 	r := h.rooms[ws]
 	if r == nil {

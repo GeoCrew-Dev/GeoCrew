@@ -39,16 +39,31 @@ func TestBuildCountsTeams(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().UTC()
-	for i, id := range []string{"00000000-0000-4000-8000-0000000000b1", "00000000-0000-4000-8000-0000000000b2"} {
-		res, _, err := s.Push(ctx, lead.Workspace.ID, lead.Member.ID, at, []v1.Change{{
-			ID: "00000000-0000-4000-8000-0000000000c" + string(rune('1'+i)), Layer: layer, Row: id,
-			Set: map[string]merge.Edit{"f1": {Value: []byte(`"灰岩"`), EditedAt: at}},
-		}})
+	at := time.Now().UTC().Add(-time.Minute)
+	seqs := map[string]int64{} // each row's last seq, for the next change's base
+	push := func(c v1.Change) {
+		t.Helper()
+		c.BaseSeq = seqs[c.Row]
+		res, _, err := s.Push(ctx, lead.Workspace.ID, lead.Member.ID, at, []v1.Change{c})
 		if err != nil || res[0].Status != v1.Applied {
-			t.Fatalf("push: %v %+v", err, res)
+			t.Fatalf("push %s: %v %+v", c.ID, err, res)
 		}
+		seqs[c.Row] = res[0].Seq
 	}
+	b1, b2, b3 := "00000000-0000-4000-8000-0000000000b1", "00000000-0000-4000-8000-0000000000b2", "00000000-0000-4000-8000-0000000000b3"
+	for i, id := range []string{b1, b2, b3} {
+		push(v1.Change{ID: "00000000-0000-4000-8000-0000000000c" + string(rune('1'+i)), Layer: layer, Row: id,
+			Set: map[string]merge.Edit{"f1": {Value: []byte(`"灰岩"`), EditedAt: at}}})
+	}
+	// Records are the rows not deleted, a restored one among them; attachments are not records.
+	for i, id := range []string{"00000000-0000-4000-8000-0000000000a2", "00000000-0000-4000-8000-0000000000a3"} {
+		push(v1.Change{ID: "00000000-0000-4000-8000-0000000000d" + string(rune('1'+i)), Layer: v1.TableAttachments, Row: id,
+			Set: map[string]merge.Edit{"target_layer": {Value: []byte(`"` + layer + `"`), EditedAt: at}, "target_row": {Value: []byte(`"` + b1 + `"`), EditedAt: at},
+				"file": {Value: []byte(`"` + sha("photo") + `"`), EditedAt: at}, "type": {Value: []byte(`"image/jpeg"`), EditedAt: at}, "size": {Value: []byte(`5`), EditedAt: at}}})
+	}
+	push(v1.Change{ID: "00000000-0000-4000-8000-0000000000e1", Layer: layer, Row: b2, Delete: &merge.Edit{Value: []byte(`true`), EditedAt: at.Add(time.Second)}})
+	push(v1.Change{ID: "00000000-0000-4000-8000-0000000000e2", Layer: layer, Row: b2, Delete: &merge.Edit{Value: []byte(`false`), EditedAt: at.Add(2 * time.Second)}})
+	push(v1.Change{ID: "00000000-0000-4000-8000-0000000000e3", Layer: layer, Row: b3, Delete: &merge.Edit{Value: []byte(`true`), EditedAt: at.Add(time.Second)}})
 	files := &blob.Disk{Root: t.TempDir()}
 	if _, err := files.Put(lead.Workspace.ID, sha("photo"), strings.NewReader("photo")); err != nil {
 		t.Fatal(err)

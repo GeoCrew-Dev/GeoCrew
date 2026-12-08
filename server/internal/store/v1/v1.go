@@ -538,7 +538,7 @@ type Summary struct {
 	// Members counts the members not removed; Leader is the leader's nickname.
 	Members int
 	Leader  string
-	// Rows counts the rows not deleted; Changes is the last seq.
+	// Rows counts the rows not deleted, attachments not among them; Changes is the last seq.
 	Rows    int
 	Changes int64
 	// LastSeen is the latest request of any of the team's devices; zero
