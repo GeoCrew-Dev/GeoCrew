@@ -235,6 +235,13 @@
     <string name="intersect_layer">要相交的图层</string>
     <string name="intersect_by">和哪个面图层相交</string>
     <string name="intersect_failed">没有相交成功。</string>
+    <string name="tool_identity">标识</string>
+    <string name="identity_name">%1$s_%2$s标识</string>
+    <string name="identity_body">在第二个图层的面（已保存的）的边界处把要素切开，每一块都留下：落在面里的再带上那个面的值，字段名前加面图层的名字；落在所有面之外的只带原来的值。结果放进一个新图层，两个原图层都不变。没保存的修改不算。</string>
+    <string name="identity_layer">要标识的图层</string>
+    <string name="identity_by">按哪个面图层标识</string>
+    <string name="identity_failed">没有标识成功。</string>
+    <string name="ai_action_layer_identity">生成按面切开、面外部分也留下的图层</string>
     <string name="ai_action_layer_intersect">生成按面切开并带上面属性的图层</string>
     <string name="ai_action_layer_explode">把图层的多部分要素拆成新图层</string>
     <string name="tool_contour">等高线</string>

@@ -91,23 +91,41 @@ fun eraseArgs(source: File, layer: String, areas: File, area: String, made: File
  * the layer's own CRS: the opposite of [clipLayer]. Like an imported layer it
  * is saved at once and not undone; when nothing is left, nothing is added.
  */
-fun eraseLayer(project: Project, layer: String, area: String, name: String): Project.Layer {
+fun eraseLayer(project: Project, layer: String, area: String, name: String): Project.Layer =
+    byAreas(project, layer, area, name, { NothingOutside("every feature of $layer lies within $area") }) { areas, by, made ->
+        eraseArgs(project.file, layer, areas, by, made, "made")
+    }
+
+/**
+ * Runs GDAL's layer algebra [args] (given the file and layer of the areas in
+ * the layer's CRS and the file to write) for [layer] and the saved areas of
+ * layer [area] of [project], and adds what it made as a new layer [name]; when
+ * it made nothing, throws [empty] and adds nothing. The algebra does not
+ * reproject, so areas in another CRS are first written out in the layer's.
+ */
+private fun byAreas(
+    project: Project,
+    layer: String,
+    area: String,
+    name: String,
+    empty: () -> Exception,
+    args: (areas: File, by: String, made: File) -> Array<String>,
+): Project.Layer {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val by = project.layers.firstOrNull { it.name == area } ?: throw IllegalArgumentException("there is no layer $area")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val areaSrs = by.srs ?: throw NoCrs("$area does not say its CRS")
     if ("POLYGON" !in by.geometry?.uppercase().orEmpty()) throw NotAreas("$area holds no areas")
     if (project.target(area).store.features().none { it.geometry != null }) throw NoArea("$area has no area with a position")
-    val made = File.createTempFile("geocrew-erase", ".gpkg").also { it.delete() }
-    // The algebra does not reproject: areas in another CRS are first written out in the layer's.
+    val made = File.createTempFile("geocrew-algebra", ".gpkg").also { it.delete() }
     val moved = if (srs != areaSrs) File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() } else null
     try {
         if (moved != null) GeoCrewNative.run(areasInArgs(project.file, area, srs, moved, "areas"))
-        GeoCrewNative.run(eraseArgs(project.file, layer, moved ?: project.file, if (moved != null) "areas" else area, made, "made"))
-        if (!made.exists()) throw NothingOutside("every feature of $layer lies within $area")
+        GeoCrewNative.run(args(moved ?: project.file, if (moved != null) "areas" else area, made))
+        if (!made.exists()) throw empty()
         return VectorDataset.open(made.path, update = false, wal = false).use { ds ->
-            val left = runCatching { Json.parseToJsonElement(ds.features("made")).jsonArray.size }.getOrDefault(0)
-            if (left == 0) throw NothingOutside("every feature of $layer lies within $area")
+            val count = runCatching { Json.parseToJsonElement(ds.features("made")).jsonArray.size }.getOrDefault(0)
+            if (count == 0) throw empty()
             project.importLayer(ds, "made", project.freeLayerName(name))
         }
     } finally {
@@ -117,14 +135,15 @@ fun eraseLayer(project: Project, layer: String, area: String, name: String): Pro
 }
 
 /**
- * GDAL's layer algebra that intersects [layer] of [source] with the areas of
- * layer [area] of [areas] (in the layer's CRS), into layer [out] of [made]:
+ * GDAL's layer algebra [operation] (intersection, identity) of [layer] of
+ * [source] with the areas of layer [area] of [areas] (in the layer's CRS),
+ * into layer [out] of [made]:
  * the layer's fields under their own names, then the areas' fields with
  * [prefix] before their names.
  */
-fun intersectArgs(source: File, layer: String, areas: File, area: String, prefix: String, made: File, out: String): Array<String> = arrayOf(
+fun algebraArgs(operation: String, source: File, layer: String, areas: File, area: String, prefix: String, made: File, out: String): Array<String> = arrayOf(
     "vector", "layer-algebra",
-    "--operation", "intersection",
+    "--operation", operation,
     "--input", source.path, "--input-layer", layer,
     "--method", areas.path, "--method-layer", area,
     "--output", made.path, "--output-format", "GPKG", "--output-layer", out,
@@ -141,27 +160,19 @@ fun intersectArgs(source: File, layer: String, areas: File, area: String, prefix
  * imported layer it is saved at once and not undone; when nothing lies
  * within, nothing is added.
  */
-fun intersectLayer(project: Project, layer: String, area: String, name: String): Project.Layer {
-    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
-    val by = project.layers.firstOrNull { it.name == area } ?: throw IllegalArgumentException("there is no layer $area")
-    val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
-    val areaSrs = by.srs ?: throw NoCrs("$area does not say its CRS")
-    if ("POLYGON" !in by.geometry?.uppercase().orEmpty()) throw NotAreas("$area holds no areas")
-    if (project.target(area).store.features().none { it.geometry != null }) throw NoArea("$area has no area with a position")
-    val made = File.createTempFile("geocrew-intersect", ".gpkg").also { it.delete() }
-    // The algebra does not reproject: areas in another CRS are first written out in the layer's.
-    val moved = if (srs != areaSrs) File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() } else null
-    try {
-        if (moved != null) GeoCrewNative.run(areasInArgs(project.file, area, srs, moved, "areas"))
-        GeoCrewNative.run(intersectArgs(project.file, layer, moved ?: project.file, if (moved != null) "areas" else area, "${area}_", made, "made"))
-        if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
-        return VectorDataset.open(made.path, update = false, wal = false).use { ds ->
-            val inside = runCatching { Json.parseToJsonElement(ds.features("made")).jsonArray.size }.getOrDefault(0)
-            if (inside == 0) throw NothingInside("no feature of $layer lies within $area")
-            project.importLayer(ds, "made", project.freeLayerName(name))
-        }
-    } finally {
-        made.delete()
-        moved?.delete()
+fun intersectLayer(project: Project, layer: String, area: String, name: String): Project.Layer =
+    byAreas(project, layer, area, name, { NothingInside("no feature of $layer lies within $area") }) { areas, by, made ->
+        algebraArgs("intersection", project.file, layer, areas, by, "${area}_", made, "made")
     }
-}
+
+/**
+ * Adds to [project] a new layer [name]: the saved features of [layer] cut by
+ * the saved areas of layer [area], each piece with its own values and, where
+ * it lies within an area, that area's values too (as [intersectLayer] names
+ * them); what lies outside every area stays, without them. In the layer's own
+ * CRS. Like an imported layer it is saved at once and not undone.
+ */
+fun identityLayer(project: Project, layer: String, area: String, name: String): Project.Layer =
+    byAreas(project, layer, area, name, { NothingToBuffer("$layer has no feature with a position") }) { areas, by, made ->
+        algebraArgs("identity", project.file, layer, areas, by, "${area}_", made, "made")
+    }

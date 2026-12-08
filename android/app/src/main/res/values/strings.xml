@@ -245,6 +245,13 @@
     <string name="intersect_layer">Layer to intersect</string>
     <string name="intersect_by">With the areas of</string>
     <string name="intersect_failed">The layers could not be intersected.</string>
+    <string name="tool_identity">Identity</string>
+    <string name="identity_name">%1$s with %2$s</string>
+    <string name="identity_body">Cuts the features at the edges of the saved areas of the second layer and keeps every piece: a piece within an area also gets that area\'s values, in fields named after the area layer; a piece outside every area keeps only its own. The result goes into a new layer; the layers themselves stay as they are. Unsaved edits are left out.</string>
+    <string name="identity_layer">Layer to cut</string>
+    <string name="identity_by">Mark with the areas of</string>
+    <string name="identity_failed">The layer could not be marked with the areas.</string>
+    <string name="ai_action_layer_identity">Make a layer of features cut by areas, keeping what lies outside</string>
     <string name="ai_action_layer_intersect">Make a layer of features cut by areas, with the areas\' values</string>
     <string name="ai_action_layer_explode">Split a layer\'s multi-part features into a new layer</string>
     <string name="tool_contour">Contours</string>

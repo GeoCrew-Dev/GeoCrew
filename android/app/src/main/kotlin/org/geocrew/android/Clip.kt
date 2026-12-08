@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -42,7 +43,8 @@ fun clipAreas(areas: List<String>, layer: String?): List<String> = areas.filter 
  * 分析): the layer, the layer of areas and the new layer's name, named after
  * the two until the user types their own. Made with the action layer.clip
  * from what is saved; [onDone] gets the project as it is then and the new layer's name.
- * With another [tool], 擦除 (what lies outside) or 相交 (what lies within, with the areas' values too).
+ * With another [tool], 擦除 (what lies outside), 相交 (what lies within, with the areas' values too)
+ * or 标识 (all of it, cut, with the areas' values where within).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -159,6 +161,10 @@ enum class AreaTool(
         Workspace.INTERSECT, Icons.Rounded.Pentagon, R.string.tool_intersect, R.string.intersect_name, R.string.intersect_layer, R.string.intersect_by,
         R.string.clip_no_areas, R.string.intersect_body, R.string.intersect_failed,
     ),
+    IDENTITY(
+        Workspace.IDENTITY, Icons.Rounded.GridOn, R.string.tool_identity, R.string.identity_name, R.string.identity_layer, R.string.identity_by,
+        R.string.clip_no_areas, R.string.identity_body, R.string.identity_failed,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -167,5 +173,6 @@ fun clipProblem(code: String, tool: AreaTool = AreaTool.CLIP): Int = when (code)
     Workspace.NO_AREA -> R.string.clip_no_area
     Workspace.NOTHING_INSIDE -> R.string.clip_nothing_inside
     Workspace.NOTHING_OUTSIDE -> R.string.erase_nothing_outside
+    Workspace.NOTHING_TO_BUFFER -> R.string.buffer_nothing
     else -> tool.failed
 }

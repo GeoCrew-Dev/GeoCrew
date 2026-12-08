@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
@@ -110,6 +111,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CLIP("clip", R.string.menu_analysis, R.string.tool_clip, Icons.Rounded.ContentCut),
     ERASE("erase", R.string.menu_analysis, R.string.tool_erase, Icons.Rounded.CropFree),
     INTERSECT("intersect", R.string.menu_analysis, R.string.tool_intersect, Icons.Rounded.Pentagon),
+    IDENTITY("identity", R.string.menu_analysis, R.string.tool_identity, Icons.Rounded.GridOn),
     MAKE_VALID("make-valid", R.string.menu_analysis, R.string.tool_make_valid, Icons.Rounded.Healing),
     EXPLODE("explode", R.string.menu_analysis, R.string.tool_explode, Icons.Rounded.ScatterPlot),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),

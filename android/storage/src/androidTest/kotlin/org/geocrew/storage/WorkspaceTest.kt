@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -254,6 +255,42 @@ class WorkspaceTest {
         }
         assertEquals(mapOf("甲" to listOf(114.3, 114.31), "乙" to listOf(114.31, 114.32)), ends, "cut at the edges, the ends outside left out")
         assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
+    fun aLayerIdentifiedByAreasKeepsEveryPieceAndMarksThoseWithin() {
+        run(Workspace.CREATE, """{"name": "标识", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "分区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        for (l in listOf("野外点", "断层", "分区")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "分区", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.33, 30.62]}, "properties": {"点名": "D002"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.295, 30.605], [114.305, 30.605]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.IDENTITY, """{"layer": "断层", "area": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_BUFFER, (run(Workspace.IDENTITY, """{"layer": "空点", "area": "分区"}""") as Outcome.Failed).code, "an empty layer")
+
+        assertIs<Outcome.Done>(run(Workspace.IDENTITY, """{"layer": "野外点", "area": "分区"}"""))
+        val points = output(run(Workspace.FEATURES, """{"layer": "野外点_identity"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associate { it.getValue("点名").jsonPrimitive.content to (it["分区_名称"] as? JsonPrimitive)?.contentOrNull }
+        assertEquals(mapOf("D001" to "甲", "D002" to null), points, "the point outside stays, without the area's value")
+
+        assertIs<Outcome.Done>(run(Workspace.IDENTITY, """{"layer": "断层", "area": "分区"}"""))
+        val pieces = output(run(Workspace.FEATURES, """{"layer": "断层_identity"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val ends = pieces.associate { piece ->
+            val v = piece.getValue("properties").jsonObject
+            assertEquals("F1", v.getValue("名称").jsonPrimitive.content)
+            val g = piece.getValue("geometry").jsonObject
+            val coordinates = g.getValue("coordinates").jsonArray
+            val xs = (if (g.getValue("type").jsonPrimitive.content.startsWith("Multi")) coordinates.flatMap { it.jsonArray } else coordinates)
+                .map { Math.round(it.jsonArray[0].jsonPrimitive.double * 1e6) / 1e6 }
+            (v["分区_名称"] as? JsonPrimitive)?.contentOrNull to listOf(xs.min(), xs.max())
+        }
+        assertEquals(mapOf("甲" to listOf(114.3, 114.305), null to listOf(114.295, 114.3)), ends, "cut at the edge, both pieces kept: $pieces")
     }
 
     @Test
