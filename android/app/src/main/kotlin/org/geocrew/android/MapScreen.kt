@@ -604,7 +604,7 @@ fun MapScreen(
             val bearing = Math.round(map.cameraPosition.bearing)
             if (bearing == labelBearing) return@addOnCameraMoveListener
             labelBearing = bearing
-            map.style?.getLayer("$SHAPE_LABELS-line")?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
+            for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
         }
         coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
         // A picture for the home screen only once the map has been drawn in full.
@@ -671,26 +671,31 @@ fun MapScreen(
                     PropertyFactory.iconIgnorePlacement(true),
                 ),
             )
-            // Point names to the right of the points; MapLibre keeps them from piling up.
-            style.addLayer(
-                SymbolLayer(POINT_LABELS, POINT_SOURCE).withProperties(
-                    PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
-                    PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
-                    PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"))),
-            )
+            // Point names to the right of the points; MapLibre keeps them from piling up. A layer for each zoom labels
+            // can be set to show from (MapLabels.ZOOMS), so the map hides them below it without the labels being made again.
+            for (zoom in MapLabels.ZOOMS) {
+                style.addLayer(
+                    SymbolLayer(labelLayer(POINT_LABELS, zoom), POINT_SOURCE).withProperties(
+                        PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
+                        PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
+                        PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                    ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+                )
+            }
             // Names of lines (turned with them, so they turn with the map) and of areas (upright on the screen).
             style.addSource(GeoJsonSource(SHAPE_LABELS))
             for ((kind, alignment) in listOf("line" to Property.ICON_ROTATION_ALIGNMENT_MAP, "area" to Property.ICON_ROTATION_ALIGNMENT_VIEWPORT)) {
-                style.addLayer(
-                    SymbolLayer("$SHAPE_LABELS-$kind", SHAPE_LABELS).withProperties(
-                        PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                        PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(map.cameraPosition.bearing) else Expression.literal(0f)),
-                        PropertyFactory.iconRotationAlignment(alignment),
-                        PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                    ).withFilter(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind))),
-                )
+                for (zoom in MapLabels.ZOOMS) {
+                    style.addLayer(
+                        SymbolLayer(labelLayer("$SHAPE_LABELS-$kind", zoom), SHAPE_LABELS).withProperties(
+                            PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                            PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(map.cameraPosition.bearing) else Expression.literal(0f)),
+                            PropertyFactory.iconRotationAlignment(alignment),
+                            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                        ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind)), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+                    )
+                }
             }
             // Features with conflicts to settle (protocol v1 6.5): a mark above each, over the labels and clear of them.
             // Its image and opacity come from the feature, as a label's do: with constant ones MapLibre drew no icon.
@@ -2490,6 +2495,13 @@ private fun isType(type: String): Expression =
 
 // Where the names of lines and areas are shown, as points.
 private const val SHAPE_LABELS = "geocrew-shape-labels"
+
+// The label layer [base] for labels that show from map zoom [zoom] on: the base itself for those always shown.
+private fun labelLayer(base: String, zoom: Int) = if (zoom == 0) base else "$base-z$zoom"
+
+// Labels set to show from map zoom [zoom] on (one of MapLabels.ZOOMS); a label that does not say shows always.
+private fun labelZoomIs(zoom: Int): Expression =
+    Expression.eq(Expression.coalesce(Expression.get(MapLabels.ZOOM), Expression.literal(0)), Expression.literal(zoom))
 
 // The marks of the features with conflicts to settle, and the image they show.
 private const val CONFLICT_MARKS = "geocrew-conflict-marks"

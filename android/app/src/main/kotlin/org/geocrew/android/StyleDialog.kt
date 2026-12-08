@@ -94,7 +94,8 @@ enum class StyleMode { SINGLE, CATEGORIZED, GRADUATED }
  * value keep [color]. A graduated style has a number [field] and [ranges]
  * instead. [label] is the field whose values label the features: null for
  * the layer's name field, empty for no labels; [labelSize] and [labelColor]
- * are how big and in what colour the labels are drawn.
+ * are how big and in what colour the labels are drawn, [labelZoom] from
+ * which map zoom on.
  */
 data class LayerStyle(
     val color: Color,
@@ -113,6 +114,8 @@ data class LayerStyle(
     val labelSize: Float = DEFAULT_LABEL_SIZE,
     /** The labels' colour; a dark one gets a light halo. */
     val labelColor: Color = DEFAULT_LABEL_COLOR,
+    /** The map zoom from which the labels show: 0 for always. */
+    val labelZoom: Int = 0,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -167,6 +170,7 @@ data class LayerStyle(
         if (attitude) put("attitude", true)
         if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
         if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
+        if (labelZoom != 0) put("label_zoom", labelZoom)
     }
 
     companion object {
@@ -179,7 +183,7 @@ data class LayerStyle(
 }
 
 /** How this style's labels are drawn on the map. */
-internal fun LayerStyle.labelLook() = LabelLook(labelSize, labelColor.toArgb())
+internal fun LayerStyle.labelLook() = LabelLook(labelSize, labelColor.toArgb(), labelZoom)
 
 /** A layer's style as project.current lists it, with [fallback] for its colour when it has none of its own. */
 fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
@@ -213,6 +217,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         (style?.get("attitude") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true,
         number("label_size") ?: LayerStyle.DEFAULT_LABEL_SIZE,
         (style?.get("label_color") as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: LayerStyle.DEFAULT_LABEL_COLOR,
+        number("label_zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
     )
 }
 
@@ -270,6 +275,9 @@ private const val MIN_RANGES = 2
 
 /** The label sizes to choose from: small, middle (the default) and big. */
 private val LABEL_SIZES = listOf(R.string.style_label_small to 11f, R.string.style_label_middle to LayerStyle.DEFAULT_LABEL_SIZE, R.string.style_label_big to 17f)
+
+/** From which map zoom the labels show (see MapLabels.ZOOMS): always, zoomed in, zoomed in far. */
+private val LABEL_ZOOMS = listOf(R.string.style_label_always to 0, R.string.style_label_closer to MapLabels.ZOOMS[1], R.string.style_label_closest to MapLabels.ZOOMS[2])
 
 /** The label colours to choose from: white (the default), black, yellow, red and blue. */
 private val LABEL_COLORS = listOf(LayerStyle.DEFAULT_LABEL_COLOR, Color.Black, Color(0xFFFFEB3B), Color(0xFFE53935), Color(0xFF1E88E5))
@@ -460,6 +468,7 @@ fun StyleDialog(
     var attitude by remember { mutableStateOf(style.attitude) }
     var labelSize by remember { mutableFloatStateOf(style.labelSize) }
     var labelColor by remember { mutableStateOf(style.labelColor) }
+    var labelZoom by remember { mutableIntStateOf(MapLabels.zoomClass(style.labelZoom)) }
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
@@ -548,6 +557,7 @@ fun StyleDialog(
                             attitude = attitude && attitudes,
                             labelSize = labelSize,
                             labelColor = labelColor,
+                            labelZoom = labelZoom,
                         ),
                     )
                 },
@@ -697,6 +707,12 @@ fun StyleDialog(
                                     .clickable { labelColor = c }
                                     .semantics { contentDescription = described; selected = c == labelColor },
                             )
+                        }
+                    }
+                    // From which zoom on the labels show: always, or only once the map is zoomed in.
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((text, zoom) in LABEL_ZOOMS) {
+                            FilterChip(selected = labelZoom == zoom, onClick = { labelZoom = zoom }, label = { Text(stringResource(text)) })
                         }
                     }
                 }

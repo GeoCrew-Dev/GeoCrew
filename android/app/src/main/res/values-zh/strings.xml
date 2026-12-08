@@ -478,6 +478,9 @@
     <string name="style_label_middle">中字</string>
     <string name="style_label_big">大字</string>
     <string name="style_label_color">标注颜色</string>
+    <string name="style_label_always">一直显示</string>
+    <string name="style_label_closer">放大后显示</string>
+    <string name="style_label_closest">放得很大才显示</string>
     <string name="tool_snap">吸附</string>
     <string name="style_graduated">分级</string>
     <string name="style_count">级数</string>
