@@ -161,6 +161,8 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     private val slots = LinkedHashMap<Long, Slot>()
     private var nextNew = -1L
     private var stale = false // the journal still holds edits a save wrote
+    private var saving = false // a save is writing: the journal's "saving" mark must stay
+    private var lines = 0 // the journal's lines since it was last written whole
 
     /** Whether there is anything to save. */
     val isModified: Boolean get() = slots.isNotEmpty()
@@ -274,6 +276,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         for (fid in slots.keys.filter { it >= 0 && store.feature(it) == null }) set(fid, Slot.EMPTY)
         if (slots.isEmpty()) return emptyMap()
         journal.append(JournalEntry.Saving(store.lastFid()))
+        saving = true
         val transaction = store.capabilities.transactions
         val written = mutableListOf<Long>()
         val ids = LinkedHashMap<Long, Long>()
@@ -319,11 +322,14 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             }.exceptionOrNull()?.let(e::addSuppressed)
             runCatching { journal.append(JournalEntry.Failed) }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
+        } finally {
+            saving = false
         }
         slots.clear()
         // The edits are saved even if the journal cannot be cleared now. Its
         // "saving" mark lets a recovery see that; the next change clears it first.
         stale = runCatching { journal.clear() }.isFailure
+        lines = 0
         return ids
     }
 
@@ -331,6 +337,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     fun discard() {
         journal.clear()
         stale = false
+        lines = 0
         slots.clear()
     }
 
@@ -356,6 +363,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         }
         if (saving != null) settleInterruptedSave(saving.lastFid)
         journal.rewrite(slots.map { (fid, slot) -> JournalEntry.Set(fid, slot) })
+        lines = slots.size
         return when {
             slots.isNotEmpty() -> Recovery.RESTORED
             saving != null -> Recovery.SAVED
@@ -415,9 +423,26 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         if (stale) {
             journal.clear()
             stale = false
+            lines = 0
         }
         journal.append(JournalEntry.Set(fid, slot))
         if (slot.isEmpty) slots.remove(fid) else slots[fid] = slot
+        lines++
+        compact()
+    }
+
+    // Each change adds a whole slot to the journal, so a long edit of a few features would make it grow without end.
+    // Once it holds many more lines than there are edited features, it is written again as the buffer stands, in one
+    // step (a crash keeps the old journal or the new, both whole). Never during a save, whose mark must stay.
+    private fun compact() {
+        if (saving || stale || lines < COMPACT_AFTER || lines < slots.size * 4) return
+        journal.rewrite(slots.map { (fid, slot) -> JournalEntry.Set(fid, slot) })
+        lines = slots.size
+    }
+
+    private companion object {
+        // Lines the journal may hold before it is written again, whatever the number of edited features.
+        const val COMPACT_AFTER = 256
     }
 }
 
