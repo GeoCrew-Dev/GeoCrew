@@ -342,6 +342,17 @@
     <string name="point_lines_nothing">There are not two points to join into a line.</string>
     <string name="point_lines_failed">The points could not be joined.</string>
     <string name="ai_action_layer_point_lines">Make a layer of lines joining the points of a layer in order</string>
+    <string name="tool_lines_to_areas">Lines to areas</string>
+    <string name="lines_to_areas_name">%1$s areas</string>
+    <string name="lines_to_areas_body">Turns each saved line that ends exactly where it starts into an area, with its values, in a new layer of areas, such as closed contours or outlines brought in from CAD. Lines that do not close are left out. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="lines_to_areas_no_layers">The project has no layer of lines yet.</string>
+    <string name="lines_to_areas_none_closed">No line of this layer ends where it starts.</string>
+    <string name="lines_to_areas_failed">The lines could not be turned into areas.</string>
+    <plurals name="lines_to_areas_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d line does not close and was left out</item>
+        <item quantity="other">Added the layer %1$s; %2$d lines do not close and were left out</item>
+    </plurals>
+    <string name="ai_action_layer_lines_to_areas">Make a layer of areas from the closed lines of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

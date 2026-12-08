@@ -561,6 +561,37 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
+        run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "轮廓", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("轮廓", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        val ring = "[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]"
+        run(Editing.ADD, """{"layer": "轮廓", "geometry": {"type": "LineString", "coordinates": $ring}, "properties": {"名称": "闭合"}}""")
+        run(Editing.ADD, """{"layer": "轮廓", "geometry": {"type": "LineString", "coordinates": [[114.4, 30.6], [114.41, 30.6], [114.41, 30.61]]}, "properties": {"名称": "开口"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.4, 30.6], [114.41, 30.61]]}, "properties": {"名称": "F1"}}""")
+        assertEquals("unsaved", (run(Workspace.LINES_TO_AREAS, """{"layer": "轮廓"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.LINES_TO_AREAS, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.LINES_TO_AREAS, """{"layer": "空线"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_CLOSED_LINE, (run(Workspace.LINES_TO_AREAS, """{"layer": "断层"}""") as Outcome.Failed).code)
+
+        val out = output(run(Workspace.LINES_TO_AREAS, """{"layer": "轮廓"}"""))
+        assertEquals(1, out.getValue("left_out").jsonPrimitive.int, "the open line left out, and counted")
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "轮廓_areas" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of areas")
+        val area = output(run(Workspace.FEATURES, """{"layer": "轮廓_areas"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("闭合", area.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "its values kept")
+        val geometry = area.getValue("geometry").jsonObject
+        assertEquals("MultiPolygon", geometry.getValue("type").jsonPrimitive.content)
+        val outer = geometry.getValue("coordinates").jsonArray.single().jsonArray.single().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(Json.parseToJsonElement(ring).jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }, outer, "the line is the area's edge")
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "轮廓"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun aLayerIsSplitIntoALayerForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

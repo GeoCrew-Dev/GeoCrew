@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FormatShapes
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.ScatterPlot
@@ -37,7 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
@@ -118,6 +121,23 @@ fun BoundariesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
         graph, layers, Workspace.BOUNDARIES, Icons.Rounded.BorderOuter, R.string.tool_boundaries, R.string.boundaries_name,
         R.string.boundaries_body, R.string.boundaries_no_layers, R.string.boundaries_failed, onDismiss, onDone,
     )
+
+/**
+ * The area inside each closed line of a layer (the tool 线转面 under 分析),
+ * with its values, in a new layer of areas made with the action
+ * layer.lines_to_areas; as [MakeValidDialog], for layers of lines. [onDone]
+ * gets what the action gave, with how many lines were left out.
+ */
+@Composable
+fun LinesToAreasDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.LINES_TO_AREAS, Icons.Rounded.FormatShapes, R.string.tool_lines_to_areas, R.string.lines_to_areas_name,
+        R.string.lines_to_areas_body, R.string.lines_to_areas_no_layers, R.string.lines_to_areas_failed, onDismiss, onDone,
+        problems = mapOf(Workspace.NO_CLOSED_LINE to R.string.lines_to_areas_none_closed),
+    )
+
+/** How many lines turning lines into areas left out, from what the action layer.lines_to_areas gave. */
+fun leftOut(output: JsonObject): Int = (output["left_out"] as? JsonPrimitive)?.intOrNull ?: 0
 
 /**
  * Where a layer's lines and areas are not valid (the tool 检查几何 under 分析):

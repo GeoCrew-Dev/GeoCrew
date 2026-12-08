@@ -733,6 +733,31 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            LINES_TO_AREAS, "Closed lines to areas",
+            "Adds a layer of areas to the open project: the area inside each saved line of a layer that ends where it starts (four " +
+                "points or more, the last where the first is; each closed part of a multi-part line an area of its own), with the " +
+                "feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and _areas unless given). Lines " +
+                "that do not close are left out: left_out says how many. Fails with no_closed_line when none closes. Only for a layer of " +
+                "lines; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "等高线", "name": "等高线_面"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_areas"
+            val (_, leftOut) = try {
+                areaLayer(project, layer, name)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            } catch (e: NoClosedLine) {
+                return@WorkspaceAction ActionResult.Failed(NO_CLOSED_LINE, e.message ?: "no closed line")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1461,6 +1486,13 @@ class Workspace(private val projects: Projects) {
         const val CENTROIDS = "layer.centroids"
         const val BOUNDARIES = "layer.boundaries"
         const val POINT_LINES = "layer.point_lines"
+        const val LINES_TO_AREAS = "layer.lines_to_areas"
+
+        /** A failure: the layer holds no lines. */
+        const val NOT_LINES = "not_lines"
+
+        /** A failure: no line of the layer ends where it starts. */
+        const val NO_CLOSED_LINE = "no_closed_line"
 
         /** A failure: the layer holds no points. */
         const val NOT_POINTS = "not_points"

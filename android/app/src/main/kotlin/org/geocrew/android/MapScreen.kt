@@ -365,6 +365,7 @@ fun MapScreen(
     var centring by remember { mutableStateOf(false) }
     var outlining by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
+    var filling by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1844,6 +1845,7 @@ fun MapScreen(
             MapTool.CENTROIDS -> centring = true
             MapTool.BOUNDARIES -> outlining = true
             MapTool.POINT_LINES -> joining = true
+            MapTool.LINES_TO_AREAS -> filling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2543,6 +2545,24 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (filling) {
+        LinesToAreasDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            onDismiss = { filling = false },
+            onDone = { about, name ->
+                filling = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.lines_to_areas_left_out, left, name, left),
+                    )
                 }
             },
         )

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FormatShapes
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Groups
@@ -140,6 +141,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CENTROIDS("centroids", R.string.menu_analysis, R.string.tool_centroids, Icons.Rounded.CenterFocusStrong),
     BOUNDARIES("boundaries", R.string.menu_analysis, R.string.tool_boundaries, Icons.Rounded.BorderOuter),
     POINT_LINES("point-lines", R.string.menu_analysis, R.string.tool_point_lines, Icons.AutoMirrored.Rounded.ShowChart),
+    LINES_TO_AREAS("lines-to-areas", R.string.menu_analysis, R.string.tool_lines_to_areas, Icons.Rounded.FormatShapes),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

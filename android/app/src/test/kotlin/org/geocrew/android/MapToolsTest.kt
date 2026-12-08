@@ -33,6 +33,8 @@ class MapToolsTest {
         assertEquals(MapTool.CENTROIDS.ordinal + 1, MapTool.BOUNDARIES.ordinal)
         assertEquals(R.string.menu_analysis, MapTool.POINT_LINES.group)
         assertEquals("point-lines", MapTool.POINT_LINES.id)
+        assertEquals(R.string.menu_analysis, MapTool.LINES_TO_AREAS.group)
+        assertEquals(MapTool.POINT_LINES.ordinal + 1, MapTool.LINES_TO_AREAS.ordinal)
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)
