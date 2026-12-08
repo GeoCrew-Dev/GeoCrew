@@ -1553,7 +1553,7 @@ class Project internal constructor(
      * layer it is saved at once and not undone; a copy that fails leaves no
      * layer behind. Refused for a layer that does not say its CRS.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String): Layer {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null): Layer {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1570,6 +1570,8 @@ class Project internal constructor(
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
         addLayer(dataset, name, geometry, srs, null, fields)
         try {
+            // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
+            if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
             dataset.begin()
             for (f in features) {
                 val feature = f.jsonObject
@@ -1587,6 +1589,10 @@ class Project internal constructor(
         putOnTop(name)
         return layers.single { it.name == name }
     }
+
+    /** Where layer [layer] came from (the file it was imported from), when that was noted; null otherwise. */
+    fun source(layer: String): String? =
+        rows(dataset, "SELECT description FROM gpkg_contents WHERE table_name = ${quote(layer)}").firstOrNull()?.get("description")?.takeIf { it.isNotBlank() }
 
     /**
      * Makes layer [name] like layer [like]: its fields, geometry type, CRS and

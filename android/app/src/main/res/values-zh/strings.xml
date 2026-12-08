@@ -698,6 +698,7 @@
     <string name="layer_property_fields">字段数</string>
     <string name="layer_property_southwest">西南角</string>
     <string name="layer_property_northeast">东北角</string>
+    <string name="layer_property_source">来源</string>
     <string name="layer_kind_mixed">混合</string>
     <string name="layer_export">导出</string>
     <string name="layer_export_title">导出「%1$s」</string>

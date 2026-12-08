@@ -420,7 +420,7 @@ class Workspace(private val projects: Projects) {
             LAYER_INFO, "Layer info",
             "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited, and " +
                 "whether it has edits not saved yet (modified); with extent true also the box around its features as edited " +
-                "(west, south, east, north in the layer's CRS; null with no position). In a " +
+                "(west, south, east, north in the layer's CRS; null with no position); source, the file it was imported from, when known. In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
             Risk.VIEW, LAYER_INFO_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
@@ -441,6 +441,7 @@ class Workspace(private val projects: Projects) {
                     }
                     put("count", editing.features(layer)?.size?.toLong() ?: project.count(layer))
                     put("modified", editing.isModified(layer))
+                    project.source(layer)?.let { put("source", it) }
                     // Only when asked: it reads every feature.
                     if (p.flag("extent") == true) {
                         val box = boxOf((editing.features(layer) ?: store.features()).map { it.geometry })

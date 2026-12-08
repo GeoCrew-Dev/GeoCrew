@@ -724,6 +724,7 @@
     <string name="layer_property_fields">Fields</string>
     <string name="layer_property_southwest">South-west corner</string>
     <string name="layer_property_northeast">North-east corner</string>
+    <string name="layer_property_source">Source</string>
     <string name="layer_kind_mixed">Mixed</string>
     <string name="layer_export">Export</string>
     <string name="layer_export_title">Export %1$s</string>
