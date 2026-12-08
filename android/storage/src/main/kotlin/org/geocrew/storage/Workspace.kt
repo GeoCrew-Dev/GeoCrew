@@ -290,6 +290,27 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            MAKE_VALID, "Make valid",
+            "Adds a layer to the open project: the saved lines and areas of a layer with their geometries made valid (an area that crosses " +
+                "itself becomes the areas it bounds), keeping their values and CRS, named name (numbered when taken; the layer's name and _valid " +
+                "unless given). Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_修复"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_valid"
+            try {
+                makeValidLayer(project, layer, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to make valid")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1001,12 +1022,13 @@ class Workspace(private val projects: Projects) {
         /** A failure: the layer has no feature with a position to buffer. */
         const val NOTHING_TO_BUFFER = "nothing_to_buffer"
 
-        /** Simplify failures: a tolerance out of range, a layer of points, a layer with no position. */
+        /** Simplify failures (making valid shares the last two): a tolerance out of range, a layer of points, a layer with no position. */
         const val SIMPLIFY_DISTANCE = "simplify_distance"
         const val ONLY_POINTS = "only_points"
         const val NOTHING_TO_SIMPLIFY = "nothing_to_simplify"
 
         const val CLIP = "layer.clip"
+        const val MAKE_VALID = "layer.make_valid"
 
         /** Clip failures: the layer to clip by holds no areas, has none with a position, no feature lies within. */
         const val NOT_AREAS = "not_areas"

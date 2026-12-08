@@ -171,6 +171,36 @@ class WorkspaceTest {
     }
 
     @Test
+    fun anAreaCrossingItselfIsMadeValidIntoTheAreasItBounds() {
+        run(Workspace.CREATE, """{"name": "修复", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.MAKE_VALID, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.MAKE_VALID, """{"layer": "地块"}""") as Outcome.Failed).code, "an empty layer")
+        run(Editing.START, """{"layer": "地块"}""")
+        // Drawn as a bow tie: its edges cross at (114.305, 30.605).
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.61], [114.31, 30.6], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "蝶形"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "好的"}}""")
+        assertEquals("unsaved", (run(Workspace.MAKE_VALID, """{"layer": "地块"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+
+        val made = output(run(Workspace.MAKE_VALID, """{"layer": "地块", "name": "地块_修复"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "地块_修复" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("POLYGON"), "areas: ${made["geometry"]}")
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content)
+        val features = output(run(Workspace.FEATURES, """{"layer": "地块_修复"}""")).getValue("features").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }
+        assertEquals(setOf("蝶形", "好的"), features.keys, "with their values")
+        val tie = features.getValue("蝶形").getValue("geometry").jsonObject
+        assertEquals("MultiPolygon", tie.getValue("type").jsonPrimitive.content, "the two halves of the tie: $tie")
+        assertEquals(2, tie.getValue("coordinates").jsonArray.size)
+        val good = features.getValue("好的").getValue("geometry").jsonObject
+        val ring = (if (good.getValue("type").jsonPrimitive.content == "MultiPolygon") good.getValue("coordinates").jsonArray[0] else good.getValue("coordinates")).jsonArray[0].jsonArray
+        assertEquals(4, ring.size, "a valid area keeps its shape: $good")
+        assertTrue(output(run(Workspace.CURRENT)).getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "地块" }, "the layer itself stays")
+    }
+
+    @Test
     fun aSimplifiedLayerHasFewerVerticesWithinTheTolerance() {
         run(Workspace.CREATE, """{"name": "简化", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "轨迹", "language": "zh", "template": "field-line"}""")

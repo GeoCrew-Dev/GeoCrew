@@ -347,6 +347,7 @@ fun MapScreen(
     var contouring by remember { mutableStateOf(false) }
     var simplifying by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
+    var validating by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1805,6 +1806,7 @@ fun MapScreen(
             MapTool.CONTOUR -> contouring = true
             MapTool.SIMPLIFY -> simplifying = true
             MapTool.CLIP -> clipping = true
+            MapTool.MAKE_VALID -> validating = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2198,6 +2200,22 @@ fun MapScreen(
             onDismiss = { clipping = false },
             onDone = { about, name ->
                 clipping = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (validating) {
+        MakeValidDialog(
+            graph = graph,
+            // Points are always valid.
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { validating = false },
+            onDone = { about, name ->
+                validating = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

@@ -220,6 +220,11 @@
     <string name="clip_no_areas">The project has no area layer: draw an area to clip by first.</string>
     <string name="clip_no_other_areas">There is no other area layer.</string>
     <string name="ai_action_layer_clip">Make a clipped layer</string>
+    <string name="tool_make_valid">Fix geometries</string>
+    <string name="valid_name">%1$s fixed</string>
+    <string name="valid_body">Makes the saved lines and areas valid: an area that crosses itself (drawn as a bow tie, say) becomes the areas it bounds, and repeated vertices go. They go into a new layer with their values; the layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="valid_failed">The geometries could not be fixed.</string>
+    <string name="ai_action_layer_make_valid">Make a layer with fixed geometries</string>
     <string name="tool_contour">Contours</string>
     <string name="contour_raster">DEM</string>
     <string name="contour_interval">Interval (m)</string>
