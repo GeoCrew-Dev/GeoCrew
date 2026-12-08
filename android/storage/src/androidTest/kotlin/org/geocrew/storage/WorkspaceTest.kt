@@ -1470,6 +1470,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun areasUnderAnAreaAreLeftOut() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        fun square(x: Double, y: Double, side: Double) =
+            "[[$x, $y], [${x + side}, $y], [${x + side}, ${y + side}], [$x, ${y + side}], [$x, $y]]"
+        assertEquals(2, areaParts(g("""{"type": "MultiPolygon", "coordinates": [[${square(0.0, 0.0, 1.0)}], [${square(2.0, 0.0, 1.0)}]]}""")).size)
+        assertTrue(areaParts(g("""{"type": "Point", "coordinates": [0, 0]}""")).isEmpty())
+
+        run(Workspace.CREATE, """{"name": "去掉小面", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地层", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "地层"}""")
+        // About 11 km across; about 96 m by 111 m; and about 190 m by 220 m less a hole that leaves some 8000 m².
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [${square(114.0, 30.0, 0.1)}]}, "properties": {"名称": "大"}}""")
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [${square(114.2, 30.0, 0.001)}]}, "properties": {"名称": "小"}}""")
+        run(Editing.ADD, """{"layer": "地层", "geometry": {"type": "Polygon", "coordinates": [${square(114.3, 30.0, 0.002)}, ${square(114.3001, 30.0001, 0.0018)}]}, "properties": {"名称": "环"}}""")
+        assertEquals("unsaved", (run(Workspace.DROP_SMALL, """{"layer": "地层", "below": 20000}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.DROP_SMALL, """{"layer": "野外点", "below": 20000}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.DROP_SMALL, """{"layer": "空面", "below": 20000}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_SMALL_AREAS, (run(Workspace.DROP_SMALL, """{"layer": "地层", "below": 1000}""") as Outcome.Failed).code)
+        fun names(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content }
+
+        val out = output(run(Workspace.DROP_SMALL, """{"layer": "地层", "below": 20000}"""))
+        assertEquals(2, out.getValue("left_out").jsonPrimitive.int, "the small one and the ring, by what is left of it")
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "地层_large" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase())
+        assertEquals(listOf("大"), names("地层_large"))
+        val some = output(run(Workspace.DROP_SMALL, """{"layer": "地层", "below": 9500, "name": "去掉环"}"""))
+        assertEquals(1, some.getValue("left_out").jsonPrimitive.int)
+        assertEquals(listOf("大", "小"), names("去掉环"))
+        assertEquals(3, names("地层").size, "the layer stays as it is")
+    }
+
+    @Test
     fun pointsNearEnoughOthersAreClusteredAndTheRestAreInNone() {
         val chain = listOf(0.0, 8.0, 16.0, 24.0).map { doubleArrayOf(it, 0.0) }
         val apart = listOf(doubleArrayOf(100.0, 0.0), doubleArrayOf(105.0, 0.0), doubleArrayOf(300.0, 0.0), null)

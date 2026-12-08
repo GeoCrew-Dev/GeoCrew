@@ -562,6 +562,18 @@
     <string name="collect_nothing">图层里没有带位置的已保存要素。</string>
     <string name="collect_mixed">图层里点、线、面都有，合不成一个要素。</string>
     <string name="collect_failed">没能合成多部分。</string>
+    <string name="tool_drop_small">去掉小面</string>
+    <string name="drop_small_name">%1$s_去小面</string>
+    <string name="drop_small_body">已保存的面复制进新图层，比填的面积小的不要，比如描图、叠加分析留下的碎图斑。多部分的面每部分分开算，孔扣掉。属性值都带着。原图层不变。没保存的修改不算。</string>
+    <string name="drop_small_below">去掉小于这个面积的面（平方米）</string>
+    <string name="drop_small_below_hint">按实地面积算，不管图层用什么坐标。</string>
+    <string name="drop_small_below_wrong">填大于 0、不超过 100000000 的数。</string>
+    <string name="drop_small_none">没有这么小的面，没有生成图层。</string>
+    <string name="drop_small_failed">没能去掉小面。</string>
+    <plurals name="drop_small_left_out">
+        <item quantity="other">已加图层 %1$s；去掉了 %2$d 个小面</item>
+    </plurals>
+    <string name="ai_action_layer_drop_small">把面图层复制一份，去掉小的面</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

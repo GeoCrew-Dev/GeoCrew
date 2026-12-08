@@ -209,6 +209,7 @@ class AnalysisDialogs {
     var reprojecting by mutableStateOf(false)
     var fillingHoles by mutableStateOf(false)
     var collecting by mutableStateOf(false)
+    var droppingSmall by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -886,6 +887,22 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                    }
+                },
+            )
+        }
+        if (droppingSmall) {
+            DropSmallDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+                onDismiss = { droppingSmall = false },
+                onDone = { about, name ->
+                    droppingSmall = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.drop_small_left_out, left, name, left))
                     }
                 },
             )

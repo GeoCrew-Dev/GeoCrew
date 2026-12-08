@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.CropDin
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FormatShapes
@@ -171,6 +172,26 @@ fun FillHolesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
         graph, layers, Workspace.FILL_HOLES, Icons.Rounded.Pentagon, R.string.tool_fill_holes, R.string.fill_holes_name,
         R.string.fill_holes_body, R.string.boundaries_no_layers, R.string.fill_holes_failed, onDismiss, onDone,
         problems = fillHolesProblems, holes = true,
+    )
+
+/** What [DropSmallDialog] says for each failure of layer.drop_small that is not a fault. */
+val dropSmallProblems: Map<String, Int> = mapOf(
+    Workspace.NO_SMALL_AREAS to R.string.drop_small_none,
+    Workspace.NOT_AREAS to R.string.boundaries_no_layers,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.fill_holes_empty,
+)
+
+/**
+ * A layer of areas less those under an area typed in square metres (the tool
+ * 去掉小面 under 分析), in a new layer made with the action layer.drop_small;
+ * as [FillHolesDialog], but the area must be given.
+ */
+@Composable
+fun DropSmallDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.DROP_SMALL, Icons.Rounded.DeleteSweep, R.string.tool_drop_small, R.string.drop_small_name,
+        R.string.drop_small_body, R.string.boundaries_no_layers, R.string.drop_small_failed, onDismiss, onDone,
+        problems = dropSmallProblems, smallAreas = true,
     )
 
 /** What [ReprojectDialog] says for each failure of layer.reproject that is not a fault. */
@@ -370,6 +391,7 @@ private fun NewLayerDialog(
     optionHint: Int = 0,
     crs: Boolean = false,
     holes: Boolean = false,
+    smallAreas: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -382,11 +404,12 @@ private fun NewLayerDialog(
     var srs by remember { mutableStateOf<String?>(null) }
     var pickingCrs by remember { mutableStateOf(false) }
     var area by remember { mutableStateOf("") }
-    val below = if (holes) holeArea(area) else null
+    val below = if (holes || smallAreas) holeArea(area) else null
+    val areaWrong = below?.isNaN() == true
     val metres = if (gap) gapMetres(width) else 0.0
     val defaultName = stringResource(named, layer.orEmpty())
     val name = typedName ?: defaultName
-    val valid = layer != null && metres != null && name.isNotBlank() && !running && (!crs || srs != null) && below?.isNaN() != true
+    val valid = layer != null && metres != null && name.isNotBlank() && !running && (!crs || srs != null) && !areaWrong && (!smallAreas || below != null)
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
@@ -449,14 +472,23 @@ private fun NewLayerDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (holes) OutlinedTextField(
+                if (holes || smallAreas) OutlinedTextField(
                     value = area,
                     onValueChange = { area = it; problem = null },
-                    label = { Text(stringResource(R.string.fill_holes_below)) },
+                    label = { Text(stringResource(if (smallAreas) R.string.drop_small_below else R.string.fill_holes_below)) },
                     singleLine = true,
-                    isError = below?.isNaN() == true,
+                    isError = areaWrong,
                     supportingText = {
-                        Text(stringResource(if (below?.isNaN() == true) R.string.fill_holes_below_wrong else R.string.fill_holes_below_hint))
+                        Text(
+                            stringResource(
+                                when {
+                                    areaWrong && smallAreas -> R.string.drop_small_below_wrong
+                                    areaWrong -> R.string.fill_holes_below_wrong
+                                    smallAreas -> R.string.drop_small_below_hint
+                                    else -> R.string.fill_holes_below_hint
+                                },
+                            ),
+                        )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),

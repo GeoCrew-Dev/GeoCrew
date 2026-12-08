@@ -1117,6 +1117,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("filled" to JsonPrimitive(filled))))
         },
         WorkspaceAction(
+            DROP_SMALL, "Leave out small areas",
+            "Adds a layer of areas to the open project: the saved areas of a layer less each area (a polygon, or a part of a " +
+                "multipolygon) under below square metres (more than 0, at most 100000000), its holes taken off, measured on the " +
+                "sphere whatever the layer's CRS, such as the specks left by tracing a map or by an overlay; a feature with no part " +
+                "left is left out, one with no geometry kept. With their values, in the layer's CRS, named name (numbered when taken; " +
+                "the layer's name and _large unless given). left_out says how many areas were left out. Fails with not_areas for a " +
+                "layer of no areas and no_small_areas when none is under below. The layer may have no unsaved edits. Saved at once, " +
+                "not undone",
+            Risk.EDIT, DROP_SMALL_PARAMS, """{"layer": "地层", "below": 100}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val below = p.getValue("below").jsonPrimitive.double
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_large"
+            val leftOut = try {
+                dropSmallAreasLayer(project, layer, below, name).second
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoSmallAreas) {
+                return@WorkspaceAction ActionResult.Failed(NO_SMALL_AREAS, e.message ?: "none small")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             CLUSTER, "Cluster points",
             "Adds a layer of points to the open project: the saved point features of a layer, with their values and the number of " +
                 "their cluster by DBSCAN (a point with at least least points, itself among them, within metres starts or grows a " +
@@ -2166,6 +2194,12 @@ class Workspace(private val projects: Projects) {
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
 
+        /** Leaves the small areas of a layer out of a new layer. */
+        const val DROP_SMALL = "layer.drop_small"
+
+        /** layer.drop_small found no area small enough. */
+        const val NO_SMALL_AREAS = "no_small_areas"
+
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
 
@@ -2417,6 +2451,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val DROP_SMALL_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "below"],
+                "properties": {"layer": {"type": "string"}, "below": {"type": "number"}, "name": {"type": "string"}}}""",
         )
         private val COLLECT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

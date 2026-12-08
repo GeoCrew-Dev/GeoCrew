@@ -1849,6 +1849,7 @@ fun MapScreen(
             MapTool.REPROJECT -> analysis.reprojecting = true
             MapTool.FILL_HOLES -> analysis.fillingHoles = true
             MapTool.COLLECT -> analysis.collecting = true
+            MapTool.DROP_SMALL -> analysis.droppingSmall = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
