@@ -35,7 +35,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
-import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -113,23 +112,6 @@ fun drawingGeoJson(drawing: Drawing, center: LatLng?, snapped: Boolean = false):
     return buildJsonObject {
         put("type", "FeatureCollection")
         put("features", JsonArray(shapes + middles + points + snap))
-    }
-}
-
-/** The mark of where the crosshair snapped to while a point is placed: the snapping circle alone, or nothing. */
-fun snapMark(at: LatLng?): JsonObject = buildJsonObject {
-    put("type", "FeatureCollection")
-    putJsonArray("features") {
-        if (at != null) {
-            addJsonObject {
-                put("type", "Feature")
-                putJsonObject("properties") { put("role", "snap") }
-                putJsonObject("geometry") {
-                    put("type", "Point")
-                    putJsonArray("coordinates") { add(at.longitude); add(at.latitude) }
-                }
-            }
-        }
     }
 }
 

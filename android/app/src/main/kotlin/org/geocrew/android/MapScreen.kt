@@ -230,6 +230,13 @@ fun MapScreen(
             }
         }
     }
+    // The features to snap to: those of the layers the user took out of snapping are left out.
+    // Read at each use, as that choice is kept in the settings, not in a state the map sees change.
+    fun snapFeatures(): Map<String, JsonObject> {
+        val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
+        val skipped = layers.withIndex().filter { (_, l) -> l.text("id") in unsnapped }.map { "${it.index}/" }
+        return if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
+    }
     // Where the crosshair snaps to while drawing, when it is near a vertex or an edge.
     var snapped by remember { mutableStateOf<LatLng?>(null) }
 
@@ -559,7 +566,7 @@ fun MapScreen(
                     d.picked != null -> drawing = d.copy(picked = null)
                     else -> {
                         drawingHistory = drawingHistory + d
-                        val to = if (graph.settings.snapping) snap(map, at, d, featuresById, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null
+                        val to = if (graph.settings.snapping) snap(map, at, d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null
                         drawing = d.copy(vertices = d.vertices + (to ?: point.wrap()))
                     }
                 }
@@ -741,29 +748,24 @@ fun MapScreen(
         onDispose { mapView.getMapAsync { graph.cameras[project] = it.cameraPosition } }
     }
 
-    // While drawing or placing a point, the crosshair snaps to a vertex or an edge near it.
-    LaunchedEffect(drawing, placing, center, featuresById, graph.settings.snapping) {
-        val d = drawing ?: if (placing) Drawing(layer = "", area = false) else null
+    // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
+    LaunchedEffect(drawing, center, featuresById, graph.settings.snapping) {
+        val d = drawing
         val c = center
         if (d == null || c == null || !graph.settings.snapping) {
             snapped = null
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        // The layers the user took out of snapping are left out: their features are not among those it looks up.
-        val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
-        val skipped = layers.withIndex().filter { (_, l) -> l.text("id") in unsnapped }.map { "${it.index}/" }
-        val features = if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
-        snapped = snap(map, map.projection.toScreenLocation(c), d, features, reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
-    LaunchedEffect(styleLoads, measuring, measured, drawing, placing, center, snapped) {
+    LaunchedEffect(styleLoads, measuring, measured, drawing, center, snapped) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val mode = measuring
         val d = drawing
         val shown = when {
             d != null -> drawingGeoJson(d, snapped ?: center, snapped = snapped != null)
-            placing -> snapMark(snapped)
             mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
             else -> measureGeoJson(mode, measured)
         }
@@ -1139,7 +1141,7 @@ fun MapScreen(
     // none, the QGIS way. The point is named after the last in its layer, D001 and on.
     fun place() = scope.launch {
         val layer = target ?: return@launch
-        val at = snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+        val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
         placing = false
         val collection = collections[layer]
         val field = nameField(collection)
@@ -1781,11 +1783,10 @@ fun MapScreen(
                     Spacer(Modifier.height(8.dp))
                     PlacingHint(
                         layer = target.orEmpty(),
-                        // Where the point will go: snapped, the phone's fix no longer says how near it is.
-                        center = { snapped ?: center },
+                        center = { center },
                         onChangeLayer = { picking = true },
                         locating = locating,
-                        accuracy = placingAccuracy.takeIf { snapped == null },
+                        accuracy = placingAccuracy,
                         onLocate = {
                             // The crosshair goes to where the phone is.
                             if (!locating) {
