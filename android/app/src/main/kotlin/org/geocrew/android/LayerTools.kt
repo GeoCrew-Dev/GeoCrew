@@ -256,6 +256,27 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
     )
 
+/** What [OrientedBoxDialog] says for each failure of layer.oriented_box that is not a fault. */
+val orientedBoxProblems: Map<String, Int> = mapOf(
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.oriented_box_none,
+)
+
+/**
+ * The smallest turned rectangle around each line or area of a layer (the
+ * tool 最小外接矩形 under 分析), with its values, length, width and azimuth,
+ * in a new layer of areas made with the action layer.oriented_box; as
+ * [MakeValidDialog], for layers of lines and areas, the fields named in the
+ * app's language. [onDone] gets what the action gave, with how many features
+ * were left out ([leftOut]).
+ */
+@Composable
+fun OrientedBoxDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.ORIENTED_BOX, Icons.Rounded.CropDin, R.string.tool_oriented_box, R.string.oriented_box_name,
+        R.string.oriented_box_body, R.string.simplify_no_layers, R.string.oriented_box_failed, onDismiss, onDone,
+        language = true, problems = orientedBoxProblems,
+    )
+
 /** What [MinCircleDialog] says for each failure of layer.min_circle that is not a fault. */
 val minCircleProblems: Map<String, Int> = mapOf(
     Workspace.NOTHING_TO_SIMPLIFY to R.string.min_circle_none,

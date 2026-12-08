@@ -1303,6 +1303,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            ORIENTED_BOX, "Smallest turned rectangles",
+            "Adds a layer of areas to the open project: the rectangle of least area around each saved line or area of a layer, " +
+                "turned as it fits best (one side along a side of the convex hull), such as for the length, width and trend of an " +
+                "outcrop or an orebody, worked out in metres in a projection centred on the layer, with the feature's values, the " +
+                "length and width in metres and the azimuth of the long sides (from north, 0 up to 180) in fields named in the " +
+                "language given (长_米, 宽_米 and 长轴方位角 for zh, length_m, width_m and azimuth for en; numbered when taken), in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _oriented unless given). Features that span no " +
+                "area (a straight line) are left out: left_out says how many. Not for a layer of points; the layer may have no " +
+                "unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "矿体", "name": "矿体_最小矩形", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_oriented"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                orientedBoxLayer(project, layer, name, language).second
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             ENVELOPE, "Bounding boxes",
             "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
                 "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -2272,6 +2299,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the smallest turned rectangle around each line or area of a layer. */
+        const val ORIENTED_BOX = "layer.oriented_box"
 
         /** Adds a layer of the mean centre of the features of a layer, of all or of each value of a field. */
         const val MEAN_CENTRE = "layer.mean_centre"

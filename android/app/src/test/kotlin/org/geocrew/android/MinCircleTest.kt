@@ -11,4 +11,10 @@ class MinCircleTest {
         assertEquals(R.string.min_circle_none, minCircleProblems[Workspace.NOTHING_TO_SIMPLIFY])
         assertNull(minCircleProblems["unsaved"], "said as for any new layer")
     }
+
+    @Test
+    fun straightLinesAloneAreSaidSoForTurnedRectangles() {
+        assertEquals(R.string.oriented_box_none, orientedBoxProblems[Workspace.NOTHING_TO_SIMPLIFY])
+        assertNull(orientedBoxProblems["unsaved"], "said as for any new layer")
+    }
 }

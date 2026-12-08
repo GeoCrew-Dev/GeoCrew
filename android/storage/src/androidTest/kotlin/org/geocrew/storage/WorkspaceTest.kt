@@ -739,6 +739,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theSmallestTurnedRectangleFitsAlongTheHull() {
+        // A rectangle 10 long and 4 wide, its long sides turned 30 degrees from x, with a point inside.
+        val c = kotlin.math.cos(Math.toRadians(30.0))
+        val s = kotlin.math.sin(Math.toRadians(30.0))
+        fun turned(x: Double, y: Double) = doubleArrayOf(5 + x * c - y * s, 7 + x * s + y * c)
+        val box = smallestBox(listOf(turned(0.0, 0.0), turned(10.0, 0.0), turned(10.0, 4.0), turned(0.0, 4.0), turned(3.0, 1.0)))!!
+        assertEquals(10.0, box.length, 1e-9)
+        assertEquals(4.0, box.width, 1e-9)
+        assertEquals(60.0, box.azimuth, 1e-9, "the long sides run 60 degrees from the y axis")
+        assertEquals(4, box.corners.size)
+        val upright = smallestBox(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(2.0, 0.0), doubleArrayOf(2.0, 9.0), doubleArrayOf(0.0, 9.0)))!!
+        assertEquals(0.0, upright.azimuth, 1e-9, "north and south")
+        assertEquals(9.0, upright.length, 1e-9)
+        assertNull(smallestBox(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(1.0, 1.0), doubleArrayOf(2.0, 2.0))), "on one line")
+
+        run(Workspace.CREATE, """{"name": "最小矩形", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "矿体", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "矿体"}""")
+        run(Editing.ADD, """{"layer": "矿体", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.302, 30.6], [114.302, 30.601], [114.3, 30.601], [114.3, 30.6]]]}, "properties": {"名称": "K1"}}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.ORIENTED_BOX, """{"layer": "矿体"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.ORIENTED_BOX, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ORIENTED_BOX, """{"layer": "路线"}""") as Outcome.Failed).code, "a straight line")
+
+        val about = output(run(Workspace.ORIENTED_BOX, """{"layer": "矿体", "language": "zh"}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val made = output(run(Workspace.FEATURES, """{"layer": "矿体_oriented"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = made.getValue("properties").jsonObject
+        assertEquals("K1", properties.getValue("名称").jsonPrimitive.content)
+        // 0.002 degrees of longitude and 0.001 of latitude at 30.6 degrees north.
+        assertEquals(191.6, properties.getValue("长_米").jsonPrimitive.double, 1.0)
+        assertEquals(110.9, properties.getValue("宽_米").jsonPrimitive.double, 1.0)
+        assertEquals(90.0, properties.getValue("长轴方位角").jsonPrimitive.double, 0.5, "east and west")
+        assertEquals(5, made.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonArray.size)
+    }
+
+    @Test
     fun theMeanCentreOfFeaturesIsMadeAPointAllOrByAField() {
         val mean = meanCentre(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(4.0, 0.0), doubleArrayOf(2.0, 6.0)))!!
         assertEquals(listOf(2.0, 2.0), mean.take(2))

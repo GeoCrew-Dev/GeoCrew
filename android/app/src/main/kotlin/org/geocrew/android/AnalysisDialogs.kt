@@ -219,6 +219,9 @@ class AnalysisDialogs {
 
     /** Whether the mean centre dialog (the tool 平均中心) is open. */
     var averaging by mutableStateOf(false)
+
+    /** Whether the smallest turned rectangles dialog (the tool 最小外接矩形) is open. */
+    var turningBoxes by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -897,6 +900,27 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                    }
+                },
+            )
+        }
+        if (turningBoxes) {
+            OrientedBoxDialog(
+                graph = graph,
+                layers = layers.filter { l ->
+                    val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    geometry.isNotEmpty() && "POINT" !in geometry
+                }.mapNotNull { it.name() },
+                onDismiss = { turningBoxes = false },
+                onDone = { about, name ->
+                    turningBoxes = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.oriented_box_left_out, left, name, left),
+                        )
                     }
                 },
             )

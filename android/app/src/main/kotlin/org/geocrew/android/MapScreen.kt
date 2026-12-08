@@ -1853,6 +1853,7 @@ fun MapScreen(
             MapTool.DELAUNAY -> analysis.triangulating = true
             MapTool.MIN_CIRCLE -> analysis.circling = true
             MapTool.MEAN_CENTRE -> analysis.averaging = true
+            MapTool.ORIENTED_BOX -> analysis.turningBoxes = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
