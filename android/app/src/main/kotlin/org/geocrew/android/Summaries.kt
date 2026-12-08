@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +68,7 @@ fun SummaryDialog(
     val valid = area != null && counted != null && field != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.BarChart, null) },
+        icon = { Icon(Icons.Rounded.TableChart, null) },
         title = { Text(stringResource(R.string.tool_summary)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {

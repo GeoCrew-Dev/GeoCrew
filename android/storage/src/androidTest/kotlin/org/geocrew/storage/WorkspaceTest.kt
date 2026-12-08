@@ -1211,6 +1211,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsCloserThanTheSpacingToOneKeptBeforeAreLeftOut() {
+        assertEquals(
+            listOf(true, false, true, false, true),
+            thinned(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(3.0, 4.0), doubleArrayOf(6.0, 8.0), null, doubleArrayOf(-20.0, 0.0)), 10.0),
+            "5 m from the first is too close; 10 m is not; a place-less one is never kept",
+        )
+        assertFailsWith<IllegalArgumentException> { thinned(emptyList(), 0.0) }
+
+        run(Workspace.CREATE, """{"name": "点抽稀", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        // About 1.1 m, 22 m and 0.5 m apart, one after another (0.00001° of latitude is about 1.1 m).
+        for ((i, y) in listOf("30.6", "30.60001", "30.6002", "30.600205").withIndex()) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, $y]}, "properties": {"点名": "D$i"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.THIN, """{"layer": "野外点", "metres": 5}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.THIN, """{"layer": "地块", "metres": 5}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.THIN, """{"layer": "空点", "metres": 5}""") as Outcome.Failed).code)
+
+        val out = output(run(Workspace.THIN, """{"layer": "野外点", "metres": 5}"""))
+        assertEquals(2, out.getValue("left_out").jsonPrimitive.int)
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_thinned" }
+        assertEquals("POINT", made.getValue("geometry").jsonPrimitive.content.uppercase())
+        val kept = output(run(Workspace.FEATURES, """{"layer": "野外点_thinned"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf("D0", "D2"), kept, "the first of each cluster kept, with its values")
+        val all = output(run(Workspace.THIN, """{"layer": "野外点", "metres": 0.1, "name": "全留"}"""))
+        assertEquals(0, all.getValue("left_out").jsonPrimitive.int, "none that close")
+    }
+
+    @Test
     fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
         run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

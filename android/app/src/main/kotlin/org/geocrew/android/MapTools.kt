@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.CropDin
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timeline
@@ -172,7 +174,8 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ONTO_LINE("onto_line", R.string.menu_analysis, R.string.tool_onto_line, Icons.Rounded.VerticalAlignCenter),
     CUT_AT_POINTS("cut_at_points", R.string.menu_analysis, R.string.tool_cut, Icons.Rounded.HorizontalSplit),
     RANDOM_POINTS("random_points", R.string.menu_analysis, R.string.tool_random, Icons.Rounded.Casino),
-    SUMMARIZE("summarize", R.string.menu_analysis, R.string.tool_summary, Icons.Rounded.BarChart),
+    SUMMARIZE("summarize", R.string.menu_analysis, R.string.tool_summary, Icons.Rounded.TableChart),
+    THIN("thin", R.string.menu_analysis, R.string.tool_thin, Icons.Rounded.DeleteSweep),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

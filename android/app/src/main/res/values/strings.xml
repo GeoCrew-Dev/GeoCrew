@@ -497,6 +497,19 @@
     <string name="summary_no_layers">This needs a layer of areas and a layer of points with fields.</string>
     <string name="summary_failed">The points could not be summarized.</string>
     <string name="ai_action_layer_summarize">Sum up a field of the points within each area of another layer</string>
+    <string name="tool_thin">Thin points</string>
+    <string name="thin_name">%1$s thinned</string>
+    <string name="thin_metres">Keep points at least this far apart (m)</string>
+    <string name="thin_metres_wrong">More than 0, up to %1$d metres</string>
+    <string name="thin_body">Copies the saved points into a new layer, in the order they were added, leaving out each point that lies closer than this to one already kept, such as points taken again and again at one place. Each kept point keeps its values. Unsaved edits are left out.</string>
+    <string name="thin_no_layers">This needs a layer of points.</string>
+    <string name="thin_nothing">This layer has no point with a position.</string>
+    <string name="thin_failed">The points could not be thinned.</string>
+    <plurals name="thin_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point was left out for lying too close</item>
+        <item quantity="other">Added the layer %1$s; %2$d points were left out for lying too close</item>
+    </plurals>
+    <string name="ai_action_layer_thin">Copy the points of a layer, leaving out those that lie too close to one another</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

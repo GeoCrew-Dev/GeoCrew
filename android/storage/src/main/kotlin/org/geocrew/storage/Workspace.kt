@@ -979,6 +979,31 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            THIN, "Thin points",
+            "Adds a layer of points to the open project: the saved point features of a layer, in the order they were added, each " +
+                "kept unless one kept before it lies closer than metres (more than 0, at most 10000; by the feature's first point, " +
+                "measured in a projection in metres centred on the layer), such as to keep one of the points taken again and again at " +
+                "one place, with their values, in the layer's CRS, named name (numbered when taken; the layer's name and _thinned unless " +
+                "given). left_out says how many were left out for lying too close; those with no position are left out too. Fails with " +
+                "not_points for a layer of no points. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, THIN_PARAMS, """{"layer": "野外点", "metres": 5}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_thinned"
+            val leftOut = try {
+                thinLayer(project, layer, metres, name).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             SMOOTH, "Smooth",
             "Adds a layer to the open project: the saved lines or areas of a layer with their corners cut times times (1 to 5; each " +
                 "time a segment gives the points a quarter and three quarters along it), so they bend smoothly; open lines keep their " +
@@ -1943,6 +1968,7 @@ class Workspace(private val projects: Projects) {
         const val ONTO_LINE = "layer.onto_line"
         const val CUT_AT_POINTS = "layer.cut_at_points"
         const val RANDOM_POINTS = "layer.random_points"
+        const val THIN = "layer.thin"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
@@ -2151,6 +2177,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "at"],
                 "properties": {"layer": {"type": "string"}, "at": {"type": "string"}, "metres": {"type": "number", "minimum": 0, "maximum": 100},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val THIN_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
+                "name": {"type": "string"}}}""",
         )
         private val RANDOM_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

@@ -482,6 +482,18 @@
     <string name="summary_no_layers">需要一个面图层和一个有字段的点图层。</string>
     <string name="summary_failed">没能汇总。</string>
     <string name="ai_action_layer_summarize">按另一个图层的每个面汇总点图层某个字段的值</string>
+    <string name="tool_thin">点抽稀</string>
+    <string name="thin_name">%1$s_抽稀</string>
+    <string name="thin_metres">保留的点至少相隔（米）</string>
+    <string name="thin_metres_wrong">大于 0，最多 %1$d 米</string>
+    <string name="thin_body">把已保存的点按添加的顺序复制到新图层，离已经留下的点比这个近的点不要，比如在同一个地方反复打的点。留下的点带原来的值。没保存的修改不算。</string>
+    <string name="thin_no_layers">需要一个点图层。</string>
+    <string name="thin_nothing">这个图层里没有带位置的点。</string>
+    <string name="thin_failed">没能抽稀。</string>
+    <plurals name="thin_left_out">
+        <item quantity="other">已加图层 %1$s；有 %2$d 个点离得太近，没留下</item>
+    </plurals>
+    <string name="ai_action_layer_thin">复制图层的点，离得太近的只留一个</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

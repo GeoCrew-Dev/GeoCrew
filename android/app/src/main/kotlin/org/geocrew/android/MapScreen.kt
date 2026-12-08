@@ -382,6 +382,7 @@ fun MapScreen(
     var cutting by remember { mutableStateOf(false) }
     var scattering by remember { mutableStateOf(false) }
     var summarizing by remember { mutableStateOf(false) }
+    var thinning by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1878,6 +1879,7 @@ fun MapScreen(
             MapTool.CUT_AT_POINTS -> cutting = true
             MapTool.RANDOM_POINTS -> scattering = true
             MapTool.SUMMARIZE -> summarizing = true
+            MapTool.THIN -> thinning = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2850,6 +2852,24 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (thinning) {
+        ThinDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            onDismiss = { thinning = false },
+            onDone = { about, name ->
+                thinning = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.thin_left_out, left, name, left),
+                    )
                 }
             },
         )
