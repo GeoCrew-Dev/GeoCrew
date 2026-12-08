@@ -41,7 +41,7 @@ class LayerStyleTest {
 
     @Test
     fun eachValueGetsAClassInNaturalOrder() {
-        val classes = classesFor(features("砂岩", "灰岩", "砂岩", null, " ", "层10", "层2"), "rock", emptyList())
+        val classes = classesFor(fieldValues(features("砂岩", "灰岩", "砂岩", null, " ", "层10", "层2"), "rock"), emptyList())
         val values = classes.map { it.value }
         assertEquals(setOf("层2", "层10", "灰岩", "砂岩"), values.toSet(), "blank and missing values are left to the layer's colour")
         assertEquals(4, values.size, "each value once")
@@ -50,18 +50,25 @@ class LayerStyleTest {
     }
 
     @Test
+    fun aFieldsValuesAreReadOnceEachInNaturalOrder() {
+        assertEquals(listOf("层2", "层10", "灰岩", "砂岩"), fieldValues(features("砂岩", "层10", null, "灰岩", " ", "层2", "砂岩"), "rock"))
+        assertEquals(emptyList<String>(), fieldValues(features("砂岩"), "lithology"), "a field no feature has")
+    }
+
+    @Test
     fun valuesPastTheMostGoToOtherAndAreCounted() {
         val many = features(*Array(MAX_CLASSES + 3) { "层$it" }, null, " ")
-        val classes = classesFor(many, "rock", emptyList())
+        val values = fieldValues(many, "rock")
+        val classes = classesFor(values, emptyList())
         assertEquals(MAX_CLASSES, classes.size)
-        assertEquals(3, valuesLeftOut(many, "rock", classes), "blank and missing values are not counted")
-        assertEquals(0, valuesLeftOut(features("砂岩", "砂岩"), "rock", classesFor(features("砂岩"), "rock", emptyList())))
+        assertEquals(3, valuesLeftOut(values, classes), "blank and missing values are not counted")
+        assertEquals(0, valuesLeftOut(fieldValues(features("砂岩", "砂岩"), "rock"), classesFor(fieldValues(features("砂岩"), "rock"), emptyList())))
     }
 
     @Test
     fun keptClassesStayAsTheyWereAndNewValuesFollow() {
         val kept = listOf(StyleClass("灰岩", Color.Black))
-        val classes = classesFor(features("砂岩", "灰岩"), "rock", kept)
+        val classes = classesFor(fieldValues(features("砂岩", "灰岩"), "rock"), kept)
         assertEquals(listOf("灰岩", "砂岩"), classes.map { it.value })
         assertEquals(Color.Black, classes.first().color)
     }

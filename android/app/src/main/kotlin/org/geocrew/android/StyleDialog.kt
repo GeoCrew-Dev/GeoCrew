@@ -65,6 +65,8 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -274,27 +276,29 @@ fun mapColor(color: Color): String {
 const val MAX_CLASSES = 100
 
 /**
- * The classes for [field] of [features]: those in [kept] first, as they were,
- * then each other value there is, in natural order, in the next colours of the
- * palette. Blank values are left to the layer's colour.
+ * The values of [field] in [features], each once and in natural order; blank
+ * ones are left out. A big layer takes a while: call it off the main thread.
  */
-fun classesFor(features: JsonArray, field: String, kept: List<StyleClass>): List<StyleClass> {
-    val values = valuesOf(features, field).sortedWith(NaturalOrder)
+fun fieldValues(features: JsonArray, field: String): List<String> = features.mapNotNull { f ->
+    (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+}.distinct().sortedWith(NaturalOrder)
+
+/**
+ * The classes for a field's [values] (as [fieldValues] gives them): those in
+ * [kept] first, as they were, then each other value, in the next colours of
+ * the palette.
+ */
+fun classesFor(values: List<String>, kept: List<StyleClass>): List<StyleClass> {
     val known = kept.map { it.value }.toSet()
     val added = values.filter { it !in known }.mapIndexed { i, v -> StyleClass(v, CLASS_COLORS[(kept.size + i) % CLASS_COLORS.size]) }
     return (kept + added).take(MAX_CLASSES)
 }
 
-/** How many values of [field] in [features] have no class of their own, past [MAX_CLASSES], and so take the layer's colour. */
-fun valuesLeftOut(features: JsonArray, field: String, classes: List<StyleClass>): Int {
+/** How many of a field's [values] have no class of their own, past [MAX_CLASSES], and so take the layer's colour. */
+fun valuesLeftOut(values: List<String>, classes: List<StyleClass>): Int {
     val listed = classes.map { it.value }.toSet()
-    return valuesOf(features, field).count { it !in listed }
+    return values.count { it !in listed }
 }
-
-// The values of [field] in [features], each once; blank ones are left out.
-private fun valuesOf(features: JsonArray, field: String): List<String> = features.mapNotNull { f ->
-    (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-}.distinct()
 
 /** The number field types: a graduated style ranges over them, and they can have a value range. */
 val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -507,9 +511,12 @@ fun StyleDialog(
     val numbers = formFields.filter { it.type in NUMBER_TYPES }.map { it.name }
     // The attitude symbol: for points whose layer has dip direction and dip fields.
     val attitudes = point && attitudeFields(formFields) != null
+    // The categorized field's values, once read off the main thread: a big layer's take a while to sort.
+    var values by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     fun categorize(f: String) {
         field = f
-        classes = classesFor(features, f, if (style.mode == StyleMode.CATEGORIZED && style.field == f) style.classes else emptyList())
+        // The saved classes of this field at once; its other values follow when they are read.
+        classes = if (style.mode == StyleMode.CATEGORIZED && style.field == f) style.classes else emptyList()
     }
     fun grade() {
         val f = number ?: return
@@ -520,11 +527,18 @@ fun StyleDialog(
         ramp = colors
         if (method == BreakMethod.MANUAL) ranges = recolored(ranges, colors) else grade()
     }
-    // Once the features are read: values added since the style was saved get colours of their own, and ranges are made.
+    // Once the features are read: ranges are made.
     LaunchedEffect(collection) {
         if (collection == null) return@LaunchedEffect
-        field?.let { if (mode == StyleMode.CATEGORIZED) classes = classesFor(features, it, classes) }
         if (mode == StyleMode.GRADUATED && ranges.isEmpty()) grade()
+    }
+    // Once the features are read, and for each field chosen: values added since the style was saved get colours of their own.
+    LaunchedEffect(collection, field, mode) {
+        val f = field ?: return@LaunchedEffect
+        if (collection == null || mode != StyleMode.CATEGORIZED) return@LaunchedEffect
+        val read = withContext(Dispatchers.Default) { fieldValues(features, f) }
+        values = f to read
+        classes = classesFor(read, classes)
     }
     // The symbol as the map will draw it: in the first class's or range's colour when there are some.
     val shown = when (mode) {
@@ -570,6 +584,8 @@ fun StyleDialog(
         },
         confirmButton = {
             TextButton(
+                // A categorized style waits for its field's values, so that none is saved without its class.
+                enabled = mode != StyleMode.CATEGORIZED || values?.first == field,
                 onClick = {
                     onSave(
                         LayerStyle(
@@ -615,7 +631,7 @@ fun StyleDialog(
                     }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
                     // Values past the most a style lists go to "Other": the user is told how many.
-                    val leftOut = chosen?.let { remember(features, it, classes) { valuesLeftOut(features, it, classes) } } ?: 0
+                    val leftOut = values?.takeIf { it.first == chosen }?.second?.let { remember(it, classes) { valuesLeftOut(it, classes) } } ?: 0
                     if (leftOut > 0) {
                         Text(
                             pluralStringResource(R.plurals.style_left_out, leftOut, leftOut, MAX_CLASSES),
