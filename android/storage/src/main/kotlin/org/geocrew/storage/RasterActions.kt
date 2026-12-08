@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
@@ -89,6 +90,15 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(workspace.about())
         },
         RasterAction(
+            MOVE, "Move raster", "Moves raster [name] of the open project to place [to] among the rasters, 0 on top (drawn over the others); " +
+                "the others keep their order. Saved at once, not undone",
+            Risk.EDIT, MOVE_PARAMS, """{"name": "影像", "to": 0}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            project.moveRaster(p.text("name").orEmpty(), (p["to"] as? JsonPrimitive)?.intOrNull ?: -1)
+            ActionResult.Done(workspace.about())
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -130,6 +140,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val DISPLAY = "raster.display"
         const val REMOVE = "raster.remove"
         const val REFRESH = "raster.refresh"
+        const val MOVE = "raster.move"
 
         /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
         const val FILE_VERSION = "file_version"
@@ -153,6 +164,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "render": {"enum": ["default", "hillshade", "relief"]},
                 "light": {"enum": ["all", "n", "ne", "e", "se", "s", "sw", "w", "nw"]},
                 "ramp": {"enum": ["terrain", "blue_red", "earth"]}}}""",
+        )
+        private val MOVE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "to"],
+                "properties": {"name": {"type": "string"}, "to": {"type": "integer"}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",

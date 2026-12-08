@@ -261,6 +261,10 @@ fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File
     for (source in style.sources.filter { it.id.startsWith(RASTER_PREFIX) && it.id !in keep }) {
         style.removeSource(source)
     }
+    // Rasters moved into another order: their layers go and come back in the new one; their sources (and tiles) stay.
+    if (outOfOrder(style.layers.map { it.id }.filter { it.startsWith(RASTER_PREFIX) }, wanted.map { it.second })) {
+        for (layer in style.layers.filter { it.id.startsWith(RASTER_PREFIX) }) style.removeLayer(layer)
+    }
     // From the bottom up, each new one just under [below], so the first ends on top.
     for ((raster, id) in wanted.reversed()) {
         val properties = arrayOf(
@@ -272,17 +276,29 @@ fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File
             shown.setProperties(*properties)
             continue
         }
-        val file = files.getValue(raster.id)
-        RasterTiles.draw(raster.id, file)
-        val (min, max) = zoomsOf(raster)
-        val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
-            raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
-            setMinZoom(min)
-            setMaxZoom(max)
+        if (style.getSource(id) == null) {
+            val file = files.getValue(raster.id)
+            RasterTiles.draw(raster.id, file)
+            val (min, max) = zoomsOf(raster)
+            val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
+                raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
+                setMinZoom(min)
+                setMaxZoom(max)
+            }
+            style.addSource(RasterSource(id, tiles, 256))
         }
-        style.addSource(RasterSource(id, tiles, 256))
         style.addLayerBelow(RasterLayer(id, id).withProperties(*properties), below)
     }
+}
+
+/**
+ * Whether the map's raster layers [shown], bottom up as the style lists them,
+ * are in another order than [wanted] (top first) asks; ones not in both are
+ * left out of the reckoning.
+ */
+fun outOfOrder(shown: List<String>, wanted: List<String>): Boolean {
+    val bottomUp = wanted.reversed().filter { it in shown }
+    return shown.filter { it in bottomUp } != bottomUp
 }
 
 // Map sources and layers of rasters: the prefix, then the raster's id and its file's version.

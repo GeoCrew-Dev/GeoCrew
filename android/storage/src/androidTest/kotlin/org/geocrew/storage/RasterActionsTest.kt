@@ -89,6 +89,27 @@ class RasterActionsTest {
     }
 
     @Test
+    fun rastersCanBePutInAnotherOrder() {
+        val tif = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(tif.path)
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        repeat(3) { run(RasterActions.ADD, """{"path": ${json(tif)}}""") }
+        fun names(o: Outcome) = rasters(o).map { it.getValue("name").jsonPrimitive.content }
+        assertEquals(listOf("影像 3", "影像 2", "影像"), names(run(Workspace.CURRENT)), "newest on top")
+
+        assertEquals(listOf("影像", "影像 3", "影像 2"), names(run(RasterActions.MOVE, """{"name": "影像", "to": 0}""")), "the first added now on top")
+        assertEquals(listOf("影像 3", "影像 2", "影像"), names(run(RasterActions.MOVE, """{"name": "影像", "to": 2}""")), "and back to the bottom")
+        assertEquals(listOf("影像 2", "影像 3", "影像"), names(run(RasterActions.MOVE, """{"name": "影像 2", "to": 0}""")))
+        assertIs<Outcome.Failed>(run(RasterActions.MOVE, """{"name": "影像", "to": 3}"""), "no such place")
+        assertIs<Outcome.Failed>(run(RasterActions.MOVE, """{"name": "无", "to": 0}"""), "no such raster")
+
+        // Kept in the project; one added since goes on top.
+        run(Workspace.CLOSE)
+        assertEquals(listOf("影像 2", "影像 3", "影像"), names(run(Workspace.OPEN, """{"name": "栅格"}""")))
+        assertEquals(listOf("影像 4", "影像 2", "影像 3", "影像"), names(run(RasterActions.ADD, """{"path": ${json(tif)}}""")))
+    }
+
+    @Test
     fun onlyRastersThatKnowWhereTheyAreGoIn() {
         run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
         val points = File(outside, "点.geojson").apply {
