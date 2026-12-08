@@ -380,6 +380,7 @@ fun MapScreen(
     var segmenting by remember { mutableStateOf(false) }
     var projecting by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf(false) }
+    var scattering by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1874,6 +1875,7 @@ fun MapScreen(
             MapTool.SEGMENTS -> segmenting = true
             MapTool.ONTO_LINE -> projecting = true
             MapTool.CUT_AT_POINTS -> cutting = true
+            MapTool.RANDOM_POINTS -> scattering = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2723,6 +2725,24 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (scattering) {
+        RandomPointsDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { scattering = false },
+            onDone = { about, name ->
+                scattering = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.random_left_out, left, name, left),
+                    )
                 }
             },
         )

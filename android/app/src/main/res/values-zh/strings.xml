@@ -462,6 +462,19 @@
     <string name="cut_none">没有离线这么近的点。</string>
     <string name="cut_failed">没能打断线。</string>
     <string name="ai_action_layer_cut_at_points">在另一个图层的点落在线上的地方把线打断</string>
+    <string name="tool_random">随机点</string>
+    <string name="random_name">%1$s_随机点</string>
+    <string name="random_count">每个面放几个点</string>
+    <string name="random_count_wrong">1 到 %1$d 的整数</string>
+    <string name="random_body">在每个已保存的面里随机放这么多个点，按实地面积均匀撒开，放进新图层，带着所在面的值，比如定采样位置。每次生成的点都不一样。没保存的修改不算。</string>
+    <string name="random_no_layers">没有面图层。</string>
+    <string name="random_nothing">没有可以放点的面。</string>
+    <string name="random_too_many">点一共会超过 10000 个。</string>
+    <string name="random_failed">没能生成随机点。</string>
+    <plurals name="random_left_out">
+        <item quantity="other">已加图层 %1$s；有 %2$d 个点在很窄的面里放不下</item>
+    </plurals>
+    <string name="ai_action_layer_random_points">在图层的每个面里随机放一定数量的点</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

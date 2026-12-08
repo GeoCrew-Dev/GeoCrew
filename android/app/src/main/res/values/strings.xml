@@ -476,6 +476,20 @@
     <string name="cut_none">No point is that near a line.</string>
     <string name="cut_failed">The lines could not be cut.</string>
     <string name="ai_action_layer_cut_at_points">Cut the lines of a layer where the points of another lie on them</string>
+    <string name="tool_random">Random points</string>
+    <string name="random_name">%1$s random</string>
+    <string name="random_count">Points in each area</string>
+    <string name="random_count_wrong">A whole number from 1 to %1$d</string>
+    <string name="random_body">Puts this many points at random in each saved area, spread evenly over the ground, in a new layer with the values of their area, such as for choosing where to sample. Each time gives other points. Unsaved edits are left out.</string>
+    <string name="random_no_layers">There is no layer of areas.</string>
+    <string name="random_nothing">There is no area to put points in.</string>
+    <string name="random_too_many">That would be more than 10000 points in all.</string>
+    <string name="random_failed">The random points could not be made.</string>
+    <plurals name="random_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point did not fit in a narrow area</item>
+        <item quantity="other">Added the layer %1$s; %2$d points did not fit in narrow areas</item>
+    </plurals>
+    <string name="ai_action_layer_random_points">Put a number of random points in each area of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

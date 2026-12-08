@@ -779,6 +779,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun randomPlacesFallInsideTheAreaAndTheSameSeedGivesTheSamePlaces() {
+        val square = Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]]}""").jsonObject
+        val places = randomIn(square, 50, kotlin.random.Random(7))
+        assertEquals(50, places.size)
+        assertTrue(places.all { inArea(it, square) }, "inside, and not in the hole")
+        assertEquals(places.map { it.toList() }, randomIn(square, 50, kotlin.random.Random(7)).map { it.toList() })
+        val line = Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [0, 0]]]}""").jsonObject
+        assertEquals(0, randomIn(line, 3, kotlin.random.Random(7)).size, "no area")
+    }
+
+    @Test
+    fun eachAreaGetsItsRandomPointsWithItsValues() {
+        run(Workspace.CREATE, """{"name": "随机点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "A"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "B"}}""")
+        assertEquals("unsaved", (run(Workspace.RANDOM_POINTS, """{"layer": "地块"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.RANDOM_POINTS, """{"layer": "路线"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.RANDOM_POINTS, """{"layer": "地块", "count": 5, "seed": 1, "language": "zh"}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val points = output(run(Workspace.FEATURES, """{"layer": "地块_random"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(10, points.size)
+        for (p in points) {
+            val values = p.getValue("properties").jsonObject
+            val at = p.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+            val west = if (values.getValue("名称").jsonPrimitive.content == "A") 114.3 else 114.4
+            assertTrue(at[0] > west - 1e-7 && at[0] < west + 0.01 + 1e-7 && at[1] > 30.6 - 1e-7 && at[1] < 30.61 + 1e-7, "in its own area: $at")
+        }
+        assertEquals(listOf(1, 1, 2, 2, 3, 3, 4, 4, 5, 5), points.map { it.getValue("properties").jsonObject.getValue("随机点序号").jsonPrimitive.int }.sorted())
+    }
+
+    @Test
     fun aLineIsCutAtThePlacesAlongItAndNowhereElse() {
         fun p(x: Double, y: Double) = doubleArrayOf(x, y)
         fun shape(pieces: List<List<DoubleArray>>) = pieces.map { piece -> piece.map { it.toList() } }

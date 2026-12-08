@@ -17,6 +17,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Action
@@ -946,6 +947,36 @@ class Workspace(private val projects: Projects) {
                 return@WorkspaceAction ActionResult.Failed(NO_CUT, e.message ?: "no cut")
             }
             ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
+            RANDOM_POINTS, "Random points",
+            "Adds a layer of points to the open project: count (1 to 1000; 10 unless given) points taken at random, evenly by ground " +
+                "area, in each saved area of a layer, such as for where to sample, with the area's values and the point's number within " +
+                "its area (1 for the first) in a field named in the language given (随机点序号 for zh, random_point for en; numbered when " +
+                "taken), in the layer's CRS, named name (numbered when taken; the layer's name and _random unless given). The same seed " +
+                "gives the same points. An area too thin to place a point in after many tries gets fewer: left_out says how many points " +
+                "were not placed. Fails with not_areas for a layer of no areas and too_many_points past 10000 in all. The layer may " +
+                "have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, RANDOM_POINTS_PARAMS, """{"layer": "地块", "count": 5, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val count = (p["count"] as? JsonPrimitive)?.intOrNull ?: 10
+            val seed = (p["seed"] as? JsonPrimitive)?.longOrNull
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_random"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                randomPointsLayer(project, layer, count, seed, name, language).second
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
             SMOOTH, "Smooth",
@@ -1879,6 +1910,7 @@ class Workspace(private val projects: Projects) {
         const val SEGMENTS = "layer.segments"
         const val ONTO_LINE = "layer.onto_line"
         const val CUT_AT_POINTS = "layer.cut_at_points"
+        const val RANDOM_POINTS = "layer.random_points"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
@@ -2086,6 +2118,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "at"],
                 "properties": {"layer": {"type": "string"}, "at": {"type": "string"}, "metres": {"type": "number", "minimum": 0, "maximum": 100},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val RANDOM_POINTS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "seed": {"type": "integer"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val ONTO_LINE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
