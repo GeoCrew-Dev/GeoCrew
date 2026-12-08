@@ -583,6 +583,15 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点和别的点位置相同，没有算进去</item>
     </plurals>
     <string name="ai_action_layer_delaunay">把图层的点连成 Delaunay 三角网</string>
+    <string name="tool_min_circle">最小外接圆</string>
+    <string name="min_circle_name">%1$s_外接圆</string>
+    <string name="min_circle_body">给每条已保存的线和每个面画一个刚好围住它的最小的圆，带着原来的值和半径（米），放进一个新的面图层，比如看一个露头或靶区伸得多远。圆按实地的米画，不管图层用什么坐标。整个落在一个点上的线或面跳过。</string>
+    <string name="min_circle_none">这里的线和面都没有长度，没有生成图层。</string>
+    <string name="min_circle_failed">没能生成外接圆。</string>
+    <plurals name="min_circle_left_out">
+        <item quantity="other">已加图层 %1$s；跳过了 %2$d 个整个落在一个点上的要素</item>
+    </plurals>
+    <string name="ai_action_layer_min_circle">给图层的每条线、每个面画最小外接圆</string>
     <string name="ai_action_layer_collect">把图层里要素的各部分合成多部分要素</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>

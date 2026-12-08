@@ -1851,6 +1851,7 @@ fun MapScreen(
             MapTool.COLLECT -> analysis.collecting = true
             MapTool.DROP_SMALL -> analysis.droppingSmall = true
             MapTool.DELAUNAY -> analysis.triangulating = true
+            MapTool.MIN_CIRCLE -> analysis.circling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

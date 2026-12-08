@@ -213,6 +213,9 @@ class AnalysisDialogs {
 
     /** Whether the Delaunay triangles dialog (the tool Delaunay 三角网) is open. */
     var triangulating by mutableStateOf(false)
+
+    /** Whether the smallest circles dialog (the tool 最小外接圆) is open. */
+    var circling by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -890,6 +893,27 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.cluster_done, clusters, name, clusters))
+                    }
+                },
+            )
+        }
+        if (circling) {
+            MinCircleDialog(
+                graph = graph,
+                layers = layers.filter { l ->
+                    val geometry = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    geometry.isNotEmpty() && "POINT" !in geometry
+                }.mapNotNull { it.name() },
+                onDismiss = { circling = false },
+                onDone = { about, name ->
+                    circling = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.min_circle_left_out, left, name, left),
+                        )
                     }
                 },
             )

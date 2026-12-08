@@ -1252,6 +1252,31 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            MIN_CIRCLE, "Smallest circles",
+            "Adds a layer of areas to the open project: the smallest circle around each saved line or area of a layer, worked out " +
+                "in metres in a projection centred on the layer and drawn with 72 sides, with the feature's values and the radius in " +
+                "metres in a field named in the language given (半径_米 for zh, radius_m for en; numbered when taken), in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _circle unless given). Features whose vertices are all at " +
+                "one place are left out: left_out says how many. Not for a layer of points; the layer may have no unsaved edits. Saved " +
+                "at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "地块", "name": "地块_外接圆", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_circle"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                circleLayer(project, layer, name, language).second
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line or area")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             ENVELOPE, "Bounding boxes",
             "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
                 "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -2221,6 +2246,9 @@ class Workspace(private val projects: Projects) {
 
         /** Puts the parts of a layer's saved features together into multipart features in a new layer. */
         const val COLLECT = "layer.collect"
+
+        /** Adds a layer of the smallest circle around each line or area of a layer. */
+        const val MIN_CIRCLE = "layer.min_circle"
 
         /** Adds a layer of the Delaunay triangles between the points of a layer. */
         const val DELAUNAY = "layer.delaunay"

@@ -739,6 +739,55 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theSmallestCircleGoesThroughTheFurthestPoints() {
+        fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        assertNull(smallestCircle(emptyList()))
+        assertEquals(listOf(1.0, 2.0, 0.0), smallestCircle(pts(1.0, 2.0))!!.toList())
+        fun near(expected: List<Double>, actual: DoubleArray, message: String) =
+            expected.zip(actual.toList()).forEach { (e, a) -> assertEquals(e, a, 1e-9, message) }
+        near(listOf(2.0, 0.0, 2.0), smallestCircle(pts(0.0, 0.0, 1.0, 0.0, 4.0, 0.0))!!, "on a line")
+        val square = smallestCircle(pts(0.0, 0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 2.0, 1.0, 1.5))!!
+        assertEquals(1.0, square[0], 1e-9)
+        assertEquals(1.0, square[1], 1e-9)
+        assertEquals(kotlin.math.sqrt(2.0), square[2], 1e-9)
+        val obtuse = smallestCircle(pts(0.0, 0.0, 10.0, 0.0, 5.0, 1.0))!!
+        near(listOf(5.0, 0.0, 5.0), obtuse, "an obtuse triangle sits on its long side")
+        val random = kotlin.random.Random(3)
+        val points = List(200) { doubleArrayOf(random.nextDouble(-50.0, 50.0), random.nextDouble(-20.0, 80.0)) }
+        val c = smallestCircle(points)!!
+        assertTrue(points.all { kotlin.math.hypot(it[0] - c[0], it[1] - c[1]) <= c[2] + 1e-9 }, "all inside")
+        assertTrue(points.count { abs(kotlin.math.hypot(it[0] - c[0], it[1] - c[1]) - c[2]) < 1e-9 } >= 2, "on two points or more")
+    }
+
+    @Test
+    fun theSmallestCircleAroundEachAreaIsMadeAnArea() {
+        run(Workspace.CREATE, """{"name": "外接圆", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空面", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.302, 30.6], [114.302, 30.602], [114.3, 30.602], [114.3, 30.6]]]}, "properties": {"名称": "D1"}}""")
+        assertEquals("unsaved", (run(Workspace.MIN_CIRCLE, """{"layer": "地块"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.MIN_CIRCLE, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.MIN_CIRCLE, """{"layer": "空面"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.MIN_CIRCLE, """{"layer": "地块", "language": "zh"}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val circle = output(run(Workspace.FEATURES, """{"layer": "地块_circle"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = circle.getValue("properties").jsonObject
+        assertEquals("D1", properties.getValue("名称").jsonPrimitive.content)
+        // Half the diagonal of a box of about 191 m by 222 m.
+        assertEquals(146.0, properties.getValue("半径_米").jsonPrimitive.double, 3.0)
+        val ring = circle.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonArray
+        assertEquals(73, ring.size, "72 sides and the point that closes it")
+        for (corner in listOf(listOf(114.3, 30.6), listOf(114.302, 30.602))) {
+            assertTrue(inArea(doubleArrayOf(corner[0] + (114.301 - corner[0]) * 0.01, corner[1] + (30.601 - corner[1]) * 0.01), circle.getValue("geometry").jsonObject))
+        }
+        assertFalse(inArea(doubleArrayOf(114.299, 30.599), circle.getValue("geometry").jsonObject), "a little beyond a corner")
+    }
+
+    @Test
     fun noPointIsInsideTheCircleOfADelaunayTriangle() {
         fun pts(vararg p: Double) = p.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         assertEquals(emptyList<List<Int>>(), delaunay(pts(0.0, 0.0, 1.0, 1.0, 2.0, 2.0)).map { it.toList() }, "all on a line")

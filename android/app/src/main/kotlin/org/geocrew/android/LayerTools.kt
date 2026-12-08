@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
@@ -253,6 +254,26 @@ fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, 
         graph, layers, Workspace.VORONOI, Icons.Rounded.AutoAwesomeMosaic, R.string.tool_voronoi, R.string.voronoi_name,
         R.string.voronoi_body, R.string.nearest_no_layers, R.string.voronoi_failed, onDismiss, onDone,
         problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
+    )
+
+/** What [MinCircleDialog] says for each failure of layer.min_circle that is not a fault. */
+val minCircleProblems: Map<String, Int> = mapOf(
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.min_circle_none,
+)
+
+/**
+ * The smallest circle around each line or area of a layer (the tool 最小外接圆
+ * under 分析), with its values and radius, in a new layer of areas made with
+ * the action layer.min_circle; as [MakeValidDialog], for layers of lines and
+ * areas, the field named in the app's language. [onDone] gets what the action
+ * gave, with how many features were left out ([leftOut]).
+ */
+@Composable
+fun MinCircleDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.MIN_CIRCLE, Icons.Rounded.Adjust, R.string.tool_min_circle, R.string.min_circle_name,
+        R.string.min_circle_body, R.string.simplify_no_layers, R.string.min_circle_failed, onDismiss, onDone,
+        language = true, problems = minCircleProblems,
     )
 
 /** What [DelaunayDialog] says for each failure of layer.delaunay that is not a fault. */
