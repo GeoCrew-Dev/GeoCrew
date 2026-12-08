@@ -1070,4 +1070,27 @@
     <string name="update_nightly">Take nightly builds</string>
     <string name="update_nightly_body">Test versions built every night, which can break. Downloaded at once on Wi-Fi. Turned off, a nightly build stays until the next release</string>
     <string name="update_downloaded">New version %1$s is downloaded</string>
+    <string name="gnss_title">Satellites</string>
+    <string name="gnss_no_permission">GeoCrew may not use your location. Allow it in the phone\'s settings, then look again.</string>
+    <string name="gnss_off">Location is off on the phone. Turn it on to see the satellites.</string>
+    <string name="gnss_no_fix">No position yet</string>
+    <string name="gnss_from_satellites">Position from the satellites</string>
+    <string name="gnss_from_network">Position from the network, not the satellites</string>
+    <plurals name="gnss_age">
+        <item quantity="one">Taken %d second ago</item>
+        <item quantity="other">Taken %d seconds ago</item>
+    </plurals>
+    <string name="gnss_accuracy">Off by about %1$d m at most</string>
+    <string name="gnss_listening">Listening for satellites. Outdoors under open sky this takes about a minute.</string>
+    <string name="gnss_used">%1$d satellites used of %2$d heard</string>
+    <string name="gnss_used_short">%1$d of %2$d</string>
+    <string name="gnss_signal">signal %1$d dB-Hz</string>
+    <string name="gnss_beidou">BeiDou</string>
+    <string name="gnss_gps">GPS</string>
+    <string name="gnss_glonass">GLONASS (Russia)</string>
+    <string name="gnss_galileo">Galileo (Europe)</string>
+    <string name="gnss_qzss">QZSS (Japan)</string>
+    <string name="gnss_irnss">NavIC (India)</string>
+    <string name="gnss_sbas">SBAS (correction)</string>
+    <string name="gnss_other">Other</string>
 </resources>

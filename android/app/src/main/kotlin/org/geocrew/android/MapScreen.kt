@@ -366,6 +366,7 @@ fun MapScreen(
     var trackPicking by remember { mutableStateOf(false) }
     var clinometer by remember { mutableStateOf(false) }
     var lineationMeter by remember { mutableStateOf(false) }
+    var satellites by remember { mutableStateOf(false) }
     var trackNaming by remember { mutableStateOf(false) }
     var trackLayer by remember { mutableStateOf<String?>(null) }
     var discardingTrack by remember { mutableStateOf(false) }
@@ -1703,6 +1704,7 @@ fun MapScreen(
             MapTool.PICK -> measureOrStop(MeasureMode.PICK)
             MapTool.CLINOMETER -> clinometer = true
             MapTool.LINEATION -> lineationMeter = true
+            MapTool.GNSS -> satellites = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
             MapTool.SHARE_POSITION -> {
@@ -2299,6 +2301,8 @@ fun MapScreen(
             line = true,
         )
     }
+    // What the satellite receiver hears, from the location tools.
+    if (satellites) GnssScreen(onDismiss = { satellites = false })
     if (trackPicking) {
         LayerPicker(
             title = stringResource(R.string.track_save_title),

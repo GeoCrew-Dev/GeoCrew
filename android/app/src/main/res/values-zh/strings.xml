@@ -1019,4 +1019,27 @@
     <string name="update_nightly_body">每天夜里编出的测试版本，可能不稳定。连着 Wi-Fi 时直接下载。关掉后要等下一个正式版才换回去</string>
     <string name="update_downloaded">新版本 %1$s 已经下好</string>
     <string name="format_shp_gbk">Shapefile（GBK 编码，给较老的国内软件）</string>
+    <string name="gnss_title">卫星状态</string>
+    <string name="gnss_no_permission">同勘没有位置权限。到手机的设置里给同勘位置权限，再来看。</string>
+    <string name="gnss_off">手机的定位关着，打开后才能看到卫星。</string>
+    <string name="gnss_no_fix">还没有定到位置</string>
+    <string name="gnss_from_satellites">位置来自卫星</string>
+    <string name="gnss_from_network">位置来自网络，不是卫星</string>
+    <plurals name="gnss_age">
+        <item quantity="one">%d 秒前定的</item>
+        <item quantity="other">%d 秒前定的</item>
+    </plurals>
+    <string name="gnss_accuracy">误差大约在 %1$d 米以内</string>
+    <string name="gnss_listening">正在找卫星。在室外、头顶没有遮挡时，一般要一分钟左右。</string>
+    <string name="gnss_used">看到 %2$d 颗卫星，用上 %1$d 颗</string>
+    <string name="gnss_used_short">用上 %1$d / 看到 %2$d</string>
+    <string name="gnss_signal">信号 %1$d dB-Hz</string>
+    <string name="gnss_beidou">北斗</string>
+    <string name="gnss_gps">GPS（美国）</string>
+    <string name="gnss_glonass">GLONASS（俄罗斯）</string>
+    <string name="gnss_galileo">伽利略（欧洲）</string>
+    <string name="gnss_qzss">QZSS（日本）</string>
+    <string name="gnss_irnss">NavIC（印度）</string>
+    <string name="gnss_sbas">SBAS（增强）</string>
+    <string name="gnss_other">其他</string>
 </resources>
