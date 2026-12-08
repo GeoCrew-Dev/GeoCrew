@@ -1232,6 +1232,36 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            LINE_LENGTH, "Length of lines in areas",
+            "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
+                "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
+                "the length of faults in each block, named in the language given (线长_米 for zh, line_m for en; numbered when taken), " +
+                "measured in a projection in metres centred on the two layers, in the layer's CRS, named name (numbered when taken; the " +
+                "layer's name and _line_length unless given). layer holds areas, lines does not hold points; neither may have unsaved " +
+                "edits. Saved at once, not undone",
+            Risk.EDIT, LINE_LENGTH_PARAMS, """{"layer": "地块", "lines": "断层", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val lines = p.getValue("lines").jsonPrimitive.content
+            for (l in listOf(layer, lines)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_line_length"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                lineLengthLayer(project, layer, lines, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             SUMMARIZE, "Summarize points in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values, how many saved point features of " +
                 "another layer (points) lie within it (a feature of several points once, when any of them does; a point right on an edge " +
@@ -2002,6 +2032,7 @@ class Workspace(private val projects: Projects) {
         const val RANDOM_POINTS = "layer.random_points"
         const val THIN = "layer.thin"
         const val CLUSTER = "layer.cluster"
+        const val LINE_LENGTH = "layer.line_length"
 
         /** A failure: no line crosses another. */
         const val NO_CROSSING = "no_crossing"
@@ -2249,6 +2280,11 @@ class Workspace(private val projects: Projects) {
         private val COUNT_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points"],
                 "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val LINE_LENGTH_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "lines"],
+                "properties": {"layer": {"type": "string"}, "lines": {"type": "string"}, "name": {"type": "string"},
                 "language": {"enum": ["zh", "en"]}}}""",
         )
         private val SUMMARIZE_PARAMS = schema(

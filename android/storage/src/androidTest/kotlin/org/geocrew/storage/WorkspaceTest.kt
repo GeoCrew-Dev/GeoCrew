@@ -1303,6 +1303,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theLengthOfLinesWithinEachAreaIsMeasuredInANewLayer() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        val holed = g(
+            """{"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]]}""",
+        )
+        assertEquals(10.0, lengthWithin(listOf(doubleArrayOf(-5.0, 2.0), doubleArrayOf(15.0, 2.0)), holed), 1e-9, "cut at both edges")
+        assertEquals(8.0, lengthWithin(listOf(doubleArrayOf(-5.0, 5.0), doubleArrayOf(15.0, 5.0)), holed), 1e-9, "not across the hole")
+        assertEquals(14.0, lengthWithin(listOf(doubleArrayOf(3.0, 1.0), doubleArrayOf(3.0, 3.0), doubleArrayOf(8.0, 3.0), doubleArrayOf(8.0, 20.0)), holed), 1e-9, "by every segment")
+        assertEquals(0.0, lengthWithin(listOf(doubleArrayOf(20.0, 0.0), doubleArrayOf(30.0, 0.0)), holed))
+
+        run(Workspace.CREATE, """{"name": "按面算线长", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        for (l in listOf("断层", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "乙"}}""")
+        // Running north through 甲 and well past it: 0.01 degrees of latitude is about 1109 metres.
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.305, 30.59], [114.305, 30.62]]}, "properties": {"名称": "F1"}}""")
+        assertEquals("unsaved", (run(Workspace.LINE_LENGTH, """{"layer": "地块", "lines": "断层"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.LINE_LENGTH, """{"layer": "断层", "lines": "断层"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.LINE_LENGTH, """{"layer": "地块", "lines": "野外点"}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.LINE_LENGTH, """{"layer": "地块", "lines": "断层", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "地块_line_length" }
+        assertTrue("POLYGON" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of areas")
+        val areas = output(run(Workspace.FEATURES, """{"layer": "地块_line_length"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("甲", "乙"), areas.map { it.getValue("名称").jsonPrimitive.content }, "each area, with its values")
+        val metres = areas.map { it.getValue("线长_米").jsonPrimitive.double }
+        assertTrue(abs(metres[0] - 1109.0) < 5, "only the part within: ${metres[0]}")
+        assertEquals(0.0, metres[1])
+    }
+
+    @Test
     fun theAreaInsideEachClosedLineIsMadeAndTheOpenOnesAreCounted() {
         run(Workspace.CREATE, """{"name": "线转面", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

@@ -384,6 +384,7 @@ fun MapScreen(
     var summarizing by remember { mutableStateOf(false) }
     var thinning by remember { mutableStateOf(false) }
     var clustering by remember { mutableStateOf(false) }
+    var measuringLines by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1882,6 +1883,7 @@ fun MapScreen(
             MapTool.SUMMARIZE -> summarizing = true
             MapTool.THIN -> thinning = true
             MapTool.CLUSTER -> clustering = true
+            MapTool.LINE_LENGTH -> measuringLines = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2850,6 +2852,23 @@ fun MapScreen(
             onDismiss = { vertexing = false },
             onDone = { about, name ->
                 vertexing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (measuringLines) {
+        fun geometry(l: JsonObject) = (l["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        LineLengthDialog(
+            graph = graph,
+            areas = layers.filter { "POLYGON" in geometry(it) }.mapNotNull { it.name() },
+            lines = layers.filter { geometry(it).isNotEmpty() && "POINT" !in geometry(it) }.mapNotNull { it.name() },
+            onDismiss = { measuringLines = false },
+            onDone = { about, name ->
+                measuringLines = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()

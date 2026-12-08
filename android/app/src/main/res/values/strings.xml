@@ -525,6 +525,13 @@
         <item quantity="other">Added the layer %1$s, with %2$d clusters</item>
     </plurals>
     <string name="ai_action_layer_cluster">Number the clusters of points that lie near one another</string>
+    <string name="tool_line_length">Length of lines in areas</string>
+    <string name="line_length_name">%1$s line length</string>
+    <string name="line_length_lines">Lines to measure</string>
+    <string name="line_length_body">Copies each saved area into a new layer, with its values and how many metres of the saved lines of the other layer lie within it, such as the length of faults in each block. With a layer of areas, their edges are measured. Unsaved edits are left out.</string>
+    <string name="line_length_no_layers">This needs a layer of areas and a layer of lines.</string>
+    <string name="line_length_failed">The lines could not be measured.</string>
+    <string name="ai_action_layer_line_length">Measure how much of the lines of a layer lies within each area of another</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

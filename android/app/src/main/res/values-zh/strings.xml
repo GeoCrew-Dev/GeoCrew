@@ -508,6 +508,13 @@
         <item quantity="other">已加图层 %1$s，共 %2$d 类</item>
     </plurals>
     <string name="ai_action_layer_cluster">把挨在一起的点编成一类一类</string>
+    <string name="tool_line_length">按面算线长</string>
+    <string name="line_length_name">%1$s_线长</string>
+    <string name="line_length_lines">量哪个图层的线</string>
+    <string name="line_length_body">把每个已保存的面复制到新图层，带原来的值，再加一个字段，记另一个图层已保存的线落在这个面里有多少米，比如每个地块里断层的总长。选面图层时量的是面的边。没保存的修改不算。</string>
+    <string name="line_length_no_layers">需要一个面图层和一个线图层。</string>
+    <string name="line_length_failed">没能量线长。</string>
+    <string name="ai_action_layer_line_length">量一个图层的线落在另一个图层每个面里的长度</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>
