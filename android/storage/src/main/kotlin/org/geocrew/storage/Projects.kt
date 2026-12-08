@@ -172,7 +172,10 @@ class Projects(private val root: File, private val journals: File, online: File?
             val to = AttachmentFiles.fileOf(made.attachments, file, type)
             if (from.isFile && !to.exists()) {
                 check(made.attachments.isDirectory || made.attachments.mkdirs()) { "cannot make the folder ${made.attachments}" }
-                from.copyTo(to)
+                // Under another name first: a copy cut short must not stand as the file.
+                val part = File(to.path + ".part")
+                from.copyTo(part, overwrite = true)
+                check(part.renameTo(to)) { "cannot put $to in place" }
             }
         }
         return made
@@ -547,7 +550,10 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 }
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "label")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label")
+
+// How a graduated style's ranges were made, for the style dialog to make them so again.
+private val BREAK_METHODS = setOf("equal", "quantile", "natural")
 
 // The field types a graduated style can range over.
 private val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -673,7 +679,7 @@ class Project internal constructor(
      * "color"}], each value once, at most 100) features are coloured by that
      * field's value, the rest in the colour; with a number field and "ranges"
      * ([{"from", "to", "color"}], at most 100) by the range the value falls
-     * in. "label" names the field whose
+     * in, "method" saying how they were made (equal, quantile or natural). "label" names the field whose
      * values label the features, empty for none; without it the name field
      * labels them. An empty [style] goes back to the default style. Saved at
      * once, not undone, like the display.
@@ -711,6 +717,8 @@ class Project internal constructor(
                 Triple(from, to, shown.lowercase())
             }
         }
+        val method = style["method"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        require(style["method"] == null || (ranges != null && method in BREAK_METHODS)) { "method goes with ranges: ${BREAK_METHODS.joinToString()}" }
         val classes = style["classes"]?.let { c ->
             val listed = (c as? JsonArray)?.map { it as? JsonObject } ?: throw IllegalArgumentException("classes is a list")
             require(listed.size <= MAX_CLASSES) { "a style colours at most $MAX_CLASSES values" }
@@ -751,6 +759,7 @@ class Project internal constructor(
                     putJsonArray("ranges") {
                         for ((from, to, shown) in ranges) addJsonObject { put("from", from); put("to", to); put("color", shown) }
                     }
+                    method?.let { put("method", it) }
                 } else {
                     putJsonArray("classes") {
                         for ((value, shown) in classes.orEmpty()) addJsonObject { put("value", value); put("color", shown) }
@@ -1543,20 +1552,33 @@ class Project internal constructor(
     /** How many features [layer] has in its file. */
     fun count(layer: String): Long = rowCount(dataset, layer)
 
-    /** What editing [layer] needs: its store, and its journal in the app's own files, named by the layer's id. */
     /**
      * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back
-     * when it is edited next (ADR 0005). One that cannot be read counts as holding some, as editing the layer would fail.
+     * when it is edited next (ADR 0005).
      */
     internal fun journaled(layer: String): Boolean {
-        val file = File(journals, "$layer.jsonl")
-        return file.isFile && runCatching { FileJournal(file).holdsEdits() }.getOrDefault(true)
+        val file = journal(layer)
+        return file.isFile && FileJournal(file).holdsEdits()
     }
 
+    // The journal of layer [layer] (its id), moved aside first when it cannot be read (a damaged file, or one another
+    // version of the app wrote): its edits cannot come back, and it would hold up editing the layer, and every pull, for
+    // good. It stays beside the others for a person to look at.
+    private fun journal(layer: String): File {
+        val file = File(journals, "$layer.jsonl")
+        if (file.isFile && runCatching { FileJournal(file).entries() }.isFailure) {
+            val aside = File(journals, "$layer.jsonl.unreadable-${System.currentTimeMillis()}")
+            Log.w("GeoCrew", "the journal of layer $layer cannot be read: moved to ${aside.name}")
+            file.renameTo(aside)
+        }
+        return file
+    }
+
+    /** What editing [layer] needs: its store, and its journal in the app's own files, named by the layer's id. */
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()
-        return EditTarget(VectorLayerStore(dataset, found.name, found.id), FileJournal(File(journals, "${found.id}.jsonl")), found.srs)
+        return EditTarget(VectorLayerStore(dataset, found.name, found.id), FileJournal(journal(found.id)), found.srs)
     }
 
     /**

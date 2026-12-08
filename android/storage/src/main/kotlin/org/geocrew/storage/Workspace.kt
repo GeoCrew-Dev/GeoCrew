@@ -26,10 +26,12 @@ import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
+import org.geocrew.core.sync.Workspace as Rules
 
 /**
  * The project the app has open, with the actions that list, create, open and
@@ -48,10 +50,12 @@ class Workspace(private val projects: Projects) {
         private set
 
     /**
-     * Whether the rows of [project]'s layer [layer] (its id) are not this member's to change: set by the sync actions
-     * from what the team allows (protocol v1 4.2), so an edit is refused here before the server refuses it.
+     * Whether the team lets this member do [permission] (edit_rows or delete_rows) on none of the rows of [project]'s
+     * layer [layer] (its id): set by the sync actions from what the last sync found the team allows (protocol v1 4.2),
+     * so an edit is refused here before the server refuses it. Asked at each edit: what the team allows can change
+     * while a layer is being edited.
      */
-    var readOnly: (project: Project, layer: String) -> Boolean = { _, _ -> false }
+    var denies: (project: Project, layer: String, permission: String) -> Boolean = { _, _, _ -> false }
 
     // One undo history for the whole project, as its save covers every layer.
     // Features move between layers of different CRSs through PROJ.
@@ -59,12 +63,17 @@ class Workspace(private val projects: Projects) {
         val project = checkNotNull(current) { "no project is open" }
         val target = project.target(layer)
         val id = project.layers.firstOrNull { it.name == layer }?.id
-        if (id != null && readOnly(project, id)) target.copy(store = LookOnly(target.store)) else target
+        if (id == null) target else target.copy(store = AsTeamAllows(target.store) { permission -> denies(project, id, permission) })
     }
 
-    // A layer's store that takes no edits: adding, changing and deleting are refused as read-only.
-    private class LookOnly(store: LayerStore) : LayerStore by store {
-        override val capabilities = store.capabilities.copy(add = false, update = false, delete = false)
+    // A layer's store that takes only the edits the team allows, as it allows them when each is made: adding and changing
+    // by edit_rows, deleting by delete_rows.
+    private class AsTeamAllows(private val store: LayerStore, private val denied: (String) -> Boolean) : LayerStore by store {
+        override val capabilities: Capabilities
+            get() = store.capabilities.let { c ->
+                val edits = !denied(Rules.EDIT_ROWS)
+                c.copy(add = c.add && edits, update = c.update && edits, delete = c.delete && !denied(Rules.DELETE_ROWS))
+            }
     }
 
     /** Each project's name with the id it was made with; the open one's from the open project. */

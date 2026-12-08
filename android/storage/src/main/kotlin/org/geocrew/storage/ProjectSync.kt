@@ -59,6 +59,10 @@ internal class ProjectSync(
     /** The fields renamed so, to tell the user. */
     val renamed = mutableListOf<Renamed>()
 
+    // Layers whose rows came before the layer itself: a page carries a layer only when the layer's own seq falls in it
+    // (protocol v1 8.2), so rows of one changed later come first. Once it is made here, it is pulled again from the start.
+    private val unmade = mutableSetOf<String>()
+
     /** A layer the workspace cannot take: one whose features are of mixed kinds (backlog: GEOMETRY layers). */
     class Unsupported(val layer: String) : Exception("layer $layer mixes points, lines and areas")
 
@@ -186,26 +190,27 @@ internal class ProjectSync(
             // After the page is written: a pull cut short writes it again, to the same end.
             project.data { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
         } while (page.more)
-        done += backfill(batch)
+        done += backfillOrLater(batch)
+        val made = unmade.filterTo(mutableSetOf()) { id -> project.layers.any { it.id == id } }
+        unmade.clear()
+        if (made.isNotEmpty()) {
+            queueBackfill(made)
+            done += backfillOrLater(batch)
+        }
         fetchThumbs(until = System.currentTimeMillis() + thumbsFor)
         return done
     }
 
-    /**
-     * Marks [layers] to be pulled again from the start by the next [pull]: this member came to see or keep more of
-     * them (protocol v1 10.4), and their rows from before never came in the pulls since.
-     */
-    fun queueBackfill(layers: Set<String>) {
-        if (layers.isEmpty()) return
-        project.data { ds ->
-            val all = (backfilling(ds) + layers).sorted().joinToString(",")
-            ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
-        }
-    }
+    /** Marks [layers] to be pulled again from the start by the next [pull] (see the companion's queueBackfill). */
+    fun queueBackfill(layers: Set<String>) = queueBackfill(project, layers)
 
-    private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
-        rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")
-            ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+    // The queued layers pulled, or left queued for the next sync when that fails: the pull before it stands.
+    private fun backfillOrLater(batch: Int): Pulled = try {
+        backfill(batch)
+    } catch (e: Exception) {
+        Log.w(TAG, "backfill left for the next sync: $e")
+        Pulled(0, 0, 0)
+    }
 
     // The layers queued by queueBackfill, pulled from the start with the layers parameter (protocol v1 8.2): this
     // pull's seq only carries it on, the project's own stays. Dropped from the queue once all of it came.
@@ -641,7 +646,11 @@ internal class ProjectSync(
         val waiting = project.data(Outbox::waiting)
         var written = 0
         for ((layerId, layerRows) in rows.groupBy { it.layer }) {
-            val layer = project.layers.firstOrNull { it.id == layerId } ?: continue // a layer deleted, or not made here
+            val layer = project.layers.firstOrNull { it.id == layerId }
+            if (layer == null) {
+                unmade += layerId // a layer deleted here, or not made yet (pulled again once it is)
+                continue
+            }
             val names = project.fieldIds(layer.name).entries.associate { (name, id) -> id to name }
             val store = project.target(layer.name).store
             store.begin()
@@ -733,6 +742,22 @@ internal class ProjectSync(
     }
 
     companion object {
+        /**
+         * Marks [layers] of [project] to be pulled again from the start by the next [pull]: this member came to see or
+         * keep more of them (protocol v1 10.4), and their rows from before never came in the pulls since.
+         */
+        fun queueBackfill(project: Project, layers: Set<String>) {
+            if (layers.isEmpty()) return
+            project.data { ds ->
+                val all = (backfilling(ds) + layers).sorted().joinToString(",")
+                ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
+            }
+        }
+
+        private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
+            rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")
+                ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
         // How long a sync spends on files: thumbnails, then originals (a phone in the field may have little signal).
         private const val THUMBS_MS = 30_000L
         private const val ORIGINALS_MS = 20_000L

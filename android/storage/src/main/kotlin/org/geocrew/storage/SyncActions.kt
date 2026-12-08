@@ -71,11 +71,11 @@ class SyncActions(
     private val accounts = SyncAccounts(accountsDir)
 
     init {
-        // A shared layer whose rows this member may not edit at all (edit_rows none, protocol v1 4.2) is read-only on
-        // the phone too, as the last sync found the team; the server still decides.
-        workspace.readOnly = { project, layer ->
+        // On a shared layer whose rows this member may not edit or delete at all (edit_rows, delete_rows none, protocol
+        // v1 4.2) the phone refuses it too, as the last sync found the team; the server still decides.
+        workspace.denies = { project, layer, permission ->
             val access = accounts.teamOf(project.id)?.access
-            access != null && !access.leader && layer in access.layers && access.level(Rules.EDIT_ROWS, layer) == Level.NONE
+            access != null && !access.leader && layer in access.layers && access.level(permission, layer) == Level.NONE
         }
     }
 
@@ -227,7 +227,7 @@ class SyncActions(
                 val sync = ProjectSync(project, client, account, changing(ended))
                 val pulled = sync.pull(info.maxPullBatch)
                 keepNicknames(sync.project, client, account)
-                keepTeam(sync.project.id, client, account)?.let { keepRules(sync.project, it, account) }
+                keepTeam(sync.project, client, account)?.let { keepRules(sync.project, it, account) }
                 ActionResult.Done(
                     buildJsonObject {
                         put("project", sync.project.name)
@@ -259,10 +259,7 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
-                val before = accounts.teamOf(project.id)?.access
-                val team = keepTeam(project.id, client, account, info.version)
-                // Layers this member came to see more of are pulled again from the start (protocol v1 10.4).
-                team?.access?.takeIf { it !== before }?.let { sync.queueBackfill(it.widenedFrom(before)) }
+                val team = keepTeam(project, client, account, info.version)
                 team?.let { keepRules(project, it, account) }
                 val archived = team?.archived == true
                 // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
@@ -655,7 +652,7 @@ class SyncActions(
                 val members = client.members(account.workspace, account.token)
                 accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
                 val info = runCatching { client.workspace(account.workspace, account.token) }.getOrNull()
-                val leader = keepTeam(project.id, client, account, known = info)?.leader
+                val leader = keepTeam(project, client, account, known = info)?.leader
                 val roles = runCatching { client.roles(account.workspace, account.token) }.getOrDefault(emptyList())
                 // Who has the read-only preset (ADR 0009), by what the role is.
                 val readOnly = roles.filter { it.readOnly }.map { it.id }.toSet()
@@ -1084,10 +1081,12 @@ class SyncActions(
 
     // The workspace as the server says now, kept for the status and for where the project goes; null when the server did
     // not say. This member's access is worked out again only when its version moved, and the type with it; the server's
-    // [serverVersion] when given, else the one kept.
-    private fun keepTeam(project: String, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
+    // [serverVersion] when given, else the one kept. Layers the new access shows more of are queued for the project's next
+    // pull to bring from the start (protocol v1 10.4) before the access is kept: whichever call comes to know it, the
+    // next sync compares with it.
+    private fun keepTeam(project: Project, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
         val ws = known ?: runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
-        val last = accounts.teamOf(project)
+        val last = accounts.teamOf(project.id)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
         val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access
         val type = if ((fresh && access !== last?.access) || last?.type == null) {
@@ -1096,7 +1095,8 @@ class SyncActions(
             last.type
         }
         val version = serverVersion?.takeIf { it.isNotBlank() } ?: last?.serverVersion
-        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project, it) }
+        if (access != null && access !== last?.access) ProjectSync.queueBackfill(project, access.widenedFrom(last?.access))
+        return Team(ws.leader, ws.archived, ws.keepLeaseDays, type, access, version).also { accounts.putTeam(project.id, it) }
     }
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.

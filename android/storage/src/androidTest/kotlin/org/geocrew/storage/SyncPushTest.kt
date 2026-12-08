@@ -9,6 +9,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -346,6 +347,13 @@ class SyncPushTest {
         journal.writeText(left)
         val refused = run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "组员", "device": "test"}""")
         assertEquals(SyncActions.UNSAVED, (refused as? Outcome.Failed)?.code, refused.toString())
+
+        // One that cannot be read is moved aside, kept for a person to look at: it holds nothing up for good.
+        journal.writeText("not a journal\n")
+        assertFalse(project.journaled(project.layers.single().id))
+        assertFalse(journal.exists())
+        assertTrue(project.journals.listFiles().orEmpty().any { it.name.startsWith(journal.name + ".unreadable-") })
+        output(run(Editing.START, """{"layer": "野外点"}"""))
     }
 
     @Test
@@ -360,10 +368,11 @@ class SyncPushTest {
         // The team, as a sync found it: rows to view, none to edit on this layer.
         val project = workspace.current!!
         val layer = project.layers.single().id
-        val all = mapOf(Rules.VIEW_ROWS to Level.ALL, Rules.KEEP_ROWS to Level.ALL, Rules.EDIT_ROWS to Level.ALL)
-        SyncAccounts(File(context.noBackupFilesDir, "sync-test")).putTeam(
+        val all = mapOf(Rules.VIEW_ROWS to Level.ALL, Rules.KEEP_ROWS to Level.ALL, Rules.EDIT_ROWS to Level.ALL, Rules.DELETE_ROWS to Level.ALL)
+        val accounts = SyncAccounts(File(context.noBackupFilesDir, "sync-test"))
+        accounts.putTeam(
             project.id,
-            Team("m9", archived = false, access = MyAccess(1, false, all, mapOf(layer to mapOf(Rules.EDIT_ROWS to Level.NONE)))),
+            Team("m9", archived = false, access = MyAccess(1, false, all, mapOf(layer to mapOf(Rules.EDIT_ROWS to Level.NONE, Rules.DELETE_ROWS to Level.NONE)))),
         )
         output(run(Editing.START, """{"layer": "野外点"}"""))
         val fid = project.target("野外点").store.features().single().fid
@@ -374,6 +383,16 @@ class SyncPushTest {
         )) {
             assertEquals("read-only", (refused as? Outcome.Failed)?.code, refused.toString())
         }
+
+        // Asked at each edit: once a sync finds editing allowed again, the layer takes edits as it is, not only when
+        // edited anew; deleting goes by delete_rows, still none.
+        accounts.putTeam(
+            project.id,
+            Team("m9", archived = false, access = MyAccess(2, false, all, mapOf(layer to mapOf(Rules.DELETE_ROWS to Level.NONE)))),
+        )
+        output(run(Editing.VALUES, """{"layer": "野外点", "fid": $fid, "values": {"点名": "D009"}}"""))
+        val deleting = run(Editing.DELETE, """{"layer": "野外点", "fid": $fid}""")
+        assertEquals("read-only", (deleting as? Outcome.Failed)?.code, deleting.toString())
     }
 
     @Test

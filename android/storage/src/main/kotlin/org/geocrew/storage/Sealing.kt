@@ -100,6 +100,8 @@ internal object Sealing {
             val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv)) }
             part.outputStream().use { out -> CipherInputStream(input, cipher).use { it.copyTo(out) } }
         }
+        // On the disk before the sealed file goes, as in seal: power lost just after must leave one whole copy.
+        flush(part)
         check(part.renameTo(target) || (target.delete() && part.renameTo(target))) { "cannot unseal $file" }
         check(file.delete()) { "cannot delete $file once unsealed" }
     }
