@@ -369,9 +369,10 @@ class Workspace(private val projects: Projects) {
         WorkspaceAction(
             LAYER_INFO, "Layer info",
             "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited, and " +
-                "whether it has edits not saved yet (modified). In a " +
+                "whether it has edits not saved yet (modified); with extent true also the box around its features as edited " +
+                "(west, south, east, north in the layer's CRS; null with no position). In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
-            Risk.VIEW, LAYER_PARAMS, """{"layer": "野外点"}""",
+            Risk.VIEW, LAYER_INFO_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
             val project = checkNotNull(current) { "no project is open" }
@@ -390,6 +391,11 @@ class Workspace(private val projects: Projects) {
                     }
                     put("count", editing.features(layer)?.size?.toLong() ?: project.count(layer))
                     put("modified", editing.isModified(layer))
+                    // Only when asked: it reads every feature.
+                    if (p.flag("extent") == true) {
+                        val box = boxOf((editing.features(layer) ?: store.features()).map { it.geometry })
+                        if (box == null) put("extent", JsonNull) else putJsonArray("extent") { box.forEach { add(it) } }
+                    }
                 },
             )
         },
@@ -1034,6 +1040,9 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["name"],
                 "properties": {"name": {"type": "string"}, "like": {"type": "string"}, "template": {"enum": ["field-point", "field-line", "field-polygon", "track"]},
                                "language": {"enum": ["zh", "en"]}, "srs": {"type": "string"}}}""",
+        )
+        private val LAYER_INFO_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "extent": {"type": "boolean"}}}""",
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",

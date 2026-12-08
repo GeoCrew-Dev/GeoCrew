@@ -322,7 +322,7 @@ fun GroupNameDialog(title: String, current: String, existing: List<String>, onDi
 
 /** What a layer is: what it holds, how many features and fields, and its coordinate system. */
 @Composable
-fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: Int, srs: String?, onDismiss: () -> Unit) {
+fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: Int, srs: String?, extent: List<Double>? = null, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Info, null) },
@@ -337,6 +337,12 @@ fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: I
                 Property(stringResource(R.string.layer_property_count), count.toString())
                 Property(stringResource(R.string.layer_property_fields), fields.toString())
                 srs?.let { Property(stringResource(R.string.layer_crs), crsShort(it)) }
+                // The box around its features, in its own coordinates, by two corners.
+                extent?.let { box ->
+                    val (southWest, northEast) = cornerTexts(box)
+                    Property(stringResource(R.string.layer_property_southwest), southWest)
+                    Property(stringResource(R.string.layer_property_northeast), northEast)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
@@ -349,4 +355,14 @@ private fun Property(label: String, value: String) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/**
+ * The south-west and north-east corners of [box] (west, south, east, north)
+ * as "x, y": to six places for degrees, two for metres and the like.
+ */
+fun cornerTexts(box: List<Double>): Pair<String, String> {
+    val places = if (box.all { kotlin.math.abs(it) <= 360 }) 6 else 2
+    fun text(v: Double) = java.math.BigDecimal(v).setScale(places, java.math.RoundingMode.HALF_UP).toPlainString()
+    return "${text(box[0])}, ${text(box[1])}" to "${text(box[2])}, ${text(box[3])}"
 }

@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -126,6 +127,21 @@ class WorkspaceTest {
         assertFalse(rocks.containsKey("numbers"), "a text field has no numbers")
         assertEquals("砂岩", rocks.getValue("common").jsonArray.single().jsonObject.getValue("value").jsonPrimitive.content)
         assertEquals(Workspace.NO_FIELD, (run(Workspace.STATS, """{"layer": "野外点", "field": "走向"}""") as Outcome.Failed).code)
+    }
+
+    @Test
+    fun aLayersInfoGivesTheBoxAroundItsFeaturesWhenAsked() {
+        run(Workspace.CREATE, """{"name": "范围", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        fun info(extent: Boolean) = output(run(Workspace.LAYER_INFO, """{"layer": "野外点", "extent": $extent}"""))
+        assertEquals(JsonNull, info(true)["extent"], "no position, no box")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.75]}, "properties": {"点名": "D002"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "D003"}}""")
+        assertEquals(listOf(114.3, 30.6, 114.4, 30.75), info(true).getValue("extent").jsonArray.map { it.jsonPrimitive.double }, "as edited, before saving")
+        assertNull(info(false)["extent"], "read only when asked")
+        assertNull(output(run(Workspace.LAYER_INFO, """{"layer": "野外点"}"""))["extent"])
     }
 
     @Test

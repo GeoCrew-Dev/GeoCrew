@@ -103,11 +103,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -1026,7 +1028,14 @@ fun LayersScreen(
         )
     }
     describing?.let { layer ->
-        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, onDismiss = { describing = null })
+        // The box around its features is read when the dialog opens: it reads every feature.
+        var extent by remember(layer.name) { mutableStateOf<List<Double>?>(null) }
+        LaunchedEffect(layer.name) {
+            val read = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name); put("extent", true) })
+            extent = ((read as? Outcome.Done)?.output as? JsonObject)?.get("extent")?.let { it as? JsonArray }
+                ?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+        }
+        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, extent, onDismiss = { describing = null })
     }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     if (showDeleted) {

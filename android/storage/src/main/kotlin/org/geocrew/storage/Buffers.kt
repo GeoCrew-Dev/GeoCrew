@@ -17,10 +17,10 @@ const val MAX_BUFFER_METRES = 100_000.0
 class NothingToBuffer(message: String) : Exception(message)
 
 /**
- * The middle of [geometries] (GeoJSON, longitude and latitude): the middle of
- * the box around every position in them; null with no position at all.
+ * The box around every position in [geometries] (GeoJSON): west, south, east,
+ * north in their own coordinates; null with no position at all.
  */
-fun middleOf(geometries: List<JsonObject?>): Pair<Double, Double>? {
+fun boxOf(geometries: List<JsonObject?>): List<Double>? {
     var west = Double.POSITIVE_INFINITY
     var east = Double.NEGATIVE_INFINITY
     var south = Double.POSITIVE_INFINITY
@@ -30,6 +30,7 @@ fun middleOf(geometries: List<JsonObject?>): Pair<Double, Double>? {
         val x = (array.getOrNull(0) as? JsonPrimitive)?.doubleOrNull
         val y = (array.getOrNull(1) as? JsonPrimitive)?.doubleOrNull
         if (x != null && y != null) {
+            if (!x.isFinite() || !y.isFinite()) return
             west = minOf(west, x)
             east = maxOf(east, x)
             south = minOf(south, y)
@@ -38,12 +39,20 @@ fun middleOf(geometries: List<JsonObject?>): Pair<Double, Double>? {
             array.forEach(::walk)
         }
     }
-    for (g in geometries) {
+    fun geometry(g: JsonObject?) {
         walk(g?.get("coordinates"))
-        (g?.get("geometries") as? JsonArray)?.forEach { walk((it as? JsonObject)?.get("coordinates")) }
+        (g?.get("geometries") as? JsonArray)?.forEach { geometry(it as? JsonObject) }
     }
-    return if (west.isFinite()) (west + east) / 2 to (south + north) / 2 else null
+    geometries.forEach(::geometry)
+    return if (west.isFinite()) listOf(west, south, east, north) else null
 }
+
+/**
+ * The middle of [geometries] (GeoJSON, longitude and latitude): the middle of
+ * the box around every position in them; null with no position at all.
+ */
+fun middleOf(geometries: List<JsonObject?>): Pair<Double, Double>? =
+    boxOf(geometries)?.let { (w, s, e, n) -> (w + e) / 2 to (s + n) / 2 }
 
 /**
  * A projection in metres centred on [longitude], [latitude], where distances
