@@ -320,6 +320,17 @@
     <string name="boundaries_no_layers">工程里还没有面图层。</string>
     <string name="boundaries_failed">没有转成线。</string>
     <string name="ai_action_layer_boundaries">用图层里面的边生成线图层</string>
+    <string name="tool_point_lines">点连成线</string>
+    <string name="point_lines_name">%1$s_连线</string>
+    <string name="point_lines_order">按哪个字段排顺序</string>
+    <string name="point_lines_added">添加的顺序</string>
+    <string name="point_lines_by">按哪个字段分成几条线</string>
+    <string name="point_lines_one">连成一条</string>
+    <string name="point_lines_body">把已保存的点按顺序连成线，放进一个新的线图层，比如把一条路线上的观察点连成路线。字段的值都是数字时按数字大小排，否则按文字排，没填值的点排在最后。每条线带着分线字段的值和连了几个点；只有一个点的值不成线。原图层不变。没保存的修改不算。</string>
+    <string name="point_lines_no_layers">工程里还没有点图层。</string>
+    <string name="point_lines_nothing">没有两个点可以连成线。</string>
+    <string name="point_lines_failed">没有连成线。</string>
+    <string name="ai_action_layer_point_lines">把图层里的点按顺序连成线图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

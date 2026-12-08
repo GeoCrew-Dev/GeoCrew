@@ -331,6 +331,17 @@
     <string name="boundaries_no_layers">The project has no layer of areas yet.</string>
     <string name="boundaries_failed">The areas could not be turned into lines.</string>
     <string name="ai_action_layer_boundaries">Make a layer of lines from the edges of the areas of a layer</string>
+    <string name="tool_point_lines">Points to lines</string>
+    <string name="point_lines_name">%1$s line</string>
+    <string name="point_lines_order">In the order of</string>
+    <string name="point_lines_added">Order added</string>
+    <string name="point_lines_by">One line for each value of</string>
+    <string name="point_lines_one">One line</string>
+    <string name="point_lines_body">Joins the saved points into lines in a new layer of lines, such as the points of a route into the route. Ordered by numbers when every value of the field is one, else by text; points with no value come last. Each line holds the value it was made for and how many points it joins; a value with only one point makes no line. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="point_lines_no_layers">The project has no layer of points yet.</string>
+    <string name="point_lines_nothing">There are not two points to join into a line.</string>
+    <string name="point_lines_failed">The points could not be joined.</string>
+    <string name="ai_action_layer_point_lines">Make a layer of lines joining the points of a layer in order</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

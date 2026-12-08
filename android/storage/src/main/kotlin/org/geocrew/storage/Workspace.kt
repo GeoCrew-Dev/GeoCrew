@@ -706,6 +706,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            POINT_LINES, "Points to lines",
+            "Adds a layer of lines to the open project: the saved points of a layer joined in the order of the values of field order " +
+                "(as numbers when every value is one, else as text, the empty ones last; the order they were added when not given), one " +
+                "line for each value of field by (one for all when not given; the points with no value make one more), with the value of " +
+                "by and the number of points in a field named in the language given (点数 for zh, points for en), in the layer's CRS, " +
+                "named name (numbered when taken; the layer's name and _line unless given). A value with fewer than two points makes no " +
+                "line. Only for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, POINT_LINES_PARAMS, """{"layer": "野外点", "order": "点名", "by": "路线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val order = (p["order"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_line"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                pointLineLayer(project, layer, order, by, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no two points to join")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1433,6 +1460,10 @@ class Workspace(private val projects: Projects) {
         const val MEASURE = "layer.measure"
         const val CENTROIDS = "layer.centroids"
         const val BOUNDARIES = "layer.boundaries"
+        const val POINT_LINES = "layer.point_lines"
+
+        /** A failure: the layer holds no points. */
+        const val NOT_POINTS = "not_points"
 
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"
@@ -1570,6 +1601,11 @@ class Workspace(private val projects: Projects) {
         private val SPLIT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val POINT_LINES_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "order": {"type": "string"}, "by": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val CHECK_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

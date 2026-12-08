@@ -18,6 +18,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -512,6 +513,51 @@ class WorkspaceTest {
         fun ring(text: String) = Json.parseToJsonElement(text).jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }.toSet()
         assertEquals(listOf(ring(outer), ring(hole)), parts, "the outer edge and the hole's, each a part")
         assertEquals(1, output(run(Workspace.FEATURES, """{"layer": "地层"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
+    fun pointsAreJoinedInOrderIntoALineForEachValueOfAField() {
+        run(Workspace.CREATE, """{"name": "连线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "路线", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "序号", "type": "integer"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val points = listOf(
+            Triple("P3", "A", 3) to "[114.32, 30.6]",
+            Triple("P1", "A", 1) to "[114.3, 30.6]",
+            Triple("Q1", "B", 10) to "[114.4, 30.7]",
+            Triple("P2", " A ", 2) to "[114.31, 30.6]",
+            Triple("Q2", "B", 9) to "[114.41, 30.7]",
+            Triple("R1", "C", 1) to "[114.5, 30.8]",
+            Triple("S1", null, 5) to "[114.6, 30.9]",
+        )
+        for ((p, at) in points) {
+            val route = p.second?.let { "\"$it\"" } ?: "null"
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": $at}, "properties": {"点名": "${p.first}", "路线": $route, "序号": ${p.third}}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.POINT_LINES, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.POINT_LINES, """{"layer": "断层"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.POINT_LINES, """{"layer": "空点"}""") as Outcome.Failed).code)
+        fun lines(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        fun JsonObject.positions() = getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+
+        val made = output(run(Workspace.POINT_LINES, """{"layer": "野外点", "order": "序号", "by": "路线", "name": "路线", "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "路线" }
+        assertTrue("LINESTRING" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of lines")
+        val routes = lines("路线").associateBy { it.getValue("properties").jsonObject.getValue("路线").jsonPrimitive.content.trim() }
+        assertEquals(setOf("A", "B"), routes.keys, "C and the point with no route have one point each: no line")
+        assertEquals(listOf(listOf(114.3, 30.6), listOf(114.31, 30.6), listOf(114.32, 30.6)), routes.getValue("A").positions(), "a value with spaces around it is the same")
+        assertEquals(listOf(listOf(114.41, 30.7), listOf(114.4, 30.7)), routes.getValue("B").positions(), "9 before 10: in the order of numbers")
+        assertEquals(3, routes.getValue("A").getValue("properties").jsonObject.getValue("点数").jsonPrimitive.int)
+
+        assertIs<Outcome.Done>(run(Workspace.POINT_LINES, """{"layer": "野外点", "language": "en"}"""))
+        val all = lines("野外点_line").single()
+        assertEquals(7, all.getValue("properties").jsonObject.getValue("points").jsonPrimitive.int)
+        assertEquals(listOf(114.32, 30.6), all.positions().first(), "in the order they were added")
+        assertEquals(7, lines("野外点").size, "the layer stays as it is")
     }
 
     @Test

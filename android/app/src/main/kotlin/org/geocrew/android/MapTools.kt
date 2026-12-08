@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
@@ -138,6 +139,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     MEASURE_FIELDS("measure-fields", R.string.menu_analysis, R.string.tool_measure_fields, Icons.Rounded.Numbers),
     CENTROIDS("centroids", R.string.menu_analysis, R.string.tool_centroids, Icons.Rounded.CenterFocusStrong),
     BOUNDARIES("boundaries", R.string.menu_analysis, R.string.tool_boundaries, Icons.Rounded.BorderOuter),
+    POINT_LINES("point-lines", R.string.menu_analysis, R.string.tool_point_lines, Icons.AutoMirrored.Rounded.ShowChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

@@ -364,6 +364,7 @@ fun MapScreen(
     var measuringFields by remember { mutableStateOf(false) }
     var centring by remember { mutableStateOf(false) }
     var outlining by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1842,6 +1843,7 @@ fun MapScreen(
             MapTool.MEASURE_FIELDS -> measuringFields = true
             MapTool.CENTROIDS -> centring = true
             MapTool.BOUNDARIES -> outlining = true
+            MapTool.POINT_LINES -> joining = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2515,6 +2517,28 @@ fun MapScreen(
             onDismiss = { outlining = false },
             onDone = { about, name ->
                 outlining = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (joining) {
+        // The layers of points on the map, with their fields as they read now (none is fine: the points go in the order added).
+        val joinable = layers.mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true) return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields)
+        }
+        PointLinesDialog(
+            graph = graph,
+            layers = joinable,
+            onDismiss = { joining = false },
+            onDone = { about, name ->
+                joining = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
