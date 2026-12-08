@@ -130,6 +130,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerClippedByAreasKeepsWhatLiesWithinCutAtTheEdges() {
+        run(Workspace.CREATE, """{"name": "裁剪", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "工作区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "远点", "language": "zh"}""")
+        val params = """{"layer": "野外点", "area": "工作区", "name": "野外点_工作区内"}"""
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.CLIP, """{"layer": "断层", "area": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_AREA, (run(Workspace.CLIP, """{"layer": "野外点", "area": "空区"}""") as Outcome.Failed).code)
+        for (l in listOf("野外点", "断层", "工作区", "远点")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "工作区", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "一号区"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.305, 30.605]}, "properties": {"点名": "D001"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.32, 30.62]}, "properties": {"点名": "D002"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.295, 30.605], [114.315, 30.605]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "远点", "geometry": {"type": "Point", "coordinates": [115.0, 31.0]}, "properties": {"点名": "D009"}}""")
+        assertEquals("unsaved", (run(Workspace.CLIP, params) as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_INSIDE, (run(Workspace.CLIP, """{"layer": "远点", "area": "工作区"}""") as Outcome.Failed).code)
+        assertTrue(output(run(Workspace.CURRENT)).getValue("layers").jsonArray.none { it.jsonObject.getValue("name").jsonPrimitive.content.startsWith("远点_") }, "nothing added")
+
+        val layers = output(run(Workspace.CLIP, params)).getValue("layers").jsonArray.map { it.jsonObject }
+        val points = layers.single { it.getValue("name").jsonPrimitive.content == "野外点_工作区内" }
+        assertEquals("POINT", points.getValue("geometry").jsonPrimitive.content, "points stay points")
+        assertEquals("EPSG:4490", points.getValue("srs").jsonPrimitive.content)
+        val inside = output(run(Workspace.FEATURES, """{"layer": "野外点_工作区内"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("D001", inside.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content)
+
+        val cut = output(run(Workspace.CLIP, """{"layer": "断层", "area": "工作区"}""")).getValue("layers").jsonArray
+        assertTrue(cut.any { it.jsonObject.getValue("name").jsonPrimitive.content == "断层_clipped" })
+        val line = output(run(Workspace.FEATURES, """{"layer": "断层_clipped"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("F1", line.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        val coordinates = line.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.let { c ->
+            if (c[0].jsonArray[0] is JsonArray) c[0].jsonArray else c
+        }.map { it.jsonArray[0].jsonPrimitive.double }
+        assertEquals(114.3, coordinates.min(), 1e-9, "cut at the west edge: $coordinates")
+        assertEquals(114.31, coordinates.max(), 1e-9, "and at the east edge")
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun aSimplifiedLayerHasFewerVerticesWithinTheTolerance() {
         run(Workspace.CREATE, """{"name": "简化", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "轨迹", "language": "zh", "template": "field-line"}""")

@@ -538,6 +538,7 @@ internal val ACTION_LABELS = mapOf(
     "layer.buffer" to R.string.ai_action_layer_buffer,
     org.geocrew.storage.Workspace.LAYER_COPY to R.string.ai_action_layer_copy,
     org.geocrew.storage.Workspace.SIMPLIFY to R.string.ai_action_layer_simplify,
+    org.geocrew.storage.Workspace.CLIP to R.string.ai_action_layer_clip,
     RasterActions.CONTOUR to R.string.ai_action_raster_contour,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,

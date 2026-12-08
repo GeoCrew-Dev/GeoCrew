@@ -264,6 +264,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CLIP, "Clip",
+            "Adds a layer to the open project: the saved features of a layer that lie within the saved areas of another layer (area), " +
+                "cut at their edges, keeping their values and the layer's CRS, named name (numbered when taken; the layer's name and _clipped unless given). " +
+                "Neither layer may have unsaved edits; area holds areas. Saved at once, not undone; nothing is added when no feature lies within",
+            Risk.EDIT, CLIP_PARAMS, """{"layer": "野外点", "area": "工作区", "name": "野外点_工作区内"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val area = p.getValue("area").jsonPrimitive.content
+            for (l in listOf(layer, area)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_clipped"
+            try {
+                clipLayer(project, layer, area, name)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NoArea) {
+                return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "no area")
+            } catch (e: NothingInside) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_INSIDE, e.message ?: "nothing inside")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -979,6 +1005,13 @@ class Workspace(private val projects: Projects) {
         const val ONLY_POINTS = "only_points"
         const val NOTHING_TO_SIMPLIFY = "nothing_to_simplify"
 
+        const val CLIP = "layer.clip"
+
+        /** Clip failures: the layer to clip by holds no areas, has none with a position, no feature lies within. */
+        const val NOT_AREAS = "not_areas"
+        const val NO_AREA = "no_area"
+        const val NOTHING_INSIDE = "nothing_inside"
+
         /** A failure: the layer has no field of that name. */
         const val NO_FIELD = "no_field"
         const val EXPORT = "project.export"
@@ -1076,6 +1109,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val CLIP_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "area"],
+                "properties": {"layer": {"type": "string"}, "area": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val BUFFER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

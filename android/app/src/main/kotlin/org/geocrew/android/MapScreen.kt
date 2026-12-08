@@ -346,6 +346,7 @@ fun MapScreen(
     var buffering by remember { mutableStateOf(false) }
     var contouring by remember { mutableStateOf(false) }
     var simplifying by remember { mutableStateOf(false) }
+    var clipping by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1803,6 +1804,7 @@ fun MapScreen(
             MapTool.BUFFER -> buffering = true
             MapTool.CONTOUR -> contouring = true
             MapTool.SIMPLIFY -> simplifying = true
+            MapTool.CLIP -> clipping = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2180,6 +2182,22 @@ fun MapScreen(
             onDismiss = { simplifying = false },
             onDone = { about, name ->
                 simplifying = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (clipping) {
+        ClipDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            areas = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { clipping = false },
+            onDone = { about, name ->
+                clipping = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
