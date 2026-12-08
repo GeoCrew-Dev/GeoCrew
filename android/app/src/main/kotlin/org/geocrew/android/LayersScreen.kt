@@ -771,8 +771,10 @@ fun LayersScreen(
                                 OpacitySlider(raster.opacity) { opacity ->
                                     display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("opacity", opacity.toDouble()) })
                                 }
-                                // A hillshade is lit from all sides, or from one, which brings out what runs across that light.
-                                if (raster.single && raster.render == RENDER_HILLSHADE && !raster.missing) {
+                                // A hillshade (alone, or shading a relief) is lit from all sides, or from one, which brings out what runs
+                                // across that light.
+                                val lit = raster.render == RENDER_HILLSHADE || (raster.render == RENDER_RELIEF && raster.shade)
+                                if (raster.single && lit && !raster.missing) {
                                     Text(stringResource(R.string.raster_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         for ((light, label) in LIGHT_LABELS) {
@@ -806,6 +808,13 @@ fun LayersScreen(
                                         )
                                         TextButton(onClick = { breaking = raster }) { Text(stringResource(R.string.raster_breaks_set)) }
                                     }
+                                    // And shaded by its hillshade, so the slopes show through the colours.
+                                    FilterChip(
+                                        selected = raster.shade,
+                                        onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("shade", !raster.shade) }) },
+                                        label = { Text(stringResource(R.string.raster_shade)) },
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                             }
                         }

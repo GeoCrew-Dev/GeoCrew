@@ -75,7 +75,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             DISPLAY, "Raster display",
             "Shows or hides raster [name] of the open project, sets its opacity (0 to 1) and, for a single band such as a DEM, how it is " +
                 "drawn (render: default, hillshade, relief) and where a hillshade is lit from (light: all directions, or n, ne … nw) and the colours a relief runs through " +
-                "(ramp: terrain, blue_red, earth) and the heights it is broken into bands at (breaks: rising, at most 12; [] for a smooth run of colours); " +
+                "(ramp: terrain, blue_red, earth) and the heights it is broken into bands at (breaks: rising, at most 12; [] for a smooth run of colours) and whether a relief is shaded too, lit as light says (shade); " +
                 "saved at once, not undone",
             Risk.EDIT, DISPLAY_PARAMS, """{"name": "影像", "opacity": 0.6}""",
         ) { _, p ->
@@ -87,8 +87,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 opacity = (p["opacity"] as? JsonPrimitive)?.doubleOrNull,
             )
             val breaks = (p["breaks"] as? JsonArray)?.map { it.jsonPrimitive.double }
-            if (p.text("render") != null || p.text("light") != null || p.text("ramp") != null || breaks != null) {
-                project.setRasterLook(name, render = p.text("render"), light = p.text("light"), ramp = p.text("ramp"), breaks = breaks)
+            val shade = (p["shade"] as? JsonPrimitive)?.booleanOrNull
+            if (p.text("render") != null || p.text("light") != null || p.text("ramp") != null || breaks != null || shade != null) {
+                project.setRasterLook(name, render = p.text("render"), light = p.text("light"), ramp = p.text("ramp"), breaks = breaks, shade = shade)
             }
             ActionResult.Done(workspace.about())
         },
@@ -167,7 +168,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "render": {"enum": ["default", "hillshade", "relief"]},
                 "light": {"enum": ["all", "n", "ne", "e", "se", "s", "sw", "w", "nw"]},
                 "ramp": {"enum": ["terrain", "blue_red", "earth"]},
-                "breaks": {"type": "array", "items": {"type": "number"}}}}""",
+                "breaks": {"type": "array", "items": {"type": "number"}},
+                "shade": {"type": "boolean"}}}""",
         )
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "to"],
