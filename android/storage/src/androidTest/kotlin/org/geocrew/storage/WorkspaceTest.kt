@@ -59,7 +59,7 @@ class WorkspaceTest {
     private fun run(action: String, params: String = "{}"): Outcome =
         runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
 
-    private fun output(o: Outcome): JsonObject = (o as Outcome.Done).output.jsonObject
+    private fun output(o: Outcome): JsonObject = ((o as? Outcome.Done) ?: throw AssertionError("not done: $o")).output.jsonObject
 
     @Test
     fun aFieldDayThroughActions() {
@@ -1443,7 +1443,7 @@ class WorkspaceTest {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
-        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "text"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}"""))
         run(Editing.START, """{"layer": "野外点"}""")
         for ((n, rock) in listOf("D001" to "花岗岩", "D002" to "砂岩", "D003" to " 花岗岩 ", "D004" to null)) {
             val value = rock?.let { "\"$it\"" } ?: "null"
