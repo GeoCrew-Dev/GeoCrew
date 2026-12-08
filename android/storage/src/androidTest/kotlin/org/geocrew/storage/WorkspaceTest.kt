@@ -395,6 +395,43 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aLayerIsSplitIntoALayerForEachValueOfAField() {
+        run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "text"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((n, rock) in listOf("D001" to "花岗岩", "D002" to "砂岩", "D003" to " 花岗岩 ", "D004" to null)) {
+            val value = rock?.let { "\"$it\"" } ?: "null"
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "岩性": $value}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SPLIT, """{"layer": "空点", "field": "点名"}""") as Outcome.Failed).code, "no feature")
+
+        val out = output(run(Workspace.SPLIT, """{"layer": "野外点", "field": "岩性", "language": "zh"}"""))
+        val made = out.getValue("made").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("野外点_砂岩", "野外点_花岗岩", "野外点_空值"), made, "in the order of their values, the empty ones last")
+        val names = out.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(made, names.filter { it in made }, "the first on top")
+        fun points(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }.sorted()
+        assertEquals(listOf("D001", "D003"), points("野外点_花岗岩"), "a value with spaces around it is the same value")
+        assertEquals(listOf("D002"), points("野外点_砂岩"))
+        assertEquals(listOf("D004"), points("野外点_空值"))
+        assertEquals(4, points("野外点").size, "the layer stays as it is")
+
+        val again = output(run(Workspace.SPLIT, """{"layer": "野外点", "field": "点名", "language": "en"}""")).getValue("made").jsonArray
+        assertEquals(listOf("野外点_D001", "野外点_D002", "野外点_D003", "野外点_D004"), again.map { it.jsonPrimitive.content })
+
+        run(Editing.START, """{"layer": "野外点"}""")
+        for (i in 1..50) run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "P$i"}}""")
+        run(Editing.SAVE_ALL)
+        val layers = output(run(Workspace.CURRENT)).getValue("layers").jsonArray.size
+        assertEquals(Workspace.TOO_MANY_VALUES, (run(Workspace.SPLIT, """{"layer": "野外点", "field": "点名"}""") as Outcome.Failed).code)
+        assertEquals(layers, output(run(Workspace.CURRENT)).getValue("layers").jsonArray.size, "nothing added")
+    }
+
+    @Test
     fun twoLayersOfOneKindAreMergedIntoOneWithTheFieldsOfBoth() {
         run(Workspace.CREATE, """{"name": "合并", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

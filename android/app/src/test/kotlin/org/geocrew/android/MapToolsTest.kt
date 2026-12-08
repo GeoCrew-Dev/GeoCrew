@@ -23,6 +23,7 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.EXPLODE.group)
         assertEquals(R.string.menu_analysis, MapTool.SWAP_XY.group)
         assertEquals("swap-xy", MapTool.SWAP_XY.id)
+        assertEquals(R.string.menu_analysis, MapTool.SPLIT.group)
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)

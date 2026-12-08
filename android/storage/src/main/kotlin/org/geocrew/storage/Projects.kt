@@ -1631,14 +1631,15 @@ class Project internal constructor(
     /**
      * Copies layer [layer] into new layer [name]: made like it ([createLayerLike]:
      * fields with their ranges and options, geometry type, CRS, template, style),
-     * with every saved feature and its values, in one transaction. The copies'
-     * attachments stay with the original features. Like a new layer it is saved
+     * with every saved feature and its values ([keep] leaves some out), in one
+     * transaction. The copies' attachments stay with the original features.
+     * Like a new layer it is saved
      * at once and not undone; a copy that fails leaves no layer behind.
      */
-    fun copyLayer(layer: String, name: String): Layer {
+    fun copyLayer(layer: String, name: String, keep: (org.geocrew.core.edit.Feature) -> Boolean = { true }): Layer {
         createLayerLike(name, layer)
         try {
-            val features = VectorLayerStore(dataset, layer).features()
+            val features = VectorLayerStore(dataset, layer).features().filter(keep)
             val kept = VectorLayerStore(dataset, name).fields.map { it.name }.toSet()
             dataset.begin()
             for (f in features) {

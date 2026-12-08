@@ -361,6 +361,7 @@ fun MapScreen(
     var cleaning by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf(false) }
+    var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -1834,6 +1835,7 @@ fun MapScreen(
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
             MapTool.SWAP_XY -> swapping = true
+            MapTool.SPLIT -> splitting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2187,6 +2189,28 @@ fun MapScreen(
             StatLayer(name, fields).takeIf { fields.isNotEmpty() }
         }
         StatisticsDialog(graph = graph, layers = summable, onDismiss = { summing = false })
+    }
+    if (splitting) {
+        // As for the statistics: the layers on the map that have fields.
+        val splittable = layers.mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+        }
+        SplitDialog(
+            graph = graph,
+            layers = splittable,
+            onDismiss = { splitting = false },
+            onDone = { about, made ->
+                splitting = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.split_done, made, made))
+                }
+            },
+        )
     }
     if (buffering) {
         BufferDialog(

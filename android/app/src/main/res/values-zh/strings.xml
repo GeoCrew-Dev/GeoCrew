@@ -294,6 +294,16 @@
     <string name="swap_no_layers">工程里还没有图层。</string>
     <string name="swap_failed">没有互换成功。</string>
     <string name="ai_action_layer_swap_xy">生成每个点 X 和 Y 对调的图层</string>
+    <string name="tool_split">按字段拆分</string>
+    <string name="split_field">按哪个字段拆</string>
+    <string name="split_body">字段的每个值生成一个图层，装着这个值的已保存要素，名字是"图层名_值"；没填值的要素另放一个图层。新图层的字段、样式、坐标系和原图层一样，原图层不变。最多 %1$d 个值。没保存的修改不算。</string>
+    <string name="split_nothing">这个图层里还没有要素。</string>
+    <string name="split_too_many">这个字段的值超过 %1$d 个，换一个值少些的字段。</string>
+    <string name="split_failed">没有拆分成功。</string>
+    <plurals name="split_done">
+        <item quantity="other">生成了 %d 个图层</item>
+    </plurals>
+    <string name="ai_action_layer_split">按字段的值把图层拆成几个图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

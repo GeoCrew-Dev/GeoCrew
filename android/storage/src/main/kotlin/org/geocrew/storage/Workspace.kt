@@ -618,6 +618,29 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SPLIT, "Split by field",
+            "Adds a layer to the open project for each value of a field (field) of a layer: each made like the layer (fields, geometry " +
+                "type, CRS, style) with the saved features of that value, named after the layer, _ and the value (numbered when taken); the " +
+                "features with no value go in one more, named with 空值 or, in language en, no value. At most 50 values; the layer may have " +
+                "no unsaved edits. Gives the project and made, the new layers' names in the order of their values. Saved at once, not undone",
+            Risk.EDIT, SPLIT_PARAMS, """{"layer": "野外点", "field": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "zh"
+            val made = try {
+                splitLayer(project, layer, field, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to split")
+            } catch (e: TooManyValues) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_VALUES, e.message ?: "too many values")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("made" to JsonArray(made.map { JsonPrimitive(it) }))))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1341,6 +1364,10 @@ class Workspace(private val projects: Projects) {
         const val CLEAN_COVERAGE = "layer.clean_coverage"
         const val EXPLODE = "layer.explode"
         const val SWAP_XY = "layer.swap_xy"
+        const val SPLIT = "layer.split"
+
+        /** A split finds more values than it makes layers for. */
+        const val TOO_MANY_VALUES = "too_many_values"
 
         /** Splitting into single parts fails for a layer whose features are of one part each. */
         const val NOT_MULTIPART = "not_multipart"
@@ -1471,6 +1498,10 @@ class Workspace(private val projects: Projects) {
         private val COVERAGE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "gap": {"type": "number"}, "name": {"type": "string"}}}""",
+        )
+        private val SPLIT_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val CHECK_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

@@ -304,6 +304,17 @@
     <string name="swap_no_layers">The project has no layer yet.</string>
     <string name="swap_failed">X and Y could not be swapped.</string>
     <string name="ai_action_layer_swap_xy">Make a layer with the X and Y of every point swapped</string>
+    <string name="tool_split">Split by field</string>
+    <string name="split_field">Field to split by</string>
+    <string name="split_body">Makes a layer for each value of the field, with the saved features of that value, named after the layer and the value; the features with no value go in one more layer. The new layers have the same fields, style and coordinate system; the layer itself stays as it is. At most %1$d values. Unsaved edits are left out.</string>
+    <string name="split_nothing">This layer has no features.</string>
+    <string name="split_too_many">The field has more than %1$d values: pick a field with fewer.</string>
+    <string name="split_failed">The layer could not be split.</string>
+    <plurals name="split_done">
+        <item quantity="one">Made %d layer</item>
+        <item quantity="other">Made %d layers</item>
+    </plurals>
+    <string name="ai_action_layer_split">Split a layer into a layer for each value of a field</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

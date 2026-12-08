@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Transform
@@ -130,6 +131,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     MAKE_VALID("make-valid", R.string.menu_analysis, R.string.tool_make_valid, Icons.Rounded.Healing),
     EXPLODE("explode", R.string.menu_analysis, R.string.tool_explode, Icons.Rounded.ScatterPlot),
     SWAP_XY("swap-xy", R.string.menu_analysis, R.string.tool_swap, Icons.Rounded.SwapHoriz),
+    SPLIT("split", R.string.menu_analysis, R.string.tool_split, Icons.Rounded.TableRows),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
