@@ -641,6 +641,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("made" to JsonArray(made.map { JsonPrimitive(it) }))))
         },
         WorkspaceAction(
+            MEASURE, "Add geometry attributes",
+            "Adds a layer to the open project: the saved features of a layer with their values and what can be measured of each, in " +
+                "fields named in the language given: longitude and latitude (经度, 纬度) for points, length in metres (长度_米, length_m) for " +
+                "lines, area in square metres and perimeter in metres (面积_平方米, 周长_米; area_m2, perimeter_m) for areas, all of them for " +
+                "a layer of any type; measured in longitude and latitude, the layer's CRS kept. Named name (numbered when taken; the layer's " +
+                "name and _measured unless given). The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CHECK_PARAMS, """{"layer": "地块", "name": "地块_几何属性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_measured"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                measureLayer(project, layer, name, language)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to measure")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1365,6 +1387,7 @@ class Workspace(private val projects: Projects) {
         const val EXPLODE = "layer.explode"
         const val SWAP_XY = "layer.swap_xy"
         const val SPLIT = "layer.split"
+        const val MEASURE = "layer.measure"
 
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"

@@ -395,6 +395,58 @@ class WorkspaceTest {
     }
 
     @Test
+    fun whatCanBeMeasuredOfEachFeatureIsAddedInFieldsOfANewLayer() {
+        run(Workspace.CREATE, """{"name": "几何属性", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "投影点", "language": "zh", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "经度", "type": "string"}""")
+        for (l in listOf("野外点", "投影点", "断层", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001", "经度": "东经114度"}}""")
+        run(Editing.ADD, """{"layer": "投影点", "geometry": {"type": "Point", "coordinates": [500000, 3388000]}, "properties": {"点名": "P001"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6]]}, "properties": {"名称": "F1"}}""")
+        val outer = "[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]"
+        val hole = "[[114.302, 30.602], [114.302, 30.604], [114.304, 30.604], [114.304, 30.602], [114.302, 30.602]]"
+        for ((n, rings) in listOf("整块" to "[$outer]", "带孔" to "[$outer, $hole]", "孔" to "[$hole]")) {
+            run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": $rings}, "properties": {"名称": "$n"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.MEASURE, """{"layer": "野外点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.MEASURE, """{"layer": "空点"}""") as Outcome.Failed).code, "an empty layer")
+        fun properties(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        fun JsonObject.number(field: String) = getValue(field).jsonPrimitive.double
+
+        assertIs<Outcome.Done>(run(Workspace.MEASURE, """{"layer": "野外点", "language": "zh"}"""))
+        val point = properties("野外点_measured").single()
+        assertEquals("东经114度", point.getValue("经度").jsonPrimitive.content, "a field of the layer keeps its name and value")
+        assertEquals(114.3, point.number("经度2"), 1e-9, "a new field is numbered when its name is taken")
+        assertEquals(30.6, point.number("纬度"), 1e-9)
+
+        val projected = output(run(Workspace.MEASURE, """{"layer": "投影点", "language": "zh"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "投影点_measured" }
+        assertEquals("EPSG:4547", projected.getValue("srs").jsonPrimitive.content, "the layer's CRS kept")
+        assertEquals(114.0, properties("投影点_measured").single().number("经度"), 1e-7, "in longitude and latitude, from the projection's central meridian")
+
+        assertIs<Outcome.Done>(run(Workspace.MEASURE, """{"layer": "断层", "name": "断层_长度", "language": "en"}"""))
+        val length = properties("断层_长度").single().number("length_m")
+        assertTrue(length in 950.0..970.0, "0.01° of longitude at 30.6° north is about 959 m, not $length")
+
+        assertIs<Outcome.Done>(run(Workspace.MEASURE, """{"layer": "地块", "language": "zh"}"""))
+        val areas = properties("地块_measured").associateBy { it.getValue("名称").jsonPrimitive.content }
+        val whole = areas.getValue("整块").number("面积_平方米")
+        assertTrue(whole in 1.0e6..1.12e6, "about 959 m by 1109 m, not $whole")
+        assertEquals(whole - areas.getValue("孔").number("面积_平方米"), areas.getValue("带孔").number("面积_平方米"), 1.0, "a hole taken away")
+        val edges = areas.getValue("整块").number("周长_米")
+        assertTrue(edges in 4100.0..4180.0, "about 2 × (959 + 1109) m, not $edges")
+        assertEquals(edges + areas.getValue("孔").number("周长_米"), areas.getValue("带孔").number("周长_米"), 0.1, "the hole's edge counts")
+        assertEquals(3, properties("地块").size, "the layer stays as it is")
+        assertNull(properties("地块").first()["面积_平方米"], "with no new field")
+    }
+
+    @Test
     fun aLayerIsSplitIntoALayerForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

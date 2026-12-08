@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilterChip
@@ -76,6 +77,20 @@ fun SwapDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onD
     NewLayerDialog(
         graph, layers, Workspace.SWAP_XY, Icons.Rounded.SwapHoriz, R.string.tool_swap, R.string.swap_name, R.string.swap_body,
         R.string.swap_no_layers, R.string.swap_failed, onDismiss, onDone,
+    )
+
+/**
+ * What can be measured of each feature of a layer (the tool 计算几何属性 under
+ * 分析): longitude and latitude, length, or area and perimeter, in fields
+ * named in the app's language, in a new layer made with the action
+ * layer.measure; as [MakeValidDialog].
+ */
+@Composable
+fun MeasureFieldsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.MEASURE, Icons.Rounded.Numbers, R.string.tool_measure_fields, R.string.measure_fields_name,
+        R.string.measure_fields_body, R.string.swap_no_layers, R.string.measure_fields_failed, onDismiss, onDone,
+        language = true,
     )
 
 /**

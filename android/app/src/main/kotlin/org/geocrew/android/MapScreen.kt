@@ -361,6 +361,7 @@ fun MapScreen(
     var cleaning by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf(false) }
+    var measuringFields by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1836,6 +1837,7 @@ fun MapScreen(
             MapTool.EXPLODE -> exploding = true
             MapTool.SWAP_XY -> swapping = true
             MapTool.SPLIT -> splitting = true
+            MapTool.MEASURE_FIELDS -> measuringFields = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2463,6 +2465,21 @@ fun MapScreen(
             onDismiss = { swapping = false },
             onDone = { about, name ->
                 swapping = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (measuringFields) {
+        MeasureFieldsDialog(
+            graph = graph,
+            layers = layers.mapNotNull { it.name() },
+            onDismiss = { measuringFields = false },
+            onDone = { about, name ->
+                measuringFields = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
