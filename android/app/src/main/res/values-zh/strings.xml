@@ -249,6 +249,9 @@
     <string name="unsaved_title">有未保存的修改</string>
     <string name="unsaved_body">离开前保存修改吗？</string>
     <string name="exported">已导出到：%1$s</string>
+    <plurals name="export_gbk_lost">
+        <item quantity="other">有 %1$d 处文字 GBK 存不下，导出的文件里会缺字，比如：%2$s</item>
+    </plurals>
     <string name="share">分享</string>
     <string name="share_title">分享导出的文件</string>
 

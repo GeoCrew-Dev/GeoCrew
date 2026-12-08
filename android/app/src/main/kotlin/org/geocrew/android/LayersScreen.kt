@@ -293,6 +293,8 @@ fun LayersScreen(
     var liking by remember { mutableStateOf<LayerInfo?>(null) }
     var exporting by remember { mutableStateOf<LayerInfo?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
+    // What of the text the last export in GBK could not hold.
+    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LayerInfo?>(null) }
     var styling by remember { mutableStateOf<LayerInfo?>(null) }
@@ -882,7 +884,12 @@ fun LayersScreen(
                         put("language", AppLanguage.speaking(context))
                     }
                     val done = graph.invoke(Workspace.EXPORT, params)
-                    if (done is Outcome.Done) exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content) else failure = texts.of(done)
+                    if (done is Outcome.Done) {
+                        lostInGbk = unencodableOf(done.output.jsonObject)
+                        exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
+                    } else {
+                        failure = texts.of(done)
+                    }
                 }
             },
             onDismiss = { exporting = null },
@@ -893,7 +900,7 @@ fun LayersScreen(
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(stringResource(R.string.exported, file.path)) },
+            text = { Text(exportedText(file.path, lostInGbk)) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null
