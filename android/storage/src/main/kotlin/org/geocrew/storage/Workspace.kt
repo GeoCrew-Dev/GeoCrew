@@ -663,6 +663,28 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CENTROIDS, "Centres of lines and areas",
+            "Adds a layer of points to the open project: the centre of each saved line or area of a layer (of an area, the centre of " +
+                "its area; of a line, the middle of its length; it may lie outside a curved shape), with the feature's values, in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _centroids unless given). Not for a layer of points; " +
+                "the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_中心点"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_centroids"
+            try {
+                centroidLayer(project, layer, name)
+            } catch (e: OnlyPoints) {
+                return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to take the centre of")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
@@ -1388,6 +1410,7 @@ class Workspace(private val projects: Projects) {
         const val SWAP_XY = "layer.swap_xy"
         const val SPLIT = "layer.split"
         const val MEASURE = "layer.measure"
+        const val CENTROIDS = "layer.centroids"
 
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"

@@ -447,6 +447,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aPointIsMadeAtTheCentreOfEachLineAndArea() {
+        run(Workspace.CREATE, """{"name": "中心点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("断层", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6], [114.31, 30.62]]}, "properties": {"名称": "F1"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "方块"}}""")
+        val outer = "[[114.3, 30.6], [114.32, 30.6], [114.32, 30.61], [114.3, 30.61], [114.3, 30.6]]"
+        val hole = "[[114.302, 30.602], [114.302, 30.608], [114.308, 30.608], [114.308, 30.602], [114.302, 30.602]]"
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [$outer, $hole]}, "properties": {"名称": "带孔"}}""")
+        assertEquals("unsaved", (run(Workspace.CENTROIDS, """{"layer": "地块"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ONLY_POINTS, (run(Workspace.CENTROIDS, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.CENTROIDS, """{"layer": "空线"}""") as Outcome.Failed).code)
+        fun centres(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map { it.jsonObject }
+            .associate { f ->
+                f.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content to
+                    f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+            }
+
+        val made = output(run(Workspace.CENTROIDS, """{"layer": "地块"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "地块_centroids" }
+        assertTrue("POINT" in made.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of points")
+        val areas = centres("地块_centroids")
+        assertEquals(114.305, areas.getValue("方块")[0], 1e-9)
+        assertEquals(30.605, areas.getValue("方块")[1], 1e-9)
+        // 2 × 1 less a hole of 0.6 × 0.6 centred at 0.5 (in hundredths of a degree): (2 × 1 − 0.36 × 0.5) / 1.64.
+        assertEquals(114.3 + 0.01 * (2.0 - 0.36 * 0.5) / 1.64, areas.getValue("带孔")[0], 1e-9, "pulled away from the hole")
+        assertEquals(30.605, areas.getValue("带孔")[1], 1e-9)
+
+        assertIs<Outcome.Done>(run(Workspace.CENTROIDS, """{"layer": "断层", "name": "断层_中点"}"""))
+        val line = centres("断层_中点").getValue("F1")
+        assertEquals((0.01 * 114.305 + 0.02 * 114.31) / 0.03, line[0], 1e-9, "the middle of its length")
+        assertEquals((0.01 * 30.6 + 0.02 * 30.61) / 0.03, line[1], 1e-9)
+        assertEquals(2, output(run(Workspace.FEATURES, """{"layer": "地块"}""")).getValue("features").jsonArray.size, "the layer stays as it is")
+    }
+
+    @Test
     fun aLayerIsSplitIntoALayerForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

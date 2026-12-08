@@ -309,6 +309,11 @@
     <string name="measure_fields_body">把已保存的要素复制到新图层，再加上量出来的字段：点加经度、纬度，线加长度（米），面加面积（平方米）和周长（米）。长度和面积和测量工具一样按地球上的实际大小算，和图层的坐标系无关。原图层不变。没保存的修改不算。</string>
     <string name="measure_fields_failed">没有算成功。</string>
     <string name="ai_action_layer_measure">生成把每个要素的长度、面积或位置写进字段的图层</string>
+    <string name="tool_centroids">转中心点</string>
+    <string name="centroids_name">%1$s_中心点</string>
+    <string name="centroids_body">在每条已保存的线、每个已保存的面的中心生成一个点，带着原来的值，放进一个新的点图层：面取面积的中心，线取长度的中点。弯的、中间空的形状，中心可能落在外面。原图层不变。没保存的修改不算。</string>
+    <string name="centroids_failed">没有生成中心点。</string>
+    <string name="ai_action_layer_centroids">在图层每条线、每个面的中心生成点图层</string>
     <string name="ai_action_layer_sym_difference">生成两个面图层里只被其中一个盖住的部分</string>
     <string name="tool_merge">合并图层</string>
     <string name="merge_name">%1$s_%2$s</string>

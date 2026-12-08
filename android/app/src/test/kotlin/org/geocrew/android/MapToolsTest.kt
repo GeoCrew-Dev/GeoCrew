@@ -27,6 +27,8 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.MEASURE_FIELDS.group)
         assertEquals("measure-fields", MapTool.MEASURE_FIELDS.id)
         assertEquals(MapTool.SPLIT.ordinal + 1, MapTool.MEASURE_FIELDS.ordinal, "with the tools that make a layer from one layer")
+        assertEquals(R.string.menu_analysis, MapTool.CENTROIDS.group)
+        assertEquals(MapTool.MEASURE_FIELDS.ordinal + 1, MapTool.CENTROIDS.ordinal)
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)

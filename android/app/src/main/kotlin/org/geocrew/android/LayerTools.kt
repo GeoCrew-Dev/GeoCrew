@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
@@ -91,6 +92,18 @@ fun MeasureFieldsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> 
         graph, layers, Workspace.MEASURE, Icons.Rounded.Numbers, R.string.tool_measure_fields, R.string.measure_fields_name,
         R.string.measure_fields_body, R.string.swap_no_layers, R.string.measure_fields_failed, onDismiss, onDone,
         language = true,
+    )
+
+/**
+ * A point at the centre of each line or area of a layer (the tool 转中心点
+ * under 分析), with its values, in a new layer of points made with the action
+ * layer.centroids; as [MakeValidDialog], for layers of lines and areas.
+ */
+@Composable
+fun CentroidsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.CENTROIDS, Icons.Rounded.CenterFocusStrong, R.string.tool_centroids, R.string.centroids_name,
+        R.string.centroids_body, R.string.simplify_no_layers, R.string.centroids_failed, onDismiss, onDone,
     )
 
 /**

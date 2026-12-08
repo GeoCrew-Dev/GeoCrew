@@ -165,15 +165,34 @@ fun measureLayer(project: Project, layer: String, name: String, language: String
         for (f in added) add(buildJsonObject { put("name", f); put("type", "real") })
     }.toString()
     val kept = fields.map { it.name }.toSet()
-    val made = File.createTempFile("geocrew-measure", ".gpkg").also { it.delete() }
+    val rows = features.mapIndexed { i, f ->
+        val values = measureValues(kinds, measureGeometry(inDegrees[i]))
+        f.geometry to (f.properties.filterKeys { it in kept } + added.zip(values).associate { (k, v) -> k to (v?.let { JsonPrimitive(it) } ?: JsonNull) })
+    }
+    return importRows(project, own.geometry ?: "GEOMETRY", srs, described, rows, name)
+}
+
+/**
+ * Adds to [project] a new layer [name] of geometry type [geometry] in CRS
+ * [srs], with the fields [described] (as VectorDataset takes them) and the
+ * features [rows] (geometry, values), by way of a file of its own, as an
+ * import ([Project.importLayer]): saved at once and not undone.
+ */
+internal fun importRows(
+    project: Project,
+    geometry: String,
+    srs: String,
+    described: String,
+    rows: List<Pair<JsonObject?, Map<String, JsonElement>>>,
+    name: String,
+): Project.Layer {
+    val made = File.createTempFile("geocrew-rows", ".gpkg").also { it.delete() }
     try {
         VectorDataset.create(made.path, "GPKG").use { ds ->
-            ds.createLayer("made", own.geometry ?: "GEOMETRY", srs, described)
+            ds.createLayer("made", geometry, srs, described)
             ds.begin()
-            for ((i, f) in features.withIndex()) {
-                val values = measureValues(kinds, measureGeometry(inDegrees[i]))
-                val properties = f.properties.filterKeys { it in kept } + added.zip(values).associate { (k, v) -> k to (v?.let { JsonPrimitive(it) } ?: JsonNull) }
-                ds.add("made", buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
+            for ((g, properties) in rows) {
+                ds.add("made", buildJsonObject { put("geometry", g ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
             }
             ds.commit()
         }

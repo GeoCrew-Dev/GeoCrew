@@ -362,6 +362,7 @@ fun MapScreen(
     var exploding by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf(false) }
     var measuringFields by remember { mutableStateOf(false) }
+    var centring by remember { mutableStateOf(false) }
     var splitting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -1838,6 +1839,7 @@ fun MapScreen(
             MapTool.SWAP_XY -> swapping = true
             MapTool.SPLIT -> splitting = true
             MapTool.MEASURE_FIELDS -> measuringFields = true
+            MapTool.CENTROIDS -> centring = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2480,6 +2482,22 @@ fun MapScreen(
             onDismiss = { measuringFields = false },
             onDone = { about, name ->
                 measuringFields = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (centring) {
+        CentroidsDialog(
+            graph = graph,
+            // A point's centre is itself.
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true }.mapNotNull { it.name() },
+            onDismiss = { centring = false },
+            onDone = { about, name ->
+                centring = false
                 scope.launch {
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
