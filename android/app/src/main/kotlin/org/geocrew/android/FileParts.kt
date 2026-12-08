@@ -137,10 +137,12 @@ internal class FileTexts(
     val notVector: String,
     val noCrs: String,
     val unreadable: String,
+    val tooLarge: String,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
         is Outcome.Failed -> when (outcome.code) {
             FileActions.EXISTS -> taken
+            FileActions.TOO_LARGE -> tooLarge
             FileActions.BUSY -> busy
             FileActions.PROTECTED -> protected
             FileActions.INSIDE -> inside

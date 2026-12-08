@@ -175,16 +175,77 @@ class FileActionsTest {
                 out.closeEntry()
             }
         }
-        val out = File(done(FileActions.UNZIP, """{"path": ${json(zip)}}""").getValue("path").jsonPrimitive.content)
+        val before = storage.list()!!.toSet()
+        val unzipped = done(FileActions.UNZIP, """{"path": ${json(zip)}}""")
+        val out = File(unzipped.getValue("path").jsonPrimitive.content)
         assertEquals(File(storage, "旧"), out)
         assertEquals("a", File(out, "花岗岩.txt").readText(), "GBK names read as GBK")
         assertEquals("c", File(out, "子/片麻岩.txt").readText())
         assertFalse(File(storage, "逃出.txt").exists(), "nothing written outside")
+        assertEquals(1, unzipped.getValue("skipped").jsonPrimitive.content.toInt(), "the entry leading out is counted")
+        assertEquals(before + "旧", storage.list()!!.toSet(), "only its own folder is new beside it")
         assertEquals(FileActions.OUTSIDE, failed(FileActions.UNZIP, """{"path": ${json(zip)}}""", Caller.AI), "the AI stays in the GeoCrew folder")
         open = File(geocrew, "工程").apply { mkdir() }
         File(open, "工程.gpkg").writeText("db")
         assertEquals(FileActions.BUSY, failed(FileActions.ZIP, """{"paths": [${json(open!!)}]}"""))
         val inside = File(open, "a.zip").apply { zip.copyTo(this) }
         assertEquals(FileActions.BUSY, failed(FileActions.UNZIP, """{"path": ${json(inside)}}"""))
+    }
+
+    // A zip of [entries] (name to bytes), deflated, at [zip].
+    private fun zipOf(zip: File, entries: List<Pair<String, ByteArray>>): File {
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+            for ((name, bytes) in entries) {
+                out.putNextEntry(java.util.zip.ZipEntry(name))
+                out.write(bytes)
+                out.closeEntry()
+            }
+        }
+        return zip
+    }
+
+    // File actions whose unzipping has [room] bytes to write into and takes [entries] entries at most.
+    private fun limited(room: Long, entries: Int = FileActions.UNZIP_MAX_ENTRIES) =
+        FileActions(geocrew, top = { storage }, busy = { null }, unzipReserve = 1000, unzipMaxEntries = entries, freeSpace = { 1000 + room })
+
+    private fun unzipWith(actions: FileActions, zip: File): ActionResult = runBlocking {
+        actions.actions.single { it.spec.id == FileActions.UNZIP }.run(Caller.USER, Json.parseToJsonElement("""{"path": ${json(zip)}}""").jsonObject)
+    }
+
+    @Test
+    fun aZipTooLargeForTheRoomOrWithTooManyEntriesIsRefusedWithNothingLeft() {
+        val zip = zipOf(File(storage, "大.zip"), listOf("a.bin" to ByteArray(64 * 1024), "b.txt" to "b".toByteArray()))
+        val refused = assertIs<ActionResult.Failed>(unzipWith(limited(room = 10_000), zip))
+        assertEquals(FileActions.TOO_LARGE, refused.code)
+        assertFalse(File(storage, "大").exists(), "no folder left behind")
+
+        val many = zipOf(File(storage, "多.zip"), (1..3).map { "$it.txt" to "x".toByteArray() })
+        assertEquals(FileActions.TOO_LARGE, assertIs<ActionResult.Failed>(unzipWith(limited(room = 1_000_000, entries = 2), many)).code)
+        assertFalse(File(storage, "多").exists())
+        // Within both, it goes.
+        assertIs<ActionResult.Done>(unzipWith(limited(room = 1_000_000, entries = 3), many))
+        assertEquals("x", File(storage, "多/3.txt").readText())
+    }
+
+    @Test
+    fun anEntryThatSaysItIsSmallerThanItIsIsStoppedWhileWritten() {
+        val zip = zipOf(File(storage, "假.zip"), listOf("小.txt" to "s".toByteArray(), "炸弹.bin" to ByteArray(256 * 1024)))
+        // The central directory's uncompressed sizes all made 1 byte: what the zip says is false.
+        val bytes = zip.readBytes()
+        var i = 0
+        while (i < bytes.size - 46) {
+            if (bytes[i] == 0x50.toByte() && bytes[i + 1] == 0x4b.toByte() && bytes[i + 2] == 0x01.toByte() && bytes[i + 3] == 0x02.toByte()) {
+                bytes[i + 24] = 1
+                bytes[i + 25] = 0
+                bytes[i + 26] = 0
+                bytes[i + 27] = 0
+            }
+            i++
+        }
+        zip.writeBytes(bytes)
+        assertEquals(1L, java.util.zip.ZipFile(zip).use { z -> z.entries().toList().maxOf { it.size } }, "the zip says 1 byte each")
+        val refused = assertIs<ActionResult.Failed>(unzipWith(limited(room = 100_000), zip))
+        assertEquals(FileActions.TOO_LARGE, refused.code)
+        assertFalse(File(storage, "假").exists(), "the half-written folder is gone")
     }
 }
