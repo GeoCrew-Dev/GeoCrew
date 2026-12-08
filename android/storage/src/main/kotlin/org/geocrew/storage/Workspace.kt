@@ -721,8 +721,9 @@ class Workspace(private val projects: Projects) {
                 "its nearest place; within an area, 0), and when field is given that feature's value of field of to, in fields named in " +
                 "the language given (最近距离_米 and 最近_ and the field for zh, nearest_m and nearest_ and the field for en; numbered when " +
                 "taken), measured in a projection in metres centred on the two layers, in the layer's CRS, named name (numbered when " +
-                "taken; the layer's name and _nearest unless given). Only for a layer of points; neither layer may have unsaved edits. " +
-                "Saved at once, not undone",
+                "taken; the layer's name and _nearest unless given). With lines true, a layer of lines instead, each from the point to " +
+                "the nearest place of that feature (none for a point within an area or right on it; the layer's name and _nearest_lines " +
+                "unless given). Only for a layer of points; neither layer may have unsaved edits. Saved at once, not undone",
             Risk.EDIT, NEAREST_PARAMS, """{"layer": "野外点", "to": "断层", "field": "名称", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -733,10 +734,12 @@ class Workspace(private val projects: Projects) {
                 if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
             }
             val field = (p["field"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_nearest"
+            val lines = (p["lines"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                ?: if (lines) "${layer}_nearest_lines" else "${layer}_nearest"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             try {
-                nearestLayer(project, layer, to, field, name, language)
+                nearestLayer(project, layer, to, field, name, language, lines)
             } catch (e: NotPoints) {
                 return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
             } catch (e: NothingToBuffer) {
@@ -2196,7 +2199,7 @@ class Workspace(private val projects: Projects) {
         private val NEAREST_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
                 "properties": {"layer": {"type": "string"}, "to": {"type": "string"}, "field": {"type": "string"}, "name": {"type": "string"},
-                "language": {"enum": ["zh", "en"]}}}""",
+                "lines": {"type": "boolean"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val GRID_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

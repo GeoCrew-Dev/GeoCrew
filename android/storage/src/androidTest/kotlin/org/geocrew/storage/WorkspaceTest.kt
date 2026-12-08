@@ -997,6 +997,13 @@ class WorkspaceTest {
         assertEquals(0.0, distanceTo(p, g(square)), "within")
         assertEquals(2.0, distanceTo(doubleArrayOf(3.0, 0.0), g(square)), "to the edge from outside")
         assertNull(distanceTo(p, g("""{"type": "LineString", "coordinates": []}""")))
+
+        assertEquals(listOf(3.0, 4.0), closestOn(p, g("""{"type": "MultiPoint", "coordinates": [[3, 4], [6, 8]]}"""))?.toList())
+        assertEquals(listOf(0.0, 2.0), closestOn(p, g("""{"type": "LineString", "coordinates": [[-5, 2], [5, 2]]}"""))?.toList())
+        assertEquals(listOf(3.0, 4.0), closestOn(p, g("""{"type": "LineString", "coordinates": [[3, 4], [9, 4]]}"""))?.toList())
+        assertEquals(listOf(0.0, 0.0), closestOn(p, g(square))?.toList(), "within: the point itself")
+        assertEquals(listOf(1.0, 0.0), closestOn(doubleArrayOf(3.0, 0.0), g(square))?.toList(), "on the edge from outside")
+        assertNull(closestOn(p, g("""{"type": "LineString", "coordinates": []}""")))
     }
 
     @Test
@@ -1028,6 +1035,16 @@ class WorkspaceTest {
         val between = output(run(Workspace.FEATURES, """{"layer": "相邻"}""")).getValue("features").jsonArray
             .map { it.jsonObject.getValue("properties").jsonObject.getValue("nearest_m").jsonPrimitive.double }
         assertTrue(between.all { abs(it - 959.0) < 10 }, "to the other point, not itself: $between")
+
+        val links = output(run(Workspace.NEAREST, """{"layer": "野外点", "to": "断层", "lines": true, "language": "zh"}"""))
+            .getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_nearest_lines" }
+        assertEquals("LINESTRING", links.getValue("geometry").jsonPrimitive.content.uppercase(), "a layer of lines when asked")
+        val drawn = output(run(Workspace.FEATURES, """{"layer": "野外点_nearest_lines"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("F1", "F2"), drawn.map { it.getValue("properties").jsonObject.getValue("最近_名称").jsonPrimitive.content })
+        val ends = drawn.map { f -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { c -> c.jsonArray.map { it.jsonPrimitive.double } } }
+        assertTrue(abs(ends[0][0][0] - 114.308) < 1e-6 && abs(ends[0][1][0] - 114.3) < 1e-5, "from D1 to F1: ${ends[0]}")
+        assertTrue(abs(ends[1][0][0] - 114.318) < 1e-6 && abs(ends[1][1][0] - 114.32) < 1e-5, "from D2 to F2: ${ends[1]}")
+        assertTrue(ends.all { e -> abs(e[1][1] - 30.6) < 1e-4 }, "straight across to the fault: $ends")
     }
 
     @Test

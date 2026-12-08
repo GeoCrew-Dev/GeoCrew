@@ -58,6 +58,35 @@ fun distanceTo(point: DoubleArray, geometry: JsonObject?): Double? {
     }
 }
 
+/** The place on the segment from [a] to [b] nearest [p], all (x, y) in one plane. */
+private fun onSegment(p: DoubleArray, a: DoubleArray, b: DoubleArray): DoubleArray {
+    val dx = b[0] - a[0]
+    val dy = b[1] - a[1]
+    val length = dx * dx + dy * dy
+    val t = if (length == 0.0) 0.0 else (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length).coerceIn(0.0, 1.0)
+    return doubleArrayOf(a[0] + t * dx, a[1] + t * dy)
+}
+
+/**
+ * The place of [geometry] (GeoJSON in the same plane coordinates as [point])
+ * nearest [point]: its nearest point, the nearest place on its lines, or
+ * [point] itself within its areas and else the nearest place on their edges.
+ * As far from [point] as [distanceTo] says. Null when the geometry has no
+ * position.
+ */
+fun closestOn(point: DoubleArray, geometry: JsonObject?): DoubleArray? {
+    val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return null
+    fun far(q: DoubleArray) = hypot(point[0] - q[0], point[1] - q[1])
+    if (type == "GeometryCollection") {
+        return (geometry["geometries"] as? JsonArray).orEmpty().mapNotNull { closestOn(point, it as? JsonObject) }.minByOrNull { far(it) }
+    }
+    if ((type == "Polygon" || type == "MultiPolygon") && inArea(point, geometry)) return point.copyOf()
+    val lines = linesOf(geometry)
+    return lines.flatMap { l ->
+        if (l.size == 1) listOf(l[0]) else l.zipWithNext { a, b -> onSegment(point, a, b) }
+    }.minByOrNull { far(it) } ?: pointsOf(geometry).minByOrNull { far(it) }
+}
+
 /**
  * Adds to [project] a new layer [name] of points: each saved point feature of
  * [layer], with its values, the distance in metres (to the centimetre) to the
@@ -66,12 +95,14 @@ fun distanceTo(point: DoubleArray, geometry: JsonObject?): Double? {
  * [language] (最近距离_米 and 最近_ and the field for zh, nearest_m and
  * nearest_ and the field for en; numbered when taken). Measured in a
  * projection in metres centred on the two layers; a point feature of several
- * points goes by the nearest of them. In the layer's CRS. Like an imported
- * layer it is saved at once and not undone. Throws [NotPoints] for a [layer]
+ * points goes by the nearest of them. In the layer's CRS. With [lines], a
+ * layer of lines instead, each from the point to the nearest place of that
+ * feature (none for a point within an area or right on the place). Like an
+ * imported layer it is saved at once and not undone. Throws [NotPoints] for a [layer]
  * of no points, [NothingToBuffer] for a [layer] with no point and [NoArea] for
  * a [to] with nothing to measure to.
  */
-fun nearestLayer(project: Project, layer: String, to: String, field: String?, name: String, language: String): Project.Layer {
+fun nearestLayer(project: Project, layer: String, to: String, field: String?, name: String, language: String, lines: Boolean = false): Project.Layer {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val other = project.layers.firstOrNull { it.name == to } ?: throw IllegalArgumentException("there is no layer $to")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -96,17 +127,28 @@ fun nearestLayer(project: Project, layer: String, to: String, field: String?, na
     val distance = freeField(if (language == "zh") "最近距离_米" else "nearest_m", taken).also { taken += it }
     val value = carried?.let { freeField((if (language == "zh") "最近_" else "nearest_") + it.name, taken) }
     val kept = fields.map { it.name }.toSet()
+    val links = mutableListOf<JsonObject?>()
     val rows = points.mapIndexed { i, f ->
         var best: Double? = null
         var nearest: org.geocrew.core.edit.Feature? = null
+        var link: JsonObject? = null
         for ((j, t) in targets.withIndex()) {
             if (to == layer && t.fid == f.fid) continue
             val d = pointsOf(from[i]).mapNotNull { distanceTo(it, onto[j]) }.minOrNull() ?: continue
             if (best == null || d < best) {
                 best = d
                 nearest = t
+                if (lines) {
+                    val start = pointsOf(from[i]).minByOrNull { distanceTo(it, onto[j]) ?: Double.POSITIVE_INFINITY }
+                    val end = start?.let { closestOn(it, onto[j]) }
+                    link = if (start == null || end == null || (start[0] == end[0] && start[1] == end[1])) null else buildJsonObject {
+                        put("type", "LineString")
+                        put("coordinates", buildJsonArray { for (q in listOf(start, end)) add(buildJsonArray { add(JsonPrimitive(q[0])); add(JsonPrimitive(q[1])) }) })
+                    }
+                }
             }
         }
+        links += link
         val values = f.properties.filterKeys { it in kept } + buildMap<String, JsonElement> {
             put(distance, best?.let { JsonPrimitive(round(it * 100) / 100) } ?: JsonNull)
             if (value != null && carried != null) put(value, nearest?.properties?.get(carried.name) ?: JsonNull)
@@ -118,5 +160,7 @@ fun nearestLayer(project: Project, layer: String, to: String, field: String?, na
         add(buildJsonObject { put("name", distance); put("type", "real") })
         if (value != null && carried != null) add(buildJsonObject { put("name", value); put("type", carried.type.name.lowercase()) })
     }.toString()
-    return importRows(project, own.geometry ?: "POINT", srs, described, rows, name)
+    if (!lines) return importRows(project, own.geometry ?: "POINT", srs, described, rows, name)
+    val back = Crs.transform(links, metric, srs)
+    return importRows(project, "LINESTRING", srs, described, rows.mapIndexed { i, (_, values) -> back[i] to values }, name)
 }

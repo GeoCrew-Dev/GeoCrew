@@ -377,6 +377,9 @@
     <string name="ai_action_layer_grid">在图层范围上按给定边长生成方格网或格子中心点</string>
     <string name="tool_nearest">最近距离</string>
     <string name="nearest_name">%1$s_最近距离</string>
+    <string name="nearest_lines_name">%1$s_最近连线</string>
+    <string name="nearest_lines">画出连到最近处的线</string>
+    <string name="nearest_lines_hint">生成线图层，每个点连一条线到最近要素上最近的地方，值和不画线时一样。落在面里的点没有线。</string>
     <string name="nearest_from">点图层</string>
     <string name="nearest_to">量到哪个图层的要素</string>
     <string name="nearest_field">顺便带上它的哪个字段</string>

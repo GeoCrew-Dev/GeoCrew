@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Radar
@@ -11,6 +12,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -61,10 +64,11 @@ fun NearestDialog(
     var layer by remember { mutableStateOf(points.firstOrNull()) }
     var to by remember { mutableStateOf(targets.firstOrNull { it.name != layer } ?: targets.firstOrNull()) }
     var field by remember { mutableStateOf<String?>(null) }
+    var lines by remember { mutableStateOf(false) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val name = typedName ?: stringResource(R.string.nearest_name, layer.orEmpty())
+    val name = typedName ?: stringResource(if (lines) R.string.nearest_lines_name else R.string.nearest_name, layer.orEmpty())
     val valid = layer != null && to != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
@@ -86,6 +90,7 @@ fun NearestDialog(
                                 put("layer", l)
                                 put("to", t)
                                 field?.let { put("field", it) }
+                                if (lines) put("lines", true)
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -141,6 +146,13 @@ fun NearestDialog(
                                 label = { Text(f, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
                         }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.nearest_lines), style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.nearest_lines_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = lines, onCheckedChange = { lines = it; problem = null })
                     }
                     OutlinedTextField(
                         value = name,

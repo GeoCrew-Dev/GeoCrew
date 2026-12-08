@@ -389,6 +389,9 @@
     <string name="ai_action_layer_grid">Make a grid of squares, or their centres, of a given size over a layer</string>
     <string name="tool_nearest">Distance to nearest</string>
     <string name="nearest_name">%1$s nearest</string>
+    <string name="nearest_lines_name">%1$s nearest lines</string>
+    <string name="nearest_lines">Draw lines to the nearest place</string>
+    <string name="nearest_lines_hint">Makes a layer of lines, each from a point to the nearest place of the nearest feature, with the same values. A point within an area gets no line.</string>
     <string name="nearest_from">Points</string>
     <string name="nearest_to">Measured to the features of</string>
     <string name="nearest_field">Also take its value of</string>
