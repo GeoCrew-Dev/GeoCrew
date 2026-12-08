@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.CropDin
@@ -137,6 +138,20 @@ fun BoundariesDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
     NewLayerDialog(
         graph, layers, Workspace.BOUNDARIES, Icons.Rounded.BorderOuter, R.string.tool_boundaries, R.string.boundaries_name,
         R.string.boundaries_body, R.string.boundaries_no_layers, R.string.boundaries_failed, onDismiss, onDone,
+    )
+
+/**
+ * The Thiessen polygon of each point of a layer (the tool 泰森多边形 under
+ * 分析), with its values, in a new layer of areas made with the action
+ * layer.voronoi; as [MakeValidDialog], for layers of points. [onDone] gets
+ * what the action gave, with how many points were left out ([leftOut]).
+ */
+@Composable
+fun VoronoiDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.VORONOI, Icons.Rounded.AutoAwesomeMosaic, R.string.tool_voronoi, R.string.voronoi_name,
+        R.string.voronoi_body, R.string.nearest_no_layers, R.string.voronoi_failed, onDismiss, onDone,
+        problems = mapOf(Workspace.TOO_MANY_POINTS to R.string.voronoi_too_many),
     )
 
 /**

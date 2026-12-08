@@ -820,6 +820,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            VORONOI, "Thiessen polygons",
+            "Adds a layer of areas to the open project: the Thiessen (Voronoi) polygon of each saved point of a layer, the place " +
+                "nearer to it than to any other point, with the point's values, worked out in metres in a projection centred on the " +
+                "layer within the box around the points with a margin of a tenth of its larger side (at least 100 metres), in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _voronoi unless given). A point feature of several " +
+                "points goes by its first; a point at the very place of an earlier one is left out: left_out says how many. Fails with " +
+                "too_many_points past 2000 points. Only for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COPY_PARAMS, """{"layer": "采样点", "name": "采样点_泰森多边形"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_voronoi"
+            val leftOut = try {
+                voronoiLayer(project, layer, name).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             ENVELOPE, "Bounding boxes",
             "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
                 "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
@@ -1696,6 +1722,9 @@ class Workspace(private val projects: Projects) {
         const val POINT_LINES = "layer.point_lines"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
+        /** The Thiessen (Voronoi) polygon of each point of a layer. */
+        const val VORONOI = "layer.voronoi"
+
         /** The box around each feature of a layer, as an area. */
         const val ENVELOPE = "layer.envelope"
 
@@ -1705,7 +1734,7 @@ class Workspace(private val projects: Projects) {
         /** Points every so many metres along the lines and edges of a layer. */
         const val ALONG = "layer.along"
 
-        /** A failure: there would be more than 10000 points. */
+        /** A failure: there would be too many points, or there are too many to work from. */
         const val TOO_MANY_POINTS = "too_many_points"
 
         /** The distance from each point of a layer to the nearest feature of another. */

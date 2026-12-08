@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmarks
@@ -158,6 +159,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ALONG("along", R.string.menu_analysis, R.string.tool_along, Icons.Rounded.MoreHoriz),
     REVERSE("reverse", R.string.menu_analysis, R.string.tool_reverse, Icons.Rounded.SwapCalls),
     ENVELOPE("envelope", R.string.menu_analysis, R.string.tool_envelope, Icons.Rounded.CropDin),
+    VORONOI("voronoi", R.string.menu_analysis, R.string.tool_voronoi, Icons.Rounded.AutoAwesomeMosaic),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

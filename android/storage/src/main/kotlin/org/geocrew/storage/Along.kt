@@ -18,7 +18,7 @@ import org.geocrew.core.edit.FieldType
 const val MAX_ALONG_POINTS = 10_000
 
 /** A failure: putting points along the lines would make more than [MAX_ALONG_POINTS]. */
-class TooManyPoints(val points: Long) : Exception("that would make $points points, more than $MAX_ALONG_POINTS")
+class TooManyPoints(val points: Long, most: Int = MAX_ALONG_POINTS) : Exception("that would make $points points, more than $most")
 
 /**
  * The lines of [geometry] (GeoJSON): each line of a line or multi-line, and

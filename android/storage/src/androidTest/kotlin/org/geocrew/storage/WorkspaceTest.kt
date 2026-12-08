@@ -693,6 +693,52 @@ class WorkspaceTest {
     }
 
     @Test
+    fun eachSiteGetsThePartOfTheBoxNearerToItThanToAnyOther() {
+        fun area(c: List<DoubleArray>) = c.indices.sumOf { i -> val a = c[i]; val b = c[(i + 1) % c.size]; a[0] * b[1] - b[0] * a[1] } / 2
+        val two = voronoiCells(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0)), -5.0, -5.0, 15.0, 5.0)
+        assertEquals(5.0, two[0].maxOf { it[0] }, 1e-9)
+        assertEquals(-5.0, two[0].minOf { it[0] }, 1e-9)
+        assertEquals(5.0, two[1].minOf { it[0] }, 1e-9)
+        assertEquals(100.0, area(two[0]), 1e-9, "anticlockwise, half the box")
+        assertEquals(100.0, area(two[1]), 1e-9)
+        val three = voronoiCells(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0), doubleArrayOf(5.0, 10.0)), -10.0, -10.0, 20.0, 20.0)
+        assertEquals(900.0, three.sumOf { area(it) }, 1e-6, "the cells fill the box")
+        assertTrue(inArea(doubleArrayOf(5.0, 9.0), Json.parseToJsonElement(
+            """{"type": "Polygon", "coordinates": [${three[2].plus(three[2].first()).joinToString(",", "[", "]") { "[${it[0]}, ${it[1]}]" }}]}""",
+        ).jsonObject))
+    }
+
+    @Test
+    fun theThiessenPolygonOfEachPointIsMadeAnArea() {
+        run(Workspace.CREATE, """{"name": "泰森多边形", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val places = listOf(listOf(114.3, 30.6), listOf(114.31, 30.6), listOf(114.305, 30.61), listOf(114.31, 30.6))
+        for ((i, p) in places.withIndex()) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${p[0]}, ${p[1]}]}, "properties": {"点名": "S$i"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.VORONOI, """{"layer": "采样点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.VORONOI, """{"layer": "路线"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.VORONOI, """{"layer": "空点"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.VORONOI, """{"layer": "采样点"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the second point at 114.31")
+        assertTrue("POLYGON" in about.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "采样点_voronoi" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        val cells = output(run(Workspace.FEATURES, """{"layer": "采样点_voronoi"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("S0", "S1", "S2"), cells.map { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content })
+        for ((i, cell) in cells.withIndex()) {
+            val geometry = cell.getValue("geometry").jsonObject
+            for ((j, p) in places.take(3).withIndex()) {
+                assertEquals(i == j, inArea(doubleArrayOf(p[0], p[1]), geometry), "S$j in the cell of S$i")
+            }
+        }
+    }
+
+    @Test
     fun theDistanceToAFeatureIsToItsNearestPlace() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         val p = doubleArrayOf(0.0, 0.0)

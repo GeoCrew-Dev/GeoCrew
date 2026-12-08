@@ -422,6 +422,16 @@
         <item quantity="other">Added the layer %1$s; %2$d features have no width or height and were left out</item>
     </plurals>
     <string name="ai_action_layer_envelope">Make a layer of the rectangle around each line or area of a layer</string>
+    <string name="tool_voronoi">Thiessen polygons</string>
+    <string name="voronoi_name">%1$s Thiessen</string>
+    <string name="voronoi_body">Gives each saved point the area nearer to it than to any other point, with its values, in a new layer of areas, such as for the ground each sample stands for. The areas fill the box around the points, a little larger. Two points at the very same place count once. At most 2000 points. Unsaved edits are left out.</string>
+    <string name="voronoi_too_many">This layer has more than 2000 points.</string>
+    <string name="voronoi_failed">The Thiessen polygons could not be made.</string>
+    <plurals name="voronoi_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point at the same place as another was left out</item>
+        <item quantity="other">Added the layer %1$s; %2$d points at the same place as others were left out</item>
+    </plurals>
+    <string name="ai_action_layer_voronoi">Make the Thiessen (Voronoi) polygon of each point of a layer</string>
     <string name="ai_action_layer_sym_difference">Make a layer of what lies in only one of two layers of areas</string>
     <string name="tool_merge">Merge layers</string>
     <string name="merge_name">%1$s and %2$s</string>

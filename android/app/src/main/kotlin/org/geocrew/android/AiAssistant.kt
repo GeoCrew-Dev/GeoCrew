@@ -559,6 +559,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.ALONG to R.string.ai_action_layer_along,
     org.geocrew.storage.Workspace.REVERSE to R.string.ai_action_layer_reverse,
     org.geocrew.storage.Workspace.ENVELOPE to R.string.ai_action_layer_envelope,
+    org.geocrew.storage.Workspace.VORONOI to R.string.ai_action_layer_voronoi,
     org.geocrew.storage.Workspace.ERASE to R.string.ai_action_layer_erase,
     org.geocrew.storage.Workspace.INTERSECT to R.string.ai_action_layer_intersect,
     org.geocrew.storage.Workspace.IDENTITY to R.string.ai_action_layer_identity,
