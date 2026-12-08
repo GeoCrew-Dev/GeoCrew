@@ -27,12 +27,23 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.MERGE.group)
         assertEquals(R.string.menu_analysis, MapTool.DENSIFY.group)
         assertEquals(R.string.menu_analysis, MapTool.CHECK.group)
+        assertEquals(R.string.menu_analysis, MapTool.COVERAGE.group)
     }
 
     @Test
     fun aLayerWithNothingWrongIsSaidSoNotTakenForAFault() {
         assertEquals(MapTool.MAKE_VALID.ordinal - 1, MapTool.CHECK.ordinal, "checked, then fixed, in the menu")
         assertEquals(R.string.check_all_valid, checkProblems[org.geocrew.storage.Workspace.ALL_VALID])
+    }
+
+    @Test
+    fun aGapWidthIsFromNoneToAKilometre() {
+        assertEquals(0.0, gapMetres("0"), "0 looks for no gaps")
+        assertEquals(0.5, gapMetres("0.5"))
+        assertEquals(1000.0, gapMetres("1000"))
+        assertEquals(null, gapMetres("-1"))
+        assertEquals(null, gapMetres("1001"))
+        assertEquals(null, gapMetres("宽"))
     }
 
     @Test

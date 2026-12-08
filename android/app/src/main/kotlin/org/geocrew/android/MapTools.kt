@@ -14,41 +14,42 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Adjust
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.CropFree
-import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.LibraryAdd
-import androidx.compose.material.icons.rounded.LinearScale
-import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
-import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.ScreenLockRotation
+import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Sync
@@ -117,6 +118,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     INTERSECT("intersect", R.string.menu_analysis, R.string.tool_intersect, Icons.Rounded.Pentagon),
     IDENTITY("identity", R.string.menu_analysis, R.string.tool_identity, Icons.Rounded.GridOn),
     MERGE("merge", R.string.menu_analysis, R.string.tool_merge, Icons.Rounded.LibraryAdd),
+    COVERAGE("coverage", R.string.menu_analysis, R.string.tool_coverage, Icons.Rounded.DashboardCustomize),
     CHECK("check", R.string.menu_analysis, R.string.tool_check, Icons.Rounded.ErrorOutline),
     MAKE_VALID("make-valid", R.string.menu_analysis, R.string.tool_make_valid, Icons.Rounded.Healing),
     EXPLODE("explode", R.string.menu_analysis, R.string.tool_explode, Icons.Rounded.ScatterPlot),

@@ -217,6 +217,17 @@
     <string name="clip_no_areas">工程里还没有面图层，先画一个范围面。</string>
     <string name="clip_no_other_areas">没有别的面图层。</string>
     <string name="ai_action_layer_clip">生成裁剪后的图层</string>
+    <string name="tool_coverage">检查缝隙和重叠</string>
+    <string name="coverage_name">%1$s_缝隙和重叠</string>
+    <string name="coverage_body">用于应该严丝合缝拼在一起的面，比如地质图的各个图斑：把两个面重叠的地方、边差一点没对齐的地方、比给的宽度窄的缝隙标成线，放进一个新图层，原图层不变。没保存的修改不算。</string>
+    <string name="coverage_gap">缝隙宽度（米）</string>
+    <string name="coverage_gap_hint">填 0 只查重叠和没对齐的边</string>
+    <string name="coverage_gap_wrong">0 到 %1$d 米</string>
+    <string name="coverage_no_layers">没有面图层。</string>
+    <string name="coverage_all_valid">没有发现问题：这个图层的面都拼得上。</string>
+    <string name="coverage_failed">没有检查出来。</string>
+    <string name="coverage_done">已加图层 %1$s，每条线是一处缝隙或重叠</string>
+    <string name="ai_action_layer_check_coverage">检查面图层的缝隙和重叠</string>
     <string name="tool_check">检查几何</string>
     <string name="check_name">%1$s_问题</string>
     <string name="check_body">找出已保存的线和面哪里不是有效的几何，比如自己和自己相交的面、没有闭合的环。每处问题是新图层里的一个点，带着要素原来的值，原因写在「问题」字段里，原图层不变。没保存的修改不算。找到后可以用「修复几何」修。</string>

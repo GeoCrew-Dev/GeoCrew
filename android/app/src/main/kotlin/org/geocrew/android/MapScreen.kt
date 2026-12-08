@@ -355,6 +355,7 @@ fun MapScreen(
     var merging by remember { mutableStateOf(false) }
     var validating by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
+    var covering by remember { mutableStateOf(false) }
     var exploding by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
@@ -417,6 +418,7 @@ fun MapScreen(
     val movedText = stringResource(R.string.moved)
     val bufferedText = stringResource(R.string.buffer_done)
     val checkedText = stringResource(R.string.check_done)
+    val coveredText = stringResource(R.string.coverage_done)
     val changeLayerText = stringResource(R.string.change_layer)
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
@@ -1820,6 +1822,7 @@ fun MapScreen(
             MapTool.INTERSECT -> intersecting = true
             MapTool.IDENTITY -> identifying = true
             MapTool.MERGE -> merging = true
+            MapTool.COVERAGE -> covering = true
             MapTool.CHECK -> checking = true
             MapTool.MAKE_VALID -> validating = true
             MapTool.EXPLODE -> exploding = true
@@ -2302,6 +2305,21 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (covering) {
+        CoverageDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            onDismiss = { covering = false },
+            onDone = { about, name ->
+                covering = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(coveredText.format(name))
                 }
             },
         )

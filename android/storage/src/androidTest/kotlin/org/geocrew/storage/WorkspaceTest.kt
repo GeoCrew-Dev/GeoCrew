@@ -355,6 +355,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun areasThatShouldFitTogetherAreCheckedForGapsAndOverlaps() {
+        run(Workspace.CREATE, """{"name": "拼接", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.COVERAGE, """{"layer": "野外点"}""") as Outcome.Failed).code, "points")
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.COVERAGE, """{"layer": "图斑"}""") as Outcome.Failed).code, "an empty layer")
+        assertEquals(Workspace.GAP_WIDTH, (run(Workspace.COVERAGE, """{"layer": "图斑", "gap": 1001}""") as Outcome.Failed).code)
+        run(Editing.START, """{"layer": "图斑"}""")
+        // 甲 and 乙 share an edge; 丙 is half a metre off 乙.
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500000, 3390000], [500100, 3390000], [500100, 3390100], [500000, 3390100], [500000, 3390000]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500100, 3390000], [500200, 3390000], [500200, 3390100], [500100, 3390100], [500100, 3390000]]]}, "properties": {"名称": "乙"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500200.5, 3390000], [500300, 3390000], [500300, 3390100], [500200.5, 3390100], [500200.5, 3390000]]]}, "properties": {"名称": "丙"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.ALL_VALID, (run(Workspace.COVERAGE, """{"layer": "图斑"}""") as Outcome.Failed).code, "gaps are not looked for")
+        assertEquals(Workspace.ALL_VALID, (run(Workspace.COVERAGE, """{"layer": "图斑", "gap": 0.2}""") as Outcome.Failed).code, "a gap wider than looked for")
+
+        val made = output(run(Workspace.COVERAGE, """{"layer": "图斑", "gap": 1, "name": "缝"}""")).getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "缝" }
+        assertTrue(made.getValue("geometry").jsonPrimitive.content.contains("LINESTRING"), "lines: ${made["geometry"]}")
+        assertEquals("EPSG:4547", made.getValue("srs").jsonPrimitive.content)
+        val lines = output(run(Workspace.FEATURES, """{"layer": "缝"}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("geometry").jsonObject }
+        assertTrue(lines.isNotEmpty())
+        val xs = lines.flatMap { g -> g.getValue("coordinates").jsonArray.flatMap { l -> l.jsonArray.map { it.jsonArray[0].jsonPrimitive.double } } }
+        assertTrue(xs.any { it > 500199.9 && it < 500200.6 }, "the edges either side of the gap: $xs")
+        assertTrue(xs.none { it < 500099 }, "甲 fits 乙: $xs")
+
+        run(Editing.START, """{"layer": "图斑"}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [[[500050, 3390050], [500080, 3390050], [500080, 3390080], [500050, 3390080], [500050, 3390050]]]}, "properties": {"名称": "丁"}}""")
+        run(Editing.SAVE_ALL)
+        assertTrue(run(Workspace.COVERAGE, """{"layer": "图斑", "name": "叠"}""") is Outcome.Done, "丁 lies on 甲")
+        assertEquals(3 + 1, output(run(Workspace.FEATURES, """{"layer": "图斑"}""")).getValue("features").jsonArray.size, "the layer itself stays")
+    }
+
+    @Test
     fun aCheckedLayerMarksWhereAnAreaCrossesItselfWithTheReasonInTheLanguageGiven() {
         assertEquals("自相交", checkReason("Self-intersection", "zh"))
         assertEquals("Self-intersection", checkReason("Self-intersection", "en"))

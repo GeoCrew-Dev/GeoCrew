@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.ScatterPlot
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -33,6 +36,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Numbers
+import org.geocrew.storage.MAX_GAP_METRES
 import org.geocrew.storage.Workspace
 
 /**
@@ -73,6 +78,22 @@ fun CheckDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, on
         language = true, problems = checkProblems,
     )
 
+/**
+ * Where the areas of a layer do not fit together (the tool 检查缝隙和重叠
+ * under 分析): overlaps, edges that nearly meet, and gaps narrower than the
+ * width typed, as a new layer of lines, with the action layer.check_coverage.
+ */
+@Composable
+fun CoverageDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.COVERAGE, Icons.Rounded.DashboardCustomize, R.string.tool_coverage, R.string.coverage_name, R.string.coverage_body,
+        R.string.coverage_no_layers, R.string.coverage_failed, onDismiss, onDone,
+        problems = mapOf(Workspace.ALL_VALID to R.string.coverage_all_valid), gap = true,
+    )
+
+/** A gap width as typed, in metres: from 0 to [MAX_GAP_METRES]; null for anything else. */
+fun gapMetres(text: String): Double? = Numbers.double(text)?.takeIf { it >= 0 && it <= MAX_GAP_METRES }
+
 /** What [CheckDialog] says for each failure of layer.check that is not a fault. */
 val checkProblems: Map<String, Int> = mapOf(Workspace.ALL_VALID to R.string.check_all_valid)
 
@@ -81,7 +102,8 @@ val checkProblems: Map<String, Int> = mapOf(Workspace.ALL_VALID to R.string.chec
  * ({layer, name}): the layer and the new layer's name, [named] after the layer
  * until the user types their own, and [body] saying what it does. With
  * [language] the action is given the app's language too; [problems] says
- * what to show for a failure code of its own.
+ * what to show for a failure code of its own. With [gap] the action is given
+ * a gap width in metres too, typed by the user.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,6 +121,7 @@ private fun NewLayerDialog(
     onDone: (about: JsonObject, name: String) -> Unit,
     language: Boolean = false,
     problems: Map<String, Int> = emptyMap(),
+    gap: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -106,9 +129,11 @@ private fun NewLayerDialog(
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
+    var width by remember { mutableStateOf("0") }
+    val metres = if (gap) gapMetres(width) else 0.0
     val defaultName = stringResource(named, layer.orEmpty())
     val name = typedName ?: defaultName
-    val valid = layer != null && name.isNotBlank() && !running
+    val valid = layer != null && metres != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(icon, null) },
@@ -128,6 +153,7 @@ private fun NewLayerDialog(
                                 put("layer", l)
                                 put("name", name.trim())
                                 if (language) put("language", AppLanguage.speaking(context))
+                                if (gap && metres != null) put("gap", metres)
                             },
                         )
                         running = false
@@ -155,6 +181,18 @@ private fun NewLayerDialog(
                         )
                     }
                 }
+                if (gap) OutlinedTextField(
+                    value = width,
+                    onValueChange = { width = it; problem = null },
+                    label = { Text(stringResource(R.string.coverage_gap)) },
+                    singleLine = true,
+                    isError = metres == null,
+                    supportingText = {
+                        Text(if (metres == null) stringResource(R.string.coverage_gap_wrong, MAX_GAP_METRES.toInt()) else stringResource(R.string.coverage_gap_hint))
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { typedName = it },

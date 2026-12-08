@@ -95,3 +95,44 @@ fun checkLayer(project: Project, layer: String, name: String, language: String):
         made.delete()
     }
 }
+
+/** The widest gap between areas that checking a coverage looks for, in metres. */
+const val MAX_GAP_METRES = 1_000.0
+
+/**
+ * The step that checks a layer of areas as a coverage (GDAL's check-coverage):
+ * the edges where areas overlap or do not meet exactly, and of gaps narrower
+ * than [gap] metres, as lines.
+ */
+fun coverageStep(gap: Double): Array<String> = arrayOf("check-coverage", "--maximum-gap-width", metresArg(gap))
+
+/**
+ * Adds to [project] a new layer [name] of lines: where the saved areas of
+ * [layer], taken as areas meant to fit together without gaps or overlaps (a
+ * geological map, plots), overlap, have edges that nearly but not exactly
+ * meet, or leave a gap narrower than [gap] metres (0: gaps are not looked
+ * for). Measured in a projection in metres centred on the layer, in the
+ * layer's CRS. Like an imported layer it is saved at once and not undone.
+ * Refused for a layer that holds no areas, and when nothing is wrong.
+ */
+fun checkCoverage(project: Project, layer: String, gap: Double, name: String): Project.Layer {
+    require(gap >= 0 && gap <= MAX_GAP_METRES) { "the gap is from 0 to ${MAX_GAP_METRES.toInt()} metres" }
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
+    if ("POLYGON" !in own.geometry?.uppercase().orEmpty()) throw NotAreas("$layer holds no areas")
+    val geometries = project.target(layer).store.features().map { it.geometry }
+    val (longitude, latitude) = middleOf(Crs.transform(geometries, srs, Crs.LONGITUDE_LATITUDE))
+        ?: throw NothingToBuffer("$layer has no feature with a position")
+    val made = File.createTempFile("geocrew-coverage", ".gpkg").also { it.delete() }
+    try {
+        GeoCrewNative.run(inMetresArgs(project.file, layer, localMetres(longitude, latitude), coverageStep(gap), srs, made, "made"))
+        if (!made.exists()) throw AllValid("the areas of $layer fit together")
+        return VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+            val count = runCatching { Json.parseToJsonElement(ds.features("made")).jsonArray.size }.getOrDefault(0)
+            if (count == 0) throw AllValid("the areas of $layer fit together")
+            project.importLayer(ds, "made", project.freeLayerName(name))
+        }
+    } finally {
+        made.delete()
+    }
+}

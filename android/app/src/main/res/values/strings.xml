@@ -227,6 +227,17 @@
     <string name="clip_no_areas">The project has no area layer: draw an area to clip by first.</string>
     <string name="clip_no_other_areas">There is no other area layer.</string>
     <string name="ai_action_layer_clip">Make a clipped layer</string>
+    <string name="tool_coverage">Check gaps and overlaps</string>
+    <string name="coverage_name">%1$s gaps</string>
+    <string name="coverage_body">For areas meant to fit together, such as the units of a geological map: marks where two areas overlap, where their edges nearly but not exactly meet, and gaps narrower than the width given, as lines in a new layer. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="coverage_gap">Gap width (m)</string>
+    <string name="coverage_gap_hint">0 looks only for overlaps and edges that do not meet</string>
+    <string name="coverage_gap_wrong">From 0 to %1$d metres</string>
+    <string name="coverage_no_layers">There is no layer of areas.</string>
+    <string name="coverage_all_valid">No problems: the areas of this layer fit together.</string>
+    <string name="coverage_failed">The areas could not be checked.</string>
+    <string name="coverage_done">Added the layer %1$s: each line is a gap or an overlap</string>
+    <string name="ai_action_layer_check_coverage">Check a layer\'s areas for gaps and overlaps</string>
     <string name="tool_check">Check geometries</string>
     <string name="check_name">%1$s problems</string>
     <string name="check_body">Finds where the saved lines and areas are not valid, such as an area that crosses itself or a ring that is not closed. Each problem becomes a point in a new layer, with the feature\'s values and the reason in the field problem; the layer itself stays as it is. Unsaved edits are left out. Fix geometries can then mend them.</string>
