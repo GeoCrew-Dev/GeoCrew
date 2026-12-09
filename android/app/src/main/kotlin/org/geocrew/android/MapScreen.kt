@@ -1864,6 +1864,7 @@ fun MapScreen(
             MapTool.CHORDS -> analysis.chording = true
             MapTool.SHAPE -> analysis.shaping = true
             MapTool.SAMPLE -> sampling = true
+            MapTool.SHIFT -> analysis.shifting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

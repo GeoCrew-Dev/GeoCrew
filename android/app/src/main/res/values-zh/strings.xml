@@ -698,6 +698,17 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没取到值（不在栅格上，或者那里没有数据）</item>
     </plurals>
     <string name="ai_action_raster_sample">把栅格的值取到图层的点上</string>
+    <string name="tool_shift">平移</string>
+    <string name="shift_east">向东（米）</string>
+    <string name="shift_north">向北（米）</string>
+    <string name="shift_wrong">-%1$d 到 %1$d；向西、向南填负数</string>
+    <string name="shift_zero">向东、向北至少有一个不是 0。</string>
+    <string name="shift_name">%1$s_平移</string>
+    <string name="shift_body">把保存过的每个要素复制到新图层里，带上原来的值，在地面上向东、向北各挪这么多米，比如整体画偏了一点的图层。向西、向南填负数。原图层不变。没保存的修改不算。</string>
+    <string name="shift_nothing">这里没有带位置的要素，没有生成图层。</string>
+    <string name="shift_failed">没能平移这个图层。</string>
+    <string name="shift_no_layers">工程里还没有点、线或面图层。</string>
+    <string name="ai_action_layer_shift">把图层的副本向东、向北挪几米</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

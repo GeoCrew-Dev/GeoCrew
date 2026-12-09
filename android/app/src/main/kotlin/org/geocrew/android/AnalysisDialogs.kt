@@ -240,6 +240,9 @@ class AnalysisDialogs {
 
     /** Whether the shape of areas dialog (the tool 形状指标) is open. */
     var shaping by mutableStateOf(false)
+
+    /** Whether the shift dialog (the tool 平移) is open. */
+    var shifting by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1125,6 +1128,21 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.dedupe_left_out, left, name, left))
+                    }
+                },
+            )
+        }
+        if (shifting) {
+            ShiftDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty().isNotEmpty() }.mapNotNull { it.name() },
+                onDismiss = { shifting = false },
+                onDone = { about, name ->
+                    shifting = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
             )

@@ -54,4 +54,16 @@ class MinCircleTest {
         assertEquals(R.string.sample_no_crs, sampleProblem(RasterActions.NO_CRS))
         assertEquals(R.string.sample_failed, sampleProblem(null))
     }
+
+    @Test
+    fun aShiftIsTypedInMetresEitherWay() {
+        assertEquals(-12.5, shiftMetres("-12.5"))
+        assertEquals(100000.0, shiftMetres("100000"))
+        assertNull(shiftMetres("100001"))
+        assertNull(shiftMetres("东"))
+        assertEquals(R.string.shift_zero, shiftProblem(Workspace.NO_SHIFT))
+        assertEquals(R.string.shift_nothing, shiftProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.clip_unsaved, shiftProblem("unsaved"))
+        assertEquals(R.string.shift_failed, shiftProblem(null))
+    }
 }

@@ -739,6 +739,46 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aCopyOfALayerIsShiftedOnTheGround() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        assertEquals("[11.0,22.0,5]", shiftedGeometry(g("""{"type": "Point", "coordinates": [1, 2, 5]}"""), 10.0, 20.0).getValue("coordinates").toString())
+        assertEquals(
+            "[[[0.5,1.0],[1.5,1.0]]]",
+            shiftedGeometry(g("""{"type": "MultiLineString", "coordinates": [[[0, 0], [1, 0]]]}"""), 0.5, 1.0).getValue("coordinates").toString(),
+        )
+        assertEquals(
+            "[-1.0,0.0]",
+            shiftedGeometry(g("""{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [0, 1]}]}"""), -1.0, -1.0)
+                .getValue("geometries").jsonArray.single().jsonObject.getValue("coordinates").toString(),
+        )
+
+        run(Workspace.CREATE, """{"name": "平移", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.301, 30.6]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.SHIFT, """{"layer": "路线", "east": 100, "north": 50}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_SHIFT, (run(Workspace.SHIFT, """{"layer": "路线", "east": 0, "north": 0}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SHIFT, """{"layer": "空线", "east": 1, "north": 0}""") as Outcome.Failed).code)
+        assertIs<Outcome.Invalid>(run(Workspace.SHIFT, """{"layer": "路线", "east": 200000, "north": 0}"""))
+
+        val about = output(run(Workspace.SHIFT, """{"layer": "路线", "east": 100, "north": -50}"""))
+        assertTrue(about.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "路线_shifted" })
+        fun line(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.single().jsonObject
+        val moved = line("路线_shifted")
+        assertEquals("L1", moved.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        val before = line("路线").getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        val after = moved.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(listOf(114.3, 30.6), before.first(), "the layer itself stays")
+        for (k in 0..1) {
+            val east = (after[k][0] - before[k][0]) * 111_320 * kotlin.math.cos(Math.toRadians(30.6))
+            val north = (after[k][1] - before[k][1]) * 110_860
+            assertTrue(kotlin.math.abs(east - 100) < 1.5 && kotlin.math.abs(north + 50) < 1.5, "100 m east and 50 m south: $east, $north")
+        }
+    }
+
+    @Test
     fun theStartAndEndOfEachLineAreMadePoints() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         assertEquals(

@@ -1413,6 +1413,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SHIFT, "Shift",
+            "Adds a layer to the open project: a copy of the saved features of a layer, with their values, each moved east metres " +
+                "east and north metres north on the ground (below 0 west and south; each at most ${MAX_SHIFT_METRES.toInt()}; not " +
+                "both 0), such as a layer drawn a little off, measured in a projection in metres centred on the layer and taken back " +
+                "into its CRS, named name (numbered when taken; the layer's name and _shifted unless given). Features with no position " +
+                "stay as they are. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, SHIFT_PARAMS, """{"layer": "路线", "east": 12.5, "north": -3, "name": "路线_平移"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val east = p.getValue("east").jsonPrimitive.content.toDouble()
+            val north = p.getValue("north").jsonPrimitive.content.toDouble()
+            if (east == 0.0 && north == 0.0) return@WorkspaceAction ActionResult.Failed(NO_SHIFT, "east and north are both 0")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_shifted"
+            try {
+                shiftLayer(project, layer, east, north, name)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing with a position")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CHORDS, "Start to end lines",
             "Adds a layer of lines to the open project: a straight line from the start to the end of each saved line of a layer (of " +
                 "each part of a multipart line), such as for the overall trend of a fault or a vein, with the line's values, the " +
@@ -2466,6 +2490,12 @@ class Workspace(private val projects: Projects) {
         /** Adds a copy of a layer of areas with how round and how long each is and which way it runs. */
         const val SHAPE = "layer.shape"
 
+        /** Adds a copy of a layer moved a number of metres east and north. */
+        const val SHIFT = "layer.shift"
+
+        /** layer.shift was asked to move a layer neither east nor north. */
+        const val NO_SHIFT = "no_shift"
+
         /** Adds a layer of a straight line from the start to the end of each line of a layer. */
         const val CHORDS = "layer.chords"
 
@@ -2712,6 +2742,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
                 "least": {"type": "integer", "minimum": 1, "maximum": 1000}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val SHIFT_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "east", "north"],
+                "properties": {"layer": {"type": "string"}, "east": {"type": "number", "minimum": -100000, "maximum": 100000},
+                "north": {"type": "number", "minimum": -100000, "maximum": 100000}, "name": {"type": "string"}}}""",
         )
         private val THIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
