@@ -159,7 +159,7 @@
 | backlog：「随机抽取」可以按字段每个值各抽几个 | CI 通过 | feat(android): take some features of each value of a field at random |
 | backlog：「外接矩形」可以整个图层一个矩形 | CI 通过 | feat(android): make one box around a whole layer |
 | backlog：「最小外接圆」可以整个图层一个圆 | CI 通过 | feat(android): make one smallest circle around a whole layer |
-| backlog：「最小外接矩形」可以整个图层一个矩形 | 已推送，等 CI | feat(android): make one smallest turned rectangle around a whole layer |
+| backlog：「最小外接矩形」可以整个图层一个矩形 | CI 通过 | feat(android): make one smallest turned rectangle around a whole layer |
 | 顺手修：「发到聊天」测试读消息的地方 | CI 通过 | test(android): read where a sent feature is from the message list |
 | 顺手修：按字段拆分的测试把字段类型写错了 | CI 通过 | test(android): add the split test's field as a string |
 | 顺手修：泰森多边形的环没闭合好、拆分的图层顺序、凸包的共线判断、最近距离画线的测试 | CI 通过 | fix(android): close Thiessen rings with a position, list split layers in order |
