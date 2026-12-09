@@ -65,10 +65,12 @@ private operator fun DoubleArray.component6() = this[5]
  * width_m and azimuth for en; numbered when taken), in the layer's CRS.
  * Features that span no area (a straight line) are left out. Like an
  * imported layer it is saved at once and not undone. Gives the layer and how
- * many features with a position were left out. Throws [OnlyPoints] for a
- * layer of points and [NothingToBuffer] when no feature spans an area.
+ * many features with a position were left out. With [whole], one rectangle
+ * around all of them is made instead, with its measures and no other values.
+ * Throws [OnlyPoints] for a layer of points and [NothingToBuffer] when no
+ * feature spans an area.
  */
-fun orientedBoxLayer(project: Project, layer: String, name: String, language: String): Pair<Project.Layer, Int> {
+fun orientedBoxLayer(project: Project, layer: String, name: String, language: String, whole: Boolean = false): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POINT" in own.geometry?.uppercase().orEmpty()) throw OnlyPoints("$layer holds points")
@@ -78,9 +80,10 @@ fun orientedBoxLayer(project: Project, layer: String, name: String, language: St
     val (longitude, latitude) = middleOf(Crs.transform(placed.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE))
         ?: throw NothingToBuffer("$layer has no line or area")
     val metric = localMetres(longitude, latitude)
-    val boxes = Crs.transform(placed.map { it.geometry }, srs, metric).map { g ->
-        smallestBox(verticesOf(g).map { doubleArrayOf((it[0] as JsonPrimitive).content.toDouble(), (it[1] as JsonPrimitive).content.toDouble()) })
+    val corners = Crs.transform(placed.map { it.geometry }, srs, metric).map { g ->
+        verticesOf(g).map { doubleArrayOf((it[0] as JsonPrimitive).content.toDouble(), (it[1] as JsonPrimitive).content.toDouble()) }
     }
+    val boxes = (if (whole) listOf(corners.flatten()) else corners).map { smallestBox(it) }
     fun xy(p: DoubleArray) = buildJsonArray { add(JsonPrimitive(p[0])); add(JsonPrimitive(p[1])) }
     val shapes: List<JsonObject?> = boxes.map { box ->
         if (box == null) return@map null
@@ -96,10 +99,10 @@ fun orientedBoxLayer(project: Project, layer: String, name: String, language: St
     val length = freeField(if (zh) "长_米" else "length_m", names)
     val width = freeField(if (zh) "宽_米" else "width_m", names + length)
     val azimuth = freeField(if (zh) "长轴方位角" else "azimuth", names + length + width)
-    val rows = placed.indices.filter { back[it] != null && boxes[it] != null }.map { i ->
+    val rows = boxes.indices.filter { back[it] != null && boxes[it] != null }.map { i ->
         val box = boxes[i]!!
         back[i] to (
-            placed[i].properties.filterKeys { it in names } + mapOf(
+            (if (whole) emptyMap() else placed[i].properties.filterKeys { it in names }) + mapOf(
                 length to JsonPrimitive(box.length),
                 width to JsonPrimitive(box.width),
                 azimuth to JsonPrimitive(box.azimuth),
@@ -107,6 +110,10 @@ fun orientedBoxLayer(project: Project, layer: String, name: String, language: St
             )
     }
     if (rows.isEmpty()) throw NothingToBuffer("no feature of $layer spans an area")
+    if (whole) {
+        val described = buildJsonArray { for (n in listOf(length, width, azimuth)) add(buildJsonObject { put("name", n); put("type", "real") }) }.toString()
+        return importRows(project, "POLYGON", srs, described, rows, name) to 0
+    }
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
         for (n in listOf(length, width, azimuth)) add(buildJsonObject { put("name", n); put("type", "real") })

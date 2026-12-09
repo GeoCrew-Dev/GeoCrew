@@ -1399,7 +1399,7 @@ class Workspace(private val projects: Projects) {
                 "one place are left out: left_out says how many. With whole, one circle around all of them is made instead, with the " +
                 "radius and no other values (left_out 0). Not for a layer of points; the layer may have no unsaved edits. Saved " +
                 "at once, not undone",
-            Risk.EDIT, MIN_CIRCLE_PARAMS, """{"layer": "地块", "name": "地块_外接圆", "language": "zh"}""",
+            Risk.EDIT, WHOLE_LAYER_PARAMS, """{"layer": "地块", "name": "地块_外接圆", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -1424,9 +1424,10 @@ class Workspace(private val projects: Projects) {
                 "length and width in metres and the azimuth of the long sides (from north, 0 up to 180) in fields named in the " +
                 "language given (长_米, 宽_米 and 长轴方位角 for zh, length_m, width_m and azimuth for en; numbered when taken), in the " +
                 "layer's CRS, named name (numbered when taken; the layer's name and _oriented unless given). Features that span no " +
-                "area (a straight line) are left out: left_out says how many. Not for a layer of points; the layer may have no " +
-                "unsaved edits. Saved at once, not undone",
-            Risk.EDIT, CHECK_PARAMS, """{"layer": "矿体", "name": "矿体_最小矩形", "language": "zh"}""",
+                "area (a straight line) are left out: left_out says how many. With whole, one rectangle around all of them is made " +
+                "instead, with its length, width and azimuth and no other values (left_out 0). Not for a layer of points; the layer " +
+                "may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, WHOLE_LAYER_PARAMS, """{"layer": "矿体", "name": "矿体_最小矩形", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -1435,7 +1436,7 @@ class Workspace(private val projects: Projects) {
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_oriented"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             val leftOut = try {
-                orientedBoxLayer(project, layer, name, language).second
+                orientedBoxLayer(project, layer, name, language, (p["whole"] as? JsonPrimitive)?.booleanOrNull == true).second
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
@@ -3561,7 +3562,7 @@ class Workspace(private val projects: Projects) {
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
         )
-        private val MIN_CIRCLE_PARAMS = schema(
+        private val WHOLE_LAYER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]},
                 "whole": {"type": "boolean"}}}""",

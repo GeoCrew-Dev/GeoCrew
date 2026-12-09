@@ -1401,6 +1401,26 @@ class WorkspaceTest {
     }
 
     @Test
+    fun oneSmallestTurnedRectangleCanBeMadeAroundTheWholeLayer() {
+        run(Workspace.CREATE, """{"name": "整体最小矩形", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "矿体", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "矿体"}""")
+        run(Editing.ADD, """{"layer": "矿体", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.302, 30.6], [114.302, 30.601], [114.3, 30.601], [114.3, 30.6]]]}, "properties": {"名称": "K1"}}""")
+        run(Editing.ADD, """{"layer": "矿体", "geometry": {"type": "Polygon", "coordinates": [[[114.31, 30.6], [114.312, 30.6], [114.312, 30.601], [114.31, 30.601], [114.31, 30.6]]]}, "properties": {"名称": "K2"}}""")
+        run(Editing.SAVE_ALL)
+
+        val about = output(run(Workspace.ORIENTED_BOX, """{"layer": "矿体", "language": "zh", "whole": true}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val made = output(run(Workspace.FEATURES, """{"layer": "矿体_oriented"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = made.getValue("properties").jsonObject
+        assertNull((properties["名称"] as? JsonPrimitive)?.contentOrNull, "no one feature's values")
+        // 0.012 degrees of longitude and 0.001 of latitude at 30.6 degrees north.
+        assertEquals(1149.6, properties.getValue("长_米").jsonPrimitive.double, 5.0)
+        assertEquals(110.9, properties.getValue("宽_米").jsonPrimitive.double, 1.0)
+        assertEquals(90.0, properties.getValue("长轴方位角").jsonPrimitive.double, 0.5, "east and west")
+    }
+
+    @Test
     fun theMeanCentreOfFeaturesIsMadeAPointAllOrByAField() {
         val mean = meanCentre(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(4.0, 0.0), doubleArrayOf(2.0, 6.0)))!!
         assertEquals(listOf(2.0, 2.0), mean.take(2))

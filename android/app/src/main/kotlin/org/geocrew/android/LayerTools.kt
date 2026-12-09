@@ -380,6 +380,7 @@ fun OrientedBoxDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Un
         graph, layers, Workspace.ORIENTED_BOX, Icons.Rounded.CropDin, R.string.tool_oriented_box, R.string.oriented_box_name,
         R.string.oriented_box_body, R.string.simplify_no_layers, R.string.oriented_box_failed, onDismiss, onDone,
         language = true, problems = orientedBoxProblems,
+        option = "whole", optionLabel = R.string.oriented_box_whole, optionHint = R.string.oriented_box_whole_hint,
     )
 
 /** What [MinCircleDialog] says for each failure of layer.min_circle that is not a fault. */
