@@ -255,6 +255,7 @@ class AnalysisDialogs {
 
     /** Whether the scale dialog (the tool 缩放) is open. */
     var scaling by mutableStateOf(false)
+    var bearingLines by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1215,6 +1216,27 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (bearingLines) {
+            BearingDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+                },
+                onDismiss = { bearingLines = false },
+                onDone = { about, name ->
+                    bearingLines = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.bearing_left_out, left, name, left),
+                        )
                     }
                 },
             )

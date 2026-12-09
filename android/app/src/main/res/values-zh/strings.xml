@@ -767,6 +767,22 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没算出坡度（不在栅格上、在栅格边上，或者挨着没有数据的像元）</item>
     </plurals>
     <string name="ai_action_raster_slope">把栅格的坡度和坡向取到图层的点上</string>
+    <string name="tool_bearing_lines">方位线</string>
+    <string name="bearing_from">从哪个图层的点画</string>
+    <string name="bearing_field">方位字段（从北顺时针的度数）</string>
+    <string name="bearing_metres">线长（米）</string>
+    <string name="bearing_metres_wrong">填 0.01 到 %1$d 之间的数</string>
+    <string name="bearing_both">以点为中心</string>
+    <string name="bearing_both_hint">往两边各画一半，比如走向线；关着时从点往外画，比如倾向。</string>
+    <string name="bearing_name">%1$s_方位线</string>
+    <string name="bearing_body">从每个已保存的点朝字段里的方位（从正北顺时针的度数）画一条线，放进新的线图层，带点原来的值，比如把产状的走向画在地图上。字段里没有数的点不画。</string>
+    <string name="bearing_no_layers">工程里还没有点图层。</string>
+    <string name="bearing_no_field">图层里没有这个字段。</string>
+    <string name="bearing_failed">没能画出方位线。</string>
+    <plurals name="bearing_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点没有方位或者没有位置，没画</item>
+    </plurals>
+    <string name="ai_action_layer_bearing_lines">从图层的点朝一个方位画线</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

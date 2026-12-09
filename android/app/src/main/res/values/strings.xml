@@ -797,6 +797,23 @@
         <item quantity="other">Added the layer %1$s; %2$d points got no slope, off the raster, on its edge or next to no data</item>
     </plurals>
     <string name="ai_action_raster_slope">Take a raster\'s slope and aspect to the points of a layer</string>
+    <string name="tool_bearing_lines">Bearing lines</string>
+    <string name="bearing_from">From the points of</string>
+    <string name="bearing_field">Bearing field (degrees from north)</string>
+    <string name="bearing_metres">Line length (m)</string>
+    <string name="bearing_metres_wrong">A number from 0.01 to %1$d</string>
+    <string name="bearing_both">Centred on the point</string>
+    <string name="bearing_both_hint">Half the line each way, such as a strike line; otherwise from the point outwards, such as a dip direction.</string>
+    <string name="bearing_name">%1$s bearings</string>
+    <string name="bearing_body">Draws a line from each saved point towards the bearing in the field, in degrees clockwise from north, in a new layer of lines with the point\'s values, such as strike lines of attitudes on the map. Points with no number in the field are left out.</string>
+    <string name="bearing_no_layers">The project has no layer of points yet.</string>
+    <string name="bearing_no_field">The layer has no such field.</string>
+    <string name="bearing_failed">The lines could not be drawn.</string>
+    <plurals name="bearing_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point had no bearing or no position</item>
+        <item quantity="other">Added the layer %1$s; %2$d points had no bearing or no position</item>
+    </plurals>
+    <string name="ai_action_layer_bearing_lines">Draw lines from the points of a layer towards a bearing</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

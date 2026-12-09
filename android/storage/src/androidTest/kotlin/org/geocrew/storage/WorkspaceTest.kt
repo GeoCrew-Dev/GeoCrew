@@ -820,6 +820,52 @@ class WorkspaceTest {
     }
 
     @Test
+    fun linesAreDrawnFromPointsTowardsTheirBearing() {
+        fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 } }
+        assertEquals(listOf(listOf(0.0, 0.0), listOf(10.0, 0.0)), show(bearingLine(0.0, 0.0, 90.0, 10.0, false)))
+        assertEquals(listOf(listOf(0.0, 5.0), listOf(0.0, -5.0)), show(bearingLine(0.0, 0.0, 180.0, 10.0, true)))
+
+        run(Workspace.CREATE, """{"name": "方位线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "产状", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "走向", "type": "real"}""")
+        run(Editing.START, """{"layer": "产状"}""")
+        run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "A", "走向": 90}}""")
+        run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.31, 30.6]}, "properties": {"点名": "B", "走向": 0}}""")
+        run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.32, 30.6]}, "properties": {"点名": "C"}}""")
+        assertEquals("unsaved", (run(Workspace.BEARING_LINES, """{"layer": "产状", "field": "走向", "metres": 100}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.BEARING_LINES, """{"layer": "产状", "field": "倾向", "metres": 100}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.BEARING_LINES, """{"layer": "路线", "field": "名称", "metres": 100}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.BEARING_LINES, """{"layer": "产状", "field": "走向", "metres": 100}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "C has no bearing")
+        val lines = output(run(Workspace.FEATURES, """{"layer": "产状_bearings"}""")).getValue("features").jsonArray.associate { f ->
+            f.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content to
+                f.jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        }
+        assertEquals(setOf("A", "B"), lines.keys)
+        val perDegreeEast = 111_320 * kotlin.math.cos(Math.toRadians(30.6))
+        fun east(p: List<Double>, from: Double) = (p[0] - from) * perDegreeEast
+        fun north(p: List<Double>) = (p[1] - 30.6) * 110_860
+        val a = lines.getValue("A")
+        assertEquals(0.0, east(a[0], 114.3), 0.5, "from the point")
+        assertEquals(100.0, east(a[1], 114.3), 1.0, "100 m east")
+        assertEquals(0.0, north(a[1]), 0.5)
+        val b = lines.getValue("B")
+        assertEquals(100.0, north(b[1]), 1.0, "100 m north")
+        assertEquals(0.0, east(b[1], 114.31), 0.5)
+
+        // Centred on the point: 50 m each way.
+        output(run(Workspace.BEARING_LINES, """{"layer": "产状", "field": "走向", "metres": 100, "both": true, "name": "走向线"}"""))
+        val centred = output(run(Workspace.FEATURES, """{"layer": "走向线"}""")).getValue("features").jsonArray
+            .first { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "A" }
+            .jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(-50.0, east(centred[0], 114.3), 1.0)
+        assertEquals(50.0, east(centred[1], 114.3), 1.0)
+    }
+
+    @Test
     fun aCopyOfALayerIsScaledAboutItsMiddle() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         assertEquals("[2.0,-3.0,5]", scaledGeometry(g("""{"type": "Point", "coordinates": [1, -1.5, 5]}"""), 2.0).getValue("coordinates").toString())

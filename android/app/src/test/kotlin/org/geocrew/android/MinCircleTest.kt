@@ -137,4 +137,17 @@ class MinCircleTest {
         assertEquals(R.string.slope_too_many, slopeProblem(RasterActions.TOO_MANY_POINTS))
         assertEquals(R.string.slope_failed, slopeProblem(null))
     }
+
+    @Test
+    fun theBearingOfAnAttitudeIsFoundAndItsLengthChecked() {
+        assertEquals("走向", bearingField(listOf("点名", "倾向", "走向")))
+        assertEquals("Dip Direction", bearingField(listOf("name", "Dip Direction", "dip")))
+        assertEquals(null, bearingField(listOf("点名", "描述")))
+        assertEquals(50.0, bearingMetres("50"))
+        assertEquals(null, bearingMetres("0"))
+        assertEquals(null, bearingMetres("200000"))
+        assertEquals(R.string.bearing_no_field, bearingProblem(org.geocrew.storage.Workspace.NO_FIELD))
+        assertEquals(R.string.clip_unsaved, bearingProblem("unsaved"))
+        assertEquals(R.string.bearing_failed, bearingProblem(null))
+    }
 }

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -210,6 +211,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     PROFILE("profile", R.string.menu_analysis, R.string.tool_profile, Icons.Rounded.Landscape),
     ZONAL("zonal", R.string.menu_analysis, R.string.tool_zonal, Icons.Rounded.Equalizer),
     SLOPE("slope", R.string.menu_analysis, R.string.tool_slope, Icons.Rounded.Height),
+    BEARING_LINES("bearing_lines", R.string.menu_analysis, R.string.tool_bearing_lines, Icons.Rounded.NorthEast),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

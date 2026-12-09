@@ -1870,6 +1870,7 @@ fun MapScreen(
             MapTool.PROFILE -> profiling = true
             MapTool.ZONAL -> zoning = true
             MapTool.SLOPE -> sloping = true
+            MapTool.BEARING_LINES -> analysis.bearingLines = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
