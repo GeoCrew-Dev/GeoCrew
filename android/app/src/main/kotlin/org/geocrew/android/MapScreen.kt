@@ -1895,6 +1895,7 @@ fun MapScreen(
             MapTool.NEAREST_NEIGHBOUR -> analysis.neighbours = true
             MapTool.LINE_DENSITY -> analysis.lineDensity = true
             MapTool.POINT_STEPS -> analysis.stepping = true
+            MapTool.HUB_LINES -> analysis.hubLines = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

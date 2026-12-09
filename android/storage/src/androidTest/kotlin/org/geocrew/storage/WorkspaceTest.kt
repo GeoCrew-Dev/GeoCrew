@@ -2294,6 +2294,53 @@ class WorkspaceTest {
     }
 
     @Test
+    fun eachPointIsJoinedByALineToThePointWhoseFieldMatches() {
+        assertEquals("长度_米2", hubLengthField("zh", listOf("长度_米")))
+        assertEquals("length_m", hubLengthField("en", listOf("长度_米")))
+
+        run(Workspace.CREATE, """{"name": "连线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "样品", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "观察点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "样品", "name": "点号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观察点", "name": "点号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观察点", "name": "岩性", "type": "string"}""")
+        run(Editing.START, """{"layer": "观察点"}""")
+        for ((n, xy, rock) in listOf(Triple("D1", "114.41, 30.60", "花岗岩"), Triple("D2", "114.40, 30.61", "灰岩"))) {
+            run(Editing.ADD, """{"layer": "观察点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n", "点号": "$n", "岩性": "$rock"}}""")
+        }
+        run(Editing.START, """{"layer": "样品"}""")
+        for ((n, k) in listOf("S1" to "D1", "S2" to " D2 ", "S3" to "D9")) {
+            run(Editing.ADD, """{"layer": "样品", "geometry": {"type": "Point", "coordinates": [114.40, 30.60]}, "properties": {"点名": "$n", "点号": "$k"}}""")
+        }
+        val call = """{"layer": "样品", "field": "点号", "other": "观察点", "other_field": "点号", "language": "zh"}"""
+        assertEquals("unsaved", (run(Workspace.HUB_LINES, call) as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.HUB_LINES, call.replace("\"观察点\"", "\"断层\"")) as Outcome.Failed).code)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.HUB_LINES, call.replace("\"other_field\": \"点号\"", "\"other_field\": \"样号\"")) as Outcome.Failed).code)
+        assertEquals(
+            Workspace.NOTHING_TO_SIMPLIFY,
+            (run(Workspace.HUB_LINES, call.replace("\"field\": \"点号\"", "\"field\": \"点名\"")) as Outcome.Failed).code,
+            "no sample's name is a station's number",
+        )
+
+        val about = output(run(Workspace.HUB_LINES, call))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "S3 matches no station")
+        val lines = output(run(Workspace.FEATURES, """{"layer": "样品_hub_lines"}""")).getValue("features").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(setOf("S1", "S2"), lines.keys)
+        fun props(n: String) = lines.getValue(n).getValue("properties").jsonObject
+        fun end(n: String) = lines.getValue(n).getValue("geometry").jsonObject.getValue("coordinates").jsonArray[1].jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(listOf(114.41, 30.60), end("S1").map { kotlin.math.round(it * 1e6) / 1e6 })
+        assertEquals(listOf(114.40, 30.61), end("S2").map { kotlin.math.round(it * 1e6) / 1e6 }, "matched once trimmed")
+        assertEquals("花岗岩", props("S1").getValue("观察点_岩性").jsonPrimitive.content)
+        assertEquals("灰岩", props("S2").getValue("观察点_岩性").jsonPrimitive.content)
+        assertEquals(null, props("S1")["观察点_点号"], "the key of the other layer is not copied")
+        assertEquals(960.0, props("S1").getValue("长度_米").jsonPrimitive.double, 10.0)
+        assertEquals(1109.0, props("S2").getValue("长度_米").jsonPrimitive.double, 10.0)
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

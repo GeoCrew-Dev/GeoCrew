@@ -1973,4 +1973,16 @@
     <string name="point_steps_nothing">There are no two saved points to go between.</string>
     <string name="point_steps_failed">The distances could not be worked out.</string>
     <string name="ai_action_layer_point_steps">Add the distance and azimuth from each point to the next, in order</string>
+    <string name="tool_hub_lines">Hub lines</string>
+    <string name="hub_lines_name">%1$s_hub_lines</string>
+    <string name="hub_lines_body">Draws a straight line from each saved point of the layer to the first point of another point layer whose field has the same value, such as from each sample to its station. Each line has the values of both (the other layer\'s fields named with its name in front) and its length in metres. Fields match as in Join fields by value: text and text once trimmed, a number by its value. A point with no match gets no line.</string>
+    <string name="hub_lines_no_layers">Two point layers with fields are needed to draw hub lines.</string>
+    <string name="hub_lines_not_points">Both layers need to be point layers; please choose again.</string>
+    <string name="hub_lines_nothing">No point found a match, so no line was drawn.</string>
+    <string name="hub_lines_failed">Could not draw the hub lines.</string>
+    <plurals name="hub_lines_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point found no match</item>
+        <item quantity="other">Added the layer %1$s; %2$d points found no match</item>
+    </plurals>
+    <string name="ai_action_layer_hub_lines">Join each point by a line to the point of another layer whose field matches</string>
 </resources>

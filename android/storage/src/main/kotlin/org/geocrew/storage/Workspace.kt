@@ -1568,6 +1568,39 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            HUB_LINES, "Hub lines",
+            "Adds a layer of lines to the open project: from each saved point of layer (a multipoint by its first point) to the first " +
+                "saved point of other (in its order) whose other_field matches its field, matched as layer.join_fields does, such as " +
+                "from each sample to the station it was taken at. Each line has the point's values and those of the point it goes to, " +
+                "each field of other but other_field named with other's name and _ in front (numbered when taken), and its length in " +
+                "metres along the WGS84 ellipsoid to the centimetre (长度_米, or length_m when language is en). In the layer's CRS, " +
+                "named name (numbered when taken; the layer's name and _hub_lines unless given). left_out says how many points got " +
+                "no line. Both layers hold points and neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, HUB_LINES_PARAMS, """{"layer": "样品", "field": "点号", "other": "观察点", "other_field": "点号"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val other = p.getValue("other").jsonPrimitive.content
+            for (l in listOf(layer, other)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val field = p.getValue("field").jsonPrimitive.content
+            val otherField = p.getValue("other_field").jsonPrimitive.content
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_hub_lines"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "zh"
+            val leftOut = try {
+                hubLineLayer(project, layer, field, other, otherField, name, language).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             JOIN_LOCATION, "Join fields by location",
             "Adds a copy of a layer of points to the open project: each saved point feature of layer, with its values and those of the " +
                 "first saved area of areas (in its order) that its first point lies within (a point right on an edge may fall either way), " +
@@ -3083,6 +3116,7 @@ class Workspace(private val projects: Projects) {
 
         /** Adds a copy of a layer with the values of another layer's features that share a field's value. */
         const val JOIN_FIELDS = "layer.join_fields"
+        const val HUB_LINES = "layer.hub_lines"
 
         /** Adds a copy of a layer with its features numbered in the order of a field. */
         const val NUMBER = "layer.number"
@@ -3401,6 +3435,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "other": {"type": "string"},
                 "other_field": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val HUB_LINES_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "other": {"type": "string"},
+                "other_field": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val JOIN_LOCATION_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "areas"],

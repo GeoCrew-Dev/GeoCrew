@@ -237,6 +237,11 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, fieldJoinProblem("unsaved"))
         assertEquals(R.string.join_fields_no_field, fieldJoinProblem(org.geocrew.storage.Workspace.NO_FIELD))
         assertEquals(R.string.join_fields_failed, fieldJoinProblem("other"))
+        assertEquals(R.string.clip_unsaved, hubLineProblem("unsaved"))
+        assertEquals(R.string.join_fields_no_field, hubLineProblem(org.geocrew.storage.Workspace.NO_FIELD))
+        assertEquals(R.string.hub_lines_not_points, hubLineProblem(org.geocrew.storage.Workspace.NOT_POINTS))
+        assertEquals(R.string.hub_lines_nothing, hubLineProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.hub_lines_failed, hubLineProblem("other"))
     }
 
     @Test

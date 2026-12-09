@@ -1893,4 +1893,15 @@
     <string name="point_steps_nothing">没有两个已保存的点可以量。</string>
     <string name="point_steps_failed">没能算出点和点之间的距离。</string>
     <string name="ai_action_layer_point_steps">按顺序算出每个点到上一个点的距离和方位角</string>
+    <string name="tool_hub_lines">按字段连线</string>
+    <string name="hub_lines_name">%1$s_连线</string>
+    <string name="hub_lines_body">从图层里每个已保存的点画一条直线，连到另一个点图层里字段值相同的第一个点，比如把每个样品连到它的观察点。线带着两边的值（另一个图层的字段名前面加上它的图层名）和长度（米）。字段对法和「按字段连接」一样：两边都是文字时去掉两头的空格按文字对，有一边是数字时按数值对。没对上的点不画线。</string>
+    <string name="hub_lines_no_layers">要有两个带字段的点图层才能连线。</string>
+    <string name="hub_lines_not_points">两个图层都要是点图层，请重新选。</string>
+    <string name="hub_lines_nothing">没有一个点对上，没画出线。</string>
+    <string name="hub_lines_failed">没能画出连线。</string>
+    <plurals name="hub_lines_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点没对上</item>
+    </plurals>
+    <string name="ai_action_layer_hub_lines">按字段把每个点连到另一个图层对上的点</string>
 </resources>

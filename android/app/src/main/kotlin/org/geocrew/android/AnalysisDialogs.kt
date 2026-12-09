@@ -271,6 +271,7 @@ class AnalysisDialogs {
     var neighbours by mutableStateOf(false)
     var lineDensity by mutableStateOf(false)
     var stepping by mutableStateOf(false)
+    var hubLines by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1317,6 +1318,31 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (hubLines) {
+            val points = layers.mapNotNull { l ->
+                val name = l.name() ?: return@mapNotNull null
+                if ((l["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true) return@mapNotNull null
+                val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+            }
+            FieldJoinDialog(
+                graph = graph,
+                layers = points,
+                hub = true,
+                onDismiss = { hubLines = false },
+                onDone = { about, name ->
+                    hubLines = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.hub_lines_left_out, left, name, left),
+                        )
                     }
                 },
             )
