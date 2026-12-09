@@ -61,10 +61,11 @@ fun smallestCircle(points: List<DoubleArray>): DoubleArray? {
  * when taken), in the layer's CRS. Features with no length (all their
  * vertices at one place) are left out. Like an imported layer it is saved at
  * once and not undone. Gives the layer and how many features with a position
- * were left out. Throws [OnlyPoints] for a layer of points and
- * [NothingToBuffer] when no feature has a circle.
+ * were left out. With [whole], one circle around all of them is made instead,
+ * with the radius and no other values. Throws [OnlyPoints] for a layer of
+ * points and [NothingToBuffer] when no feature has a circle.
  */
-fun circleLayer(project: Project, layer: String, name: String, language: String): Pair<Project.Layer, Int> {
+fun circleLayer(project: Project, layer: String, name: String, language: String, whole: Boolean = false): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POINT" in own.geometry?.uppercase().orEmpty()) throw OnlyPoints("$layer holds points")
@@ -74,10 +75,10 @@ fun circleLayer(project: Project, layer: String, name: String, language: String)
     val (longitude, latitude) = middleOf(Crs.transform(placed.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE))
         ?: throw NothingToBuffer("$layer has no line or area")
     val metric = localMetres(longitude, latitude)
-    val circles = Crs.transform(placed.map { it.geometry }, srs, metric).map { g ->
-        smallestCircle(verticesOf(g).map { doubleArrayOf((it[0] as JsonPrimitive).content.toDouble(), (it[1] as JsonPrimitive).content.toDouble()) })
-            ?.takeIf { it[2] > 1e-6 }
+    val corners = Crs.transform(placed.map { it.geometry }, srs, metric).map { g ->
+        verticesOf(g).map { doubleArrayOf((it[0] as JsonPrimitive).content.toDouble(), (it[1] as JsonPrimitive).content.toDouble()) }
     }
+    val circles = (if (whole) listOf(corners.flatten()) else corners).map { smallestCircle(it)?.takeIf { c -> c[2] > 1e-6 } }
     fun xy(x: Double, y: Double) = buildJsonArray { add(JsonPrimitive(x)); add(JsonPrimitive(y)) }
     val shapes: List<JsonObject?> = circles.map { c ->
         if (c == null) return@map null
@@ -94,10 +95,15 @@ fun circleLayer(project: Project, layer: String, name: String, language: String)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     val radius = freeField(if (language == "zh") "半径_米" else "radius_m", names)
-    val rows = placed.indices.filter { back[it] != null && circles[it] != null }.map { i ->
-        back[i] to (placed[i].properties.filterKeys { it in names } + (radius to JsonPrimitive(circles[i]!![2])))
+    val rows = circles.indices.filter { back[it] != null && circles[it] != null }.map { i ->
+        val values = if (whole) emptyMap() else placed[i].properties.filterKeys { it in names }
+        back[i] to (values + (radius to JsonPrimitive(circles[i]!![2])))
     }
     if (rows.isEmpty()) throw NothingToBuffer("no feature of $layer has a length")
+    if (whole) {
+        val described = buildJsonArray { add(buildJsonObject { put("name", radius); put("type", "real") }) }.toString()
+        return importRows(project, "POLYGON", srs, described, rows, name) to 0
+    }
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
         add(buildJsonObject { put("name", radius); put("type", "real") })

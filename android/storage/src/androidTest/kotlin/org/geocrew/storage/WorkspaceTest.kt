@@ -1514,6 +1514,27 @@ class WorkspaceTest {
     }
 
     @Test
+    fun oneSmallestCircleCanBeMadeAroundTheWholeLayer() {
+        run(Workspace.CREATE, """{"name": "整体外接圆", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.302, 30.6], [114.302, 30.602], [114.3, 30.602], [114.3, 30.6]]]}, "properties": {"名称": "D1"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.31, 30.6], [114.312, 30.6], [114.312, 30.602], [114.31, 30.602], [114.31, 30.6]]]}, "properties": {"名称": "D2"}}""")
+        run(Editing.SAVE_ALL)
+
+        val about = output(run(Workspace.MIN_CIRCLE, """{"layer": "地块", "language": "zh", "whole": true}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int)
+        val circle = output(run(Workspace.FEATURES, """{"layer": "地块_circle"}""")).getValue("features").jsonArray.single().jsonObject
+        val properties = circle.getValue("properties").jsonObject
+        assertNull((properties["名称"] as? JsonPrimitive)?.contentOrNull, "no one feature's values")
+        // Half the diagonal of a box of about 1150 m by 222 m.
+        assertEquals(586.0, properties.getValue("半径_米").jsonPrimitive.double, 10.0)
+        for (corner in listOf(listOf(114.3, 30.6), listOf(114.312, 30.602))) {
+            assertTrue(inArea(doubleArrayOf(corner[0] + (114.306 - corner[0]) * 0.01, corner[1] + (30.601 - corner[1]) * 0.01), circle.getValue("geometry").jsonObject))
+        }
+    }
+
+    @Test
     fun howRoundAnAreaIsGoesFromNearlyNothingToOne() {
         assertNull(compactness(0.0, 10.0))
         assertNull(compactness(10.0, 0.0))

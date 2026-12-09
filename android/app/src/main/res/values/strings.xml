@@ -425,6 +425,8 @@
     <string name="envelope_name">%1$s box</string>
     <string name="envelope_body">Puts a rectangle around each saved line and area, with its values, in a new layer of areas. The rectangles line up with the layer\'s own east and north (in a Gauss–Krüger layer, its grid). A line straight east–west or north–south has no rectangle and is left out. Unsaved edits are left out.</string>
     <string name="envelope_failed">The rectangles could not be made.</string>
+    <string name="min_circle_whole">One circle around the whole layer</string>
+    <string name="min_circle_whole_hint">Such as how far apart the farthest outcrops lie, with the radius and no other values.</string>
     <string name="envelope_whole">One rectangle around the whole layer</string>
     <string name="envelope_whole_hint">Such as the extent of a survey, with no values; straight lines count too.</string>
     <plurals name="envelope_left_out">

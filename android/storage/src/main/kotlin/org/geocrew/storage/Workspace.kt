@@ -1396,9 +1396,10 @@ class Workspace(private val projects: Projects) {
                 "in metres in a projection centred on the layer and drawn with 72 sides, with the feature's values and the radius in " +
                 "metres in a field named in the language given (半径_米 for zh, radius_m for en; numbered when taken), in the layer's " +
                 "CRS, named name (numbered when taken; the layer's name and _circle unless given). Features whose vertices are all at " +
-                "one place are left out: left_out says how many. Not for a layer of points; the layer may have no unsaved edits. Saved " +
+                "one place are left out: left_out says how many. With whole, one circle around all of them is made instead, with the " +
+                "radius and no other values (left_out 0). Not for a layer of points; the layer may have no unsaved edits. Saved " +
                 "at once, not undone",
-            Risk.EDIT, CHECK_PARAMS, """{"layer": "地块", "name": "地块_外接圆", "language": "zh"}""",
+            Risk.EDIT, MIN_CIRCLE_PARAMS, """{"layer": "地块", "name": "地块_外接圆", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -1407,7 +1408,7 @@ class Workspace(private val projects: Projects) {
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_circle"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             val leftOut = try {
-                circleLayer(project, layer, name, language).second
+                circleLayer(project, layer, name, language, (p["whole"] as? JsonPrimitive)?.booleanOrNull == true).second
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
@@ -3559,6 +3560,11 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val MIN_CIRCLE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]},
+                "whole": {"type": "boolean"}}}""",
         )
         private val ENVELOPE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

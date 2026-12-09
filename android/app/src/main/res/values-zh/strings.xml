@@ -413,6 +413,8 @@
     <string name="envelope_name">%1$s_外接矩形</string>
     <string name="envelope_body">给每条已保存的线和每个面画一个外接矩形，带着原来的值，放进一个新的面图层。矩形的边对着图层自己的东西、南北方向（高斯投影图层就是对着方里网）。正东西或正南北的直线没有矩形，不算进去。没保存的修改不算。</string>
     <string name="envelope_failed">没能生成外接矩形。</string>
+    <string name="min_circle_whole">整个图层一个圆</string>
+    <string name="min_circle_whole_hint">比如看最远的露头隔多远，只带半径，不带别的值。</string>
     <string name="envelope_whole">整个图层一个矩形</string>
     <string name="envelope_whole_hint">比如一次调查的范围，不带值；正东西、正南北的直线也算进去。</string>
     <plurals name="envelope_left_out">

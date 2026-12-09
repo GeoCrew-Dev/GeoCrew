@@ -400,6 +400,7 @@ fun MinCircleDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
         graph, layers, Workspace.MIN_CIRCLE, Icons.Rounded.Adjust, R.string.tool_min_circle, R.string.min_circle_name,
         R.string.min_circle_body, R.string.simplify_no_layers, R.string.min_circle_failed, onDismiss, onDone,
         language = true, problems = minCircleProblems,
+        option = "whole", optionLabel = R.string.min_circle_whole, optionHint = R.string.min_circle_whole_hint,
     )
 
 /** What [DelaunayDialog] says for each failure of layer.delaunay that is not a fault. */
