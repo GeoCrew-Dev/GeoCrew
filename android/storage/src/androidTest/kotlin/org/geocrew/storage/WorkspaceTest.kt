@@ -779,6 +779,55 @@ class WorkspaceTest {
     }
 
     @Test
+    fun eachLineIsCutIntoPiecesOfALength() {
+        fun line(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        fun show(pieces: List<List<DoubleArray>>) = pieces.map { piece -> piece.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 } } }
+        assertEquals(
+            listOf(listOf(listOf(0.0, 0.0), listOf(4.0, 0.0)), listOf(listOf(4.0, 0.0), listOf(8.0, 0.0)), listOf(listOf(8.0, 0.0), listOf(10.0, 0.0))),
+            show(piecesAlong(line(0.0, 0.0, 10.0, 0.0), 4.0)),
+        )
+        assertEquals(
+            listOf(listOf(listOf(0.0, 0.0), listOf(3.0, 0.0), listOf(3.0, 2.0)), listOf(listOf(3.0, 2.0), listOf(3.0, 4.0))),
+            show(piecesAlong(line(0.0, 0.0, 3.0, 0.0, 3.0, 4.0), 5.0)),
+            "a cut on the bend",
+        )
+        assertEquals(2, piecesAlong(line(0.0, 0.0, 10.0, 0.0), 5.0).size, "a cut on the end leaves no piece of no length")
+        assertEquals(1, piecesAlong(line(0.0, 0.0, 0.0, 0.0, 2.0, 0.0), 5.0).size)
+        assertTrue(piecesAlong(line(1.0, 1.0, 1.0, 1.0), 5.0).isEmpty())
+
+        run(Workspace.CREATE, """{"name": "切分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "长线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "长线"}""")
+        run(Editing.ADD, """{"layer": "长线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.5, 30.6]]}, "properties": {}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.303, 30.6]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.CUT_LENGTHS, """{"layer": "路线", "metres": 100}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.CUT_LENGTHS, """{"layer": "地块", "metres": 100}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.CUT_LENGTHS, """{"layer": "空线", "metres": 100}""") as Outcome.Failed).code)
+        assertEquals(Workspace.TOO_MANY_PIECES, (run(Workspace.CUT_LENGTHS, """{"layer": "长线", "metres": 1}""") as Outcome.Failed).code, "about 19 km in 1 m pieces")
+        assertIs<Outcome.Failed>(run(Workspace.CUT_LENGTHS, """{"layer": "路线", "metres": 0.5}"""), "at least 1 m")
+
+        val about = output(run(Workspace.CUT_LENGTHS, """{"layer": "路线", "metres": 100, "language": "zh"}"""))
+        assertTrue(about.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "路线_pieces" })
+        val pieces = output(run(Workspace.FEATURES, """{"layer": "路线_pieces"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(3, pieces.size, "about 287 m in 100 m pieces")
+        val values = pieces.map { it.getValue("properties").jsonObject }
+        assertEquals(listOf(1, 2, 3), values.map { it.getValue("段号").jsonPrimitive.int })
+        assertTrue(values.all { it.getValue("名称").jsonPrimitive.content == "L1" })
+        val lengths = values.map { it.getValue("长度_米").jsonPrimitive.double }
+        assertEquals(100.0, lengths[0], 0.01)
+        assertEquals(100.0, lengths[1], 0.01)
+        assertTrue(lengths[2] in 80.0..95.0, "what is left: ${lengths[2]}")
+        val first = pieces[0].getValue("geometry").jsonObject.getValue("coordinates").jsonArray.first().jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(114.3, first[0], 1e-7, "the first piece starts at the start")
+    }
+
+    @Test
     fun theStartAndEndOfEachLineAreMadePoints() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         assertEquals(

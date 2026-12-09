@@ -709,6 +709,15 @@
     <string name="shift_failed">没能平移这个图层。</string>
     <string name="shift_no_layers">工程里还没有点、线或面图层。</string>
     <string name="ai_action_layer_shift">把图层的副本向东、向北挪几米</string>
+    <string name="tool_cut_lengths">按长度切分线</string>
+    <string name="cut_lengths_name">%1$s_分段</string>
+    <string name="cut_lengths_from">切哪个图层的线</string>
+    <string name="cut_lengths_every">每段长（米）</string>
+    <string name="cut_lengths_body">把每条已保存的线从起点开始每隔这么多米切一刀，最后一段是剩下的，放进新图层，带线原来的值、每段是第几段和它的长度，比如把一条路线切成一段段来采样。多部分的线一部分一部分地切。最多 %1$d 段。</string>
+    <string name="cut_lengths_too_many">段数太多了，把每段调长一些。</string>
+    <string name="cut_lengths_no_layers">工程里还没有线图层。</string>
+    <string name="cut_lengths_failed">没能切分线。</string>
+    <string name="ai_action_layer_cut_lengths">把图层的线切成一段段几米长的线</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

@@ -1437,6 +1437,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            CUT_LENGTHS, "Cut lines into lengths",
+            "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) cut into " +
+                "pieces metres long (at least 1, at most 100000) from its start, the last piece what is left, with the feature's values, " +
+                "the piece's number along its line (1 for the first) and its length in metres in fields named in the language given " +
+                "(段号 and 长度_米 for zh, piece and length_m for en; numbered when taken), measured in a projection centred on the layer " +
+                "and taken back into its CRS, named name (numbered when taken; the layer's name and _pieces unless given). Fails with " +
+                "too_many_pieces past 10000 pieces. Only for a layer of lines; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ALONG_PARAMS, """{"layer": "路线", "metres": 100, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_pieces"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                cutLengthLayer(project, layer, metres, name, language)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            } catch (e: TooManyPieces) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_PIECES, e.message ?: "too many pieces")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CHORDS, "Start to end lines",
             "Adds a layer of lines to the open project: a straight line from the start to the end of each saved line of a layer (of " +
                 "each part of a multipart line), such as for the overall trend of a fault or a vein, with the line's values, the " +
@@ -2495,6 +2523,12 @@ class Workspace(private val projects: Projects) {
 
         /** layer.shift was asked to move a layer neither east nor north. */
         const val NO_SHIFT = "no_shift"
+
+        /** Adds a layer of each line of a layer cut into pieces a number of metres long. */
+        const val CUT_LENGTHS = "layer.cut_lengths"
+
+        /** layer.cut_lengths would make more than 10000 pieces. */
+        const val TOO_MANY_PIECES = "too_many_pieces"
 
         /** Adds a layer of a straight line from the start to the end of each line of a layer. */
         const val CHORDS = "layer.chords"

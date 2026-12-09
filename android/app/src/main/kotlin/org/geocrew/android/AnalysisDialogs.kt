@@ -243,6 +243,9 @@ class AnalysisDialogs {
 
     /** Whether the shift dialog (the tool 平移) is open. */
     var shifting by mutableStateOf(false)
+
+    /** Whether the cut lines into lengths dialog (the tool 按长度切分线) is open. */
+    var cuttingLengths by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1139,6 +1142,21 @@ fun ShowAnalysisDialogs(
                 onDismiss = { shifting = false },
                 onDone = { about, name ->
                     shifting = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (cuttingLengths) {
+            CutLengthsDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+                onDismiss = { cuttingLengths = false },
+                onDone = { about, name ->
+                    cuttingLengths = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

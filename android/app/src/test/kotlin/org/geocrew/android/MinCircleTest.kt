@@ -66,4 +66,13 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, shiftProblem("unsaved"))
         assertEquals(R.string.shift_failed, shiftProblem(null))
     }
+
+    @Test
+    fun whyLinesWereNotCutIntoLengthsIsSaid() {
+        assertEquals(R.string.cut_lengths_too_many, cutLengthsProblem(Workspace.TOO_MANY_PIECES))
+        assertEquals(R.string.cut_lengths_no_layers, cutLengthsProblem(Workspace.NOT_LINES))
+        assertEquals(R.string.simplify_nothing, cutLengthsProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.buffer_unsaved, cutLengthsProblem("unsaved"))
+        assertEquals(R.string.cut_lengths_failed, cutLengthsProblem(null))
+    }
 }

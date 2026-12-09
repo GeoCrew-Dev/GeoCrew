@@ -737,6 +737,15 @@
     <string name="shift_failed">The layer could not be shifted.</string>
     <string name="shift_no_layers">The project has no layer of points, lines or areas.</string>
     <string name="ai_action_layer_shift">Move a copy of a layer some metres east and north</string>
+    <string name="tool_cut_lengths">Cut lines into lengths</string>
+    <string name="cut_lengths_name">%1$s pieces</string>
+    <string name="cut_lengths_from">Cut the lines of</string>
+    <string name="cut_lengths_every">Each piece (metres)</string>
+    <string name="cut_lengths_body">Cuts each saved line into pieces this many metres long from its start, the last piece what is left, in a new layer with the line\'s values, each piece\'s number along its line and its length, such as for cutting a traverse into stretches to sample. A line of more than one part is cut part by part. At most %1$d pieces.</string>
+    <string name="cut_lengths_too_many">That would be too many pieces: make them longer.</string>
+    <string name="cut_lengths_no_layers">The project has no layer of lines.</string>
+    <string name="cut_lengths_failed">The lines could not be cut.</string>
+    <string name="ai_action_layer_cut_lengths">Cut the lines of a layer into pieces some metres long</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>
