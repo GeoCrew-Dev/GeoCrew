@@ -595,7 +595,7 @@
     <string name="tool_mean_centre">平均中心</string>
     <string name="mean_centre_name">%1$s_平均中心</string>
     <string name="mean_centre_by">按哪个字段分开</string>
-    <string name="mean_centre_body">在已保存的要素（全部，或按某个字段的每个值分开）的平均位置放一个点，比如看每种岩性的样品总体在哪儿，记下各算了几个要素和标准距离（米，散得多开），放进新的点图层。每个要素按它的中心算一次。按实地的米算，不管图层用什么坐标。没保存的修改不算。</string>
+    <string name="mean_centre_body">在已保存的要素（全部，或按某个字段的每个值分开）的平均位置放一个点，比如看每种岩性的样品总体在哪儿，记下各算了几个要素和标准距离（米，散得多开），放进新的点图层。每个要素按它的中心算一次；选了加权字段时按字段里的数算几份，比如样品按品位。按实地的米算，不管图层用什么坐标。没保存的修改不算。</string>
     <string name="mean_centre_failed">没能算出平均中心。</string>
     <string name="ai_action_layer_mean_centre">算图层要素的平均中心，全部或按字段的每个值</string>
     <string name="tool_oriented_box">最小外接矩形</string>
@@ -1951,4 +1951,9 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没算出坐标</item>
     </plurals>
     <string name="ai_action_layer_coordinate_fields">复制点图层，把每个点在另一个坐标系里的坐标写成字段</string>
+    <string name="mean_centre_weight">按哪个字段加权</string>
+    <string name="mean_centre_unweighted">不加权</string>
+    <plurals name="mean_centre_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个要素没有权重，没算</item>
+    </plurals>
 </resources>

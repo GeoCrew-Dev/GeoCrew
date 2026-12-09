@@ -22,6 +22,7 @@ class PointLinesTest {
         assertEquals(R.string.hull_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.HULL))
         assertEquals(R.string.buffer_unsaved, pointLinesProblem("unsaved", GroupTool.HULL))
         assertEquals(R.string.hull_failed, pointLinesProblem(Workspace.NOT_POINTS, GroupTool.HULL))
+        assertEquals(listOf(GroupTool.MEAN_CENTRE), GroupTool.entries.filter { it.weighted }, "only the mean centre can be weighed")
         assertEquals(Workspace.HULL, GroupTool.HULL.action)
         assertTrue(GroupTool.POINT_LINES.ordered)
         assertTrue(GroupTool.POINT_STEPS.ordered)

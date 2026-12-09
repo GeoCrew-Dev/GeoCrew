@@ -837,9 +837,12 @@ class Workspace(private val projects: Projects) {
                 "in a projection centred on the layer, with the value of by, the number of features and the standard distance in " +
                 "metres (how far the centres are from it, as the square root of the mean square) in fields named in the language " +
                 "given (要素数 and 标准距离_米 for zh, features and std_distance_m for en; numbered when by has that name), in the " +
-                "layer's CRS, named name (numbered when taken; the layer's name and _mean unless given). Features with no position " +
-                "are left out. The layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, HULL_PARAMS, """{"layer": "采样点", "by": "岩性", "language": "zh"}""",
+                "layer's CRS, named name (numbered when taken; the layer's name and _mean unless given). With weight, a field, each " +
+                "feature counts as much as the number in it (a number or text that reads as one, 0 or more), such as samples by " +
+                "their grade; features with no such number are left out and left_out says how many, and groups whose weights add " +
+                "up to 0 are left out too. Features with no position are left out. Fails with no_field for a weight field the layer " +
+                "does not have. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, MEAN_CENTRE_PARAMS, """{"layer": "采样点", "by": "岩性", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -848,12 +851,15 @@ class Workspace(private val projects: Projects) {
             val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_mean"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
-            try {
-                meanCentreLayer(project, layer, by, name, language)
+            val weight = (p["weight"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val leftOut = try {
+                meanCentreLayer(project, layer, by, name, language, weight).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
             } catch (e: NothingToBuffer) {
                 return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature with a position")
             }
-            ActionResult.Done(about(project))
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
             ELLIPSE, "Standard deviational ellipses",
@@ -3689,6 +3695,11 @@ class Workspace(private val projects: Projects) {
         private val FILL_HOLES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "below": {"type": "number"}, "name": {"type": "string"}}}""",
+        )
+        private val MEAN_CENTRE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "by": {"type": "string"}, "name": {"type": "string"},
+                "weight": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val COORDINATE_FIELDS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"],

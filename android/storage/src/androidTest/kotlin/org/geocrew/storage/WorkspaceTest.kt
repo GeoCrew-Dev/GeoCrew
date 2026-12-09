@@ -1321,6 +1321,30 @@ class WorkspaceTest {
         assertEquals(3, all.getValue("properties").jsonObject.getValue("features").jsonPrimitive.int)
         assertEquals(114.31, xy(all)[0], 1e-6)
         assertEquals(782.0, all.getValue("properties").jsonObject.getValue("std_distance_m").jsonPrimitive.double, 5.0)
+        assertEquals(0, output(run(Workspace.MEAN_CENTRE, """{"layer": "野外点", "name": "不加权"}""")).getValue("left_out").jsonPrimitive.int)
+    }
+
+    @Test
+    fun theMeanCentreCanBeWeighedByAField() {
+        val weighed = meanCentre(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(4.0, 0.0)), listOf(3.0, 1.0))!!
+        assertEquals(listOf(1.0, 0.0), weighed.take(2), "three times as near the heavy one")
+        assertEquals(kotlin.math.sqrt((3 * 1.0 + 1 * 9.0) / 4), weighed[2], 1e-12)
+        assertNull(meanCentre(listOf(doubleArrayOf(1.0, 1.0)), listOf(0.0)), "no weight at all")
+
+        run(Workspace.CREATE, """{"name": "加权平均中心", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "样品", "language": "zh"}""")
+        assertIs<Outcome.Done>(run(Workspace.FIELD_ADD, """{"layer": "样品", "name": "品位", "type": "string"}"""))
+        run(Editing.START, """{"layer": "样品"}""")
+        for ((grade, x) in listOf("3" to "114.30", "1" to "114.32", "" to "114.40", "-2" to "114.50")) {
+            run(Editing.ADD, """{"layer": "样品", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"品位": "$grade"}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.MEAN_CENTRE, """{"layer": "样品", "weight": "金"}""") as Outcome.Failed).code)
+        val made = output(run(Workspace.MEAN_CENTRE, """{"layer": "样品", "weight": "品位", "language": "zh"}"""))
+        assertEquals(2, made.getValue("left_out").jsonPrimitive.int, "no grade, and a grade below 0")
+        val mean = output(run(Workspace.FEATURES, """{"layer": "样品_mean"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals(114.305, mean.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonPrimitive.double, 1e-5)
+        assertEquals(2, mean.getValue("properties").jsonObject.getValue("要素数").jsonPrimitive.int)
     }
 
     @Test

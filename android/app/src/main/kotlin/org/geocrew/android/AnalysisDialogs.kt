@@ -732,13 +732,14 @@ fun ShowAnalysisDialogs(
                     averaging = false
                     ellipsing = false
                     joiningLines = false
-                    // Only layer.ellipse leaves groups out.
+                    // layer.ellipse leaves groups out; layer.mean_centre, features with no weight.
                     val left = leftOut(about)
+                    val leftText = if (tool == GroupTool.MEAN_CENTRE) R.plurals.mean_centre_left_out else R.plurals.ellipse_left_out
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
-                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.ellipse_left_out, left, name, left),
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(leftText, left, name, left),
                         )
                     }
                 },

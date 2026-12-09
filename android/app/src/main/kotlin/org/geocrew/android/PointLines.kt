@@ -53,6 +53,8 @@ enum class GroupTool(
     val one: Int,
     // Whether the features go in an order, of a field or as added.
     val ordered: Boolean,
+    // Whether each feature can count as much as the number in a field.
+    val weighted: Boolean = false,
 ) {
     POINT_LINES(
         Workspace.POINT_LINES, Icons.AutoMirrored.Rounded.ShowChart, R.string.tool_point_lines, R.string.point_lines_name,
@@ -70,7 +72,7 @@ enum class GroupTool(
     MEAN_CENTRE(
         Workspace.MEAN_CENTRE, Icons.Rounded.CenterFocusStrong, R.string.tool_mean_centre, R.string.mean_centre_name,
         R.string.mean_centre_body, R.string.hull_no_layers, R.string.collect_nothing, R.string.mean_centre_failed,
-        R.string.mean_centre_by, R.string.hull_one, ordered = false,
+        R.string.mean_centre_by, R.string.hull_one, ordered = false, weighted = true,
     ),
     ELLIPSE(
         Workspace.ELLIPSE, Icons.Rounded.Explore, R.string.tool_ellipse, R.string.ellipse_name,
@@ -106,8 +108,8 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * the app's language. With [tool] HULL, the convex hull (凸包) of a layer's
  * features, of all or of each value of a field, with layer.hull; with
  * COLLECT, their parts put together into multipart features (合成多部分),
- * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), with
- * layer.mean_centre; with ELLIPSE, their standard deviational ellipse
+ * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), each
+ * counted once or as much as the number in a field, with layer.mean_centre; with ELLIPSE, their standard deviational ellipse
  * (标准差椭圆), with layer.ellipse; with JOIN_LINES, lines that meet end to
  * end joined (合并相连的线), with layer.join_lines; with POINT_STEPS, the
  * distance and azimuth from each point to the next (相邻点距离方位), with
@@ -127,6 +129,7 @@ fun PointLinesDialog(
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var order by remember { mutableStateOf<String?>(null) }
     var by by remember { mutableStateOf<String?>(null) }
+    var weight by remember { mutableStateOf<String?>(null) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
@@ -167,6 +170,7 @@ fun PointLinesDialog(
                                 put("layer", l)
                                 order?.let { put("order", it) }
                                 by?.let { put("by", it) }
+                                if (tool.weighted) weight?.let { put("weight", it) }
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -195,6 +199,7 @@ fun PointLinesDialog(
                                         layer = l
                                         order = null
                                         by = null
+                                        weight = null
                                         problem = null
                                     }
                                 },
@@ -204,6 +209,7 @@ fun PointLinesDialog(
                     }
                     if (tool.ordered) FieldChips(R.string.point_lines_order, R.string.point_lines_added, order) { order = it; problem = null }
                     FieldChips(tool.by, tool.one, by) { by = it; problem = null }
+                    if (tool.weighted) FieldChips(R.string.mean_centre_weight, R.string.mean_centre_unweighted, weight) { weight = it; problem = null }
                     OutlinedTextField(
                         value = name,
                         onValueChange = { typedName = it },
