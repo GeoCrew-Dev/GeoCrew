@@ -1014,6 +1014,29 @@ class WorkspaceTest {
     }
 
     @Test
+    fun featuresCanBeLabelledWithAPrefixAndZeros() {
+        assertEquals(listOf("D098", "D099", "D100"), numberLabels("D", 98, 3))
+        assertEquals(listOf("P007"), numberLabels("P", 7, 1), "three digits at least, as the app names points")
+        assertEquals(listOf("D-0999", "D-1000"), numberLabels("D-", 999, 2), "as many digits as the largest number")
+
+        run(Workspace.CREATE, """{"name": "前缀编号", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for (n in listOf("甲", "乙", "丙")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n"}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.NUMBER, """{"layer": "野外点", "prefix": "D", "start": -1}""") as Outcome.Failed).code)
+        assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.NUMBER, """{"layer": "野外点", "prefix": "${"D".repeat(21)}"}""") as Outcome.Failed).code)
+        run(Workspace.NUMBER, """{"layer": "野外点", "prefix": "D", "start": 9, "language": "zh"}""")
+        val labels = output(run(Workspace.FEATURES, """{"layer": "野外点_numbered"}""")).getValue("features").jsonArray.associate { f ->
+            val values = f.jsonObject.getValue("properties").jsonObject
+            values.getValue("点名").jsonPrimitive.content to values.getValue("编号").jsonPrimitive.content
+        }
+        assertEquals(mapOf("甲" to "D009", "乙" to "D010", "丙" to "D011"), labels, "text, so the zeros stay")
+    }
+
+    @Test
     fun linesAreDrawnFromPointsTowardsTheirBearing() {
         // Rounded, with -0.0 (from sin(180°) not being quite 0) as 0.0.
         fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 + 0.0 } }

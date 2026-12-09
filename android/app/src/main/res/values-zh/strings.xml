@@ -1763,7 +1763,7 @@
     <string name="number_as_added">按添加顺序</string>
     <string name="number_descending">从大到小</string>
     <string name="number_start">起始编号</string>
-    <string name="number_body">把图层里每个已保存的要素复制到新图层，带原来的值，再按字段的顺序加上从起始编号起每次加 1 的序号：值全是数字时按数值排，不然按文字排（D10 会排在 D9 前面）。值相同的要素保持添加的先后，没有值的排在最后。</string>
+    <string name="number_body">把图层里每个已保存的要素复制到新图层，带原来的值，再按字段的顺序加上从起始编号起每次加 1 的序号：值全是数字时按数值排，不然按文字排（D10 会排在 D9 前面）。值相同的要素保持添加的先后，没有值的排在最后。填了前缀（比如 D）时改成文字编号，号补 0 补到三位（号大时按最大的号的位数）：D001、D002……</string>
     <string name="number_bad_start">请填整数，正负都不超过 %1$d。</string>
     <string name="number_no_field">那个字段已经不在了，请重新选。</string>
     <string name="number_failed">没能编号。</string>
@@ -1956,4 +1956,8 @@
     <plurals name="mean_centre_left_out">
         <item quantity="other">已加图层 %1$s；%2$d 个要素没有权重，没算</item>
     </plurals>
+    <string name="number_prefix">前缀（可不填）</string>
+    <string name="number_prefix_hint">D</string>
+    <string name="number_long_prefix">最多 %1$d 个字。</string>
+    <string name="number_prefix_negative">有前缀时起始编号要从 0 起。</string>
 </resources>

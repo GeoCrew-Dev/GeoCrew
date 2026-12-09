@@ -32,6 +32,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.storage.MAX_NUMBER_PREFIX
 import org.geocrew.storage.MAX_NUMBER_START
 import org.geocrew.storage.Workspace
 
@@ -39,17 +40,31 @@ import org.geocrew.storage.Workspace
 fun numberStart(text: String): Long? =
     text.trim().toLongOrNull()?.takeIf { it in -MAX_NUMBER_START..MAX_NUMBER_START }
 
+/**
+ * What is wrong with labelling from [start] with [prefix] (none when it is
+ * empty): a prefix longer than [MAX_NUMBER_PREFIX], or a start below 0; else
+ * null.
+ */
+fun numberPrefixProblem(prefix: String, start: Long?): Int? = when {
+    prefix.isEmpty() -> null
+    prefix.length > MAX_NUMBER_PREFIX -> R.string.number_long_prefix
+    start != null && start < 0 -> R.string.number_prefix_negative
+    else -> null
+}
+
 /** What the user is told when numbering features failed with [code]. */
 fun numberingProblem(code: String): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
     Workspace.NO_FIELD -> R.string.number_no_field
+    Workspace.OUT_OF_RANGE -> R.string.number_prefix_negative
     else -> R.string.number_failed
 }
 
 /**
  * The features of a layer numbered in the order of a field (the tool 按字段编号
  * under 分析): the layer, the field (or the order they were added), whether the
- * largest comes first, the number to start from and the new layer's name,
+ * largest comes first, the number to start from, a prefix that makes the
+ * numbers labels such as D001 (or none) and the new layer's name,
  * named after the layer until the user types their own. Made with the action
  * layer.number from what is saved; [onDone] gets the project as it is then and
  * the new layer's name. [layers] are the layers, with their fields.
@@ -68,12 +83,14 @@ fun NumberDialog(
     var field by remember { mutableStateOf<String?>(null) }
     var descending by remember { mutableStateOf(false) }
     var startText by remember { mutableStateOf("1") }
+    var prefix by remember { mutableStateOf("") }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val start = numberStart(startText)
     val name = typedName ?: stringResource(R.string.number_name, layer?.name.orEmpty())
-    val valid = layer != null && start != null && name.isNotBlank() && !running
+    val prefixWrong = numberPrefixProblem(prefix, start)
+    val valid = layer != null && start != null && prefixWrong == null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.FormatListNumbered, null) },
@@ -95,6 +112,7 @@ fun NumberDialog(
                                 field?.let { put("field", it) }
                                 put("descending", descending)
                                 put("start", s)
+                                if (prefix.isNotEmpty()) put("prefix", prefix)
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -158,6 +176,20 @@ fun NumberDialog(
                         null
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = prefix,
+                    onValueChange = { prefix = it },
+                    label = { Text(stringResource(R.string.number_prefix)) },
+                    placeholder = { Text(stringResource(R.string.number_prefix_hint)) },
+                    singleLine = true,
+                    isError = prefixWrong != null,
+                    supportingText = when (prefixWrong) {
+                        null -> null
+                        R.string.number_long_prefix -> { { Text(stringResource(R.string.number_long_prefix, MAX_NUMBER_PREFIX)) } }
+                        else -> { { Text(stringResource(prefixWrong)) } }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(

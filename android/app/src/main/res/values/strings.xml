@@ -1840,7 +1840,7 @@
     <string name="number_as_added">As added</string>
     <string name="number_descending">Largest first</string>
     <string name="number_start">Start from</string>
-    <string name="number_body">Copies each saved feature of the layer to a new layer with its values and a number counting up by 1, in the order of the field: as numbers when every value is one, else as text (so D10 comes before D9). Features with the same value keep the order they were added in, and those with no value come last.</string>
+    <string name="number_body">Copies each saved feature of the layer to a new layer with its values and a number counting up by 1, in the order of the field: as numbers when every value is one, else as text (so D10 comes before D9). Features with the same value keep the order they were added in, and those with no value come last. With a prefix, such as D, each gets a label as text instead, with zeros in front to three digits, or as many as the largest has: D001, D002 and on.</string>
     <string name="number_bad_start">Enter a whole number, at most %1$d either way.</string>
     <string name="number_no_field">That field is no longer there. Pick it again.</string>
     <string name="number_failed">The features could not be numbered.</string>
@@ -2042,4 +2042,8 @@
         <item quantity="one">Added the layer %1$s; %2$d feature with no weight was left out</item>
         <item quantity="other">Added the layer %1$s; %2$d features with no weight were left out</item>
     </plurals>
+    <string name="number_prefix">Prefix (optional)</string>
+    <string name="number_prefix_hint">D</string>
+    <string name="number_long_prefix">At most %1$d characters.</string>
+    <string name="number_prefix_negative">With a prefix, start from 0 or more.</string>
 </resources>

@@ -1853,7 +1853,10 @@ class Workspace(private val projects: Projects) {
                 "number for en; numbered when taken), in the order of field (as numbers when every value is one, else as text; from " +
                 "the largest when descending; features with the same value, and those with no value last, in the order they were " +
                 "added), or in the order they were added with no field, in the layer's CRS, named name (numbered when taken; the " +
-                "layer's name and _numbered unless given). The layer may have no unsaved edits. Saved at once, not undone",
+                "layer's name and _numbered unless given). With prefix (1 to 20 characters), each gets a label instead, as text in a " +
+                "field 编号 (label for en): the prefix and the number with zeros in front to three digits or as many as the largest has, " +
+                "such as D001 to D120 for field points; start must then be 0 or more, and fails with out_of_range otherwise. The layer may " +
+                "have no unsaved edits. Saved at once, not undone",
             Risk.EDIT, NUMBER_PARAMS, """{"layer": "采样点", "field": "高程", "descending": true, "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -1865,8 +1868,12 @@ class Workspace(private val projects: Projects) {
             val start = (p["start"] as? JsonPrimitive)?.contentOrNull?.toDouble()?.toLong() ?: 1L
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_numbered"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val prefix = (p["prefix"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+            if (prefix != null && (prefix.length > MAX_NUMBER_PREFIX || start < 0)) {
+                return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "a prefix has at most $MAX_NUMBER_PREFIX characters and numbers from 0 up")
+            }
             try {
-                numberedLayer(project, layer, field, descending, start, name, language)
+                numberedLayer(project, layer, field, descending, start, name, language, prefix)
             } catch (e: MissingField) {
                 return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
             }
@@ -3621,7 +3628,7 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "descending": {"type": "boolean"},
                 "start": {"type": "integer", "minimum": -1000000000, "maximum": 1000000000}, "name": {"type": "string"},
-                "language": {"enum": ["zh", "en"]}}}""",
+                "prefix": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val BEARING_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "metres"],
