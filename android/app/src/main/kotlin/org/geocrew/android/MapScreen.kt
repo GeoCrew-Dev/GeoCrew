@@ -1868,6 +1868,7 @@ fun MapScreen(
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
             MapTool.OFFSET -> analysis.offsetting = true
+            MapTool.SCALE -> analysis.scaling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown

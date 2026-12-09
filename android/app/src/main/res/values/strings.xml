@@ -762,6 +762,14 @@
     <string name="offset_body">Copies each saved line into a new layer with its values, moved this many metres to its left as it was drawn, such as a line parallel to a traverse or a fault. Type below 0 for the right. A bend tighter than the distance may make the new line cross itself. The layer itself stays as it is. Unsaved edits are left out.</string>
     <string name="offset_failed">The parallel lines could not be made.</string>
     <string name="ai_action_layer_offset">Make lines parallel to the lines of a layer some metres to one side</string>
+    <string name="tool_scale">Scale</string>
+    <string name="scale_factor">Times as large</string>
+    <string name="scale_wrong">From 0.01 to 100; below 1 for smaller</string>
+    <string name="scale_one">Scale it by something other than 1.</string>
+    <string name="scale_name">%1$s scaled</string>
+    <string name="scale_body">Copies each saved feature into a new layer with its values, made this many times as large about the middle of the layer, such as a sketch drawn to the wrong scale. Type below 1 for smaller: 0.5 is half as large. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="scale_failed">The layer could not be scaled.</string>
+    <string name="ai_action_layer_scale">Make a copy of a layer larger or smaller about its middle</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

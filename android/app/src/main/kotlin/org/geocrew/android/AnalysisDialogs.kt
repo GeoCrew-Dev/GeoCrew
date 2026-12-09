@@ -252,6 +252,9 @@ class AnalysisDialogs {
 
     /** Whether the parallel lines dialog (the tool 平行线) is open. */
     var offsetting by mutableStateOf(false)
+
+    /** Whether the scale dialog (the tool 缩放) is open. */
+    var scaling by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1193,6 +1196,21 @@ fun ShowAnalysisDialogs(
                 onDismiss = { offsetting = false },
                 onDone = { about, name ->
                     offsetting = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (scaling) {
+            ScaleDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty().isNotEmpty() }.mapNotNull { it.name() },
+                onDismiss = { scaling = false },
+                onDone = { about, name ->
+                    scaling = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

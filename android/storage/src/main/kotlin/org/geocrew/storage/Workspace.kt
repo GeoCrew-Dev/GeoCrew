@@ -1487,6 +1487,29 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            SCALE, "Scale",
+            "Adds a layer to the open project: a copy of the saved features of a layer, with their values, made factor times as large " +
+                "(below 1 smaller; from 0.01 to 100; not 1) about the middle of the layer's extent, such as a sketch drawn to the wrong " +
+                "scale, scaled in a projection in metres centred on that middle and taken back into its CRS, named name (numbered when " +
+                "taken; the layer's name and _scaled unless given). Features with no position stay as they are. The layer may have no " +
+                "unsaved edits. Saved at once, not undone",
+            Risk.EDIT, SCALE_PARAMS, """{"layer": "草图", "factor": 0.5, "name": "草图_缩放"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val factor = p.getValue("factor").jsonPrimitive.content.toDouble()
+            if (factor == 1.0) return@WorkspaceAction ActionResult.Failed(NO_SCALE, "a scale of 1 changes nothing")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_scaled"
+            try {
+                scaleLayer(project, layer, factor, name)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing with a position")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CUT_LENGTHS, "Cut lines into lengths",
             "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) cut into " +
                 "pieces metres long (at least 1, at most 100000) from its start, the last piece what is left, with the feature's values, " +
@@ -2577,6 +2600,12 @@ class Workspace(private val projects: Projects) {
         /** Adds a layer of each line of a layer moved a number of metres to its left or right. */
         const val OFFSET = "layer.offset"
 
+        /** Adds a copy of a layer made larger or smaller about its middle. */
+        const val SCALE = "layer.scale"
+
+        /** layer.scale was asked to scale a layer by 1. */
+        const val NO_SCALE = "no_scale"
+
         /** Adds a copy of a layer turned a number of degrees about its middle. */
         const val ROTATE = "layer.rotate"
 
@@ -2849,6 +2878,11 @@ class Workspace(private val projects: Projects) {
         private val OFFSET_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": -100000, "maximum": 100000},
+                "name": {"type": "string"}}}""",
+        )
+        private val SCALE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "factor"],
+                "properties": {"layer": {"type": "string"}, "factor": {"type": "number", "minimum": 0.01, "maximum": 100},
                 "name": {"type": "string"}}}""",
         )
         private val THIN_PARAMS = schema(

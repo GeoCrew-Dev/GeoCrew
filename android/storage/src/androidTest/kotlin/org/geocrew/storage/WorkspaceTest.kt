@@ -820,6 +820,32 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aCopyOfALayerIsScaledAboutItsMiddle() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        assertEquals("[2.0,-3.0,5]", scaledGeometry(g("""{"type": "Point", "coordinates": [1, -1.5, 5]}"""), 2.0).getValue("coordinates").toString())
+
+        run(Workspace.CREATE, """{"name": "缩放", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.302, 30.6]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.SCALE, """{"layer": "路线", "factor": 2}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_SCALE, (run(Workspace.SCALE, """{"layer": "路线", "factor": 1}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SCALE, """{"layer": "空线", "factor": 2}""") as Outcome.Failed).code)
+        assertIs<Outcome.Failed>(run(Workspace.SCALE, """{"layer": "路线", "factor": 0.001}"""), "at least a hundredth")
+
+        val about = output(run(Workspace.SCALE, """{"layer": "路线", "factor": 2}"""))
+        assertTrue(about.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "路线_scaled" })
+        val scaled = output(run(Workspace.FEATURES, """{"layer": "路线_scaled"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("L1", scaled.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        val ends = scaled.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(114.299, ends[0][0], 1e-6, "twice as long about its middle")
+        assertEquals(114.303, ends[1][0], 1e-6)
+        assertEquals(30.6, ends[0][1], 1e-5)
+    }
+
+    @Test
     fun aCopyOfALayerIsTurnedAboutItsMiddle() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         fun xy(o: JsonObject) = o.getValue("coordinates").jsonArray.map { kotlin.math.round(it.jsonPrimitive.double * 1e6) / 1e6 }

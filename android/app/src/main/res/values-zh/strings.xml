@@ -734,6 +734,14 @@
     <string name="offset_body">把保存过的每条线复制到新图层里，带上原来的值，顺着画线的方向往左挪这么多米，比如和路线或断层平行的线。往右填负数。拐弯比这个距离还急时，新线可能自己交叉。原图层不变。没保存的修改不算。</string>
     <string name="offset_failed">没能生成平行线。</string>
     <string name="ai_action_layer_offset">在图层的线旁边几米处画平行线</string>
+    <string name="tool_scale">缩放</string>
+    <string name="scale_factor">放大倍数</string>
+    <string name="scale_wrong">0.01 到 100；缩小填小于 1 的数</string>
+    <string name="scale_one">倍数不能是 1。</string>
+    <string name="scale_name">%1$s_缩放</string>
+    <string name="scale_body">把保存过的每个要素复制到新图层里，带上原来的值，以图层的中心为准放大这么多倍，比如比例尺画错了的草图。缩小填小于 1 的数，0.5 是缩成一半。原图层不变。没保存的修改不算。</string>
+    <string name="scale_failed">没能缩放这个图层。</string>
+    <string name="ai_action_layer_scale">把图层的副本以中心为准放大或缩小</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

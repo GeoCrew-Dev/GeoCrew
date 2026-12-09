@@ -98,4 +98,16 @@ class MinCircleTest {
         assertEquals(R.string.buffer_unsaved, offsetProblem("unsaved"))
         assertEquals(R.string.offset_failed, offsetProblem(null))
     }
+
+    @Test
+    fun aScaleIsTypedAsHowManyTimesAsLarge() {
+        assertEquals(0.5, scaleFactor("0.5"))
+        assertEquals(100.0, scaleFactor("100"))
+        assertNull(scaleFactor("0.001"))
+        assertNull(scaleFactor("-2"))
+        assertEquals(R.string.scale_one, scaleProblem(Workspace.NO_SCALE))
+        assertEquals(R.string.shift_nothing, scaleProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.clip_unsaved, scaleProblem("unsaved"))
+        assertEquals(R.string.scale_failed, scaleProblem(null))
+    }
 }
