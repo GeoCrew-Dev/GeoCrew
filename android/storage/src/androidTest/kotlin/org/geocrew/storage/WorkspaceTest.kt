@@ -821,7 +821,8 @@ class WorkspaceTest {
 
     @Test
     fun linesAreDrawnFromPointsTowardsTheirBearing() {
-        fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 } }
+        // Rounded, with -0.0 (from sin(180°) not being quite 0) as 0.0.
+        fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 + 0.0 } }
         assertEquals(listOf(listOf(0.0, 0.0), listOf(10.0, 0.0)), show(bearingLine(0.0, 0.0, 90.0, 10.0, false)))
         assertEquals(listOf(listOf(0.0, 5.0), listOf(0.0, -5.0)), show(bearingLine(0.0, 0.0, 180.0, 10.0, true)))
 
