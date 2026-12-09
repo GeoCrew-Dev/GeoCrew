@@ -43,12 +43,14 @@ fun randomProblem(code: String?): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.random_nothing
     Workspace.TOO_MANY_POINTS -> R.string.random_too_many
+    Workspace.OUT_OF_RANGE -> R.string.nearest_bad_within
     else -> R.string.random_failed
 }
 
 /**
  * Random points in areas (the tool 随机点 under 分析): the layer of areas,
- * how many points each area gets, and the new layer's name. Made with the
+ * how many points each area gets, how far apart they must be at least (or
+ * as near as they fall), and the new layer's name. Made with the
  * action layer.random_points, its field named in the app's language; [onDone]
  * gets what the action gave, with how many points could not be placed
  * ([leftOut]), and the new layer's name.
@@ -61,11 +63,14 @@ fun RandomPointsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var typedCount by remember { mutableStateOf("10") }
     var typedName by remember { mutableStateOf<String?>(null) }
+    var apartText by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val count = randomCount(typedCount)
+    val apart = nearestWithin(apartText)
+    val apartWrong = apart?.isNaN() == true
     val name = typedName ?: stringResource(R.string.random_name, layer.orEmpty())
-    val valid = layer != null && count != null && name.isNotBlank() && !running
+    val valid = layer != null && count != null && name.isNotBlank() && !running && !apartWrong
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Casino, null) },
@@ -85,6 +90,7 @@ fun RandomPointsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
                             buildJsonObject {
                                 put("layer", l)
                                 put("count", c)
+                                apart?.let { put("min_distance", it) }
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -122,6 +128,21 @@ fun RandomPointsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
                         isError = count == null,
                         supportingText = { if (count == null) Text(stringResource(R.string.random_count_wrong, MAX_RANDOM_PER_AREA)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = apartText,
+                        onValueChange = { apartText = it; problem = null },
+                        label = { Text(stringResource(R.string.random_apart)) },
+                        placeholder = { Text(stringResource(R.string.random_apart_any)) },
+                        singleLine = true,
+                        isError = apartWrong,
+                        supportingText = if (apartWrong) {
+                            { Text(stringResource(R.string.nearest_bad_within)) }
+                        } else {
+                            null
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(

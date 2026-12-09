@@ -19,12 +19,39 @@ const val MAX_RANDOM_PER_AREA = 1_000
 private const val TRIES_PER_POINT = 200
 
 /**
+ * Places kept so far, to keep new ones at least [apart] from each, found
+ * through a grid of squares [apart] wide so that a place is checked only
+ * against those in the squares around it.
+ */
+class Spacing(private val apart: Double) {
+    private val cells = HashMap<Pair<Long, Long>, MutableList<DoubleArray>>()
+
+    private fun cell(v: Double) = kotlin.math.floor(v / apart).toLong()
+
+    /** Whether [p] is at least [apart] from every place [add]ed. */
+    fun fits(p: DoubleArray): Boolean {
+        val x = cell(p[0])
+        val y = cell(p[1])
+        for (i in x - 1..x + 1) for (j in y - 1..y + 1) {
+            for (q in cells[i to j].orEmpty()) if (kotlin.math.hypot(p[0] - q[0], p[1] - q[1]) < apart) return false
+        }
+        return true
+    }
+
+    fun add(p: DoubleArray) {
+        cells.getOrPut(cell(p[0]) to cell(p[1])) { mutableListOf() } += p
+    }
+}
+
+/**
  * [count] places taken at random, evenly over the area of [geometry]
  * (GeoJSON in one plane): tried in its box, each kept when it falls inside
- * ([inArea]). Fewer when the area fills so little of its box that
- * [TRIES_PER_POINT] tries a point are not enough; none for no area.
+ * ([inArea]) and, with [spacing], is far enough from those kept before
+ * ([Spacing.fits]; each kept one is added to it). Fewer when the area fills
+ * so little of its box, or is so full, that [TRIES_PER_POINT] tries a point
+ * are not enough; none for no area.
  */
-fun randomIn(geometry: JsonObject?, count: Int, random: Random): List<DoubleArray> {
+fun randomIn(geometry: JsonObject?, count: Int, random: Random, spacing: Spacing? = null): List<DoubleArray> {
     val all = linesOf(geometry).flatten()
     if (all.isEmpty() || count <= 0) return emptyList()
     val west = all.minOf { it[0] }
@@ -37,7 +64,10 @@ fun randomIn(geometry: JsonObject?, count: Int, random: Random): List<DoubleArra
     while (found.size < count && tries < count.toLong() * TRIES_PER_POINT) {
         tries++
         val p = doubleArrayOf(west + random.nextDouble() * (east - west), south + random.nextDouble() * (north - south))
-        if (inArea(p, geometry)) found += p
+        if (inArea(p, geometry) && spacing?.fits(p) != false) {
+            found += p
+            spacing?.add(p)
+        }
     }
     return found
 }
@@ -49,16 +79,26 @@ fun randomIn(geometry: JsonObject?, count: Int, random: Random): List<DoubleArra
  * point's number within its area (1 for the first) in a field named in
  * [language] (随机点序号 for zh, random_point for en; numbered when taken),
  * in the layer's CRS. [seed], when given, makes the same points each time.
+ * With [apart] (metres), no two points, in one area or two, are nearer.
  * Like an imported layer it is saved at once and not undone. Gives the layer
  * and how many points could not be placed. Throws [NotAreas] for a layer of
  * no areas, [NothingToBuffer] when no point could be placed and
  * [TooManyPoints] past [MAX_RANDOM_POINTS].
  */
-fun randomPointsLayer(project: Project, layer: String, count: Int, seed: Long?, name: String, language: String): Pair<Project.Layer, Int> {
+fun randomPointsLayer(
+    project: Project,
+    layer: String,
+    count: Int,
+    seed: Long?,
+    name: String,
+    language: String,
+    apart: Double? = null,
+): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POLYGON" !in own.geometry?.uppercase().orEmpty()) throw NotAreas("$layer holds no areas")
     require(count in 1..MAX_RANDOM_PER_AREA) { "count must be 1 to $MAX_RANDOM_PER_AREA" }
+    require(apart == null || apart > 0.0 && apart <= MAX_BUFFER_METRES) { "apart must be over 0 and at most $MAX_BUFFER_METRES m" }
     val store = project.target(layer).store
     val areas = store.features().filter { it.geometry != null }
     if (areas.isEmpty()) throw NothingToBuffer("$layer has no area")
@@ -68,7 +108,8 @@ fun randomPointsLayer(project: Project, layer: String, count: Int, seed: Long?, 
         ?: throw NothingToBuffer("$layer has no area")
     val metric = localMetres(longitude, latitude)
     val random = seed?.let { Random(it) } ?: Random.Default
-    val placed = Crs.transform(areas.map { it.geometry }, srs, metric).map { randomIn(it, count, random) }
+    val spacing = apart?.let { Spacing(it) }
+    val placed = Crs.transform(areas.map { it.geometry }, srs, metric).map { randomIn(it, count, random, spacing) }
     val leftOut = (total - placed.sumOf { it.size }).toInt()
     if (placed.all { it.isEmpty() }) throw NothingToBuffer("no point could be placed in $layer")
     val back = Crs.transform(

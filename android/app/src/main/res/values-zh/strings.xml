@@ -474,10 +474,12 @@
     <string name="random_body">在每个已保存的面里随机放这么多个点，按实地面积均匀撒开，放进新图层，带着所在面的值，比如定采样位置。每次生成的点都不一样。没保存的修改不算。</string>
     <string name="random_no_layers">没有面图层。</string>
     <string name="random_nothing">没有可以放点的面。</string>
+    <string name="random_apart">点和点至少隔多少米</string>
+    <string name="random_apart_any">不限</string>
     <string name="random_too_many">点一共会超过 10000 个。</string>
     <string name="random_failed">没能生成随机点。</string>
     <plurals name="random_left_out">
-        <item quantity="other">已加图层 %1$s；有 %2$d 个点在很窄的面里放不下</item>
+        <item quantity="other">已加图层 %1$s；有 %2$d 个点放不下（面太窄，或者隔开后放满了）</item>
     </plurals>
     <string name="ai_action_layer_random_points">在图层的每个面里随机放一定数量的点</string>
     <string name="tool_summary">按面汇总</string>

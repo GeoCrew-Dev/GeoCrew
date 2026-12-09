@@ -488,11 +488,13 @@
     <string name="random_body">Puts this many points at random in each saved area, spread evenly over the ground, in a new layer with the values of their area, such as for choosing where to sample. Each time gives other points. Unsaved edits are left out.</string>
     <string name="random_no_layers">There is no layer of areas.</string>
     <string name="random_nothing">There is no area to put points in.</string>
+    <string name="random_apart">At least this far apart (m)</string>
+    <string name="random_apart_any">Any distance</string>
     <string name="random_too_many">That would be more than 10000 points in all.</string>
     <string name="random_failed">The random points could not be made.</string>
     <plurals name="random_left_out">
-        <item quantity="one">Added the layer %1$s; %2$d point did not fit in a narrow area</item>
-        <item quantity="other">Added the layer %1$s; %2$d points did not fit in narrow areas</item>
+        <item quantity="one">Added the layer %1$s; %2$d point did not fit (the area is too narrow or too full)</item>
+        <item quantity="other">Added the layer %1$s; %2$d points did not fit (the areas are too narrow or too full)</item>
     </plurals>
     <string name="ai_action_layer_random_points">Put a number of random points in each area of a layer</string>
     <string name="tool_summary">Summarize points in areas</string>

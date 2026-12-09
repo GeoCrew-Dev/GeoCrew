@@ -20,6 +20,7 @@ class RandomPointsTest {
     @Test
     fun tooManyPointsIsSaidSoNotTakenForAFailure() {
         assertEquals(R.string.random_too_many, randomProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.nearest_bad_within, randomProblem(Workspace.OUT_OF_RANGE))
         assertEquals(R.string.random_nothing, randomProblem(Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.buffer_unsaved, randomProblem("unsaved"))
         assertEquals(R.string.random_failed, randomProblem(null))

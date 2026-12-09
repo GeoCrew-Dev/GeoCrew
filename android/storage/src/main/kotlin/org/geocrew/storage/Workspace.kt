@@ -1084,7 +1084,9 @@ class Workspace(private val projects: Projects) {
                 "its area (1 for the first) in a field named in the language given (随机点序号 for zh, random_point for en; numbered when " +
                 "taken), in the layer's CRS, named name (numbered when taken; the layer's name and _random unless given). The same seed " +
                 "gives the same points. An area too thin to place a point in after many tries gets fewer: left_out says how many points " +
-                "were not placed. Fails with not_areas for a layer of no areas and too_many_points past 10000 in all. The layer may " +
+                "were not placed. With min_distance (metres, over 0 and at most 100000; out_of_range otherwise) no two points, in one area " +
+                "or two, are nearer, and the points that cannot be placed that far apart count in left_out too. Fails with not_areas " +
+                "for a layer of no areas and too_many_points past 10000 in all. The layer may " +
                 "have no unsaved edits. Saved at once, not undone",
             Risk.EDIT, RANDOM_POINTS_PARAMS, """{"layer": "地块", "count": 5, "language": "zh"}""",
         ) { p ->
@@ -1096,8 +1098,12 @@ class Workspace(private val projects: Projects) {
             val seed = (p["seed"] as? JsonPrimitive)?.longOrNull
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_random"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val apart = (p["min_distance"] as? JsonPrimitive)?.doubleOrNull
+            if (apart != null && !(apart > 0.0 && apart <= MAX_BUFFER_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "min_distance must be over 0 and at most $MAX_BUFFER_METRES m")
+            }
             val leftOut = try {
-                randomPointsLayer(project, layer, count, seed, name, language).second
+                randomPointsLayer(project, layer, count, seed, name, language, apart).second
             } catch (e: NotAreas) {
                 return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
             } catch (e: NothingToBuffer) {
@@ -3675,7 +3681,8 @@ class Workspace(private val projects: Projects) {
         private val RANDOM_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "maximum": 1000},
-                "seed": {"type": "integer"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+                "seed": {"type": "integer"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]},
+                "min_distance": {"type": "number"}}}""",
         )
         private val RANDOM_SUBSET_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "count"],

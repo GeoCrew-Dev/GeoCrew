@@ -1826,6 +1826,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun randomPointsCanBeKeptApart() {
+        val spacing = Spacing(10.0)
+        spacing.add(doubleArrayOf(0.0, 0.0))
+        assertFalse(spacing.fits(doubleArrayOf(5.0, 5.0)), "7 apart")
+        assertFalse(spacing.fits(doubleArrayOf(-9.9, 0.0)), "across a square's edge")
+        assertTrue(spacing.fits(doubleArrayOf(10.0, 0.0)), "just far enough")
+        assertTrue(spacing.fits(doubleArrayOf(0.0, 25.0)))
+        val square = Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]}""").jsonObject
+        val placed = randomIn(square, 100, kotlin.random.Random(3), Spacing(4.0))
+        assertTrue(placed.size in 2..20, "only a few fit 4 apart: ${placed.size}")
+        for (i in placed.indices) for (j in 0 until i) {
+            assertTrue(kotlin.math.hypot(placed[i][0] - placed[j][0], placed[i][1] - placed[j][1]) >= 4.0)
+        }
+
+        run(Workspace.CREATE, """{"name": "隔开的随机点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "A"}}""")
+        run(Editing.SAVE_ALL)
+        for (bad in listOf("0", "-5", "200000")) {
+            assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.RANDOM_POINTS, """{"layer": "地块", "min_distance": $bad}""") as Outcome.Failed).code, bad)
+        }
+        val about = output(run(Workspace.RANDOM_POINTS, """{"layer": "地块", "count": 60, "seed": 1, "min_distance": 300, "language": "zh"}"""))
+        val points = output(run(Workspace.FEATURES, """{"layer": "地块_random"}""")).getValue("features").jsonArray
+            .map { f -> f.jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double } }
+        assertTrue(about.getValue("left_out").jsonPrimitive.int > 0, "60 do not fit 300 m apart in about a square kilometre")
+        assertEquals(60, points.size + about.getValue("left_out").jsonPrimitive.int)
+        val east = 111_320.0 * kotlin.math.cos(Math.toRadians(30.605))
+        for (i in points.indices) for (j in 0 until i) {
+            val metres = kotlin.math.hypot((points[i][0] - points[j][0]) * east, (points[i][1] - points[j][1]) * 110_574.0)
+            assertTrue(metres > 295.0, "two points $metres m apart")
+        }
+    }
+
+    @Test
     fun aLineIsCutAtThePlacesAlongItAndNowhereElse() {
         fun p(x: Double, y: Double) = doubleArrayOf(x, y)
         fun shape(pieces: List<List<DoubleArray>>) = pieces.map { piece -> piece.map { it.toList() } }
