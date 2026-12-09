@@ -1834,4 +1834,15 @@
     <string name="gnss_irnss">NavIC (India)</string>
     <string name="gnss_sbas">SBAS (correction)</string>
     <string name="gnss_other">Other</string>
+    <string name="tool_number">Number by field</string>
+    <string name="number_name">%1$s numbered</string>
+    <string name="number_field">In the order of</string>
+    <string name="number_as_added">As added</string>
+    <string name="number_descending">Largest first</string>
+    <string name="number_start">Start from</string>
+    <string name="number_body">Copies each saved feature of the layer to a new layer with its values and a number counting up by 1, in the order of the field: as numbers when every value is one, else as text (so D10 comes before D9). Features with the same value keep the order they were added in, and those with no value come last.</string>
+    <string name="number_bad_start">Enter a whole number, at most %1$d either way.</string>
+    <string name="number_no_field">That field is no longer there. Pick it again.</string>
+    <string name="number_failed">The features could not be numbered.</string>
+    <string name="ai_action_layer_number">Number the features of a layer in the order of a field</string>
 </resources>

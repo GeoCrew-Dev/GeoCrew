@@ -257,6 +257,7 @@ class AnalysisDialogs {
     var scaling by mutableStateOf(false)
     var bearingLines by mutableStateOf(false)
     var joiningFields by mutableStateOf(false)
+    var numbering by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1260,6 +1261,24 @@ fun ShowAnalysisDialogs(
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_fields_left_out, left, name, left),
                         )
+                    }
+                },
+            )
+        }
+        if (numbering) {
+            NumberDialog(
+                graph = graph,
+                layers = layers.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+                },
+                onDismiss = { numbering = false },
+                onDone = { about, name ->
+                    numbering = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
             )

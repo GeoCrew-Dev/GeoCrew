@@ -861,6 +861,31 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theFeaturesOfALayerAreNumberedByAField() {
+        run(Workspace.CREATE, """{"name": "编号", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "高程", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "序号", "type": "string"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((n, h) in listOf("A" to "120", "B" to "95", "C" to "null", "D" to "120", "E" to "300")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "高程": $h}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.NUMBER, """{"layer": "采样点", "field": "高程"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.NUMBER, """{"layer": "采样点", "field": "深度"}""") as Outcome.Failed).code)
+
+        fun numbers(layer: String, field: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associate { it.getValue("点名").jsonPrimitive.content to it.getValue(field).jsonPrimitive.int }
+        run(Workspace.NUMBER, """{"layer": "采样点", "field": "高程"}""")
+        assertEquals(mapOf("B" to 1, "A" to 2, "D" to 3, "E" to 4, "C" to 5), numbers("采样点_numbered", "number"), "the empty one last")
+        run(Workspace.NUMBER, """{"layer": "采样点", "field": "高程", "descending": true, "start": 10, "name": "倒序", "language": "zh"}""")
+        assertEquals(mapOf("E" to 10, "A" to 11, "D" to 12, "B" to 13, "C" to 14), numbers("倒序", "序号2"), "A before D, as added; the taken name numbered")
+        run(Workspace.NUMBER, """{"layer": "采样点", "name": "原序"}""")
+        assertEquals(mapOf("A" to 1, "B" to 2, "C" to 3, "D" to 4, "E" to 5), numbers("原序", "number"))
+    }
+
+    @Test
     fun linesAreDrawnFromPointsTowardsTheirBearing() {
         // Rounded, with -0.0 (from sin(180°) not being quite 0) as 0.0.
         fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 + 0.0 } }

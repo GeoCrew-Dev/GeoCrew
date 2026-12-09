@@ -158,6 +158,17 @@ class MinCircleTest {
     }
 
     @Test
+    fun theStartOfANumberingIsCheckedAndAFailureSaysWhy() {
+        assertEquals(1L, numberStart(" 1 "))
+        assertEquals(-5L, numberStart("-5"))
+        assertEquals(null, numberStart("1.5"))
+        assertEquals(null, numberStart("2000000000"))
+        assertEquals(R.string.buffer_unsaved, numberingProblem("unsaved"))
+        assertEquals(R.string.number_no_field, numberingProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.number_failed, numberingProblem("x"))
+    }
+
+    @Test
     fun aFailedClimbAlongLinesSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, climbProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, climbProblem(RasterActions.TOO_MANY_POINTS))

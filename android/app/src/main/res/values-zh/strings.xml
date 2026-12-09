@@ -1757,4 +1757,15 @@
     <string name="gnss_irnss">NavIC（印度）</string>
     <string name="gnss_sbas">SBAS（增强）</string>
     <string name="gnss_other">其他</string>
+    <string name="tool_number">按字段编号</string>
+    <string name="number_name">%1$s_编号</string>
+    <string name="number_field">按哪个字段排</string>
+    <string name="number_as_added">按添加顺序</string>
+    <string name="number_descending">从大到小</string>
+    <string name="number_start">起始编号</string>
+    <string name="number_body">把图层里每个已保存的要素复制到新图层，带原来的值，再按字段的顺序加上从起始编号起每次加 1 的序号：值全是数字时按数值排，不然按文字排（D10 会排在 D9 前面）。值相同的要素保持添加的先后，没有值的排在最后。</string>
+    <string name="number_bad_start">请填整数，正负都不超过 %1$d。</string>
+    <string name="number_no_field">那个字段已经不在了，请重新选。</string>
+    <string name="number_failed">没能编号。</string>
+    <string name="ai_action_layer_number">按字段的顺序给图层的要素编号</string>
 </resources>
