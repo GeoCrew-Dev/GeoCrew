@@ -1783,4 +1783,15 @@
     <string name="hike_body">把每条已保存的线复制到新图层，带原来的值，再从 %1$s 在起点、沿线每隔这么多米和终点取高程，按 Tobler 徒步公式（略微下坡时最快，每小时 6 公里；平地约 5 公里）算出从起点走到终点（去程）和走回来（返程）各要几分钟。取不到高程的路段按平地算。栅格的高程要以米为单位。总共最多取 %2$d 处。</string>
     <string name="hike_failed">没能算出徒步用时。</string>
     <string name="ai_action_raster_hike">按栅格的高程算走完图层中每条线去程和返程各要多久</string>
+    <string name="tool_apparent_dip">视倾角</string>
+    <string name="apparent_dip_name">%1$s_视倾角</string>
+    <string name="apparent_dip_direction_field">倾向字段</string>
+    <string name="apparent_dip_dip_field">倾角字段</string>
+    <string name="apparent_dip_azimuth">剖面方位（0–360°）</string>
+    <string name="apparent_dip_body">把每个已保存的要素复制到新图层，带原来的值，再按它的倾向、倾角算出在这个方位的剖面上的视倾角，画剖面图时用；还有它在剖面上往哪边倾：剖面方位，或者反方向。没有倾向或倾角、倾角不在 0 到 90 之间的要素是空的。</string>
+    <string name="apparent_dip_failed">没能算出视倾角。</string>
+    <plurals name="apparent_dip_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个要素的产状不能用</item>
+    </plurals>
+    <string name="ai_action_layer_apparent_dip">按剖面方位算图层中产状的视倾角</string>
 </resources>

@@ -1595,6 +1595,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            APPARENT_DIP, "Apparent dip in a section",
+            "Adds a copy of a layer to the open project: each saved feature of layer with its values and the apparent dip, to a " +
+                "tenth of a degree, in a section running towards azimuth (degrees clockwise from north, 0 to 360) of the plane of its " +
+                "fields dip_direction and dip (numbers, or text that reads as one; tan apparent = tan dip × |cos of the angle between " +
+                "the dip direction and the section|), with the way it dips along the section (azimuth, or azimuth plus 180 below 360), " +
+                "in fields named in the language given (视倾角, 视倾向 for zh; apparent_dip, apparent_dip_direction for en; numbered " +
+                "when taken), both empty where a value is missing, the dip is outside 0 to 90 or the dip direction outside 0 to 360, " +
+                "in the layer's CRS, named name (numbered when taken; the layer's name and _apparent unless given). left_out says how " +
+                "many features got none. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, APPARENT_DIP_PARAMS, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val dipDirection = p.getValue("dip_direction").jsonPrimitive.content
+            val dip = p.getValue("dip").jsonPrimitive.content
+            val azimuth = p.getValue("azimuth").jsonPrimitive.content.toDouble()
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_apparent"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                apparentDipLayer(project, layer, dipDirection, dip, azimuth, name, language).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             NUMBER, "Number features by a field",
             "Adds a copy of a layer to the open project: each saved feature of layer with its values and a number counting up by 1 " +
                 "from start (1 unless given; at most 1000000000 either way) in a field named in the language given (序号 for zh, " +
@@ -2726,6 +2754,9 @@ class Workspace(private val projects: Projects) {
         /** Adds a copy of a layer of points with the values of the area each lies in. */
         const val JOIN_LOCATION = "layer.join_location"
 
+        /** Adds a copy of a layer with the apparent dip of its planes in a section. */
+        const val APPARENT_DIP = "layer.apparent_dip"
+
         /** layer.scale was asked to scale a layer by 1. */
         const val NO_SCALE = "no_scale"
 
@@ -3011,6 +3042,11 @@ class Workspace(private val projects: Projects) {
         private val JOIN_LOCATION_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "areas"],
                 "properties": {"layer": {"type": "string"}, "areas": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val APPARENT_DIP_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "azimuth"],
+                "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
+                "azimuth": {"type": "number", "minimum": 0, "maximum": 360}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NUMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

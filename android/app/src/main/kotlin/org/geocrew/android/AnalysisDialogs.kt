@@ -259,6 +259,7 @@ class AnalysisDialogs {
     var joiningFields by mutableStateOf(false)
     var numbering by mutableStateOf(false)
     var joiningLocation by mutableStateOf(false)
+    var apparentDip by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1261,6 +1262,28 @@ fun ShowAnalysisDialogs(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_fields_left_out, left, name, left),
+                        )
+                    }
+                },
+            )
+        }
+        if (apparentDip) {
+            ApparentDipDialog(
+                graph = graph,
+                layers = layers.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                    StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+                },
+                onDismiss = { apparentDip = false },
+                onDone = { about, name ->
+                    apparentDip = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.apparent_dip_left_out, left, name, left),
                         )
                     }
                 },

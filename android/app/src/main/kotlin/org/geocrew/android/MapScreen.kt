@@ -1882,6 +1882,7 @@ fun MapScreen(
             MapTool.NUMBER -> analysis.numbering = true
             MapTool.JOIN_LOCATION -> analysis.joiningLocation = true
             MapTool.HIKE -> hiking = true
+            MapTool.APPARENT_DIP -> analysis.apparentDip = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

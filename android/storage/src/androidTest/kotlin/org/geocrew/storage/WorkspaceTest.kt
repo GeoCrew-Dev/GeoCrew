@@ -861,6 +861,40 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theApparentDipOfPlanesInASectionIsWorkedOut() {
+        fun shown(d: Double, a: Double, az: Double) = apparentDip(d, a, az)?.map { kotlin.math.round(it * 10) / 10 }
+        assertEquals(listOf(30.0, 90.0), shown(90.0, 30.0, 90.0), "a section along the dip shows the true dip")
+        assertEquals(listOf(30.0, 90.0), shown(90.0, 30.0, 270.0), "the other way, dipping back along it")
+        assertEquals(0.0, shown(90.0, 30.0, 0.0)!![0], "a section along the strike shows it flat")
+        assertEquals(listOf(22.2, 135.0), shown(90.0, 30.0, 135.0))
+        assertEquals(listOf(40.9, 300.0), shown(0.0, 60.0, 120.0), "60 degrees from the dip direction, the way back")
+        assertEquals(90.0, shown(200.0, 90.0, 10.0)!![0], "an upright plane stays upright")
+        assertEquals(null, apparentDip(90.0, 95.0, 0.0))
+        assertEquals(null, apparentDip(400.0, 30.0, 0.0))
+
+        run(Workspace.CREATE, """{"name": "视倾角", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "产状", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾向", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾角", "type": "string"}""")
+        run(Editing.START, """{"layer": "产状"}""")
+        for ((n, d, a) in listOf(Triple("A", "90", "\"30\""), Triple("B", "null", "\"30\""), Triple("C", "90", "\"陡\""))) {
+            run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "倾向": $d, "倾角": $a}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.APPARENT_DIP, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 135}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.APPARENT_DIP, """{"layer": "产状", "dip_direction": "走向", "dip": "倾角", "azimuth": 135}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.APPARENT_DIP, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 135, "language": "zh"}"""))
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.int, "B has no dip direction; C's dip is not a number")
+        val made = output(run(Workspace.FEATURES, """{"layer": "产状_apparent"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("点名").jsonPrimitive.content }
+        fun value(point: String, field: String) = made.getValue(point)[field]?.jsonPrimitive?.contentOrNull?.toDouble()
+        assertEquals(listOf(22.2, 135.0), listOf(value("A", "视倾角"), value("A", "视倾向")), "text that reads as a number counts")
+        assertEquals(listOf(null, null), listOf(value("B", "视倾角"), value("C", "视倾角")))
+    }
+
+    @Test
     fun theFeaturesOfALayerAreNumberedByAField() {
         run(Workspace.CREATE, """{"name": "编号", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")

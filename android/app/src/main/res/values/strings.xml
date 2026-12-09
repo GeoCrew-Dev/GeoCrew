@@ -1861,4 +1861,16 @@
     <string name="hike_body">Copies each saved line feature to a new layer with its values and how many minutes it takes to walk from its start to its end and back, from the slope of %1$s read at its start, at that spacing along it and at its end, by Tobler\'s hiking function (6 km/h at most, a little downhill; about 5 km/h on the flat). Where no height is known it counts as flat. The raster\'s heights should be in metres. At most %2$d places in all.</string>
     <string name="hike_failed">The walking time could not be worked out.</string>
     <string name="ai_action_raster_hike">Work out how long it takes to walk the lines of a layer there and back over a raster\'s heights</string>
+    <string name="tool_apparent_dip">Apparent dip</string>
+    <string name="apparent_dip_name">%1$s apparent dip</string>
+    <string name="apparent_dip_direction_field">Dip direction field</string>
+    <string name="apparent_dip_dip_field">Dip field</string>
+    <string name="apparent_dip_azimuth">Section azimuth (0–360°)</string>
+    <string name="apparent_dip_body">Copies each saved feature to a new layer with its values and the apparent dip of its plane in a section running that way, for drawing it on a cross-section, and which way it dips along the section: the azimuth or the way back. Features with no dip direction or dip, or a dip outside 0 to 90, are left empty.</string>
+    <string name="apparent_dip_failed">The apparent dip could not be worked out.</string>
+    <plurals name="apparent_dip_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d feature had no usable attitude</item>
+        <item quantity="other">Added the layer %1$s; %2$d features had no usable attitude</item>
+    </plurals>
+    <string name="ai_action_layer_apparent_dip">Work out the apparent dip of the attitudes of a layer in a section</string>
 </resources>

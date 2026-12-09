@@ -177,6 +177,23 @@ class MinCircleTest {
     }
 
     @Test
+    fun theSectionAndTheAttitudeFieldsOfAnApparentDipAreCheckedAndAFailureSaysWhy() {
+        assertEquals(135.0, sectionAzimuth(" 135 "))
+        assertEquals(0.0, sectionAzimuth("0"))
+        assertEquals(360.0, sectionAzimuth("360"))
+        assertNull(sectionAzimuth("361"))
+        assertNull(sectionAzimuth("-1"))
+        assertNull(sectionAzimuth("东"))
+        val fields = listOf("编号", " Dip Direction ", "倾角")
+        assertEquals(" Dip Direction ", attitudeField(fields, org.geocrew.core.project.Attitudes.DIP_DIRECTION_NAMES))
+        assertEquals("倾角", attitudeField(fields, org.geocrew.core.project.Attitudes.DIP_NAMES))
+        assertNull(attitudeField(listOf("编号"), org.geocrew.core.project.Attitudes.DIP_NAMES))
+        assertEquals(R.string.buffer_unsaved, apparentDipProblem("unsaved"))
+        assertEquals(R.string.number_no_field, apparentDipProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.apparent_dip_failed, apparentDipProblem(null))
+    }
+
+    @Test
     fun aFailedWalkingTimeSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, hikeProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, hikeProblem(RasterActions.TOO_MANY_POINTS))
