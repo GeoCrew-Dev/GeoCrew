@@ -612,6 +612,24 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theEndOfEachLineCanGetAPointAlongItToo() {
+        run(Workspace.CREATE, """{"name": "带终点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        // About 958 metres east along the parallel.
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.6]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.SAVE_ALL)
+        run(Workspace.ALONG, """{"layer": "路线", "metres": 300, "end": true, "name": "带终点", "language": "zh"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "带终点"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val distances = points.map { it.getValue("properties").jsonObject.getValue("距离_米").jsonPrimitive.double }
+        assertEquals(listOf(0.0, 300.0, 600.0, 900.0), distances.take(4))
+        assertEquals(5, distances.size, "and the end")
+        assertTrue(distances.last() in 950.0..965.0, "the end, about 958 m on: ${distances.last()}")
+        val end = points.last().getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        assertTrue(abs(end[0] - 114.31) < 1e-7 && abs(end[1] - 30.6) < 1e-7, "at the end of the line: $end")
+    }
+
+    @Test
     fun pointsAreLaidEverySoManyMetresAlongTheLinesOfALayer() {
         run(Workspace.CREATE, """{"name": "沿线等距点", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

@@ -73,7 +73,8 @@ fun pointsAlong(line: List<DoubleArray>, every: Double): List<DoubleArray> {
 /**
  * Adds to [project] a new layer [name] of points: along each line of each
  * saved line or area of [layer] (each part and each ring on its own), a point
- * at its start and one every [metres] on, with the feature's values and the
+ * at its start and one every [metres] on (and, with [withEnd], one at its
+ * end when no step falls on it, [profilePlaces]), with the feature's values and the
  * distance in metres from the start of its line (to the centimetre) in a field
  * named in [language] (距离_米 for zh, distance_m for en; numbered when taken).
  * Measured in a projection in metres centred on the layer and taken back into
@@ -81,7 +82,7 @@ fun pointsAlong(line: List<DoubleArray>, every: Double): List<DoubleArray> {
  * Throws [OnlyPoints] for a layer of points, [NothingToBuffer] for one with no
  * line and [TooManyPoints] past [MAX_ALONG_POINTS].
  */
-fun alongLayer(project: Project, layer: String, metres: Double, name: String, language: String): Project.Layer {
+fun alongLayer(project: Project, layer: String, metres: Double, name: String, language: String, withEnd: Boolean = false): Project.Layer {
     require(metres >= 1 && metres <= MAX_BUFFER_METRES) { "the distance is at least 1 and at most ${MAX_BUFFER_METRES.toInt()} metres" }
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -92,13 +93,13 @@ fun alongLayer(project: Project, layer: String, metres: Double, name: String, la
         ?: throw NothingToBuffer("$layer has no line")
     val metric = localMetres(longitude, latitude)
     val lines = Crs.transform(features.map { it.geometry }, srs, metric).map { linesOf(it) }
-    val count = lines.sumOf { l -> l.sumOf { floor(planeLength(it) / metres).toLong() + 1 } }
+    val count = lines.sumOf { l -> l.sumOf { floor(planeLength(it) / metres).toLong() + if (withEnd) 2 else 1 } }
     if (count == 0L) throw NothingToBuffer("$layer has no line")
     if (count > MAX_ALONG_POINTS) throw TooManyPoints(count)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()
     val distance = freeField(if (language == "zh") "距离_米" else "distance_m", kept)
-    val made = features.indices.flatMap { i -> lines[i].flatMap { line -> pointsAlong(line, metres).map { i to it } } }
+    val made = features.indices.flatMap { i -> lines[i].flatMap { line -> (if (withEnd) profilePlaces(line, metres) else pointsAlong(line, metres)).map { i to it } } }
     val shapes: List<JsonObject?> = made.map { (_, p) ->
         buildJsonObject {
             put("type", "Point")

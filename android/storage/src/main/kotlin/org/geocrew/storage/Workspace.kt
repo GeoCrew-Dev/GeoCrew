@@ -691,11 +691,11 @@ class Workspace(private val projects: Projects) {
             ALONG, "Points along lines",
             "Adds a layer of points to the open project: along each line of each saved line or area of a layer (each part and each " +
                 "ring on its own), a point at its start and one every metres (at least 1, at most 100000) on, the end only when it " +
-                "falls on one, with the feature's values and the distance in metres from the start of its line in a field named in the " +
+                "falls on one or end is true, with the feature's values and the distance in metres from the start of its line in a field named in the " +
                 "language given (距离_米 for zh, distance_m for en; numbered when taken), measured in a projection centred on the layer " +
                 "and taken back into its CRS, named name (numbered when taken; the layer's name and _along unless given). Fails with " +
                 "too_many_points past 10000 points. Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, ALONG_PARAMS, """{"layer": "路线", "metres": 50, "language": "zh"}""",
+            Risk.EDIT, POINTS_ALONG_PARAMS, """{"layer": "路线", "metres": 50, "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -704,8 +704,9 @@ class Workspace(private val projects: Projects) {
             val metres = p.getValue("metres").jsonPrimitive.double
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_along"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val withEnd = (p["end"] as? JsonPrimitive)?.booleanOrNull ?: false
             try {
-                alongLayer(project, layer, metres, name, language)
+                alongLayer(project, layer, metres, name, language, withEnd)
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
@@ -3561,6 +3562,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "times": {"type": "integer", "minimum": 1, "maximum": 5},
                 "name": {"type": "string"}}}""",
+        )
+        private val POINTS_ALONG_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}, "end": {"type": "boolean"}}}""",
         )
         private val ALONG_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

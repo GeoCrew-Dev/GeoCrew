@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -12,6 +13,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -62,6 +65,7 @@ fun AlongDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, on
     val context = LocalContext.current
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var every by remember { mutableStateOf("50") }
+    var withEnd by remember { mutableStateOf(false) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
@@ -87,6 +91,7 @@ fun AlongDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, on
                             buildJsonObject {
                                 put("layer", l)
                                 put("metres", m)
+                                if (withEnd) put("end", true)
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -126,6 +131,10 @@ fun AlongDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, on
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.along_end), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = withEnd, onCheckedChange = { withEnd = it; problem = null })
+                    }
                     OutlinedTextField(
                         value = name,
                         onValueChange = { typedName = it },
