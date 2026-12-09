@@ -340,6 +340,45 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            HIKE, "Walking time along lines",
+            "Adds a layer of lines to the open project: a copy of each saved line feature of layer [layer], with its values and how " +
+                "many minutes it takes to walk it from its start to its end and back by Tobler's hiking function (6 km/h at most, a " +
+                "little downhill), with heights from raster [name] (a single band of heights in metres, such as a DEM) read at its " +
+                "start, every [metres] along it (at least 1, at most 100000) and at its end (each part on its own; the pixel each place " +
+                "lies in), the slope between each known height and the next and the rest as on the flat, to a tenth of a minute, in " +
+                "fields named in [language] (去程_分钟, 返程_分钟 for zh; there_min, back_min for en; numbered when taken), both empty " +
+                "for a line with no height, measured in a projection centred on the layer, named [new_layer] (numbered when taken; the " +
+                "layer's name and _hike unless given). left_out says how many lines got no height. Fails with too_many_points past " +
+                "10000 places. Only for a layer of lines without unsaved edits; refused for a raster of colours; the raster's file is " +
+                "only read. Saved at once, not undone",
+            Risk.EDIT, CLIMB_PARAMS, """{"name": "高程", "layer": "计划路线", "metres": 20, "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_hike"
+            val language = p.text("language") ?: "en"
+            val leftOut = try {
+                hikeLayer(project, layer, name, metres, made, language).second
+            } catch (e: NotLines) {
+                return@RasterAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: NothingToBuffer) {
+                return@RasterAction ActionResult.Failed(NO_LINE, e.message ?: "no line")
+            } catch (e: TooManyPoints) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             RELIEF, "Relief round points",
             "Adds a layer of points to the open project: each saved point feature of layer [layer], with its values and the lowest " +
                 "and highest height of raster [name] (a single band of heights in metres, such as a DEM) in the pixels within [metres] " +
@@ -467,6 +506,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
 
         /** Adds a copy of a layer of lines, each with its lowest and highest height on the raster and how far it climbs and descends. */
         const val CLIMB = "raster.climb"
+
+        /** Adds a copy of a layer of lines, each with how long it takes to walk there and back over the raster's heights. */
+        const val HIKE = "raster.hike"
 
         /** Adds a layer of the points of a layer, each with the raster's lowest and highest height round it and their difference. */
         const val RELIEF = "raster.relief"

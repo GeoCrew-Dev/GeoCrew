@@ -177,6 +177,14 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedWalkingTimeSaysWhy() {
+        assertEquals(R.string.cut_lengths_no_layers, hikeProblem(RasterActions.NOT_LINES))
+        assertEquals(R.string.along_too_many, hikeProblem(RasterActions.TOO_MANY_POINTS))
+        assertEquals(R.string.contour_not_heights, hikeProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.hike_failed, hikeProblem(null))
+    }
+
+    @Test
     fun aFailedClimbAlongLinesSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, climbProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, climbProblem(RasterActions.TOO_MANY_POINTS))

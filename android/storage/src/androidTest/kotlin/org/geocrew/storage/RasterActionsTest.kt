@@ -504,6 +504,53 @@ class RasterActionsTest {
     }
 
     @Test
+    fun theWalkingTimeAlongLinesIsTakenFromARaster() {
+        fun minutes(parts: List<List<Pair<Double, Double?>>>) = hikeOf(parts)?.map { kotlin.math.round(it * 1000) / 1000 }
+        assertEquals(null, hikeOf(listOf(listOf(0.0 to null, 100.0 to null))))
+        assertEquals(listOf(11.912, 11.912), minutes(listOf(listOf(0.0 to 5.0, 1000.0 to 5.0))), "1 km on the flat at about 5 km/h")
+        assertEquals(listOf(16.905, 11.912), minutes(listOf(listOf(0.0 to 0.0, 1000.0 to 100.0))), "up 10% there; down 10% back is as quick as the flat")
+        assertEquals(listOf(17.869, 17.869), minutes(listOf(listOf(0.0 to null, 500.0 to 10.0, 1000.0 to 10.0, 1500.0 to null))), "where no slope is known, as on the flat")
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        run(Workspace.CREATE, """{"name": "徒步", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        for ((n, xy) in listOf(
+            "南下" to "[116.0025, 40.0045], [116.0025, 40.0005]",
+            "外" to "[116.0045, 40.0005], [116.2, 40.0005]",
+        )) {
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [$xy]}, "properties": {"名称": "$n"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.HIKE, """{"name": "高程", "layer": "路线", "metres": 50}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_LINES, (run(RasterActions.HIKE, """{"name": "高程", "layer": "采样点", "metres": 50}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.TOO_MANY_POINTS, (run(RasterActions.HIKE, """{"name": "高程", "layer": "路线", "metres": 1}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.HIKE, """{"name": "高程", "layer": "路线", "metres": 50, "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.content.toInt(), "on no data, then off the raster")
+        val lines = (run(Workspace.FEATURES, """{"layer": "路线_hike"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("名称").jsonPrimitive.content }
+        fun value(line: String, field: String) = (lines.getValue(line)[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        val there = value("南下", "去程_分钟")!!
+        val back = value("南下", "返程_分钟")!!
+        // About 445 m, rising 40 m going south: slower there than back, and no quicker than 6 km/h either way.
+        assertTrue(there > back, "$there and $back")
+        assertTrue(back >= 445.0 / 6000 * 60 - 0.2, "$back")
+        assertEquals(listOf(null, null), listOf("去程_分钟", "返程_分钟").map { value("外", it) })
+    }
+
+    @Test
     fun theReliefRoundPointsIsTakenFromARaster() {
         assertEquals(listOf(0 to 0), reliefWindow(10.0, 85.0, 111.0))
         assertEquals(listOf(0 to 0, -1 to 0, 1 to 0), reliefWindow(100.0, 85.0, 111.0))

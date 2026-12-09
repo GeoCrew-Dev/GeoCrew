@@ -1778,4 +1778,9 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点不在任何面里</item>
     </plurals>
     <string name="ai_action_layer_join_location">把每个点落在的面的值接到点图层上</string>
+    <string name="tool_hike">徒步用时</string>
+    <string name="hike_name">%1$s_徒步</string>
+    <string name="hike_body">把每条已保存的线复制到新图层，带原来的值，再从 %1$s 在起点、沿线每隔这么多米和终点取高程，按 Tobler 徒步公式（略微下坡时最快，每小时 6 公里；平地约 5 公里）算出从起点走到终点（去程）和走回来（返程）各要几分钟。取不到高程的路段按平地算。栅格的高程要以米为单位。总共最多取 %2$d 处。</string>
+    <string name="hike_failed">没能算出徒步用时。</string>
+    <string name="ai_action_raster_hike">按栅格的高程算走完图层中每条线去程和返程各要多久</string>
 </resources>
