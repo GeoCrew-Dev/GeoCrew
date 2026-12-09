@@ -748,6 +748,16 @@
     <string name="profile_body">在每条已保存的线的起点放一个点，沿着它每隔这么多米放一个，终点再放一个，放进新图层，带线原来的值、每个点离起点多远和 %1$s 在那里的值，比如沿剖面线的地形剖面。落在栅格外或没有数据的点是空的。最多 %2$d 个点。</string>
     <string name="profile_failed">没能生成剖面。</string>
     <string name="ai_action_raster_profile">沿图层的线取栅格的值</string>
+    <string name="tool_zonal">面内栅格统计</string>
+    <string name="zonal_layer">统计哪个图层的面</string>
+    <string name="zonal_name">%1$s_统计</string>
+    <string name="zonal_body">把每个已保存的面复制到新图层，带原来的值，再统计 %1$s 中心落在面里的像元：有值的像元数、最小值、最大值和平均值，比如每个岩性单元的高程。不在栅格上、比一个像元还小或者那里没有数据的面是空的。一共最多 %2$d 个像元。</string>
+    <string name="zonal_too_many">这些面盖住的栅格像元太多了。换一个面小一些的图层，或者分辨率粗一点的栅格再试。</string>
+    <string name="zonal_failed">没能算出统计。</string>
+    <plurals name="zonal_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个面没算出值（不在栅格上、比一个像元还小，或者那里没有数据）</item>
+    </plurals>
+    <string name="ai_action_raster_zonal">统计栅格在图层每个面里的值</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

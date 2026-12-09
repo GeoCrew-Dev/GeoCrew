@@ -776,6 +776,17 @@
     <string name="profile_body">Puts a point at the start of each saved line, one every so many metres along it and one at its end, in a new layer with the line\'s values, how far along each point is and the value of %1$s there, such as a height profile along a section line. Points off the raster or where it has no data are left empty. At most %2$d points.</string>
     <string name="profile_failed">The profile could not be made.</string>
     <string name="ai_action_raster_profile">Take the values of a raster along the lines of a layer</string>
+    <string name="tool_zonal">Raster statistics in areas</string>
+    <string name="zonal_layer">In the areas of</string>
+    <string name="zonal_name">%1$s stats</string>
+    <string name="zonal_body">Copies each saved area to a new layer with its values and, over the pixels of %1$s whose centres lie within it, how many have a value, the least, the most and the mean, such as the heights of each rock unit. An area off the raster, smaller than a pixel or over no data is left empty. At most %2$d pixels in all.</string>
+    <string name="zonal_too_many">The areas cover too many pixels of this raster. Try a layer of smaller areas, or a coarser raster.</string>
+    <string name="zonal_failed">The statistics could not be made.</string>
+    <plurals name="zonal_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d area got no value, off the raster, smaller than a pixel or over no data</item>
+        <item quantity="other">Added the layer %1$s; %2$d areas got no value, off the raster, smaller than a pixel or over no data</item>
+    </plurals>
+    <string name="ai_action_raster_zonal">Take statistics of a raster in each area of a layer</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

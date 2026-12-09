@@ -600,6 +600,7 @@ internal val ACTION_LABELS = mapOf(
     RasterActions.CONTOUR to R.string.ai_action_raster_contour,
     RasterActions.SAMPLE to R.string.ai_action_raster_sample,
     RasterActions.PROFILE to R.string.ai_action_raster_profile,
+    RasterActions.ZONAL to R.string.ai_action_raster_zonal,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

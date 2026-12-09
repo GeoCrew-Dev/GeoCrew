@@ -299,6 +299,63 @@ class RasterActionsTest {
     }
 
     @Test
+    fun statisticsOfARasterAreTakenInEachArea() {
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        val wgs84 = """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        File(outside, "高程.prj").writeText(wgs84)
+        // 300 by 300 pixels: more than are read at once.
+        val big = File(outside, "大.asc")
+        big.writeText("ncols 300\nnrows 300\nxllcorner 117.0\nyllcorner 40.0\ncellsize 0.001\n" + "1 ".repeat(300).plus("\n").repeat(300))
+        File(outside, "大.prj").writeText(wgs84)
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "统计", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(big)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "单元", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "单元"}""")
+        fun box(name: String, west: Double, south: Double, east: Double, north: Double) = run(
+            Editing.ADD,
+            """{"layer": "单元", "geometry": {"type": "Polygon", "coordinates": [[[$west, $south], [$east, $south], [$east, $north], [$west, $north], [$west, $south]]]}, "properties": {"名称": "$name"}}""",
+        )
+        box("西北", 116.0, 40.003, 116.002, 40.005)
+        box("东南", 116.003, 40.0, 116.005, 40.002)
+        box("外面", 116.01, 40.0, 116.02, 40.01)
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.ZONAL, """{"name": "高程", "layer": "单元"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.ZONAL, """{"name": "坡度", "layer": "单元"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.ZONAL, """{"name": "高程", "layer": "钻孔"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_AREAS, (run(RasterActions.ZONAL, """{"name": "高程", "layer": "采样点"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.ZONAL, """{"name": "影像", "layer": "单元"}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.ZONAL, """{"name": "高程", "layer": "单元", "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.content.toInt(), "the area off the raster")
+        val areas = (run(Workspace.FEATURES, """{"layer": "单元_stats"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("名称").jsonPrimitive.content }
+        fun stat(area: String, field: String) = (areas.getValue(area)[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        assertEquals(listOf(4.0, 10.0, 21.0, 15.5), listOf("像元数", "最小值", "最大值", "平均值").map { stat("西北", it) })
+        assertEquals(listOf(3.0, 43.0, 53.0), listOf("像元数", "最小值", "最大值").map { stat("东南", it) }, "the pixel of no data left out")
+        assertEquals(46.67, stat("东南", "平均值")!!, 0.01)
+        assertEquals(listOf(0.0, null, null, null), listOf("像元数", "最小值", "最大值", "平均值").map { stat("外面", it) })
+
+        // None of the three lies on the big raster; an area over all of it is too many pixels.
+        val whole = (run(RasterActions.ZONAL, """{"name": "大", "layer": "单元", "new_layer": "大统计"}""") as Outcome.Done).output.jsonObject
+        assertEquals(3, whole.getValue("left_out").jsonPrimitive.content.toInt())
+        run(Editing.START, """{"layer": "单元"}""")
+        box("全部", 117.0, 40.0, 117.3, 40.3)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.TOO_MANY_PIXELS, (run(RasterActions.ZONAL, """{"name": "大", "layer": "单元"}""") as Outcome.Failed).code, "90000 pixels")
+    }
+
+    @Test
     fun contoursOfADemAreANewLayerOfLines() {
         // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
         val dem = File(outside, "高程.asc")

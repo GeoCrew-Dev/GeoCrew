@@ -200,6 +200,39 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            ZONAL, "Raster statistics in areas",
+            "Adds a layer of areas to the open project: each saved area of layer [layer], with its values and statistics of " +
+                "raster [name] (a single band, such as a DEM's heights) over the pixels whose centres lie within it: how many have a " +
+                "value, the least, the most and the mean, in fields named in [language] (像元数, 最小值, 最大值, 平均值 for zh; pixels, " +
+                "min, max, mean for en; numbered when taken), empty for an area off the raster, smaller than a pixel or over no data, " +
+                "in the layer's CRS, named [new_layer] (numbered when taken; the layer's name and _stats unless given). left_out says " +
+                "how many areas got no value. Fails with too_many_pixels past 50000 pixels in all. Only for a layer of areas without " +
+                "unsaved edits; refused for a raster of colours; the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, ZONAL_PARAMS, """{"name": "高程", "layer": "地质单元", "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_stats"
+            val language = p.text("language") ?: "en"
+            val leftOut = try {
+                zonalLayer(project, layer, name, made, language).second
+            } catch (e: NotAreas) {
+                return@RasterAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: TooManyPixels) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_PIXELS, e.message ?: "too many pixels")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -277,6 +310,13 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val NO_LINE = "no_line"
         const val TOO_MANY_POINTS = "too_many_points"
 
+        /** Adds a copy of a layer of areas, each with statistics of the raster's pixels inside it. */
+        const val ZONAL = "raster.zonal"
+
+        /** raster.zonal failures: a layer of points or lines, areas over too many pixels. */
+        const val NOT_AREAS = "not_areas"
+        const val TOO_MANY_PIXELS = "too_many_pixels"
+
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
         private val ADD_PARAMS = schema(
@@ -307,6 +347,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer", "metres"],
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
                 "field": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val ZONAL_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",

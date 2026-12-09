@@ -120,4 +120,13 @@ class MinCircleTest {
         assertEquals(R.string.along_too_many, profileProblem(RasterActions.TOO_MANY_POINTS))
         assertEquals(R.string.profile_failed, profileProblem(null))
     }
+
+    @Test
+    fun whyRasterStatisticsWereNotMadeIsSaid() {
+        assertEquals(R.string.sample_unsaved, zonalProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.contour_not_heights, zonalProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.boundaries_no_layers, zonalProblem(RasterActions.NOT_AREAS))
+        assertEquals(R.string.zonal_too_many, zonalProblem(RasterActions.TOO_MANY_PIXELS))
+        assertEquals(R.string.zonal_failed, zonalProblem(null))
+    }
 }
