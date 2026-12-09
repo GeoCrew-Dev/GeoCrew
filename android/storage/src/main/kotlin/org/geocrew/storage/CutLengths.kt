@@ -13,6 +13,9 @@ import org.geocrew.core.edit.FieldType
 /** The most pieces cutting lines into lengths may make. */
 const val MAX_LENGTH_PIECES = 10_000
 
+/** The most equal parts a line may be cut into. */
+const val MAX_CUT_PARTS = 1_000
+
 /** A failure: cutting the lines would make [pieces] pieces, more than [MAX_LENGTH_PIECES]. */
 class TooManyPieces(val pieces: Long) : Exception("that would make $pieces pieces, more than $MAX_LENGTH_PIECES")
 
@@ -58,10 +61,16 @@ fun piecesAlong(line: List<DoubleArray>, every: Double): List<List<DoubleArray>>
  * layer and taken back into its CRS; a third coordinate is not kept. Like an
  * imported layer it is saved at once and not undone. Throws [NotLines] for a
  * layer that holds no lines, [NothingToBuffer] for one with no line of any
- * length and [TooManyPieces] past [MAX_LENGTH_PIECES].
+ * length and [TooManyPieces] past [MAX_LENGTH_PIECES]. With [parts] (2 to
+ * [MAX_CUT_PARTS]) each line is cut into that many pieces of the same length
+ * instead, and [metres] is not used.
  */
-fun cutLengthLayer(project: Project, layer: String, metres: Double, name: String, language: String): Project.Layer {
-    require(metres >= 1 && metres <= MAX_BUFFER_METRES) { "a piece is at least 1 and at most ${MAX_BUFFER_METRES.toInt()} metres" }
+fun cutLengthLayer(project: Project, layer: String, metres: Double, name: String, language: String, parts: Int? = null): Project.Layer {
+    if (parts == null) {
+        require(metres >= 1 && metres <= MAX_BUFFER_METRES) { "a piece is at least 1 and at most ${MAX_BUFFER_METRES.toInt()} metres" }
+    } else {
+        require(parts in 2..MAX_CUT_PARTS) { "a line is cut into 2 to $MAX_CUT_PARTS parts" }
+    }
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("LINE" !in own.geometry?.uppercase().orEmpty()) throw NotLines("$layer holds no lines")
@@ -71,9 +80,20 @@ fun cutLengthLayer(project: Project, layer: String, metres: Double, name: String
         ?: throw NothingToBuffer("$layer has no line")
     val metric = localMetres(longitude, latitude)
     val lines = Crs.transform(features.map { it.geometry }, srs, metric).map { linesOf(it) }
-    val count = lines.sumOf { l -> l.sumOf { ceil(planeLength(it) / metres - 1e-9).toLong().coerceAtLeast(0) } }
+    fun every(line: List<DoubleArray>) = if (parts == null) metres else planeLength(line) / parts
+    val count = lines.sumOf { l ->
+        l.sumOf { line ->
+            when {
+                planeLength(line) <= 0.0 -> 0L
+                parts != null -> parts.toLong()
+                else -> ceil(planeLength(line) / metres - 1e-9).toLong().coerceAtLeast(0)
+            }
+        }
+    }
     if (count > MAX_LENGTH_PIECES) throw TooManyPieces(count)
-    val made = features.indices.flatMap { i -> lines[i].flatMap { line -> piecesAlong(line, metres).mapIndexed { k, piece -> Triple(i, k + 1, piece) } } }
+    val made = features.indices.flatMap { i ->
+        lines[i].filter { planeLength(it) > 0.0 }.flatMap { line -> piecesAlong(line, every(line)).mapIndexed { k, piece -> Triple(i, k + 1, piece) } }
+    }
     if (made.isEmpty()) throw NothingToBuffer("$layer has no line of any length")
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toMutableSet()

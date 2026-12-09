@@ -1917,18 +1917,24 @@ class Workspace(private val projects: Projects) {
                 "the piece's number along its line (1 for the first) and its length in metres in fields named in the language given " +
                 "(段号 and 长度_米 for zh, piece and length_m for en; numbered when taken), measured in a projection centred on the layer " +
                 "and taken back into its CRS, named name (numbered when taken; the layer's name and _pieces unless given). Fails with " +
-                "too_many_pieces past 10000 pieces. Only for a layer of lines; the layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, ALONG_PARAMS, """{"layer": "路线", "metres": 100, "language": "zh"}""",
+                "too_many_pieces past 10000 pieces. With parts (2 to 1000) each line is cut into that many pieces of the same length " +
+                "instead, and metres is not needed; out_of_range for parts or metres outside their range, or neither given. Only for a " +
+                "layer of lines; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, CUT_LENGTHS_PARAMS, """{"layer": "路线", "metres": 100, "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
             require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
             if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
-            val metres = p.getValue("metres").jsonPrimitive.double
+            val parts = (p["parts"] as? JsonPrimitive)?.intOrNull
+            val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+            if (if (parts != null) parts !in 2..MAX_CUT_PARTS else !(metres >= 1 && metres <= MAX_BUFFER_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "give metres from 1 to 100000, or parts from 2 to $MAX_CUT_PARTS")
+            }
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_pieces"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             try {
-                cutLengthLayer(project, layer, metres, name, language)
+                cutLengthLayer(project, layer, metres, name, language, parts)
             } catch (e: NotLines) {
                 return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
             } catch (e: NothingToBuffer) {
@@ -3579,9 +3585,9 @@ class Workspace(private val projects: Projects) {
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}, "end": {"type": "boolean"}}}""",
         )
-        private val ALONG_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
-                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
+        private val CUT_LENGTHS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number"}, "parts": {"type": "integer"},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val CUT_AT_POINTS_PARAMS = schema(

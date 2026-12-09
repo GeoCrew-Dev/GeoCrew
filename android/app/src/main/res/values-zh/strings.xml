@@ -720,9 +720,14 @@
     <string name="cut_lengths_name">%1$s_分段</string>
     <string name="cut_lengths_from">切哪个图层的线</string>
     <string name="cut_lengths_every">每段长（米）</string>
-    <string name="cut_lengths_body">把每条已保存的线从起点开始每隔这么多米切一刀，最后一段是剩下的，放进新图层，带线原来的值、每段是第几段和它的长度，比如把一条路线切成一段段来采样。多部分的线一部分一部分地切。最多 %1$d 段。</string>
+    <string name="cut_lengths_body">把每条已保存的线从起点开始每隔这么多米切一刀，最后一段是剩下的，放进新图层，带线原来的值、每段是第几段和它的长度，比如把一条路线切成一段段来采样。选「切成几等份」时，改为把每条线切成这么多段一样长的线。多部分的线一部分一部分地切。最多 %1$d 段。</string>
     <string name="cut_lengths_too_many">段数太多了，把每段调长一些。</string>
     <string name="cut_lengths_no_layers">工程里还没有线图层。</string>
+    <string name="cut_lengths_by_length">按每段长度</string>
+    <string name="cut_lengths_by_parts">切成几等份</string>
+    <string name="cut_lengths_parts">每条线切成几份</string>
+    <string name="cut_lengths_parts_wrong">填 2 到 %1$d 的整数</string>
+    <string name="cut_lengths_out_of_range">每段至少 1 米长，或者每条线切成 2 到 1000 份。</string>
     <string name="cut_lengths_failed">没能切分线。</string>
     <string name="ai_action_layer_cut_lengths">把图层的线切成一段段几米长的线</string>
     <string name="tool_rotate">旋转</string>

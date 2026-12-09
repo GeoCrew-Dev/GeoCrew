@@ -1241,6 +1241,30 @@ class WorkspaceTest {
     }
 
     @Test
+    fun eachLineCanBeCutIntoPartsOfTheSameLength() {
+        run(Workspace.CREATE, """{"name": "等分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        // About 287 m and 958 m east along the parallel, with a bend in the first.
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.302, 30.6], [114.303, 30.6]]}, "properties": {"名称": "短"}}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.7], [114.31, 30.7]]}, "properties": {"名称": "长"}}""")
+        run(Editing.SAVE_ALL)
+        for (bad in listOf(""""parts": 1""", """"parts": 1001""", """"metres": 0.5""", """"name": "无"""")) {
+            assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.CUT_LENGTHS, """{"layer": "路线", $bad}""") as Outcome.Failed).code, bad)
+        }
+        run(Workspace.CUT_LENGTHS, """{"layer": "路线", "parts": 4, "name": "四等分", "language": "zh"}""")
+        val values = output(run(Workspace.FEATURES, """{"layer": "四等分"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(8, values.size, "four pieces of each line")
+        for (line in listOf("短", "长")) {
+            val own = values.filter { it.getValue("名称").jsonPrimitive.content == line }
+            assertEquals(listOf(1, 2, 3, 4), own.map { it.getValue("段号").jsonPrimitive.int })
+            val lengths = own.map { it.getValue("长度_米").jsonPrimitive.double }
+            assertTrue(lengths.all { kotlin.math.abs(it - lengths[0]) <= 0.02 }, "the same length: $lengths")
+        }
+    }
+
+    @Test
     fun theStartAndEndOfEachLineAreMadePoints() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         assertEquals(

@@ -34,8 +34,12 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.MAX_BUFFER_METRES
+import org.geocrew.storage.MAX_CUT_PARTS
 import org.geocrew.storage.MAX_LENGTH_PIECES
 import org.geocrew.storage.Workspace
+
+/** How many equal parts to cut each line into, as typed: 2 to [MAX_CUT_PARTS]; null for anything else. */
+fun cutParts(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 2..MAX_CUT_PARTS }
 
 /** What the user is told when cutting lines into lengths failed with [code]. */
 fun cutLengthsProblem(code: String?): Int = when (code) {
@@ -43,12 +47,14 @@ fun cutLengthsProblem(code: String?): Int = when (code) {
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.simplify_nothing
     Workspace.NOT_LINES -> R.string.cut_lengths_no_layers
     Workspace.TOO_MANY_PIECES -> R.string.cut_lengths_too_many
+    Workspace.OUT_OF_RANGE -> R.string.cut_lengths_out_of_range
     else -> R.string.cut_lengths_failed
 }
 
 /**
  * Cutting lines into lengths (the tool 按长度切分线 under 分析): the layer of
- * lines, how many metres long each piece is, and the new layer's name. Made
+ * lines, how many metres long each piece is (or how many pieces of the same
+ * length each line is cut into), and the new layer's name. Made
  * with the action layer.cut_lengths, its fields named in the app's language;
  * [onDone] gets the project as it is then and the new layer's name.
  */
@@ -59,12 +65,15 @@ fun CutLengthsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
     val context = LocalContext.current
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var every by remember { mutableStateOf("100") }
+    var byParts by remember { mutableStateOf(false) }
+    var partsText by remember { mutableStateOf("4") }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val metres = alongMetres(every)
+    val parts = cutParts(partsText)
     val name = typedName ?: stringResource(R.string.cut_lengths_name, layer.orEmpty())
-    val valid = layer != null && metres != null && name.isNotBlank() && !running
+    val valid = layer != null && (if (byParts) parts != null else metres != null) && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.ContentCut, null) },
@@ -75,7 +84,9 @@ fun CutLengthsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
                 enabled = valid,
                 onClick = make@{
                     val l = layer ?: return@make
-                    val m = metres ?: return@make
+                    val m = metres
+                    val n = parts
+                    if (if (byParts) n == null else m == null) return@make
                     running = true
                     problem = null
                     scope.launch {
@@ -83,7 +94,7 @@ fun CutLengthsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
                             Workspace.CUT_LENGTHS,
                             buildJsonObject {
                                 put("layer", l)
-                                put("metres", m)
+                                if (byParts && n != null) put("parts", n) else if (m != null) put("metres", m)
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -113,7 +124,22 @@ fun CutLengthsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Uni
                             )
                         }
                     }
-                    OutlinedTextField(
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !byParts, onClick = { byParts = false; problem = null }, label = { Text(stringResource(R.string.cut_lengths_by_length)) })
+                        FilterChip(selected = byParts, onClick = { byParts = true; problem = null }, label = { Text(stringResource(R.string.cut_lengths_by_parts)) })
+                    }
+                    if (byParts) {
+                        OutlinedTextField(
+                            value = partsText,
+                            onValueChange = { partsText = it; problem = null },
+                            label = { Text(stringResource(R.string.cut_lengths_parts)) },
+                            singleLine = true,
+                            isError = parts == null,
+                            supportingText = { if (parts == null) Text(stringResource(R.string.cut_lengths_parts_wrong, MAX_CUT_PARTS)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else OutlinedTextField(
                         value = every,
                         onValueChange = { every = it; problem = null },
                         label = { Text(stringResource(R.string.cut_lengths_every)) },

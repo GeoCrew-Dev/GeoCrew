@@ -73,6 +73,12 @@ class MinCircleTest {
         assertEquals(R.string.cut_lengths_no_layers, cutLengthsProblem(Workspace.NOT_LINES))
         assertEquals(R.string.simplify_nothing, cutLengthsProblem(Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.buffer_unsaved, cutLengthsProblem("unsaved"))
+        assertEquals(R.string.cut_lengths_out_of_range, cutLengthsProblem(Workspace.OUT_OF_RANGE))
+        assertEquals(2, cutParts("2"))
+        assertEquals(1_000, cutParts(" 1000 "))
+        assertNull(cutParts("1"))
+        assertNull(cutParts("1001"))
+        assertNull(cutParts("2.5"))
         assertEquals(R.string.cut_lengths_failed, cutLengthsProblem(null))
     }
 
