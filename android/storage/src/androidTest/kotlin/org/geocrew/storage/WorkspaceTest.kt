@@ -761,7 +761,7 @@ class WorkspaceTest {
         run(Editing.SAVE_ALL)
         assertEquals(Workspace.NO_SHIFT, (run(Workspace.SHIFT, """{"layer": "路线", "east": 0, "north": 0}""") as Outcome.Failed).code)
         assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.SHIFT, """{"layer": "空线", "east": 1, "north": 0}""") as Outcome.Failed).code)
-        assertIs<Outcome.Invalid>(run(Workspace.SHIFT, """{"layer": "路线", "east": 200000, "north": 0}"""))
+        assertIs<Outcome.Failed>(run(Workspace.SHIFT, """{"layer": "路线", "east": 200000, "north": 0}"""), "at most 100 km")
 
         val about = output(run(Workspace.SHIFT, """{"layer": "路线", "east": 100, "north": -50}"""))
         assertTrue(about.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "路线_shifted" })
