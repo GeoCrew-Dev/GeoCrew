@@ -51,7 +51,8 @@ fun gridProblem(code: String?): Int = when (code) {
 /**
  * A grid over a layer (the tool 生成网格 under 分析): the layer whose
  * features it covers, the size of its squares in metres, squares or the
- * points at their centres, and the new layer's name. Made with the action
+ * points at their centres, over the whole box or only where the squares
+ * touch a feature, and the new layer's name. Made with the action
  * layer.grid, its fields named in the app's language; [onDone] gets the
  * project as it is then and the new layer's name.
  */
@@ -63,6 +64,7 @@ fun GridDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onD
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var size by remember { mutableStateOf("100") }
     var points by remember { mutableStateOf(false) }
+    var touching by remember { mutableStateOf(false) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
@@ -89,6 +91,7 @@ fun GridDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onD
                                 put("layer", l)
                                 put("metres", m)
                                 put("points", points)
+                                if (touching) put("touching", true)
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -131,6 +134,10 @@ fun GridDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onD
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !points, onClick = { points = false }, label = { Text(stringResource(R.string.grid_squares)) })
                         FilterChip(selected = points, onClick = { points = true }, label = { Text(stringResource(R.string.grid_points)) })
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !touching, onClick = { touching = false }, label = { Text(stringResource(R.string.grid_whole_box)) })
+                        FilterChip(selected = touching, onClick = { touching = true }, label = { Text(stringResource(R.string.grid_touching)) })
                     }
                     OutlinedTextField(
                         value = name,

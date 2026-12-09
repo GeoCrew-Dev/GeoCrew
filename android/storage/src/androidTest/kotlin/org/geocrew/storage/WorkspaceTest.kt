@@ -2182,6 +2182,33 @@ class WorkspaceTest {
     }
 
     @Test
+    fun onlyTheSquaresThatTouchAFeatureCanBeKept() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        fun cell(west: Double, south: Double) = doubleArrayOf(1.0, 1.0, west, south)
+        val triangle = g("""{"type": "Polygon", "coordinates": [[[0, 0], [30, 0], [0, 30], [0, 0]]]}""")
+        assertEquals(listOf(true, false, false), touchingCells(listOf(cell(10.0, 10.0), cell(20.0, 20.0), cell(40.0, 0.0)), 10.0, listOf(triangle)))
+        val crossing = g("""{"type": "LineString", "coordinates": [[-5, 75], [25, 75]]}""")
+        assertEquals(listOf(true, true, false), touchingCells(listOf(cell(0.0, 70.0), cell(10.0, 70.0), cell(0.0, 80.0)), 10.0, listOf(crossing)), "a line through, no vertex in it")
+        val point = g("""{"type": "Point", "coordinates": [55, 55]}""")
+        assertEquals(listOf(true, false), touchingCells(listOf(cell(50.0, 50.0), cell(60.0, 50.0)), 10.0, listOf(point)))
+        val holed = g("""{"type": "Polygon", "coordinates": [[[100, 100], [140, 100], [140, 140], [100, 140], [100, 100]], [[105, 105], [135, 105], [135, 135], [105, 135], [105, 105]]]}""")
+        assertEquals(listOf(true, false), touchingCells(listOf(cell(100.0, 100.0), cell(115.0, 115.0)), 10.0, listOf(holed)), "wholly in the hole touches nothing")
+        assertEquals(listOf(false), touchingCells(listOf(cell(0.0, 0.0)), 10.0, listOf(null)))
+
+        run(Workspace.CREATE, """{"name": "碰到的格子", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        // About two kilometres each way, corner to corner.
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.62]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.SAVE_ALL)
+        run(Workspace.GRID, """{"layer": "路线", "metres": 500, "name": "全部", "language": "zh"}""")
+        run(Workspace.GRID, """{"layer": "路线", "metres": 500, "touching": true, "name": "碰到的", "language": "zh"}""")
+        val all = output(run(Workspace.FEATURES, """{"layer": "全部"}""")).getValue("features").jsonArray.size
+        val touching = output(run(Workspace.FEATURES, """{"layer": "碰到的"}""")).getValue("features").jsonArray.size
+        assertTrue(touching in 4 until all, "only the squares along the diagonal: $touching of $all")
+    }
+
+    @Test
     fun theConvexHullOfTheFeaturesIsMadeForAllOrForEachValueOfAField() {
         run(Workspace.CREATE, """{"name": "凸包", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

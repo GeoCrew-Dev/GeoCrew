@@ -35,16 +35,58 @@ fun gridCells(west: Double, south: Double, east: Double, north: Double, size: Do
 }
 
 /**
+ * Which of [cells] (as [gridCells] gives them: row, column, west, south),
+ * squares of [size], touch one of [shapes] (GeoJSON in the same plane): a
+ * point or vertex inside the square or on its edge, a line or the edge of an
+ * area crossing the square's edge, or a corner of the square inside an area
+ * (so a square wholly inside an area touches it, and one wholly in a hole
+ * does not).
+ */
+fun touchingCells(cells: List<DoubleArray>, size: Double, shapes: List<JsonObject?>): List<Boolean> {
+    class Shape(val geometry: JsonObject, val vertices: List<DoubleArray>, val lines: List<List<DoubleArray>>, val box: List<Double>, val area: Boolean)
+    val known = shapes.mapNotNull { g ->
+        g ?: return@mapNotNull null
+        val lines = linesOf(g)
+        val vertices = pointsOf(g) + lines.flatten()
+        if (vertices.isEmpty()) return@mapNotNull null
+        val box = listOf(vertices.minOf { it[0] }, vertices.minOf { it[1] }, vertices.maxOf { it[0] }, vertices.maxOf { it[1] })
+        Shape(g, vertices, lines, box, partsOf(g).isNotEmpty())
+    }
+    return cells.map { (_, _, west, south) ->
+        val east = west + size
+        val north = south + size
+        val corners = listOf(doubleArrayOf(west, south), doubleArrayOf(east, south), doubleArrayOf(east, north), doubleArrayOf(west, north))
+        known.any { shape ->
+            if (shape.box[0] > east || shape.box[2] < west || shape.box[1] > north || shape.box[3] < south) return@any false
+            shape.vertices.any { it[0] in west..east && it[1] in south..north } ||
+                shape.lines.any { line ->
+                    line.zipWithNext().any { (a, b) -> (0..3).any { k -> crossing(a, b, corners[k], corners[(k + 1) % 4]) != null } }
+                } ||
+                shape.area && corners.any { inArea(it, shape.geometry) }
+        }
+    }
+}
+
+/**
  * Adds to [project] a new layer [name] of a grid of squares of [metres] (or,
  * with [points], the points at their centres) over the box around the saved
  * features of [layer], laid out in metres in a projection centred on the
  * layer and taken back into the layer's CRS, with the row (from the north) and
  * column (from the west) of each in fields named in [language] (行 and 列 for
- * zh, row and column for en). Like an imported layer it is saved at once and
- * not undone. Throws [NothingToBuffer] for a layer with no feature with a
+ * zh, row and column for en). With [touching], only the squares that touch
+ * a feature ([touchingCells]; with [points], their centres). Like an imported
+ * layer it is saved at once and not undone. Throws [NothingToBuffer] for a layer with no feature with a
  * position and [TooManyCells] past [MAX_GRID_CELLS].
  */
-fun gridLayer(project: Project, layer: String, metres: Double, points: Boolean, name: String, language: String): Project.Layer {
+fun gridLayer(
+    project: Project,
+    layer: String,
+    metres: Double,
+    points: Boolean,
+    name: String,
+    language: String,
+    touching: Boolean = false,
+): Project.Layer {
     require(metres >= 1 && metres <= MAX_BUFFER_METRES) { "the size is at least 1 and at most ${MAX_BUFFER_METRES.toInt()} metres" }
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -52,8 +94,10 @@ fun gridLayer(project: Project, layer: String, metres: Double, points: Boolean, 
     val (longitude, latitude) = middleOf(Crs.transform(geometries, srs, Crs.LONGITUDE_LATITUDE))
         ?: throw NothingToBuffer("$layer has no feature with a position")
     val metric = localMetres(longitude, latitude)
-    val (west, south, east, north) = boxOf(Crs.transform(geometries, srs, metric)) ?: throw NothingToBuffer("$layer has no feature with a position")
-    val cells = gridCells(west, south, east, north, metres)
+    val shapes = Crs.transform(geometries, srs, metric)
+    val (west, south, east, north) = boxOf(shapes) ?: throw NothingToBuffer("$layer has no feature with a position")
+    val all = gridCells(west, south, east, north, metres)
+    val cells = if (touching) all.zip(touchingCells(all, metres, shapes)).filter { it.second }.map { it.first } else all
     fun xy(x: Double, y: Double) = buildJsonArray { add(JsonPrimitive(x)); add(JsonPrimitive(y)) }
     val shapes: List<JsonObject?> = cells.map { (_, _, x, y) ->
         if (points) {

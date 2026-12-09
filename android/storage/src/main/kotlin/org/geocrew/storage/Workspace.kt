@@ -766,7 +766,9 @@ class Workspace(private val projects: Projects) {
                 "their centres, over the box around the saved features of a layer, lined up on whole multiples of metres in a projection " +
                 "centred on the layer and taken back into the layer's CRS, with the row (from the north) and column (from the west) of " +
                 "each in fields named in the language given (行 and 列 for zh, row and column for en), named name (numbered when taken; " +
-                "the layer's name and _grid unless given). Fails with too_many_cells past 10000 cells. The layer may have no unsaved " +
+                "the layer's name and _grid unless given). With touching, only the squares that touch a feature (a point or line in or " +
+                "across it, or the square in an area; with points, their centres). Fails with too_many_cells past 10000 cells in the " +
+                "box. The layer may have no unsaved " +
                 "edits. Saved at once, not undone",
             Risk.EDIT, GRID_PARAMS, """{"layer": "工作区", "metres": 500, "language": "zh"}""",
         ) { p ->
@@ -778,8 +780,9 @@ class Workspace(private val projects: Projects) {
             val points = (p["points"] as? JsonPrimitive)?.booleanOrNull ?: false
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_grid"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val touching = (p["touching"] as? JsonPrimitive)?.booleanOrNull ?: false
             try {
-                gridLayer(project, layer, metres, points, name, language)
+                gridLayer(project, layer, metres, points, name, language, touching)
             } catch (e: NothingToBuffer) {
                 return@WorkspaceAction ActionResult.Failed(NOTHING_TO_BUFFER, e.message ?: "nothing to lay a grid over")
             } catch (e: TooManyCells) {
@@ -3712,7 +3715,8 @@ class Workspace(private val projects: Projects) {
         private val GRID_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": 1, "maximum": 100000},
-                "points": {"type": "boolean"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+                "points": {"type": "boolean"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]},
+                "touching": {"type": "boolean"}}}""",
         )
         private val HULL_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

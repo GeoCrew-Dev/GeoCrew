@@ -373,6 +373,8 @@
     <string name="grid_size_wrong">1 到 %1$d 米</string>
     <string name="grid_squares">方格</string>
     <string name="grid_points">格子中心点</string>
+    <string name="grid_whole_box">铺满外接矩形</string>
+    <string name="grid_touching">只要碰到要素的格子</string>
     <string name="grid_body">在图层已保存要素的外接矩形上铺一层方格（或方格的中心点），放进新图层，每格记下第几行（从北数）、第几列，比如用来规划采样点。格线对齐边长的整数倍。最多 %1$d 格。</string>
     <string name="grid_too_many">格子太多了，把边长调大一些。</string>
     <string name="grid_failed">没能生成网格。</string>

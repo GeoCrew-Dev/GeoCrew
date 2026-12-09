@@ -385,6 +385,8 @@
     <string name="grid_size_wrong">From 1 to %1$d metres</string>
     <string name="grid_squares">Squares</string>
     <string name="grid_points">Their centres</string>
+    <string name="grid_whole_box">Over the whole box</string>
+    <string name="grid_touching">Only where it touches a feature</string>
     <string name="grid_body">Lays a grid of squares, or the points at their centres, over the box around the saved features of the layer, in a new layer with the row (from the north) and column of each, such as for planning where to sample. The squares line up on whole multiples of the size. At most %1$d squares.</string>
     <string name="grid_too_many">That would be too many squares: make them bigger.</string>
     <string name="grid_failed">The grid could not be made.</string>
