@@ -54,11 +54,20 @@ class JoinIndex(values: List<JsonElement?>) {
  * and _ in front (numbered when taken), empty for a feature with no match.
  * The geometry of [other] is not used, so it may be any layer, such as a
  * table of assay results imported with points. In the layer's CRS. Like an
- * imported layer it is saved at once and not undone. Gives the layer and how
- * many features found no match. Throws [MissingField] when either layer
- * lacks its field.
+ * imported layer it is saved at once and not undone. With [matchedOnly] a
+ * feature with no match is left out of the new layer instead. Gives the layer
+ * and how many features found no match. Throws [MissingField] when either
+ * layer lacks its field, and [NoMatch] when [matchedOnly] would leave nothing.
  */
-fun fieldJoinLayer(project: Project, layer: String, field: String, other: String, otherField: String, name: String): Pair<Project.Layer, Int> {
+fun fieldJoinLayer(
+    project: Project,
+    layer: String,
+    field: String,
+    other: String,
+    otherField: String,
+    name: String,
+    matchedOnly: Boolean = false,
+): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     require(project.layers.any { it.name == other }) { "there is no layer $other" }
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -76,15 +85,20 @@ fun fieldJoinLayer(project: Project, layer: String, field: String, other: String
     val used = kept.toMutableSet()
     val named = joined.map { j -> freeField("${other}_${j.name}", used).also { used += it } }
     var leftOut = 0
-    val rows = store.features().map { f ->
+    val rows = store.features().mapNotNull { f ->
         val match = index.first(f.properties[field])?.let { others[it].properties }
         if (match == null) leftOut++
+        if (match == null && matchedOnly) return@mapNotNull null
         val added = joined.indices.associate { i -> named[i] to (match?.get(joined[i].name) ?: JsonNull) }
         f.geometry to (f.properties.filterKeys { it in kept } + added)
     }
+    if (matchedOnly && rows.isEmpty()) throw NoMatch("no feature of $layer matches $other")
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
         joined.forEachIndexed { i, j -> add(buildJsonObject { put("name", named[i]); put("type", j.type.name.lowercase()) }) }
     }.toString()
     return importRows(project, own.geometry ?: "GEOMETRY", srs, described, rows, name) to leftOut
 }
+
+/** Thrown when joining only the features that match would leave none. */
+class NoMatch(message: String) : Exception(message)

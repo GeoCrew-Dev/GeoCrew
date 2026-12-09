@@ -862,6 +862,37 @@ class WorkspaceTest {
     }
 
     @Test
+    fun onlyTheFeaturesThatMatchCanBeJoined() {
+        run(Workspace.CREATE, """{"name": "只留对上的", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "化验", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "编号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验", "name": "编号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验", "name": "品位", "type": "real"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for (n in listOf("S1", "S2", "S3")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "编号": "$n"}}""")
+        }
+        run(Editing.START, """{"layer": "化验"}""")
+        for ((k, g) in listOf("S2" to "0.8", "S7" to "1.5")) {
+            run(Editing.ADD, """{"layer": "化验", "geometry": {"type": "Point", "coordinates": [0, 0]}, "properties": {"编号": "$k", "品位": $g}}""")
+        }
+        run(Editing.SAVE_ALL)
+
+        val about = output(run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "编号", "other": "化验", "other_field": "编号", "name": "对上的", "matched_only": true}"""))
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.int, "S1 and S3 found none")
+        val joined = output(run(Workspace.FEATURES, """{"layer": "对上的"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("S2"), joined.map { it.getValue("点名").jsonPrimitive.content }, "only S2 is kept")
+        assertEquals(0.8, joined.single().getValue("化验_品位").jsonPrimitive.double, 1e-9)
+
+        assertEquals(
+            Workspace.NO_MATCH,
+            (run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "点名", "other": "化验", "other_field": "品位", "matched_only": true}""") as Outcome.Failed).code,
+        )
+    }
+
+    @Test
     fun theApparentDipOfPlanesInASectionIsWorkedOut() {
         fun shown(d: Double, a: Double, az: Double) = apparentDip(d, a, az)?.map { kotlin.math.round(it * 10) / 10 }
         assertEquals(listOf(30.0, 90.0), shown(90.0, 30.0, 90.0), "a section along the dip shows the true dip")

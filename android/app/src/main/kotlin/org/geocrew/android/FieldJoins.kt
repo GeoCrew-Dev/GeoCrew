@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cable
@@ -12,6 +13,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,6 +40,7 @@ import org.geocrew.storage.Workspace
 fun fieldJoinProblem(code: String): Int = when (code) {
     "unsaved" -> R.string.clip_unsaved
     Workspace.NO_FIELD -> R.string.join_fields_no_field
+    Workspace.NO_MATCH -> R.string.join_fields_no_match
     else -> R.string.join_fields_failed
 }
 
@@ -79,6 +83,7 @@ fun FieldJoinDialog(
     var other by remember { mutableStateOf(layers.getOrNull(1)) }
     var otherField by remember { mutableStateOf(joinFieldFor(field, layers.getOrNull(1))) }
     var typedName by remember { mutableStateOf<String?>(null) }
+    var matchedOnly by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val name = typedName ?: stringResource(if (hub) R.string.hub_lines_name else R.string.join_fields_name, layer?.name.orEmpty())
@@ -121,6 +126,7 @@ fun FieldJoinDialog(
                                 put("other_field", of)
                                 put("name", name.trim())
                                 if (hub) put("language", AppLanguage.speaking(context))
+                                if (!hub && matchedOnly) put("matched_only", true)
                             },
                         )
                         running = false
@@ -148,6 +154,17 @@ fun FieldJoinDialog(
                         otherField = joinFieldFor(field, other)
                     }
                     chips(R.string.join_fields_other_field, other?.fields.orEmpty(), otherField) { otherField = it }
+                    if (!hub) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.join_fields_matched_only), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(R.string.join_fields_matched_only_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = matchedOnly, onCheckedChange = { matchedOnly = it; problem = null })
+                    }
                 }
                 OutlinedTextField(
                     value = name,

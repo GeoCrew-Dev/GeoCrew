@@ -1681,8 +1681,9 @@ class Workspace(private val projects: Projects) {
                 "number and a number or text when they read as the same number, so 1 matches \"1.0\" but text \"001\" does not match " +
                 "text \"1\"; empty matches nothing), each field of other but other_field named with other's name and _ " +
                 "in front (numbered when taken), empty for a feature with no match, in the layer's CRS, named name (numbered when " +
-                "taken; the layer's name and _joined unless given). other's geometry is not used. left_out says how many features " +
-                "found no match. Neither layer may have unsaved edits. Saved at once, not undone",
+                "taken; the layer's name and _joined unless given). With matched_only a feature with no match is left out instead " +
+                "(no_match when that leaves none). other's geometry is not used. left_out says how many features found no match. " +
+                "Neither layer may have unsaved edits. Saved at once, not undone",
             Risk.EDIT, JOIN_FIELDS_PARAMS, """{"layer": "采样点", "field": "样号", "other": "化验结果", "other_field": "样品编号"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -1696,9 +1697,12 @@ class Workspace(private val projects: Projects) {
             val otherField = p.getValue("other_field").jsonPrimitive.content
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_joined"
             val leftOut = try {
-                fieldJoinLayer(project, layer, field, other, otherField, name).second
+                val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
+                fieldJoinLayer(project, layer, field, other, otherField, name, matchedOnly).second
             } catch (e: MissingField) {
                 return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NoMatch) {
+                return@WorkspaceAction ActionResult.Failed(NO_MATCH, e.message ?: "no match")
             }
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
@@ -3400,6 +3404,7 @@ class Workspace(private val projects: Projects) {
 
         /** layer.nearest kept no point: none is within the distance asked for. */
         const val NONE_WITHIN = "none_within"
+        const val NO_MATCH = "no_match"
 
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"
@@ -3584,7 +3589,7 @@ class Workspace(private val projects: Projects) {
         private val JOIN_FIELDS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "other": {"type": "string"},
-                "other_field": {"type": "string"}, "name": {"type": "string"}}}""",
+                "other_field": {"type": "string"}, "name": {"type": "string"}, "matched_only": {"type": "boolean"}}}""",
         )
         private val HUB_LINES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],

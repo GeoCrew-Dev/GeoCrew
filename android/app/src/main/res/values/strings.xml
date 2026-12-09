@@ -831,6 +831,9 @@
     <string name="join_fields_body">Copies each saved feature of the layer to a new layer with its values and those of the first feature of the other layer whose field has the same value, such as assay results by sample number. The other layer\'s fields get its name in front. Text matches text with spaces at the ends taken off; when either field holds numbers, they match by value (1 and \"001\"). Features with no match have those fields empty.</string>
     <string name="join_fields_no_layers">Joining needs two layers with fields.</string>
     <string name="join_fields_no_field">That field is no longer there. Pick it again.</string>
+    <string name="join_fields_matched_only">Only the features that match</string>
+    <string name="join_fields_matched_only_hint">Leave out the features with no match instead of keeping them with those fields empty.</string>
+    <string name="join_fields_no_match">No feature matches, so there is nothing to keep.</string>
     <string name="join_fields_failed">The fields could not be joined.</string>
     <plurals name="join_fields_left_out">
         <item quantity="one">Added the layer %1$s; %2$d feature found no match</item>
