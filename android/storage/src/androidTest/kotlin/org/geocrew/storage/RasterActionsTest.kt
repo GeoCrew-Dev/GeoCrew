@@ -646,8 +646,8 @@ class RasterActionsTest {
         // Every second level marked as an index contour, 0 m among them, below 0 counted the same way.
         assertTrue(isIndexContour(200.0, 100.0, 2) && isIndexContour(0.0, 100.0, 2) && isIndexContour(-200.0, 100.0, 2))
         assertTrue(!isIndexContour(100.0, 100.0, 2) && !isIndexContour(-100.0, 100.0, 2) && isIndexContour(250.0, 50.0, 5))
-        assertIs<Outcome.Invalid>(run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "index": 1}"""))
-        assertIs<Outcome.Invalid>(run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "index": 11}"""))
+        assertEquals(RasterActions.CONTOUR_INDEX, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "index": 1}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.CONTOUR_INDEX, (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "index": 11}""") as Outcome.Failed).code)
         val indexed = (run(RasterActions.CONTOUR, """{"name": "高程", "interval": 100, "field": "高程", "layer": "计", "index": 2, "language": "zh"}""") as Outcome.Done).output.jsonObject
         val marked = (run(Workspace.FEATURES, """{"layer": "计"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
             .map { it.jsonObject.getValue("properties").jsonObject }

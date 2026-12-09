@@ -109,7 +109,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "(elevation unless given), named [layer] (numbered when taken; the raster's name and _contours unless given). " +
                 "With [index] ($MIN_INDEX_EVERY to $MAX_INDEX_EVERY), every [index]th level, height 0 among them, is marked 1 in a field " +
                 "计曲线 (index_contour unless [language] is zh; numbered when taken) and the others 0, to draw index contours thicker. " +
-                "Refused for a raster of colours and when the interval makes no level or more than $MAX_CONTOUR_LEVELS; " +
+                "Refused for a raster of colours, for index out of range (contour_index) and when the interval makes no level or more than $MAX_CONTOUR_LEVELS; " +
                 "the raster's file is only read. Saved at once, not undone",
             Risk.EDIT, CONTOUR_PARAMS, """{"name": "高程", "interval": 20, "field": "高程", "layer": "等高线20米", "index": 5, "language": "zh"}""",
         ) { _, p ->
@@ -123,6 +123,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             val layer = p.text("layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${name}_contours"
             try {
                 val index = (p["index"] as? JsonPrimitive)?.intOrNull
+                if (index != null && index !in MIN_INDEX_EVERY..MAX_INDEX_EVERY) {
+                    return@RasterAction ActionResult.Failed(CONTOUR_INDEX, "index contours come every $MIN_INDEX_EVERY to $MAX_INDEX_EVERY levels")
+                }
                 contourLayer(project, name, interval, field, layer, index, p.text("language") ?: "en")
             } catch (e: NotHeights) {
                 return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
@@ -524,6 +527,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val CONTOUR_INTERVAL = "contour_interval"
         const val TOO_MANY_CONTOURS = "too_many_contours"
         const val NO_CONTOURS = "no_contours"
+
+        /** A contour failure: index contours asked for every fewer than 2 or more than 10 levels. */
+        const val CONTOUR_INDEX = "contour_index"
 
         /** raster.sample failures: no such layer, one with unsaved edits, one of lines or areas. */
         const val NO_LAYER = "no_layer"
