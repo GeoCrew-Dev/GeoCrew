@@ -153,7 +153,7 @@
 | backlog：「随机点」可以让点和点至少隔多少米 | CI 通过 | feat(android): keep random points apart |
 | backlog：「沿线等距点」可以在每条线的终点也放一个点 | CI 通过 | feat(android): put a point at the end of each line along it too |
 | backlog：「点抽稀」可以按字段各自抽稀 | CI 通过 | feat(android): thin the points of each value of a field on their own |
-| backlog：「生成网格」可以只要碰到要素的格子 | 已推送，等 CI | feat(android): keep only the grid squares that touch a feature |
+| backlog：「生成网格」可以只要碰到要素的格子 | 第 1 轮 CI 红（局部变量重名编译不过），已修，等 CI | feat(android): keep only the grid squares that touch a feature |
 | backlog：「按位置连接」可以只留落在面里的点 | 已推送，等 CI | feat(android): keep only the points in an area when joining by location |
 | 顺手修：「发到聊天」测试读消息的地方 | CI 通过 | test(android): read where a sent feature is from the message list |
 | 顺手修：按字段拆分的测试把字段类型写错了 | CI 通过 | test(android): add the split test's field as a string |

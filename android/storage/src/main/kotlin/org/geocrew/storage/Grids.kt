@@ -94,10 +94,10 @@ fun gridLayer(
     val (longitude, latitude) = middleOf(Crs.transform(geometries, srs, Crs.LONGITUDE_LATITUDE))
         ?: throw NothingToBuffer("$layer has no feature with a position")
     val metric = localMetres(longitude, latitude)
-    val shapes = Crs.transform(geometries, srs, metric)
-    val (west, south, east, north) = boxOf(shapes) ?: throw NothingToBuffer("$layer has no feature with a position")
+    val measured = Crs.transform(geometries, srs, metric)
+    val (west, south, east, north) = boxOf(measured) ?: throw NothingToBuffer("$layer has no feature with a position")
     val all = gridCells(west, south, east, north, metres)
-    val cells = if (touching) all.zip(touchingCells(all, metres, shapes)).filter { it.second }.map { it.first } else all
+    val cells = if (touching) all.zip(touchingCells(all, metres, measured)).filter { it.second }.map { it.first } else all
     fun xy(x: Double, y: Double) = buildJsonArray { add(JsonPrimitive(x)); add(JsonPrimitive(y)) }
     val shapes: List<JsonObject?> = cells.map { (_, _, x, y) ->
         if (points) {
