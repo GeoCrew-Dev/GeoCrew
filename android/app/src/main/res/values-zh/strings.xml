@@ -718,6 +718,14 @@
     <string name="cut_lengths_no_layers">工程里还没有线图层。</string>
     <string name="cut_lengths_failed">没能切分线。</string>
     <string name="ai_action_layer_cut_lengths">把图层的线切成一段段几米长的线</string>
+    <string name="tool_rotate">旋转</string>
+    <string name="rotate_degrees">顺时针转（度）</string>
+    <string name="rotate_wrong">-360 到 360；逆时针填负数</string>
+    <string name="rotate_zero">转的角度不能是 0，也不能正好是整圈。</string>
+    <string name="rotate_name">%1$s_旋转</string>
+    <string name="rotate_body">把保存过的每个要素复制到新图层里，带上原来的值，绕图层的中心顺时针转这么多度，比如北方向画歪了的草图。逆时针填负数。原图层不变。没保存的修改不算。</string>
+    <string name="rotate_failed">没能旋转这个图层。</string>
+    <string name="ai_action_layer_rotate">把图层的副本绕中心转几度</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

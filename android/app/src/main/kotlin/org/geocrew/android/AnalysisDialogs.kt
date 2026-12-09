@@ -246,6 +246,9 @@ class AnalysisDialogs {
 
     /** Whether the cut lines into lengths dialog (the tool 按长度切分线) is open. */
     var cuttingLengths by mutableStateOf(false)
+
+    /** Whether the rotate dialog (the tool 旋转) is open. */
+    var rotating by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1157,6 +1160,21 @@ fun ShowAnalysisDialogs(
                 onDismiss = { cuttingLengths = false },
                 onDone = { about, name ->
                     cuttingLengths = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (rotating) {
+            RotateDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull.orEmpty().isNotEmpty() }.mapNotNull { it.name() },
+                onDismiss = { rotating = false },
+                onDone = { about, name ->
+                    rotating = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

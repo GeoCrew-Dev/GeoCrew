@@ -779,6 +779,39 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aCopyOfALayerIsTurnedAboutItsMiddle() {
+        fun g(json: String) = Json.parseToJsonElement(json).jsonObject
+        fun xy(o: JsonObject) = o.getValue("coordinates").jsonArray.map { kotlin.math.round(it.jsonPrimitive.double * 1e6) / 1e6 }
+        assertEquals(listOf(1.0, 0.0, 5.0), xy(rotatedGeometry(g("""{"type": "Point", "coordinates": [0, 1, 5]}"""), 90.0)), "north turned clockwise is east")
+        assertEquals(listOf(-1.0, 0.0), xy(rotatedGeometry(g("""{"type": "Point", "coordinates": [0, 1]}"""), -90.0)))
+        assertEquals(listOf(-2.0, -3.0), xy(rotatedGeometry(g("""{"type": "Point", "coordinates": [2, 3]}"""), 180.0)))
+
+        run(Workspace.CREATE, """{"name": "旋转", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.302, 30.6]]}, "properties": {"名称": "L1"}}""")
+        assertEquals("unsaved", (run(Workspace.ROTATE, """{"layer": "路线", "degrees": 90}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_ROTATION, (run(Workspace.ROTATE, """{"layer": "路线", "degrees": 0}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_ROTATION, (run(Workspace.ROTATE, """{"layer": "路线", "degrees": -360}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ROTATE, """{"layer": "空线", "degrees": 10}""") as Outcome.Failed).code)
+        assertIs<Outcome.Failed>(run(Workspace.ROTATE, """{"layer": "路线", "degrees": 400}"""), "at most a whole turn")
+
+        val about = output(run(Workspace.ROTATE, """{"layer": "路线", "degrees": 90}"""))
+        assertTrue(about.getValue("layers").jsonArray.any { it.jsonObject.getValue("name").jsonPrimitive.content == "路线_rotated" })
+        val turned = output(run(Workspace.FEATURES, """{"layer": "路线_rotated"}""")).getValue("features").jsonArray.single().jsonObject
+        assertEquals("L1", turned.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content)
+        val ends = turned.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } }
+        assertEquals(114.301, ends[0][0], 1e-6, "an east-west line turned a quarter runs north-south through its middle")
+        assertEquals(114.301, ends[1][0], 1e-6)
+        assertTrue(ends[0][1] > ends[1][1], "its west end goes north")
+        val half = (ends[0][1] - ends[1][1]) / 2 * 110_860
+        assertEquals(30.6, (ends[0][1] + ends[1][1]) / 2, 1e-6)
+        assertTrue(kotlin.math.abs(half - 95.8) < 1.5, "the same length: half is $half m")
+    }
+
+    @Test
     fun eachLineIsCutIntoPiecesOfALength() {
         fun line(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         fun show(pieces: List<List<DoubleArray>>) = pieces.map { piece -> piece.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 } } }

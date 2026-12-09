@@ -1437,6 +1437,29 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            ROTATE, "Rotate",
+            "Adds a layer to the open project: a copy of the saved features of a layer, with their values, turned degrees clockwise " +
+                "(below 0 anticlockwise; at most 360 either way; not 0 or a whole turn) about the middle of the layer's extent, such " +
+                "as a sketch map drawn with north the wrong way, turned in a projection in metres centred on that middle and taken " +
+                "back into its CRS, named name (numbered when taken; the layer's name and _rotated unless given). Features with no " +
+                "position stay as they are. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ROTATE_PARAMS, """{"layer": "草图", "degrees": 15, "name": "草图_旋转"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val degrees = p.getValue("degrees").jsonPrimitive.content.toDouble()
+            if (degrees % 360.0 == 0.0) return@WorkspaceAction ActionResult.Failed(NO_ROTATION, "a turn of 0 or a whole turn changes nothing")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_rotated"
+            try {
+                rotateLayer(project, layer, degrees, name)
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing with a position")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CUT_LENGTHS, "Cut lines into lengths",
             "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) cut into " +
                 "pieces metres long (at least 1, at most 100000) from its start, the last piece what is left, with the feature's values, " +
@@ -2524,6 +2547,12 @@ class Workspace(private val projects: Projects) {
         /** layer.shift was asked to move a layer neither east nor north. */
         const val NO_SHIFT = "no_shift"
 
+        /** Adds a copy of a layer turned a number of degrees about its middle. */
+        const val ROTATE = "layer.rotate"
+
+        /** layer.rotate was asked to turn a layer by nothing or a whole turn. */
+        const val NO_ROTATION = "no_rotation"
+
         /** Adds a layer of each line of a layer cut into pieces a number of metres long. */
         const val CUT_LENGTHS = "layer.cut_lengths"
 
@@ -2781,6 +2810,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "east", "north"],
                 "properties": {"layer": {"type": "string"}, "east": {"type": "number", "minimum": -100000, "maximum": 100000},
                 "north": {"type": "number", "minimum": -100000, "maximum": 100000}, "name": {"type": "string"}}}""",
+        )
+        private val ROTATE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "degrees"],
+                "properties": {"layer": {"type": "string"}, "degrees": {"type": "number", "minimum": -360, "maximum": 360},
+                "name": {"type": "string"}}}""",
         )
         private val THIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],

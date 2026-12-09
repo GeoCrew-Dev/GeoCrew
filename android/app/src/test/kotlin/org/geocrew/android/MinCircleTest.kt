@@ -75,4 +75,16 @@ class MinCircleTest {
         assertEquals(R.string.buffer_unsaved, cutLengthsProblem("unsaved"))
         assertEquals(R.string.cut_lengths_failed, cutLengthsProblem(null))
     }
+
+    @Test
+    fun aTurnIsTypedInDegreesEitherWay() {
+        assertEquals(-12.5, rotateDegrees("-12.5"))
+        assertEquals(360.0, rotateDegrees("360"))
+        assertNull(rotateDegrees("361"))
+        assertNull(rotateDegrees("北"))
+        assertEquals(R.string.rotate_zero, rotateProblem(Workspace.NO_ROTATION))
+        assertEquals(R.string.shift_nothing, rotateProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.clip_unsaved, rotateProblem("unsaved"))
+        assertEquals(R.string.rotate_failed, rotateProblem(null))
+    }
 }

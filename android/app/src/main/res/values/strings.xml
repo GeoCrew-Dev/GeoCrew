@@ -746,6 +746,14 @@
     <string name="cut_lengths_no_layers">The project has no layer of lines.</string>
     <string name="cut_lengths_failed">The lines could not be cut.</string>
     <string name="ai_action_layer_cut_lengths">Cut the lines of a layer into pieces some metres long</string>
+    <string name="tool_rotate">Rotate</string>
+    <string name="rotate_degrees">Degrees clockwise</string>
+    <string name="rotate_wrong">From -360 to 360; below 0 for anticlockwise</string>
+    <string name="rotate_zero">Turn it by something other than 0 or a whole turn.</string>
+    <string name="rotate_name">%1$s rotated</string>
+    <string name="rotate_body">Copies each saved feature into a new layer with its values, turned this many degrees clockwise about the middle of the layer, such as a sketch map drawn with north the wrong way. Type below 0 for anticlockwise. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="rotate_failed">The layer could not be rotated.</string>
+    <string name="ai_action_layer_rotate">Turn a copy of a layer some degrees about its middle</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

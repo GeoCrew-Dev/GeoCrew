@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.ScreenLockRotation
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SquareFoot
@@ -199,6 +200,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SAMPLE("sample", R.string.menu_analysis, R.string.tool_sample, Icons.Rounded.Colorize),
     SHIFT("shift", R.string.menu_analysis, R.string.tool_shift, Icons.Rounded.OpenWith),
     CUT_LENGTHS("cut_lengths", R.string.menu_analysis, R.string.tool_cut_lengths, Icons.Rounded.ContentCut),
+    ROTATE("rotate", R.string.menu_analysis, R.string.tool_rotate, Icons.Rounded.ScreenRotation),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
