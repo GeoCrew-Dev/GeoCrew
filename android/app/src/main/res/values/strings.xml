@@ -2010,4 +2010,19 @@
         <item quantity="other">Added the layer %1$s; %2$d points had no bearing or distance</item>
     </plurals>
     <string name="ai_action_layer_bearing_points">Place a new point from each point by its bearing and distance fields</string>
+    <string name="tool_locate_along">Place by distance along lines</string>
+    <string name="locate_name">%1$s_placed</string>
+    <string name="locate_layer">Layer of records (a table too)</string>
+    <string name="locate_distance">Field with the distance (metres from the line\'s start)</string>
+    <string name="locate_lines">Layer of lines to place them on</string>
+    <string name="locate_body">For each saved record of the layer, finds the first line of the line layer whose field has the same value and places a point that far along it from its start, with the record\'s values, such as beds placed on a section line by section number and distance. Fields match as in Join fields by value. The parts of a multi-line are walked one after the other. A record with no matching line, no distance, or a distance below 0 or past the line\'s end is left out.</string>
+    <string name="locate_no_layers">A line layer with fields and another layer with fields are needed to place points.</string>
+    <string name="locate_not_lines">The layer to place on needs to be a line layer; please choose again.</string>
+    <string name="locate_nothing">No record could be placed on a line.</string>
+    <string name="locate_failed">Could not place the points along the lines.</string>
+    <plurals name="locate_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d record was not placed</item>
+        <item quantity="other">Added the layer %1$s; %2$d records were not placed</item>
+    </plurals>
+    <string name="ai_action_layer_locate_along">Place points a distance along the lines their field matches</string>
 </resources>

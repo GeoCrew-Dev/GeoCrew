@@ -274,6 +274,7 @@ class AnalysisDialogs {
     var hubLines by mutableStateOf(false)
     var subsetting by mutableStateOf(false)
     var bearingPoints by mutableStateOf(false)
+    var locating by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1320,6 +1321,31 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (locating) {
+            val withFields = layers.mapNotNull { l ->
+                val name = l.name() ?: return@mapNotNull null
+                val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+            }
+            val lineNames = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() }.toSet()
+            LocateAlongDialog(
+                graph = graph,
+                layers = withFields,
+                lines = withFields.filter { it.name in lineNames },
+                onDismiss = { locating = false },
+                onDone = { about, name ->
+                    locating = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.locate_left_out, left, name, left),
+                        )
                     }
                 },
             )

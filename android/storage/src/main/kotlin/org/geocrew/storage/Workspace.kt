@@ -1593,6 +1593,41 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            LOCATE_ALONG, "Place by distance along lines",
+            "Adds a layer of points to the open project: for each saved feature of layer (its geometry not used, so it may be a " +
+                "table), a point the distance in its distance field (metres, a number or text that reads as one) along the first " +
+                "saved line of lines (in its order) whose lines_field matches its field (matched as layer.join_fields does), from the " +
+                "line's start, its parts walked one after the other, such as the beds measured along a section line, with the " +
+                "feature's values, measured in a projection in metres centred on lines, in lines' CRS, named name (numbered when " +
+                "taken; the layer's name and _placed unless given). A feature with no matching line, no distance, or a distance " +
+                "below 0 or past the line's end gets no point; left_out says how many. lines holds lines; neither may have unsaved " +
+                "edits. Saved at once, not undone",
+            Risk.EDIT, LOCATE_ALONG_PARAMS,
+            """{"layer": "分层", "field": "剖面号", "distance": "斜距", "lines": "剖面线", "lines_field": "剖面号"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val lines = p.getValue("lines").jsonPrimitive.content
+            for (l in listOf(layer, lines)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val field = p.getValue("field").jsonPrimitive.content
+            val distance = p.getValue("distance").jsonPrimitive.content
+            val linesField = p.getValue("lines_field").jsonPrimitive.content
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_placed"
+            val leftOut = try {
+                locateAlongLayer(project, layer, field, distance, lines, linesField, name).second
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             JOIN_FIELDS, "Join fields by value",
             "Adds a copy of a layer to the open project: each saved feature of layer, with its values and those of the first saved " +
                 "feature of other (in its order) whose other_field matches its field (text and text when the same once trimmed; a " +
@@ -3168,6 +3203,7 @@ class Workspace(private val projects: Projects) {
         /** Adds a layer of lines from the points of a layer towards the bearing in a field. */
         const val BEARING_LINES = "layer.bearing_lines"
         const val BEARING_POINTS = "layer.bearing_points"
+        const val LOCATE_ALONG = "layer.locate_along"
 
         /** Adds a copy of a layer with the values of another layer's features that share a field's value. */
         const val JOIN_FIELDS = "layer.join_fields"
@@ -3557,6 +3593,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "bearing", "distance"],
                 "properties": {"layer": {"type": "string"}, "bearing": {"type": "string"}, "distance": {"type": "string"},
                 "name": {"type": "string"}}}""",
+        )
+        private val LOCATE_ALONG_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "distance", "lines", "lines_field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "distance": {"type": "string"},
+                "lines": {"type": "string"}, "lines_field": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val SCALE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "factor"],

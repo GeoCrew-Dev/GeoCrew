@@ -625,6 +625,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.HUB_LINES to R.string.ai_action_layer_hub_lines,
     org.geocrew.storage.Workspace.RANDOM_SUBSET to R.string.ai_action_layer_random_subset,
     org.geocrew.storage.Workspace.BEARING_POINTS to R.string.ai_action_layer_bearing_points,
+    org.geocrew.storage.Workspace.LOCATE_ALONG to R.string.ai_action_layer_locate_along,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

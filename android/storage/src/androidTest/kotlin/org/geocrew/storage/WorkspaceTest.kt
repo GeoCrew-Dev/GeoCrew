@@ -2412,6 +2412,52 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aPointIsPlacedTheDistanceInItsFieldAlongTheMatchingLine() {
+        fun at(d: Double) = placeAlong(listOf(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0)), listOf(doubleArrayOf(10.0, 0.0), doubleArrayOf(10.0, 10.0))), d)?.toList()
+        assertEquals(listOf(0.0, 0.0), at(0.0))
+        assertEquals(listOf(5.0, 0.0), at(5.0))
+        assertEquals(listOf(10.0, 5.0), at(15.0), "on into the second part")
+        assertEquals(listOf(10.0, 10.0), at(20.0), "the very end")
+        assertEquals(null, at(20.5), "past the end")
+        assertEquals(null, at(-1.0))
+
+        run(Workspace.CREATE, """{"name": "按里程放点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "分层", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "剖面线", "name": "剖面号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "分层", "name": "剖面号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "分层", "name": "斜距", "type": "string"}""")
+        run(Editing.START, """{"layer": "剖面线"}""")
+        run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[114.30, 30.60], [114.31, 30.60]]}, "properties": {"剖面号": "P1"}}""")
+        run(Editing.START, """{"layer": "分层"}""")
+        for ((n, k, d) in listOf(Triple("L1", "P1", "100"), Triple("L2", " P1 ", "500"), Triple("L3", "P1", "2000"), Triple("L4", "P9", "100"))) {
+            run(Editing.ADD, """{"layer": "分层", "geometry": {"type": "Point", "coordinates": [0, 0]}, "properties": {"点名": "$n", "剖面号": "$k", "斜距": "$d"}}""")
+        }
+        val call = """{"layer": "分层", "field": "剖面号", "distance": "斜距", "lines": "剖面线", "lines_field": "剖面号"}"""
+        assertEquals("unsaved", (run(Workspace.LOCATE_ALONG, call) as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.LOCATE_ALONG, call.replace("\"lines\": \"剖面线\"", "\"lines\": \"分层\"")) as Outcome.Failed).code)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.LOCATE_ALONG, call.replace("\"distance\": \"斜距\"", "\"distance\": \"平距\"")) as Outcome.Failed).code)
+        assertEquals(
+            Workspace.NOTHING_TO_SIMPLIFY,
+            (run(Workspace.LOCATE_ALONG, call.replace("\"field\": \"剖面号\"", "\"field\": \"点名\"")) as Outcome.Failed).code,
+            "no bed's name is a section's number",
+        )
+
+        val about = output(run(Workspace.LOCATE_ALONG, call))
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.int, "L3 is past the end, L4 has no line")
+        val points = output(run(Workspace.FEATURES, """{"layer": "分层_placed"}""")).getValue("features").jsonArray.associate { f ->
+            f.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content to
+                f.jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        }
+        assertEquals(setOf("L1", "L2"), points.keys)
+        val perDegreeEast = 111_320 * kotlin.math.cos(Math.toRadians(30.6))
+        assertEquals(100.0, (points.getValue("L1")[0] - 114.30) * perDegreeEast, 1.0)
+        assertEquals(500.0, (points.getValue("L2")[0] - 114.30) * perDegreeEast, 2.0)
+        assertEquals(30.60, points.getValue("L2")[1], 1e-6)
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

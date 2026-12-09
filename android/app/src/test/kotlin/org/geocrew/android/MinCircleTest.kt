@@ -259,6 +259,14 @@ class MinCircleTest {
         assertEquals(R.string.nearest_no_points, bearingPointProblem(org.geocrew.storage.Workspace.NOT_POINTS))
         assertEquals(R.string.bearing_no_field, bearingPointProblem(org.geocrew.storage.Workspace.NO_FIELD))
         assertEquals(R.string.moved_failed, bearingPointProblem("other"))
+        assertEquals("斜距", alongDistanceField(listOf("剖面号", "斜距", "岩性")))
+        assertEquals("里程_米", alongDistanceField(listOf("剖面号", "里程_米")))
+        assertEquals("Chainage", alongDistanceField(listOf("line", "Chainage")))
+        assertEquals(null, alongDistanceField(listOf("剖面号", "岩性")))
+        assertEquals(R.string.locate_not_lines, locateAlongProblem(org.geocrew.storage.Workspace.NOT_LINES))
+        assertEquals(R.string.locate_nothing, locateAlongProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.join_fields_no_field, locateAlongProblem(org.geocrew.storage.Workspace.NO_FIELD))
+        assertEquals(R.string.locate_failed, locateAlongProblem(null))
     }
 
     @Test

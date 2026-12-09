@@ -1927,4 +1927,18 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没有方位或距离，没推</item>
     </plurals>
     <string name="ai_action_layer_bearing_points">按方位和距离字段从每个点推出一个新点</string>
+    <string name="tool_locate_along">按里程放点</string>
+    <string name="locate_name">%1$s_放点</string>
+    <string name="locate_layer">哪个图层的记录（也可以是表）</string>
+    <string name="locate_distance">里程在哪个字段（米，从线的起点量）</string>
+    <string name="locate_lines">放在哪个线图层上</string>
+    <string name="locate_body">对图层里每条已保存的记录，找到另一个线图层里字段值相同的第一条线，从线的起点沿线量出它的里程，放一个点，带着记录原来的值，比如按剖面号和斜距把分层点放到剖面线上。字段对法和「按字段连接」一样。多部分的线按部分的顺序接着量。没对上线、没填里程、里程是负数或超过线长的记录不放。</string>
+    <string name="locate_no_layers">要有一个带字段的线图层和另一个带字段的图层才能放点。</string>
+    <string name="locate_not_lines">放点的图层要是线图层，请重新选。</string>
+    <string name="locate_nothing">没有一条记录能放到线上。</string>
+    <string name="locate_failed">没能按里程放点。</string>
+    <plurals name="locate_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 条记录没放上</item>
+    </plurals>
+    <string name="ai_action_layer_locate_along">按字段找到线，沿线量出里程放点</string>
 </resources>
