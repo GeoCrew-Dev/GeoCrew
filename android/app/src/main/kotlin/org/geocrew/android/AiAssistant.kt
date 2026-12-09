@@ -620,6 +620,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.KERNEL_DENSITY to R.string.ai_action_layer_kernel_density,
     org.geocrew.storage.Workspace.THIESSEN_MEAN to R.string.ai_action_layer_thiessen_mean,
     org.geocrew.storage.Workspace.NEAREST_NEIGHBOURS to R.string.ai_action_layer_nearest_neighbours,
+    org.geocrew.storage.Workspace.LINE_DENSITY to R.string.ai_action_layer_line_density,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

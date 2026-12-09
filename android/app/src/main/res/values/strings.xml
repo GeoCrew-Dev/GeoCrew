@@ -1956,4 +1956,13 @@
     <string name="neighbour_too_many">Too many points. Split the layer first.</string>
     <string name="neighbour_failed">It could not be worked out.</string>
     <string name="ai_action_layer_nearest_neighbours">Tell whether the points of a layer cluster, keep apart or lie at random</string>
+    <string name="tool_line_density">Line density</string>
+    <string name="line_density_name">%1$s line density</string>
+    <string name="line_density_points">Points to fill in</string>
+    <string name="line_density_lines">Lines to measure</string>
+    <string name="line_density_body">For each saved point, how many kilometres of the saved lines lie within the radius, per square kilometre of the circle, such as how thickly faults cut the ground round each sample. The points go into a new layer with their values and this one; the radius counts in metres, wherever the layers are.</string>
+    <string name="line_density_no_lines">The project has no layer of lines.</string>
+    <string name="line_density_nothing">There is no saved point or line to measure.</string>
+    <string name="line_density_failed">The line density could not be worked out.</string>
+    <string name="ai_action_layer_line_density">Work out how many kilometres of lines lie round each point, per square kilometre</string>
 </resources>

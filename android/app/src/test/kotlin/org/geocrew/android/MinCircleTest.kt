@@ -319,4 +319,14 @@ class MinCircleTest {
         assertEquals("2.5", rows[R.string.neighbour_area], "square kilometres")
         assertEquals("3", rows[R.string.neighbour_ratio])
     }
+
+    @Test
+    fun aLineDensityProblemIsToldInWords() {
+        assertEquals(R.string.clip_unsaved, lineDensityProblem("unsaved"))
+        assertEquals(R.string.sample_no_points, lineDensityProblem(Workspace.NOT_POINTS))
+        assertEquals(R.string.line_density_no_lines, lineDensityProblem(Workspace.NOT_LINES))
+        assertEquals(R.string.line_density_nothing, lineDensityProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.idw_too_many, lineDensityProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.line_density_failed, lineDensityProblem(null))
+    }
 }

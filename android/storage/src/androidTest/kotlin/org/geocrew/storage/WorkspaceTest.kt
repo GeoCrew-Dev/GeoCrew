@@ -2224,6 +2224,38 @@ class WorkspaceTest {
     }
 
     @Test
+    fun howThicklyLinesCutTheGroundRoundPointsIsWorkedOut() {
+        assertEquals(2000.0, lengthWithin(-2000.0, 0.0, 2000.0, 0.0, 0.0, 0.0, 1000.0), 1e-9, "straight through")
+        assertEquals(500.0, lengthWithin(0.0, 0.0, 500.0, 0.0, 0.0, 0.0, 1000.0), 1e-9, "all inside")
+        assertEquals(0.0, lengthWithin(-2000.0, 1500.0, 2000.0, 1500.0, 0.0, 0.0, 1000.0), "a miss")
+        assertEquals(2 * sqrt(1000.0 * 1000 - 600.0 * 600), lengthWithin(-2000.0, 600.0, 2000.0, 600.0, 0.0, 0.0, 1000.0), 1e-9, "a chord")
+        val across = listOf(listOf(doubleArrayOf(-2000.0, 0.0), doubleArrayOf(0.0, 0.0), doubleArrayOf(2000.0, 0.0)))
+        assertEquals(2 / kotlin.math.PI, lineDensity(across, 0.0, 0.0, 1000.0), 1e-9, "two kilometres over π square kilometres")
+        assertEquals("线密度_公里每平方公里", lineDensityField("zh"))
+
+        run(Workspace.CREATE, """{"name": "线密度", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "格点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("格点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        for ((n, xy) in listOf("上" to "114.40, 30.60", "远" to "114.50, 30.60")) {
+            run(Editing.ADD, """{"layer": "格点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.40, 30.59], [114.40, 30.61]]}, "properties": {}}""")
+        assertEquals("unsaved", (run(Workspace.LINE_DENSITY, """{"layer": "格点", "lines": "断层", "metres": 500}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.LINE_DENSITY, """{"layer": "断层", "lines": "断层", "metres": 500}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_LINES, (run(Workspace.LINE_DENSITY, """{"layer": "格点", "lines": "格点", "metres": 500}""") as Outcome.Failed).code)
+        assertEquals(Workspace.BUFFER_DISTANCE, (run(Workspace.LINE_DENSITY, """{"layer": "格点", "lines": "断层", "metres": 0.5}""") as Outcome.Failed).code)
+
+        run(Workspace.LINE_DENSITY, """{"layer": "格点", "lines": "断层", "metres": 500, "language": "zh"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "格点_line_density"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("点名").jsonPrimitive.content }
+        // A fault running north through the point, two kilometres long: a kilometre of it within 500 m, over π / 4 square kilometres.
+        assertEquals(4 / kotlin.math.PI, points.getValue("上").getValue("线密度_公里每平方公里").jsonPrimitive.double, 0.002)
+        assertEquals(0.0, points.getValue("远").getValue("线密度_公里每平方公里").jsonPrimitive.double)
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

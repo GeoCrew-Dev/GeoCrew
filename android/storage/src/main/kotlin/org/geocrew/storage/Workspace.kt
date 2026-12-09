@@ -2165,6 +2165,43 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            LINE_DENSITY, "Line density at points",
+            "Adds a layer of points to the open project: each saved point feature of a layer (a multipoint by its first point), with " +
+                "its values and how many kilometres of the saved lines of another layer (lines) lie within metres of it (at least 1, at " +
+                "most 100000) per square kilometre of that circle, to a thousandth, such as how thickly faults cut the ground round each " +
+                "sample, in a field named in the language given (线密度_公里每平方公里 for zh, line_km_per_km2 for en; numbered when " +
+                "taken; empty for a point with no place), measured in a projection in metres centred on the two layers, in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _line_density unless given). Fails with too_many_points past " +
+                "10000000 segments times points. layer holds points, lines holds lines; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, LINE_DENSITY_PARAMS, """{"layer": "采样点", "lines": "断层", "metres": 1000, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val lines = p.getValue("lines").jsonPrimitive.content
+            val metres = p.getValue("metres").jsonPrimitive.double
+            if (!(metres >= 1 && metres <= MAX_BUFFER_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(BUFFER_DISTANCE, "metres is at least 1 and at most ${MAX_BUFFER_METRES.toInt()}")
+            }
+            for (l in listOf(layer, lines).distinct()) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_line_density"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                lineDensityLayer(project, layer, lines, metres, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to measure")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINE_LENGTH, "Length of lines in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
                 "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
@@ -3127,6 +3164,9 @@ class Workspace(private val projects: Projects) {
         /** How thickly the points of one layer lie round each point of another, by a quartic kernel. */
         const val KERNEL_DENSITY = "layer.kernel_density"
 
+        /** How many kilometres of lines lie round each point of a layer, per square kilometre. */
+        const val LINE_DENSITY = "layer.line_density"
+
         /** The mean of a field of sample points in each area, weighed by the share of the area each one's Thiessen polygon covers. */
         const val THIESSEN_MEAN = "layer.thiessen_mean"
 
@@ -3349,6 +3389,12 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"],
                 "properties": {"layer": {"type": "string"}, "samples": {"type": "string"}, "field": {"type": "string"},
                 "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val LINE_DENSITY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "lines", "metres"],
+                "properties": {"layer": {"type": "string"}, "lines": {"type": "string"},
+                "metres": {"type": "number", "minimum": 1, "maximum": 100000}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val KERNEL_DENSITY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "metres"],

@@ -269,6 +269,7 @@ class AnalysisDialogs {
     var kernel by mutableStateOf(false)
     var thiessenMean by mutableStateOf(false)
     var neighbours by mutableStateOf(false)
+    var lineDensity by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1311,6 +1312,23 @@ fun ShowAnalysisDialogs(
                 onDismiss = { thiessenMean = false },
                 onDone = { about, name ->
                     thiessenMean = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (lineDensity) {
+            fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+            LineDensityDialog(
+                graph = graph,
+                points = kind("POINT"),
+                lines = kind("LINE"),
+                onDismiss = { lineDensity = false },
+                onDone = { about, name ->
+                    lineDensity = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
