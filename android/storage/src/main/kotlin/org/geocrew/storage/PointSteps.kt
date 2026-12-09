@@ -66,7 +66,8 @@ fun pointStepLayer(project: Project, layer: String, order: String?, by: String?,
             last[key] = Triple(1, here, 0.0)
             mapOf(step to JsonPrimitive(1), apart to JsonNull, azimuth to JsonNull, along to JsonPrimitive(0.0))
         } else {
-            val (n, (x0, y0), sum) = before
+            val (n, at, sum) = before
+            val (x0, y0) = at
             val d = hypot(here.first - x0, here.second - y0)
             val total = sum + d
             last[key] = Triple(n + 1, here, total)
