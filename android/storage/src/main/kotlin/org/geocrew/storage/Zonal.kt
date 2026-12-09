@@ -13,7 +13,7 @@ import kotlin.math.floor
 const val MAX_ZONE_PIXELS = 50_000
 
 // The most pixels looked at to find those inside the areas: their boxes on the raster.
-private const val MAX_ZONE_CELLS = 2_000_000L
+internal const val MAX_ZONE_CELLS = 2_000_000L
 
 /** The areas cover more than [MAX_ZONE_PIXELS] pixels of the raster ([pixels], or the cells of their boxes). */
 class TooManyPixels(val pixels: Long) : Exception("more than $MAX_ZONE_PIXELS pixels")

@@ -148,6 +148,16 @@ class MinCircleTest {
     }
 
     @Test
+    fun theRadiusOfAReliefIsCheckedAndAFailureSaysWhy() {
+        assertEquals(100.0, reliefMetres("100"))
+        assertEquals(null, reliefMetres("0"))
+        assertEquals(null, reliefMetres("200000"))
+        assertEquals(R.string.sample_no_points, reliefProblem(RasterActions.NOT_POINTS))
+        assertEquals(R.string.relief_too_many, reliefProblem(RasterActions.TOO_MANY_PIXELS))
+        assertEquals(R.string.relief_failed, reliefProblem(null))
+    }
+
+    @Test
     fun aFailedClimbAlongLinesSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, climbProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, climbProblem(RasterActions.TOO_MANY_POINTS))

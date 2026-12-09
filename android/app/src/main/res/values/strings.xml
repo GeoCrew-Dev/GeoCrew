@@ -846,6 +846,17 @@
         <item quantity="other">Added the layer %1$s; %2$d lines got no height, off the raster or on no data</item>
     </plurals>
     <string name="ai_action_raster_climb">Take how far the lines of a layer climb and descend on a raster</string>
+    <string name="tool_relief">Relief round points</string>
+    <string name="relief_name">%1$s relief</string>
+    <string name="relief_metres">Radius (m)</string>
+    <string name="relief_body">Copies each saved point feature to a new layer with its values and the lowest and highest height of %1$s within the radius of the pixel it lies in, and the difference (the local relief), such as how rugged the ground is round each outcrop. The raster\'s heights should be in metres. Points off the raster, or with no data round them, are left empty. At most %2$d pixels in all.</string>
+    <string name="relief_too_many">That reads too many pixels. Make the radius smaller or use fewer points.</string>
+    <string name="relief_failed">The relief could not be taken.</string>
+    <plurals name="relief_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point got no relief, off the raster or with no data round it</item>
+        <item quantity="other">Added the layer %1$s; %2$d points got no relief, off the raster or with no data round them</item>
+    </plurals>
+    <string name="ai_action_raster_relief">Take a raster\'s lowest and highest height round the points of a layer</string>
     <string name="ai_action_raster_gradient">Take the heights at the ends of the lines of a layer from a raster, with the rise and grade</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>

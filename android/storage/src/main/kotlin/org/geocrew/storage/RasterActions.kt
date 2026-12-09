@@ -340,6 +340,41 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            RELIEF, "Relief round points",
+            "Adds a layer of points to the open project: each saved point feature of layer [layer], with its values and the lowest " +
+                "and highest height of raster [name] (a single band of heights in metres, such as a DEM) in the pixels within [metres] " +
+                "(above 0, at most 100000) of the pixel it lies in, centre to centre, and the difference, the local relief, in fields " +
+                "named in [language] (最低高程, 最高高程, 起伏度 for zh; min_height, max_height, relief for en; numbered when taken); " +
+                "empty for a point off the raster or with no data round it. In the layer's CRS, named [new_layer] (numbered when " +
+                "taken; the layer's name and _relief unless given). left_out says how many points got no relief. Fails with " +
+                "too_many_pixels past 50000 pixels in all. Only for a layer of points without unsaved edits; refused for a raster of " +
+                "colours; the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, RELIEF_PARAMS, """{"name": "高程", "layer": "采样点", "metres": 100, "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.double
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_relief"
+            val language = p.text("language") ?: "en"
+            val leftOut = try {
+                reliefLayer(project, layer, name, metres, made, language).second
+            } catch (e: NotPoints) {
+                return@RasterAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: TooManyPixels) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_PIXELS, e.message ?: "too many pixels")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -433,6 +468,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         /** Adds a copy of a layer of lines, each with its lowest and highest height on the raster and how far it climbs and descends. */
         const val CLIMB = "raster.climb"
 
+        /** Adds a layer of the points of a layer, each with the raster's lowest and highest height round it and their difference. */
+        const val RELIEF = "raster.relief"
+
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
         private val ADD_PARAMS = schema(
@@ -471,6 +509,11 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         private val SLOPE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val RELIEF_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer", "metres"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "metres": {"type": "number", "minimum": 0.01, "maximum": 100000},
+                "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val CLIMB_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer", "metres"],

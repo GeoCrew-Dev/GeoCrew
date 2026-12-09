@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FilterHdr
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatShapes
 import androidx.compose.material.icons.rounded.Forum
@@ -218,6 +219,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     GRADIENT("gradient", R.string.menu_analysis, R.string.tool_gradient, Icons.Rounded.Hiking),
     JOIN_FIELDS("join_fields", R.string.menu_analysis, R.string.tool_join_fields, Icons.Rounded.JoinLeft),
     CLIMB("climb", R.string.menu_analysis, R.string.tool_climb, Icons.Rounded.Stairs),
+    RELIEF("relief", R.string.menu_analysis, R.string.tool_relief, Icons.Rounded.FilterHdr),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

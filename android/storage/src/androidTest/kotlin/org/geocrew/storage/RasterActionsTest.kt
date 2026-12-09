@@ -504,6 +504,64 @@ class RasterActionsTest {
     }
 
     @Test
+    fun theReliefRoundPointsIsTakenFromARaster() {
+        assertEquals(listOf(0 to 0), reliefWindow(10.0, 85.0, 111.0))
+        assertEquals(listOf(0 to 0, -1 to 0, 1 to 0), reliefWindow(100.0, 85.0, 111.0))
+        assertEquals(9, reliefWindow(150.0, 85.0, 111.0).size, "the corners are 140 m away")
+        assertEquals(listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1), reliefWindow(150.0, 85.0, 111.0, 0..4, 0..4), "kept on the raster")
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        val wgs84 = """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        File(outside, "高程.prj").writeText(wgs84)
+        // 300 by 300 pixels: too many round a point to read.
+        val big = File(outside, "大.asc")
+        big.writeText("ncols 300\nnrows 300\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\n" + "1 ".repeat(300).plus("\n").repeat(300))
+        File(outside, "大.prj").writeText(wgs84)
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "起伏", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(big)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((n, xy) in listOf("中" to "116.0025, 40.0025", "边" to "116.0005, 40.0045", "缺" to "116.0045, 40.0005", "外" to "116.01, 40.01")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.RELIEF, """{"name": "高程", "layer": "采样点", "metres": 150}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.RELIEF, """{"name": "坡度", "layer": "采样点", "metres": 150}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.RELIEF, """{"name": "高程", "layer": "钻孔", "metres": 150}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_POINTS, (run(RasterActions.RELIEF, """{"name": "高程", "layer": "路线", "metres": 150}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.RELIEF, """{"name": "影像", "layer": "采样点", "metres": 150}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.TOO_MANY_PIXELS, (run(RasterActions.RELIEF, """{"name": "大", "layer": "采样点", "metres": 100000}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.RELIEF, """{"name": "高程", "layer": "采样点", "metres": 150, "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.content.toInt(), "off the raster")
+        fun values(layer: String): Map<String, List<Double?>> = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associate { p ->
+                p.getValue("点名").jsonPrimitive.content to
+                    listOf("最低高程", "最高高程", "起伏度").map { (p[it] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() }
+            }
+        val wide = values("采样点_relief")
+        assertEquals(listOf(21.0, 43.0, 22.0), wide.getValue("中"), "the nine round it")
+        assertEquals(listOf(10.0, 21.0, 11.0), wide.getValue("边"), "the four of them on the raster")
+        assertEquals(listOf(43.0, 53.0, 10.0), wide.getValue("缺"), "the pixel of no data left out")
+        assertEquals(listOf(null, null, null), wide.getValue("外"))
+
+        val near = (run(RasterActions.RELIEF, """{"name": "高程", "layer": "采样点", "metres": 50, "new_layer": "近", "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(2, near.getValue("left_out").jsonPrimitive.content.toInt(), "by no data, off the raster")
+        assertEquals(listOf(32.0, 32.0, 0.0), values("近").getValue("中"), "its own pixel only")
+    }
+
+    @Test
     fun contoursOfADemAreANewLayerOfLines() {
         // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
         val dem = File(outside, "高程.asc")

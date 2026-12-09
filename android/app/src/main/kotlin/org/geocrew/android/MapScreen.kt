@@ -353,6 +353,7 @@ fun MapScreen(
     var sloping by remember { mutableStateOf(false) }
     var grading by remember { mutableStateOf(false) }
     var climbing by remember { mutableStateOf(false) }
+    var relieving by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1876,6 +1877,7 @@ fun MapScreen(
             MapTool.GRADIENT -> grading = true
             MapTool.JOIN_FIELDS -> analysis.joiningFields = true
             MapTool.CLIMB -> climbing = true
+            MapTool.RELIEF -> relieving = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
@@ -2360,6 +2362,25 @@ fun MapScreen(
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.climb_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (relieving) {
+        ReliefDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { relieving = false },
+            onDone = { about, name ->
+                relieving = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.relief_left_out, left, name, left),
                     )
                 }
             },

@@ -812,6 +812,16 @@
         <item quantity="other">已加图层 %1$s；%2$d 条线没取到高程（不在栅格上或者都落在没有数据的像元上）</item>
     </plurals>
     <string name="ai_action_raster_climb">从栅格算图层中线的累计爬升和下降</string>
+    <string name="tool_relief">点周围起伏度</string>
+    <string name="relief_name">%1$s_起伏度</string>
+    <string name="relief_metres">半径（米）</string>
+    <string name="relief_body">把每个已保存的点复制到新图层，带原来的值，再加上 %1$s 在点所在像元周围这个半径内的最低高程、最高高程和两者之差（起伏度），比如每个露头点周围地形有多陡峻。栅格的高程要以米为单位。不在栅格上、或者周围都没有数据的点是空的。总共最多读 %2$d 个像元。</string>
+    <string name="relief_too_many">要读的像元太多了，把半径改小，或者少选一些点。</string>
+    <string name="relief_failed">没能算出起伏度。</string>
+    <plurals name="relief_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点没算出起伏度（不在栅格上，或者周围都没有数据）</item>
+    </plurals>
+    <string name="ai_action_raster_relief">把栅格在图层中点周围的最低和最高高程取到点上</string>
     <string name="ai_action_raster_gradient">从栅格取图层中线两端的高程，算出高差和坡度</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
