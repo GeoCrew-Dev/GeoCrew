@@ -1873,4 +1873,14 @@
         <item quantity="other">Added the layer %1$s; %2$d features had no usable attitude</item>
     </plurals>
     <string name="ai_action_layer_apparent_dip">Work out the apparent dip of the attitudes of a layer in a section</string>
+    <string name="tool_attitude_mean">Mean attitude</string>
+    <string name="attitude_mean_name">%1$s mean attitudes</string>
+    <string name="attitude_mean_body">Adds a layer with one point for the attitudes of the saved features, or for those of each value of a field, at the middle of them: how many there are, their mean dip direction and dip (the Fisher mean of their poles), Fisher\'s k (how tightly they cluster: the larger, the tighter) and α95 (the cone, in degrees, the true mean lies in, 19 times in 20). Features with no dip direction or dip, or a dip outside 0 to 90, are left out.</string>
+    <string name="attitude_mean_nothing">No saved feature of the layer has a position and a usable dip direction and dip.</string>
+    <string name="attitude_mean_failed">The mean attitude could not be worked out.</string>
+    <plurals name="attitude_mean_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d feature had no usable attitude</item>
+        <item quantity="other">Added the layer %1$s; %2$d features had no usable attitude</item>
+    </plurals>
+    <string name="ai_action_layer_attitude_mean">Work out the mean attitude of a layer, of all or for each value of a field</string>
 </resources>

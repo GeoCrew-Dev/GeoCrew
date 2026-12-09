@@ -194,6 +194,14 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedMeanAttitudeSaysWhy() {
+        assertEquals(R.string.buffer_unsaved, attitudeMeanProblem("unsaved"))
+        assertEquals(R.string.number_no_field, attitudeMeanProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.attitude_mean_nothing, attitudeMeanProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.attitude_mean_failed, attitudeMeanProblem(null))
+    }
+
+    @Test
     fun aFailedWalkingTimeSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, hikeProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, hikeProblem(RasterActions.TOO_MANY_POINTS))

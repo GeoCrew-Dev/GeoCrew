@@ -1623,6 +1623,38 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            ATTITUDE_MEAN, "Mean attitudes",
+            "Adds a layer of points to the open project: the Fisher mean of the planes of fields dip_direction and dip (numbers, " +
+                "or text that reads as one) of the saved features of layer, each counted by its pole in the lower hemisphere, of all " +
+                "of them, or of those of each value of field by (those with no value one more), such as the mean bedding of each " +
+                "rock unit, placed at the mean of their centres, with the value of by, the number of planes, the mean dip direction " +
+                "and dip, Fisher's precision k (empty when every plane is the same) and alpha95, the half-angle in degrees of the " +
+                "cone the true mean lies in at 95% (empty for one plane or planes too scattered), to a tenth, in fields named in the " +
+                "language given (产状数, 平均倾向, 平均倾角, 集中度_k and α95 for zh; attitudes, mean_dip_direction, mean_dip, fisher_k and " +
+                "alpha95 for en; numbered when by has that name), in the layer's CRS, named name (numbered when taken; the layer's " +
+                "name and _attitudes unless given). Features with no position, no value, a dip outside 0 to 90 or a dip direction " +
+                "outside 0 to 360 are left out: left_out says how many. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ATTITUDE_MEAN_PARAMS, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "地层", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val dipDirection = p.getValue("dip_direction").jsonPrimitive.content
+            val dip = p.getValue("dip").jsonPrimitive.content
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_attitudes"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                attitudeMeanLayer(project, layer, dipDirection, dip, by, name, language).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no usable attitude")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             NUMBER, "Number features by a field",
             "Adds a copy of a layer to the open project: each saved feature of layer with its values and a number counting up by 1 " +
                 "from start (1 unless given; at most 1000000000 either way) in a field named in the language given (序号 for zh, " +
@@ -2757,6 +2789,9 @@ class Workspace(private val projects: Projects) {
         /** Adds a copy of a layer with the apparent dip of its planes in a section. */
         const val APPARENT_DIP = "layer.apparent_dip"
 
+        /** Adds a layer of the Fisher mean of the attitudes of a layer, of all or by a field. */
+        const val ATTITUDE_MEAN = "layer.attitude_mean"
+
         /** layer.scale was asked to scale a layer by 1. */
         const val NO_SCALE = "no_scale"
 
@@ -3047,6 +3082,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "azimuth"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "azimuth": {"type": "number", "minimum": 0, "maximum": 360}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val ATTITUDE_MEAN_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
+                "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
+                "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NUMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

@@ -1794,4 +1794,13 @@
         <item quantity="other">已加图层 %1$s；%2$d 个要素的产状不能用</item>
     </plurals>
     <string name="ai_action_layer_apparent_dip">按剖面方位算图层中产状的视倾角</string>
+    <string name="tool_attitude_mean">产状统计</string>
+    <string name="attitude_mean_name">%1$s_产状统计</string>
+    <string name="attitude_mean_body">新建一个图层，已保存要素的产状（或者按一个字段的每个值分开）各算一个点，放在这些要素的中间：有几个产状、平均倾向和平均倾角（按极点算的 Fisher 平均）、集中度 k（越大越集中）和 α95（真平均产状二十次里有十九次落在这么多度的圆锥里）。没有倾向或倾角、倾角不在 0 到 90 之间的要素不算。</string>
+    <string name="attitude_mean_nothing">图层里没有既有位置、倾向倾角又能用的已保存要素。</string>
+    <string name="attitude_mean_failed">没能算出产状统计。</string>
+    <plurals name="attitude_mean_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个要素的产状不能用</item>
+    </plurals>
+    <string name="ai_action_layer_attitude_mean">算图层中产状的平均倾向倾角（可按字段分开）</string>
 </resources>

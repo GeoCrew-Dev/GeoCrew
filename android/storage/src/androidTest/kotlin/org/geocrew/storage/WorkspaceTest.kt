@@ -895,6 +895,63 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theFisherMeanOfTheAttitudesOfALayerIsWorkedOut() {
+        val one = fisherMean(listOf(90.0 to 30.0, 90.0 to 50.0))!!
+        assertEquals(90.0, one.dipDirection, 1e-9)
+        assertEquals(40.0, one.dip, 1e-9, "the poles of 30 and 50 degrees average to 40")
+        assertEquals(32.9, kotlin.math.round(one.k!! * 10) / 10)
+        assertEquals(45.0, kotlin.math.round(one.alpha95!! * 10) / 10)
+        val across = fisherMean(listOf(350.0 to 40.0, 10.0 to 40.0))!!
+        assertEquals(0.0, across.dipDirection, 1e-6, "dip directions either side of north average to north, not 180")
+        assertEquals(39.6, kotlin.math.round(across.dip * 10) / 10)
+        val single = fisherMean(listOf(120.0 to 60.0))!!
+        assertEquals(listOf(120.0, 60.0), listOf(single.dipDirection, single.dip).map { kotlin.math.round(it * 10) / 10 })
+        assertEquals(null, single.k)
+        assertEquals(null, single.alpha95)
+        val same = fisherMean(listOf(45.0 to 20.0, 45.0 to 20.0))!!
+        assertEquals(null, same.k, "planes all the same have no finite k")
+        assertEquals(0.0, same.alpha95)
+        assertEquals(null, fisherMean(emptyList()))
+
+        run(Workspace.CREATE, """{"name": "产状统计", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "产状", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾向", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾角", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "地层", "type": "string"}""")
+        run(Editing.START, """{"layer": "产状"}""")
+        for ((x, d, a, unit) in listOf(
+            listOf("114.30", "90", "\"30\"", "J1"), listOf("114.32", "90", "\"50\"", "J1"),
+            listOf("114.40", "350", "\"40\"", "J2"), listOf("114.42", "10", "\"40\"", "J2"), listOf("114.44", "10", "null", "J2"),
+        )) {
+            run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"倾向": $d, "倾角": $a, "地层": "$unit"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "岩性"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "地层", "language": "zh"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the last J2 has no dip")
+        val made = output(run(Workspace.FEATURES, """{"layer": "产状_attitudes"}""")).getValue("features").jsonArray
+        val rows = made.map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("地层").jsonPrimitive.content }
+        fun value(unit: String, field: String) = rows.getValue(unit)[field]?.jsonPrimitive?.contentOrNull?.toDouble()
+        assertEquals(listOf(2.0, 90.0, 40.0, 32.9, 45.0), listOf("产状数", "平均倾向", "平均倾角", "集中度_k", "α95").map { value("J1", it) })
+        assertEquals(listOf(2.0, 0.0, 39.6, 80.0, 28.3), listOf("产状数", "平均倾向", "平均倾角", "集中度_k", "α95").map { value("J2", it) })
+        val j1 = made.first { it.jsonObject.getValue("properties").jsonObject.getValue("地层").jsonPrimitive.content == "J1" }
+        val x = j1.jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonPrimitive.double
+        assertEquals(114.31, x, 1e-4, "placed between its two points")
+
+        run(Workspace.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "name": "全部", "language": "zh"}""")
+        val all = output(run(Workspace.FEATURES, """{"layer": "全部"}""")).getValue("features").jsonArray
+        assertEquals(1, all.size)
+        assertEquals(4, all[0].jsonObject.getValue("properties").jsonObject.getValue("产状数").jsonPrimitive.int)
+
+        run(Workspace.LAYER_CREATE, """{"name": "空", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "空", "name": "倾向", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "空", "name": "倾角", "type": "real"}""")
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.ATTITUDE_MEAN, """{"layer": "空", "dip_direction": "倾向", "dip": "倾角"}""") as Outcome.Failed).code)
+    }
+
+    @Test
     fun theFeaturesOfALayerAreNumberedByAField() {
         run(Workspace.CREATE, """{"name": "编号", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")

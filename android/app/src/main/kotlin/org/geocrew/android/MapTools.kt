@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.Details
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -228,6 +229,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     JOIN_LOCATION("join_location", R.string.menu_analysis, R.string.tool_join_location, Icons.Rounded.WhereToVote),
     HIKE("hike", R.string.menu_analysis, R.string.tool_hike, Icons.Rounded.DirectionsWalk),
     APPARENT_DIP("apparent_dip", R.string.menu_analysis, R.string.tool_apparent_dip, Icons.Rounded.Details),
+    ATTITUDE_MEAN("attitude_mean", R.string.menu_analysis, R.string.tool_attitude_mean, Icons.Rounded.TrackChanges),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
