@@ -33,8 +33,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -134,7 +136,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  * A new point ([isNew]) is added only by its save, which gets every field that
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
- * changed; [onDelete] deletes it and [onMove] moves it to another layer.
+ * changed; [onDelete] deletes it and [onMove] moves it to another layer;
+ * [onShare] sends it into the team's chat.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS.
  *
@@ -144,7 +147,8 @@ private const val DEGREES_CRS = "EPSG:4490"
  *
  * A layer with dip direction and dip fields (attitudeFields) gets a button
  * that measures them with the phone (ClinometerScreen) and fills them in,
- * the strike too when the layer has it.
+ * the strike too when the layer has it; one with trend and plunge fields
+ * (lineationFields) gets one that measures a lineation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,6 +163,8 @@ fun FeatureForm(
     onDelete: (() -> Unit)?,
     onMove: (() -> Unit)? = null,
     onReshape: (() -> Unit)? = null,
+    // A team project's feature: it can go into the team's chat.
+    onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -218,6 +224,8 @@ fun FeatureForm(
     val openText = stringResource(R.string.attachment_open_with)
     val attitude = remember(fields) { attitudeFields(fields) }
     var measuring by remember { mutableStateOf(false) }
+    val lineation = remember(fields) { lineationFields(fields) }
+    var measuringLine by remember { mutableStateOf(false) }
     // The declination where the feature is, else where the phone was in the last ten minutes; none when neither is known.
     fun declinationHere(): Float? {
         val lon = Degrees.parse(longitude, Degrees.Axis.LONGITUDE) ?: coordinates?.first
@@ -394,6 +402,17 @@ fun FeatureForm(
                             }
                             continue
                         }
+                        if (lineation != null && field.name == lineation.plunge.name) continue
+                        if (lineation != null && field.name == lineation.trend.name) {
+                            // The lineation likewise: trend and plunge side by side, measured with the phone.
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (part in listOf(lineation.trend, lineation.plunge)) {
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f))
+                                }
+                                FilledTonalIconButton(onClick = { measuringLine = true }) { Icon(Icons.Rounded.Straighten, stringResource(R.string.clino_line_title)) }
+                            }
+                            continue
+                        }
                         FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field })
                     }
                     if (attachments != null) {
@@ -451,6 +470,14 @@ fun FeatureForm(
                             Text(stringResource(R.string.draw_reshape))
                         }
                     }
+                    if (onShare != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Forum, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.chat_send_feature))
+                        }
+                    }
                     if (onMove != null) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = onMove, modifier = Modifier.fillMaxWidth()) {
@@ -506,6 +533,21 @@ fun FeatureForm(
                 attitude.strike?.let { texts[it.name] = if (dip == 0) "" else ((direction + 270) % 360).toString() }
             },
             onDismiss = { measuring = false },
+        )
+    }
+    if (measuringLine && lineation != null) {
+        ClinometerScreen(
+            declination = remember { declinationHere() },
+            onRecord = null,
+            line = true,
+            onRecordLine = { l ->
+                measuringLine = false
+                val plunge = wholeDip(l.plunge)
+                // An upright line plunges toward nowhere: no trend.
+                texts[lineation.trend.name] = if (plunge == 90) "" else wholeDirection(l.trend).toString()
+                texts[lineation.plunge.name] = plunge.toString()
+            },
+            onDismiss = { measuringLine = false },
         )
     }
     if (shooting) {

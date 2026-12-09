@@ -1,6 +1,7 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.nio.charset.Charset
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
@@ -122,6 +123,34 @@ internal class Exports(private val dir: File) {
             work.deleteRecursively()
         }
         return out
+    }
+
+    /** Text values GBK cannot hold, as an export in GBK finds them: how many, and up to three of them. */
+    data class Unencodable(val count: Int, val examples: List<String>)
+
+    /**
+     * The text values of the project's layers, or of [layer] alone, that GBK
+     * cannot hold (a rare character, an emoji): an export in GBK leaves those
+     * characters out.
+     */
+    fun unencodable(project: Project, layer: String? = null): Unencodable {
+        val gbk = Charset.forName("GBK").newEncoder()
+        var count = 0
+        val examples = LinkedHashSet<String>()
+        for (l in project.layers.filter { layer == null || it.name == layer }) {
+            val store = project.target(l.name).store
+            val text = store.fields.filter { it.type == FieldType.STRING }.map { it.name }
+            if (text.isEmpty()) continue
+            for (f in store.features()) {
+                for (name in text) {
+                    val value = (f.properties[name] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                    if (gbk.canEncode(value)) continue
+                    count++
+                    if (examples.size < 3) examples += value.take(EXAMPLE_LENGTH)
+                }
+            }
+        }
+        return Unencodable(count, examples.toList())
     }
 
     // [layers] as Shapefiles in folder [out], their text in [encoding]. Shapefile holds one kind of geometry a file, so a layer of mixed
@@ -296,6 +325,9 @@ internal class Exports(private val dir: File) {
     private companion object {
         // The byte order mark CSV starts with, for Excel.
         const val BOM = "\uFEFF"
+
+        // How much of a value an example of one GBK cannot hold shows.
+        const val EXAMPLE_LENGTH = 20
     }
 
     // [name] with the characters no file name takes as "_".

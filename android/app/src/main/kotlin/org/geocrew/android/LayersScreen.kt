@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
@@ -62,6 +63,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -95,16 +97,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -116,6 +121,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -202,6 +208,47 @@ fun countOf(geometry: String?): Int = when {
     else -> R.plurals.points_count
 }
 
+// Where a hillshade can be lit from, in the order the chips show them.
+private val LIGHT_LABELS = listOf(
+    LIGHT_ALL to R.string.raster_light_all,
+    "nw" to R.string.raster_light_nw, "n" to R.string.raster_light_n, "ne" to R.string.raster_light_ne, "e" to R.string.raster_light_e,
+    "se" to R.string.raster_light_se, "s" to R.string.raster_light_s, "sw" to R.string.raster_light_sw, "w" to R.string.raster_light_w,
+)
+
+// The colours a relief can run through, in the order the chips show them.
+private val RAMP_LABELS = listOf(RAMP_TERRAIN to R.string.raster_ramp_terrain, "blue_red" to R.string.raster_ramp_blue_red, "earth" to R.string.raster_ramp_earth)
+
+/**
+ * The heights [raster]'s relief is broken into bands at, typed as a line of
+ * numbers; left empty, a smooth run of colours again.
+ */
+@Composable
+private fun BreaksDialog(raster: RasterInfo, onDismiss: () -> Unit, onDone: (List<Double>) -> Unit) {
+    var text by remember { mutableStateOf(raster.breaks.joinToString(", ", transform = ::breakText)) }
+    val breaks = parseBreaks(text)
+    AppDialog(
+        onDismissRequest = onDismiss,
+        twoPane = true,
+        title = { Text(stringResource(R.string.raster_breaks_title, raster.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.raster_breaks_body, MAX_BREAKS))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.raster_breaks)) },
+                    singleLine = true,
+                    isError = breaks == null,
+                    supportingText = if (breaks == null) ({ Text(stringResource(R.string.raster_breaks_wrong, MAX_BREAKS)) }) else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { breaks?.let(onDone) }, enabled = breaks != null) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** A raster in a line: its format, and its size in pixels. */
 private fun rasterDetail(raster: RasterInfo): String {
     fun text(key: String) = (raster.info[key] as? JsonPrimitive)?.contentOrNull
@@ -266,6 +313,7 @@ fun LayersScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
+    var breaking by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
@@ -291,8 +339,11 @@ fun LayersScreen(
     var showDeleted by remember { mutableStateOf(false) }
     val sync = syncTexts()
     var liking by remember { mutableStateOf<LayerInfo?>(null) }
+    var copying by remember { mutableStateOf<LayerInfo?>(null) }
     var exporting by remember { mutableStateOf<LayerInfo?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
+    // What of the text the last export in GBK could not hold.
+    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LayerInfo?>(null) }
     var styling by remember { mutableStateOf<LayerInfo?>(null) }
@@ -470,6 +521,7 @@ fun LayersScreen(
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
+                                MoreItem(R.string.layer_copy, Icons.Rounded.FileCopy) { copying = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },
                                 MoreItem(R.string.layer_properties, Icons.Rounded.Info) { describing = layer },
                             ) + listOfNotNull(
@@ -534,11 +586,13 @@ fun LayersScreen(
     // A layer's fields change in a project with nothing unsaved: its file is opened again. An attitude is two
     // whole-number fields, dip direction and dip, added one after the other.
     val attitudeNames = attitudeNames()
+    val lineationNames = lineationNames()
     fun changeField(change: FieldChange) = scope.launch {
-        val steps = if (change is FieldChange.Add && change.type == ATTITUDE) {
-            attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
-        } else {
-            listOf(change)
+        val steps = when {
+            change is FieldChange.Add && change.type == ATTITUDE -> attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
+            // A lineation likewise: trend and plunge.
+            change is FieldChange.Add && change.type == LINEATION -> lineationNames.map { FieldChange.Add(change.layer, it, "integer") }
+            else -> listOf(change)
         }
         for (step in steps) {
             val params = buildJsonObject {
@@ -669,7 +723,7 @@ fun LayersScreen(
             }
             if (rasters.isNotEmpty()) {
                 item(key = "rasters") { SectionHeader(stringResource(R.string.raster_section)) }
-                for (raster in rasters) {
+                for ((at, raster) in rasters.withIndex()) {
                     val expanded = folds["raster:${raster.id}"] == true
                     item(key = "raster:${raster.id}") {
                         LayerRow(
@@ -701,7 +755,17 @@ fun LayersScreen(
                                         MoreItem(label, icon, checked = raster.render == render) {
                                             display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("render", render) })
                                         }
-                                    } + listOf(null, MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster }),
+                                    } + listOf(
+                                        // The raster on top is drawn over the others.
+                                        MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
+                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at - 1) })
+                                        },
+                                        MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < rasters.size - 1) {
+                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at + 1) })
+                                        },
+                                        null,
+                                        MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster },
+                                    ),
                                 )
                             },
                         )
@@ -711,6 +775,51 @@ fun LayersScreen(
                             Column(Modifier.animateItem().padding(start = ROW_TEXT, end = 16.dp, bottom = 8.dp)) {
                                 OpacitySlider(raster.opacity) { opacity ->
                                     display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("opacity", opacity.toDouble()) })
+                                }
+                                // A hillshade (alone, or shading a relief) is lit from all sides, or from one, which brings out what runs
+                                // across that light.
+                                val lit = raster.render == RENDER_HILLSHADE || (raster.render == RENDER_RELIEF && raster.shade)
+                                if (raster.single && lit && !raster.missing) {
+                                    Text(stringResource(R.string.raster_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        for ((light, label) in LIGHT_LABELS) {
+                                            FilterChip(
+                                                selected = raster.light == light,
+                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("light", light) }) },
+                                                label = { Text(stringResource(label)) },
+                                            )
+                                        }
+                                    }
+                                }
+                                // A relief runs through one of a few sets of colours, lowest to highest.
+                                if (raster.single && raster.render == RENDER_RELIEF && !raster.missing) {
+                                    Text(stringResource(R.string.raster_ramp), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        for ((ramp, label) in RAMP_LABELS) {
+                                            FilterChip(
+                                                selected = raster.ramp == ramp,
+                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("ramp", ramp) }) },
+                                                label = { Text(stringResource(label)) },
+                                            )
+                                        }
+                                    }
+                                    // Or in bands, one colour each, broken at heights the user types.
+                                    Text(stringResource(R.string.raster_breaks), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (raster.breaks.isEmpty()) stringResource(R.string.raster_breaks_none) else raster.breaks.joinToString(", ", transform = ::breakText),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { breaking = raster }) { Text(stringResource(R.string.raster_breaks_set)) }
+                                    }
+                                    // And shaded by its hillshade, so the slopes show through the colours.
+                                    FilterChip(
+                                        selected = raster.shade,
+                                        onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("shade", !raster.shade) }) },
+                                        label = { Text(stringResource(R.string.raster_shade)) },
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                             }
                         }
@@ -766,6 +875,16 @@ fun LayersScreen(
         }
     }
 
+    breaking?.let { raster ->
+        BreaksDialog(
+            raster = raster,
+            onDismiss = { breaking = null },
+            onDone = { breaks ->
+                breaking = null
+                display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); putJsonArray("breaks") { breaks.forEach { add(it) } } })
+            },
+        )
+    }
     removing?.let { raster ->
         AppDialog(
             onDismissRequest = { removing = null },
@@ -882,7 +1001,12 @@ fun LayersScreen(
                         put("language", AppLanguage.speaking(context))
                     }
                     val done = graph.invoke(Workspace.EXPORT, params)
-                    if (done is Outcome.Done) exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content) else failure = texts.of(done)
+                    if (done is Outcome.Done) {
+                        lostInGbk = unencodableOf(done.output.jsonObject)
+                        exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
+                    } else {
+                        failure = texts.of(done)
+                    }
                 }
             },
             onDismiss = { exporting = null },
@@ -893,7 +1017,7 @@ fun LayersScreen(
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(stringResource(R.string.exported, file.path)) },
+            text = { Text(exportedText(file.path, lostInGbk)) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null
@@ -904,7 +1028,17 @@ fun LayersScreen(
         )
     }
     describing?.let { layer ->
-        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, onDismiss = { describing = null })
+        // The box around its features is read when the dialog opens: it reads every feature.
+        var extent by remember(layer.name) { mutableStateOf<List<Double>?>(null) }
+        var source by remember(layer.name) { mutableStateOf<String?>(null) }
+        LaunchedEffect(layer.name) {
+            val read = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name); put("extent", true) })
+            val info = (read as? Outcome.Done)?.output as? JsonObject
+            extent = info?.get("extent")?.let { it as? JsonArray }
+                ?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+            source = layerSource(info)
+        }
+        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, extent, source, onDismiss = { describing = null })
     }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     if (showDeleted) {
@@ -950,6 +1084,21 @@ fun LayersScreen(
             onReset = {
                 styling = null
                 display(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", JsonObject(emptyMap())) })
+            },
+        )
+    }
+    copying?.let { layer ->
+        val copyName = stringResource(R.string.layer_copy_name, layer.name)
+        RenameLayerDialog(
+            current = freeCopyName(copyName, layers.map { it.name }),
+            existing = layers.map { it.name },
+            title = R.string.layer_copy,
+            confirm = R.string.layer_copy_make,
+            renaming = false,
+            onDismiss = { copying = null },
+            onRename = { to ->
+                copying = null
+                display(Workspace.LAYER_COPY, buildJsonObject { put("layer", layer.name); put("name", to) })
             },
         )
     }
@@ -1254,16 +1403,25 @@ private fun RenameFieldDialog(current: String, existing: List<String>, onDismiss
 
 /** A layer's new name, checked like a new layer's. */
 @Composable
-private fun RenameLayerDialog(current: String, existing: List<String>, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+private fun RenameLayerDialog(
+    current: String,
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    title: Int = R.string.layer_rename,
+    confirm: Int = R.string.save,
+    // false for a new layer's name (a copy's): [current] is only where it starts, and may be kept.
+    renaming: Boolean = true,
+    onRename: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(current) }
     val trimmed = name.trim()
-    val taken = existing.any { it.equals(trimmed, ignoreCase = true) && !it.equals(current, ignoreCase = true) }
+    val taken = existing.any { it.equals(trimmed, ignoreCase = true) && !(renaming && it.equals(current, ignoreCase = true)) }
     val reserved = listOf("gpkg_", "rtree_", "sqlite_", "geocrew_").any { trimmed.startsWith(it, ignoreCase = true) }
-    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && trimmed != current && !taken && !reserved
+    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && (!renaming || trimmed != current) && !taken && !reserved
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
-        title = { Text(stringResource(R.string.layer_rename)) },
+        title = { Text(stringResource(title)) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -1279,9 +1437,18 @@ private fun RenameLayerDialog(current: String, existing: List<String>, onDismiss
                 },
             )
         },
-        confirmButton = { TextButton(onClick = { onRename(trimmed) }, enabled = valid) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = { onRename(trimmed) }, enabled = valid) { Text(stringResource(confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** [wanted], or else it with the first free number after it ("野外点 副本 2"), as a layer copy's name: none of [taken], in any case. */
+internal fun freeCopyName(wanted: String, taken: List<String>): String {
+    fun free(name: String) = taken.none { it.equals(name, ignoreCase = true) }
+    if (free(wanted)) return wanted
+    var n = 2
+    while (!free("$wanted $n")) n++
+    return "$wanted $n"
 }
 
 /** How opaque a layer is, set when the finger lifts: each change is written to the project. */

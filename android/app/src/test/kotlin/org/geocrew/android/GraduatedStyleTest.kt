@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -97,4 +98,54 @@ class GraduatedStyleTest {
         assertEquals(BreakMethod.NATURAL, styleOf(buildJsonObject { put("style", saved) }, Color.Black).method)
         assertNull(styleOf(buildJsonObject { put("style", LayerStyle(Color.Black).json()) }, Color.Black).method, "a style of one colour says none")
     }
+    @Test
+    fun boundsTypedByHandMakeRangesWhenEachIsBigger() {
+        val ramp = listOf(red, blue)
+        val made = manualRanges(listOf("0", " 2.5", "40"), ramp)!!
+        assertEquals(listOf(0.0 to 2.5, 2.5 to 40.0), made.map { it.from to it.to })
+        assertEquals(listOf(red, blue), made.map { it.color })
+        assertNull(manualRanges(listOf("0", "5", "5"), ramp), "each bigger than the one before")
+        assertNull(manualRanges(listOf("10", "5", "20"), ramp))
+        assertNull(manualRanges(listOf("0", "x", "20"), ramp), "numbers only")
+        assertNull(manualRanges(listOf("0", "5"), ramp), "two ranges at least")
+        assertNull(manualRanges((0..10).map { it.toString() }, ramp), "nine at most")
+        // What there is, to change by hand: the first range's start, then each range's end.
+        assertEquals(listOf("0", "2.5", "40"), boundsOf(made))
+        assertEquals(emptyList<String>(), boundsOf(emptyList()))
+    }
+
+    @Test
+    fun aRampColoursAlongAllItsColours() {
+        val green = Color(0xFF00FF00)
+        val ramp = listOf(red, green, blue)
+        assertEquals(red, rampColor(ramp, 0f))
+        assertEquals(green, rampColor(ramp, 0.5f))
+        assertEquals(blue, rampColor(ramp, 1f))
+        assertEquals(red, rampColor(listOf(red), 0.7f))
+        // A new ramp leaves the bounds where they are.
+        val ranges = listOf(StyleRange(0.0, 1.0, red), StyleRange(1.0, 3.0, red), StyleRange(3.0, 9.0, red))
+        val again = recolored(ranges, ramp)
+        assertEquals(ranges.map { it.from to it.to }, again.map { it.from to it.to })
+        assertEquals(listOf(red, green, blue), again.map { it.color })
+        // Ranges worked out from the values take every colour of the ramp too.
+        assertEquals(listOf(red, green, blue), rangesFor(features(0, 3, 6, 9), "depth", 3, BreakMethod.EQUAL, ramp).map { it.color })
+    }
+
+    @Test
+    fun readyMadeRampsGoFromTheirFirstColourToTheirLast() {
+        val yellowMiddle = presetRamp(RampPreset.GREEN_YELLOW_RED, red)
+        assertEquals(3, yellowMiddle.size)
+        assertEquals(Color(0xFFFFEB3B), yellowMiddle[1])
+        val shades = presetRamp(RampPreset.SHADES, blue.copy(alpha = 0.5f))
+        // From light to dark of the layer's own colour, without its see-through.
+        assertEquals(listOf(1f, 1f), shades.map { it.alpha })
+        assertTrue(luminance(shades.first()) > luminance(blue) && luminance(shades.last()) < luminance(blue))
+        assertTrue(luminance(presetRamp(RampPreset.WHITE_BLACK, red).first()) > luminance(presetRamp(RampPreset.WHITE_BLACK, red).last()))
+        // A style whose bounds were typed by hand says so, and reads back so.
+        val style = LayerStyle(Color(0xFF757575), field = "depth", ranges = listOf(StyleRange(0.0, 5.0, red), StyleRange(5.0, 10.0, blue)), method = BreakMethod.MANUAL)
+        assertEquals("manual", style.json().getValue("method").jsonPrimitive.content)
+        assertEquals(BreakMethod.MANUAL, styleOf(buildJsonObject { put("style", style.json()) }, Color.Gray).method)
+    }
+
+    private fun luminance(c: Color) = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
 }

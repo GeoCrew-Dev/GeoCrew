@@ -52,6 +52,12 @@ data class JoinLink(val server: String, val code: String, val pin: String?)
 /** The application: it keeps the app's parts for as long as the process lives. */
 class GeoCrewApplication : Application() {
     val graph by lazy { AppGraph(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Before anything else, so a crash anywhere is written down (see Crashes).
+        Crashes.install(this)
+    }
 }
 
 /**
@@ -68,6 +74,9 @@ class AppGraph(private val app: Application) {
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
     val registry = ActionRegistry()
+
+    /** The map's view tools as actions, reaching the map while it shows. */
+    val mapActions = MapActions()
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
@@ -138,6 +147,7 @@ class AppGraph(private val app: Application) {
         projects.putAwayLeftovers(except = null)
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
+        mapActions.actions.forEach(registry::register)
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
         @Suppress("DEPRECATION") // with all-files access the shared storage is read by path

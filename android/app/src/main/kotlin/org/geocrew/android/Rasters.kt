@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import android.content.Context
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -23,7 +24,10 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.nativelib.GeoCrewNative
+import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.NativeData
+import org.geocrew.storage.RasterActions
+import org.geocrew.storage.fileVersion
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -46,6 +50,14 @@ data class RasterInfo(
     val opacity: Float,
     val info: JsonObject,
     val render: String = RENDER_DEFAULT,
+    /** Where its hillshade is lit from: [LIGHT_ALL] or a direction, n to nw. */
+    val light: String = LIGHT_ALL,
+    /** The colours it runs through when coloured by height: one of [RELIEF_RAMPS]' keys. */
+    val ramp: String = RAMP_TERRAIN,
+    /** The heights it is broken into bands at when coloured by height, lowest first; none for a smooth run of colours. */
+    val breaks: List<Double> = emptyList(),
+    /** Whether its relief is shaded too, by its hillshade lit as [light] says. */
+    val shade: Boolean = false,
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -60,6 +72,106 @@ const val RENDER_DEFAULT = "default"
 const val RENDER_HILLSHADE = "hillshade"
 const val RENDER_RELIEF = "relief"
 
+/** A hillshade lit from all directions; the others are lit from one, as GDAL's azimuth has it (0 north, 90 east). */
+const val LIGHT_ALL = "all"
+val LIGHT_AZIMUTHS = linkedMapOf("n" to 0, "ne" to 45, "e" to 90, "se" to 135, "s" to 180, "sw" to 225, "w" to 270, "nw" to 315)
+
+/**
+ * The colours a raster coloured by height runs through, lowest to highest, as
+ * GDAL's colour map takes them (a percent of the way from its lowest to its
+ * highest value, then red, green, blue): terrain (green lowlands, yellow,
+ * brown, white tops), blue to red, earth (pale sand to dark brown).
+ */
+const val RAMP_TERRAIN = "terrain"
+val RELIEF_RAMPS: Map<String, List<String>> = linkedMapOf(
+    RAMP_TERRAIN to listOf("0% 0 97 71", "20% 16 122 47", "40% 232 215 125", "60% 161 67 0", "80% 130 30 30", "100% 255 255 255"),
+    "blue_red" to listOf("0% 49 54 149", "25% 116 173 209", "50% 255 255 191", "75% 244 109 67", "100% 165 0 38"),
+    "earth" to listOf("0% 246 232 195", "35% 223 194 125", "70% 140 81 10", "100% 84 48 5"),
+)
+
+/** GDAL's colour map for [ramp], no data clear; a ramp it does not know is terrain. */
+fun reliefRamp(ramp: String): String =
+    (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
+
+/**
+ * GDAL's colour map for [ramp] broken into bands at [breaks] (rising): one
+ * colour for each band, taken evenly along the ramp, the lowest band below the
+ * first break and the highest above the last; no data clear. Each band is a
+ * pair of entries of one colour, so nothing is blended but the last
+ * hundredth of a metre (or less) under each break. No breaks is the smooth [reliefRamp].
+ */
+fun bandedRamp(ramp: String, breaks: List<Double>): String {
+    if (breaks.isEmpty()) return reliefRamp(ramp)
+    val stops = (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).map { stop ->
+        val parts = stop.split(' ')
+        parts[0].removeSuffix("%").toDouble() / 100 to parts.drop(1).map { it.toDouble() }
+    }
+    fun colourAt(at: Double): String {
+        val above = stops.indexOfFirst { it.first >= at }.coerceAtLeast(1)
+        val (a, from) = stops[above - 1]
+        val (b, to) = stops[above]
+        val t = if (b > a) ((at - a) / (b - a)).coerceIn(0.0, 1.0) else 0.0
+        return from.zip(to) { x, y -> Math.round(x + (y - x) * t) }.joinToString(" ")
+    }
+    // Below and above any height on Earth.
+    val edges = listOf(-100_000.0) + breaks + 100_000.0
+    val bands = edges.size - 1
+    fun height(h: Double) = String.format(Locale.ROOT, "%.4f", h)
+    return (0 until bands).flatMap { i ->
+        val colour = colourAt(if (bands == 1) 0.0 else i.toDouble() / (bands - 1))
+        val (low, high) = edges[i] to edges[i + 1]
+        listOf("${height(low)} $colour", "${height(high - minOf((high - low) / 2, 0.01))} $colour")
+    }.plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
+}
+
+/** A break as it is typed: 1200, not 1200.0. */
+fun breakText(height: Double): String =
+    if (height == Math.floor(height) && Math.abs(height) < 1e15) height.toLong().toString() else height.toString()
+
+/**
+ * The breaks typed in [text]: heights parted by commas, spaces or 、, put in
+ * order with any typed twice once; none for an empty [text]. Null when one is
+ * not a number or there are more than [MAX_BREAKS].
+ */
+fun parseBreaks(text: String): List<Double>? {
+    val heights = text.split(',', '，', '、', ';', '；', ' ', '\t', '\n').filter { it.isNotBlank() }.map { it.trim().toDoubleOrNull() ?: return null }
+    if (heights.any { !it.isFinite() }) return null
+    return heights.distinct().sorted().takeIf { it.size <= MAX_BREAKS }
+}
+
+/** What tells one set of [breaks] from another in a file's name: nothing for none. */
+fun breaksKey(breaks: List<Double>): String =
+    if (breaks.isEmpty()) "" else "_b" + breaks.joinToString(",").hashCode().toUInt().toString(16)
+
+/** What tells a shaded relief from one that is not, and one light from another, in a file's name: nothing unshaded. */
+fun shadeKey(raster: RasterInfo): String =
+    if (!raster.shade) "" else if (raster.light == LIGHT_ALL) "_shaded" else "_shaded_${raster.light}"
+
+/**
+ * GDAL's arguments that make the pipeline [made] that shades the coloured
+ * relief [relief] by the hillshade [shade]: the colours keep their hue, and
+ * take how light they are from the shade.
+ */
+fun shadedReliefArgs(relief: String, shade: String, made: String): Array<String> =
+    arrayOf("raster", "blend", "--of", "GDALG", "--operator", "hsv-value", "--overlay", shade, relief, made)
+
+/** GDAL's arguments that shade [source] into the pipeline [made], lit as [light] says. */
+fun hillshadeArgs(light: String, source: String, made: String): Array<String> {
+    val azimuth = LIGHT_AZIMUTHS[light]
+    // Lit from several directions, so no slope is lost in a shadow; or from one, which brings out what runs across it.
+    // GDAL scales degrees to metres itself.
+    val how = if (azimuth == null) arrayOf("--variant", "multidirectional") else arrayOf("--azimuth", azimuth.toString())
+    return arrayOf("raster", "hillshade", "--of", "GDALG", *how, source, made)
+}
+
+/**
+ * Whether [raster]'s file is no longer the one the project probed (another file
+ * was put in its place), so it is to be read again before it is drawn. A raster
+ * added before versions were kept has none and is read again once.
+ */
+fun probedAnother(raster: RasterInfo): Boolean =
+    !raster.missing && (raster.info[RasterActions.FILE_VERSION] as? JsonPrimitive)?.contentOrNull != fileVersion(raster.file)
+
 fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonArray.orEmpty().mapNotNull { r ->
     val o = r as? JsonObject ?: return@mapNotNull null
     fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
@@ -72,6 +184,10 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         opacity = text("opacity")?.toFloatOrNull() ?: 1f,
         info = o["info"] as? JsonObject ?: JsonObject(emptyMap()),
         render = text("render") ?: RENDER_DEFAULT,
+        light = text("light")?.takeIf { it in LIGHT_AZIMUTHS } ?: LIGHT_ALL,
+        ramp = text("ramp")?.takeIf { it in RELIEF_RAMPS } ?: RAMP_TERRAIN,
+        breaks = (o["breaks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty(),
+        shade = (o["shade"] as? JsonPrimitive)?.booleanOrNull == true,
     )
 }
 
@@ -139,8 +255,12 @@ object RasterTiles : Interceptor {
         val palette = (raster.info["palette"] as? JsonPrimitive)?.booleanOrNull == true
         val types = bands.mapNotNull { (it["type"] as? JsonPrimitive)?.contentOrNull }
         val how = when {
-            raster.single && raster.render == RENDER_HILLSHADE -> "hillshade"
-            raster.single && raster.render == RENDER_RELIEF -> "relief"
+            // Each light its own pipeline: the native library keeps what it opened by path.
+            raster.single && raster.render == RENDER_HILLSHADE -> if (raster.light == LIGHT_ALL) "hillshade" else "hillshade_${raster.light}"
+            // Each ramp its own too, the terrain one keeping the name it had.
+            // And each set of breaks.
+            raster.single && raster.render == RENDER_RELIEF ->
+                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks) + shadeKey(raster)
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
             else -> return raster.file
@@ -155,20 +275,33 @@ object RasterTiles : Interceptor {
             // version stays: the native library keeps what it opened by path, so a path is never made twice.
             dir.listFiles { f -> f.name.startsWith("${raster.id}-") && !(f.name.contains("-$current.") && f.name.endsWith(".gdalg.json")) }
                 ?.forEach { it.delete() }
-            val args = when (how) {
+            // A shaded relief blends the relief and the hillshade, each its own pipeline, made first.
+            val blended = if (raster.shade && how.startsWith("relief")) {
+                val relief = fileFor(context, raster.copy(shade = false))
+                val shade = fileFor(context, raster.copy(render = RENDER_HILLSHADE))
+                // One of them not made (GDAL could not), the relief as it is.
+                if (!relief.name.contains("-relief") || !shade.name.contains("-hillshade")) return relief
+                shadedReliefArgs(relief.path, shade.path, made.path)
+            } else {
+                null
+            }
+            val args = blended ?: when (how) {
                 "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", raster.file.path, made.path)
-                // Lit from several directions, so no slope is lost in a shadow; GDAL scales degrees to metres itself.
-                "hillshade" -> arrayOf("raster", "hillshade", "--of", "GDALG", "--variant", "multidirectional", raster.file.path, made.path)
-                "relief" -> {
-                    val ramp = File(dir, "relief.txt").apply { writeText(RELIEF_RAMP) }
+                "hillshade" -> hillshadeArgs(LIGHT_ALL, raster.file.path, made.path)
+                else -> if (how.startsWith("hillshade_")) {
+                    hillshadeArgs(raster.light, raster.file.path, made.path)
+                } else if (how.startsWith("relief")) {
+                    val ramp = File(dir, "$how.txt").apply { writeText(bandedRamp(raster.ramp, raster.breaks)) }
                     arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
+                } else {
+                    arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
                 }
-                else -> arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
             }
             // GDAL may raise a warning (a colour for no data in a raster without it) and still write the file: the file is what counts.
             val failure = runCatching { GeoCrewNative.run(args) }.exceptionOrNull()
             if (!made.exists()) {
                 // Shading or colouring that GDAL could not do falls back to the plain way of drawing it.
+                if (raster.shade && raster.render == RENDER_RELIEF) return fileFor(context, raster.copy(shade = false))
                 if (raster.render != RENDER_DEFAULT) return fileFor(context, raster.copy(render = RENDER_DEFAULT))
                 throw failure ?: IllegalStateException("GDAL made no ${made.name}")
             }
@@ -176,13 +309,8 @@ object RasterTiles : Interceptor {
         return made
     }
 
-    // Heights from the lowest to the highest of the raster: green lowlands, yellow, brown, and white at the top.
-    private val RELIEF_RAMP = listOf(
-        "0% 0 97 71", "20% 16 122 47", "40% 232 215 125", "60% 161 67 0", "80% 130 30 30", "100% 255 255 255", "nv 0 0 0 0",
-    ).joinToString("\n", postfix = "\n")
-
     /** The version of [file] the map shows: its size and when it last changed. */
-    fun version(file: File): String = "${file.length().toString(36)}-${file.lastModified().toString(36)}"
+    fun version(file: File): String = fileVersion(file)
 }
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where
@@ -216,6 +344,10 @@ fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File
     for (source in style.sources.filter { it.id.startsWith(RASTER_PREFIX) && it.id !in keep }) {
         style.removeSource(source)
     }
+    // Rasters moved into another order: their layers go and come back in the new one; their sources (and tiles) stay.
+    if (outOfOrder(style.layers.map { it.id }.filter { it.startsWith(RASTER_PREFIX) }, wanted.map { it.second })) {
+        for (layer in style.layers.filter { it.id.startsWith(RASTER_PREFIX) }) style.removeLayer(layer)
+    }
     // From the bottom up, each new one just under [below], so the first ends on top.
     for ((raster, id) in wanted.reversed()) {
         val properties = arrayOf(
@@ -227,17 +359,29 @@ fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File
             shown.setProperties(*properties)
             continue
         }
-        val file = files.getValue(raster.id)
-        RasterTiles.draw(raster.id, file)
-        val (min, max) = zoomsOf(raster)
-        val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
-            raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
-            setMinZoom(min)
-            setMaxZoom(max)
+        if (style.getSource(id) == null) {
+            val file = files.getValue(raster.id)
+            RasterTiles.draw(raster.id, file)
+            val (min, max) = zoomsOf(raster)
+            val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
+                raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
+                setMinZoom(min)
+                setMaxZoom(max)
+            }
+            style.addSource(RasterSource(id, tiles, 256))
         }
-        style.addSource(RasterSource(id, tiles, 256))
         style.addLayerBelow(RasterLayer(id, id).withProperties(*properties), below)
     }
+}
+
+/**
+ * Whether the map's raster layers [shown], bottom up as the style lists them,
+ * are in another order than [wanted] (top first) asks; ones not in both are
+ * left out of the reckoning.
+ */
+fun outOfOrder(shown: List<String>, wanted: List<String>): Boolean {
+    val bottomUp = wanted.reversed().filter { it in shown }
+    return shown.filter { it in bottomUp } != bottomUp
 }
 
 // Map sources and layers of rasters: the prefix, then the raster's id and its file's version.

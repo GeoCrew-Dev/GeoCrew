@@ -12,6 +12,49 @@ import kotlinx.serialization.json.jsonObject
 class MapLabelsTest {
     private fun geometry(json: String): JsonObject = Json.parseToJsonElement(json).jsonObject
 
+    @Test
+    fun aLongLineIsLabelledAgainAlongIt() {
+        assertEquals(listOf(0.5), MapLabels.repeatsAlong(500.0), "a short line once, in the middle")
+        assertEquals(listOf(0.5), MapLabels.repeatsAlong(5_000.0), "two would leave the middle bare: still one")
+        val five = MapLabels.repeatsAlong(10_000.0)
+        assertEquals(5, five.size)
+        assertEquals(0.5, five.first(), "the middle first")
+        assertEquals(listOf(0.1, 0.3, 0.5, 0.7, 0.9), five.sorted().map { Math.round(it * 10) / 10.0 })
+        assertEquals(7, MapLabels.repeatsAlong(1_000_000.0).size, "at most seven")
+        // About 11 km along the equator: five labels, each turned with the line, the first in the middle.
+        val placed = MapLabels.anchors(geometry("""{"type":"LineString","coordinates":[[0,0],[0.1,0]]}"""))
+        assertEquals(5, placed.size)
+        near(0.05, placed.first().first.first, 1e-9)
+        assertTrue(placed.all { it.third == "line" && kotlin.math.abs(it.second) < 1e-9 })
+        assertEquals(1, MapLabels.anchors(geometry("""{"type":"LineString","coordinates":[[0,0],[0.1,0]]}"""), repeat = false).size)
+        assertEquals(1, MapLabels.anchors(geometry("""{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]}""")).size, "an area once")
+    }
+
+    @Test
+    fun labelsShowFromOneOfTheZoomsTheMapHasLayersFor() {
+        assertEquals(0, MapLabels.zoomClass(0))
+        assertEquals(0, MapLabels.zoomClass(10), "below the first, always")
+        assertEquals(11, MapLabels.zoomClass(11))
+        assertEquals(11, MapLabels.zoomClass(13))
+        assertEquals(14, MapLabels.zoomClass(22))
+        assertEquals(0, MapLabels.zoomClass(-3))
+        assertEquals(LabelLook().key, LabelLook(minZoom = 14).key, "the same image at any zoom")
+    }
+
+    @Test
+    fun darkLabelsGetALightHalo() {
+        assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFFFFF.toInt()), "white text, black halo")
+        assertEquals(0xFF000000.toInt(), MapLabels.haloFor(0xFFFFEB3B.toInt()), "yellow is light")
+        assertEquals(0xFFFFFFFF.toInt(), MapLabels.haloFor(0xFF000000.toInt()), "black text, white halo")
+        assertEquals(0xFFFFFFFF.toInt(), MapLabels.haloFor(0xFF1E88E5.toInt()), "blue is dark enough")
+    }
+
+    @Test
+    fun labelsOfAnotherLookAreOtherImages() {
+        assertTrue(LabelLook().key != LabelLook(size = 17f).key)
+        assertTrue(LabelLook().key != LabelLook(color = 0xFF000000.toInt()).key)
+    }
+
     private fun near(expected: Double, actual: Double, within: Double = 1e-9) = assertEquals(expected, actual, within)
 
     @Test
@@ -87,5 +130,39 @@ class MapLabelsTest {
         assertNull(MapLabels.anchor(geometry("""{"type":"Point","coordinates":[0,0]}""")))
         assertNull(MapLabels.anchor(geometry("""{"type":"LineString","coordinates":[[0,0]]}""")))
         assertNull(MapLabels.anchor(null))
+    }
+
+    private fun near(expected: Pair<Double, Double>, actual: Pair<Double, Double>) {
+        near(expected.first, actual.first, 1e-9)
+        near(expected.second, actual.second, 1e-9)
+    }
+
+    @Test
+    fun anAttitudeSymbolRunsAlongTheStrikeWithItsTickTowardTheDip() {
+        // Dipping east: the strike runs north and south, the tick points right, the angle beyond it.
+        val east = MapLabels.attitudeMark(90.0, half = 10.0, tick = 5.0)
+        near(0.0 to 10.0, east.strikeFrom)
+        near(0.0 to -10.0, east.strikeTo)
+        near(5.0 to 0.0, east.tick)
+        near(1.0 to 0.0, east.toward)
+        // Dipping north: the strike runs east and west, the tick points up (y grows downward).
+        val north = MapLabels.attitudeMark(0.0, half = 10.0, tick = 5.0)
+        near(-10.0 to 0.0, north.strikeTo)
+        near(0.0 to -5.0, north.tick)
+        // Dipping south-west: the tick goes left and down; the strike (by the right-hand rule, 135) right and down.
+        val southWest = MapLabels.attitudeMark(225.0, half = 10.0, tick = 5.0)
+        val k = Math.sqrt(0.5)
+        near(-5.0 * k to 5.0 * k, southWest.tick)
+        near(10.0 * k to 10.0 * k, southWest.strikeTo)
+    }
+
+    @Test
+    fun anAttitudeSymbolShowsWholeDegreesAndNoneForALevelBed() {
+        assertEquals(135 to 42, MapLabels.attitudeShown(135.4, 41.6))
+        assertEquals(0 to 30, MapLabels.attitudeShown(359.6, 30.0), "359.6 is read as 0")
+        assertEquals(350 to 90, MapLabels.attitudeShown(-10.0, 95.0), "a direction past north comes round; a dip stays at most 90")
+        assertNull(MapLabels.attitudeShown(120.0, 0.2), "a level bed points nowhere")
+        assertNull(MapLabels.attitudeShown(null, 30.0))
+        assertNull(MapLabels.attitudeShown(120.0, null))
     }
 }

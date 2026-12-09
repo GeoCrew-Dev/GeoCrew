@@ -11,6 +11,7 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -50,12 +51,19 @@ internal object MapLabels {
      * [second] line under it in smaller type (who last edited it, say), and
      * the label images added to [style] that it does not have yet.
      */
-    fun label(features: JsonArray, field: String?, style: Style, density: Float, second: (JsonObject) -> String? = { null }): JsonArray = JsonArray(
+    fun label(
+        features: JsonArray,
+        field: String?,
+        style: Style,
+        density: Float,
+        look: LabelLook = LabelLook(),
+        second: (JsonObject) -> String? = { null },
+    ): JsonArray = JsonArray(
         features.map { feature ->
             val f = feature as? JsonObject ?: return@map feature
             val properties = f["properties"] as? JsonObject ?: return@map feature
-            val image = image(textOf(properties, field), second(f)?.let(::shown), style, density) ?: return@map feature
-            JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)))))
+            val image = image(textOf(properties, field), second(f)?.let(::shown), look, style, density) ?: return@map feature
+            JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)) + (ZOOM to JsonPrimitive(zoomClass(look.minZoom))))))
         },
     )
 
@@ -63,16 +71,29 @@ internal object MapLabels {
     private fun textOf(properties: JsonObject?, field: String?): String? =
         field?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull?.let(::shown) }
 
-    // The name of the label image of [text] over [under], added to [style] the first time; null with neither.
-    private fun image(text: String?, under: String?, style: Style, density: Float): String? {
+    // The name of the label image of [text] over [under] drawn as [look], added to [style] the first time; null with neither.
+    private fun image(text: String?, under: String?, look: LabelLook, style: Style, density: Float): String? {
         if (text == null && under == null) return null
-        val image = PREFIX + text.orEmpty() + (under?.let { "\n$it" } ?: "")
-        if (style.getImage(image) == null) style.addImage(image, draw(text, under, density))
+        val image = PREFIX + look.key + ":" + text.orEmpty() + (under?.let { "\n$it" } ?: "")
+        if (style.getImage(image) == null) style.addImage(image, draw(text, under, look, density))
         return image
     }
 
     /** The property that turns a line's label to run with the line, degrees clockwise. */
     const val ROTATE = "_label_rotate"
+
+    /** The property that says from which map zoom a label shows: one of [ZOOMS]. */
+    const val ZOOM = "_label_zoom"
+
+    /**
+     * The map zooms from which labels can be set to show: always, zoomed in
+     * (a portrait phone shows some 15 km across), zoomed in far (some 2 km).
+     * The map has a label layer for each.
+     */
+    val ZOOMS = listOf(0, 11, 14)
+
+    /** The one of [ZOOMS] that labels set to show from [zoom] on show from: the biggest not past it. */
+    internal fun zoomClass(zoom: Int): Int = ZOOMS.last { it <= zoom.coerceAtLeast(0) }
 
     /** The property that says what a label names: "line" or "area". */
     const val KIND = "_label_kind"
@@ -80,7 +101,8 @@ internal object MapLabels {
     /**
      * Labels for the lines and areas of [features] that have a [field] value,
      * as points: a line's in the middle of its length, turned to run with it
-     * and kept upright; an area's at its centre. The images go into [style];
+     * and kept upright, and on a long line again along it (see [anchors]);
+     * an area's at its centre. The images go into [style];
      * [tag] adds what the map needs to each (its layer's opacity, say).
      */
     fun shapes(
@@ -88,27 +110,31 @@ internal object MapLabels {
         field: String?,
         style: Style,
         density: Float,
+        look: LabelLook = LabelLook(),
         second: (JsonObject) -> String? = { null },
         tag: (JsonObject) -> JsonObject,
     ): List<JsonObject> =
-        features.mapNotNull { feature ->
-            val f = feature as? JsonObject ?: return@mapNotNull null
-            val (at, rotate, kind) = anchor(f["geometry"] as? JsonObject) ?: return@mapNotNull null
-            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), style, density) ?: return@mapNotNull null
-            tag(
-                buildJsonObject {
-                    put("type", "Feature")
-                    putJsonObject("properties") {
-                        put(PROPERTY, image)
-                        put(ROTATE, rotate)
-                        put(KIND, kind)
-                    }
-                    putJsonObject("geometry") {
-                        put("type", "Point")
-                        putJsonArray("coordinates") { add(at.first); add(at.second) }
-                    }
-                },
-            )
+        features.flatMap { feature ->
+            val f = feature as? JsonObject ?: return@flatMap emptyList()
+            val places = anchors(f["geometry"] as? JsonObject).takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
+            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look, style, density) ?: return@flatMap emptyList()
+            places.map { (at, rotate, kind) ->
+                tag(
+                    buildJsonObject {
+                        put("type", "Feature")
+                        putJsonObject("properties") {
+                            put(PROPERTY, image)
+                            put(ROTATE, rotate)
+                            put(KIND, kind)
+                            put(ZOOM, zoomClass(look.minZoom))
+                        }
+                        putJsonObject("geometry") {
+                            put("type", "Point")
+                            putJsonArray("coordinates") { add(at.first); add(at.second) }
+                        }
+                    },
+                )
+            }
         }
 
     /**
@@ -117,9 +143,17 @@ internal object MapLabels {
      * length (of its longest part), along the side there; an area's the centre
      * of its outer ring (of its biggest part), unturned. Null for anything else.
      */
-    internal fun anchor(geometry: JsonObject?): Triple<Pair<Double, Double>, Double, String>? {
-        val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return null
-        val coordinates = geometry["coordinates"] as? JsonArray ?: return null
+    internal fun anchor(geometry: JsonObject?): Triple<Pair<Double, Double>, Double, String>? = anchors(geometry, repeat = false).firstOrNull()
+
+    /**
+     * Where the labels of a feature go, as [anchor] says; with [repeat], a
+     * long line's label again along it, about every [REPEAT_METRES], at most
+     * [MOST_REPEATS] times: the middle one first, then outwards, so the map
+     * keeps the middle one when they are too close to all show.
+     */
+    internal fun anchors(geometry: JsonObject?, repeat: Boolean = true): List<Triple<Pair<Double, Double>, Double, String>> {
+        val type = (geometry?.get("type") as? JsonPrimitive)?.contentOrNull ?: return emptyList()
+        val coordinates = geometry["coordinates"] as? JsonArray ?: return emptyList()
         fun positions(e: JsonElement?): List<Pair<Double, Double>> = (e as? JsonArray).orEmpty().mapNotNull { p ->
             val xy = p as? JsonArray ?: return@mapNotNull null
             val x = (xy.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
@@ -135,23 +169,28 @@ internal object MapLabels {
         return when (type) {
             "LineString", "MultiLineString" -> {
                 val line = if (type == "LineString") positions(coordinates) else coordinates.map(::positions).maxByOrNull(::length).orEmpty()
-                if (line.size < 2) return null
+                if (line.size < 2) return emptyList()
                 val k = scale(line)
-                var left = length(line) / 2
-                for ((a, b) in line.zipWithNext()) {
-                    val step = hypot((b.first - a.first) * k, b.second - a.second)
-                    if (step >= left && step > 0) {
-                        val t = left / step
-                        val at = (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
-                        // On a conformal map the side runs at this angle from east, counterclockwise; MapLibre turns clockwise.
-                        var rotate = -Math.toDegrees(atan2(b.second - a.second, (b.first - a.first) * k))
-                        if (rotate > 90) rotate -= 180
-                        if (rotate < -90) rotate += 180
-                        return Triple(at, rotate, "line")
+                val total = length(line)
+                // The point [distance] along the line, turned with the side there.
+                fun along(distance: Double): Triple<Pair<Double, Double>, Double, String>? {
+                    var left = distance
+                    for ((a, b) in line.zipWithNext()) {
+                        val step = hypot((b.first - a.first) * k, b.second - a.second)
+                        if (step >= left && step > 0) {
+                            val t = left / step
+                            val at = (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
+                            // On a conformal map the side runs at this angle from east, counterclockwise; MapLibre turns clockwise.
+                            var rotate = -Math.toDegrees(atan2(b.second - a.second, (b.first - a.first) * k))
+                            if (rotate > 90) rotate -= 180
+                            if (rotate < -90) rotate += 180
+                            return Triple(at, rotate, "line")
+                        }
+                        left -= step
                     }
-                    left -= step
+                    return null
                 }
-                null
+                repeatsAlong(if (repeat) total * METRES_PER_DEGREE else 0.0).mapNotNull { along(total * it) }
             }
             "Polygon", "MultiPolygon" -> {
                 // The rings of the polygon, or of the multipolygon's biggest part: its outline first, then its holes.
@@ -161,11 +200,11 @@ internal object MapLabels {
                     coordinates.map { part -> (part as? JsonArray).orEmpty().map(::positions) }.maxByOrNull { abs(signedArea(it.firstOrNull().orEmpty())) }.orEmpty()
                 }
                 val ring = rings.firstOrNull().orEmpty()
-                if (ring.size < 3) return null
+                if (ring.size < 3) return emptyList()
                 val area = signedArea(ring)
                 if (area == 0.0) {
                     val open = if (ring.first() == ring.last()) ring.dropLast(1) else ring
-                    return Triple(open.map { it.first }.average() to open.map { it.second }.average(), 0.0, "area")
+                    return listOf(Triple(open.map { it.first }.average() to open.map { it.second }.average(), 0.0, "area"))
                 }
                 // The centroid of the ring, by the shoelace formula.
                 var cx = 0.0
@@ -177,10 +216,29 @@ internal object MapLabels {
                 }
                 val centroid = (cx / (6 * area)) to (cy / (6 * area))
                 // A bent area's centroid may lie outside it, or in a hole: then a point inside instead.
-                Triple(if (inside(rings, centroid)) centroid else pointInside(rings) ?: centroid, 0.0, "area")
+                listOf(Triple(if (inside(rings, centroid)) centroid else pointInside(rings) ?: centroid, 0.0, "area"))
             }
-            else -> null
+            else -> emptyList()
         }
+    }
+
+    // About how far apart a long line's labels are, and how many there are at most.
+    private const val REPEAT_METRES = 2_000.0
+    private const val MOST_REPEATS = 7
+
+    // A degree of latitude, near enough to space labels by.
+    private const val METRES_PER_DEGREE = 111_320.0
+
+    /**
+     * Where along a line [metres] long its labels go, as shares of its length:
+     * the middle alone for a short line; an odd number spread evenly for a
+     * long one, the middle first, then outwards in pairs.
+     */
+    internal fun repeatsAlong(metres: Double): List<Double> {
+        var n = (metres / REPEAT_METRES).toInt().coerceIn(1, MOST_REPEATS)
+        if (n % 2 == 0) n -= 1
+        val middle = n / 2
+        return (0 until n).sortedBy { abs(it - middle) * 2 + if (it < middle) 0 else 1 }.map { (it + 0.5) / n }
     }
 
     /**
@@ -228,6 +286,135 @@ internal object MapLabels {
         if (ring.size < 3) 0.0 else (ring.zipWithNext() + (ring.last() to ring.first())).sumOf { (a, b) -> a.first * b.second - b.first * a.second } / 2
 
     /**
+     * Where an attitude symbol's parts go, in dp from its point, x to the
+     * right and y down on a map with north up: the short line along the
+     * strike, from [strikeFrom] to [strikeTo] (the strike by the right-hand
+     * rule); the tick from the point to [tick], toward the dip; and [toward],
+     * one dp toward the dip, the way the dip angle is set off from the tick.
+     */
+    internal data class AttitudeMark(
+        val strikeFrom: Pair<Double, Double>,
+        val strikeTo: Pair<Double, Double>,
+        val tick: Pair<Double, Double>,
+        val toward: Pair<Double, Double>,
+    )
+
+    private const val STRIKE_HALF = 11.0
+    private const val TICK = 6.0
+
+    /** The symbol of a plane dipping toward [dipDirection] (degrees clockwise from north). */
+    internal fun attitudeMark(dipDirection: Double, half: Double = STRIKE_HALF, tick: Double = TICK): AttitudeMark {
+        fun toward(bearing: Double, length: Double): Pair<Double, Double> {
+            val r = Math.toRadians(bearing)
+            return length * sin(r) to -length * cos(r)
+        }
+        val strike = toward(dipDirection - 90, half)
+        return AttitudeMark(-strike.first to -strike.second, strike, toward(dipDirection, tick), toward(dipDirection, 1.0))
+    }
+
+    /**
+     * The attitude symbols of the points of [features] whose [dipDirection]
+     * and [dip] fields hold numbers, as points with their images added to
+     * [style]: each in the colour [colorOf] gives its properties (as an ARGB
+     * int). Drawn for a map with north up, and turned with the map. [tag]
+     * adds what the map needs to each (its layer's opacity, say).
+     */
+    fun attitudes(
+        features: JsonArray,
+        dipDirection: String,
+        dip: String,
+        style: Style,
+        density: Float,
+        colorOf: (JsonObject?) -> Int,
+        tag: (JsonObject) -> JsonObject,
+    ): List<JsonObject> = features.mapNotNull { feature ->
+        val f = feature as? JsonObject ?: return@mapNotNull null
+        val geometry = f["geometry"] as? JsonObject ?: return@mapNotNull null
+        if ((geometry["type"] as? JsonPrimitive)?.contentOrNull != "Point") return@mapNotNull null
+        val xy = geometry["coordinates"] as? JsonArray ?: return@mapNotNull null
+        val x = (xy.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val y = (xy.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val properties = f["properties"] as? JsonObject
+        fun number(field: String) = (properties?.get(field) as? JsonPrimitive)?.contentOrNull?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val (direction, angle) = attitudeShown(number(dipDirection), number(dip)) ?: return@mapNotNull null
+        val color = colorOf(properties)
+        val image = "attitude:$direction:$angle:$color"
+        if (style.getImage(image) == null) style.addImage(image, drawAttitude(direction, angle, color, density))
+        tag(
+            buildJsonObject {
+                put("type", "Feature")
+                putJsonObject("properties") { put(PROPERTY, image) }
+                putJsonObject("geometry") {
+                    put("type", "Point")
+                    putJsonArray("coordinates") { add(x); add(y) }
+                }
+            },
+        )
+    }
+
+    /**
+     * The whole degrees an attitude symbol shows for [dipDirection] and [dip]:
+     * the direction 0 to 359, the dip 0 to 90. Null without both, or for a
+     * level bed (dip 0), which has no direction to point.
+     */
+    internal fun attitudeShown(dipDirection: Double?, dip: Double?): Pair<Int, Int>? {
+        if (dipDirection == null || dip == null) return null
+        val angle = wholeDip(dip)
+        if (angle == 0) return null
+        return wholeDirection((dipDirection % 360 + 360) % 360) to angle
+    }
+
+    // The symbol of an attitude in [color], its lines with a white rim and the dip angle in white with a dark halo.
+    private fun drawAttitude(direction: Int, dip: Int, color: Int, density: Float): Bitmap {
+        val mark = attitudeMark(direction.toDouble())
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 11f * density
+            typeface = Typeface.DEFAULT_BOLD
+            this.color = Color.WHITE
+        }
+        val textHalo = Paint(text).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * density
+            strokeJoin = Paint.Join.ROUND
+            this.color = Color.BLACK
+        }
+        val number = dip.toString()
+        val metrics = text.fontMetrics
+        val w = text.measureText(number)
+        val h = metrics.descent - metrics.ascent
+        // The angle beyond the tick's end, clear of it.
+        val off = (TICK * density + 2 * density + hypot(w, h) / 2).toFloat()
+        val reach = maxOf(STRIKE_HALF * density, off + hypot(w, h) / 2.0) + 3 * density
+        val size = ceil(2 * reach).toInt()
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        fun at(p: Pair<Double, Double>) = (c + p.first * density).toFloat() to (c + p.second * density).toFloat()
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.WHITE
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        val line = Paint(rim).apply {
+            this.color = color
+            strokeWidth = 2f * density
+        }
+        val (ax, ay) = at(mark.strikeFrom)
+        val (bx, by) = at(mark.strikeTo)
+        val (tx, ty) = at(mark.tick)
+        for (paint in listOf(rim, line)) {
+            canvas.drawLine(ax, ay, bx, by, paint)
+            canvas.drawLine(c, c, tx, ty, paint)
+        }
+        val cx = c + (mark.toward.first * off).toFloat()
+        val cy = c + (mark.toward.second * off).toFloat()
+        val baseline = cy - (metrics.ascent + metrics.descent) / 2
+        canvas.drawText(number, cx - w / 2, baseline, textHalo)
+        canvas.drawText(number, cx - w / 2, baseline, text)
+        return bitmap
+    }
+
+    /**
      * The mark of a feature with a conflict to settle (protocol v1 6.5): an
      * amber disc with a white exclamation mark and a white rim. GeoCrew's own
      * mark, drawn over the map, not a field of the feature.
@@ -251,22 +438,23 @@ internal object MapLabels {
     }
 
     // [text] in white bold over [under] in smaller, plainer type, each with a dark halo to read on any map.
-    private fun draw(text: String?, under: String?, density: Float): Bitmap {
+    private fun draw(text: String?, under: String?, look: LabelLook, density: Float): Bitmap {
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 13f * density
+            textSize = look.size * density
             typeface = Typeface.DEFAULT_BOLD
-            color = Color.WHITE
+            color = look.color
         }
         val small = Paint(fill).apply {
-            textSize = 11f * density
+            textSize = look.size * SECOND_LINE * density
             typeface = Typeface.DEFAULT
-            color = Color.rgb(230, 230, 230)
+            // White labels keep their softer grey second line.
+            color = if (look.color == Color.WHITE) Color.rgb(230, 230, 230) else look.color
         }
         fun halo(paint: Paint) = Paint(paint).apply {
             style = Paint.Style.STROKE
             strokeWidth = 3f * density
             strokeJoin = Paint.Join.ROUND
-            color = Color.BLACK
+            color = haloFor(look.color)
         }
         val lines = listOfNotNull(text?.let { it to fill }, under?.let { it to small })
         val margin = 3f * density
@@ -284,4 +472,24 @@ internal object MapLabels {
         }
         return bitmap
     }
+
+    // The second line's type, as a share of the first's.
+    private const val SECOND_LINE = 11f / 13f
+
+    /**
+     * The halo around a label in [color] (ARGB): black around a light colour,
+     * white around a dark one, so the text stands out from the map either way.
+     */
+    internal fun haloFor(color: Int): Int {
+        val r = (color shr 16) and 0xff
+        val g = (color shr 8) and 0xff
+        val b = color and 0xff
+        return if (0.299 * r + 0.587 * g + 0.114 * b < 128) Color.WHITE else Color.BLACK
+    }
+}
+
+/** How a layer's labels are drawn: their type [size] in dp and their [color] (ARGB), from map zoom [minZoom] on. */
+internal data class LabelLook(val size: Float = 13f, val color: Int = Color.WHITE, val minZoom: Int = 0) {
+    /** What tells label images of this look from others: the zoom they show from does not change the image. */
+    val key: String get() = "${size}_${Integer.toHexString(color)}"
 }

@@ -11,6 +11,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -23,6 +26,8 @@ import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.sync.FieldDef
 import org.geocrew.core.sync.FieldValue
 import org.geocrew.core.sync.LayerSpec
+import org.geocrew.core.sync.MyAccess
+import org.geocrew.core.sync.Narrowed
 import org.geocrew.core.sync.PulledConflict
 import org.geocrew.core.sync.PulledLayer
 import org.geocrew.core.sync.PulledRow
@@ -65,6 +70,9 @@ internal class ProjectSync(
 
     /** A layer the workspace cannot take: one whose features are of mixed kinds (backlog: GEOMETRY layers). */
     class Unsupported(val layer: String) : Exception("layer $layer mixes points, lines and areas")
+
+    // The server's max_file_size, as the push in hand has it.
+    private var limit = 0L
 
     /** What a push did: changes the server has, changes it refused (all so far), conflicts it recorded, and files still to upload. */
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
@@ -112,11 +120,15 @@ internal class ProjectSync(
      * [thumbsFor] at most, so the team sees a photo as soon as its row is in
      * (protocol v1 9.3); then the changes; then the original files for
      * [originalsFor], the rest going on from where it stopped the next time.
+     * Files the server refused as over its limit are not sent again while its
+     * limit stays [maxFileSize] (protocol v1 9.2); once it changes, they are.
      */
-    fun push(batch: Int, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
+    fun push(batch: Int, maxFileSize: Long, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
         // The structure first (protocol v1 7.4): what the workspace has not taken waits, the rest goes.
         sendStructure()
         project.data { Sending.prepare(it, SharedSchema.unsent(it, project)) }
+        project.data { Outbox.limitNow(it, maxFileSize) }
+        limit = maxFileSize
         sendFiles(thumbs = true, until = System.currentTimeMillis() + thumbsFor)
         var sent = 0
         var conflicts = 0
@@ -137,8 +149,10 @@ internal class ProjectSync(
     // The files waiting, thumbnails or originals, until the clock passes [until]. One gone from the phone, or not
     // the file its hash names, can never go: it waits no more.
     private fun sendFiles(thumbs: Boolean, until: Long) {
+        val tooLarge = project.data(Outbox::tooLarge).files
         for ((sha, type) in project.data { Outbox.uploads(it, thumbs) }) {
             if (System.currentTimeMillis() > until) return
+            if (sha in tooLarge) continue
             val file = AttachmentFiles.fileOf(project.attachments, sha, type)
             val sent = if (!file.isFile) {
                 Sent.BROKEN
@@ -147,8 +161,10 @@ internal class ProjectSync(
                     client.sendFile(account.workspace, account.token, file, sha, type, until)
                 } catch (e: ServerError) {
                     // Over the server's max_file_size (protocol v1 9.2): only this file waits, the ones after it still go.
+                    // It is not sent again till the limit changes.
                     if (e.code == "too_large") {
                         Log.w(TAG, "file $sha is over the server's limit: it waits")
+                        project.data { Outbox.refusedTooLarge(it, sha, limit) }
                         continue
                     }
                     // Refused (a member who may edit nothing, an archived workspace): the files wait, the changes and the pull go on.
@@ -197,8 +213,80 @@ internal class ProjectSync(
             queueBackfill(made)
             done += backfillOrLater(batch)
         }
+        narrow()
         fetchThumbs(until = System.currentTimeMillis() + thumbsFor)
         return done
+    }
+
+    /**
+     * The rows this member no longer sees taken off the phone (protocol v1 10.4 step 2), as [queueNarrowing] left
+     * them: on the layers no longer seen and those showing one's own rows only, the rows other members made, with
+     * their attachments, conflicts and the attachments waiting for them. What stays: this member's own rows; rows
+     * whose maker is not known; rows with changes still to send, their own or their attachments', the changes
+     * marked as refused (4.6) rather than lost; and the rows of a layer the team deleted, hidden here for a restore.
+     * Done once all of it went: a pull cut short does it again.
+     */
+    private fun narrow() {
+        val narrowed = project.data { narrowing(it) } ?: return
+        val member = account.member
+        val ids = narrowed.hidden + narrowed.ownOnly
+        val layers = project.layers.filter { it.id in ids }
+        val waiting = project.data { ds ->
+            Outbox.ensureRows(ds)
+            HashSet<String>().apply {
+                if (has(ds, ProjectFormat.OUTBOX_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE}").mapNotNullTo(this) { it["row"] }
+                if (has(ds, ProjectFormat.SENDING_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.SENDING_TABLE}").mapNotNullTo(this) { it["row"] }
+            }
+        }
+        val gone = HashSet<String>()
+        for (layer in layers) {
+            // As (fid + 0): GDAL takes a column named fid for the feature id and leaves it out of the fields.
+            val theirs = project.data { ds ->
+                rows(ds, "SELECT (fid + 0) AS row_fid, uuid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layer.id)} AND owner IS NOT NULL AND owner <> ${quote(member)}")
+            }.mapNotNull { r -> r["row_fid"]?.toLongOrNull()?.let { fid -> r["uuid"]?.let { fid to it } } }
+            if (theirs.isEmpty()) continue
+            val store = project.target(layer.name).store
+            val kept = HashSet<String>()
+            val left = ArrayList<String>()
+            val dropped = HashSet<String>()
+            store.begin()
+            try {
+                for ((fid, uuid) in theirs) {
+                    val attachments = store.attachments(fid).map { it.id }
+                    val changes = (attachments + uuid).filter { it in waiting }
+                    if (changes.isNotEmpty()) {
+                        kept += changes
+                        continue
+                    }
+                    if (store.feature(fid) != null) {
+                        store.setAttachments(fid, emptyList())
+                        store.delete(fid)
+                    }
+                    left += uuid
+                    dropped += attachments
+                }
+                store.commit()
+            } catch (e: Exception) {
+                runCatching { store.rollback() }
+                throw e
+            }
+            gone += left
+            project.data { ds ->
+                Sending.refuse(ds, kept, REFUSED_UNSEEN)
+                for (chunk in left.chunked(500)) {
+                    val which = chunk.joinToString { quote(it) }
+                    ds.sql("DELETE FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layer.id)} AND uuid IN ($which)")
+                    if (has(ds, ProjectFormat.CONFLICTS_TABLE)) ds.sql("DELETE FROM ${ProjectFormat.CONFLICTS_TABLE} WHERE layer_id = ${quote(layer.id)} AND row IN ($which)")
+                }
+                if (has(ds, ProjectFormat.SYSTEM_ROWS_TABLE)) {
+                    for (chunk in dropped.chunked(500)) ds.sql("DELETE FROM ${ProjectFormat.SYSTEM_ROWS_TABLE} WHERE uuid IN (${chunk.joinToString { quote(it) }})")
+                }
+            }
+        }
+        project.data { ds ->
+            dropPendingAttachments(ds, gone, narrowed.hidden)
+            ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.NARROWED_KEY)}")
+        }
     }
 
     /** Marks [layers] to be pulled again from the start by the next [pull] (see the companion's queueBackfill). */
@@ -244,6 +332,12 @@ internal class ProjectSync(
         writeLayerProps(page.layers)
         val rows = writeRows(page.rows, page.seq)
         writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
+        // Attachment rows waiting for features that will not come: deleted rows' (save while this phone itself still has
+        // a deletion or restoration of the row to send), and deleted layers'. One restored comes again with its next change.
+        val waiting = project.data(Outbox::waiting)
+        val gone = page.rows.filter { it.deleted && it.layer != Outbox.ATTACHMENTS && Outbox.DELETED !in waiting[it.id].orEmpty() }.mapTo(HashSet()) { it.id }
+        val layersGone = page.layers.filter { it.deleted }.mapTo(HashSet()) { it.id }
+        project.data { ds -> dropPendingAttachments(ds, gone, layersGone) }
         keepConflicts(page.conflicts)
         // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
         followDeletions(page.layers, restored = false)
@@ -753,6 +847,56 @@ internal class ProjectSync(
                 ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
             }
         }
+
+        /**
+         * Drops the attachment rows waiting for their features ([ProjectFormat.PENDING_ATTACHMENTS_TABLE]) that hang on
+         * a row in [gone] or on any row of a layer in [layers]: those features will not come. Others wait on.
+         */
+        fun dropPendingAttachments(ds: org.geocrew.nativelib.VectorDataset, gone: Set<String>, layers: Set<String>) {
+            if (gone.isEmpty() && layers.isEmpty()) return
+            ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
+            for (p in rows(ds, "SELECT uuid, row FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}")) {
+                val fields = runCatching { Json.parseToJsonElement(p.getValue("row")!!).jsonObject["fields"] as? JsonObject }.getOrNull() ?: continue
+                fun text(field: String) = (fields[field] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (text("target_row") in gone || text("target_layer") in layers) {
+                    ds.sql("DELETE FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE} WHERE uuid = ${quote(p.getValue("uuid")!!)}")
+                }
+            }
+        }
+
+        /**
+         * Marks the rows [narrowed] took out of this member's sight to go from [project]'s phone with its next [pull]
+         * (protocol v1 10.4 step 2), with a narrowing not done yet as access [now] leaves it: a layer seen again
+         * keeps its rows. Called whenever the access changes, before it is kept.
+         */
+        fun queueNarrowing(project: Project, narrowed: Narrowed, now: MyAccess) {
+            project.data { ds ->
+                val all = (narrowing(ds) ?: Narrowed()).plus(narrowed, now)
+                if (all.isEmpty()) {
+                    ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.NARROWED_KEY)}")
+                } else {
+                    val json = buildJsonObject {
+                        put("hidden", buildJsonArray { all.hidden.sorted().forEach { add(JsonPrimitive(it)) } })
+                        put("own", buildJsonArray { all.ownOnly.sorted().forEach { add(JsonPrimitive(it)) } })
+                    }
+                    ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.NARROWED_KEY)}, ${quote(json.toString())})")
+                }
+            }
+        }
+
+        // The narrowing queued and not done yet; null for none.
+        private fun narrowing(ds: org.geocrew.nativelib.VectorDataset): Narrowed? {
+            val value = rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.NARROWED_KEY)}").firstOrNull()?.get("value") ?: return null
+            val o = runCatching { Json.parseToJsonElement(value).jsonObject }.getOrNull() ?: return null
+            fun ids(key: String) = runCatching { o[key]?.jsonArray?.mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.contentOrNull } }.getOrNull().orEmpty()
+            return Narrowed(ids("hidden"), ids("own")).takeUnless { it.isEmpty() }
+        }
+
+        private fun has(ds: org.geocrew.nativelib.VectorDataset, table: String): Boolean =
+            rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+
+        // Why a change of a row this member no longer sees stays unsent (protocol v1 4.6), as the server would say it.
+        private const val REFUSED_UNSEEN = "forbidden: this member no longer sees the row"
 
         private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
             rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")

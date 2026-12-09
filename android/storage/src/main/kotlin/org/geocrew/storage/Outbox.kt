@@ -6,11 +6,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Saved
@@ -258,9 +264,60 @@ internal object Outbox {
         ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.SYSTEM_ROWS_TABLE} (uuid, seq) VALUES (${quote(uuid)}, $seq)")
     }
 
-    /** How many attachment files wait to be uploaded. */
-    fun filesWaiting(ds: VectorDataset): Int =
-        if (!exists(ds, ProjectFormat.UPLOADS_TABLE)) 0 else rows(ds, "SELECT COUNT(*) AS n FROM ${ProjectFormat.UPLOADS_TABLE}").first()["n"]?.toIntOrNull() ?: 0
+    /** How many attachment files wait to be uploaded: the ones over the server's limit ([tooLarge]) not among them. */
+    fun filesWaiting(ds: VectorDataset): Int {
+        if (!exists(ds, ProjectFormat.UPLOADS_TABLE)) return 0
+        val all = rows(ds, "SELECT COUNT(*) AS n FROM ${ProjectFormat.UPLOADS_TABLE}").first()["n"]?.toIntOrNull() ?: 0
+        return all - filesTooLarge(ds)
+    }
+
+    /** The files the server refused as over its limit, kept with the limit it had then (protocol v1 9.2). */
+    data class TooLarge(val limit: Long, val files: Set<String>)
+
+    /** The files waiting that the server refused as over its limit, and that limit; none, with 0. */
+    fun tooLarge(ds: VectorDataset): TooLarge {
+        val value = rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.TOO_LARGE_KEY)}").firstOrNull()?.get("value")
+            ?: return TooLarge(0, emptySet())
+        return runCatching {
+            val o = Json.parseToJsonElement(value).jsonObject
+            TooLarge(o.getValue("limit").jsonPrimitive.long, o.getValue("files").jsonArray.mapTo(HashSet()) { it.jsonPrimitive.content })
+        }.getOrElse { TooLarge(0, emptySet()) }
+    }
+
+    /** How many of the files waiting are over the server's limit ([tooLarge]). */
+    fun filesTooLarge(ds: VectorDataset): Int {
+        val files = tooLarge(ds).files
+        if (files.isEmpty() || !exists(ds, ProjectFormat.UPLOADS_TABLE)) return 0
+        return rows(ds, "SELECT sha FROM ${ProjectFormat.UPLOADS_TABLE}").count { it["sha"] in files }
+    }
+
+    /** File [sha] was refused as over the server's limit, [limit] then: it is not sent again while the limit stays. */
+    fun refusedTooLarge(ds: VectorDataset, sha: String, limit: Long) {
+        val had = tooLarge(ds)
+        putTooLarge(ds, TooLarge(limit, (if (had.limit == limit) had.files else emptySet()) + sha))
+    }
+
+    /**
+     * The server's limit is [limit] now: when it is not the one the files over it were refused at, they are tried
+     * again. A limit not known (0 or less) changes nothing.
+     */
+    fun limitNow(ds: VectorDataset, limit: Long) {
+        if (limit <= 0) return
+        val had = tooLarge(ds)
+        if (had.files.isNotEmpty() && had.limit != limit) putTooLarge(ds, TooLarge(limit, emptySet()))
+    }
+
+    private fun putTooLarge(ds: VectorDataset, t: TooLarge) {
+        if (t.files.isEmpty()) {
+            ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.TOO_LARGE_KEY)}")
+            return
+        }
+        val value = buildJsonObject {
+            put("limit", t.limit)
+            put("files", JsonArray(t.files.sorted().map(::JsonPrimitive)))
+        }
+        ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.TOO_LARGE_KEY)}, ${quote(value.toString())})")
+    }
 
     /** The files waiting to be uploaded, thumbnails or originals, oldest first: hash and type. */
     fun uploads(ds: VectorDataset, thumbs: Boolean): List<Pair<String, String>> =
@@ -273,6 +330,8 @@ internal object Outbox {
     /** File [sha] is up, or can never go: no longer waiting. */
     fun uploaded(ds: VectorDataset, sha: String) {
         ds.sql("DELETE FROM ${ProjectFormat.UPLOADS_TABLE} WHERE sha = ${quote(sha)}")
+        val big = tooLarge(ds)
+        if (sha in big.files) putTooLarge(ds, big.copy(files = big.files - sha))
     }
 
     /**

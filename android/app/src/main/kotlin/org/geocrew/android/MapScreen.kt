@@ -1,9 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.ShareLocation
-import java.time.Instant
-import androidx.compose.runtime.mutableStateMapOf
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -50,6 +46,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
@@ -57,6 +54,7 @@ import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Straighten
@@ -79,9 +77,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.hypot
@@ -140,8 +141,11 @@ import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Crs
 import org.geocrew.storage.Projects
+import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
+import org.geocrew.storage.fileVersion
+import org.geocrew.storage.holdsParts
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -267,6 +271,8 @@ fun MapScreen(
     // Cancelling a drawing that has changes asks first.
     var cancellingDrawing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    // A team project's feature on its way into the chat: its layer, fid and what it is called.
+    var sendingToChat by remember { mutableStateOf<Triple<String, Long, String>?>(null) }
     // The selected feature's attachments, once read (feature.attachments).
     var selectedFiles by remember { mutableStateOf<List<JsonObject>?>(null) }
     LaunchedEffect(selected) {
@@ -280,6 +286,7 @@ fun MapScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     // The project's rasters, under its layers.
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
+    val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
     val convert: suspend (String, String, Double, Double) -> Pair<Double, Double>? = { from, to, x, y ->
@@ -336,6 +343,21 @@ fun MapScreen(
     var measured by remember { mutableStateOf(emptyList<LatLng>()) }
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
+    var summing by remember { mutableStateOf(false) }
+    var contouring by remember { mutableStateOf(false) }
+
+    // Whether the raster values to points dialog (the tool 栅格取值到点) is open.
+    var sampling by remember { mutableStateOf(false) }
+    var profiling by remember { mutableStateOf(false) }
+    var zoning by remember { mutableStateOf(false) }
+    var sloping by remember { mutableStateOf(false) }
+    var grading by remember { mutableStateOf(false) }
+    var climbing by remember { mutableStateOf(false) }
+    var hiking by remember { mutableStateOf(false) }
+    var relieving by remember { mutableStateOf(false) }
+    var routing by remember { mutableStateOf(false) }
+    // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
+    val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
     // A code from the web console's QR code, brought here by the link.
     var webLoginCode by remember { mutableStateOf<String?>(null) }
@@ -363,12 +385,16 @@ fun MapScreen(
     // Saving a finished track: which layer it goes into (or a new track layer), then its form.
     var trackPicking by remember { mutableStateOf(false) }
     var clinometer by remember { mutableStateOf(false) }
+    var lineationMeter by remember { mutableStateOf(false) }
+    var satellites by remember { mutableStateOf(false) }
     var trackNaming by remember { mutableStateOf(false) }
     var trackLayer by remember { mutableStateOf<String?>(null) }
     var discardingTrack by remember { mutableStateOf(false) }
     var ai by remember { mutableStateOf(false) }
     var aiModel by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<File?>(null) }
+    // What of the text the last export in GBK could not hold.
+    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     val syncFailures = syncTexts()
     val syncedText = stringResource(R.string.team_synced)
     val dissolvedText = stringResource(R.string.sync_archived)
@@ -391,6 +417,9 @@ fun MapScreen(
     val addedText = stringResource(R.string.place_added)
     val outsideText = stringResource(R.string.position_outside)
     val movedText = stringResource(R.string.moved)
+    val bufferedText = stringResource(R.string.buffer_done)
+    val checkedText = stringResource(R.string.check_done)
+    val coveredText = stringResource(R.string.coverage_done)
     val changeLayerText = stringResource(R.string.change_layer)
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
@@ -598,7 +627,7 @@ fun MapScreen(
             val bearing = Math.round(map.cameraPosition.bearing)
             if (bearing == labelBearing) return@addOnCameraMoveListener
             labelBearing = bearing
-            map.style?.getLayer("$SHAPE_LABELS-line")?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
+            for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
         }
         coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
         // A picture for the home screen only once the map has been drawn in full.
@@ -653,26 +682,43 @@ fun MapScreen(
                     PropertyFactory.circleStrokeWidth(2f),
                 ).withFilter(isType("Point")),
             )
-            // Point names to the right of the points; MapLibre keeps them from piling up.
+            // Attitude symbols over the points of layers whose style asks for them, drawn for north up and turned with the map.
+            // Their images and opacity come from the features, as the labels' do.
+            style.addSource(GeoJsonSource(ATTITUDE_MARKS))
             style.addLayer(
-                SymbolLayer(POINT_LABELS, POINT_SOURCE).withProperties(
+                SymbolLayer(ATTITUDE_MARKS, ATTITUDE_MARKS).withProperties(
                     PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
-                    PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
                     PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"))),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                ),
             )
+            // Point names to the right of the points; MapLibre keeps them from piling up. A layer for each zoom labels
+            // can be set to show from (MapLabels.ZOOMS), so the map hides them below it without the labels being made again.
+            for (zoom in MapLabels.ZOOMS) {
+                style.addLayer(
+                    SymbolLayer(labelLayer(POINT_LABELS, zoom), POINT_SOURCE).withProperties(
+                        PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
+                        PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
+                        PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                    ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+                )
+            }
             // Names of lines (turned with them, so they turn with the map) and of areas (upright on the screen).
             style.addSource(GeoJsonSource(SHAPE_LABELS))
             for ((kind, alignment) in listOf("line" to Property.ICON_ROTATION_ALIGNMENT_MAP, "area" to Property.ICON_ROTATION_ALIGNMENT_VIEWPORT)) {
-                style.addLayer(
-                    SymbolLayer("$SHAPE_LABELS-$kind", SHAPE_LABELS).withProperties(
-                        PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                        PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(map.cameraPosition.bearing) else Expression.literal(0f)),
-                        PropertyFactory.iconRotationAlignment(alignment),
-                        PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                    ).withFilter(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind))),
-                )
+                for (zoom in MapLabels.ZOOMS) {
+                    style.addLayer(
+                        SymbolLayer(labelLayer("$SHAPE_LABELS-$kind", zoom), SHAPE_LABELS).withProperties(
+                            PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                            PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(map.cameraPosition.bearing) else Expression.literal(0f)),
+                            PropertyFactory.iconRotationAlignment(alignment),
+                            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                        ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind)), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+                    )
+                }
             }
             // Features with conflicts to settle (protocol v1 6.5): a mark above each, over the labels and clear of them.
             // Its image and opacity come from the feature, as a label's do: with constant ones MapLibre drew no icon.
@@ -776,6 +822,16 @@ fun MapScreen(
     // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
     LaunchedEffect(styleLoads, rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
+        // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
+        val replaced = withContext(Dispatchers.IO) { rasters.filter { probedAnother(it) && reprobed.add(it.id + "@" + fileVersion(it.file)) } }
+        if (replaced.isNotEmpty()) {
+            val refreshed = replaced.count { graph.invoke(RasterActions.REFRESH, buildJsonObject { put("name", it.name) }) is Outcome.Done }
+            if (refreshed > 0) {
+                reload()
+                return@LaunchedEffect
+            }
+        }
         val files = withContext(Dispatchers.IO) {
             if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
             rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
@@ -830,7 +886,7 @@ fun MapScreen(
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
         if (collections.isEmpty()) {
-            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
+            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
             return@LaunchedEffect
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
@@ -846,7 +902,7 @@ fun MapScreen(
                 val field = labelField(look, collection)
                 // Under its name, who last edited it, while that shows.
                 val who = editors[l.name()].orEmpty()
-                val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density) { fidOf(it)?.let(who::get) } else own
+                val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density, look.labelLook()) { fidOf(it)?.let(who::get) } else own
                 labelled.map { tagged(it.jsonObject, index, look, opacity) }
             },
         )
@@ -860,15 +916,36 @@ fun MapScreen(
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
             if ((l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT") return@flatMap emptyList()
             val collection = collections[l.name()] ?: return@flatMap emptyList()
-            val field = labelField(styleOf(l, layerColor(madeIndex(l))), collection)
+            val look = styleOf(l, layerColor(madeIndex(l)))
+            val field = labelField(look, collection)
             val who = editors[l.name()].orEmpty()
             if (field == null && who.isEmpty()) return@flatMap emptyList()
             val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
             val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
-            MapLabels.shapes(features, field, style, density, second = { f -> fidOf(f)?.let(who::get) }) { label ->
+            MapLabels.shapes(features, field, style, density, look.labelLook(), second = { f -> fidOf(f)?.let(who::get) }) { label ->
                 JsonObject(label + ("properties" to JsonObject((label["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
             }
         }
+        // The attitude symbols of point layers whose style asks for them.
+        val attitudes = layers.reversed().flatMap { l ->
+            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
+            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull != "POINT") return@flatMap emptyList()
+            val look = styleOf(l, layerColor(madeIndex(l)))
+            if (!look.attitude) return@flatMap emptyList()
+            val collection = collections[l.name()] ?: return@flatMap emptyList()
+            val fields = attitudeFields(formFields(collection)) ?: return@flatMap emptyList()
+            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
+            val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
+            MapLabels.attitudes(features, fields.dipDirection.name, fields.dip.name, style, density, { look.colorFor(it).toArgb() }) { mark ->
+                JsonObject(mark + ("properties" to JsonObject((mark["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(
+            buildJsonObject {
+                put("type", "FeatureCollection")
+                put("features", JsonArray(attitudes))
+            }.toString(),
+        )
         // A mark above each feature with a conflict to settle: over a point, over a line's or an area's label place.
         val marks = layers.flatMap { l ->
             if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
@@ -1352,9 +1429,9 @@ fun MapScreen(
 
     fun northUp() = scope.launch { mapView.awaitMap().resetNorth() }
 
-    fun goTo(longitude: Double, latitude: Double) = scope.launch {
+    fun goTo(longitude: Double, latitude: Double, zoom: Double? = null) = scope.launch {
         val map = mapView.awaitMap()
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), maxOf(map.cameraPosition.zoom, 15.0)))
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), zoom ?: maxOf(map.cameraPosition.zoom, 15.0)))
     }
 
     // To where the phone is: the map's last position at once, else one asked for.
@@ -1480,11 +1557,67 @@ fun MapScreen(
         addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { graph.tracks.discard() }
     }
 
+    // A step of the track asked for as an action: as its buttons do it; null when done, else why not.
+    fun trackStep(step: TrackStep): String? {
+        val now = graph.tracks.track.value
+        val own = now?.takeIf { it.projectId == projectId }
+        return when {
+            projectId == null -> MapActions.NO_MAP
+            now != null && own == null -> MapActions.TRACK_ELSEWHERE
+            step == TrackStep.START -> {
+                if (own == null) requestTrack()
+                null
+            }
+            own == null -> MapActions.NO_TRACK
+            step == TrackStep.PAUSE -> null.also { graph.tracks.pause() }
+            step == TrackStep.RESUME -> null.also { resumeTrack() }
+            else -> null.also { finishTrack() }
+        }
+    }
+
     fun measure(mode: MeasureMode) {
         placing = false
         drawing = null // one tool at a time
         measuring = mode
         measured = emptyList()
+    }
+
+    // A measurement asked for as an action: shown with the measuring tool, as if tapped point by point; its length (m),
+    // area (m²) or azimuth (°), or null while a point is being placed or a shape drawn, which it would throw away.
+    fun measureShown(mode: MeasureMode, points: List<LatLng>): Double? {
+        if (placing || drawing != null) return null
+        measure(mode)
+        measured = points
+        return when (mode) {
+            MeasureMode.DISTANCE -> lengthOf(points)
+            MeasureMode.AREA -> areaOf(points)
+            MeasureMode.AZIMUTH -> azimuthOf(points[0], points[1])
+            MeasureMode.PICK -> 0.0
+        }
+    }
+
+    // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
+    // the screen; each as this screen has it now.
+    val showEverything by rememberUpdatedState({ showAll() })
+    val moveTo by rememberUpdatedState({ longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) })
+    val turnNorth by rememberUpdatedState({ northUp() })
+    val stepTrack by rememberUpdatedState(::trackStep)
+    val measureOnMap by rememberUpdatedState(::measureShown)
+    DisposableEffect(graph) {
+        val control = object : MapControl {
+            override suspend fun showAll() = showEverything().join()
+
+            override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
+
+            override suspend fun northUp() = turnNorth().join()
+
+            override suspend fun track(step: TrackStep): String? = withContext(Dispatchers.Main) { stepTrack(step) }
+
+            override suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double? =
+                withContext(Dispatchers.Main) { measureOnMap(mode, points.map { (longitude, latitude) -> LatLng(latitude, longitude) }) }
+        }
+        graph.mapActions.map = control
+        onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
     // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
@@ -1616,7 +1749,10 @@ fun MapScreen(
     // The whole project, in a format chosen from the list.
     fun export(format: String) = once {
         when (val outcome = graph.invoke(Workspace.EXPORT, buildJsonObject { put("format", format); put("language", AppLanguage.speaking(context)) })) {
-            is Outcome.Done -> exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
+            is Outcome.Done -> {
+                lostInGbk = unencodableOf(outcome.output.jsonObject)
+                exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
+            }
             else -> failure = texts.of(outcome)
         }
     }
@@ -1651,6 +1787,7 @@ fun MapScreen(
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
                 val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, attributionText.takeIf { key != null }, density)
+                lostInGbk = null
                 if (file != null) exported = file else failure = screenshotFailedText
             }
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
@@ -1661,6 +1798,8 @@ fun MapScreen(
             MapTool.AZIMUTH -> measureOrStop(MeasureMode.AZIMUTH)
             MapTool.PICK -> measureOrStop(MeasureMode.PICK)
             MapTool.CLINOMETER -> clinometer = true
+            MapTool.LINEATION -> lineationMeter = true
+            MapTool.GNSS -> satellites = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
             MapTool.SHARE_POSITION -> {
@@ -1674,6 +1813,98 @@ fun MapScreen(
                 }
             }
             MapTool.CONVERT -> converting = true
+            MapTool.STATISTICS -> summing = true
+            MapTool.BUFFER -> analysis.buffering = true
+            MapTool.CONTOUR -> contouring = true
+            MapTool.SIMPLIFY -> analysis.simplifying = true
+            MapTool.DENSIFY -> analysis.densifying = true
+            MapTool.CLIP -> analysis.clipping = true
+            MapTool.ERASE -> analysis.erasing = true
+            MapTool.INTERSECT -> analysis.intersecting = true
+            MapTool.IDENTITY -> analysis.identifying = true
+            MapTool.UNION -> analysis.uniting = true
+            MapTool.SYM_DIFFERENCE -> analysis.differing = true
+            MapTool.MERGE -> analysis.merging = true
+            MapTool.COVERAGE -> analysis.covering = true
+            MapTool.CLEAN_COVERAGE -> analysis.cleaning = true
+            MapTool.CHECK -> analysis.checking = true
+            MapTool.MAKE_VALID -> analysis.validating = true
+            MapTool.EXPLODE -> analysis.exploding = true
+            MapTool.SWAP_XY -> analysis.swapping = true
+            MapTool.SPLIT -> analysis.splitting = true
+            MapTool.MEASURE_FIELDS -> analysis.measuringFields = true
+            MapTool.CENTROIDS -> analysis.centring = true
+            MapTool.BOUNDARIES -> analysis.outlining = true
+            MapTool.POINT_LINES -> analysis.joining = true
+            MapTool.LINES_TO_AREAS -> analysis.filling = true
+            MapTool.COUNT_POINTS -> analysis.counting = true
+            MapTool.VERTICES -> analysis.vertexing = true
+            MapTool.HULL -> analysis.hulling = true
+            MapTool.GRID -> analysis.gridding = true
+            MapTool.NEAREST -> analysis.nearing = true
+            MapTool.ALONG -> analysis.alonging = true
+            MapTool.REVERSE -> analysis.reversing = true
+            MapTool.ENVELOPE -> analysis.boxing = true
+            MapTool.VORONOI -> analysis.tiling = true
+            MapTool.SMOOTH -> analysis.smoothing = true
+            MapTool.CROSSINGS -> analysis.crossing = true
+            MapTool.SEGMENTS -> analysis.segmenting = true
+            MapTool.ONTO_LINE -> analysis.projecting = true
+            MapTool.CUT_AT_POINTS -> analysis.cutting = true
+            MapTool.RANDOM_POINTS -> analysis.scattering = true
+            MapTool.SUMMARIZE -> analysis.summarizing = true
+            MapTool.THIN -> analysis.thinning = true
+            MapTool.CLUSTER -> analysis.clustering = true
+            MapTool.LINE_LENGTH -> analysis.measuringLines = true
+            MapTool.DEDUPE -> analysis.deduping = true
+            MapTool.REPROJECT -> analysis.reprojecting = true
+            MapTool.FILL_HOLES -> analysis.fillingHoles = true
+            MapTool.COLLECT -> analysis.collecting = true
+            MapTool.DROP_SMALL -> analysis.droppingSmall = true
+            MapTool.DELAUNAY -> analysis.triangulating = true
+            MapTool.MIN_CIRCLE -> analysis.circling = true
+            MapTool.MEAN_CENTRE -> analysis.averaging = true
+            MapTool.ORIENTED_BOX -> analysis.turningBoxes = true
+            MapTool.ELLIPSE -> analysis.ellipsing = true
+            MapTool.ENDPOINTS -> analysis.ending = true
+            MapTool.INSCRIBED -> analysis.inscribing = true
+            MapTool.JOIN_LINES -> analysis.joiningLines = true
+            MapTool.CHORDS -> analysis.chording = true
+            MapTool.SHAPE -> analysis.shaping = true
+            MapTool.SAMPLE -> sampling = true
+            MapTool.PROFILE -> profiling = true
+            MapTool.ZONAL -> zoning = true
+            MapTool.SLOPE -> sloping = true
+            MapTool.BEARING_LINES -> analysis.bearingLines = true
+            MapTool.GRADIENT -> grading = true
+            MapTool.JOIN_FIELDS -> analysis.joiningFields = true
+            MapTool.CLIMB -> climbing = true
+            MapTool.RELIEF -> relieving = true
+            MapTool.NUMBER -> analysis.numbering = true
+            MapTool.JOIN_LOCATION -> analysis.joiningLocation = true
+            MapTool.HIKE -> hiking = true
+            MapTool.APPARENT_DIP -> analysis.apparentDip = true
+            MapTool.ATTITUDE_MEAN -> analysis.attitudeMean = true
+            MapTool.FOLD_AXIS -> analysis.foldAxis = true
+            MapTool.COUNT_BY -> analysis.countingBy = true
+            MapTool.DENSITY -> analysis.density = true
+            MapTool.ROUTE -> routing = true
+            MapTool.IDW -> analysis.interpolating = true
+            MapTool.KERNEL_DENSITY -> analysis.kernel = true
+            MapTool.THIESSEN_MEAN -> analysis.thiessenMean = true
+            MapTool.NEAREST_NEIGHBOUR -> analysis.neighbours = true
+            MapTool.LINE_DENSITY -> analysis.lineDensity = true
+            MapTool.POINT_STEPS -> analysis.stepping = true
+            MapTool.HUB_LINES -> analysis.hubLines = true
+            MapTool.RANDOM_SUBSET -> analysis.subsetting = true
+            MapTool.BEARING_POINTS -> analysis.bearingPoints = true
+            MapTool.LOCATE_ALONG -> analysis.locating = true
+            MapTool.COORDINATE_FIELDS -> analysis.coordinateFields = true
+            MapTool.SHIFT -> analysis.shifting = true
+            MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
+            MapTool.ROTATE -> analysis.rotating = true
+            MapTool.OFFSET -> analysis.offsetting = true
+            MapTool.SCALE -> analysis.scaling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2018,6 +2249,200 @@ fun MapScreen(
         webLogin = false
         webLoginCode = null
     }
+    if (summing) {
+        // The project's layers on the map that have fields, as they read now.
+        val summable = layers.mapNotNull { l ->
+            val name = l.name() ?: return@mapNotNull null
+            val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.name() }
+            StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+        }
+        StatisticsDialog(graph = graph, layers = summable, onDismiss = { summing = false })
+    }
+    ShowAnalysisDialogs(analysis, graph, layers, collections, scope, snackbar) { show(it) }
+    if (contouring) {
+        ContourDialog(
+            graph = graph,
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { contouring = false },
+            onDone = { about, name ->
+                contouring = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (sampling) {
+        SampleDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { sampling = false },
+            onDone = { about, name ->
+                sampling = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.sample_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (profiling) {
+        ProfileDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { profiling = false },
+            onDone = { about, name ->
+                profiling = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.sample_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (zoning) {
+        ZonalDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POLYGON") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { zoning = false },
+            onDone = { about, name ->
+                zoning = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.zonal_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (sloping) {
+        SlopeDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { sloping = false },
+            onDone = { about, name ->
+                sloping = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.slope_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (grading) {
+        GradientDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { grading = false },
+            onDone = { about, name ->
+                grading = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.gradient_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (climbing) {
+        ClimbDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { climbing = false },
+            onDone = { about, name ->
+                climbing = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.climb_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (hiking) {
+        HikeDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { hiking = false },
+            onDone = { about, name ->
+                hiking = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.climb_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (routing) {
+        RouteDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { routing = false },
+            onDone = { about, name ->
+                routing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (relieving) {
+        ReliefDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { relieving = false },
+            onDone = { about, name ->
+                relieving = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.relief_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
     if (converting) {
         CoordinateConvertDialog(
             graph = graph,
@@ -2173,17 +2598,18 @@ fun MapScreen(
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
             val name = nameField(collection)?.let { (properties[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }
+            // Without a name, what it is and its number: point, line or area.
+            val title = name ?: stringResource(
+                when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
+                    "LineString", "MultiLineString" -> R.string.line_untitled
+                    "Polygon", "MultiPolygon" -> R.string.area_untitled
+                    else -> R.string.feature_untitled
+                },
+                fid,
+            )
             FeatureForm(
                 handOut = !online,
-                // Without a name, what it is and its number: point, line or area.
-                title = name ?: stringResource(
-                    when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
-                        "LineString", "MultiLineString" -> R.string.line_untitled
-                        "Polygon", "MultiPolygon" -> R.string.area_untitled
-                        else -> R.string.feature_untitled
-                    },
-                    fid,
-                ),
+                title = title,
                 fields = formFields(collection),
                 properties = properties,
                 coordinates = coordinatesOf(feature),
@@ -2200,6 +2626,14 @@ fun MapScreen(
                 onMove = {
                     selected = null
                     moving = layer to fid
+                },
+                onShare = if (linked) {
+                    {
+                        selected = null
+                        sendingToChat = Triple(layer, fid, title)
+                    }
+                } else {
+                    null
                 },
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {
@@ -2219,6 +2653,14 @@ fun MapScreen(
             )
         }
     }
+    sendingToChat?.let { (layer, fid, title) ->
+        // Read here, not from the context in the callback, so a change of language shows (lint).
+        val sent = stringResource(R.string.chat_feature_sent)
+        SendToChatDialog(graph, layer, fid, title, onDismiss = { sendingToChat = null }) { channel ->
+            sendingToChat = null
+            scope.launch { snackbar.showSnackbar(sent.format(channel)) }
+        }
+    }
     // The clinometer for the moment, from the measuring tools: nothing is recorded.
     if (clinometer) {
         ClinometerScreen(
@@ -2229,6 +2671,19 @@ fun MapScreen(
             onDismiss = { clinometer = false },
         )
     }
+    // The same for a lineation, along the phone's long edge.
+    if (lineationMeter) {
+        ClinometerScreen(
+            declination = remember {
+                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
+            },
+            onRecord = null,
+            onDismiss = { lineationMeter = false },
+            line = true,
+        )
+    }
+    // What the satellite receiver hears, from the location tools.
+    if (satellites) GnssScreen(onDismiss = { satellites = false })
     if (trackPicking) {
         LayerPicker(
             title = stringResource(R.string.track_save_title),
@@ -2368,7 +2823,7 @@ fun MapScreen(
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(stringResource(R.string.exported, file.path)) },
+            text = { Text(exportedText(file.path, lostInGbk)) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null
@@ -2416,8 +2871,16 @@ private fun isType(type: String): Expression =
 // Where the names of lines and areas are shown, as points.
 private const val SHAPE_LABELS = "geocrew-shape-labels"
 
+// The label layer [base] for labels that show from map zoom [zoom] on: the base itself for those always shown.
+private fun labelLayer(base: String, zoom: Int) = if (zoom == 0) base else "$base-z$zoom"
+
+// Labels set to show from map zoom [zoom] on (one of MapLabels.ZOOMS); a label that does not say shows always.
+private fun labelZoomIs(zoom: Int): Expression =
+    Expression.eq(Expression.coalesce(Expression.get(MapLabels.ZOOM), Expression.literal(0)), Expression.literal(zoom))
+
 // The marks of the features with conflicts to settle, and the image they show.
 private const val CONFLICT_MARKS = "geocrew-conflict-marks"
+private const val ATTITUDE_MARKS = "geocrew-attitude-marks"
 private const val CONFLICT_MARK = "geocrew-conflict"
 
 // The other places of geometries in conflict, in the marks' colour.
@@ -2447,10 +2910,11 @@ private const val COLOR = "_color"
 private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double): JsonObject {
     val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
     val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
+    val size = style.sizeFor(properties)
     val shown = properties + (COLOR to JsonPrimitive(style.mapColorFor(properties))) + (OPACITY to JsonPrimitive(opacity)) +
-        (SIZE to JsonPrimitive(style.size)) + (WIDTH to JsonPrimitive(style.width)) + (FILL to JsonPrimitive(style.fill)) +
+        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties))) + (FILL to JsonPrimitive(style.fill)) +
         // The name label starts just right of the point, however big the point is.
-        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(style.size + 2), JsonPrimitive(0))))
+        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(size + 2), JsonPrimitive(0))))
     return JsonObject(feature + ("id" to JsonPrimitive("$layer/$fid")) + ("properties" to JsonObject(shown)))
 }
 

@@ -139,6 +139,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         notVector = stringResource(R.string.import_not_vector),
         noCrs = stringResource(R.string.raster_no_crs),
         unreadable = stringResource(R.string.files_cannot_read),
+        tooLarge = stringResource(R.string.files_unzip_too_large),
     )
     val addedText = stringResource(R.string.files_added_to)
     val importedText = stringResource(R.string.files_imported_to)
@@ -149,6 +150,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     val movedText = stringResource(R.string.files_moved)
     val zippedText = stringResource(R.string.files_zipped)
     val unzippedText = stringResource(R.string.files_unzipped)
+    val skippedText = { n: Int -> context.resources.getQuantityString(R.plurals.files_unzip_skipped, n, n) }
     val shareText = stringResource(R.string.share)
     val openWithText = stringResource(R.string.files_open_with)
 
@@ -216,8 +218,11 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             return@launch
         }
         val made = (outcome.output?.jsonObject?.get("path") as? JsonPrimitive)?.contentOrNull ?: return@launch
+        // Entries of an unzipped file whose names would lead out of its folder: said, not taken out.
+        val skipped = (outcome.output?.jsonObject?.get("skipped") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         snackbar.currentSnackbarData?.dismiss()
-        snackbar.showSnackbar(said.format(File(made).name))
+        val text = said.format(File(made).name)
+        snackbar.showSnackbar(if (skipped > 0) text + "\n" + skippedText(skipped) else text, withDismissAction = skipped > 0)
     }
 
     fun zip(entries: List<FileEntry>) = pack(FileActions.ZIP, buildJsonObject { putJsonArray("paths") { entries.forEach { add(it.path) } } }, zippedText)

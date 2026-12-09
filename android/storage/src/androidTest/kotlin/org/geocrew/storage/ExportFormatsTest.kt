@@ -87,6 +87,28 @@ class ExportFormatsTest {
     }
 
     @Test
+    fun textGbkCannotHoldIsCountedWhenExportedInGbk() {
+        // Every character here is in GBK.
+        val plain = run(Workspace.EXPORT, """{"format": "shp-gbk", "layer": "野外点"}""")
+        assertTrue(plain is Outcome.Done, plain.toString())
+        assertEquals(0, (plain.output as JsonObject).getValue("unencodable").jsonPrimitive.int)
+
+        // 𠮷 is not.
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "D002", "描述": "𠮷野家"}}""")
+        run(Editing.SAVE_ALL)
+        val lost = run(Workspace.EXPORT, """{"format": "shp-gbk", "layer": "野外点"}""")
+        assertTrue(lost is Outcome.Done, lost.toString())
+        val out = lost.output as JsonObject
+        assertEquals(1, out.getValue("unencodable").jsonPrimitive.int)
+        assertEquals(listOf("𠮷野家"), out.getValue("unencodable_examples").jsonArray.map { it.jsonPrimitive.content })
+        // Still written in GBK, and said only of that format.
+        assertTrue(File(out.getValue("path").jsonPrimitive.content).isFile)
+        val utf8 = run(Workspace.EXPORT, """{"format": "shp", "layer": "野外点"}""")
+        assertTrue(utf8 is Outcome.Done && "unencodable" !in (utf8.output as JsonObject), utf8.toString())
+    }
+
+    @Test
     fun aLayerGoesOutInEveryFormat() {
         val shp = export("""{"format": "shp", "layer": "野外点"}""")
         assertTrue(shp.name.endsWith(".zip"))

@@ -14,10 +14,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
 import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.Transport
 import org.junit.Before
@@ -207,5 +209,64 @@ class ChatActionsTest {
         assertEquals(sha(byteArrayOf(1, 1, 2, 3)) to sha(byteArrayOf(9, 9)), sent.getValue("sha256").jsonPrimitive.content to sent.getValue("thumb").jsonPrimitive.content)
         assertEquals(setOf(sha(byteArrayOf(1, 1, 2, 3)), sha(byteArrayOf(9, 9))), server.files.keys)
         assertEquals(listOf("file", "file", "message"), server.events)
+    }
+    // A feature goes into the chat by the ids the team knows it by, with the teammates @-mentioned (protocol v1 11.3).
+    @Test
+    fun aFeatureGoesWithTheTeamsIdsAndTheMentions() {
+        run(Workspace.CREATE, """{"name": "要素", "language": "zh"}""")
+        val project = workspace.current!!
+        SyncAccounts(accountsDir).put(project.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        fun add(name: String): Long {
+            val added = output(run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$name"}}"""))
+            val saved = output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+            return saved.getValue("fids").jsonObject.getValue(added.getValue("fid").jsonPrimitive.content).jsonPrimitive.long
+        }
+        // Saved before the project was linked: no row id yet, so it does not go, and nothing reaches the team.
+        val early = add("D001")
+        val refused = run(ChatActions.SEND, """{"channel": "lobby", "text": "D001", "feature": {"layer": "野外点", "fid": $early}}""")
+        assertEquals(ChatActions.NOT_FOUND, (refused as Outcome.Failed).code)
+        assertTrue(server.messages.isEmpty())
+
+        project.link("w1")
+        val fid = add("D002")
+        val layerId = project.layers.single().id
+        val row = project.rowId(layerId, fid)!!
+        output(run(ChatActions.SEND, """{"channel": "lobby", "text": "@老王 来看 D002", "mentions": ["m3"], "feature": {"layer": "野外点", "fid": $fid}}"""))
+        val sent = server.messages.single()
+        assertEquals(listOf("m3"), sent.getValue("mentions").jsonArray.map { it.jsonPrimitive.content })
+        val ref = sent.getValue("ref").jsonObject
+        assertEquals(listOf("feature", layerId, row), listOf("kind", "layer", "row").map { ref.getValue(it).jsonPrimitive.content })
+        assertEquals("@老王 来看 D002", sent.getValue("text").jsonPrimitive.content)
+        // By the team's own ids, as a message from the team names it, it goes as it is.
+        output(run(ChatActions.SEND, """{"channel": "lobby", "feature": {"layer": "$layerId", "row": "$row"}}"""))
+        assertEquals(row, server.messages.last().getValue("ref").jsonObject.getValue("row").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aFeatureInAMessageSaysWhereItIsOnThisPhone() {
+        run(Workspace.CREATE, """{"name": "要素在哪", "language": "zh"}""")
+        val project = workspace.current!!
+        SyncAccounts(accountsDir).put(project.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        project.link("w1")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val added = output(run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D003"}}"""))
+        val saved = output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        val fid = saved.getValue("fids").jsonObject.getValue(added.getValue("fid").jsonPrimitive.content).jsonPrimitive.long
+        val layerId = project.layers.single().id
+        val row = project.rowId(layerId, fid)!!
+
+        output(run(ChatActions.SEND, """{"channel": "lobby", "text": "D003", "feature": {"layer": "野外点", "fid": $fid}}"""))
+        // Sending answers with the message's id; the listing says where its feature is.
+        val sent = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.single().jsonObject.getValue("ref").jsonObject
+        assertEquals("野外点", sent.getValue("layer_name").jsonPrimitive.content)
+        assertEquals(fid, sent.getValue("fid").jsonPrimitive.long)
+        // A row this phone has not had yet: the team's ids alone, nothing to open.
+        output(run(ChatActions.SEND, """{"channel": "lobby", "feature": {"layer": "$layerId", "row": "not-here-yet"}}"""))
+        val listed = output(run(ChatActions.MESSAGES, """{"channel": "lobby"}""")).getValue("messages").jsonArray.map { it.jsonObject.getValue("ref").jsonObject }
+        assertEquals(listOf(fid, null), listed.map { it["fid"]?.jsonPrimitive?.long })
+        assertEquals(listOf(row, "not-here-yet"), listed.map { it.getValue("row").jsonPrimitive.content })
     }
 }

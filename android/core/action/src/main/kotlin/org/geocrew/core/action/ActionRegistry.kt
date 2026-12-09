@@ -190,9 +190,12 @@ class ActionRegistry(
         }
     }
 
-    private fun opensTo(stability: Stability, caller: Caller): Boolean = when (stability) {
-        Stability.STABLE -> true
-        Stability.PREVIEW -> caller == Caller.USER || caller == Caller.AI
-        Stability.INTERNAL -> caller == Caller.USER
-    }
+    private fun opensTo(stability: Stability, caller: Caller): Boolean = stability.opensTo(caller)
+}
+
+/** Whether actions of this stability are open to [caller] (ADR 0010): stable to all, preview to the user and the AI, internal to the user. */
+fun Stability.opensTo(caller: Caller): Boolean = when (this) {
+    Stability.STABLE -> true
+    Stability.PREVIEW -> caller == Caller.USER || caller == Caller.AI
+    Stability.INTERNAL -> caller == Caller.USER
 }

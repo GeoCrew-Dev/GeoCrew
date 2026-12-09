@@ -59,6 +59,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forum
@@ -368,7 +369,10 @@ private fun FailureDialog(text: String, onDismiss: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ConversationScreen(graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit, onPlace: (lon: Double, lat: Double) -> Unit) {
+fun ConversationScreen(
+    graph: AppGraph, project: String, channel: String, title: String, onBack: () -> Unit,
+    onPlace: (lon: Double, lat: Double) -> Unit, onFeature: (layer: String, fid: Long) -> Unit,
+) {
     val messages = remember { mutableStateListOf<JsonObject>() }
     var more by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<JsonObject?>(null) }
@@ -386,6 +390,9 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
     val locate = mayLocate(context)
     val phone by rememberPhonePosition(locate)
     var attaching by remember { mutableStateOf(false) }
+    // Teammates picked to @-mention, by nickname, while the message is written; the list to pick from, when open.
+    var picked by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var mentioning by remember { mutableStateOf<List<JsonObject>?>(null) }
     var recordingSince by remember { mutableStateOf<Long?>(null) }
     var recordedMs by remember { mutableLongStateOf(0L) }
     var viewing by remember { mutableStateOf<JsonObject?>(null) }
@@ -460,18 +467,22 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             return@launch
         }
         val to = replyTo
+        val chosen = picked
+        val mentions = mentionsIn(typed, chosen)
         val params = buildJsonObject {
             put("channel", channel)
             if (typed.isNotBlank()) put("text", typed.trim())
+            if (mentions.isNotEmpty()) putJsonArray("mentions") { mentions.forEach { add(JsonPrimitive(it)) } }
             to?.text("id")?.let { put("reply_to", it) }
             for ((k, v) in extra) put(k, v)
         }
         text = ""
+        picked = emptyMap()
         replyTo = null
         val done = graph.invoke(ChatActions.SEND, params)
         if (done is Outcome.Done) load() else {
             // No signal queues the message (Done); a refusal from the server lands here, so put the words back.
-            if (text.isEmpty() && replyTo == null) { text = typed; replyTo = to }
+            if (text.isEmpty() && replyTo == null) { text = typed; replyTo = to; picked = chosen }
             failure = failed(done)
         }
     }
@@ -618,6 +629,24 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
                                     leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
                                     onClick = { attaching = false; pickFile.launch(arrayOf("*/*")) },
                                 )
+                                // In a channel: a direct message has only the one teammate in it.
+                                if (info?.text("kind") != "dm") {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_mention)) },
+                                        leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null) },
+                                        onClick = {
+                                            attaching = false
+                                            scope.launch {
+                                                val done = graph.invoke(SyncActions.MEMBERS)
+                                                if (done is Outcome.Done) {
+                                                    mentioning = done.output.jsonObject["members"]?.jsonArray.orEmpty().map { it.jsonObject }.filter { it.text("me") != "true" }
+                                                } else {
+                                                    failure = failed(done)
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chat_send_place)) },
                                     leadingIcon = { Icon(Icons.Rounded.Place, null) },
@@ -692,7 +721,7 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
             items(messages, key = { it.text("id").orEmpty() }) { m ->
                 val id = m.text("id").orEmpty()
                 Box {
-                    Bubble(m, messages, me, player.playing, onPlace, ::openFile, ::pathOf, onReact = { e, on ->
+                    Bubble(m, messages, me, player.playing, onPlace, onFeature, ::openFile, ::pathOf, onReact = { e, on ->
                         act(ChatActions.REACT, buildJsonObject { put("channel", channel); put("message", id); put("emoji", e); put("on", on) })
                     }, modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { menuOf = id }))
                     // Opened by the bubble, on its side.
@@ -743,6 +772,31 @@ fun ConversationScreen(graph: AppGraph, project: String, channel: String, title:
         }
     }
 
+    mentioning?.let { members ->
+        AppDialog(
+            onDismissRequest = { mentioning = null },
+            confirmButton = { TextButton(onClick = { mentioning = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.chat_mention_title)) },
+            text = {
+                Column {
+                    if (members.isEmpty()) Text(stringResource(R.string.chat_no_one))
+                    for (m in members) {
+                        val name = m.text("nickname").orEmpty()
+                        ListItem(
+                            headlineContent = { Text(name) },
+                            leadingContent = { Icon(Icons.Rounded.Person, null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                mentioning = null
+                                text = withMention(text, name).take(2000)
+                                picked = picked + (name to m.text("id").orEmpty())
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
     viewing?.let { PhotoViewer(it, handOut = false) { viewing = null } }
     failure?.let { FailureDialog(it) { failure = null } }
 }
@@ -759,7 +813,8 @@ private fun JsonObject.reactors(e: String): List<String> =
 
 @Composable
 private fun Bubble(
-    m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit, onFile: (JsonObject) -> Unit,
+    m: JsonObject, all: List<JsonObject>, me: String?, playing: String?, onPlace: (Double, Double) -> Unit,
+    onFeature: (String, Long) -> Unit, onFile: (JsonObject) -> Unit,
     pathOf: suspend (String) -> String?, onReact: (String, Boolean) -> Unit, modifier: Modifier,
 ) {
     val mine = m.text("mine") == "true"
@@ -779,6 +834,9 @@ private fun Bubble(
                 if (m.text("deleted") == "true") {
                     Text(stringResource(R.string.chat_deleted), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     return@Column
+                }
+                if (mentionsMe(m, me)) {
+                    Text(stringResource(R.string.chat_mentions_you), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(bottom = 2.dp))
                 }
                 m.text("reply_to")?.let { r ->
                     val quoted = all.firstOrNull { it.text("id") == r }
@@ -824,9 +882,12 @@ private fun Bubble(
                 (m["ref"] as? JsonObject)?.let { ref ->
                     val lon = (ref["lon"] as? JsonPrimitive)?.doubleOrNull
                     val lat = (ref["lat"] as? JsonPrimitive)?.doubleOrNull
+                    val here = featureHere(ref)
                     when {
                         ref.text("hidden") == "true" -> Text(stringResource(R.string.chat_hidden), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         lon != null && lat != null -> AssistChip(onClick = { onPlace(lon, lat) }, label = { Text(stringResource(R.string.chat_place)) }, leadingIcon = { Icon(Icons.Rounded.Place, null) })
+                        here != null -> AssistChip(onClick = { onFeature(here.first, here.second) }, label = { Text(stringResource(R.string.chat_feature)) }, leadingIcon = { Icon(Icons.Rounded.Place, null) })
+                        ref.text("kind") == "feature" -> Text(stringResource(R.string.chat_feature_not_here), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         else -> Text(stringResource(R.string.chat_feature), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -860,6 +921,18 @@ private fun Bubble(
         }
     }
 }
+
+/** Where the feature a message points at ([ref]) is on this phone: its layer's name and fid, once it has been here. */
+internal fun featureHere(ref: JsonObject): Pair<String, Long>? {
+    if (ref.text("kind") != "feature" || ref.text("hidden") == "true") return null
+    val layer = ref.text("layer_name") ?: return null
+    return (ref["fid"] as? JsonPrimitive)?.longOrNull?.let { layer to it }
+}
+
+/** Whether message [m] @-mentions [me]; one's own messages never. */
+internal fun mentionsMe(m: JsonObject, me: String?): Boolean =
+    me != null && m.text("mine") != "true" && m.text("deleted") != "true" &&
+        (m["mentions"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull == me }
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.long(key: String): Long = (this[key] as? JsonPrimitive)?.longOrNull ?: 0
@@ -943,3 +1016,69 @@ private const val THUMB_PX = 640
 // How often, and how far apart, a small picture that could not be had is asked for again.
 private const val THUMB_TRIES = 30
 private const val THUMB_RETRY_MS = 10_000L
+
+/**
+ * Sends feature [fid] of layer [layer] of the open team project into a
+ * channel of the team's chat the user picks, with [title] as its words;
+ * [onSent] gets the channel's name. Only the channels the user may write in
+ * are offered. Teammates who cannot see the layer see that something is
+ * there, not what (protocol v1 11.3).
+ */
+@Composable
+internal fun SendToChatDialog(graph: AppGraph, layer: String, fid: Long, title: String, onDismiss: () -> Unit, onSent: (String) -> Unit) {
+    var channels by remember { mutableStateOf<List<JsonObject>?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val failed = chatFailures()
+    val notSaved = stringResource(R.string.chat_feature_not_saved)
+    val lobby = stringResource(R.string.chat_lobby)
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val done = graph.invoke(ChatActions.CHANNELS)
+        if (done is Outcome.Done) {
+            channels = done.output.jsonArray.map { it.jsonObject }.filter { it.text("can_send") != "false" }
+        } else {
+            failure = failed(done)
+        }
+    }
+    failure?.let { FailureDialog(it, onDismiss) }
+    if (failure != null) return
+    AppDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.chat_send_feature_title)) },
+        text = {
+            Column {
+                val list = channels.orEmpty()
+                when {
+                    channels == null || sending -> CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), strokeWidth = 3.dp)
+                    list.isEmpty() -> Text(stringResource(R.string.chat_no_channel_to_send))
+                    else -> list.forEach { ch ->
+                        val name = if (ch.text("id") == "lobby") lobby else ch.text("name").orEmpty()
+                        ListItem(
+                            headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingContent = { Icon(if (ch.text("kind") == "dm") Icons.Rounded.Person else Icons.Rounded.Forum, null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable(enabled = !sending) {
+                                sending = true
+                                scope.launch {
+                                    val done = graph.invoke(ChatActions.SEND, buildJsonObject {
+                                        put("channel", ch.text("id").orEmpty())
+                                        put("text", title.take(2000))
+                                        putJsonObject("feature") { put("layer", layer); put("fid", fid) }
+                                    })
+                                    sending = false
+                                    when {
+                                        done is Outcome.Done -> onSent(name)
+                                        (done as? Outcome.Failed)?.code == ChatActions.NOT_FOUND -> failure = notSaved
+                                        else -> failure = failed(done)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
