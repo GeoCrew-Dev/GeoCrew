@@ -1965,4 +1965,12 @@
     <string name="line_density_nothing">There is no saved point or line to measure.</string>
     <string name="line_density_failed">The line density could not be worked out.</string>
     <string name="ai_action_layer_line_density">Work out how many kilometres of lines lie round each point, per square kilometre</string>
+    <string name="tool_point_steps">Point to point</string>
+    <string name="point_steps_name">%1$s steps</string>
+    <string name="point_steps_by">Field that starts a new run</string>
+    <string name="point_steps_one">One run</string>
+    <string name="point_steps_body">Goes through the saved points in order and gives each the distance from the point before (m), the azimuth from it (degrees from north, clockwise) and the distance along so far, such as the steps of a traverse along a route. Numbers sort as numbers, else as text; points with no value come last. The first of a run has no distance or azimuth. The points go into a new layer with their values; unsaved edits do not count.</string>
+    <string name="point_steps_nothing">There are no two saved points to go between.</string>
+    <string name="point_steps_failed">The distances could not be worked out.</string>
+    <string name="ai_action_layer_point_steps">Add the distance and azimuth from each point to the next, in order</string>
 </resources>

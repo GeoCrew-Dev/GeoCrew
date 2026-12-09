@@ -270,6 +270,7 @@ class AnalysisDialogs {
     var thiessenMean by mutableStateOf(false)
     var neighbours by mutableStateOf(false)
     var lineDensity by mutableStateOf(false)
+    var stepping by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1312,6 +1313,27 @@ fun ShowAnalysisDialogs(
                 onDismiss = { thiessenMean = false },
                 onDone = { about, name ->
                     thiessenMean = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (stepping) {
+            val steppable = layers.mapNotNull { l ->
+                val name = l.name() ?: return@mapNotNull null
+                if ((l["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") != true) return@mapNotNull null
+                StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+            }
+            PointLinesDialog(
+                graph = graph,
+                layers = steppable,
+                tool = GroupTool.POINT_STEPS,
+                onDismiss = { stepping = false },
+                onDone = { about, name ->
+                    stepping = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()

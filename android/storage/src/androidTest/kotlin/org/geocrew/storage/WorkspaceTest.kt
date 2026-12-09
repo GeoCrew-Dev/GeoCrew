@@ -2256,6 +2256,44 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theDistanceAndAzimuthFromPointToPointAreAddedInOrder() {
+        assertEquals(0.0, azimuthOf(0.0, 0.0, 0.0, 1.0))
+        assertEquals(90.0, azimuthOf(0.0, 0.0, 1.0, 0.0), 1e-9)
+        assertEquals(180.0, azimuthOf(0.0, 0.0, 0.0, -1.0), 1e-9)
+        assertEquals(270.0, azimuthOf(0.0, 0.0, -1.0, 0.0), 1e-9)
+        assertEquals(listOf("序号2", "距上一点_米", "方位角", "累计_米"), pointStepFields("zh", listOf("点名", "序号")))
+
+        run(Workspace.CREATE, """{"name": "导线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((n, xy) in listOf("D3" to "114.40, 30.61", "D1" to "114.40, 30.60", "D2" to "114.41, 30.60")) {
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.POINT_STEPS, """{"layer": "野外点"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.POINT_STEPS, """{"layer": "断层"}""") as Outcome.Failed).code)
+
+        run(Workspace.POINT_STEPS, """{"layer": "野外点", "order": "点名", "language": "zh"}""")
+        val steps = output(run(Workspace.FEATURES, """{"layer": "野外点_steps"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf(1, 2, 3), listOf("D1", "D2", "D3").map { steps.getValue(it).getValue("序号").jsonPrimitive.int })
+        assertTrue(steps.getValue("D1")["方位角"].let { it == null || it is JsonNull }, "the first has no azimuth")
+        assertEquals(0.0, steps.getValue("D1").getValue("累计_米").jsonPrimitive.double)
+        // East to D2, about 960 m; then north-west to D3.
+        val east = steps.getValue("D2").getValue("距上一点_米").jsonPrimitive.double
+        assertEquals(960.0, east, 10.0)
+        assertEquals(90.0, steps.getValue("D2").getValue("方位角").jsonPrimitive.double, 0.5)
+        assertTrue(steps.getValue("D3").getValue("方位角").jsonPrimitive.double in 315.0..325.0)
+        assertEquals(east + steps.getValue("D3").getValue("距上一点_米").jsonPrimitive.double, steps.getValue("D3").getValue("累计_米").jsonPrimitive.double, 0.02)
+
+        // A run for each value: by 点名, every point starts its own.
+        run(Workspace.POINT_STEPS, """{"layer": "野外点", "by": "点名", "name": "各自", "language": "zh"}""")
+        val each = output(run(Workspace.FEATURES, """{"layer": "各自"}""")).getValue("features").jsonArray
+        assertEquals(setOf(1), each.map { it.jsonObject.getValue("properties").jsonObject.getValue("序号").jsonPrimitive.int }.toSet())
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

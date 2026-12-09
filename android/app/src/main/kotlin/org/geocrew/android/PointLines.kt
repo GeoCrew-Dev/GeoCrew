@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.MultipleStop
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -81,6 +82,11 @@ enum class GroupTool(
         R.string.join_lines_body, R.string.lines_to_areas_no_layers, R.string.join_lines_nothing, R.string.join_lines_failed,
         R.string.join_lines_by, R.string.hull_one, ordered = false,
     ),
+    POINT_STEPS(
+        Workspace.POINT_STEPS, Icons.Rounded.MultipleStop, R.string.tool_point_steps, R.string.point_steps_name,
+        R.string.point_steps_body, R.string.point_lines_no_layers, R.string.point_steps_nothing, R.string.point_steps_failed,
+        R.string.point_steps_by, R.string.point_steps_one, ordered = true,
+    ),
 }
 
 /** What the user is told when [tool] failed with [code]. */
@@ -103,7 +109,9 @@ fun pointLinesProblem(code: String?, tool: GroupTool = GroupTool.POINT_LINES): I
  * with layer.collect; with MEAN_CENTRE, their mean centre (平均中心), with
  * layer.mean_centre; with ELLIPSE, their standard deviational ellipse
  * (标准差椭圆), with layer.ellipse; with JOIN_LINES, lines that meet end to
- * end joined (合并相连的线), with layer.join_lines.
+ * end joined (合并相连的线), with layer.join_lines; with POINT_STEPS, the
+ * distance and azimuth from each point to the next (相邻点距离方位), with
+ * layer.point_steps.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

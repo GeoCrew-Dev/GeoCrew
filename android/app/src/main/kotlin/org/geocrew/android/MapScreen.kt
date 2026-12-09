@@ -1894,6 +1894,7 @@ fun MapScreen(
             MapTool.THIESSEN_MEAN -> analysis.thiessenMean = true
             MapTool.NEAREST_NEIGHBOUR -> analysis.neighbours = true
             MapTool.LINE_DENSITY -> analysis.lineDensity = true
+            MapTool.POINT_STEPS -> analysis.stepping = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

@@ -1911,6 +1911,37 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            POINT_STEPS, "Distance and azimuth from point to point",
+            "Adds a layer of points to the open project: the saved points of a layer with a place (a multipoint by its first point) in " +
+                "the order of the values of field order (as numbers when every value is one, else as text, the empty ones last; the order " +
+                "they were added when not given), counted afresh for each value of field by (one run for all when not given), each with " +
+                "its values, its number in the run from 1, the distance from the point before in metres to the centimetre, the azimuth " +
+                "from it in degrees clockwise from north to a tenth, and the distance along the run so far, in fields named in the " +
+                "language given (序号, 距上一点_米, 方位角 and 累计_米 for zh; step, from_previous_m, azimuth and along_m for en; numbered " +
+                "when taken); the first of a run has no distance or azimuth and 0 along. Worked out in metres in a projection centred on " +
+                "the layer (azimuths from grid north there), in the layer's CRS, named name (numbered when taken; the layer's name and " +
+                "_steps unless given). Fails with nothing_to_simplify for fewer than two points. Only for a layer of points; the layer may " +
+                "have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, POINT_LINES_PARAMS, """{"layer": "野外点", "order": "点名", "by": "路线", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val order = (p["order"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_steps"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                pointStepLayer(project, layer, order, by, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "fewer than two points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINES_TO_AREAS, "Closed lines to areas",
             "Adds a layer of areas to the open project: the area inside each saved line of a layer that ends where it starts (four " +
                 "points or more, the last where the first is; each closed part of a multi-part line an area of its own), with the " +
@@ -2992,6 +3023,9 @@ class Workspace(private val projects: Projects) {
         const val CENTROIDS = "layer.centroids"
         const val BOUNDARIES = "layer.boundaries"
         const val POINT_LINES = "layer.point_lines"
+
+        /** The distance and azimuth from each point of a layer to the next, in order. */
+        const val POINT_STEPS = "layer.point_steps"
         const val LINES_TO_AREAS = "layer.lines_to_areas"
 
         /** The points where the lines of two layers, or of one, cross. */

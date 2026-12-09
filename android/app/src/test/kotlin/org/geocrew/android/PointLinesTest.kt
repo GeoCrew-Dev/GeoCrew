@@ -24,6 +24,10 @@ class PointLinesTest {
         assertEquals(R.string.hull_failed, pointLinesProblem(Workspace.NOT_POINTS, GroupTool.HULL))
         assertEquals(Workspace.HULL, GroupTool.HULL.action)
         assertTrue(GroupTool.POINT_LINES.ordered)
+        assertTrue(GroupTool.POINT_STEPS.ordered)
+        assertEquals(Workspace.POINT_STEPS, GroupTool.POINT_STEPS.action)
+        assertEquals(R.string.point_steps_nothing, pointLinesProblem(Workspace.NOTHING_TO_SIMPLIFY, GroupTool.POINT_STEPS))
+        assertEquals(R.string.point_steps_failed, pointLinesProblem(Workspace.NOT_POINTS, GroupTool.POINT_STEPS))
         assertFalse(GroupTool.HULL.ordered)
     }
 
