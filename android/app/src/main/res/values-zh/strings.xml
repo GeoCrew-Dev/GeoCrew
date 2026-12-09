@@ -1803,4 +1803,9 @@
         <item quantity="other">已加图层 %1$s；%2$d 个要素的产状不能用</item>
     </plurals>
     <string name="ai_action_layer_attitude_mean">算图层中产状的平均倾向倾角（可按字段分开）</string>
+    <string name="tool_fold_axis">褶皱枢纽</string>
+    <string name="fold_axis_name">%1$s_褶皱枢纽</string>
+    <string name="fold_axis_body">新建一个图层，已保存要素的产状（或者按一个字段的每个值分开）各算一个点，放在这些要素的中间：有几个产状，和它们的 π 轴的倾伏向、倾伏角，也就是这些面最接近共同包含的那条线，比如由两翼的层理求褶皱枢纽。不到两个产状、或者全都差不多平行时算不出来。没有倾向或倾角、倾角不在 0 到 90 之间的要素不算。</string>
+    <string name="fold_axis_failed">没能算出褶皱枢纽。</string>
+    <string name="ai_action_layer_fold_axis">按两翼产状算褶皱枢纽（π 轴）的倾伏向倾伏角（可按字段分开）</string>
 </resources>

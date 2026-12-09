@@ -60,11 +60,17 @@ fun fisherMean(planes: List<Pair<Double, Double>>): FisherMean? {
 }
 
 /** The names, in [language], of the fields of an attitude mean; numbered against [by] and each other. */
-fun attitudeMeanFields(language: String, by: String?): List<String> {
-    val names = if (language == "zh") listOf("产状数", "平均倾向", "平均倾角", "集中度_k", "α95") else listOf("attitudes", "mean_dip_direction", "mean_dip", "fisher_k", "alpha95")
+fun attitudeMeanFields(language: String, by: String?): List<String> =
+    freeFields(if (language == "zh") listOf("产状数", "平均倾向", "平均倾角", "集中度_k", "α95") else listOf("attitudes", "mean_dip_direction", "mean_dip", "fisher_k", "alpha95"), by)
+
+/** [names] numbered against [by] and each other. */
+internal fun freeFields(names: List<String>, by: String?): List<String> {
     val used = listOfNotNull(by).toMutableSet()
     return names.map { freeField(it, used).also { used += it } }
 }
+
+/** [v] to a tenth, or null. */
+internal fun tenthOf(v: Double?): JsonElement = v?.let { JsonPrimitive(round(it * 10) / 10) } ?: JsonNull
 
 /**
  * Adds to [project] a new layer [name] of points: the [fisherMean] of the
@@ -81,6 +87,37 @@ fun attitudeMeanFields(language: String, by: String?): List<String> {
  * [NothingToBuffer] when no feature is left.
  */
 fun attitudeMeanLayer(project: Project, layer: String, dipDirection: String, dip: String, by: String?, name: String, language: String): Pair<Project.Layer, Int> {
+    val named = attitudeMeanFields(language, by)
+    return attitudeGroupLayer(project, layer, dipDirection, dip, by, name, named.first(), named.drop(1)) { planes ->
+        val mean = fisherMean(planes)
+        listOf(tenthOf(mean?.dipDirection), tenthOf(mean?.dip), tenthOf(mean?.k), tenthOf(mean?.alpha95))
+    }
+}
+
+/**
+ * Adds to [project] a new layer [name] of points, one for all the planes of
+ * fields [dipDirection] and [dip] of the saved features of [layer] or for
+ * those of each value of field [by] (those with no value one more), at the
+ * mean of their centres in metres in a projection centred on the layer, with
+ * the value of [by], the number of planes in field [count] and what
+ * [summarise] makes of the planes ((dip direction, dip)) in the real fields
+ * [fields], in the layer's CRS. Features with no position, no value, a dip
+ * outside 0 to 90 or a dip direction outside 0 to 360 are left out. Saved at
+ * once and not undone. Gives the layer and how many features were left out.
+ * Throws [MissingField] when the layer lacks a field, and [NothingToBuffer]
+ * when no feature is left.
+ */
+internal fun attitudeGroupLayer(
+    project: Project,
+    layer: String,
+    dipDirection: String,
+    dip: String,
+    by: String?,
+    name: String,
+    count: String,
+    fields: List<String>,
+    summarise: (List<Pair<Double, Double>>) -> List<JsonElement>,
+): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
@@ -100,7 +137,6 @@ fun attitudeMeanLayer(project: Project, layer: String, dipDirection: String, dip
     val centres = Crs.transform(usable.map { it.first.geometry }, srs, metric).map { centreOf(it) }
     val placed = usable.indices.filter { centres[it] != null }
     if (placed.isEmpty()) throw NothingToBuffer("no feature of $layer has a position")
-    val named = attitudeMeanFields(language, by)
     val groups = placed.groupBy { i -> by?.let { splitKey(usable[i].first.properties[it]) } }.values.toList()
     val points: List<JsonObject?> = groups.map { members ->
         val m = meanCentre(members.map { centres[it]!! })!!
@@ -110,23 +146,19 @@ fun attitudeMeanLayer(project: Project, layer: String, dipDirection: String, dip
         }
     }
     val back = Crs.transform(points, metric, srs)
-    fun tenth(v: Double?): JsonElement = v?.let { JsonPrimitive(round(it * 10) / 10) } ?: JsonNull
     val rows = groups.indices.filter { back[it] != null }.map { g ->
         val members = groups[g]
-        val mean = fisherMean(members.map { usable[it].second to usable[it].third })
+        val made = summarise(members.map { usable[it].second to usable[it].third })
         back[g] to buildMap<String, JsonElement> {
             if (by != null) put(by, usable[members.first()].first.properties[by] ?: JsonNull)
-            put(named[0], JsonPrimitive(members.size))
-            put(named[1], tenth(mean?.dipDirection))
-            put(named[2], tenth(mean?.dip))
-            put(named[3], tenth(mean?.k))
-            put(named[4], tenth(mean?.alpha95))
+            put(count, JsonPrimitive(members.size))
+            fields.forEachIndexed { k, f -> put(f, made[k]) }
         }
     }
     val described = buildJsonArray {
         if (group != null) add(buildJsonObject { put("name", group.name); put("type", group.type.name.lowercase()) })
-        add(buildJsonObject { put("name", named[0]); put("type", "integer") })
-        for (n in named.drop(1)) add(buildJsonObject { put("name", n); put("type", "real") })
+        add(buildJsonObject { put("name", count); put("type", "integer") })
+        for (n in fields) add(buildJsonObject { put("name", n); put("type", "real") })
     }.toString()
     return importRows(project, "POINT", srs, described, rows, name) to (all.size - placed.size)
 }

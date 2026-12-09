@@ -952,6 +952,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theFoldAxisOfTheAttitudesOfALayerIsWorkedOut() {
+        fun shown(planes: List<Pair<Double, Double>>) = foldAxis(planes)?.map { kotlin.math.round(it * 10) / 10 }
+        assertEquals(listOf(90.0, 0.0), shown(listOf(0.0 to 30.0, 180.0 to 30.0, 0.0 to 60.0, 180.0 to 60.0)), "limbs dipping north and south fold round an east-west line")
+        assertEquals(listOf(90.0, 20.0), shown(listOf(90.0 to 20.0, 0.0 to 90.0, 45.0 to 27.24, 135.0 to 27.24)), "planes that all hold the line 90/20")
+        assertEquals(null, foldAxis(listOf(45.0 to 20.0, 45.0 to 20.0)), "parallel planes hold no one line")
+        assertEquals(null, foldAxis(listOf(45.0 to 20.0)))
+        val eigen = symmetricEigen(arrayOf(doubleArrayOf(2.0, 1.0, 0.0), doubleArrayOf(1.0, 2.0, 0.0), doubleArrayOf(0.0, 0.0, 5.0)))
+        assertEquals(listOf(1.0, 3.0, 5.0), eigen.map { kotlin.math.round(it.first * 1e9) / 1e9 })
+
+        run(Workspace.CREATE, """{"name": "枢纽", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "层理", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "层理", "name": "倾向", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "层理", "name": "倾角", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "层理", "name": "褶皱", "type": "string"}""")
+        run(Editing.START, """{"layer": "层理"}""")
+        for ((x, d, a, fold) in listOf(
+            listOf("114.30", "0", "30", "背斜"), listOf("114.31", "180", "30", "背斜"), listOf("114.32", "0", "60", "背斜"),
+            listOf("114.33", "180", "60", "背斜"), listOf("114.40", "45", "20", "向斜"), listOf("114.41", "null", "20", "向斜"),
+        )) {
+            run(Editing.ADD, """{"layer": "层理", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"倾向": $d, "倾角": $a, "褶皱": "$fold"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.FOLD_AXIS, """{"layer": "层理", "dip_direction": "倾向", "dip": "倾角"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.FOLD_AXIS, """{"layer": "层理", "dip_direction": "走向", "dip": "倾角"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.FOLD_AXIS, """{"layer": "层理", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱", "language": "zh"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "the second 向斜 plane has no dip direction")
+        val rows = output(run(Workspace.FEATURES, """{"layer": "层理_axis"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("褶皱").jsonPrimitive.content }
+        fun value(fold: String, field: String) = rows.getValue(fold)[field]?.jsonPrimitive?.contentOrNull?.toDouble()
+        assertEquals(listOf(4.0, 90.0, 0.0), listOf("产状数", "枢纽倾伏向", "枢纽倾伏角").map { value("背斜", it) })
+        assertEquals(listOf(1.0, null, null), listOf("产状数", "枢纽倾伏向", "枢纽倾伏角").map { value("向斜", it) }, "one plane has no axis")
+    }
+
+    @Test
     fun theFeaturesOfALayerAreNumberedByAField() {
         run(Workspace.CREATE, """{"name": "编号", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")

@@ -199,6 +199,9 @@ class MinCircleTest {
         assertEquals(R.string.number_no_field, attitudeMeanProblem(Workspace.NO_FIELD))
         assertEquals(R.string.attitude_mean_nothing, attitudeMeanProblem(Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.attitude_mean_failed, attitudeMeanProblem(null))
+        assertEquals(R.string.attitude_mean_nothing, foldAxisProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.buffer_unsaved, foldAxisProblem("unsaved"))
+        assertEquals(R.string.fold_axis_failed, foldAxisProblem(null))
     }
 
     @Test

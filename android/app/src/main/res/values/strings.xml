@@ -1883,4 +1883,9 @@
         <item quantity="other">Added the layer %1$s; %2$d features had no usable attitude</item>
     </plurals>
     <string name="ai_action_layer_attitude_mean">Work out the mean attitude of a layer, of all or for each value of a field</string>
+    <string name="tool_fold_axis">Fold axis</string>
+    <string name="fold_axis_name">%1$s fold axis</string>
+    <string name="fold_axis_body">Adds a layer with one point for the attitudes of the saved features, or for those of each value of a field, at the middle of them: how many there are and the trend and plunge of their π-axis, the line the planes most nearly all hold, such as a fold\'s hinge from the bedding on its limbs. Fewer than two planes, or planes all about parallel, give no axis. Features with no dip direction or dip, or a dip outside 0 to 90, are left out.</string>
+    <string name="fold_axis_failed">The fold axis could not be worked out.</string>
+    <string name="ai_action_layer_fold_axis">Work out the fold axis (π-axis) of the attitudes of a layer, of all or for each value of a field</string>
 </resources>

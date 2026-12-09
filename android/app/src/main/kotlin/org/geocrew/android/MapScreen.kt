@@ -1884,6 +1884,7 @@ fun MapScreen(
             MapTool.HIKE -> hiking = true
             MapTool.APPARENT_DIP -> analysis.apparentDip = true
             MapTool.ATTITUDE_MEAN -> analysis.attitudeMean = true
+            MapTool.FOLD_AXIS -> analysis.foldAxis = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

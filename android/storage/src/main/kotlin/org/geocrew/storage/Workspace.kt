@@ -1655,6 +1655,39 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            FOLD_AXIS, "Fold axes (π-axis)",
+            "Adds a layer of points to the open project: the π-axis of the planes of fields dip_direction and dip (numbers, or " +
+                "text that reads as one) of the saved features of layer, the line they most nearly all contain, as a fold's hinge " +
+                "is contained by the beds folded round it (the eigenvector of the least eigenvalue of the orientation matrix of " +
+                "their poles), of all of them, or of those of each value of field by (those with no value one more), such as the " +
+                "hinge of each fold from the bedding on its limbs, placed at the mean of their centres, with the value of by, the " +
+                "number of planes, and the axis's trend and plunge in degrees (plunging down; a level axis trends less than 180), to " +
+                "a tenth, in fields named in the language given (产状数, 枢纽倾伏向 and 枢纽倾伏角 for zh; attitudes, axis_trend and " +
+                "axis_plunge for en; numbered when by has that name), both empty for fewer than two planes or planes all about " +
+                "parallel, in the layer's CRS, named name (numbered when taken; the layer's name and _axis unless given). Features " +
+                "with no position, no value, a dip outside 0 to 90 or a dip direction outside 0 to 360 are left out: left_out says " +
+                "how many. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ATTITUDE_MEAN_PARAMS, """{"layer": "层理", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val dipDirection = p.getValue("dip_direction").jsonPrimitive.content
+            val dip = p.getValue("dip").jsonPrimitive.content
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_axis"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            val leftOut = try {
+                foldAxisLayer(project, layer, dipDirection, dip, by, name, language).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no usable attitude")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             NUMBER, "Number features by a field",
             "Adds a copy of a layer to the open project: each saved feature of layer with its values and a number counting up by 1 " +
                 "from start (1 unless given; at most 1000000000 either way) in a field named in the language given (序号 for zh, " +
@@ -2791,6 +2824,9 @@ class Workspace(private val projects: Projects) {
 
         /** Adds a layer of the Fisher mean of the attitudes of a layer, of all or by a field. */
         const val ATTITUDE_MEAN = "layer.attitude_mean"
+
+        /** Adds a layer of the π-axis (fold hinge) of the attitudes of a layer, of all or by a field. */
+        const val FOLD_AXIS = "layer.fold_axis"
 
         /** layer.scale was asked to scale a layer by 1. */
         const val NO_SCALE = "no_scale"

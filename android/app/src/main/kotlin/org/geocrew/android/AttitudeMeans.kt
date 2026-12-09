@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,11 +36,16 @@ import org.geocrew.core.project.Attitudes
 import org.geocrew.storage.Workspace
 
 /** What the user is told when the attitude mean failed with [code]. */
-fun attitudeMeanProblem(code: String?): Int = when (code) {
+fun attitudeMeanProblem(code: String?): Int = attitudeGroupProblem(code, R.string.attitude_mean_failed)
+
+/** What the user is told when the fold axis failed with [code]. */
+fun foldAxisProblem(code: String?): Int = attitudeGroupProblem(code, R.string.fold_axis_failed)
+
+private fun attitudeGroupProblem(code: String?, failed: Int): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
     Workspace.NO_FIELD -> R.string.number_no_field
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.attitude_mean_nothing
-    else -> R.string.attitude_mean_failed
+    else -> failed
 }
 
 /**
@@ -49,9 +56,38 @@ fun attitudeMeanProblem(code: String?): Int = when (code) {
  * [onDone] gets the project as it is then and the new layer's name. [layers]
  * are the layers with fields.
  */
+@Composable
+fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    AttitudeGroupDialog(
+        graph, layers, Workspace.ATTITUDE_MEAN, Icons.Rounded.TrackChanges, R.string.tool_attitude_mean, R.string.attitude_mean_name,
+        R.string.attitude_mean_body, ::attitudeMeanProblem, onDismiss, onDone,
+    )
+
+/**
+ * The π-axis of a layer's attitudes (the tool 褶皱枢纽 under 分析), asked as
+ * [AttitudeMeanDialog] asks, made with the action layer.fold_axis.
+ */
+@Composable
+fun FoldAxisDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    AttitudeGroupDialog(
+        graph, layers, Workspace.FOLD_AXIS, Icons.Rounded.Waves, R.string.tool_fold_axis, R.string.fold_axis_name,
+        R.string.fold_axis_body, ::foldAxisProblem, onDismiss, onDone,
+    )
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+private fun AttitudeGroupDialog(
+    graph: AppGraph,
+    layers: List<StatLayer>,
+    action: String,
+    icon: ImageVector,
+    title: Int,
+    defaultName: Int,
+    body: Int,
+    problemOf: (String?) -> Int,
+    onDismiss: () -> Unit,
+    onDone: (about: JsonObject, name: String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val first = layers.firstOrNull { attitudeField(it.fields, Attitudes.DIP_NAMES) != null } ?: layers.firstOrNull()
@@ -62,7 +98,7 @@ fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val name = typedName ?: stringResource(R.string.attitude_mean_name, layer?.name.orEmpty())
+    val name = typedName ?: stringResource(defaultName, layer?.name.orEmpty())
     val valid = layer != null && direction != null && dip != null && name.isNotBlank() && !running
     val whole = stringResource(R.string.hull_one)
     @Composable
@@ -80,8 +116,8 @@ fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -
     }
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.TrackChanges, null) },
-        title = { Text(stringResource(R.string.tool_attitude_mean)) },
+        icon = { Icon(icon, null) },
+        title = { Text(stringResource(title)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -94,7 +130,7 @@ fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -
                     problem = null
                     scope.launch {
                         val made = graph.invoke(
-                            Workspace.ATTITUDE_MEAN,
+                            action,
                             buildJsonObject {
                                 put("layer", l)
                                 put("dip_direction", d)
@@ -105,7 +141,7 @@ fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -
                             },
                         )
                         running = false
-                        if (made is Outcome.Done) onDone(made.output.jsonObject, name.trim()) else problem = attitudeMeanProblem((made as? Outcome.Failed)?.code)
+                        if (made is Outcome.Done) onDone(made.output.jsonObject, name.trim()) else problem = problemOf((made as? Outcome.Failed)?.code)
                     }
                 },
             ) { Text(stringResource(R.string.buffer_make)) }
@@ -146,7 +182,7 @@ fun AttitudeMeanDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(R.string.attitude_mean_body),
+                    stringResource(body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
