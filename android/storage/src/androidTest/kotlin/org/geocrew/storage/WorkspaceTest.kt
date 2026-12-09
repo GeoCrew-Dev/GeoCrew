@@ -2822,6 +2822,20 @@ class WorkspaceTest {
         fun unit(point: String) = points.getValue(point)["地块_名称2"]?.jsonPrimitive?.contentOrNull
         assertEquals(listOf("甲", "甲", "丙", null), listOf("D0", "D1", "D2", "D3").map(::unit), "the first of two areas; the taken name numbered")
         assertEquals("旧", points.getValue("D0").getValue("地块_名称").jsonPrimitive.content, "the point's own values kept")
+
+        val inside = output(run(Workspace.JOIN_LOCATION, """{"layer": "采样点", "areas": "地块", "matched_only": true, "name": "面里的"}"""))
+        assertEquals(1, inside.getValue("left_out").jsonPrimitive.int)
+        val kept = output(run(Workspace.FEATURES, """{"layer": "面里的"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf("D0", "D1", "D2"), kept, "D3, in no area, left out")
+        run(Workspace.LAYER_CREATE, """{"name": "远处", "language": "zh"}""")
+        run(Editing.START, """{"layer": "远处"}""")
+        run(Editing.ADD, """{"layer": "远处", "geometry": {"type": "Point", "coordinates": [100, 20]}, "properties": {"点名": "Y1"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(
+            Workspace.NO_MATCH,
+            (run(Workspace.JOIN_LOCATION, """{"layer": "远处", "areas": "地块", "matched_only": true}""") as Outcome.Failed).code,
+        )
     }
 
     @Test

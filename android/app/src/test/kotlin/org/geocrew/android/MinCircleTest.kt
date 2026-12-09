@@ -178,6 +178,7 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, locationJoinProblem("unsaved"))
         assertEquals(R.string.count_points_no_layers, locationJoinProblem(Workspace.NOT_POINTS))
         assertEquals(R.string.count_points_no_layers, locationJoinProblem(Workspace.NOT_AREAS))
+        assertEquals(R.string.join_location_none_inside, locationJoinProblem(Workspace.NO_MATCH))
         assertEquals(R.string.join_location_failed, locationJoinProblem("x"))
     }
 

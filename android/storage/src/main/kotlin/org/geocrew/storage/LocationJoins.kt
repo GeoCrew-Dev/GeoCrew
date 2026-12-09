@@ -14,11 +14,13 @@ import org.geocrew.core.edit.FieldType
  * and _ in front (numbered when taken), empty for a point in no area, such as
  * the unit of the geological map each sample was taken in. In the layer's CRS
  * (the points are taken into that of [areas] to look). Like an imported layer
- * it is saved at once and not undone. Gives the layer and how many points lie
- * in no area. Throws [NotPoints] for a layer of no points and [NotAreas] for
- * an [areas] layer of no areas.
+ * it is saved at once and not undone. With [matchedOnly] a point in no area
+ * is left out of the new layer instead. Gives the layer and how many points
+ * lie in no area. Throws [NotPoints] for a layer of no points, [NotAreas] for
+ * an [areas] layer of no areas and [NoMatch] when [matchedOnly] would leave
+ * nothing.
  */
-fun locationJoinLayer(project: Project, layer: String, areas: String, name: String): Pair<Project.Layer, Int> {
+fun locationJoinLayer(project: Project, layer: String, areas: String, name: String, matchedOnly: Boolean = false): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val by = project.layers.firstOrNull { it.name == areas } ?: throw IllegalArgumentException("there is no layer $areas")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -42,7 +44,8 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
     val used = kept.toMutableSet()
     val named = joined.map { j -> freeField("${areas}_${j.name}", used).also { used += it } }
     var leftOut = 0
-    val rows = features.mapIndexed { i, f ->
+    val rows = features.indices.mapNotNull { i ->
+        val f = features[i]
         val at = located[i]
         val match = at?.let { p ->
             areaFeatures.indices.firstOrNull { k ->
@@ -51,9 +54,11 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
             }
         }?.let { areaFeatures[it].properties }
         if (match == null) leftOut++
+        if (match == null && matchedOnly) return@mapNotNull null
         val added = joined.indices.associate { k -> named[k] to (match?.get(joined[k].name) ?: JsonNull) }
         f.geometry to (f.properties.filterKeys { it in kept } + added)
     }
+    if (matchedOnly && rows.isEmpty()) throw NoMatch("no point of $layer lies in an area of $areas")
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
         joined.forEachIndexed { k, j -> add(buildJsonObject { put("name", named[k]); put("type", j.type.name.lowercase()) }) }

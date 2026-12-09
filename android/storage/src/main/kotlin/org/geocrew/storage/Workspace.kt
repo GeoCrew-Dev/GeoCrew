@@ -1759,7 +1759,8 @@ class Workspace(private val projects: Projects) {
                 "first saved area of areas (in its order) that its first point lies within (a point right on an edge may fall either way), " +
                 "each field of areas named with areas' name and _ in front (numbered when taken), empty for a point in no area, such as " +
                 "the map unit each sample lies in, in the layer's CRS, named name (numbered when taken; the layer's name and _located unless " +
-                "given). left_out says how many points lie in no area. layer holds points and areas holds areas; neither may have unsaved " +
+                "given). With matched_only a point in no area is left out instead (no_match when that leaves none). left_out says how " +
+                "many points lie in no area. layer holds points and areas holds areas; neither may have unsaved " +
                 "edits. Saved at once, not undone",
             Risk.EDIT, JOIN_LOCATION_PARAMS, """{"layer": "采样点", "areas": "地质图"}""",
         ) { p ->
@@ -1771,8 +1772,11 @@ class Workspace(private val projects: Projects) {
                 if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
             }
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_located"
+            val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
             val leftOut = try {
-                locationJoinLayer(project, layer, areas, name).second
+                locationJoinLayer(project, layer, areas, name, matchedOnly).second
+            } catch (e: NoMatch) {
+                return@WorkspaceAction ActionResult.Failed(NO_MATCH, e.message ?: "no match")
             } catch (e: NotPoints) {
                 return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
             } catch (e: NotAreas) {
@@ -3617,7 +3621,8 @@ class Workspace(private val projects: Projects) {
         )
         private val JOIN_LOCATION_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "areas"],
-                "properties": {"layer": {"type": "string"}, "areas": {"type": "string"}, "name": {"type": "string"}}}""",
+                "properties": {"layer": {"type": "string"}, "areas": {"type": "string"}, "name": {"type": "string"},
+                "matched_only": {"type": "boolean"}}}""",
         )
         private val APPARENT_DIP_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "azimuth"],

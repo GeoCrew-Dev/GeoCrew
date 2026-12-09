@@ -1860,6 +1860,8 @@
     <string name="join_location_points">Points</string>
     <string name="join_location_areas">Take values from the areas of</string>
     <string name="join_location_body">Copies each saved point feature to a new layer with its values and those of the area it lies in, such as the map unit each sample was taken in. The area layer\'s fields get its name in front. Where areas overlap, the first is used; a point right on an edge may fall either way. Points in no area have those fields empty.</string>
+    <string name="join_location_inside_only">Only the points in an area</string>
+    <string name="join_location_none_inside">No point lies in an area, so there is nothing to keep.</string>
     <string name="join_location_failed">The fields could not be joined.</string>
     <plurals name="join_location_left_out">
         <item quantity="one">Added the layer %1$s; %2$d point lies in no area</item>

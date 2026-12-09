@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WhereToVote
@@ -11,6 +12,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +38,7 @@ import org.geocrew.storage.Workspace
 fun locationJoinProblem(code: String): Int = when (code) {
     "unsaved" -> R.string.clip_unsaved
     Workspace.NOT_POINTS, Workspace.NOT_AREAS -> R.string.count_points_no_layers
+    Workspace.NO_MATCH -> R.string.join_location_none_inside
     else -> R.string.join_location_failed
 }
 
@@ -58,6 +62,7 @@ fun LocationJoinDialog(
     var layer by remember { mutableStateOf(points.firstOrNull()) }
     var area by remember { mutableStateOf(areas.firstOrNull()) }
     var typedName by remember { mutableStateOf<String?>(null) }
+    var matchedOnly by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val name = typedName ?: stringResource(R.string.join_location_name, layer.orEmpty())
@@ -91,7 +96,12 @@ fun LocationJoinDialog(
                     scope.launch {
                         val made = graph.invoke(
                             Workspace.JOIN_LOCATION,
-                            buildJsonObject { put("layer", l); put("areas", a); put("name", name.trim()) },
+                            buildJsonObject {
+                                put("layer", l)
+                                put("areas", a)
+                                put("name", name.trim())
+                                if (matchedOnly) put("matched_only", true)
+                            },
                         )
                         running = false
                         problem = when (made) {
@@ -110,6 +120,10 @@ fun LocationJoinDialog(
                 } else {
                     chips(R.string.join_location_points, points, layer) { layer = it }
                     chips(R.string.join_location_areas, areas, area) { area = it }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.join_location_inside_only), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Switch(checked = matchedOnly, onCheckedChange = { matchedOnly = it; problem = null })
+                    }
                 }
                 OutlinedTextField(
                     value = name,

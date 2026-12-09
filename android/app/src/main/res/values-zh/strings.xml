@@ -1783,6 +1783,8 @@
     <string name="join_location_points">点图层</string>
     <string name="join_location_areas">从哪个面图层取值</string>
     <string name="join_location_body">把每个已保存的点复制到新图层，带原来的值，再加上它落在的那个面的值，比如每个采样点落在地质图的哪个地层里。面图层的字段名前面加上它的图层名。几个面重叠时取排在最前的那个；正好在边上的点可能算进也可能不算进。不在任何面里的点，这些字段是空的。</string>
+    <string name="join_location_inside_only">只留落在面里的点</string>
+    <string name="join_location_none_inside">一个点都不在面里，没有可留的。</string>
     <string name="join_location_failed">没能连接字段。</string>
     <plurals name="join_location_left_out">
         <item quantity="other">已加图层 %1$s；%2$d 个点不在任何面里</item>
