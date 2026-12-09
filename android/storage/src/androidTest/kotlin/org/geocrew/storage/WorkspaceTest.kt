@@ -742,6 +742,27 @@ class WorkspaceTest {
     }
 
     @Test
+    fun oneBoxCanBeMadeAroundTheWholeLayer() {
+        run(Workspace.CREATE, """{"name": "整体外接矩形", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.61], [114.31, 30.63]]}, "properties": {"名称": "L1"}}""")
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.29, 30.7], [114.32, 30.7]]}, "properties": {"名称": "L2"}}""")
+        run(Editing.SAVE_ALL)
+
+        val about = output(run(Workspace.ENVELOPE, """{"layer": "路线", "whole": true}"""))
+        assertEquals(0, about.getValue("left_out").jsonPrimitive.int, "the line straight east counts too")
+        val boxes = output(run(Workspace.FEATURES, """{"layer": "路线_box"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val geometry = boxes.single().getValue("geometry").jsonObject
+        val ring = (if (geometry.getValue("type").jsonPrimitive.content == "MultiPolygon") geometry.getValue("coordinates").jsonArray.single() else geometry.getValue("coordinates"))
+            .jsonArray.first().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double }.take(2) }
+        assertEquals(114.29, ring.minOf { it[0] }, 1e-9)
+        assertEquals(114.32, ring.maxOf { it[0] }, 1e-9)
+        assertEquals(30.6, ring.minOf { it[1] }, 1e-9)
+        assertEquals(30.7, ring.maxOf { it[1] }, 1e-9)
+    }
+
+    @Test
     fun eachSiteGetsThePartOfTheBoxNearerToItThanToAnyOther() {
         fun area(c: List<DoubleArray>) = c.indices.sumOf { i -> val a = c[i]; val b = c[(i + 1) % c.size]; a[0] * b[1] - b[0] * a[1] } / 2
         val two = voronoiCells(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0)), -5.0, -5.0, 15.0, 5.0)

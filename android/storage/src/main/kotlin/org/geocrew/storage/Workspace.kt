@@ -2030,8 +2030,9 @@ class Workspace(private val projects: Projects) {
             "Adds a layer of areas to the open project: the box around each saved line or area of a layer, lined up on the layer's " +
                 "own x and y, with the feature's values, in the layer's CRS, named name (numbered when taken; the layer's name and " +
                 "_box unless given). Features whose box has no width or height (a line straight along x or y) are left out: left_out " +
-                "says how many. Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
-            Risk.EDIT, COPY_PARAMS, """{"layer": "地块", "name": "地块_外接矩形"}""",
+                "says how many. With whole, one box around all of them is made instead, with no values, such as the extent of a survey " +
+                "(left_out 0). Not for a layer of points; the layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, ENVELOPE_PARAMS, """{"layer": "地块", "name": "地块_外接矩形"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -2039,7 +2040,7 @@ class Workspace(private val projects: Projects) {
             if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_box"
             val leftOut = try {
-                envelopeLayer(project, layer, name).second
+                envelopeLayer(project, layer, name, (p["whole"] as? JsonPrimitive)?.booleanOrNull == true).second
             } catch (e: OnlyPoints) {
                 return@WorkspaceAction ActionResult.Failed(ONLY_POINTS, e.message ?: "points")
             } catch (e: NothingToBuffer) {
@@ -3558,6 +3559,10 @@ class Workspace(private val projects: Projects) {
         )
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val ENVELOPE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"],
+                "properties": {"layer": {"type": "string"}, "name": {"type": "string"}, "whole": {"type": "boolean"}}}""",
         )
         private val CENTROIDS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

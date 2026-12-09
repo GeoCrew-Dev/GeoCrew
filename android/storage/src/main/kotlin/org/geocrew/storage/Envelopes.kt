@@ -31,15 +31,23 @@ fun envelopeOf(geometry: JsonObject?): JsonObject? {
  * the feature's values, in the layer's CRS. Features whose box has no width or
  * height are left out. Like an imported layer it is saved at once and not
  * undone. Gives the layer and how many features with a position were left
- * out. Throws [OnlyPoints] for a layer of points and [NothingToBuffer] when no
- * feature has a box.
+ * out. With [whole], one box around all of them is made instead, with no
+ * values, such as the extent of a survey. Throws [OnlyPoints] for a layer of
+ * points and [NothingToBuffer] when no feature has a box.
  */
-fun envelopeLayer(project: Project, layer: String, name: String): Pair<Project.Layer, Int> {
+fun envelopeLayer(project: Project, layer: String, name: String, whole: Boolean = false): Pair<Project.Layer, Int> {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POINT" in own.geometry?.uppercase().orEmpty()) throw OnlyPoints("$layer holds points")
     val store = project.target(layer).store
     val placed = store.features().filter { boxOf(listOf(it.geometry)) != null }
+    if (whole) {
+        val around = envelopeOf(buildJsonObject {
+            put("type", "GeometryCollection")
+            put("geometries", JsonArray(placed.mapNotNull { it.geometry }))
+        }) ?: throw NothingToBuffer("the features of $layer have no box with width and height")
+        return importRows(project, "POLYGON", srs, "[]", listOf(around to emptyMap()), name) to 0
+    }
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()
     val rows = placed.mapNotNull { f -> envelopeOf(f.geometry)?.let { it to f.properties.filterKeys { k -> k in kept } } }

@@ -427,13 +427,15 @@ fun DelaunayDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit,
  * The box around each line or area of a layer (the tool 外接矩形 under 分析),
  * with its values, in a new layer of areas made with the action
  * layer.envelope; as [MakeValidDialog]. [onDone] gets what the action gave,
- * with how many features were left out ([leftOut]).
+ * with how many features were left out ([leftOut]); a switch makes one box
+ * around the whole layer instead.
  */
 @Composable
 fun EnvelopeDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
     NewLayerDialog(
         graph, layers, Workspace.ENVELOPE, Icons.Rounded.CropDin, R.string.tool_envelope, R.string.envelope_name,
         R.string.envelope_body, R.string.simplify_no_layers, R.string.envelope_failed, onDismiss, onDone,
+        option = "whole", optionLabel = R.string.envelope_whole, optionHint = R.string.envelope_whole_hint,
     )
 
 /**
