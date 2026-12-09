@@ -814,6 +814,15 @@
         <item quantity="other">Added the layer %1$s; %2$d points had no bearing or no position</item>
     </plurals>
     <string name="ai_action_layer_bearing_lines">Draw lines from the points of a layer towards a bearing</string>
+    <string name="tool_gradient">Gradient of lines</string>
+    <string name="gradient_name">%1$s gradient</string>
+    <string name="gradient_body">Copies each saved line feature to a new layer with its values and, from %1$s, the height at its start and at its end, the rise from start to end (negative when it falls), its length in metres and its mean grade in percent (the rise over the length), such as how steep each traverse route is. The start is where the line was first drawn from. The raster\'s heights should be in metres. An end off the raster or on no data is left empty, and so are the rise and grade.</string>
+    <string name="gradient_failed">The gradient could not be taken.</string>
+    <plurals name="gradient_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d line got no rise, an end off the raster or on no data</item>
+        <item quantity="other">Added the layer %1$s; %2$d lines got no rise, an end off the raster or on no data</item>
+    </plurals>
+    <string name="ai_action_raster_gradient">Take the heights at the ends of the lines of a layer from a raster, with the rise and grade</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.Hiking
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.HorizontalSplit
 import androidx.compose.material.icons.rounded.Hub
@@ -212,6 +213,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ZONAL("zonal", R.string.menu_analysis, R.string.tool_zonal, Icons.Rounded.Equalizer),
     SLOPE("slope", R.string.menu_analysis, R.string.tool_slope, Icons.Rounded.Height),
     BEARING_LINES("bearing_lines", R.string.menu_analysis, R.string.tool_bearing_lines, Icons.Rounded.NorthEast),
+    GRADIENT("gradient", R.string.menu_analysis, R.string.tool_gradient, Icons.Rounded.Hiking),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

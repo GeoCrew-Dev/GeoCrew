@@ -139,6 +139,15 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedGradientOfLinesSaysWhy() {
+        assertEquals(R.string.sample_unsaved, gradientProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.cut_lengths_no_layers, gradientProblem(RasterActions.NOT_LINES))
+        assertEquals(R.string.simplify_nothing, gradientProblem(RasterActions.NO_LINE))
+        assertEquals(R.string.contour_not_heights, gradientProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.gradient_failed, gradientProblem(null))
+    }
+
+    @Test
     fun theBearingOfAnAttitudeIsFoundAndItsLengthChecked() {
         assertEquals("走向", bearingField(listOf("点名", "倾向", "走向")))
         assertEquals("Dip Direction", bearingField(listOf("name", "Dip Direction", "dip")))

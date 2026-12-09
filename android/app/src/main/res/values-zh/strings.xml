@@ -783,6 +783,14 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没有方位或者没有位置，没画</item>
     </plurals>
     <string name="ai_action_layer_bearing_lines">从图层的点朝一个方位画线</string>
+    <string name="tool_gradient">线的坡降</string>
+    <string name="gradient_name">%1$s_坡降</string>
+    <string name="gradient_body">把每条已保存的线复制到新图层，带原来的值，再从 %1$s 取起点高程、终点高程、高差（终点减起点，下坡为负）、长度（米）和平均坡度（高差除以长度，百分比），比如每条路线有多陡。起点是画线时的第一个点。栅格的高程要以米为单位。端点不在栅格上或者落在没有数据的像元上时，高程是空的，高差和坡度也是空的。</string>
+    <string name="gradient_failed">没能算出坡降。</string>
+    <plurals name="gradient_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 条线没算出高差（端点不在栅格上或者落在没有数据的像元上）</item>
+    </plurals>
+    <string name="ai_action_raster_gradient">从栅格取图层中线两端的高程，算出高差和坡度</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

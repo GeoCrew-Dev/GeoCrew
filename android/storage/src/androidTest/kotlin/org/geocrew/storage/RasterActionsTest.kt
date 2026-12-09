@@ -405,6 +405,58 @@ class RasterActionsTest {
     }
 
     @Test
+    fun theRiseAndGradeOfLinesAreTakenFromARaster() {
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "坡降", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        for ((n, xy) in listOf(
+            "南行" to "[116.0025, 40.0045], [116.0025, 40.0005]",
+            "北行" to "[116.0035, 40.0005], [116.0005, 40.0045]",
+            "缺" to "[116.0005, 40.0005], [116.0045, 40.0005]",
+            "外" to "[116.01, 40.01], [116.02, 40.01]",
+        )) {
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [$xy]}, "properties": {"名称": "$n"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.GRADIENT, """{"name": "高程", "layer": "路线"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.GRADIENT, """{"name": "坡度", "layer": "路线"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.GRADIENT, """{"name": "高程", "layer": "钻孔"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_LINES, (run(RasterActions.GRADIENT, """{"name": "高程", "layer": "采样点"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.GRADIENT, """{"name": "影像", "layer": "路线"}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.GRADIENT, """{"name": "高程", "layer": "路线", "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.content.toInt(), "ending on no data, off the raster")
+        val lines = (run(Workspace.FEATURES, """{"layer": "路线_gradient"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("名称").jsonPrimitive.content }
+        fun value(line: String, field: String) = (lines.getValue(line)[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        // 0.004 degrees north and south is about 444 m; with 0.003 east, about 513 m.
+        assertEquals(listOf(12.0, 52.0, 40.0), listOf("起点高程", "终点高程", "高差").map { value("南行", it) })
+        assertEquals(444.4, value("南行", "长度_米")!!, 2.0)
+        assertEquals(9.0, value("南行", "平均坡度_百分比")!!, 0.05)
+        assertEquals(listOf(53.0, 10.0, -43.0), listOf("起点高程", "终点高程", "高差").map { value("北行", it) })
+        assertEquals(513.0, value("北行", "长度_米")!!, 5.0)
+        assertEquals(-8.4, value("北行", "平均坡度_百分比")!!, 0.1)
+        assertEquals(listOf(50.0, null, null, null), listOf("起点高程", "终点高程", "高差", "平均坡度_百分比").map { value("缺", it) })
+        assertEquals(listOf(null, null, null), listOf("起点高程", "终点高程", "高差").map { value("外", it) })
+        assertTrue(value("外", "长度_米")!! > 800, "measured though off the raster")
+    }
+
+    @Test
     fun contoursOfADemAreANewLayerOfLines() {
         // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
         val dem = File(outside, "高程.asc")

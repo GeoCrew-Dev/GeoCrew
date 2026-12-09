@@ -351,6 +351,7 @@ fun MapScreen(
     var profiling by remember { mutableStateOf(false) }
     var zoning by remember { mutableStateOf(false) }
     var sloping by remember { mutableStateOf(false) }
+    var grading by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1871,6 +1872,7 @@ fun MapScreen(
             MapTool.ZONAL -> zoning = true
             MapTool.SLOPE -> sloping = true
             MapTool.BEARING_LINES -> analysis.bearingLines = true
+            MapTool.GRADIENT -> grading = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
@@ -2317,6 +2319,25 @@ fun MapScreen(
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.slope_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (grading) {
+        GradientDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { grading = false },
+            onDone = { about, name ->
+                grading = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.gradient_left_out, left, name, left),
                     )
                 }
             },

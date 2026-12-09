@@ -267,6 +267,41 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            GRADIENT, "Gradient of lines",
+            "Adds a layer of lines to the open project: a copy of each saved line feature of layer [layer], with its values and, " +
+                "from raster [name] (a single band of heights in metres, such as a DEM), the height at its start and at its end (the " +
+                "first point of its first part, the last of its last; the pixel each lies in), the rise from start to end (below 0 " +
+                "when it falls), its length in metres and its mean grade (rise over length, in percent), in fields named in " +
+                "[language] (起点高程, 终点高程, 高差, 长度_米, 平均坡度_百分比 for zh; start_height, end_height, rise, length_m, " +
+                "grade_pct for en; numbered when taken). A height off the raster or on no data is empty, and so are the rise and " +
+                "grade then. Named [new_layer] (numbered when taken; the layer's name and _gradient unless given). left_out says how " +
+                "many lines got no rise. Only for a layer of lines without unsaved edits; refused for a raster of colours; the " +
+                "raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, GRADIENT_PARAMS, """{"name": "高程", "layer": "路线", "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_gradient"
+            val language = p.text("language") ?: "en"
+            val leftOut = try {
+                gradientLayer(project, layer, name, made, language).second
+            } catch (e: NotLines) {
+                return@RasterAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: NothingToBuffer) {
+                return@RasterAction ActionResult.Failed(NO_LINE, e.message ?: "no line")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -354,6 +389,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         /** Adds a layer of the points of a layer, each with the raster's slope and aspect where it lies. */
         const val SLOPE = "raster.slope"
 
+        /** Adds a copy of a layer of lines, each with the raster's heights at its ends, the rise, length and grade. */
+        const val GRADIENT = "raster.gradient"
+
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
         private val ADD_PARAMS = schema(
@@ -390,6 +428,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val SLOPE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val GRADIENT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
