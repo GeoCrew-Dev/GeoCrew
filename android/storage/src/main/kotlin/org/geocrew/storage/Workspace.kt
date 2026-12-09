@@ -1122,7 +1122,8 @@ class Workspace(private val projects: Projects) {
             "Adds a copy of some of a layer to the open project: count (1 to 10000) of its saved features taken at random, such as a " +
                 "share of the samples to check again, all of them when it has no more, with their values, in the order they were added, " +
                 "in the layer's CRS, named name (numbered when taken; the layer's name and _subset unless given). The same seed takes the " +
-                "same ones. taken says how many it took. Fails with nothing_to_simplify for a layer with no saved feature and " +
+                "same ones. With by, count are taken from the features of each value of that field on their own (no value is one more; " +
+                "no_field when the layer lacks it). taken says how many it took. Fails with nothing_to_simplify for a layer with no saved feature and " +
                 "out_of_range for a count past those bounds. The layer may have no unsaved edits. Saved at once, not undone",
             Risk.EDIT, RANDOM_SUBSET_PARAMS, """{"layer": "采样点", "count": 10}""",
         ) { p ->
@@ -1134,8 +1135,11 @@ class Workspace(private val projects: Projects) {
             if (count !in 1..MAX_SUBSET) return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "count must be 1 to $MAX_SUBSET")
             val seed = (p["seed"] as? JsonPrimitive)?.longOrNull
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_subset"
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             val taken = try {
-                randomSubsetLayer(project, layer, count, seed, name).second
+                randomSubsetLayer(project, layer, count, seed, name, by).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
             } catch (e: NothingToBuffer) {
                 return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
             }
@@ -3711,7 +3715,7 @@ class Workspace(private val projects: Projects) {
         private val RANDOM_SUBSET_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "count"],
                 "properties": {"layer": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "maximum": 10000},
-                "seed": {"type": "integer"}, "name": {"type": "string"}}}""",
+                "seed": {"type": "integer"}, "name": {"type": "string"}, "by": {"type": "string"}}}""",
         )
         private val ONTO_LINE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],

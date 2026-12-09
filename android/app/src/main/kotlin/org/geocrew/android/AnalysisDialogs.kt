@@ -1397,7 +1397,10 @@ fun ShowAnalysisDialogs(
         if (subsetting) {
             RandomSubsetDialog(
                 graph = graph,
-                layers = layers.filter { !(it["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty() }.mapNotNull { it.name() },
+                layers = layers.filter { !(it["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty() }.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+                },
                 onDismiss = { subsetting = false },
                 onDone = { about, name ->
                     subsetting = false

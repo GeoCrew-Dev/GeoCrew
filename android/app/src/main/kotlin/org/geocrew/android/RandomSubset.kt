@@ -41,26 +41,29 @@ fun subsetCount(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 
 fun subsetProblem(code: String?): Int = when (code) {
     "unsaved" -> R.string.buffer_unsaved
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.subset_nothing
+    Workspace.NO_FIELD -> R.string.join_fields_no_field
     else -> R.string.subset_failed
 }
 
 /**
  * Some features taken at random (the tool 随机抽取 under 分析): the layer,
- * how many to take and the new layer's name. Made with the action
+ * how many to take (of each value of a field, if one is picked) and the new
+ * layer's name. Made with the action
  * layer.random_subset; [onDone] gets what the action gave, with how many it
  * took, and the new layer's name.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RandomSubsetDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
+fun RandomSubsetDialog(graph: AppGraph, layers: List<StatLayer>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) {
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var typedCount by remember { mutableStateOf("10") }
+    var by by remember { mutableStateOf<String?>(null) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val count = subsetCount(typedCount)
-    val name = typedName ?: stringResource(R.string.subset_name, layer.orEmpty())
+    val name = typedName ?: stringResource(R.string.subset_name, layer?.name.orEmpty())
     val valid = layer != null && count != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
@@ -71,7 +74,7 @@ fun RandomSubsetDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
             TextButton(
                 enabled = valid,
                 onClick = make@{
-                    val l = layer ?: return@make
+                    val l = layer?.name ?: return@make
                     val c = count ?: return@make
                     running = true
                     problem = null
@@ -81,6 +84,7 @@ fun RandomSubsetDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
                             buildJsonObject {
                                 put("layer", l)
                                 put("count", c)
+                                by?.let { put("by", it) }
                                 put("name", name.trim())
                             },
                         )
@@ -104,9 +108,22 @@ fun RandomSubsetDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> U
                         for (l in layers) {
                             FilterChip(
                                 selected = l == layer,
-                                onClick = { layer = l; problem = null },
-                                label = { Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = { layer = l; by = null; problem = null },
+                                label = { Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
+                        }
+                    }
+                    if (layer?.fields.orEmpty().isNotEmpty()) {
+                        Text(stringResource(R.string.subset_by), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = by == null, onClick = { by = null; problem = null }, label = { Text(stringResource(R.string.thin_together)) })
+                            for (f in layer?.fields.orEmpty()) {
+                                FilterChip(
+                                    selected = f == by,
+                                    onClick = { by = f; problem = null },
+                                    label = { Text(f, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(

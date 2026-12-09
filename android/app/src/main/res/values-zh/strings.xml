@@ -1924,8 +1924,9 @@
     <string name="tool_subset">随机抽取</string>
     <string name="subset_name">%1$s_抽取</string>
     <string name="subset_count">抽几个</string>
+    <string name="subset_by">按哪个字段每个值各抽这么多</string>
     <string name="subset_count_wrong">填 1 到 %1$d 的整数</string>
-    <string name="subset_body">从图层已保存的要素里随机抽几个复制到新图层，带着原来的值，按添加的顺序排，比如抽一部分样品送复检。要素没有这么多时全部复制。没保存的修改不算。</string>
+    <string name="subset_body">从图层已保存的要素里随机抽几个复制到新图层，带着原来的值，按添加的顺序排，比如抽一部分样品送复检。选了字段时，字段的每个值各抽这么多，比如每种岩性各抽几个样品。要素没有这么多时全部复制。没保存的修改不算。</string>
     <string name="subset_no_layers">工程里还没有图层。</string>
     <string name="subset_nothing">这个图层还没有已保存的要素。</string>
     <string name="subset_failed">没能随机抽取。</string>

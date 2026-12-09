@@ -2584,6 +2584,33 @@ class WorkspaceTest {
     }
 
     @Test
+    fun someFeaturesOfEachValueOfAFieldAreTakenAtRandom() {
+        run(Workspace.CREATE, """{"name": "分层抽检", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "岩性", "type": "string"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((n, rock) in listOf("S1" to "砂岩", "S2" to "砂岩", "S3" to "砂岩", "S4" to "砂岩", "S5" to "页岩", "S6" to "页岩", "S7" to "灰岩", "S8" to null)) {
+            val value = rock?.let { "\"$it\"" } ?: "null"
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "岩性": $value}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2, "by": "年代"}""") as Outcome.Failed).code)
+
+        assertEquals(6, output(run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2, "seed": 5, "by": "岩性"}""")).getValue("taken").jsonPrimitive.int)
+        val taken = output(run(Workspace.FEATURES, """{"layer": "采样点_subset"}""")).getValue("features").jsonArray.map {
+            val p = it.jsonObject.getValue("properties").jsonObject
+            p.getValue("点名").jsonPrimitive.content to (p["岩性"] as? JsonPrimitive)?.contentOrNull
+        }
+        assertEquals(taken.sortedBy { it.first.drop(1).toInt() }, taken, "in the order they were added")
+        assertEquals(2, taken.count { it.second == "砂岩" }, "two of the four sandstones")
+        assertEquals(listOf("S5", "S6", "S7", "S8"), taken.filter { it.second != "砂岩" }.map { it.first }, "all of the others, one with no value too")
+        run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2, "seed": 5, "by": "岩性", "name": "再抽"}""")
+        val again = output(run(Workspace.FEATURES, """{"layer": "再抽"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(taken.map { it.first }, again, "the same seed takes the same ones")
+    }
+
+    @Test
     fun aPointIsPlacedAtTheBearingAndDistanceInItsFields() {
         run(Workspace.CREATE, """{"name": "推点", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "观察点", "language": "zh"}""")

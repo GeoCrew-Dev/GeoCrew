@@ -258,6 +258,7 @@ class MinCircleTest {
         assertEquals(R.string.buffer_unsaved, subsetProblem("unsaved"))
         assertEquals(R.string.subset_nothing, subsetProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.subset_failed, subsetProblem(org.geocrew.storage.Workspace.OUT_OF_RANGE))
+        assertEquals(R.string.join_fields_no_field, subsetProblem(org.geocrew.storage.Workspace.NO_FIELD))
         assertEquals(10, subsetCount(" 10 "))
         assertEquals(null, subsetCount("0"))
         assertEquals(null, subsetCount("10001"))

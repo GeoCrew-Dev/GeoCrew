@@ -2005,8 +2005,9 @@
     <string name="tool_subset">Random subset</string>
     <string name="subset_name">%1$s_subset</string>
     <string name="subset_count">How many to take</string>
+    <string name="subset_by">Take that many of each value of a field</string>
     <string name="subset_count_wrong">A whole number from 1 to %1$d</string>
-    <string name="subset_body">Copies some of the layer\'s saved features, taken at random, to a new layer with their values, in the order they were added, such as a share of the samples to check again. All of them are copied when there are not that many. Unsaved edits are left out.</string>
+    <string name="subset_body">Copies some of the layer\'s saved features, taken at random, to a new layer with their values, in the order they were added, such as a share of the samples to check again. With a field picked, that many are taken of each of its values, such as a few samples of each rock. All of them are copied when there are not that many. Unsaved edits are left out.</string>
     <string name="subset_no_layers">The project has no layers yet.</string>
     <string name="subset_nothing">This layer has no saved features yet.</string>
     <string name="subset_failed">Could not take a random subset.</string>
