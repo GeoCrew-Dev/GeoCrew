@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -2259,6 +2260,45 @@ class WorkspaceTest {
         assertEquals(20.0, areas.getValue("中").getValue("品位_加权平均").jsonPrimitive.double, 0.05)
         assertEquals(1, areas.getValue("东").getValue("样品数").jsonPrimitive.int)
         assertEquals(30.0, areas.getValue("东").getValue("品位_加权平均").jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
+    fun whetherPointsClusterIsToldByTheirAverageNearestNeighbour() {
+        // A 3 × 3 grid 10 m apart fills a 20 × 20 m square: three times as far apart as points at random.
+        val grid = (0..2).flatMap { i -> (0..2).map { j -> doubleArrayOf(i * 10.0, j * 10.0) } }
+        val spread = nearestNeighbourIndex(grid)!!
+        assertEquals(10.0, spread.observed, 1e-9)
+        assertEquals(400.0, spread.area, 1e-6)
+        assertEquals(3.0, spread.ratio, 1e-6)
+        assertEquals((10.0 - 10.0 / 3) / (0.26136 / sqrt(81.0 / 400)), spread.z, 1e-6)
+        assertEquals("dispersed", spread.pattern)
+        val corners = listOf(0.0 to 0.0, 1.0 to 0.0, 0.0 to 1.0, 1.0 to 1.0, 100.0 to 100.0, 99.0 to 100.0, 100.0 to 99.0, 99.0 to 99.0)
+        val bunched = nearestNeighbourIndex(corners.map { (x, y) -> doubleArrayOf(x, y) })!!
+        assertTrue(bunched.ratio < 1, "two tight bunches: ${bunched.ratio}")
+        assertEquals("clustered", bunched.pattern)
+        assertEquals(null, nearestNeighbourIndex(grid.take(2)), "fewer than three")
+        assertEquals(null, nearestNeighbourIndex((0..4).map { doubleArrayOf(it * 1.0, it * 2.0) }), "on one line")
+
+        run(Workspace.CREATE, """{"name": "最近邻", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "矿块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((x, y) in listOf(0 to 0, 1 to 0)) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.4$x, 30.6$y]}, "properties": {}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.NEAREST_NEIGHBOURS, """{"layer": "采样点"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.NEAREST_NEIGHBOURS, """{"layer": "矿块"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.NEAREST_NEIGHBOURS, """{"layer": "采样点"}""") as Outcome.Failed).code, "two points")
+        run(Editing.START, """{"layer": "采样点"}""")
+        run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.40, 30.61]}, "properties": {}}""")
+        run(Editing.SAVE_ALL)
+        val told = output(run(Workspace.NEAREST_NEIGHBOURS, """{"layer": "采样点"}"""))
+        assertEquals(3, told.getValue("count").jsonPrimitive.int)
+        // 0.01° of longitude at 30.6° N is about 961 m, of latitude about 1109 m: the nearest of each is the eastern one.
+        assertEquals((961.0 + 961.0 + 1109.0) / 3, told.getValue("mean_distance_m").jsonPrimitive.double, 10.0)
+        assertTrue(told.getValue("pattern").jsonPrimitive.content in setOf("clustered", "dispersed", "random"))
+        assertEquals(told.getValue("mean_distance_m").jsonPrimitive.double / told.getValue("expected_m").jsonPrimitive.double, told.getValue("ratio").jsonPrimitive.double, 1e-9)
     }
 
     @Test

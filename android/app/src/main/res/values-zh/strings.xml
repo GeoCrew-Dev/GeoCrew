@@ -1860,4 +1860,20 @@
     <string name="thiessen_mean_failed">没能算出加权平均。</string>
     <string name="ai_action_layer_thiessen_mean">按泰森多边形的面积加权，算出每个面里样品某个字段的平均值</string>
     <string name="contour_index">每 %1$d 条标一条计曲线：字段 %2$s 为 1，好把它们画粗</string>
+    <string name="tool_nearest_neighbour">最近邻分析</string>
+    <string name="neighbour_run">计算</string>
+    <string name="neighbour_body">把每个已保存的点到离它最近的另一个点的平均距离，和同样多的点随机撒在它们的最小外接矩形里时的平均距离比较。比值小于 1 是聚集，大于 1 是分散；z 值说明这是不是偶然（超出 ±1.96 就有 95%% 的把握）。最多 %1$d 个点，什么都不改。矩形把点周围的空地也算进去了，看结果时要考虑这一点。</string>
+    <string name="neighbour_count">点数</string>
+    <string name="neighbour_observed">到最近点的平均距离（米）</string>
+    <string name="neighbour_expected">随机分布时的期望（米）</string>
+    <string name="neighbour_area">外接矩形面积（平方公里）</string>
+    <string name="neighbour_ratio">最近邻指数</string>
+    <string name="neighbour_z">z 值</string>
+    <string name="neighbour_clustered">这些点是聚集的：比随机分布挨得更近。</string>
+    <string name="neighbour_dispersed">这些点是分散的：比随机分布更均匀。</string>
+    <string name="neighbour_random">这些点可能是随机分布的：看不出明显的聚集或分散。</string>
+    <string name="neighbour_too_few">至少要三个已保存的点，而且不能都在一条线上。</string>
+    <string name="neighbour_too_many">点太多了，先把图层拆开。</string>
+    <string name="neighbour_failed">没能算出来。</string>
+    <string name="ai_action_layer_nearest_neighbours">看一个图层的点是聚集、分散还是随机分布</string>
 </resources>

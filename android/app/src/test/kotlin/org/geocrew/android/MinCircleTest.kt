@@ -299,4 +299,24 @@ class MinCircleTest {
         assertEquals(R.string.thiessen_mean_too_many, thiessenMeanProblem(Workspace.TOO_MANY_POINTS))
         assertEquals(R.string.thiessen_mean_failed, thiessenMeanProblem(null))
     }
+
+    @Test
+    fun anAverageNearestNeighbourIsToldInWords() {
+        assertEquals(R.string.clip_unsaved, nearestNeighbourProblem("unsaved"))
+        assertEquals(R.string.sample_no_points, nearestNeighbourProblem(Workspace.NOT_POINTS))
+        assertEquals(R.string.neighbour_too_few, nearestNeighbourProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.neighbour_too_many, nearestNeighbourProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.neighbour_failed, nearestNeighbourProblem(null))
+        assertEquals(R.string.neighbour_clustered, neighbourPattern("clustered"))
+        assertEquals(R.string.neighbour_dispersed, neighbourPattern("dispersed"))
+        assertEquals(R.string.neighbour_random, neighbourPattern("random"))
+        val rows = neighbourRows(
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"count": 9, "mean_distance_m": 10.0, "expected_m": 3.3333333, "area_m2": 2500000, "ratio": 3.0, "z": 11.48}""",
+            ) as kotlinx.serialization.json.JsonObject,
+        ).toMap()
+        assertEquals("9", rows[R.string.neighbour_count])
+        assertEquals("2.5", rows[R.string.neighbour_area], "square kilometres")
+        assertEquals("3", rows[R.string.neighbour_ratio])
+    }
 }

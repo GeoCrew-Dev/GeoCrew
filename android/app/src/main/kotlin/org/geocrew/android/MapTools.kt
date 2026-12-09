@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.JoinLeft
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.HorizontalSplit
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
@@ -244,6 +245,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     IDW("idw", R.string.menu_analysis, R.string.tool_idw, Icons.Rounded.Gradient),
     KERNEL_DENSITY("kernel_density", R.string.menu_analysis, R.string.tool_kernel, Icons.Rounded.Texture),
     THIESSEN_MEAN("thiessen_mean", R.string.menu_analysis, R.string.tool_thiessen_mean, Icons.Rounded.PieChart),
+    NEAREST_NEIGHBOUR("nearest_neighbour", R.string.menu_analysis, R.string.tool_nearest_neighbour, Icons.Rounded.Insights),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

@@ -1892,6 +1892,7 @@ fun MapScreen(
             MapTool.IDW -> analysis.interpolating = true
             MapTool.KERNEL_DENSITY -> analysis.kernel = true
             MapTool.THIESSEN_MEAN -> analysis.thiessenMean = true
+            MapTool.NEAREST_NEIGHBOUR -> analysis.neighbours = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

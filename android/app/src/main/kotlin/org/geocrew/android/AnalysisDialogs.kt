@@ -268,6 +268,7 @@ class AnalysisDialogs {
     var interpolating by mutableStateOf(false)
     var kernel by mutableStateOf(false)
     var thiessenMean by mutableStateOf(false)
+    var neighbours by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1316,6 +1317,13 @@ fun ShowAnalysisDialogs(
                         snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
+            )
+        }
+        if (neighbours) {
+            NearestNeighbourDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+                onDismiss = { neighbours = false },
             )
         }
         if (kernel) {

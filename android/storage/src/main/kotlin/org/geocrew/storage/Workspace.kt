@@ -2106,6 +2106,32 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            NEAREST_NEIGHBOURS, "Average nearest neighbour",
+            "Says whether the saved point features of a layer (each by its first point) cluster, keep apart or could lie at random: " +
+                "count, the mean distance from each to its nearest other point (mean_distance_m), the mean distance points spread at " +
+                "random would have (expected_m) over the area of the smallest rectangle round them (area_m2), their ratio (ratio, the " +
+                "nearest neighbour index: below 1 clustered, above 1 apart), its z score (z) and pattern: clustered below z -1.96, " +
+                "dispersed above 1.96, random in between (95% confidence), worked out in metres in a projection centred on the layer. " +
+                "Fails with too_many_points past $MAX_NEIGHBOUR_POINTS points and nothing_to_simplify for fewer than three or points on " +
+                "one line. The layer holds points and may have no unsaved edits; only read",
+            Risk.VIEW, NEAREST_NEIGHBOURS_PARAMS, """{"layer": "野外点"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val index = try {
+                nearestNeighbours(project, layer)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "too few points")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(index.toJson())
+        },
+        WorkspaceAction(
             KERNEL_DENSITY, "Kernel density at points",
             "Adds a layer of points to the open project: each saved point feature of a layer (a multipoint by its first point), with " +
                 "its values and how many saved point features of another layer (points; each by its first point) there are per square " +
@@ -3103,6 +3129,9 @@ class Workspace(private val projects: Projects) {
 
         /** The mean of a field of sample points in each area, weighed by the share of the area each one's Thiessen polygon covers. */
         const val THIESSEN_MEAN = "layer.thiessen_mean"
+
+        /** Whether the points of a layer cluster, keep apart or lie at random, by the average nearest neighbour. */
+        const val NEAREST_NEIGHBOURS = "layer.nearest_neighbours"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
@@ -3312,6 +3341,9 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val NEAREST_NEIGHBOURS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}}}""",
         )
         private val THIESSEN_MEAN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"],

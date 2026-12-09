@@ -1940,4 +1940,20 @@
     <string name="thiessen_mean_failed">The weighted mean could not be worked out.</string>
     <string name="ai_action_layer_thiessen_mean">Work out the mean of a field of samples in each area, weighed by their Thiessen polygons</string>
     <string name="contour_index">Mark one line in every %1$d as an index contour, 1 in the field %2$s, to draw them thicker</string>
+    <string name="tool_nearest_neighbour">Nearest neighbour</string>
+    <string name="neighbour_run">Work out</string>
+    <string name="neighbour_body">Compares the mean distance from each saved point to its nearest other point with the one points spread at random over the smallest rectangle round them would have. A ratio below 1 means they cluster, above 1 that they keep apart; the z score says whether that is more than chance (beyond ±1.96, 95 percent sure). Up to %1$d points; changes nothing. The rectangle counts empty ground round the points too, so read the result with that in mind.</string>
+    <string name="neighbour_count">Points</string>
+    <string name="neighbour_observed">Mean distance to the nearest (m)</string>
+    <string name="neighbour_expected">Expected at random (m)</string>
+    <string name="neighbour_area">Rectangle round them (km²)</string>
+    <string name="neighbour_ratio">Nearest neighbour index</string>
+    <string name="neighbour_z">z score</string>
+    <string name="neighbour_clustered">The points cluster: closer together than chance would put them.</string>
+    <string name="neighbour_dispersed">The points keep apart: more evenly spread than chance would put them.</string>
+    <string name="neighbour_random">The points could lie at random: no clear clustering or spreading.</string>
+    <string name="neighbour_too_few">It takes at least three saved points, not all on one line.</string>
+    <string name="neighbour_too_many">Too many points. Split the layer first.</string>
+    <string name="neighbour_failed">It could not be worked out.</string>
+    <string name="ai_action_layer_nearest_neighbours">Tell whether the points of a layer cluster, keep apart or lie at random</string>
 </resources>
