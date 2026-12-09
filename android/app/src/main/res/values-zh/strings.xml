@@ -1822,4 +1822,13 @@
     <string name="density_body">把每个已保存的面复制到新图层，带原来的值，再加三个字段：有几个已保存的点落在面里、面积（平方公里）、每平方公里几个点，比如看每个地块采样密不密。正好落在边界上的点可能算也可能不算。</string>
     <string name="density_failed">没能算出点密度。</string>
     <string name="ai_action_layer_density">算每个面里每平方公里有几个点</string>
+    <string name="tool_route">最省时路线</string>
+    <string name="route_name">%1$s_路线</string>
+    <string name="route_body">新建一个线图层：在 %1$s 上按点加入的顺序，从每个已保存的点走到下一个点的最省时走法，绕开陡坡，不经过没有数据的像元，每一步按 Tobler 徒步公式由坡度算速度，比如规划停留点之间怎么走。每段带段号、用时（分钟）和长度（米）。栅格的高程应以米为单位。只在点附近找，一共最多 %2$d 个像元，一格一格地走。</string>
+    <string name="route_too_few">图层里至少要有两个已保存的点。</string>
+    <string name="route_off_raster">有点落在栅格外面，或落在没有数据的像元上。</string>
+    <string name="route_too_many">这些点相隔太远，栅格像元太多。换一个粗一些的栅格，或让点靠近些。</string>
+    <string name="route_none">没有数据的像元把点隔开了，走不通。</string>
+    <string name="route_failed">没能找出路线。</string>
+    <string name="ai_action_raster_route">在高程栅格上找出图层各点之间最省时的步行路线</string>
 </resources>

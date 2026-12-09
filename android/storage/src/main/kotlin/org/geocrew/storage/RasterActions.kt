@@ -414,6 +414,50 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            ROUTE, "Quickest route on foot",
+            "Adds a layer of lines to the open project: the quickest way on foot over raster [name] (a single band of heights in " +
+                "metres, such as a DEM) from each saved point feature of layer [layer] to the next, in the order they were added, " +
+                "stepping from pixel to pixel (to any of the eight round each), each step as slow as Tobler's hiking function says on " +
+                "its slope (6 km/h × e^(−3.5 × |slope + 0.05|)), going round steep ground, across no pixel with no data, through the " +
+                "centres of the pixels passed and ending on the points, such as the way to walk between planned stops; each leg a " +
+                "line with its number from 1, its minutes (to a tenth) and its length in metres from pixel centre to pixel centre in " +
+                "fields named in [language] (段号, 用时_分钟, 长度_米 for zh; leg, minutes, length_m for en). It looks only within the " +
+                "box round the points widened by half its size (at least 10 pixels), cut to the raster and to 50000 pixels. In the " +
+                "layer's CRS, named [new_layer] (numbered when taken; the layer's name and _route unless given). Fails with " +
+                "too_few_points for fewer than two points, off_raster for a point off the raster or on no data, too_many_pixels " +
+                "when the points are too far apart for that, and no_route when no data cuts them off. Only for a layer of points " +
+                "without unsaved edits; refused for a raster of colours; the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, ROUTE_PARAMS, """{"name": "高程", "layer": "计划停留点", "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_route"
+            val language = p.text("language") ?: "en"
+            try {
+                routeLayer(project, layer, name, made, language)
+            } catch (e: NotPoints) {
+                return@RasterAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: TooFewPoints) {
+                return@RasterAction ActionResult.Failed(TOO_FEW_POINTS, e.message ?: "too few points")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: OffRaster) {
+                return@RasterAction ActionResult.Failed(OFF_RASTER, e.message ?: "off the raster")
+            } catch (e: TooManyPixels) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_PIXELS, e.message ?: "too many pixels")
+            } catch (e: NoRoute) {
+                return@RasterAction ActionResult.Failed(NO_ROUTE, e.message ?: "no route")
+            }
+            ActionResult.Done(workspace.about())
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -498,6 +542,14 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val NOT_AREAS = "not_areas"
         const val TOO_MANY_PIXELS = "too_many_pixels"
 
+        /** Adds a layer of the quickest way on foot over a raster of heights between the points of a layer. */
+        const val ROUTE = "raster.route"
+
+        /** raster.route failures: fewer than two points, a point off the raster or on no data, no way round no data. */
+        const val TOO_FEW_POINTS = "too_few_points"
+        const val OFF_RASTER = "off_raster"
+        const val NO_ROUTE = "no_route"
+
         /** Adds a layer of the points of a layer, each with the raster's slope and aspect where it lies. */
         const val SLOPE = "raster.slope"
 
@@ -565,6 +617,11 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         private val GRADIENT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val ROUTE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",

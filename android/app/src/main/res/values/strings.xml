@@ -1902,4 +1902,13 @@
     <string name="density_body">Copies each saved area to a new layer with its values and three fields: how many saved points lie in it, its area in square kilometres and how many points that makes per square kilometre, such as how densely each block was sampled. A point right on an edge may fall either way.</string>
     <string name="density_failed">The point density could not be worked out.</string>
     <string name="ai_action_layer_density">Work out how many points of a layer there are per square kilometre in each area</string>
+    <string name="tool_route">Quickest route on foot</string>
+    <string name="route_name">%1$s route</string>
+    <string name="route_body">Adds a layer of lines: the quickest way on foot over %1$s from each saved point to the next, in the order they were added, going round steep ground and never across pixels with no data, each step as slow as Tobler\'s hiking function says on its slope, such as the way to walk between planned stops. Each leg gets its number, its minutes and its length in metres. The raster\'s heights should be in metres. It looks only near the points, at most %2$d pixels in all, stepping from pixel to pixel.</string>
+    <string name="route_too_few">The layer needs at least two saved points.</string>
+    <string name="route_off_raster">A point is off the raster or on a pixel with no data.</string>
+    <string name="route_too_many">The points are too far apart for the raster\'s pixels. Use a coarser raster or points closer together.</string>
+    <string name="route_none">Pixels with no data cut the points off from each other.</string>
+    <string name="route_failed">The route could not be found.</string>
+    <string name="ai_action_raster_route">Find the quickest way on foot over a raster of heights between the points of a layer</string>
 </resources>

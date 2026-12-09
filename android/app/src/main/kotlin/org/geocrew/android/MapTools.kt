@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.BorderOuter
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CenterFocusStrong
@@ -236,6 +237,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     FOLD_AXIS("fold_axis", R.string.menu_analysis, R.string.tool_fold_axis, Icons.Rounded.Waves),
     COUNT_BY("count_by", R.string.menu_analysis, R.string.tool_count_by, Icons.Rounded.Category),
     DENSITY("density", R.string.menu_analysis, R.string.tool_density, Icons.Rounded.BlurOn),
+    ROUTE("route", R.string.menu_analysis, R.string.tool_route, Icons.Rounded.AltRoute),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

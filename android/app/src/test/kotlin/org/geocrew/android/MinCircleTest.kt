@@ -251,4 +251,16 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, bearingProblem("unsaved"))
         assertEquals(R.string.bearing_failed, bearingProblem(null))
     }
+
+    @Test
+    fun theRasterLayerAndPointsOfAQuickestRouteAreCheckedAndAFailureSaysWhy() {
+        assertEquals(R.string.sample_unsaved, routeProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.sample_no_points, routeProblem(RasterActions.NOT_POINTS))
+        assertEquals(R.string.route_too_few, routeProblem(RasterActions.TOO_FEW_POINTS))
+        assertEquals(R.string.route_off_raster, routeProblem(RasterActions.OFF_RASTER))
+        assertEquals(R.string.route_too_many, routeProblem(RasterActions.TOO_MANY_PIXELS))
+        assertEquals(R.string.route_none, routeProblem(RasterActions.NO_ROUTE))
+        assertEquals(R.string.contour_not_heights, routeProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.route_failed, routeProblem(null))
+    }
 }

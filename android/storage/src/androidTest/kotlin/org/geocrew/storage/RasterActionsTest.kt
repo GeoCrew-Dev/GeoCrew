@@ -643,4 +643,60 @@ class RasterActionsTest {
         val second = (run(Workspace.FEATURES, """{"layer": "高程_contours 2"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
         assertEquals(setOf(200.0, 400.0), second.map { it.jsonObject.getValue("properties").jsonObject.getValue("elevation").jsonPrimitive.content.toDouble() }.toSet())
     }
+
+    @Test
+    fun theQuickestWayOnFootBetweenPointsIsFoundOverARaster() {
+        val flat = List<Double?>(25) { 0.0 }
+        val (straight, minutes) = quickestPath(flat, 5, 10.0, 10.0, 0, 4)!!
+        assertEquals(listOf(0, 1, 2, 3, 4), straight)
+        assertEquals(0.04 / toblerSpeed(0.0) * 60, minutes, 1e-9)
+        // A wall in the middle column, all but its last pixel: the way goes round its foot.
+        val wall = List<Double?>(25) { if (it % 5 == 2 && it / 5 < 4) 1000.0 else 0.0 }
+        assertTrue(22 in quickestPath(wall, 5, 10.0, 10.0, 0, 4)!!.first)
+        assertEquals(null, quickestPath(List(25) { if (it % 5 == 2) null else 0.0 }, 5, 10.0, 10.0, 0, 4), "no data cuts it off")
+        assertEquals(null, quickestPath(List(25) { if (it == 4) null else 0.0 }, 5, 10.0, 10.0, 0, 4), "it ends on no data")
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        run(Workspace.CREATE, """{"name": "路线", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "停留点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "线", "language": "zh", "template": "field-line"}""")
+        fun add(name: String, xy: String) {
+            run(Editing.START, """{"layer": "停留点"}""")
+            run(Editing.ADD, """{"layer": "停留点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$name"}}""")
+        }
+        fun route() = run(RasterActions.ROUTE, """{"name": "高程", "layer": "停留点", "language": "zh"}""")
+        add("起点", "116.0005, 40.0045")
+        assertEquals(RasterActions.UNSAVED, (route() as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.TOO_FEW_POINTS, (route() as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_POINTS, (run(RasterActions.ROUTE, """{"name": "高程", "layer": "线"}""") as Outcome.Failed).code)
+        add("终点", "116.0045, 40.0045")
+        run(Editing.SAVE_ALL)
+
+        assertIs<Outcome.Done>(route())
+        val legs = (run(Workspace.FEATURES, """{"layer": "停留点_route"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(1, legs.size)
+        val values = legs[0].getValue("properties").jsonObject
+        assertEquals(1, values.getValue("段号").jsonPrimitive.content.toDouble().toInt())
+        // Along the top row, four pixels of about 85 m each, rising 4 m.
+        val metres = values.getValue("长度_米").jsonPrimitive.content.toDouble()
+        assertTrue(metres in 335.0..347.0, "$metres")
+        assertTrue(values.getValue("用时_分钟").jsonPrimitive.content.toDouble() >= metres / 6000 * 60 - 0.1, "$values")
+        val line = legs[0].getValue("geometry").jsonObject.getValue("coordinates").jsonArray
+        assertEquals(116.0005, line.first().jsonArray[0].jsonPrimitive.content.toDouble(), 1e-7)
+        assertEquals(116.0045, line.last().jsonArray[0].jsonPrimitive.content.toDouble(), 1e-7)
+
+        add("无数据", "116.0045, 40.0005")
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.OFF_RASTER, (route() as Outcome.Failed).code)
+    }
 }

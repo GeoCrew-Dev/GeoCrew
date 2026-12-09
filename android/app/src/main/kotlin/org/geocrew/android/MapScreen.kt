@@ -355,6 +355,7 @@ fun MapScreen(
     var climbing by remember { mutableStateOf(false) }
     var hiking by remember { mutableStateOf(false) }
     var relieving by remember { mutableStateOf(false) }
+    var routing by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1887,6 +1888,7 @@ fun MapScreen(
             MapTool.FOLD_AXIS -> analysis.foldAxis = true
             MapTool.COUNT_BY -> analysis.countingBy = true
             MapTool.DENSITY -> analysis.density = true
+            MapTool.ROUTE -> routing = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
@@ -2391,6 +2393,22 @@ fun MapScreen(
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.climb_left_out, left, name, left),
                     )
+                }
+            },
+        )
+    }
+    if (routing) {
+        RouteDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { routing = false },
+            onDone = { about, name ->
+                routing = false
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(bufferedText.format(name))
                 }
             },
         )
