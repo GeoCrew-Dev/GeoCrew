@@ -129,4 +129,12 @@ class MinCircleTest {
         assertEquals(R.string.zonal_too_many, zonalProblem(RasterActions.TOO_MANY_PIXELS))
         assertEquals(R.string.zonal_failed, zonalProblem(null))
     }
+
+    @Test
+    fun whyASlopeWasNotTakenIsSaid() {
+        assertEquals(R.string.sample_unsaved, slopeProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.sample_no_points, slopeProblem(RasterActions.NOT_POINTS))
+        assertEquals(R.string.slope_too_many, slopeProblem(RasterActions.TOO_MANY_POINTS))
+        assertEquals(R.string.slope_failed, slopeProblem(null))
+    }
 }

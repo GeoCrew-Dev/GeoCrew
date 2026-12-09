@@ -53,7 +53,7 @@ fun pixelValues(output: String, noData: Double?): List<Double?> {
 }
 
 // The first position of a point or of several.
-private fun firstPosition(geometry: JsonObject?): Pair<Double, Double>? {
+internal fun firstPosition(geometry: JsonObject?): Pair<Double, Double>? {
     fun position(e: JsonElement?): Pair<Double, Double>? {
         val a = e as? JsonArray ?: return null
         val x = (a.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return null

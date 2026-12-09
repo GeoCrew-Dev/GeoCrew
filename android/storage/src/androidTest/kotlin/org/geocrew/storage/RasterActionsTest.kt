@@ -356,6 +356,55 @@ class RasterActionsTest {
     }
 
     @Test
+    fun theSlopeAndAspectOfARasterAreTakenToPoints() {
+        // Flat; rising 10 m to the right every 10 m, so facing left (west); rising downwards, so facing up (north).
+        assertEquals(0.0 to null, hornSlope(List(9) { 5.0 }, 10.0, 10.0))
+        val east = hornSlope(listOf(0.0, 10.0, 20.0, 0.0, 10.0, 20.0, 0.0, 10.0, 20.0), 10.0, 10.0)!!
+        assertEquals(45.0, east.first, 1e-9)
+        assertEquals(270.0, east.second!!, 1e-9)
+        assertEquals(0.0, hornSlope(listOf(0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 20.0, 20.0, 20.0), 10.0, 10.0)!!.second!!, 1e-9)
+        assertEquals(null, hornSlope(listOf(0.0, 0.0, 0.0, 10.0, null, 10.0, 20.0, 20.0, 20.0), 10.0, 10.0))
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data: rising south and a little east.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "坡度", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((n, xy) in listOf("中" to "116.0025, 40.0025", "边" to "116.0005, 40.0045", "缺" to "116.0035, 40.0015", "外" to "116.01, 40.01")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.SLOPE, """{"name": "高程", "layer": "采样点"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.SLOPE, """{"name": "坡向", "layer": "采样点"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.SLOPE, """{"name": "高程", "layer": "钻孔"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_POINTS, (run(RasterActions.SLOPE, """{"name": "高程", "layer": "路线"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.SLOPE, """{"name": "影像", "layer": "采样点"}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.SLOPE, """{"name": "高程", "layer": "采样点", "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(3, about.getValue("left_out").jsonPrimitive.content.toInt(), "on the edge, by no data, off the raster")
+        val points = (run(Workspace.FEATURES, """{"layer": "采样点_slope"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("点名").jsonPrimitive.content }
+        fun value(point: String, field: String) = (points.getValue(point)[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        // A pixel is about 85 m wide and 111 m high there: 10 m a pixel down and 1 m a pixel right.
+        assertEquals(5.18, value("中", "坡度")!!, 0.05)
+        assertEquals(352.6, value("中", "坡向")!!, 0.3)
+        for (p in listOf("边", "缺", "外")) assertEquals(listOf(null, null), listOf(value(p, "坡度"), value(p, "坡向")), p)
+    }
+
+    @Test
     fun contoursOfADemAreANewLayerOfLines() {
         // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
         val dem = File(outside, "高程.asc")

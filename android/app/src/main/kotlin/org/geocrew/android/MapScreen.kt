@@ -350,6 +350,7 @@ fun MapScreen(
     var sampling by remember { mutableStateOf(false) }
     var profiling by remember { mutableStateOf(false) }
     var zoning by remember { mutableStateOf(false) }
+    var sloping by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1868,6 +1869,7 @@ fun MapScreen(
             MapTool.SAMPLE -> sampling = true
             MapTool.PROFILE -> profiling = true
             MapTool.ZONAL -> zoning = true
+            MapTool.SLOPE -> sloping = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
@@ -2295,6 +2297,25 @@ fun MapScreen(
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(
                         if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.zonal_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (sloping) {
+        SlopeDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { sloping = false },
+            onDone = { about, name ->
+                sloping = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.slope_left_out, left, name, left),
                     )
                 }
             },

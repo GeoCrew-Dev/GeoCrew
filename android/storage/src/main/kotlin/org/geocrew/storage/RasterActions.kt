@@ -233,6 +233,40 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
         },
         RasterAction(
+            SLOPE, "Slope and aspect to points",
+            "Adds a layer of points to the open project: each saved point feature of layer [layer], with its values and the slope " +
+                "and aspect of raster [name] (a single band of heights in metres, such as a DEM) at the pixel it lies in, from that " +
+                "pixel and the eight round it by Horn's method, in fields named in [language] (坡度, 坡向 for zh; slope, aspect for " +
+                "en; numbered when taken): the slope in degrees, the aspect in degrees clockwise from north the slope faces (as the " +
+                "raster's grid runs; empty on the flat). Both are empty for a point off the raster, on its edge or by a pixel with no " +
+                "data. In the layer's CRS, named [new_layer] (numbered when taken; the layer's name and _slope unless given). left_out " +
+                "says how many points got no slope. Fails with too_many_points past 10000 points. Only for a layer of points without " +
+                "unsaved edits; refused for a raster of colours; the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, SLOPE_PARAMS, """{"name": "高程", "layer": "采样点", "language": "zh"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_slope"
+            val language = p.text("language") ?: "en"
+            val leftOut = try {
+                slopeLayer(project, layer, name, made, language).second
+            } catch (e: NotPoints) {
+                return@RasterAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            } catch (e: TooManyPoints) {
+                return@RasterAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -317,6 +351,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val NOT_AREAS = "not_areas"
         const val TOO_MANY_PIXELS = "too_many_pixels"
 
+        /** Adds a layer of the points of a layer, each with the raster's slope and aspect where it lies. */
+        const val SLOPE = "raster.slope"
+
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
         private val ADD_PARAMS = schema(
@@ -349,6 +386,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 "field": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val ZONAL_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val SLOPE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
                 "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "new_layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )

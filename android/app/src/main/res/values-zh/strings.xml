@@ -758,6 +758,15 @@
         <item quantity="other">已加图层 %1$s；%2$d 个面没算出值（不在栅格上、比一个像元还小，或者那里没有数据）</item>
     </plurals>
     <string name="ai_action_raster_zonal">统计栅格在图层每个面里的值</string>
+    <string name="tool_slope">坡度坡向到点</string>
+    <string name="slope_name">%1$s_坡度</string>
+    <string name="slope_body">把每个已保存的点复制到新图层，带原来的值，再加上 %1$s 在那里的坡度（度）和坡向（坡面朝向，从正北顺时针量的度数），用点所在的像元和周围八个像元算，比如每个露头点的坡度。栅格的高程要以米为单位。不在栅格上、在栅格边上或者挨着没有数据的像元的点是空的，平地没有坡向。最多 %2$d 个点。</string>
+    <string name="slope_too_many">图层里的点太多了，先拆开再算。</string>
+    <string name="slope_failed">没能算出坡度。</string>
+    <plurals name="slope_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点没算出坡度（不在栅格上、在栅格边上，或者挨着没有数据的像元）</item>
+    </plurals>
+    <string name="ai_action_raster_slope">把栅格的坡度和坡向取到图层的点上</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>
