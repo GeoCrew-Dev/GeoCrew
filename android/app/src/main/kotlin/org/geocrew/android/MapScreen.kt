@@ -348,6 +348,7 @@ fun MapScreen(
 
     // Whether the raster values to points dialog (the tool 栅格取值到点) is open.
     var sampling by remember { mutableStateOf(false) }
+    var profiling by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1864,6 +1865,7 @@ fun MapScreen(
             MapTool.CHORDS -> analysis.chording = true
             MapTool.SHAPE -> analysis.shaping = true
             MapTool.SAMPLE -> sampling = true
+            MapTool.PROFILE -> profiling = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
@@ -2247,6 +2249,25 @@ fun MapScreen(
             onDismiss = { sampling = false },
             onDone = { about, name ->
                 sampling = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.sample_left_out, left, name, left),
+                    )
+                }
+            },
+        )
+    }
+    if (profiling) {
+        ProfileDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { profiling = false },
+            onDone = { about, name ->
+                profiling = false
                 val left = leftOut(about)
                 scope.launch {
                     show(about)

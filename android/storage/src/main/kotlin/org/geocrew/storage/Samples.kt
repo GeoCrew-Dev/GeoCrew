@@ -69,6 +69,39 @@ private fun firstPosition(geometry: JsonObject?): Pair<Double, Double>? {
 }
 
 /**
+ * The value of the first band of [raster] at each of [points] (in [srs]), in
+ * order, from the pixel each lies in; null for none, off the raster and where
+ * it has no data. Throws [NoCrs] when the raster does not say where it is.
+ */
+internal fun rasterValues(raster: Project.Raster, srs: String, points: List<Pair<Double, Double>?>): List<Double?> {
+    val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("raster", "info", "--format", "json", raster.file.path))).jsonObject
+    val wkt = ((info["coordinateSystem"] as? JsonObject)?.get("wkt") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: throw NoCrs("${raster.name} does not say its CRS")
+    val transform = (info["geoTransform"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
+    val size = (info["size"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.toInt() }.orEmpty()
+    val band = (info["bands"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val noData = (band?.get("noDataValue") as? JsonPrimitive)?.doubleOrNull
+
+    // Where each point falls on the raster, in its CRS: the pixels of those on it are read, a few hundred at a time.
+    val xy = DoubleArray(points.size * 2) { Double.NaN }
+    points.forEachIndexed { i, p -> if (p != null) { xy[2 * i] = p.first; xy[2 * i + 1] = p.second } }
+    val moved = Crs.transform(srs, wkt, xy)
+    val pixels = points.indices.map { i ->
+        if (size.size < 2) null else pixelOf(transform, size[0], size[1], moved[2 * i], moved[2 * i + 1])
+    }
+    val values = arrayOfNulls<Double>(points.size)
+    val on = pixels.indices.filter { pixels[it] != null }
+    for (batch in on.chunked(SAMPLES_AT_ONCE)) {
+        val args = arrayOf("raster", "pixel-info") +
+            batch.map { i -> pixels[i]!!.let { (column, line) -> "--position=$column,$line" } } +
+            arrayOf(raster.file.path)
+        val read = pixelValues(GeoCrewNative.run(args), noData)
+        batch.forEachIndexed { k, i -> values[i] = read.getOrNull(k) }
+    }
+    return values.toList()
+}
+
+/**
  * Adds to [project] a new layer [name] of points: each saved point feature of
  * [layer], with its values and the value of raster [raster] (a single band,
  * such as a DEM) at its place (a multipoint at its first point) in field
@@ -85,37 +118,12 @@ fun sampleLayer(project: Project, layer: String, raster: String, field: String, 
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if ("POINT" !in own.geometry?.uppercase().orEmpty()) throw NotPoints("$layer holds no points")
     if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
-    val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("raster", "info", "--format", "json", found.file.path))).jsonObject
-    val wkt = ((info["coordinateSystem"] as? JsonObject)?.get("wkt") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-        ?: throw NoCrs("$raster does not say its CRS")
-    val transform = (info["geoTransform"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
-    val size = (info["size"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.toInt() }.orEmpty()
-    val band = (info["bands"] as? JsonArray)?.firstOrNull() as? JsonObject
-    val noData = (band?.get("noDataValue") as? JsonPrimitive)?.doubleOrNull
-
     val store = project.target(layer).store
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()
     val added = freeField(field.ifBlank { raster }, kept)
     val features = store.features()
-
-    // Where each point falls on the raster, in its CRS: the pixels of those on it are read, a few hundred at a time.
-    val points = features.map { firstPosition(it.geometry) }
-    val xy = DoubleArray(points.size * 2) { Double.NaN }
-    points.forEachIndexed { i, p -> if (p != null) { xy[2 * i] = p.first; xy[2 * i + 1] = p.second } }
-    val moved = Crs.transform(srs, wkt, xy)
-    val pixels = points.indices.map { i ->
-        if (size.size < 2) null else pixelOf(transform, size[0], size[1], moved[2 * i], moved[2 * i + 1])
-    }
-    val values = arrayOfNulls<Double>(features.size)
-    val on = pixels.indices.filter { pixels[it] != null }
-    for (batch in on.chunked(SAMPLES_AT_ONCE)) {
-        val args = arrayOf("raster", "pixel-info") +
-            batch.map { i -> pixels[i]!!.let { (column, line) -> "--position=$column,$line" } } +
-            arrayOf(found.file.path)
-        val read = pixelValues(GeoCrewNative.run(args), noData)
-        batch.forEachIndexed { k, i -> values[i] = read.getOrNull(k) }
-    }
+    val values = rasterValues(found, srs, features.map { firstPosition(it.geometry) })
 
     val rows = features.mapIndexed { i, f ->
         f.geometry to (f.properties.filterKeys { it in kept } + (added to (values[i]?.let { JsonPrimitive(it) } ?: JsonNull)))

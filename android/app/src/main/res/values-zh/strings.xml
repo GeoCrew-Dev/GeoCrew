@@ -742,6 +742,12 @@
     <string name="scale_body">把保存过的每个要素复制到新图层里，带上原来的值，以图层的中心为准放大这么多倍，比如比例尺画错了的草图。缩小填小于 1 的数，0.5 是缩成一半。原图层不变。没保存的修改不算。</string>
     <string name="scale_failed">没能缩放这个图层。</string>
     <string name="ai_action_layer_scale">把图层的副本以中心为准放大或缩小</string>
+    <string name="tool_profile">沿线剖面</string>
+    <string name="profile_layer">沿哪个图层的线</string>
+    <string name="profile_name">%1$s_剖面</string>
+    <string name="profile_body">在每条已保存的线的起点放一个点，沿着它每隔这么多米放一个，终点再放一个，放进新图层，带线原来的值、每个点离起点多远和 %1$s 在那里的值，比如沿剖面线的地形剖面。落在栅格外或没有数据的点是空的。最多 %2$d 个点。</string>
+    <string name="profile_failed">没能生成剖面。</string>
+    <string name="ai_action_raster_profile">沿图层的线取栅格的值</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

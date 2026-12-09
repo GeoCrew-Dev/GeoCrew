@@ -110,4 +110,14 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, scaleProblem("unsaved"))
         assertEquals(R.string.scale_failed, scaleProblem(null))
     }
+
+    @Test
+    fun whyAProfileWasNotMadeIsSaid() {
+        assertEquals(R.string.sample_unsaved, profileProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.contour_not_heights, profileProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.cut_lengths_no_layers, profileProblem(RasterActions.NOT_LINES))
+        assertEquals(R.string.simplify_nothing, profileProblem(RasterActions.NO_LINE))
+        assertEquals(R.string.along_too_many, profileProblem(RasterActions.TOO_MANY_POINTS))
+        assertEquals(R.string.profile_failed, profileProblem(null))
+    }
 }
