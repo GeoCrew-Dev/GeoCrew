@@ -457,6 +457,53 @@ class RasterActionsTest {
     }
 
     @Test
+    fun theClimbAlongLinesIsTakenFromARaster() {
+        assertEquals(null, climbOf(listOf(listOf(null, null))))
+        assertEquals(listOf(5.0, 30.0, 20.0, 15.0), climbOf(listOf(listOf(10.0, null, 30.0, 15.0), listOf(5.0, 5.0)))!!.toList(), "a gap is skipped, not counted between parts")
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "爬升", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        for ((n, xy) in listOf(
+            // South down five rows, then back north two: 12 up to 52, then down to 32.
+            "来回" to "[116.0025, 40.0045], [116.0025, 40.0005], [116.0025, 40.0025]",
+            "外" to "[116.0045, 40.0005], [116.2, 40.0005]",
+        )) {
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [$xy]}, "properties": {"名称": "$n"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.CLIMB, """{"name": "高程", "layer": "路线", "metres": 50}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.CLIMB, """{"name": "坡度", "layer": "路线", "metres": 50}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.CLIMB, """{"name": "高程", "layer": "钻孔", "metres": 50}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_LINES, (run(RasterActions.CLIMB, """{"name": "高程", "layer": "采样点", "metres": 50}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.CLIMB, """{"name": "影像", "layer": "路线", "metres": 50}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.TOO_MANY_POINTS, (run(RasterActions.CLIMB, """{"name": "高程", "layer": "路线", "metres": 1}""") as Outcome.Failed).code, "about 17 km at 1 m")
+
+        val about = (run(RasterActions.CLIMB, """{"name": "高程", "layer": "路线", "metres": 50, "language": "zh"}""") as Outcome.Done).output.jsonObject
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.content.toInt(), "on no data, then off the raster")
+        val lines = (run(Workspace.FEATURES, """{"layer": "路线_climb"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("名称").jsonPrimitive.content }
+        fun value(line: String, field: String) = (lines.getValue(line)[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
+        assertEquals(listOf(12.0, 52.0, 40.0, 20.0), listOf("最低高程", "最高高程", "累计爬升", "累计下降").map { value("来回", it) })
+        assertEquals(listOf(null, null, null, null), listOf("最低高程", "最高高程", "累计爬升", "累计下降").map { value("外", it) })
+    }
+
+    @Test
     fun contoursOfADemAreANewLayerOfLines() {
         // Heights rising west to east, 0 to 450 m: contours every 100 m are four lines, 100 to 400.
         val dem = File(outside, "高程.asc")

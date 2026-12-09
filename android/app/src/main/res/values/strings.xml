@@ -837,6 +837,15 @@
         <item quantity="other">Added the layer %1$s; %2$d features found no match</item>
     </plurals>
     <string name="ai_action_layer_join_fields">Join the values of another layer to a layer by a field</string>
+    <string name="tool_climb">Climb along lines</string>
+    <string name="climb_name">%1$s climb</string>
+    <string name="climb_body">Copies each saved line feature to a new layer with its values and, from %1$s read at its start, at that spacing along it and at its end, its lowest and highest height and how far it climbs and descends in all, such as how much climbing a traverse route takes. The raster\'s heights should be in metres; each place takes the pixel it lies in. Lines with no height on the raster are left empty. At most %2$d places in all.</string>
+    <string name="climb_failed">The climb could not be taken.</string>
+    <plurals name="climb_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d line got no height, off the raster or on no data</item>
+        <item quantity="other">Added the layer %1$s; %2$d lines got no height, off the raster or on no data</item>
+    </plurals>
+    <string name="ai_action_raster_climb">Take how far the lines of a layer climb and descend on a raster</string>
     <string name="ai_action_raster_gradient">Take the heights at the ends of the lines of a layer from a raster, with the rise and grade</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>

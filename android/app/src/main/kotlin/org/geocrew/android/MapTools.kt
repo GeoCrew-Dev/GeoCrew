@@ -84,6 +84,7 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.Stairs
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -216,6 +217,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     BEARING_LINES("bearing_lines", R.string.menu_analysis, R.string.tool_bearing_lines, Icons.Rounded.NorthEast),
     GRADIENT("gradient", R.string.menu_analysis, R.string.tool_gradient, Icons.Rounded.Hiking),
     JOIN_FIELDS("join_fields", R.string.menu_analysis, R.string.tool_join_fields, Icons.Rounded.JoinLeft),
+    CLIMB("climb", R.string.menu_analysis, R.string.tool_climb, Icons.Rounded.Stairs),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

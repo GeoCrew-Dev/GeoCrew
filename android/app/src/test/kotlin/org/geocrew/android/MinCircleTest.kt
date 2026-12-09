@@ -148,6 +148,14 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedClimbAlongLinesSaysWhy() {
+        assertEquals(R.string.cut_lengths_no_layers, climbProblem(RasterActions.NOT_LINES))
+        assertEquals(R.string.along_too_many, climbProblem(RasterActions.TOO_MANY_POINTS))
+        assertEquals(R.string.contour_not_heights, climbProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.climb_failed, climbProblem(null))
+    }
+
+    @Test
     fun theFieldToJoinOnIsGuessedAndAFailureSaysWhy() {
         assertEquals("样号", joinFieldFor("样号", StatLayer("化验", listOf("批次", "样号", "品位"))))
         assertEquals("批次", joinFieldFor("点名", StatLayer("化验", listOf("批次", "样号"))))
