@@ -683,6 +683,21 @@
     <string name="contour_failed">没能生成等高线。</string>
     <string name="contour_no_rasters">工程里还没有 DEM。先在图层里加一个单波段栅格（比如 DEM）。</string>
     <string name="ai_action_raster_contour">生成等高线</string>
+    <string name="tool_sample">栅格取值到点</string>
+    <string name="sample_layer">点图层</string>
+    <string name="sample_raster">栅格</string>
+    <string name="sample_name">%1$s_%2$s</string>
+    <string name="sample_body">把保存过的每个点复制到新图层里，带上原来的值，再加上它所在像元的栅格值，放在字段 %1$s 里，比如从 DEM 取每个采样点的高程。不在栅格上、或者那里没有数据的点，这个字段空着。栅格只读不改。没保存的修改不算。</string>
+    <string name="sample_unsaved">先保存或放弃这个图层的修改。</string>
+    <string name="sample_missing">栅格的文件不在了。</string>
+    <string name="sample_no_crs">图层或栅格没有写坐标系。</string>
+    <string name="sample_failed">没能取值。</string>
+    <string name="sample_no_points">工程里还没有点图层。</string>
+    <string name="sample_no_rasters">工程里还没有单波段栅格（比如 DEM）。先在图层里加一个。</string>
+    <plurals name="sample_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个点没取到值（不在栅格上，或者那里没有数据）</item>
+    </plurals>
+    <string name="ai_action_raster_sample">把栅格的值取到图层的点上</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>
     <string name="convert_swap">互换</string>

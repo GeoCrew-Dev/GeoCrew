@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
@@ -194,6 +195,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     JOIN_LINES("join_lines", R.string.menu_analysis, R.string.tool_join_lines, Icons.Rounded.Route),
     CHORDS("chords", R.string.menu_analysis, R.string.tool_chords, Icons.Rounded.HorizontalRule),
     SHAPE("shape", R.string.menu_analysis, R.string.tool_shape, Icons.Rounded.SquareFoot),
+    SAMPLE("sample", R.string.menu_analysis, R.string.tool_sample, Icons.Rounded.Colorize),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

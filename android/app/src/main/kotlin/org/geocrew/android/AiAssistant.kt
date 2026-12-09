@@ -593,6 +593,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.MERGE to R.string.ai_action_layer_merge,
     org.geocrew.storage.Workspace.DENSIFY to R.string.ai_action_layer_densify,
     RasterActions.CONTOUR to R.string.ai_action_raster_contour,
+    RasterActions.SAMPLE to R.string.ai_action_raster_sample,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

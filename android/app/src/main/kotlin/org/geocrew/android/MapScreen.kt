@@ -345,6 +345,9 @@ fun MapScreen(
     var converting by remember { mutableStateOf(false) }
     var summing by remember { mutableStateOf(false) }
     var contouring by remember { mutableStateOf(false) }
+
+    // Whether the raster values to points dialog (the tool 栅格取值到点) is open.
+    var sampling by remember { mutableStateOf(false) }
     // The tools under 分析 that make a new layer: their dialogs are shown apart, as MapScreen grew past what one method may hold.
     val analysis = remember { AnalysisDialogs() }
     var webLogin by remember { mutableStateOf(false) }
@@ -1860,6 +1863,7 @@ fun MapScreen(
             MapTool.JOIN_LINES -> analysis.joiningLines = true
             MapTool.CHORDS -> analysis.chording = true
             MapTool.SHAPE -> analysis.shaping = true
+            MapTool.SAMPLE -> sampling = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 editorsShown = !editorsShown
@@ -2226,6 +2230,25 @@ fun MapScreen(
                     show(about)
                     snackbar.currentSnackbarData?.dismiss()
                     snackbar.showSnackbar(bufferedText.format(name))
+                }
+            },
+        )
+    }
+    if (sampling) {
+        SampleDialog(
+            graph = graph,
+            layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+            rasters = rasters.filter { it.single && !it.missing }.map { it.name },
+            onDismiss = { sampling = false },
+            onDone = { about, name ->
+                sampling = false
+                val left = leftOut(about)
+                scope.launch {
+                    show(about)
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(
+                        if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.sample_left_out, left, name, left),
+                    )
                 }
             },
         )

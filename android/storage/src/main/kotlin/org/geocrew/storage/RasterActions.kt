@@ -131,6 +131,36 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(workspace.about())
         },
         RasterAction(
+            SAMPLE, "Raster values to points",
+            "Adds a layer of points to the open project: each saved point feature of layer [layer], with its values and the value " +
+                "of raster [name] (a single band, such as a DEM's heights) at its place, from the pixel it lies in, in field [field] " +
+                "(the raster's name unless given; numbered when the layer has it), empty for a point off the raster or where it has " +
+                "no data, in the layer's CRS, named [new_layer] (numbered when taken; the layer's name and _values unless given). " +
+                "left_out says how many points got no value. Only for a layer of points without unsaved edits; refused for a raster " +
+                "of colours; the raster's file is only read. Saved at once, not undone",
+            Risk.EDIT, SAMPLE_PARAMS, """{"name": "高程", "layer": "采样点", "field": "高程", "new_layer": "采样点_高程"}""",
+        ) { _, p ->
+            val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val name = p.text("name").orEmpty()
+            val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+            if (!raster.file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${raster.file.path} is not there")
+            val layer = p.text("layer").orEmpty()
+            if (project.layers.none { it.name == layer }) return@RasterAction ActionResult.Failed(NO_LAYER, "there is no layer $layer")
+            if (workspace.editing.isModified(layer)) return@RasterAction ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            val field = p.text("field")?.trim()?.takeIf { it.isNotEmpty() } ?: name
+            val made = p.text("new_layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_values"
+            val leftOut = try {
+                sampleLayer(project, layer, name, field, made).second
+            } catch (e: NotPoints) {
+                return@RasterAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NotHeights) {
+                return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+            } catch (e: NoCrs) {
+                return@RasterAction ActionResult.Failed(NO_CRS, e.message ?: "no crs")
+            }
+            ActionResult.Done(JsonObject(workspace.about() + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        RasterAction(
             REMOVE, "Remove raster", "Takes raster [name] out of the open project; its file stays where it is",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -175,6 +205,9 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val MOVE = "raster.move"
         const val CONTOUR = "raster.contour"
 
+        /** Adds a layer of the points of a layer, each with the raster's value where it lies. */
+        const val SAMPLE = "raster.sample"
+
         /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
         const val FILE_VERSION = "file_version"
 
@@ -191,6 +224,11 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val CONTOUR_INTERVAL = "contour_interval"
         const val TOO_MANY_CONTOURS = "too_many_contours"
         const val NO_CONTOURS = "no_contours"
+
+        /** raster.sample failures: no such layer, one with unsaved edits, one of lines or areas. */
+        const val NO_LAYER = "no_layer"
+        const val UNSAVED = "unsaved"
+        const val NOT_POINTS = "not_points"
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -213,6 +251,10 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         private val CONTOUR_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "interval"],
                 "properties": {"name": {"type": "string"}, "interval": {"type": "number"}, "field": {"type": "string"}, "layer": {"type": "string"}}}""",
+        )
+        private val SAMPLE_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],
+                "properties": {"name": {"type": "string"}, "layer": {"type": "string"}, "field": {"type": "string"}, "new_layer": {"type": "string"}}}""",
         )
         private val NAME_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string"}}}""",

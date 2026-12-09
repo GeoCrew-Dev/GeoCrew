@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
 import org.geocrew.nativelib.GeoCrewNative
 import org.junit.Before
 import org.junit.Test
@@ -190,6 +191,67 @@ class RasterActionsTest {
         run(Workspace.CLOSE)
         assertEquals(known, version(run(Workspace.OPEN, """{"name": "栅格"}""")))
         assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.REFRESH, """{"name": "无"}""") as Outcome.Failed).code)
+    }
+
+    @Test
+    fun theValueOfARasterIsTakenToEachPoint() {
+        // Where a place falls on a raster of 5 by 5 pixels of 10 m from (100, 200), and the values GDAL reads there.
+        val grid = listOf(100.0, 10.0, 0.0, 200.0, 0.0, -10.0)
+        assertEquals(0.5 to 0.5, pixelOf(grid, 5, 5, 105.0, 195.0))
+        assertEquals(4.5 to 2.0, pixelOf(grid, 5, 5, 145.0, 180.0))
+        assertEquals(null, pixelOf(grid, 5, 5, 150.0, 195.0), "the right edge is off it")
+        assertEquals(null, pixelOf(grid, 5, 5, 105.0, 201.0), "above the top")
+        assertEquals(null, pixelOf(listOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0), 5, 5, 0.0, 0.0), "no layout")
+        assertEquals(
+            listOf(12.5, null, null),
+            pixelValues(
+                """{"type": "FeatureCollection", "features": [
+                    {"type": "Feature", "properties": {"bands": [{"band_number": 1, "raw_value": 12.5, "unscaled_value": 12.5}]}},
+                    {"type": "Feature", "properties": {"bands": [{"band_number": 1, "raw_value": -9999, "unscaled_value": -9999.0}]}},
+                    {"type": "Feature", "properties": {}}]}""",
+                -9999.0,
+            ),
+        )
+
+        // Heights by row from the north, 10s to 50s, the last pixel no data.
+        val dem = File(outside, "高程.asc")
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "10 11 12 13 14\n20 21 22 23 24\n30 31 32 33 34\n40 41 42 43 44\n50 51 52 53 -9999\n",
+        )
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val picture = File(outside, "影像.tif")
+        GeoCrewNative.makeTestRaster(picture.path)
+        run(Workspace.CREATE, """{"name": "取值", "language": "zh"}""")
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        run(RasterActions.ADD, """{"path": ${json(picture)}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((point, xy) in listOf("A" to "116.0005, 40.0045", "B" to "116.0025, 40.0035", "C" to "116.0045, 40.0005", "D" to "116.01, 40.0025", "E" to "116.0035, 40.0005")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$point"}}""")
+        }
+        assertEquals(RasterActions.UNSAVED, (run(RasterActions.SAMPLE, """{"name": "高程", "layer": "采样点"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.SAMPLE, """{"name": "坡度", "layer": "采样点"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NO_LAYER, (run(RasterActions.SAMPLE, """{"name": "高程", "layer": "钻孔"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_POINTS, (run(RasterActions.SAMPLE, """{"name": "高程", "layer": "路线"}""") as Outcome.Failed).code)
+        assertEquals(RasterActions.NOT_HEIGHTS, (run(RasterActions.SAMPLE, """{"name": "影像", "layer": "采样点"}""") as Outcome.Failed).code)
+
+        val about = (run(RasterActions.SAMPLE, """{"name": "高程", "layer": "采样点"}""") as Outcome.Done).output.jsonObject
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.content.toInt(), "one off the raster, one where it has no data")
+        assertEquals("POINT", about.getValue("layers").jsonArray.map { it.jsonObject }
+            .single { it.getValue("name").jsonPrimitive.content == "采样点_values" }.getValue("geometry").jsonPrimitive.content.uppercase())
+        fun values(layer: String, field: String) = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+            .associate { it.getValue("点名").jsonPrimitive.content to (it[field] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() }
+        assertEquals(mapOf("A" to 10.0, "B" to 22.0, "C" to null, "D" to null, "E" to 53.0), values("采样点_values", "高程"))
+
+        // The field and the layer named as asked; a field the layer has is numbered.
+        run(RasterActions.SAMPLE, """{"name": "高程", "layer": "采样点", "field": "点名", "new_layer": "采样点_values"}""")
+        assertEquals(10.0, values("采样点_values 2", "点名2")["A"])
     }
 
     @Test

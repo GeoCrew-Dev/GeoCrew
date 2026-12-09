@@ -3,6 +3,7 @@ package org.geocrew.android
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
 
 class MinCircleTest {
@@ -43,5 +44,14 @@ class MinCircleTest {
     fun straightLinesAloneAreSaidSoForTurnedRectangles() {
         assertEquals(R.string.oriented_box_none, orientedBoxProblems[Workspace.NOTHING_TO_SIMPLIFY])
         assertNull(orientedBoxProblems["unsaved"], "said as for any new layer")
+    }
+
+    @Test
+    fun whyARastersValuesWereNotTakenIsSaid() {
+        assertEquals(R.string.sample_unsaved, sampleProblem(RasterActions.UNSAVED))
+        assertEquals(R.string.contour_not_heights, sampleProblem(RasterActions.NOT_HEIGHTS))
+        assertEquals(R.string.sample_missing, sampleProblem(RasterActions.NOT_FOUND))
+        assertEquals(R.string.sample_no_crs, sampleProblem(RasterActions.NO_CRS))
+        assertEquals(R.string.sample_failed, sampleProblem(null))
     }
 }
