@@ -1924,4 +1924,12 @@
     <string name="idw_too_many">Too many samples and points to weigh at once. Use fewer points.</string>
     <string name="idw_failed">The interpolation could not be done.</string>
     <string name="ai_action_layer_idw">Interpolate a field of sample points onto the points of a layer by inverse distance</string>
+    <string name="tool_kernel">Kernel density</string>
+    <string name="kernel_name">%1$s kernel density</string>
+    <string name="kernel_points">Points to count</string>
+    <string name="kernel_metres_wrong">A number from 1 to %1$d</string>
+    <string name="kernel_body">Copies each saved point to a new layer with its values and how many of the points to count lie round it per square kilometre: each within the radius counts, the nearer the more (a quartic kernel), none beyond it, such as how thickly outcrops lie round the centres of a grid. To cover an area, make a grid first with Grid and its centre points.</string>
+    <string name="kernel_nothing">One of the layers has no saved point.</string>
+    <string name="kernel_failed">The kernel density could not be worked out.</string>
+    <string name="ai_action_layer_kernel_density">Work out how thickly the points of one layer lie round each point of another</string>
 </resources>

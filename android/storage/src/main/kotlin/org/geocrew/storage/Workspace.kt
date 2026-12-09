@@ -2069,6 +2069,39 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            KERNEL_DENSITY, "Kernel density at points",
+            "Adds a layer of points to the open project: each saved point feature of a layer (a multipoint by its first point), with " +
+                "its values and how many saved point features of another layer (points; each by its first point) there are per square " +
+                "kilometre round it by a quartic kernel of radius metres (at least 1, at most 100000): each within the radius counts " +
+                "3 / (π r²) × (1 − (d / r)²)², the nearer the more, to a thousandth, such as how thickly outcrops or samples lie round " +
+                "the centres of a grid, in a field named in the language given (核密度_每平方公里 for zh, kde_per_km2 for en; numbered " +
+                "when taken; empty for a point with no place), measured in a projection in metres centred on the two layers, in the " +
+                "layer's CRS, named name (numbered when taken; the layer's name and _kde unless given). Fails with too_many_points past " +
+                "10000000 points times points. Both hold points; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, KERNEL_DENSITY_PARAMS, """{"layer": "格子中心点", "points": "露头点", "metres": 500, "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val points = p.getValue("points").jsonPrimitive.content
+            val metres = p.getValue("metres").jsonPrimitive.double
+            for (l in listOf(layer, points).distinct()) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_kde"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                kernelLayer(project, layer, points, metres, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINE_LENGTH, "Length of lines in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
                 "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
@@ -3027,6 +3060,9 @@ class Workspace(private val projects: Projects) {
 
         /** Weighs the numbers of a field of sample points by inverse distance onto the points of another layer. */
         const val IDW = "layer.idw"
+
+        /** How thickly the points of one layer lie round each point of another, by a quartic kernel. */
+        const val KERNEL_DENSITY = "layer.kernel_density"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
@@ -3236,6 +3272,12 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val KERNEL_DENSITY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "metres"],
+                "properties": {"layer": {"type": "string"}, "points": {"type": "string"},
+                "metres": {"type": "number", "minimum": 1, "maximum": 100000}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val IDW_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"],

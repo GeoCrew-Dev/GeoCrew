@@ -278,4 +278,16 @@ class MinCircleTest {
         assertEquals(R.string.idw_too_many, idwProblem(Workspace.TOO_MANY_POINTS))
         assertEquals(R.string.idw_failed, idwProblem(null))
     }
+
+    @Test
+    fun theRadiusAndTheLayersOfAKernelDensityAreCheckedAndAFailureSaysWhy() {
+        assertEquals(500.0, kernelMetres("500"))
+        assertNull(kernelMetres("0.5"))
+        assertNull(kernelMetres("100001"))
+        assertEquals(R.string.clip_unsaved, kernelProblem("unsaved"))
+        assertEquals(R.string.sample_no_points, kernelProblem(Workspace.NOT_POINTS))
+        assertEquals(R.string.kernel_nothing, kernelProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.idw_too_many, kernelProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.kernel_failed, kernelProblem(null))
+    }
 }

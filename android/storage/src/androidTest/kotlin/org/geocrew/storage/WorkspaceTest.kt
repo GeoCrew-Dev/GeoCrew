@@ -2191,6 +2191,38 @@ class WorkspaceTest {
     }
 
     @Test
+    fun howThicklyPointsLieRoundOtherPointsIsWorkedOutByAKernel() {
+        val one = listOf(0.0 to 0.0)
+        assertEquals(3 / kotlin.math.PI, kernelDensity(one, 0.0, 0.0, 1000.0), 1e-9, "one point over a square kilometre and a bit")
+        assertEquals(3 / kotlin.math.PI * 0.5625, kernelDensity(one, 500.0, 0.0, 1000.0), 1e-9)
+        assertEquals(0.0, kernelDensity(one, 1000.0, 0.0, 1000.0), "none at the radius")
+        assertEquals(12 / kotlin.math.PI, kernelDensity(one, 0.0, 0.0, 500.0), 1e-9, "half the radius, four times as thick")
+        assertEquals("核密度_每平方公里", kernelField("zh"))
+
+        run(Workspace.CREATE, """{"name": "核密度", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "露头点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "格点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("露头点", "格点")) run(Editing.START, """{"layer": "$l"}""")
+        for (xy in listOf("114.40, 30.60", "114.40, 30.60", "114.60, 30.60")) {
+            run(Editing.ADD, """{"layer": "露头点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {}}""")
+        }
+        for ((n, xy) in listOf("上" to "114.40, 30.60", "远" to "114.50, 30.60")) {
+            run(Editing.ADD, """{"layer": "格点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.KERNEL_DENSITY, """{"layer": "格点", "points": "露头点", "metres": 1000}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.KERNEL_DENSITY, """{"layer": "断层", "points": "露头点", "metres": 1000}""") as Outcome.Failed).code)
+
+        run(Workspace.KERNEL_DENSITY, """{"layer": "格点", "points": "露头点", "metres": 1000, "language": "zh"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "格点_kde"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("点名").jsonPrimitive.content }
+        // Two outcrops right there; the one ten kilometres east is beyond the radius of both.
+        assertEquals(1.91, points.getValue("上").getValue("核密度_每平方公里").jsonPrimitive.double, 0.001)
+        assertEquals(0.0, points.getValue("远").getValue("核密度_每平方公里").jsonPrimitive.double)
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

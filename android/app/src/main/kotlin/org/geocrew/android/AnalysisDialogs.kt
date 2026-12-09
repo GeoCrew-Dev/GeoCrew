@@ -266,6 +266,7 @@ class AnalysisDialogs {
     var countingBy by mutableStateOf(false)
     var density by mutableStateOf(false)
     var interpolating by mutableStateOf(false)
+    var kernel by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1294,6 +1295,21 @@ fun ShowAnalysisDialogs(
                 defaultName = R.string.density_name,
                 body = R.string.density_body,
                 failed = R.string.density_failed,
+            )
+        }
+        if (kernel) {
+            KernelDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+                onDismiss = { kernel = false },
+                onDone = { about, name ->
+                    kernel = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
             )
         }
         if (interpolating) {

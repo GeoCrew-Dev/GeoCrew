@@ -1844,4 +1844,12 @@
     <string name="idw_too_many">样品和点太多，一次算不过来。少选一些点。</string>
     <string name="idw_failed">没能插值。</string>
     <string name="ai_action_layer_idw">按反距离把样品点某个字段的值插到另一个图层的点上</string>
+    <string name="tool_kernel">核密度</string>
+    <string name="kernel_name">%1$s_核密度</string>
+    <string name="kernel_points">要数的点</string>
+    <string name="kernel_metres_wrong">1 到 %1$d 之间的数</string>
+    <string name="kernel_body">把每个已保存的点复制到新图层，带原来的值，再加一个字段：它周围每平方公里有多少个要数的点。半径内的点都算，越近权重越大（四次核），半径外的不算，比如看格子中心点周围露头有多密。要铺满一片，先用「生成网格」生成格子中心点。</string>
+    <string name="kernel_nothing">有一个图层里没有已保存的点。</string>
+    <string name="kernel_failed">没能算出核密度。</string>
+    <string name="ai_action_layer_kernel_density">算出一个图层每个点周围另一个图层的点有多密</string>
 </resources>
