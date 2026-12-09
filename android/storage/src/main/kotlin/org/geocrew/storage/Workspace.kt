@@ -1144,8 +1144,9 @@ class Workspace(private val projects: Projects) {
                 "kept unless one kept before it lies closer than metres (more than 0, at most 10000; by the feature's first point, " +
                 "measured in a projection in metres centred on the layer), such as to keep one of the points taken again and again at " +
                 "one place, with their values, in the layer's CRS, named name (numbered when taken; the layer's name and _thinned unless " +
-                "given). left_out says how many were left out for lying too close; those with no position are left out too. Fails with " +
-                "not_points for a layer of no points. The layer may have no unsaved edits. Saved at once, not undone",
+                "given). With by, the points of each value of that field (no value is one more) are thinned on their own, so that points " +
+                "of two values never thin each other (no_field when the layer lacks it). left_out says how many were left out for lying " +
+                "too close; those with no position are left out too. Fails with not_points for a layer of no points. The layer may have no unsaved edits. Saved at once, not undone",
             Risk.EDIT, THIN_PARAMS, """{"layer": "野外点", "metres": 5}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -1154,8 +1155,11 @@ class Workspace(private val projects: Projects) {
             if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
             val metres = p.getValue("metres").jsonPrimitive.double
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_thinned"
+            val by = (p["by"] as? JsonPrimitive)?.contentOrNull
             val leftOut = try {
-                thinLayer(project, layer, metres, name).second
+                thinLayer(project, layer, metres, name, by).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
             } catch (e: NotPoints) {
                 return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
             } catch (e: NothingToBuffer) {
@@ -3682,7 +3686,7 @@ class Workspace(private val projects: Projects) {
         private val THIN_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
-                "name": {"type": "string"}}}""",
+                "name": {"type": "string"}, "by": {"type": "string"}}}""",
         )
         private val RANDOM_POINTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

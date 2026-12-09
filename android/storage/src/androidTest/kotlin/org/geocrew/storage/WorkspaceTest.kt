@@ -2868,6 +2868,28 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsCanBeThinnedForEachValueOfAFieldOnItsOwn() {
+        run(Workspace.CREATE, """{"name": "分开抽稀", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "样品", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "样品", "name": "岩性", "type": "string"}""")
+        run(Editing.START, """{"layer": "样品"}""")
+        // All about 1 m apart (0.00001° of latitude is about 1.1 m): two granites, a sandstone, one with no rock and another granite.
+        for ((i, rock) in listOf("\"花岗岩\"", "\"花岗岩\"", "\"砂岩\"", "null", "\" 花岗岩 \"").withIndex()) {
+            run(Editing.ADD, """{"layer": "样品", "geometry": {"type": "Point", "coordinates": [114.3, 30.6000$i]}, "properties": {"点名": "S$i", "岩性": $rock}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.THIN, """{"layer": "样品", "metres": 5, "by": "颜色"}""") as Outcome.Failed).code)
+
+        val out = output(run(Workspace.THIN, """{"layer": "样品", "metres": 5, "by": "岩性", "name": "分开"}"""))
+        assertEquals(2, out.getValue("left_out").jsonPrimitive.int, "two more granites")
+        val kept = output(run(Workspace.FEATURES, """{"layer": "分开"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf("S0", "S2", "S3"), kept, "the first of each rock, and the one with none, in their order")
+        val together = output(run(Workspace.THIN, """{"layer": "样品", "metres": 5, "name": "不分"}"""))
+        assertEquals(4, together.getValue("left_out").jsonPrimitive.int, "all of them thin each other")
+    }
+
+    @Test
     fun featuresRepeatingOneBeforeAreLeftOut() {
         fun g(json: String) = Json.parseToJsonElement(json).jsonObject
         assertEquals(shapeOf(g("""{"type": "Point", "coordinates": [1, 2]}""")), shapeOf(g("""{"type": "Point", "coordinates": [1.0, 2.0]}""")))

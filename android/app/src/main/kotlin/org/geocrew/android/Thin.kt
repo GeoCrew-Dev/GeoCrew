@@ -42,12 +42,14 @@ fun thinMetres(text: String): Double? = Numbers.double(text)?.takeIf { it > 0 &&
 fun thinProblem(code: String?): Int = when (code) {
     "unsaved" -> R.string.clip_unsaved
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.thin_nothing
+    Workspace.NO_FIELD -> R.string.join_fields_no_field
     else -> R.string.thin_failed
 }
 
 /**
  * Thinning points (the tool 点抽稀 under 分析): the point layer, how far
- * apart the points kept must lie and the new layer's name. Made with the
+ * apart the points kept must lie, a field whose values are thinned each on
+ * its own (or none) and the new layer's name. Made with the
  * action layer.thin; [onDone] gets the project as it is then and the new
  * layer's name.
  */
@@ -55,18 +57,19 @@ fun thinProblem(code: String?): Int = when (code) {
 @Composable
 fun ThinDialog(
     graph: AppGraph,
-    layers: List<String>,
+    layers: List<StatLayer>,
     onDismiss: () -> Unit,
     onDone: (about: JsonObject, name: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var layer by remember { mutableStateOf(layers.firstOrNull()) }
     var apart by remember { mutableStateOf("5") }
+    var by by remember { mutableStateOf<String?>(null) }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val metres = thinMetres(apart)
-    val name = typedName ?: stringResource(R.string.thin_name, layer.orEmpty())
+    val name = typedName ?: stringResource(R.string.thin_name, layer?.name.orEmpty())
     val valid = layer != null && metres != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
@@ -77,14 +80,19 @@ fun ThinDialog(
             TextButton(
                 enabled = valid,
                 onClick = make@{
-                    val l = layer ?: return@make
+                    val l = layer?.name ?: return@make
                     val m = metres ?: return@make
                     running = true
                     problem = null
                     scope.launch {
                         val made = graph.invoke(
                             Workspace.THIN,
-                            buildJsonObject { put("layer", l); put("metres", m); put("name", name.trim()) },
+                            buildJsonObject {
+                                put("layer", l)
+                                put("metres", m)
+                                put("name", name.trim())
+                                by?.let { put("by", it) }
+                            },
                         )
                         running = false
                         when (made) {
@@ -105,9 +113,22 @@ fun ThinDialog(
                         for (l in layers) {
                             FilterChip(
                                 selected = l == layer,
-                                onClick = { layer = l; problem = null },
-                                label = { Text(l, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = { layer = l; by = null; problem = null },
+                                label = { Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
+                        }
+                    }
+                    if (layer?.fields.orEmpty().isNotEmpty()) {
+                        Text(stringResource(R.string.thin_by), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = by == null, onClick = { by = null; problem = null }, label = { Text(stringResource(R.string.thin_together)) })
+                            for (f in layer?.fields.orEmpty()) {
+                                FilterChip(
+                                    selected = f == by,
+                                    onClick = { by = f; problem = null },
+                                    label = { Text(f, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(

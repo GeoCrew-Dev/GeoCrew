@@ -1642,7 +1642,10 @@ fun ShowAnalysisDialogs(
         if (thinning) {
             ThinDialog(
                 graph = graph,
-                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+                },
                 onDismiss = { thinning = false },
                 onDone = { about, name ->
                     thinning = false

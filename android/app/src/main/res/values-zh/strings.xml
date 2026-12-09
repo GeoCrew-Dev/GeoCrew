@@ -494,6 +494,8 @@
     <string name="thin_name">%1$s_抽稀</string>
     <string name="thin_metres">保留的点至少相隔（米）</string>
     <string name="thin_metres_wrong">大于 0，最多 %1$d 米</string>
+    <string name="thin_by">按哪个字段各自抽稀</string>
+    <string name="thin_together">不分开</string>
     <string name="thin_body">把已保存的点按添加的顺序复制到新图层，离已经留下的点比这个近的点不要，比如在同一个地方反复打的点。留下的点带原来的值。没保存的修改不算。</string>
     <string name="thin_no_layers">需要一个点图层。</string>
     <string name="thin_nothing">这个图层里没有带位置的点。</string>

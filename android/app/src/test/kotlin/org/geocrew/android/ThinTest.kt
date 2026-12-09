@@ -21,6 +21,7 @@ class ThinTest {
     fun aLayerWithNoPointIsSaidSoNotTakenForAFailure() {
         assertEquals(R.string.thin_nothing, thinProblem(Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.clip_unsaved, thinProblem("unsaved"))
+        assertEquals(R.string.join_fields_no_field, thinProblem(Workspace.NO_FIELD))
         assertEquals(R.string.thin_failed, thinProblem(Workspace.NOT_POINTS))
         assertEquals(R.string.thin_failed, thinProblem(null))
     }

@@ -509,6 +509,8 @@
     <string name="thin_name">%1$s thinned</string>
     <string name="thin_metres">Keep points at least this far apart (m)</string>
     <string name="thin_metres_wrong">More than 0, up to %1$d metres</string>
+    <string name="thin_by">Thin each value of a field on its own</string>
+    <string name="thin_together">All together</string>
     <string name="thin_body">Copies the saved points into a new layer, in the order they were added, leaving out each point that lies closer than this to one already kept, such as points taken again and again at one place. Each kept point keeps its values. Unsaved edits are left out.</string>
     <string name="thin_no_layers">This needs a layer of points.</string>
     <string name="thin_nothing">This layer has no point with a position.</string>
