@@ -2341,6 +2341,39 @@ class WorkspaceTest {
     }
 
     @Test
+    fun someFeaturesAreTakenAtRandom() {
+        val picked = pickAtRandom(10, 3, 7L)
+        assertEquals(3, picked.size)
+        assertEquals(picked.sorted(), picked, "in the order they come")
+        assertEquals(3, picked.toSet().size)
+        assertEquals(picked, pickAtRandom(10, 3, 7L), "the same seed takes the same ones")
+        assertEquals(listOf(0, 1), pickAtRandom(2, 5, null), "all of them when there are no more")
+
+        run(Workspace.CREATE, """{"name": "抽检", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空的", "language": "zh"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for (i in 1..5) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "S$i"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.RANDOM_SUBSET, """{"layer": "空的", "count": 2}""") as Outcome.Failed).code)
+        assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 0}""") as Outcome.Failed).code)
+
+        fun names(layer: String) = output(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(2, output(run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2, "seed": 3}""")).getValue("taken").jsonPrimitive.int)
+        run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 2, "seed": 3, "name": "再抽"}""")
+        val first = names("采样点_subset")
+        assertEquals(2, first.size)
+        assertTrue(first.all { it in listOf("S1", "S2", "S3", "S4", "S5") })
+        assertEquals(first, names("再抽"), "the same seed takes the same ones")
+        assertEquals(5, output(run(Workspace.RANDOM_SUBSET, """{"layer": "采样点", "count": 99, "name": "全部"}""")).getValue("taken").jsonPrimitive.int)
+        assertEquals(listOf("S1", "S2", "S3", "S4", "S5"), names("全部"))
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

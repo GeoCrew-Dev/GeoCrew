@@ -242,6 +242,13 @@ class MinCircleTest {
         assertEquals(R.string.hub_lines_not_points, hubLineProblem(org.geocrew.storage.Workspace.NOT_POINTS))
         assertEquals(R.string.hub_lines_nothing, hubLineProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.hub_lines_failed, hubLineProblem("other"))
+        assertEquals(R.string.buffer_unsaved, subsetProblem("unsaved"))
+        assertEquals(R.string.subset_nothing, subsetProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.subset_failed, subsetProblem(org.geocrew.storage.Workspace.OUT_OF_RANGE))
+        assertEquals(10, subsetCount(" 10 "))
+        assertEquals(null, subsetCount("0"))
+        assertEquals(null, subsetCount("10001"))
+        assertEquals(null, subsetCount("一些"))
     }
 
     @Test

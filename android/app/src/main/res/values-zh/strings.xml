@@ -1904,4 +1904,16 @@
         <item quantity="other">已加图层 %1$s；%2$d 个点没对上</item>
     </plurals>
     <string name="ai_action_layer_hub_lines">按字段把每个点连到另一个图层对上的点</string>
+    <string name="tool_subset">随机抽取</string>
+    <string name="subset_name">%1$s_抽取</string>
+    <string name="subset_count">抽几个</string>
+    <string name="subset_count_wrong">填 1 到 %1$d 的整数</string>
+    <string name="subset_body">从图层已保存的要素里随机抽几个复制到新图层，带着原来的值，按添加的顺序排，比如抽一部分样品送复检。要素没有这么多时全部复制。没保存的修改不算。</string>
+    <string name="subset_no_layers">工程里还没有图层。</string>
+    <string name="subset_nothing">这个图层还没有已保存的要素。</string>
+    <string name="subset_failed">没能随机抽取。</string>
+    <plurals name="subset_taken">
+        <item quantity="other">已加图层 %1$s，抽了 %2$d 个</item>
+    </plurals>
+    <string name="ai_action_layer_random_subset">从图层里随机抽几个要素放进新图层</string>
 </resources>

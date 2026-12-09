@@ -272,6 +272,7 @@ class AnalysisDialogs {
     var lineDensity by mutableStateOf(false)
     var stepping by mutableStateOf(false)
     var hubLines by mutableStateOf(false)
+    var subsetting by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1318,6 +1319,22 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (subsetting) {
+            RandomSubsetDialog(
+                graph = graph,
+                layers = layers.filter { !(it["geometry"] as? JsonPrimitive)?.contentOrNull.isNullOrEmpty() }.mapNotNull { it.name() },
+                onDismiss = { subsetting = false },
+                onDone = { about, name ->
+                    subsetting = false
+                    val taken = (about["taken"] as? JsonPrimitive)?.intOrNull ?: 0
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.subset_taken, taken, name, taken))
                     }
                 },
             )

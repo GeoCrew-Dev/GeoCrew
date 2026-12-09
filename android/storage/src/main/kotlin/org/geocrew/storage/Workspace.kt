@@ -1093,6 +1093,30 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            RANDOM_SUBSET, "Random subset",
+            "Adds a copy of some of a layer to the open project: count (1 to 10000) of its saved features taken at random, such as a " +
+                "share of the samples to check again, all of them when it has no more, with their values, in the order they were added, " +
+                "in the layer's CRS, named name (numbered when taken; the layer's name and _subset unless given). The same seed takes the " +
+                "same ones. taken says how many it took. Fails with nothing_to_simplify for a layer with no saved feature and " +
+                "out_of_range for a count past those bounds. The layer may have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, RANDOM_SUBSET_PARAMS, """{"layer": "采样点", "count": 10}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val count = p.getValue("count").jsonPrimitive.intOrNull ?: 0
+            if (count !in 1..MAX_SUBSET) return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "count must be 1 to $MAX_SUBSET")
+            val seed = (p["seed"] as? JsonPrimitive)?.longOrNull
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_subset"
+            val taken = try {
+                randomSubsetLayer(project, layer, count, seed, name).second
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("taken" to JsonPrimitive(taken))))
+        },
+        WorkspaceAction(
             THIN, "Thin points",
             "Adds a layer of points to the open project: the saved point features of a layer, in the order they were added, each " +
                 "kept unless one kept before it lies closer than metres (more than 0, at most 10000; by the feature's first point, " +
@@ -3067,6 +3091,7 @@ class Workspace(private val projects: Projects) {
         const val ONTO_LINE = "layer.onto_line"
         const val CUT_AT_POINTS = "layer.cut_at_points"
         const val RANDOM_POINTS = "layer.random_points"
+        const val RANDOM_SUBSET = "layer.random_subset"
         const val THIN = "layer.thin"
         const val CLUSTER = "layer.cluster"
         const val LINE_LENGTH = "layer.line_length"
@@ -3250,6 +3275,7 @@ class Workspace(private val projects: Projects) {
 
         /** A failure: the layer holds no points. */
         const val NOT_POINTS = "not_points"
+        const val OUT_OF_RANGE = "out_of_range"
 
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"
@@ -3511,6 +3537,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "maximum": 1000},
                 "seed": {"type": "integer"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val RANDOM_SUBSET_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "count"],
+                "properties": {"layer": {"type": "string"}, "count": {"type": "integer", "minimum": 1, "maximum": 10000},
+                "seed": {"type": "integer"}, "name": {"type": "string"}}}""",
         )
         private val ONTO_LINE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
