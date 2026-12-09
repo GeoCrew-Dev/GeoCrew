@@ -1889,6 +1889,7 @@ fun MapScreen(
             MapTool.COUNT_BY -> analysis.countingBy = true
             MapTool.DENSITY -> analysis.density = true
             MapTool.ROUTE -> routing = true
+            MapTool.IDW -> analysis.interpolating = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

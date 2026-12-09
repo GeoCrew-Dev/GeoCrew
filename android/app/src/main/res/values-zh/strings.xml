@@ -1831,4 +1831,17 @@
     <string name="route_none">没有数据的像元把点隔开了，走不通。</string>
     <string name="route_failed">没能找出路线。</string>
     <string name="ai_action_raster_route">在高程栅格上找出图层各点之间最省时的步行路线</string>
+    <string name="tool_idw">反距离插值</string>
+    <string name="idw_name">%1$s_%2$s插值</string>
+    <string name="idw_layer">要插值的点</string>
+    <string name="idw_samples">样品点</string>
+    <string name="idw_field">样品的字段</string>
+    <string name="idw_power">幂次</string>
+    <string name="idw_power_wrong">0.5 到 5 之间</string>
+    <string name="idw_no_layers">需要一个有字段的点图层。</string>
+    <string name="idw_body">把每个已保存的点复制到新图层，带原来的值，再加一个字段：按反距离从样品算出的该点的值。样品越近权重越大，幂次越高越偏向近处（一般用 2）。正好落在样品上的点取样品的值。没有数值的样品不算。要铺满一片，先用「生成网格」生成格子中心点。</string>
+    <string name="idw_nothing">样品在这个字段里都没有数值，或者没有要插值的点。</string>
+    <string name="idw_too_many">样品和点太多，一次算不过来。少选一些点。</string>
+    <string name="idw_failed">没能插值。</string>
+    <string name="ai_action_layer_idw">按反距离把样品点某个字段的值插到另一个图层的点上</string>
 </resources>

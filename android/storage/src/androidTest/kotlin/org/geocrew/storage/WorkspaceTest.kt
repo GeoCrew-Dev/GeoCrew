@@ -2156,6 +2156,41 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aFieldOfSamplePointsIsWeighedByInverseDistanceOntoOtherPoints() {
+        val two = listOf(Triple(0.0, 0.0, 10.0), Triple(10.0, 0.0, 20.0))
+        assertEquals(15.0, idw(two, 5.0, 0.0, 2.0)!!, 1e-9)
+        assertEquals(11.0, idw(two, 2.5, 0.0, 2.0)!!, 1e-9, "three times as near weighs nine times as much")
+        assertEquals(10.0, idw(two, 0.0, 0.0, 2.0)!!, 1e-9, "on a sample, its value")
+        assertEquals(20.0, idw(listOf(Triple(0.0, 0.0, 10.0), Triple(0.0, 0.0, 30.0), Triple(5.0, 0.0, 99.0)), 0.0, 0.0, 2.0)!!, 1e-9)
+        assertEquals(null, idw(emptyList(), 0.0, 0.0, 2.0))
+        assertEquals("插值_品位", idwField("品位", "zh"))
+
+        run(Workspace.CREATE, """{"name": "插值", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "格点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "品位", "type": "real"}""")
+        for (l in listOf("采样点", "格点")) run(Editing.START, """{"layer": "$l"}""")
+        for ((xy, grade) in listOf("114.40, 30.60" to "10", "114.41, 30.60" to "20", "114.30, 30.60" to "null")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"品位": $grade}}""")
+        }
+        for ((n, xy) in listOf("中" to "114.405, 30.60", "上" to "114.40, 30.60")) {
+            run(Editing.ADD, """{"layer": "格点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$n"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.IDW, """{"layer": "格点", "samples": "采样点", "field": "品位"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.IDW, """{"layer": "格点", "samples": "采样点", "field": "岩性2"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.IDW, """{"layer": "断层", "samples": "采样点", "field": "品位"}""") as Outcome.Failed).code)
+
+        run(Workspace.IDW, """{"layer": "格点", "samples": "采样点", "field": "品位", "language": "zh"}""")
+        val points = output(run(Workspace.FEATURES, """{"layer": "格点_idw"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("点名").jsonPrimitive.content }
+        // Halfway between the two, the one with no grade left out; on a sample, its grade.
+        assertEquals(15.0, points.getValue("中").getValue("插值_品位").jsonPrimitive.double, 0.01)
+        assertEquals(10.0, points.getValue("上").getValue("插值_品位").jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

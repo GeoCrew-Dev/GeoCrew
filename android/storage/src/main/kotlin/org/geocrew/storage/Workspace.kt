@@ -2033,6 +2033,42 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            IDW, "Interpolate to points (IDW)",
+            "Adds a layer of points to the open project: each saved point feature of a layer (a multipoint by its first point), with " +
+                "its values and the value of the numeric field field of the saved point features of another layer (samples; those with " +
+                "no number left out) there, weighed by inverse distance to the power given (from 0.5 to 5; 2 unless given), a place " +
+                "within a millimetre of samples taking their mean, to six decimals, such as grades between samples or on the centres of " +
+                "a grid, in a field named 插值_ and the field (zh) or idw_ and the field (en; numbered when taken; empty for a point with " +
+                "no place), measured in a projection in metres centred on the two layers, in the layer's CRS, named name (numbered when " +
+                "taken; the layer's name and _idw unless given). Fails with too_many_points past 10000000 samples times points. Both " +
+                "hold points; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, IDW_PARAMS, """{"layer": "格子中心点", "samples": "采样点", "field": "品位", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val samples = p.getValue("samples").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            for (l in listOf(layer, samples).distinct()) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val power = (p["power"] as? JsonPrimitive)?.doubleOrNull ?: 2.0
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_idw"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                idwLayer(project, layer, samples, field, power, name, language)
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to weigh")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINE_LENGTH, "Length of lines in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
                 "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
@@ -2988,6 +3024,9 @@ class Workspace(private val projects: Projects) {
 
         /** Counts the points of one layer within each area of another, with the area and the points per square kilometre. */
         const val DENSITY = "layer.density"
+
+        /** Weighs the numbers of a field of sample points by inverse distance onto the points of another layer. */
+        const val IDW = "layer.idw"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
@@ -3197,6 +3236,12 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val IDW_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"],
+                "properties": {"layer": {"type": "string"}, "samples": {"type": "string"}, "field": {"type": "string"},
+                "power": {"type": "number", "minimum": 0.5, "maximum": 5}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val COUNT_BY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "field"],

@@ -265,6 +265,7 @@ class AnalysisDialogs {
     var foldAxis by mutableStateOf(false)
     var countingBy by mutableStateOf(false)
     var density by mutableStateOf(false)
+    var interpolating by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1293,6 +1294,26 @@ fun ShowAnalysisDialogs(
                 defaultName = R.string.density_name,
                 body = R.string.density_body,
                 failed = R.string.density_failed,
+            )
+        }
+        if (interpolating) {
+            val points = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() }
+            IdwDialog(
+                graph = graph,
+                layers = points,
+                samples = points.mapNotNull { name ->
+                    val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                    StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+                },
+                onDismiss = { interpolating = false },
+                onDone = { about, name ->
+                    interpolating = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
             )
         }
         if (countingBy) {

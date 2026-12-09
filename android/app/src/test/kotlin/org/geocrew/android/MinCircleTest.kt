@@ -263,4 +263,19 @@ class MinCircleTest {
         assertEquals(R.string.contour_not_heights, routeProblem(RasterActions.NOT_HEIGHTS))
         assertEquals(R.string.route_failed, routeProblem(null))
     }
+
+    @Test
+    fun thePowerAndTheLayersOfAnInterpolationAreCheckedAndAFailureSaysWhy() {
+        assertEquals(2.0, idwPower("2"))
+        assertEquals(0.5, idwPower(" 0.5 "))
+        assertNull(idwPower("0.4"))
+        assertNull(idwPower("6"))
+        assertNull(idwPower("二"))
+        assertEquals(R.string.clip_unsaved, idwProblem("unsaved"))
+        assertEquals(R.string.number_no_field, idwProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.sample_no_points, idwProblem(Workspace.NOT_POINTS))
+        assertEquals(R.string.idw_nothing, idwProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.idw_too_many, idwProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.idw_failed, idwProblem(null))
+    }
 }

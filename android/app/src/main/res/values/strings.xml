@@ -1911,4 +1911,17 @@
     <string name="route_none">Pixels with no data cut the points off from each other.</string>
     <string name="route_failed">The route could not be found.</string>
     <string name="ai_action_raster_route">Find the quickest way on foot over a raster of heights between the points of a layer</string>
+    <string name="tool_idw">Inverse distance interpolation</string>
+    <string name="idw_name">%1$s %2$s idw</string>
+    <string name="idw_layer">Points to fill in</string>
+    <string name="idw_samples">Sample points</string>
+    <string name="idw_field">Field of the samples</string>
+    <string name="idw_power">Power</string>
+    <string name="idw_power_wrong">From 0.5 to 5</string>
+    <string name="idw_no_layers">This needs a layer of points with fields.</string>
+    <string name="idw_body">Copies each saved point to a new layer with its values and the value of the field at it, weighed from the samples by inverse distance: the nearer a sample, the more it counts, the more so the higher the power (2 is usual). A point on a sample takes its value. Samples with no number are left out. To fill in a grid, make one first with Grid and its centre points.</string>
+    <string name="idw_nothing">No sample has a number in that field, or there are no points to fill in.</string>
+    <string name="idw_too_many">Too many samples and points to weigh at once. Use fewer points.</string>
+    <string name="idw_failed">The interpolation could not be done.</string>
+    <string name="ai_action_layer_idw">Interpolate a field of sample points onto the points of a layer by inverse distance</string>
 </resources>
