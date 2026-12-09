@@ -1965,6 +1965,42 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            COUNT_BY, "Count points in areas by a field",
+            "Adds a layer of areas to the open project: each saved area of a layer, with its values and, for each value of field " +
+                "field of the saved point features of another layer (points; those with no value one more), a field of how many of " +
+                "them with that value lie within it (a feature of several points counts once when any of them does; a point right on " +
+                "an edge may fall either way), such as how many samples of each rock type each block holds, named field, _ and the " +
+                "value (空值 or, in language en, no value, for none; numbered when taken), in the order of the values, in the layer's " +
+                "CRS, named name (numbered when taken; the layer's name and _by_ and field unless given). At most 50 values. layer holds " +
+                "areas, points holds points; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COUNT_BY_PARAMS, """{"layer": "地块", "points": "采样点", "field": "岩性", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val points = p.getValue("points").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            for (l in listOf(layer, points)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_by_$field"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                countByLayer(project, layer, points, field, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: TooManyValues) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_VALUES, e.message ?: "too many values")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to count")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINE_LENGTH, "Length of lines in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
                 "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
@@ -2914,6 +2950,9 @@ class Workspace(private val projects: Projects) {
 
         /** Counts the points of one layer within each area of another. */
         const val COUNT_POINTS = "layer.count_points"
+
+        /** Counts the points of one layer within each area of another, for each value of a field. */
+        const val COUNT_BY = "layer.count_by"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
@@ -3123,6 +3162,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val COUNT_BY_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "field"],
+                "properties": {"layer": {"type": "string"}, "points": {"type": "string"}, "field": {"type": "string"},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val NUMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

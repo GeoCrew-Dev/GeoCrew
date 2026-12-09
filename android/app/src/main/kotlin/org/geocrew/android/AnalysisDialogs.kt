@@ -262,6 +262,7 @@ class AnalysisDialogs {
     var apparentDip by mutableStateOf(false)
     var attitudeMean by mutableStateOf(false)
     var foldAxis by mutableStateOf(false)
+    var countingBy by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1265,6 +1266,26 @@ fun ShowAnalysisDialogs(
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_fields_left_out, left, name, left),
                         )
+                    }
+                },
+            )
+        }
+        if (countingBy) {
+            fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+            CountByDialog(
+                graph = graph,
+                areas = kind("POLYGON"),
+                points = kind("POINT").mapNotNull { name ->
+                    val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                    StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+                },
+                onDismiss = { countingBy = false },
+                onDone = { about, name ->
+                    countingBy = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
                     }
                 },
             )

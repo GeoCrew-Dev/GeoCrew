@@ -1888,4 +1888,13 @@
     <string name="fold_axis_body">Adds a layer with one point for the attitudes of the saved features, or for those of each value of a field, at the middle of them: how many there are and the trend and plunge of their π-axis, the line the planes most nearly all hold, such as a fold\'s hinge from the bedding on its limbs. Fewer than two planes, or planes all about parallel, give no axis. Features with no dip direction or dip, or a dip outside 0 to 90, are left out.</string>
     <string name="fold_axis_failed">The fold axis could not be worked out.</string>
     <string name="ai_action_layer_fold_axis">Work out the fold axis (π-axis) of the attitudes of a layer, of all or for each value of a field</string>
+    <string name="tool_count_by">Count by category</string>
+    <string name="count_by_name">%1$s by %2$s</string>
+    <string name="count_by_field">Count each value of</string>
+    <string name="count_by_body">Copies each saved area to a new layer with its values and, for each value of the field, a field of how many saved points with that value lie in it, such as how many samples of each rock type each block holds. Points with no value are counted in one more field. A point right on an edge may fall either way. At most 50 values.</string>
+    <string name="count_by_no_layers">This needs a layer of areas and a layer of points with fields.</string>
+    <string name="count_by_too_many">The field has more than 50 values; pick a field with fewer.</string>
+    <string name="count_by_nothing">There is no area with a position, or no point with a position.</string>
+    <string name="count_by_failed">The points could not be counted.</string>
+    <string name="ai_action_layer_count_by">Count the points of a layer in each area for each value of a field</string>
 </resources>

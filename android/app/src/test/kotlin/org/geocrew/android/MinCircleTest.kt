@@ -194,6 +194,15 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedCountByCategorySaysWhy() {
+        assertEquals(R.string.clip_unsaved, countByProblem("unsaved"))
+        assertEquals(R.string.number_no_field, countByProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.count_by_too_many, countByProblem(Workspace.TOO_MANY_VALUES))
+        assertEquals(R.string.count_by_nothing, countByProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.count_by_failed, countByProblem(null))
+    }
+
+    @Test
     fun aFailedMeanAttitudeSaysWhy() {
         assertEquals(R.string.buffer_unsaved, attitudeMeanProblem("unsaved"))
         assertEquals(R.string.number_no_field, attitudeMeanProblem(Workspace.NO_FIELD))

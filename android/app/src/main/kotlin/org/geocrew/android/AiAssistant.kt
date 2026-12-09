@@ -613,6 +613,7 @@ internal val ACTION_LABELS = mapOf(
     org.geocrew.storage.Workspace.APPARENT_DIP to R.string.ai_action_layer_apparent_dip,
     org.geocrew.storage.Workspace.ATTITUDE_MEAN to R.string.ai_action_layer_attitude_mean,
     org.geocrew.storage.Workspace.FOLD_AXIS to R.string.ai_action_layer_fold_axis,
+    org.geocrew.storage.Workspace.COUNT_BY to R.string.ai_action_layer_count_by,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

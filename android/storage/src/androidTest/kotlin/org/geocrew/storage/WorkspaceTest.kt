@@ -2090,6 +2090,42 @@ class WorkspaceTest {
     }
 
     @Test
+    fun thePointsWithinEachAreaAreCountedForEachValueOfAField() {
+        assertEquals(listOf("岩性_砂岩", "岩性_空值", "岩性_a b"), countByFields("岩性", listOf("砂岩", null, "a\n b"), "zh", emptyList()))
+        assertEquals(listOf("岩性_no value"), countByFields("岩性", listOf(null), "en", emptyList()))
+        assertEquals(listOf("岩性_砂岩2"), countByFields("岩性", listOf("砂岩"), "zh", listOf("岩性_砂岩")), "numbered when taken")
+
+        run(Workspace.CREATE, """{"name": "分类计数", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "岩性", "type": "string"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        for (l in listOf("采样点", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        val holed = "[[[114.3, 30.6], [114.32, 30.6], [114.32, 30.62], [114.3, 30.62], [114.3, 30.6]], " +
+            "[[114.305, 30.605], [114.31, 30.605], [114.31, 30.61], [114.305, 30.61], [114.305, 30.605]]]"
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": $holed}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "乙"}}""")
+        for ((xy, rock) in listOf(
+            "114.301, 30.601" to "\"花岗岩\"", "114.315, 30.615" to "\"砂岩\"", "114.316, 30.616" to "null",
+            "114.307, 30.607" to "\"花岗岩\"", "114.405, 30.605" to "\"花岗岩\"", "114.5, 30.5" to "\"砂岩\"",
+        )) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"岩性": $rock}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.COUNT_BY, """{"layer": "地块", "points": "采样点", "field": "岩性"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.COUNT_BY, """{"layer": "地块", "points": "采样点", "field": "品位"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.COUNT_BY, """{"layer": "采样点", "points": "采样点", "field": "岩性"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.COUNT_BY, """{"layer": "地块", "points": "地块", "field": "名称"}""") as Outcome.Failed).code)
+
+        run(Workspace.COUNT_BY, """{"layer": "地块", "points": "采样点", "field": "岩性", "language": "zh"}""")
+        val areas = output(run(Workspace.FEATURES, """{"layer": "地块_by_岩性"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("甲", "乙"), areas.map { it.getValue("名称").jsonPrimitive.content })
+        fun counts(area: JsonObject) = listOf("岩性_砂岩", "岩性_花岗岩", "岩性_空值").map { area.getValue(it).jsonPrimitive.int }
+        assertEquals(listOf(1, 1, 1), counts(areas[0]), "the 花岗岩 in the hole not counted; the one with no value counted as 空值")
+        assertEquals(listOf(0, 1, 0), counts(areas[1]))
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

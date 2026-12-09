@@ -1808,4 +1808,13 @@
     <string name="fold_axis_body">新建一个图层，已保存要素的产状（或者按一个字段的每个值分开）各算一个点，放在这些要素的中间：有几个产状，和它们的 π 轴的倾伏向、倾伏角，也就是这些面最接近共同包含的那条线，比如由两翼的层理求褶皱枢纽。不到两个产状、或者全都差不多平行时算不出来。没有倾向或倾角、倾角不在 0 到 90 之间的要素不算。</string>
     <string name="fold_axis_failed">没能算出褶皱枢纽。</string>
     <string name="ai_action_layer_fold_axis">按两翼产状算褶皱枢纽（π 轴）的倾伏向倾伏角（可按字段分开）</string>
+    <string name="tool_count_by">分类计数</string>
+    <string name="count_by_name">%1$s_按%2$s计数</string>
+    <string name="count_by_field">按哪个字段分类</string>
+    <string name="count_by_body">把每个已保存的面复制到新图层，带原来的值，再按这个字段的每个值各加一个字段，记有几个这个值的已保存点落在面里，比如每个地块里各种岩性的样品各有几个。没填值的点记在另一个字段里。正好落在边界上的点可能算也可能不算。最多 50 个值。</string>
+    <string name="count_by_no_layers">需要一个面图层和一个有字段的点图层。</string>
+    <string name="count_by_too_many">这个字段的值超过 50 个，换一个值少些的字段。</string>
+    <string name="count_by_nothing">面图层里没有带位置的面，或者点图层里没有带位置的点。</string>
+    <string name="count_by_failed">没能分类计数。</string>
+    <string name="ai_action_layer_count_by">按字段的每个值统计每个面里有几个点</string>
 </resources>
