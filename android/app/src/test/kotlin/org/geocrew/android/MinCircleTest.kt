@@ -249,6 +249,16 @@ class MinCircleTest {
         assertEquals(null, subsetCount("0"))
         assertEquals(null, subsetCount("10001"))
         assertEquals(null, subsetCount("一些"))
+        assertEquals("方位角", movedBearingField(listOf("点名", "倾向", "方位角", "距离_米")))
+        assertEquals("倾向", movedBearingField(listOf("点名", "倾向")), "a dip direction when nothing is called a bearing")
+        assertEquals("Bearing", movedBearingField(listOf("name", "Bearing")))
+        assertEquals("距离_米", movedDistanceField(listOf("点名", "方位角", "距离_米")))
+        assertEquals("distance_m", movedDistanceField(listOf("name", "distance_m")))
+        assertEquals(null, movedDistanceField(listOf("点名", "描述")))
+        assertEquals(R.string.moved_nothing, bearingPointProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.nearest_no_points, bearingPointProblem(org.geocrew.storage.Workspace.NOT_POINTS))
+        assertEquals(R.string.bearing_no_field, bearingPointProblem(org.geocrew.storage.Workspace.NO_FIELD))
+        assertEquals(R.string.moved_failed, bearingPointProblem("other"))
     }
 
     @Test

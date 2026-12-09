@@ -2374,6 +2374,44 @@ class WorkspaceTest {
     }
 
     @Test
+    fun aPointIsPlacedAtTheBearingAndDistanceInItsFields() {
+        run(Workspace.CREATE, """{"name": "推点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "观察点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观察点", "name": "方位", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观察点", "name": "距离", "type": "string"}""")
+        run(Editing.START, """{"layer": "观察点"}""")
+        for ((n, b, d) in listOf(Triple("A", "90", "\"200\""), Triple("B", "225", "\" 100 \""), Triple("C", "45", "\"远\""), Triple("D", "null", "\"10\""), Triple("E", "0", "\"-5\""))) {
+            run(Editing.ADD, """{"layer": "观察点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "方位": $b, "距离": $d}}""")
+        }
+        val call = """{"layer": "观察点", "bearing": "方位", "distance": "距离"}"""
+        assertEquals("unsaved", (run(Workspace.BEARING_POINTS, call) as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.BEARING_POINTS, """{"layer": "观察点", "bearing": "倾向", "distance": "距离"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.BEARING_POINTS, """{"layer": "路线", "bearing": "名称", "distance": "名称"}""") as Outcome.Failed).code)
+        assertEquals(
+            Workspace.NOTHING_TO_SIMPLIFY,
+            (run(Workspace.BEARING_POINTS, """{"layer": "观察点", "bearing": "点名", "distance": "距离"}""") as Outcome.Failed).code,
+            "no name reads as a bearing",
+        )
+
+        val about = output(run(Workspace.BEARING_POINTS, call))
+        assertEquals(3, about.getValue("left_out").jsonPrimitive.int, "C has no distance, D no bearing, E a distance below 0")
+        val points = output(run(Workspace.FEATURES, """{"layer": "观察点_moved"}""")).getValue("features").jsonArray.associate { f ->
+            f.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content to
+                f.jsonObject.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        }
+        assertEquals(setOf("A", "B"), points.keys)
+        val perDegreeEast = 111_320 * kotlin.math.cos(Math.toRadians(30.6))
+        fun east(p: List<Double>) = (p[0] - 114.3) * perDegreeEast
+        fun north(p: List<Double>) = (p[1] - 30.6) * 110_860
+        assertEquals(200.0, east(points.getValue("A")), 1.0, "200 m east")
+        assertEquals(0.0, north(points.getValue("A")), 0.5)
+        assertEquals(-100 / sqrt(2.0), east(points.getValue("B")), 1.0, "100 m south-west, the distance read from text")
+        assertEquals(-100 / sqrt(2.0), north(points.getValue("B")), 1.0)
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

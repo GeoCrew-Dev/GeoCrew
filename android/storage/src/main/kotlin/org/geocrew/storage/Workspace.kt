@@ -1564,6 +1564,35 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            BEARING_POINTS, "Points by bearing and distance",
+            "Adds a layer of points to the open project: from each saved point feature of layer (a multipoint's first point), the " +
+                "point the distance in its distance field (metres, 0 to 100000) away towards the bearing in its bearing field " +
+                "(degrees clockwise from north), each a number or text that reads as one, such as an outcrop seen 50 m north-east " +
+                "of a station, with the feature's values, laid out in a projection in metres centred on the layer, in the layer's CRS, " +
+                "named name (numbered when taken; the layer's name and _moved unless given). Features with no position or no such " +
+                "number in either field are left out; left_out says how many. The layer holds points and may have no unsaved edits. " +
+                "Saved at once, not undone",
+            Risk.EDIT, BEARING_POINTS_PARAMS, """{"layer": "观察点", "bearing": "方位", "distance": "距离"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val bearing = p.getValue("bearing").jsonPrimitive.content
+            val distance = p.getValue("distance").jsonPrimitive.content
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_moved"
+            val leftOut = try {
+                bearingPointLayer(project, layer, bearing, distance, name).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no point")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             JOIN_FIELDS, "Join fields by value",
             "Adds a copy of a layer to the open project: each saved feature of layer, with its values and those of the first saved " +
                 "feature of other (in its order) whose other_field matches its field (text and text when the same once trimmed; a " +
@@ -3138,6 +3167,7 @@ class Workspace(private val projects: Projects) {
 
         /** Adds a layer of lines from the points of a layer towards the bearing in a field. */
         const val BEARING_LINES = "layer.bearing_lines"
+        const val BEARING_POINTS = "layer.bearing_points"
 
         /** Adds a copy of a layer with the values of another layer's features that share a field's value. */
         const val JOIN_FIELDS = "layer.join_fields"
@@ -3522,6 +3552,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "metres"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "metres": {"type": "number", "minimum": 0.01, "maximum": 100000},
                 "both": {"type": "boolean"}, "name": {"type": "string"}}}""",
+        )
+        private val BEARING_POINTS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "bearing", "distance"],
+                "properties": {"layer": {"type": "string"}, "bearing": {"type": "string"}, "distance": {"type": "string"},
+                "name": {"type": "string"}}}""",
         )
         private val SCALE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "factor"],

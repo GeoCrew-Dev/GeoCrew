@@ -1897,6 +1897,7 @@ fun MapScreen(
             MapTool.POINT_STEPS -> analysis.stepping = true
             MapTool.HUB_LINES -> analysis.hubLines = true
             MapTool.RANDOM_SUBSET -> analysis.subsetting = true
+            MapTool.BEARING_POINTS -> analysis.bearingPoints = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

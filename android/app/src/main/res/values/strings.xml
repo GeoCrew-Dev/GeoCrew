@@ -1998,4 +1998,16 @@
         <item quantity="other">Added the layer %1$s with %2$d features</item>
     </plurals>
     <string name="ai_action_layer_random_subset">Copy some features of a layer, taken at random, to a new layer</string>
+    <string name="tool_bearing_points">Points by bearing and distance</string>
+    <string name="moved_name">%1$s_moved</string>
+    <string name="moved_bearing">Field with the bearing (degrees clockwise from north)</string>
+    <string name="moved_distance">Field with the distance (metres)</string>
+    <string name="moved_body">From each saved point of the layer, places a new point the distance in its distance field away towards the bearing in its bearing field, with its values, such as an outcrop seen 50 m north-east of a station. Distances are 0 to 100000 m; a point with no number in either field is left out. Worked out in a projection in metres centred on the layer, so bearings are from its grid north.</string>
+    <string name="moved_nothing">No point has both a bearing and a distance, so none was placed.</string>
+    <string name="moved_failed">Could not place the points.</string>
+    <plurals name="moved_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point had no bearing or distance</item>
+        <item quantity="other">Added the layer %1$s; %2$d points had no bearing or distance</item>
+    </plurals>
+    <string name="ai_action_layer_bearing_points">Place a new point from each point by its bearing and distance fields</string>
 </resources>

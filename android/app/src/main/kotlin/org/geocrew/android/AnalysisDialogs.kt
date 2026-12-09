@@ -273,6 +273,7 @@ class AnalysisDialogs {
     var stepping by mutableStateOf(false)
     var hubLines by mutableStateOf(false)
     var subsetting by mutableStateOf(false)
+    var bearingPoints by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1319,6 +1320,27 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (bearingPoints) {
+            BearingPointsDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    StatLayer(name, (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() })
+                },
+                onDismiss = { bearingPoints = false },
+                onDone = { about, name ->
+                    bearingPoints = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.moved_left_out, left, name, left),
+                        )
                     }
                 },
             )
