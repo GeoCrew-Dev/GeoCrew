@@ -754,6 +754,14 @@
     <string name="rotate_body">Copies each saved feature into a new layer with its values, turned this many degrees clockwise about the middle of the layer, such as a sketch map drawn with north the wrong way. Type below 0 for anticlockwise. The layer itself stays as it is. Unsaved edits are left out.</string>
     <string name="rotate_failed">The layer could not be rotated.</string>
     <string name="ai_action_layer_rotate">Turn a copy of a layer some degrees about its middle</string>
+    <string name="tool_offset">Parallel lines</string>
+    <string name="offset_name">%1$s offset</string>
+    <string name="offset_from">Lines of</string>
+    <string name="offset_metres">Metres to the left</string>
+    <string name="offset_wrong">From -%1$d to %1$d, not 0; below 0 for the right</string>
+    <string name="offset_body">Copies each saved line into a new layer with its values, moved this many metres to its left as it was drawn, such as a line parallel to a traverse or a fault. Type below 0 for the right. A bend tighter than the distance may make the new line cross itself. The layer itself stays as it is. Unsaved edits are left out.</string>
+    <string name="offset_failed">The parallel lines could not be made.</string>
+    <string name="ai_action_layer_offset">Make lines parallel to the lines of a layer some metres to one side</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>
     <string name="convert_swap">Swap</string>

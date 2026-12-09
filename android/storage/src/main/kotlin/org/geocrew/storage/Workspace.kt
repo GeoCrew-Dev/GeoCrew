@@ -1460,6 +1460,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            OFFSET, "Parallel lines",
+            "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) moved metres " +
+                "to its left as drawn (below 0 to its right; at most ${MAX_SHIFT_METRES.toInt()} either way; not 0), each segment moved " +
+                "square to itself and the moved segments joined where they meet (cut across at a bend sharper than they meet within " +
+                "four times metres), such as a line parallel to a traverse or a fault, with the feature's values, measured in a " +
+                "projection centred on the layer and taken back into its CRS, named name (numbered when taken; the layer's name and " +
+                "_offset unless given). Bends tighter than metres may make a line cross itself. Only for a layer of lines; the layer may " +
+                "have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, OFFSET_PARAMS, """{"layer": "路线", "metres": -20, "name": "路线_平行线"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val metres = p.getValue("metres").jsonPrimitive.content.toDouble()
+            if (metres == 0.0) return@WorkspaceAction ActionResult.Failed(NO_SHIFT, "a line moved 0 m is the line")
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_offset"
+            try {
+                offsetLayer(project, layer, metres, name)
+            } catch (e: NotLines) {
+                return@WorkspaceAction ActionResult.Failed(NOT_LINES, e.message ?: "not lines")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no line")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             CUT_LENGTHS, "Cut lines into lengths",
             "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) cut into " +
                 "pieces metres long (at least 1, at most 100000) from its start, the last piece what is left, with the feature's values, " +
@@ -2544,8 +2571,11 @@ class Workspace(private val projects: Projects) {
         /** Adds a copy of a layer moved a number of metres east and north. */
         const val SHIFT = "layer.shift"
 
-        /** layer.shift was asked to move a layer neither east nor north. */
+        /** layer.shift was asked to move a layer neither east nor north, or layer.offset to move lines by 0. */
         const val NO_SHIFT = "no_shift"
+
+        /** Adds a layer of each line of a layer moved a number of metres to its left or right. */
+        const val OFFSET = "layer.offset"
 
         /** Adds a copy of a layer turned a number of degrees about its middle. */
         const val ROTATE = "layer.rotate"
@@ -2814,6 +2844,11 @@ class Workspace(private val projects: Projects) {
         private val ROTATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "degrees"],
                 "properties": {"layer": {"type": "string"}, "degrees": {"type": "number", "minimum": -360, "maximum": 360},
+                "name": {"type": "string"}}}""",
+        )
+        private val OFFSET_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
+                "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": -100000, "maximum": 100000},
                 "name": {"type": "string"}}}""",
         )
         private val THIN_PARAMS = schema(

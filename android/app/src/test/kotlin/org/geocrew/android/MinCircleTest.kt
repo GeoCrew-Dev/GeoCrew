@@ -87,4 +87,15 @@ class MinCircleTest {
         assertEquals(R.string.clip_unsaved, rotateProblem("unsaved"))
         assertEquals(R.string.rotate_failed, rotateProblem(null))
     }
+
+    @Test
+    fun parallelLinesAreTypedInMetresToEitherSide() {
+        assertEquals(-20.0, offsetMetres("-20"))
+        assertNull(offsetMetres("0"))
+        assertNull(offsetMetres("100001"))
+        assertEquals(R.string.cut_lengths_no_layers, offsetProblem(Workspace.NOT_LINES))
+        assertEquals(R.string.simplify_nothing, offsetProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.buffer_unsaved, offsetProblem("unsaved"))
+        assertEquals(R.string.offset_failed, offsetProblem(null))
+    }
 }

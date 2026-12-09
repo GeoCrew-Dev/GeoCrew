@@ -249,6 +249,9 @@ class AnalysisDialogs {
 
     /** Whether the rotate dialog (the tool 旋转) is open. */
     var rotating by mutableStateOf(false)
+
+    /** Whether the parallel lines dialog (the tool 平行线) is open. */
+    var offsetting by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1175,6 +1178,21 @@ fun ShowAnalysisDialogs(
                 onDismiss = { rotating = false },
                 onDone = { about, name ->
                     rotating = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (offsetting) {
+            OffsetDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("LINE") == true }.mapNotNull { it.name() },
+                onDismiss = { offsetting = false },
+                onDone = { about, name ->
+                    offsetting = false
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
