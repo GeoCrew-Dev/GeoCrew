@@ -1939,4 +1939,5 @@
     <string name="thiessen_mean_too_many">Too many samples. At most 2000 places.</string>
     <string name="thiessen_mean_failed">The weighted mean could not be worked out.</string>
     <string name="ai_action_layer_thiessen_mean">Work out the mean of a field of samples in each area, weighed by their Thiessen polygons</string>
+    <string name="contour_index">Mark one line in every %1$d as an index contour, 1 in the field %2$s, to draw them thicker</string>
 </resources>

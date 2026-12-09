@@ -107,9 +107,11 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             "Adds a layer of lines to the open project: the contours of raster [name], a single band of heights such as a DEM, " +
                 "at every multiple of [interval] (in the raster's values, metres for most DEMs), each with its height in field [field] " +
                 "(elevation unless given), named [layer] (numbered when taken; the raster's name and _contours unless given). " +
+                "With [index] ($MIN_INDEX_EVERY to $MAX_INDEX_EVERY), every [index]th level, height 0 among them, is marked 1 in a field " +
+                "计曲线 (index_contour unless [language] is zh; numbered when taken) and the others 0, to draw index contours thicker. " +
                 "Refused for a raster of colours and when the interval makes no level or more than $MAX_CONTOUR_LEVELS; " +
                 "the raster's file is only read. Saved at once, not undone",
-            Risk.EDIT, CONTOUR_PARAMS, """{"name": "高程", "interval": 20, "field": "高程", "layer": "等高线20米"}""",
+            Risk.EDIT, CONTOUR_PARAMS, """{"name": "高程", "interval": 20, "field": "高程", "layer": "等高线20米", "index": 5, "language": "zh"}""",
         ) { _, p ->
             val project = workspace.current ?: return@RasterAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val name = p.text("name").orEmpty()
@@ -120,7 +122,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             val field = p.text("field")?.trim()?.takeIf { it.isNotEmpty() } ?: "elevation"
             val layer = p.text("layer")?.trim()?.takeIf { it.isNotEmpty() } ?: "${name}_contours"
             try {
-                contourLayer(project, name, interval, field, layer)
+                val index = (p["index"] as? JsonPrimitive)?.intOrNull
+                contourLayer(project, name, interval, field, layer, index, p.text("language") ?: "en")
             } catch (e: NotHeights) {
                 return@RasterAction ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
             } catch (e: TooManyContours) {
@@ -585,7 +588,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         )
         private val CONTOUR_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "interval"],
-                "properties": {"name": {"type": "string"}, "interval": {"type": "number"}, "field": {"type": "string"}, "layer": {"type": "string"}}}""",
+                "properties": {"name": {"type": "string"}, "interval": {"type": "number"}, "field": {"type": "string"}, "layer": {"type": "string"},
+                    "index": {"type": "integer", "minimum": $MIN_INDEX_EVERY, "maximum": $MAX_INDEX_EVERY}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val SAMPLE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "layer"],

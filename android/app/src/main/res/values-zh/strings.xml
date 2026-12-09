@@ -1859,4 +1859,5 @@
     <string name="thiessen_mean_too_many">样品太多，最多 2000 个位置。</string>
     <string name="thiessen_mean_failed">没能算出加权平均。</string>
     <string name="ai_action_layer_thiessen_mean">按泰森多边形的面积加权，算出每个面里样品某个字段的平均值</string>
+    <string name="contour_index">每 %1$d 条标一条计曲线：字段 %2$s 为 1，好把它们画粗</string>
 </resources>
