@@ -98,11 +98,25 @@ fun closestOn(point: DoubleArray, geometry: JsonObject?): DoubleArray? {
  * points goes by the nearest of them. In the layer's CRS. With [lines], a
  * layer of lines instead, each from the point to the nearest place of that
  * feature (none for a point within an area or right on the place). Like an
- * imported layer it is saved at once and not undone. Throws [NotPoints] for a [layer]
- * of no points, [NothingToBuffer] for a [layer] with no point and [NoArea] for
- * a [to] with nothing to measure to.
+ * imported layer it is saved at once and not undone. With [within] (metres,
+ * more than 0, at most [MAX_BUFFER_METRES]), only the points at most that far
+ * away are kept, such as the samples within 50 m of a fault. Gives the layer
+ * and how many points were left out for being further. Throws [NotPoints]
+ * for a [layer] of no points, [NothingToBuffer] for a [layer] with no point,
+ * [NoArea] for a [to] with nothing to measure to and [NoneWithin] when no
+ * point is within [within].
  */
-fun nearestLayer(project: Project, layer: String, to: String, field: String?, name: String, language: String, lines: Boolean = false): Project.Layer {
+fun nearestLayer(
+    project: Project,
+    layer: String,
+    to: String,
+    field: String?,
+    name: String,
+    language: String,
+    lines: Boolean = false,
+    within: Double? = null,
+): Pair<Project.Layer, Int> {
+    require(within == null || within > 0 && within <= MAX_BUFFER_METRES) { "within is more than 0 and at most $MAX_BUFFER_METRES" }
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val other = project.layers.firstOrNull { it.name == to } ?: throw IllegalArgumentException("there is no layer $to")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
@@ -128,6 +142,7 @@ fun nearestLayer(project: Project, layer: String, to: String, field: String?, na
     val value = carried?.let { freeField((if (language == "zh") "最近_" else "nearest_") + it.name, taken) }
     val kept = fields.map { it.name }.toSet()
     val links = mutableListOf<JsonObject?>()
+    val keep = mutableListOf<Boolean>()
     val rows = points.mapIndexed { i, f ->
         var best: Double? = null
         var nearest: org.geocrew.core.edit.Feature? = null
@@ -153,14 +168,21 @@ fun nearestLayer(project: Project, layer: String, to: String, field: String?, na
             put(distance, best?.let { JsonPrimitive(round(it * 100) / 100) } ?: JsonNull)
             if (value != null && carried != null) put(value, nearest?.properties?.get(carried.name) ?: JsonNull)
         }
+        keep += within == null || best != null && best <= within
         f.geometry to values
     }
+    if (keep.none { it }) throw NoneWithin("no point of $layer is within $within m of $to")
+    fun <T> keptOf(all: List<T>) = all.filterIndexed { i, _ -> keep[i] }
+    val leftOut = keep.count { !it }
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
         add(buildJsonObject { put("name", distance); put("type", "real") })
         if (value != null && carried != null) add(buildJsonObject { put("name", value); put("type", carried.type.name.lowercase()) })
     }.toString()
-    if (!lines) return importRows(project, own.geometry ?: "POINT", srs, described, rows, name)
+    if (!lines) return importRows(project, own.geometry ?: "POINT", srs, described, keptOf(rows), name) to leftOut
     val back = Crs.transform(links, metric, srs)
-    return importRows(project, "LINESTRING", srs, described, rows.mapIndexed { i, (_, values) -> back[i] to values }, name)
+    return importRows(project, "LINESTRING", srs, described, keptOf(rows.mapIndexed { i, (_, values) -> back[i] to values }), name) to leftOut
 }
+
+/** No point is within the distance asked for. */
+class NoneWithin(message: String) : Exception(message)

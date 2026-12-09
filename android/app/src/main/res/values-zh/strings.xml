@@ -386,7 +386,7 @@
     <string name="nearest_to">量到哪个图层的要素</string>
     <string name="nearest_field">顺便带上它的哪个字段</string>
     <string name="nearest_no_field">不带</string>
-    <string name="nearest_body">把每个已保存的点复制到新图层，带原来的值，再记下它到另一个图层最近的已保存要素有多少米：到线算到线上最近的地方，在面里算 0。选同一个图层就是量到最近的另一个点。没保存的修改不算。</string>
+    <string name="nearest_body">把每个已保存的点复制到新图层，带原来的值，再记下它到另一个图层最近的已保存要素有多少米：到线算到线上最近的地方，在面里算 0。选同一个图层就是量到最近的另一个点。「只留多少米以内」填了数时，只留下离得不超过这么远的点，比如断层 50 米以内的样品。没保存的修改不算。</string>
     <string name="nearest_no_layers">需要一个点图层。</string>
     <string name="nearest_no_points">这个图层里没有带位置的点。</string>
     <string name="nearest_nothing_to">要量到的图层里没有带位置的要素。</string>
@@ -1960,4 +1960,11 @@
     <string name="number_prefix_hint">D</string>
     <string name="number_long_prefix">最多 %1$d 个字。</string>
     <string name="number_prefix_negative">有前缀时起始编号要从 0 起。</string>
+    <string name="nearest_within">只留多少米以内</string>
+    <string name="nearest_within_all">全部留下</string>
+    <string name="nearest_bad_within">填大于 0、不超过 100000 的数，或者空着。</string>
+    <string name="nearest_none_within">没有点离得这么近，把距离填大一些。</string>
+    <plurals name="nearest_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个离得更远的点没留</item>
+    </plurals>
 </resources>

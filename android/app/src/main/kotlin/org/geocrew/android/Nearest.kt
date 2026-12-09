@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material3.FilterChip
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -33,11 +35,23 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Numbers
+import org.geocrew.storage.MAX_BUFFER_METRES
 import org.geocrew.storage.Workspace
+
+/**
+ * The distance within which to keep points that [text] gives: null when it
+ * is empty (keep them all), NaN when it is not a number more than 0 and at
+ * most [MAX_BUFFER_METRES].
+ */
+fun nearestWithin(text: String): Double? =
+    if (text.isBlank()) null else Numbers.double(text)?.takeIf { it > 0 && it <= MAX_BUFFER_METRES } ?: Double.NaN
 
 /** What the user is told when measuring to the nearest failed with [code]. */
 fun nearestProblem(code: String?): Int = when (code) {
     "unsaved" -> R.string.clip_unsaved
+    Workspace.NONE_WITHIN -> R.string.nearest_none_within
+    Workspace.OUT_OF_RANGE -> R.string.nearest_bad_within
     Workspace.NOTHING_TO_SIMPLIFY -> R.string.nearest_no_points
     Workspace.NO_AREA -> R.string.nearest_nothing_to
     else -> R.string.nearest_failed
@@ -46,7 +60,8 @@ fun nearestProblem(code: String?): Int = when (code) {
 /**
  * How far each point of a layer is from the nearest feature of another (the
  * tool 最近距离 under 分析): the layer of points, the layer to measure to and,
- * if wanted, a field of it to bring along, and the new layer's name. Made
+ * if wanted, a field of it to bring along, a distance to keep only the
+ * points within (or all of them), and the new layer's name. Made
  * with the action layer.nearest, its fields named in the app's language;
  * [onDone] gets the project as it is then and the new layer's name.
  */
@@ -65,11 +80,14 @@ fun NearestDialog(
     var to by remember { mutableStateOf(targets.firstOrNull { it.name != layer } ?: targets.firstOrNull()) }
     var field by remember { mutableStateOf<String?>(null) }
     var lines by remember { mutableStateOf(false) }
+    var withinText by remember { mutableStateOf("") }
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
     val name = typedName ?: stringResource(if (lines) R.string.nearest_lines_name else R.string.nearest_name, layer.orEmpty())
-    val valid = layer != null && to != null && name.isNotBlank() && !running
+    val within = nearestWithin(withinText)
+    val withinWrong = within?.isNaN() == true
+    val valid = layer != null && to != null && name.isNotBlank() && !running && !withinWrong
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Radar, null) },
@@ -91,6 +109,7 @@ fun NearestDialog(
                                 put("to", t)
                                 field?.let { put("field", it) }
                                 if (lines) put("lines", true)
+                                within?.let { put("within", it) }
                                 put("name", name.trim())
                                 put("language", AppLanguage.speaking(context))
                             },
@@ -154,6 +173,21 @@ fun NearestDialog(
                         }
                         Switch(checked = lines, onCheckedChange = { lines = it; problem = null })
                     }
+                    OutlinedTextField(
+                        value = withinText,
+                        onValueChange = { withinText = it; problem = null },
+                        label = { Text(stringResource(R.string.nearest_within)) },
+                        placeholder = { Text(stringResource(R.string.nearest_within_all)) },
+                        singleLine = true,
+                        isError = withinWrong,
+                        supportingText = if (withinWrong) {
+                            { Text(stringResource(R.string.nearest_bad_within)) }
+                        } else {
+                            null
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { typedName = it },

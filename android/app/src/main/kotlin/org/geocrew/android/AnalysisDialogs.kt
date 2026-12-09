@@ -682,10 +682,13 @@ fun ShowAnalysisDialogs(
                 onDismiss = { nearing = false },
                 onDone = { about, name ->
                     nearing = false
+                    val left = leftOut(about)
                     scope.launch {
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar(bufferedText.format(name))
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.nearest_left_out, left, name, left),
+                        )
                     }
                 },
             )

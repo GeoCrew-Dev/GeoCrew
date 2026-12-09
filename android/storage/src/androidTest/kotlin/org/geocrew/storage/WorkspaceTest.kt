@@ -1987,6 +1987,34 @@ class WorkspaceTest {
     }
 
     @Test
+    fun onlyThePointsWithinADistanceAreKept() {
+        run(Workspace.CREATE, """{"name": "按距离留点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "样品", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        for (l in listOf("样品", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        // A fault running north; 0.001 degrees of longitude is about 96 metres at 30.6 degrees north.
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.5], [114.3, 30.7]]}, "properties": {"名称": "F1"}}""")
+        for ((n, x) in listOf("近" to "114.3004", "中" to "114.302", "远" to "114.31")) {
+            run(Editing.ADD, """{"layer": "样品", "geometry": {"type": "Point", "coordinates": [$x, 30.6]}, "properties": {"点名": "$n"}}""")
+        }
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "within": 0}""") as Outcome.Failed).code)
+        assertEquals(Workspace.OUT_OF_RANGE, (run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "within": 100001}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NONE_WITHIN, (run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "within": 10}""") as Outcome.Failed).code)
+
+        val made = output(run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "within": 250, "language": "zh"}"""))
+        assertEquals(1, made.getValue("left_out").jsonPrimitive.int, "the one about 960 m away")
+        val kept = output(run(Workspace.FEATURES, """{"layer": "样品_nearest"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf("近", "中"), kept)
+
+        val lines = output(run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "within": 100, "lines": true, "name": "连线"}"""))
+        assertEquals(2, lines.getValue("left_out").jsonPrimitive.int)
+        assertEquals(1, output(run(Workspace.FEATURES, """{"layer": "连线"}""")).getValue("features").jsonArray.size)
+        assertEquals(0, output(run(Workspace.NEAREST, """{"layer": "样品", "to": "断层", "name": "全部"}""")).getValue("left_out").jsonPrimitive.int)
+    }
+
+    @Test
     fun eachPointGetsTheDistanceToTheNearestFeatureOfAnotherLayer() {
         run(Workspace.CREATE, """{"name": "最近距离", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

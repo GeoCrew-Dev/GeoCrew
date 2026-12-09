@@ -398,7 +398,7 @@
     <string name="nearest_to">Measured to the features of</string>
     <string name="nearest_field">Also take its value of</string>
     <string name="nearest_no_field">Nothing</string>
-    <string name="nearest_body">Copies each saved point into a new layer, with its values and the distance in metres to the nearest saved feature of the other layer: to a line, its nearest place; within an area, 0. Choosing the same layer measures to the nearest other point. Unsaved edits are left out.</string>
+    <string name="nearest_body">Copies each saved point into a new layer, with its values and the distance in metres to the nearest saved feature of the other layer: to a line, its nearest place; within an area, 0. Choosing the same layer measures to the nearest other point. With a distance to keep within, only the points at most that far away are kept, such as the samples within 50 m of a fault. Unsaved edits are left out.</string>
     <string name="nearest_no_layers">This needs a layer of points.</string>
     <string name="nearest_no_points">This layer has no point with a position.</string>
     <string name="nearest_nothing_to">The layer to measure to has no feature with a position.</string>
@@ -2046,4 +2046,12 @@
     <string name="number_prefix_hint">D</string>
     <string name="number_long_prefix">At most %1$d characters.</string>
     <string name="number_prefix_negative">With a prefix, start from 0 or more.</string>
+    <string name="nearest_within">Keep only within (m)</string>
+    <string name="nearest_within_all">All points</string>
+    <string name="nearest_bad_within">Enter more than 0 and at most 100000, or leave it empty.</string>
+    <string name="nearest_none_within">No point is that near. Try a larger distance.</string>
+    <plurals name="nearest_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point further away was left out</item>
+        <item quantity="other">Added the layer %1$s; %2$d points further away were left out</item>
+    </plurals>
 </resources>

@@ -724,7 +724,10 @@ class Workspace(private val projects: Projects) {
                 "taken), measured in a projection in metres centred on the two layers, in the layer's CRS, named name (numbered when " +
                 "taken; the layer's name and _nearest unless given). With lines true, a layer of lines instead, each from the point to " +
                 "the nearest place of that feature (none for a point within an area or right on it; the layer's name and _nearest_lines " +
-                "unless given). Only for a layer of points; neither layer may have unsaved edits. Saved at once, not undone",
+                "unless given). With within (metres, more than 0, at most 100000), only the points at most that far away are kept, " +
+                "such as the samples within 50 m of a fault, and left_out says how many were further (or measured to nothing); fails " +
+                "with out_of_range for another within and none_within when no point is that near. Only for a layer of points; neither " +
+                "layer may have unsaved edits. Saved at once, not undone",
             Risk.EDIT, NEAREST_PARAMS, """{"layer": "野外点", "to": "断层", "field": "名称", "language": "zh"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -739,8 +742,14 @@ class Workspace(private val projects: Projects) {
             val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
                 ?: if (lines) "${layer}_nearest_lines" else "${layer}_nearest"
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
-            try {
-                nearestLayer(project, layer, to, field, name, language, lines)
+            val within = (p["within"] as? JsonPrimitive)?.doubleOrNull
+            if (within != null && !(within > 0 && within <= MAX_BUFFER_METRES)) {
+                return@WorkspaceAction ActionResult.Failed(OUT_OF_RANGE, "within must be more than 0 and at most $MAX_BUFFER_METRES")
+            }
+            val leftOut = try {
+                nearestLayer(project, layer, to, field, name, language, lines, within).second
+            } catch (e: NoneWithin) {
+                return@WorkspaceAction ActionResult.Failed(NONE_WITHIN, e.message ?: "no point that near")
             } catch (e: NotPoints) {
                 return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
             } catch (e: NothingToBuffer) {
@@ -748,7 +757,7 @@ class Workspace(private val projects: Projects) {
             } catch (e: NoArea) {
                 return@WorkspaceAction ActionResult.Failed(NO_AREA, e.message ?: "nothing to measure to")
             }
-            ActionResult.Done(about(project))
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
             GRID, "Grid",
@@ -3389,6 +3398,9 @@ class Workspace(private val projects: Projects) {
         const val NOT_POINTS = "not_points"
         const val OUT_OF_RANGE = "out_of_range"
 
+        /** layer.nearest kept no point: none is within the distance asked for. */
+        const val NONE_WITHIN = "none_within"
+
         /** A split finds more values than it makes layers for. */
         const val TOO_MANY_VALUES = "too_many_values"
 
@@ -3673,7 +3685,7 @@ class Workspace(private val projects: Projects) {
         private val NEAREST_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "to"],
                 "properties": {"layer": {"type": "string"}, "to": {"type": "string"}, "field": {"type": "string"}, "name": {"type": "string"},
-                "lines": {"type": "boolean"}, "language": {"enum": ["zh", "en"]}}}""",
+                "lines": {"type": "boolean"}, "within": {"type": "number"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val GRID_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
