@@ -1997,6 +1997,34 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsTakeTheValuesOfTheAreaTheyLieIn() {
+        run(Workspace.CREATE, """{"name": "按位置连接", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "地块_名称", "type": "string"}""")
+        for (l in listOf("采样点", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.32, 30.6], [114.32, 30.62], [114.3, 30.62], [114.3, 30.6]]]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.31, 30.61], [114.33, 30.61], [114.33, 30.63], [114.31, 30.63], [114.31, 30.61]]]}, "properties": {"名称": "丙"}}""")
+        val placed = listOf("114.301, 30.601", "114.315, 30.615", "114.325, 30.625", "114.5, 30.5")
+        for ((i, at) in placed.withIndex()) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$at]}, "properties": {"点名": "D$i", "地块_名称": "旧"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.JOIN_LOCATION, """{"layer": "采样点", "areas": "地块"}""") as Outcome.Failed).code, "only what is saved")
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.JOIN_LOCATION, """{"layer": "地块", "areas": "地块"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.JOIN_LOCATION, """{"layer": "采样点", "areas": "采样点"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.JOIN_LOCATION, """{"layer": "采样点", "areas": "地块"}"""))
+        assertEquals(1, about.getValue("left_out").jsonPrimitive.int, "D3 lies in no area")
+        val points = output(run(Workspace.FEATURES, """{"layer": "采样点_located"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("点名").jsonPrimitive.content }
+        fun unit(point: String) = points.getValue(point)["地块_名称2"]?.jsonPrimitive?.contentOrNull
+        assertEquals(listOf("甲", "甲", "丙", null), listOf("D0", "D1", "D2", "D3").map(::unit), "the first of two areas; the taken name numbered")
+        assertEquals("旧", points.getValue("D0").getValue("地块_名称").jsonPrimitive.content, "the point's own values kept")
+    }
+
+    @Test
     fun aFieldOfThePointsWithinEachAreaIsSummedUpInANewLayer() {
         run(Workspace.CREATE, """{"name": "按面汇总", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

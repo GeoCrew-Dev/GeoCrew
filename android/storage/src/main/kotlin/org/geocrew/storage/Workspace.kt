@@ -1568,6 +1568,33 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            JOIN_LOCATION, "Join fields by location",
+            "Adds a copy of a layer of points to the open project: each saved point feature of layer, with its values and those of the " +
+                "first saved area of areas (in its order) that its first point lies within (a point right on an edge may fall either way), " +
+                "each field of areas named with areas' name and _ in front (numbered when taken), empty for a point in no area, such as " +
+                "the map unit each sample lies in, in the layer's CRS, named name (numbered when taken; the layer's name and _located unless " +
+                "given). left_out says how many points lie in no area. layer holds points and areas holds areas; neither may have unsaved " +
+                "edits. Saved at once, not undone",
+            Risk.EDIT, JOIN_LOCATION_PARAMS, """{"layer": "采样点", "areas": "地质图"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val areas = p.getValue("areas").jsonPrimitive.content
+            for (l in listOf(layer, areas)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_located"
+            val leftOut = try {
+                locationJoinLayer(project, layer, areas, name).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             NUMBER, "Number features by a field",
             "Adds a copy of a layer to the open project: each saved feature of layer with its values and a number counting up by 1 " +
                 "from start (1 unless given; at most 1000000000 either way) in a field named in the language given (序号 for zh, " +
@@ -2696,6 +2723,9 @@ class Workspace(private val projects: Projects) {
         /** Adds a copy of a layer with its features numbered in the order of a field. */
         const val NUMBER = "layer.number"
 
+        /** Adds a copy of a layer of points with the values of the area each lies in. */
+        const val JOIN_LOCATION = "layer.join_location"
+
         /** layer.scale was asked to scale a layer by 1. */
         const val NO_SCALE = "no_scale"
 
@@ -2977,6 +3007,10 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],
                 "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "other": {"type": "string"},
                 "other_field": {"type": "string"}, "name": {"type": "string"}}}""",
+        )
+        private val JOIN_LOCATION_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "areas"],
+                "properties": {"layer": {"type": "string"}, "areas": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val NUMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],

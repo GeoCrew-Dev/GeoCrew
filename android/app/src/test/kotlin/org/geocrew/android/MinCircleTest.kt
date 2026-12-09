@@ -169,6 +169,14 @@ class MinCircleTest {
     }
 
     @Test
+    fun aFailedJoinByLocationSaysWhy() {
+        assertEquals(R.string.clip_unsaved, locationJoinProblem("unsaved"))
+        assertEquals(R.string.count_points_no_layers, locationJoinProblem(Workspace.NOT_POINTS))
+        assertEquals(R.string.count_points_no_layers, locationJoinProblem(Workspace.NOT_AREAS))
+        assertEquals(R.string.join_location_failed, locationJoinProblem("x"))
+    }
+
+    @Test
     fun aFailedClimbAlongLinesSaysWhy() {
         assertEquals(R.string.cut_lengths_no_layers, climbProblem(RasterActions.NOT_LINES))
         assertEquals(R.string.along_too_many, climbProblem(RasterActions.TOO_MANY_POINTS))

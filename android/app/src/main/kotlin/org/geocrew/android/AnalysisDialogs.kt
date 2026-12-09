@@ -258,6 +258,7 @@ class AnalysisDialogs {
     var bearingLines by mutableStateOf(false)
     var joiningFields by mutableStateOf(false)
     var numbering by mutableStateOf(false)
+    var joiningLocation by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1260,6 +1261,26 @@ fun ShowAnalysisDialogs(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_fields_left_out, left, name, left),
+                        )
+                    }
+                },
+            )
+        }
+        if (joiningLocation) {
+            fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+            LocationJoinDialog(
+                graph = graph,
+                points = kind("POINT"),
+                areas = kind("POLYGON"),
+                onDismiss = { joiningLocation = false },
+                onDone = { about, name ->
+                    joiningLocation = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_location_left_out, left, name, left),
                         )
                     }
                 },

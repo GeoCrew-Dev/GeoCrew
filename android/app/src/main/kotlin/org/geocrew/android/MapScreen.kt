@@ -1879,6 +1879,7 @@ fun MapScreen(
             MapTool.CLIMB -> climbing = true
             MapTool.RELIEF -> relieving = true
             MapTool.NUMBER -> analysis.numbering = true
+            MapTool.JOIN_LOCATION -> analysis.joiningLocation = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
