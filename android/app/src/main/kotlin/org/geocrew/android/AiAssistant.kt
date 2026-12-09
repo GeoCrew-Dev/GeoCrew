@@ -604,6 +604,7 @@ internal val ACTION_LABELS = mapOf(
     RasterActions.SLOPE to R.string.ai_action_raster_slope,
     org.geocrew.storage.Workspace.BEARING_LINES to R.string.ai_action_layer_bearing_lines,
     RasterActions.GRADIENT to R.string.ai_action_raster_gradient,
+    org.geocrew.storage.Workspace.JOIN_FIELDS to R.string.ai_action_layer_join_fields,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

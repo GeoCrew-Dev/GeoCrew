@@ -256,6 +256,7 @@ class AnalysisDialogs {
     /** Whether the scale dialog (the tool 缩放) is open. */
     var scaling by mutableStateOf(false)
     var bearingLines by mutableStateOf(false)
+    var joiningFields by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1236,6 +1237,28 @@ fun ShowAnalysisDialogs(
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.bearing_left_out, left, name, left),
+                        )
+                    }
+                },
+            )
+        }
+        if (joiningFields) {
+            FieldJoinDialog(
+                graph = graph,
+                layers = layers.mapNotNull { l ->
+                    val name = l.name() ?: return@mapNotNull null
+                    val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                    StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+                },
+                onDismiss = { joiningFields = false },
+                onDone = { about, name ->
+                    joiningFields = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.join_fields_left_out, left, name, left),
                         )
                     }
                 },

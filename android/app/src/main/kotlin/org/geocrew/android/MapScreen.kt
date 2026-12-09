@@ -1873,6 +1873,7 @@ fun MapScreen(
             MapTool.SLOPE -> sloping = true
             MapTool.BEARING_LINES -> analysis.bearingLines = true
             MapTool.GRADIENT -> grading = true
+            MapTool.JOIN_FIELDS -> analysis.joiningFields = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

@@ -1540,6 +1540,34 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            JOIN_FIELDS, "Join fields by value",
+            "Adds a copy of a layer to the open project: each saved feature of layer, with its values and those of the first saved " +
+                "feature of other (in its order) whose other_field matches its field (text and text when the same once trimmed; a " +
+                "number and a number or text when they read as the same number, so 1 matches \"1.0\" but text \"001\" does not match " +
+                "text \"1\"; empty matches nothing), each field of other but other_field named with other's name and _ " +
+                "in front (numbered when taken), empty for a feature with no match, in the layer's CRS, named name (numbered when " +
+                "taken; the layer's name and _joined unless given). other's geometry is not used. left_out says how many features " +
+                "found no match. Neither layer may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, JOIN_FIELDS_PARAMS, """{"layer": "采样点", "field": "样号", "other": "化验结果", "other_field": "样品编号"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val other = p.getValue("other").jsonPrimitive.content
+            for (l in listOf(layer, other)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val field = p.getValue("field").jsonPrimitive.content
+            val otherField = p.getValue("other_field").jsonPrimitive.content
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_joined"
+            val leftOut = try {
+                fieldJoinLayer(project, layer, field, other, otherField, name).second
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             CUT_LENGTHS, "Cut lines into lengths",
             "Adds a layer of lines to the open project: each line of each saved line of a layer (each part on its own) cut into " +
                 "pieces metres long (at least 1, at most 100000) from its start, the last piece what is left, with the feature's values, " +
@@ -2636,6 +2664,9 @@ class Workspace(private val projects: Projects) {
         /** Adds a layer of lines from the points of a layer towards the bearing in a field. */
         const val BEARING_LINES = "layer.bearing_lines"
 
+        /** Adds a copy of a layer with the values of another layer's features that share a field's value. */
+        const val JOIN_FIELDS = "layer.join_fields"
+
         /** layer.scale was asked to scale a layer by 1. */
         const val NO_SCALE = "no_scale"
 
@@ -2912,6 +2943,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"],
                 "properties": {"layer": {"type": "string"}, "metres": {"type": "number", "minimum": -100000, "maximum": 100000},
                 "name": {"type": "string"}}}""",
+        )
+        private val JOIN_FIELDS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"],
+                "properties": {"layer": {"type": "string"}, "field": {"type": "string"}, "other": {"type": "string"},
+                "other_field": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val BEARING_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "metres"],

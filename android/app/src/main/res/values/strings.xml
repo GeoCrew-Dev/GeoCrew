@@ -822,6 +822,21 @@
         <item quantity="one">Added the layer %1$s; %2$d line got no rise, an end off the raster or on no data</item>
         <item quantity="other">Added the layer %1$s; %2$d lines got no rise, an end off the raster or on no data</item>
     </plurals>
+    <string name="tool_join_fields">Join fields by value</string>
+    <string name="join_fields_name">%1$s joined</string>
+    <string name="join_fields_layer">Layer</string>
+    <string name="join_fields_field">By its field</string>
+    <string name="join_fields_other">Take values from</string>
+    <string name="join_fields_other_field">Matching its field</string>
+    <string name="join_fields_body">Copies each saved feature of the layer to a new layer with its values and those of the first feature of the other layer whose field has the same value, such as assay results by sample number. The other layer\'s fields get its name in front. Text matches text with spaces at the ends taken off; when either field holds numbers, they match by value (1 and \"001\"). Features with no match have those fields empty.</string>
+    <string name="join_fields_no_layers">Joining needs two layers with fields.</string>
+    <string name="join_fields_no_field">That field is no longer there. Pick it again.</string>
+    <string name="join_fields_failed">The fields could not be joined.</string>
+    <plurals name="join_fields_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d feature found no match</item>
+        <item quantity="other">Added the layer %1$s; %2$d features found no match</item>
+    </plurals>
+    <string name="ai_action_layer_join_fields">Join the values of another layer to a layer by a field</string>
     <string name="ai_action_raster_gradient">Take the heights at the ends of the lines of a layer from a raster, with the rise and grade</string>
     <string name="convert_from">From</string>
     <string name="convert_to">To</string>

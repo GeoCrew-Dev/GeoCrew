@@ -820,6 +820,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theValuesOfAnotherLayerAreJoinedByAField() {
+        val index = JoinIndex(listOf(JsonPrimitive("001"), JsonPrimitive(" S1 "), JsonPrimitive(1), JsonPrimitive(" "), kotlinx.serialization.json.JsonNull))
+        assertEquals(0, index.first(JsonPrimitive(1)), "a number matches text that reads as it, the first of two")
+        assertEquals(2, index.first(JsonPrimitive("1")), "text matches the number 1, not the text 001")
+        assertEquals(2, index.first(JsonPrimitive(" 1.0 ")))
+        assertEquals(1, index.first(JsonPrimitive("S1")))
+        assertEquals(null, index.first(JsonPrimitive(" ")))
+        assertEquals(null, index.first(kotlinx.serialization.json.JsonNull))
+
+        run(Workspace.CREATE, """{"name": "连接", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "化验", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "编号", "type": "integer"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验", "name": "编号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验", "name": "品位", "type": "real"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((n, k) in listOf("S1" to "1", "S2" to "2", "S3" to "3", "S9" to "null")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$n", "编号": $k}}""")
+        }
+        run(Editing.START, """{"layer": "化验"}""")
+        for ((k, n, g) in listOf(Triple("1", "甲", "2.5"), Triple(" 2 ", "乙", "0.8"), Triple("1", "丙", "9.9"), Triple("x", "丁", "1"))) {
+            run(Editing.ADD, """{"layer": "化验", "geometry": {"type": "Point", "coordinates": [0, 0]}, "properties": {"点名": "$n", "编号": "$k", "品位": $g}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "编号", "other": "化验", "other_field": "编号"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "样号", "other": "化验", "other_field": "编号"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "编号", "other": "化验", "other_field": "样号"}""") as Outcome.Failed).code)
+
+        val about = output(run(Workspace.JOIN_FIELDS, """{"layer": "采样点", "field": "编号", "other": "化验", "other_field": "编号"}"""))
+        assertEquals(2, about.getValue("left_out").jsonPrimitive.int, "S3 and S9 found none")
+        val joined = output(run(Workspace.FEATURES, """{"layer": "采样点_joined"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }
+            .associateBy { it.getValue("点名").jsonPrimitive.content }
+        fun value(point: String, field: String) = (joined.getValue(point)[field] as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content
+        assertEquals(listOf("甲", "2.5"), listOf(value("S1", "化验_点名"), value("S1", "化验_品位")), "the first of the two with 1")
+        assertEquals(listOf("乙", "0.8"), listOf(value("S2", "化验_点名"), value("S2", "化验_品位")), "the number matched the text, trimmed")
+        assertEquals(listOf(null, null), listOf(value("S3", "化验_点名"), value("S3", "化验_品位")))
+        assertEquals(null, joined.getValue("S1")["化验_编号"], "the key of the other layer is not copied")
+    }
+
+    @Test
     fun linesAreDrawnFromPointsTowardsTheirBearing() {
         // Rounded, with -0.0 (from sin(180°) not being quite 0) as 0.0.
         fun show(points: List<DoubleArray>) = points.map { p -> p.map { kotlin.math.round(it * 1000) / 1000 + 0.0 } }

@@ -790,6 +790,20 @@
     <plurals name="gradient_left_out">
         <item quantity="other">已加图层 %1$s；%2$d 条线没算出高差（端点不在栅格上或者落在没有数据的像元上）</item>
     </plurals>
+    <string name="tool_join_fields">按字段连接</string>
+    <string name="join_fields_name">%1$s_连接</string>
+    <string name="join_fields_layer">图层</string>
+    <string name="join_fields_field">按它的字段</string>
+    <string name="join_fields_other">从哪个图层取值</string>
+    <string name="join_fields_other_field">对上它的字段</string>
+    <string name="join_fields_body">把图层里每个已保存的要素复制到新图层，带原来的值，再加上另一个图层里字段值相同的第一个要素的值，比如按样号把化验结果接到采样点上。另一个图层的字段名前面加上它的图层名。两边都是文字时去掉两头的空格按文字对；有一边是数字时按数值对（1 和\"001\"算一样）。没对上的要素，这些字段是空的。</string>
+    <string name="join_fields_no_layers">要有两个带字段的图层才能连接。</string>
+    <string name="join_fields_no_field">那个字段已经不在了，请重新选。</string>
+    <string name="join_fields_failed">没能连接字段。</string>
+    <plurals name="join_fields_left_out">
+        <item quantity="other">已加图层 %1$s；%2$d 个要素没对上</item>
+    </plurals>
+    <string name="ai_action_layer_join_fields">按字段把另一个图层的值接到图层上</string>
     <string name="ai_action_raster_gradient">从栅格取图层中线两端的高程，算出高差和坡度</string>
     <string name="convert_from">原坐标系</string>
     <string name="convert_to">目标坐标系</string>

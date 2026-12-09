@@ -148,6 +148,16 @@ class MinCircleTest {
     }
 
     @Test
+    fun theFieldToJoinOnIsGuessedAndAFailureSaysWhy() {
+        assertEquals("样号", joinFieldFor("样号", StatLayer("化验", listOf("批次", "样号", "品位"))))
+        assertEquals("批次", joinFieldFor("点名", StatLayer("化验", listOf("批次", "样号"))))
+        assertEquals(null, joinFieldFor("点名", null))
+        assertEquals(R.string.clip_unsaved, fieldJoinProblem("unsaved"))
+        assertEquals(R.string.join_fields_no_field, fieldJoinProblem(org.geocrew.storage.Workspace.NO_FIELD))
+        assertEquals(R.string.join_fields_failed, fieldJoinProblem("other"))
+    }
+
+    @Test
     fun theBearingOfAnAttitudeIsFoundAndItsLengthChecked() {
         assertEquals("走向", bearingField(listOf("点名", "倾向", "走向")))
         assertEquals("Dip Direction", bearingField(listOf("name", "Dip Direction", "dip")))
