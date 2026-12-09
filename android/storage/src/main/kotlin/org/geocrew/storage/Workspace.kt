@@ -2001,6 +2001,38 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            DENSITY, "Point density in areas",
+            "Adds a layer of areas to the open project: each saved area of a layer, with its values, how many saved point features " +
+                "of another layer (points) lie within it (a feature of several points counts once when any of them does; a point right " +
+                "on an edge may fall either way), its area in square kilometres (on a sphere of the Earth's mean radius, holes taken " +
+                "away, to a millionth) and how many points that makes per square kilometre (to a hundredth; empty for no area), such " +
+                "as how densely each block was sampled, in fields named in the language given (点数, 面积_平方公里 and 点密度_每平方公里 " +
+                "for zh; points, area_km2 and points_per_km2 for en; numbered when taken), in the layer's CRS, named name (numbered " +
+                "when taken; the layer's name and _density unless given). layer holds areas, points holds points; neither may have " +
+                "unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COUNT_POINTS_PARAMS, """{"layer": "地块", "points": "采样点", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val points = p.getValue("points").jsonPrimitive.content
+            for (l in listOf(layer, points)) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_density"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                densityLayer(project, layer, points, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no area")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             LINE_LENGTH, "Length of lines in areas",
             "Adds a layer of areas to the open project: each saved area of a layer, with its values and a field of how many metres (to " +
                 "the centimetre) of the saved lines of another layer (lines; with a layer of areas, their edges) lie within it, such as " +
@@ -2953,6 +2985,9 @@ class Workspace(private val projects: Projects) {
 
         /** Counts the points of one layer within each area of another, for each value of a field. */
         const val COUNT_BY = "layer.count_by"
+
+        /** Counts the points of one layer within each area of another, with the area and the points per square kilometre. */
+        const val DENSITY = "layer.density"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */

@@ -1886,6 +1886,7 @@ fun MapScreen(
             MapTool.ATTITUDE_MEAN -> analysis.attitudeMean = true
             MapTool.FOLD_AXIS -> analysis.foldAxis = true
             MapTool.COUNT_BY -> analysis.countingBy = true
+            MapTool.DENSITY -> analysis.density = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

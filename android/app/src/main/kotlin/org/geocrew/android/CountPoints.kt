@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +46,9 @@ fun countPointsProblem(code: String): Int = when (code) {
  * name, named after the areas until the user types their own. Made with the
  * action layer.count_points from what is saved, the count's field named in
  * the app's language; [onDone] gets the project as it is then and the new
- * layer's name.
+ * layer's name. The same dialog asks for the point density (the tool 点密度),
+ * given its [action], [icon], [title], [defaultName], [body] and message when
+ * it [failed].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -55,6 +58,12 @@ fun CountPointsDialog(
     points: List<String>,
     onDismiss: () -> Unit,
     onDone: (about: JsonObject, name: String) -> Unit,
+    action: String = Workspace.COUNT_POINTS,
+    icon: ImageVector = Icons.Rounded.Calculate,
+    title: Int = R.string.tool_count_points,
+    defaultName: Int = R.string.count_points_name,
+    body: Int = R.string.count_points_body,
+    failed: Int = R.string.count_points_failed,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -63,12 +72,12 @@ fun CountPointsDialog(
     var typedName by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Int?>(null) }
-    val name = typedName ?: stringResource(R.string.count_points_name, area.orEmpty())
+    val name = typedName ?: stringResource(defaultName, area.orEmpty())
     val valid = area != null && counted != null && name.isNotBlank() && !running
     AppDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Calculate, null) },
-        title = { Text(stringResource(R.string.tool_count_points)) },
+        icon = { Icon(icon, null) },
+        title = { Text(stringResource(title)) },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(
@@ -80,14 +89,14 @@ fun CountPointsDialog(
                     problem = null
                     scope.launch {
                         val made = graph.invoke(
-                            Workspace.COUNT_POINTS,
+                            action,
                             buildJsonObject { put("layer", a); put("points", p); put("name", name.trim()); put("language", AppLanguage.speaking(context)) },
                         )
                         running = false
                         problem = when (made) {
                             is Outcome.Done -> { onDone(made.output.jsonObject, name.trim()); null }
-                            is Outcome.Failed -> countPointsProblem(made.code)
-                            else -> R.string.count_points_failed
+                            is Outcome.Failed -> countPointsProblem(made.code).let { if (it == R.string.count_points_failed) failed else it }
+                            else -> failed
                         }
                     }
                 },
@@ -128,7 +137,7 @@ fun CountPointsDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(R.string.count_points_body),
+                    stringResource(body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

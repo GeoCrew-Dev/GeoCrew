@@ -1897,4 +1897,9 @@
     <string name="count_by_nothing">There is no area with a position, or no point with a position.</string>
     <string name="count_by_failed">The points could not be counted.</string>
     <string name="ai_action_layer_count_by">Count the points of a layer in each area for each value of a field</string>
+    <string name="tool_density">Point density</string>
+    <string name="density_name">%1$s density</string>
+    <string name="density_body">Copies each saved area to a new layer with its values and three fields: how many saved points lie in it, its area in square kilometres and how many points that makes per square kilometre, such as how densely each block was sampled. A point right on an edge may fall either way.</string>
+    <string name="density_failed">The point density could not be worked out.</string>
+    <string name="ai_action_layer_density">Work out how many points of a layer there are per square kilometre in each area</string>
 </resources>

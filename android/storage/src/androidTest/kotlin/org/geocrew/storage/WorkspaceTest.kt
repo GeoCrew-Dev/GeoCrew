@@ -2126,6 +2126,36 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theDensityOfPointsInEachAreaIsWorkedOut() {
+        assertEquals(1.5, pointDensity(3, 2e6))
+        assertEquals(0.33, pointDensity(1, 3e6))
+        assertEquals(null, pointDensity(1, 0.0))
+        assertEquals(listOf("点数2", "面积_平方公里", "点密度_每平方公里"), densityFields("zh", listOf("点数")))
+
+        run(Workspace.CREATE, """{"name": "点密度", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        for (l in listOf("采样点", "地块")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "乙"}}""")
+        for (xy in listOf("114.401, 30.601", "114.405, 30.605", "114.5, 30.5")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.DENSITY, """{"layer": "地块", "points": "采样点"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.DENSITY, """{"layer": "采样点", "points": "采样点"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.DENSITY, """{"layer": "地块", "points": "地块"}""") as Outcome.Failed).code)
+
+        run(Workspace.DENSITY, """{"layer": "地块", "points": "采样点", "language": "zh"}""")
+        val area = output(run(Workspace.FEATURES, """{"layer": "地块_density"}""")).getValue("features").jsonArray
+            .single().jsonObject.getValue("properties").jsonObject
+        assertEquals("乙", area.getValue("名称").jsonPrimitive.content)
+        assertEquals(2, area.getValue("点数").jsonPrimitive.int, "the point outside not counted")
+        val size = area.getValue("面积_平方公里").jsonPrimitive.double
+        assertEquals(1.0641, size, 0.005, "a hundredth of a degree square at 30.6 degrees north")
+        assertEquals(pointDensity(2, size * 1e6), area.getValue("点密度_每平方公里").jsonPrimitive.double)
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -263,6 +264,7 @@ class AnalysisDialogs {
     var attitudeMean by mutableStateOf(false)
     var foldAxis by mutableStateOf(false)
     var countingBy by mutableStateOf(false)
+    var density by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1268,6 +1270,29 @@ fun ShowAnalysisDialogs(
                         )
                     }
                 },
+            )
+        }
+        if (density) {
+            fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+            CountPointsDialog(
+                graph = graph,
+                areas = kind("POLYGON"),
+                points = kind("POINT"),
+                onDismiss = { density = false },
+                onDone = { about, name ->
+                    density = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+                action = Workspace.DENSITY,
+                icon = Icons.Rounded.BlurOn,
+                title = R.string.tool_density,
+                defaultName = R.string.density_name,
+                body = R.string.density_body,
+                failed = R.string.density_failed,
             )
         }
         if (countingBy) {

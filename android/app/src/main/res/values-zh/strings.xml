@@ -1817,4 +1817,9 @@
     <string name="count_by_nothing">面图层里没有带位置的面，或者点图层里没有带位置的点。</string>
     <string name="count_by_failed">没能分类计数。</string>
     <string name="ai_action_layer_count_by">按字段的每个值统计每个面里有几个点</string>
+    <string name="tool_density">点密度</string>
+    <string name="density_name">%1$s_点密度</string>
+    <string name="density_body">把每个已保存的面复制到新图层，带原来的值，再加三个字段：有几个已保存的点落在面里、面积（平方公里）、每平方公里几个点，比如看每个地块采样密不密。正好落在边界上的点可能算也可能不算。</string>
+    <string name="density_failed">没能算出点密度。</string>
+    <string name="ai_action_layer_density">算每个面里每平方公里有几个点</string>
 </resources>
