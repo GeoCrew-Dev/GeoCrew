@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Pentagon
 import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.SwapCalls
@@ -216,6 +217,28 @@ fun ReprojectDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit
         graph, layers, Workspace.REPROJECT, Icons.Rounded.Public, R.string.tool_reproject, R.string.reproject_name,
         R.string.reproject_body, R.string.swap_no_layers, R.string.reproject_failed, onDismiss, onDone,
         problems = reprojectProblems, crs = true,
+    )
+
+/** What [CoordinateFieldsDialog] says for each failure of layer.coordinate_fields that is not a fault. */
+val coordinateFieldsProblems: Map<String, Int> = mapOf(
+    Workspace.UNKNOWN_CRS to R.string.reproject_unknown,
+    Workspace.NOTHING_TO_SIMPLIFY to R.string.reproject_empty,
+    Workspace.NOT_POINTS to R.string.coordinate_fields_not_points,
+)
+
+/**
+ * A copy of a point layer with each point's coordinates in a CRS picked as
+ * two more fields (the tool 添加坐标字段 under 分析), such as Gauss-Krüger
+ * coordinates for points kept in longitude and latitude, made with the action
+ * layer.coordinate_fields; as [ReprojectDialog], for layers of points.
+ */
+@Composable
+fun CoordinateFieldsDialog(graph: AppGraph, layers: List<String>, onDismiss: () -> Unit, onDone: (about: JsonObject, name: String) -> Unit) =
+    NewLayerDialog(
+        graph, layers, Workspace.COORDINATE_FIELDS, Icons.Rounded.PinDrop, R.string.tool_coordinate_fields,
+        R.string.coordinate_fields_name, R.string.coordinate_fields_body, R.string.point_lines_no_layers,
+        R.string.coordinate_fields_failed, onDismiss, onDone,
+        language = true, problems = coordinateFieldsProblems, crs = true, crsLabel = R.string.coordinate_fields_crs,
     )
 
 /**
@@ -535,6 +558,7 @@ private fun NewLayerDialog(
     optionLabel: Int = 0,
     optionHint: Int = 0,
     crs: Boolean = false,
+    crsLabel: Int = R.string.reproject_to,
     holes: Boolean = false,
     smallAreas: Boolean = false,
 ) {
@@ -643,7 +667,7 @@ private fun NewLayerDialog(
                     if (to == null) {
                         OutlinedButton(onClick = { pickingCrs = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.reproject_pick)) }
                     } else {
-                        CrsField(graph, to, onPick = { srs = it; problem = null }, label = stringResource(R.string.reproject_to))
+                        CrsField(graph, to, onPick = { srs = it; problem = null }, label = stringResource(crsLabel))
                     }
                 }
                 if (option != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

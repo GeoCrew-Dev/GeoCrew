@@ -2458,6 +2458,47 @@ class WorkspaceTest {
     }
 
     @Test
+    fun pointsGetTheirCoordinatesInAnotherCrsAsFields() {
+        assertEquals("东坐标" to "北坐标2", coordinateFieldNames("zh", true, listOf("北坐标")))
+        assertEquals("longitude" to "latitude", coordinateFieldNames("en", false, emptyList()))
+
+        run(Workspace.CREATE, """{"name": "添加坐标字段", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "空点", "language": "zh"}""")
+        for (l in listOf("野外点", "断层")) run(Editing.START, """{"layer": "$l"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D1"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 95.0]}, "properties": {"点名": "D2"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.31, 30.61]]}, "properties": {"名称": "F1"}}""")
+        val call = """{"layer": "野外点", "srs": "EPSG:4547"}"""
+        assertEquals("unsaved", (run(Workspace.COORDINATE_FIELDS, call) as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_POINTS, (run(Workspace.COORDINATE_FIELDS, call.replace("野外点", "断层")) as Outcome.Failed).code)
+        assertEquals(Workspace.NOTHING_TO_SIMPLIFY, (run(Workspace.COORDINATE_FIELDS, call.replace("野外点", "空点")) as Outcome.Failed).code)
+        assertEquals(Workspace.UNKNOWN_CRS, (run(Workspace.COORDINATE_FIELDS, call.replace("EPSG:4547", "EPSG:99999999")) as Outcome.Failed).code)
+
+        val out = output(run(Workspace.COORDINATE_FIELDS, call))
+        assertEquals(1, out.getValue("left_out").jsonPrimitive.int, "the point past the pole has no coordinates")
+        val made = out.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "野外点_xy" }
+        assertEquals("EPSG:4490", made.getValue("srs").jsonPrimitive.content, "the geometry stays in the layer's CRS")
+        val features = output(run(Workspace.FEATURES, """{"layer": "野外点_xy"}""")).getValue("features").jsonArray.map { it.jsonObject }
+        val d1 = features.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "D1" }
+        val expected = Crs.transform("EPSG:4490", "EPSG:4547", doubleArrayOf(114.3, 30.6))
+        val values = d1.getValue("properties").jsonObject
+        assertEquals(expected[0], values.getValue("东坐标").jsonPrimitive.double, 0.001)
+        assertEquals(expected[1], values.getValue("北坐标").jsonPrimitive.double, 0.001)
+        assertTrue(values.getValue("东坐标").jsonPrimitive.double in 520_000.0..540_000.0, "in metres of the 114° zone: $values")
+        assertEquals(114.3, d1.getValue("geometry").jsonObject.getValue("coordinates").jsonArray[0].jsonPrimitive.double, 1e-9)
+        val d2 = features.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "D2" }
+        assertEquals(JsonNull, d2.getValue("properties").jsonObject["东坐标"] ?: JsonNull, "kept, with no coordinates")
+
+        run(Workspace.COORDINATE_FIELDS, """{"layer": "野外点", "srs": "EPSG:4490", "name": "经纬", "language": "en"}""")
+        val degrees = output(run(Workspace.FEATURES, """{"layer": "经纬"}""")).getValue("features").jsonArray.first().jsonObject.getValue("properties").jsonObject
+        assertEquals(114.3, degrees.getValue("longitude").jsonPrimitive.double, 1e-8)
+        assertEquals(30.6, degrees.getValue("latitude").jsonPrimitive.double, 1e-8)
+    }
+
+    @Test
     fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
         fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
         val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)

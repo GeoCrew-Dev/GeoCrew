@@ -2025,4 +2025,15 @@
         <item quantity="other">Added the layer %1$s; %2$d records were not placed</item>
     </plurals>
     <string name="ai_action_layer_locate_along">Place points a distance along the lines their field matches</string>
+    <string name="tool_coordinate_fields">Add coordinate fields</string>
+    <string name="coordinate_fields_name">%1$s with coordinates</string>
+    <string name="coordinate_fields_body">Copies the saved points into a new layer with two more fields: each point\'s coordinates in the CRS picked, such as Gauss-Krüger coordinates for points kept in longitude and latitude, to hand to a surveyor. In a projected CRS the fields are easting and northing, to the millimetre; otherwise longitude and latitude. The points stay where they are, in the layer\'s own CRS. Unsaved edits are left out.</string>
+    <string name="coordinate_fields_crs">Coordinates in</string>
+    <string name="coordinate_fields_not_points">This layer holds no points.</string>
+    <string name="coordinate_fields_failed">The coordinate fields could not be added.</string>
+    <plurals name="coordinate_fields_left_out">
+        <item quantity="one">Added the layer %1$s; %2$d point has no coordinates</item>
+        <item quantity="other">Added the layer %1$s; %2$d points have no coordinates</item>
+    </plurals>
+    <string name="ai_action_layer_coordinate_fields">Copy a point layer with each point\'s coordinates in another CRS as fields</string>
 </resources>

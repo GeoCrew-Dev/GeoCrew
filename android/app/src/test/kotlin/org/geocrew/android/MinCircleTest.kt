@@ -267,6 +267,8 @@ class MinCircleTest {
         assertEquals(R.string.locate_nothing, locateAlongProblem(org.geocrew.storage.Workspace.NOTHING_TO_SIMPLIFY))
         assertEquals(R.string.join_fields_no_field, locateAlongProblem(org.geocrew.storage.Workspace.NO_FIELD))
         assertEquals(R.string.locate_failed, locateAlongProblem(null))
+        assertEquals(R.string.coordinate_fields_not_points, coordinateFieldsProblems[org.geocrew.storage.Workspace.NOT_POINTS])
+        assertEquals(R.string.reproject_unknown, coordinateFieldsProblems[org.geocrew.storage.Workspace.UNKNOWN_CRS])
     }
 
     @Test

@@ -1899,6 +1899,7 @@ fun MapScreen(
             MapTool.RANDOM_SUBSET -> analysis.subsetting = true
             MapTool.BEARING_POINTS -> analysis.bearingPoints = true
             MapTool.LOCATE_ALONG -> analysis.locating = true
+            MapTool.COORDINATE_FIELDS -> analysis.coordinateFields = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true

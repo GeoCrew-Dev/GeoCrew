@@ -257,6 +257,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     RANDOM_SUBSET("random_subset", R.string.menu_analysis, R.string.tool_subset, Icons.Rounded.Science),
     BEARING_POINTS("bearing_points", R.string.menu_analysis, R.string.tool_bearing_points, Icons.Rounded.AddLocation),
     LOCATE_ALONG("locate_along", R.string.menu_analysis, R.string.tool_locate_along, Icons.Rounded.Straighten),
+    COORDINATE_FIELDS("coordinate-fields", R.string.menu_analysis, R.string.tool_coordinate_fields, Icons.Rounded.PinDrop),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

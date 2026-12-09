@@ -275,6 +275,7 @@ class AnalysisDialogs {
     var subsetting by mutableStateOf(false)
     var bearingPoints by mutableStateOf(false)
     var locating by mutableStateOf(false)
+    var coordinateFields by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1321,6 +1322,24 @@ fun ShowAnalysisDialogs(
                         show(about)
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
+            )
+        }
+        if (coordinateFields) {
+            CoordinateFieldsDialog(
+                graph = graph,
+                layers = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains("POINT") == true }.mapNotNull { it.name() },
+                onDismiss = { coordinateFields = false },
+                onDone = { about, name ->
+                    coordinateFields = false
+                    val left = leftOut(about)
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(
+                            if (left == 0) bufferedText.format(name) else context.resources.getQuantityString(R.plurals.coordinate_fields_left_out, left, name, left),
+                        )
                     }
                 },
             )

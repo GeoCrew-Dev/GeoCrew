@@ -1628,6 +1628,38 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
         },
         WorkspaceAction(
+            COORDINATE_FIELDS, "Add coordinate fields",
+            "Adds a copy of a point layer to the open project: each saved feature of layer with its values and the position of " +
+                "its point (a multipoint's first point) in srs (as GDAL reads it: EPSG:4549, WKT, a PROJ string) in two more " +
+                "number fields, such as Gauss-Krüger coordinates for field points kept in longitude and latitude: 东坐标 and 北坐标 " +
+                "(easting and northing when language is en) to the millimetre for a projected srs, 经度 and 纬度 (longitude and " +
+                "latitude) to 1e-8 degree otherwise, numbered when taken. The geometry stays in the layer's CRS. A point with no " +
+                "position or one that cannot be moved into srs keeps them empty, and left_out says how many. Named name (numbered " +
+                "when taken; the layer's name and _xy unless given). Fails with not_points for a layer of lines or areas, " +
+                "unknown_crs for a CRS GDAL does not read and nothing_to_simplify for a layer with no saved feature. The layer may " +
+                "have no unsaved edits. Saved at once, not undone",
+            Risk.EDIT, COORDINATE_FIELDS_PARAMS, """{"layer": "野外点", "srs": "EPSG:4549"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            require(project.layers.any { it.name == layer }) { "there is no layer $layer" }
+            if (editing.isModified(layer)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
+            val srs = p.getValue("srs").jsonPrimitive.content.trim()
+            if (srs.isEmpty() || runCatching { Crs.describe(srs) }.isFailure) {
+                return@WorkspaceAction ActionResult.Failed(UNKNOWN_CRS, "GDAL does not read the CRS $srs")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_xy"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "zh"
+            val leftOut = try {
+                coordinateFieldLayer(project, layer, srs, name, language).second
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "no feature")
+            }
+            ActionResult.Done(JsonObject(about(project) + ("left_out" to JsonPrimitive(leftOut))))
+        },
+        WorkspaceAction(
             JOIN_FIELDS, "Join fields by value",
             "Adds a copy of a layer to the open project: each saved feature of layer, with its values and those of the first saved " +
                 "feature of other (in its order) whose other_field matches its field (text and text when the same once trimmed; a " +
@@ -3204,6 +3236,7 @@ class Workspace(private val projects: Projects) {
         const val BEARING_LINES = "layer.bearing_lines"
         const val BEARING_POINTS = "layer.bearing_points"
         const val LOCATE_ALONG = "layer.locate_along"
+        const val COORDINATE_FIELDS = "layer.coordinate_fields"
 
         /** Adds a copy of a layer with the values of another layer's features that share a field's value. */
         const val JOIN_FIELDS = "layer.join_fields"
@@ -3656,6 +3689,11 @@ class Workspace(private val projects: Projects) {
         private val FILL_HOLES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {"layer": {"type": "string"}, "below": {"type": "number"}, "name": {"type": "string"}}}""",
+        )
+        private val COORDINATE_FIELDS_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"],
+                "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "name": {"type": "string"},
+                "language": {"enum": ["zh", "en"]}}}""",
         )
         private val REPROJECT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"],

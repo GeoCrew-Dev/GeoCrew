@@ -236,6 +236,7 @@ class MapToolsTest {
         assertEquals(R.string.menu_analysis, MapTool.LOCATE_ALONG.group)
         assertEquals("locate_along", MapTool.LOCATE_ALONG.id)
         assertEquals(MapTool.BEARING_POINTS.ordinal + 1, MapTool.LOCATE_ALONG.ordinal)
+        assertEquals(MapTool.LOCATE_ALONG.ordinal + 1, MapTool.COORDINATE_FIELDS.ordinal)
         assertEquals(R.string.menu_analysis, MapTool.ERASE.group)
         assertEquals(R.string.menu_analysis, MapTool.INTERSECT.group)
         assertEquals(R.string.menu_analysis, MapTool.IDENTITY.group)
