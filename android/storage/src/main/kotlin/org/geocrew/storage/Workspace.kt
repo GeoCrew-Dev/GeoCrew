@@ -2069,6 +2069,43 @@ class Workspace(private val projects: Projects) {
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
+            THIESSEN_MEAN, "Area-weighted mean by Thiessen polygons",
+            "Adds a layer of areas to the open project: each saved area of a layer, with its values, how many of the saved point " +
+                "features of another layer (samples) with a number in field field (each by its first point; several at one place as " +
+                "one, with their mean) have a Thiessen polygon reaching into it, and the mean of their numbers weighed by how much of " +
+                "the area each polygon covers (the polygon method), to six decimals, both empty when none does, such as the mean grade " +
+                "of each block, in fields named in the language given (样品数 and field_加权平均 for zh; samples and field_weighted_mean " +
+                "for en; numbered when taken), worked out in metres in a projection centred on the two layers, in the layer's CRS, named " +
+                "name (numbered when taken; the layer's name and _thiessen unless given). Fails with too_many_points past 2000 places of " +
+                "samples. layer holds areas, samples holds points; neither may have unsaved edits. Saved at once, not undone",
+            Risk.EDIT, THIESSEN_MEAN_PARAMS, """{"layer": "矿块", "samples": "采样点", "field": "品位", "language": "zh"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val samples = p.getValue("samples").jsonPrimitive.content
+            val field = p.getValue("field").jsonPrimitive.content
+            for (l in listOf(layer, samples).distinct()) {
+                require(project.layers.any { it.name == l }) { "there is no layer $l" }
+                if (editing.isModified(l)) return@WorkspaceAction ActionResult.Failed("unsaved", "save or discard the edits of $l first")
+            }
+            val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: "${layer}_thiessen"
+            val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
+            try {
+                thiessenMeanLayer(project, layer, samples, field, name, language)
+            } catch (e: NotAreas) {
+                return@WorkspaceAction ActionResult.Failed(NOT_AREAS, e.message ?: "not areas")
+            } catch (e: NotPoints) {
+                return@WorkspaceAction ActionResult.Failed(NOT_POINTS, e.message ?: "not points")
+            } catch (e: MissingField) {
+                return@WorkspaceAction ActionResult.Failed(NO_FIELD, e.message ?: "no field")
+            } catch (e: NothingToBuffer) {
+                return@WorkspaceAction ActionResult.Failed(NOTHING_TO_SIMPLIFY, e.message ?: "nothing to weigh")
+            } catch (e: TooManyPoints) {
+                return@WorkspaceAction ActionResult.Failed(TOO_MANY_POINTS, e.message ?: "too many points")
+            }
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
             KERNEL_DENSITY, "Kernel density at points",
             "Adds a layer of points to the open project: each saved point feature of a layer (a multipoint by its first point), with " +
                 "its values and how many saved point features of another layer (points; each by its first point) there are per square " +
@@ -3063,6 +3100,9 @@ class Workspace(private val projects: Projects) {
 
         /** How thickly the points of one layer lie round each point of another, by a quartic kernel. */
         const val KERNEL_DENSITY = "layer.kernel_density"
+
+        /** The mean of a field of sample points in each area, weighed by the share of the area each one's Thiessen polygon covers. */
+        const val THIESSEN_MEAN = "layer.thiessen_mean"
         const val SUMMARIZE = "layer.summarize"
 
         /** A failure: the layer holds no lines. */
@@ -3272,6 +3312,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"],
                 "properties": {"layer": {"type": "string"}, "dip_direction": {"type": "string"}, "dip": {"type": "string"},
                 "by": {"type": "string"}, "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+        )
+        private val THIESSEN_MEAN_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"],
+                "properties": {"layer": {"type": "string"}, "samples": {"type": "string"}, "field": {"type": "string"},
+                "name": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
         )
         private val KERNEL_DENSITY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "points", "metres"],

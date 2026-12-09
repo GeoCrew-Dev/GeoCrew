@@ -618,6 +618,7 @@ internal val ACTION_LABELS = mapOf(
     RasterActions.ROUTE to R.string.ai_action_raster_route,
     org.geocrew.storage.Workspace.IDW to R.string.ai_action_layer_idw,
     org.geocrew.storage.Workspace.KERNEL_DENSITY to R.string.ai_action_layer_kernel_density,
+    org.geocrew.storage.Workspace.THIESSEN_MEAN to R.string.ai_action_layer_thiessen_mean,
     MapActions.TRACK_START to R.string.ai_action_track_start,
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,

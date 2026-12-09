@@ -267,6 +267,7 @@ class AnalysisDialogs {
     var density by mutableStateOf(false)
     var interpolating by mutableStateOf(false)
     var kernel by mutableStateOf(false)
+    var thiessenMean by mutableStateOf(false)
     var thinning by mutableStateOf(false)
     var summarizing by mutableStateOf(false)
     var counting by mutableStateOf(false)
@@ -1295,6 +1296,26 @@ fun ShowAnalysisDialogs(
                 defaultName = R.string.density_name,
                 body = R.string.density_body,
                 failed = R.string.density_failed,
+            )
+        }
+        if (thiessenMean) {
+            fun kind(k: String) = layers.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull?.contains(k) == true }.mapNotNull { it.name() }
+            ThiessenMeanDialog(
+                graph = graph,
+                areas = kind("POLYGON"),
+                samples = kind("POINT").mapNotNull { name ->
+                    val fields = (collections[name]?.get("fields") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.name() }
+                    StatLayer(name, fields).takeIf { fields.isNotEmpty() }
+                },
+                onDismiss = { thiessenMean = false },
+                onDone = { about, name ->
+                    thiessenMean = false
+                    scope.launch {
+                        show(about)
+                        snackbar.currentSnackbarData?.dismiss()
+                        snackbar.showSnackbar(bufferedText.format(name))
+                    }
+                },
             )
         }
         if (kernel) {

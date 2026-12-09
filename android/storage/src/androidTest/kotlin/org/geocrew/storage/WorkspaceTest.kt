@@ -2223,6 +2223,45 @@ class WorkspaceTest {
     }
 
     @Test
+    fun theMeanOfSamplesInEachAreaIsWeighedByTheirThiessenPolygons() {
+        fun ring(vararg xy: Double) = xy.toList().chunked(2).map { doubleArrayOf(it[0], it[1]) }
+        val square = ring(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)
+        assertEquals(100.0, ringArea(square), 1e-9)
+        assertEquals(50.0, ringArea(ringWithin(square, ring(5.0, -5.0, 15.0, -5.0, 15.0, 15.0, 5.0, 15.0))), 1e-9)
+        val ell = ring(0.0, 0.0, 10.0, 0.0, 10.0, 2.0, 2.0, 2.0, 2.0, 10.0, 0.0, 10.0)
+        assertEquals(26.0, ringArea(ringWithin(ell, ring(1.0, -1.0, 11.0, -1.0, 11.0, 11.0, 1.0, 11.0))), 1e-9, "a bent ring cut straight")
+        val holed = listOf(listOf(square, ring(2.0, 2.0, 4.0, 2.0, 4.0, 4.0, 2.0, 4.0)))
+        assertEquals(28.0, areaWithin(holed, ring(0.0, 0.0, 3.0, 0.0, 3.0, 10.0, 0.0, 10.0)), 1e-9, "less the hole")
+        assertEquals(listOf("样品数", "品位_加权平均"), thiessenMeanFields("品位", "zh", listOf("名称")))
+
+        run(Workspace.CREATE, """{"name": "加权平均", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "矿块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "品位", "type": "real"}""")
+        for (l in listOf("采样点", "矿块")) run(Editing.START, """{"layer": "$l"}""")
+        for ((xy, grade) in listOf("114.40, 30.605" to "10", "114.41, 30.605" to "30", "114.405, 30.605" to "null")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"品位": $grade}}""")
+        }
+        for ((n, west) in listOf("中" to 114.40, "东" to 114.50)) {
+            val east = west + 0.01
+            run(Editing.ADD, """{"layer": "矿块", "geometry": {"type": "Polygon", "coordinates": [[[$west, 30.6], [$east, 30.6], [$east, 30.61], [$west, 30.61], [$west, 30.6]]]}, "properties": {"名称": "$n"}}""")
+        }
+        assertEquals("unsaved", (run(Workspace.THIESSEN_MEAN, """{"layer": "矿块", "samples": "采样点", "field": "品位"}""") as Outcome.Failed).code)
+        run(Editing.SAVE_ALL)
+        assertEquals(Workspace.NOT_AREAS, (run(Workspace.THIESSEN_MEAN, """{"layer": "采样点", "samples": "采样点", "field": "品位"}""") as Outcome.Failed).code)
+        assertEquals(Workspace.NO_FIELD, (run(Workspace.THIESSEN_MEAN, """{"layer": "矿块", "samples": "采样点", "field": "岩性2"}""") as Outcome.Failed).code)
+
+        run(Workspace.THIESSEN_MEAN, """{"layer": "矿块", "samples": "采样点", "field": "品位", "language": "zh"}""")
+        val areas = output(run(Workspace.FEATURES, """{"layer": "矿块_thiessen"}""")).getValue("features").jsonArray
+            .map { it.jsonObject.getValue("properties").jsonObject }.associateBy { it.getValue("名称").jsonPrimitive.content }
+        // Split down the middle between the two samples (the one with no grade left out); the block far east all the eastern one's.
+        assertEquals(2, areas.getValue("中").getValue("样品数").jsonPrimitive.int)
+        assertEquals(20.0, areas.getValue("中").getValue("品位_加权平均").jsonPrimitive.double, 0.05)
+        assertEquals(1, areas.getValue("东").getValue("样品数").jsonPrimitive.int)
+        assertEquals(30.0, areas.getValue("东").getValue("品位_加权平均").jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
     fun thePointsWithinEachAreaAreCountedInANewLayer() {
         run(Workspace.CREATE, """{"name": "点数统计", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Texture
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CenterFocusStrong
@@ -242,6 +243,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     ROUTE("route", R.string.menu_analysis, R.string.tool_route, Icons.Rounded.AltRoute),
     IDW("idw", R.string.menu_analysis, R.string.tool_idw, Icons.Rounded.Gradient),
     KERNEL_DENSITY("kernel_density", R.string.menu_analysis, R.string.tool_kernel, Icons.Rounded.Texture),
+    THIESSEN_MEAN("thiessen_mean", R.string.menu_analysis, R.string.tool_thiessen_mean, Icons.Rounded.PieChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

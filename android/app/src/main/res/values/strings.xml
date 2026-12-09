@@ -1932,4 +1932,11 @@
     <string name="kernel_nothing">One of the layers has no saved point.</string>
     <string name="kernel_failed">The kernel density could not be worked out.</string>
     <string name="ai_action_layer_kernel_density">Work out how thickly the points of one layer lie round each point of another</string>
+    <string name="tool_thiessen_mean">Area-weighted mean</string>
+    <string name="thiessen_mean_name">%1$s %2$s weighted mean</string>
+    <string name="thiessen_mean_no_layers">This needs a layer of areas and a layer of points with fields.</string>
+    <string name="thiessen_mean_body">Copies each saved area to a new layer with its values, how many samples have a Thiessen polygon reaching into it and the mean of the field weighed by how much of the area each sample\'s polygon covers (the polygon method), such as the mean grade of each block. Samples with no number are left out; samples at one place count as one, with their mean.</string>
+    <string name="thiessen_mean_too_many">Too many samples. At most 2000 places.</string>
+    <string name="thiessen_mean_failed">The weighted mean could not be worked out.</string>
+    <string name="ai_action_layer_thiessen_mean">Work out the mean of a field of samples in each area, weighed by their Thiessen polygons</string>
 </resources>

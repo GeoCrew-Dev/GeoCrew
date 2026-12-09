@@ -290,4 +290,13 @@ class MinCircleTest {
         assertEquals(R.string.idw_too_many, kernelProblem(Workspace.TOO_MANY_POINTS))
         assertEquals(R.string.kernel_failed, kernelProblem(null))
     }
+
+    @Test
+    fun theLayersOfAThiessenMeanAreCheckedAndAFailureSaysWhy() {
+        assertEquals(R.string.clip_unsaved, thiessenMeanProblem("unsaved"))
+        assertEquals(R.string.number_no_field, thiessenMeanProblem(Workspace.NO_FIELD))
+        assertEquals(R.string.idw_nothing, thiessenMeanProblem(Workspace.NOTHING_TO_SIMPLIFY))
+        assertEquals(R.string.thiessen_mean_too_many, thiessenMeanProblem(Workspace.TOO_MANY_POINTS))
+        assertEquals(R.string.thiessen_mean_failed, thiessenMeanProblem(null))
+    }
 }

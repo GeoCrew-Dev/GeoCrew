@@ -1891,6 +1891,7 @@ fun MapScreen(
             MapTool.ROUTE -> routing = true
             MapTool.IDW -> analysis.interpolating = true
             MapTool.KERNEL_DENSITY -> analysis.kernel = true
+            MapTool.THIESSEN_MEAN -> analysis.thiessenMean = true
             MapTool.SHIFT -> analysis.shifting = true
             MapTool.CUT_LENGTHS -> analysis.cuttingLengths = true
             MapTool.ROTATE -> analysis.rotating = true
