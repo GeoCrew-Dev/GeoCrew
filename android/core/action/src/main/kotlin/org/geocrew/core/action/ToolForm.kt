@@ -52,12 +52,14 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
 /**
  * What a tool came to, as its dialog tells it: the new [layer]'s name, and how
  * many features were left out of it ([leftOut]) and why ([why], one of the
- * codes here or another a tool gives). Tools give it as {"layer", "left_out",
- * "why"} besides anything else they say.
+ * codes here or another a tool gives); [more] further layers made besides
+ * it. Tools give it as {"layer", "left_out", "why"} besides anything else they
+ * say, and a tool that makes several layers names them all in "layers".
  */
-data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
+data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, val more: Int = 0) {
     companion object {
         const val LAYER = "layer"
+        const val LAYERS = "layers"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
 
@@ -94,6 +96,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
         /** Left out as a line that does not end where it starts, so it closes round no area. */
         const val NOT_CLOSED = "not_closed"
 
+        /** Left out for having nothing in the field the tool works by (text or number). */
+        const val BLANK = "blank"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count
@@ -104,7 +109,8 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
             fun text(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
             val count = (o?.get(LEFT_OUT) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
             val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
-            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null)
+            val made = (o?.get(LAYERS) as? JsonArray).orEmpty().count { (it as? JsonPrimitive)?.isString == true }
+            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0))
         }
     }
 }

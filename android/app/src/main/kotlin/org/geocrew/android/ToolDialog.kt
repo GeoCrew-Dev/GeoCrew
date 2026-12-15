@@ -89,7 +89,11 @@ fun ToolDialog(
                     Text(stringResource(R.string.tool_running))
                 }
                 done != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(done.layer?.let { stringResource(R.string.tool_made, it) } ?: stringResource(R.string.tool_done))
+                    Text(
+                        done.layer?.let {
+                            if (done.more > 0) pluralStringResource(R.plurals.tool_made_more, done.more, it, done.more) else stringResource(R.string.tool_made, it)
+                        } ?: stringResource(R.string.tool_done),
+                    )
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
@@ -139,6 +143,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.FLAT -> stringResource(R.string.tool_left_out_flat)
     ToolResult.NOT_POINT -> stringResource(R.string.tool_left_out_not_point)
     ToolResult.SAME_SPOT -> stringResource(R.string.tool_left_out_same_spot)
+    ToolResult.BLANK -> stringResource(R.string.tool_left_out_blank)
     else -> stringResource(R.string.tool_left_out_other)
 }
 
