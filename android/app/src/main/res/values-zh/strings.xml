@@ -1110,4 +1110,15 @@
     <string name="tool_not_offered">不在可选的范围里</string>
     <string name="unit_metres_short">米</string>
     <string name="unit_degrees_short">°</string>
+    <!-- 分析工具（ADR 0017）、它们在菜单里的分组和参数。 -->
+    <string name="analysis_group_overlay">叠加</string>
+    <string name="analysis_group_geometry">几何</string>
+    <string name="analysis_group_check">检查</string>
+    <string name="analysis_group_statistics">统计</string>
+    <string name="analysis_group_elevation">高程</string>
+    <string name="analysis_group_geology">地质</string>
+    <string name="analysis_buffer">缓冲区</string>
+    <string name="analysis_param_layer">图层</string>
+    <string name="analysis_param_name">新图层的名字</string>
+    <string name="analysis_param_buffer_metres">向外扩的距离</string>
 </resources>

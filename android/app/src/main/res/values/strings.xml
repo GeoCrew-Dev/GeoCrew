@@ -1163,4 +1163,15 @@
     <string name="tool_not_offered">Not one of the choices</string>
     <string name="unit_metres_short">m</string>
     <string name="unit_degrees_short">°</string>
+    <!-- The analysis tools (ADR 0017), their menu groups and their parameters. -->
+    <string name="analysis_group_overlay">Overlay</string>
+    <string name="analysis_group_geometry">Shapes</string>
+    <string name="analysis_group_check">Check</string>
+    <string name="analysis_group_statistics">Statistics</string>
+    <string name="analysis_group_elevation">Elevation</string>
+    <string name="analysis_group_geology">Geology</string>
+    <string name="analysis_buffer">Buffer</string>
+    <string name="analysis_param_layer">Layer</string>
+    <string name="analysis_param_name">Name of the new layer</string>
+    <string name="analysis_param_buffer_metres">Distance all round</string>
 </resources>
