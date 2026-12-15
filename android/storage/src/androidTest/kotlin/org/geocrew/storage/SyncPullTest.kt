@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -54,6 +55,7 @@ class SyncPullTest {
         val resolved = mutableListOf<Pair<String, String>>()
         val files = mutableMapOf<String, ByteArray>()
         val fetched = mutableListOf<String>()
+        var whilePulling: (() -> Unit)? = null // done once, while the next pull waits on this server
 
         override fun fetch(path: String, token: String?, from: Long, open: (whole: Boolean) -> OutputStream): Reply {
             val sha = path.substringAfterLast("/")
@@ -68,6 +70,7 @@ class SyncPullTest {
             path == "/api/v1/join" -> Reply(200, """{"workspace": {"id": "w2", "name": "野外组", "leader": "m1"}, "member": {"id": "m2"}, "token": "t2"}""")
             path.contains("/changes?since=") -> {
                 pulls += path
+                whilePulling?.let { whilePulling = null; it() }
                 val since = path.substringAfter("since=").substringBefore("&").toLong()
                 val empty = """{"layers": [], "rows": [], "conflicts": [], "seq": $since, "more": false}"""
                 if ("&layers=" in path && backfillFails) {
@@ -112,8 +115,32 @@ class SyncPullTest {
         val accounts = File(context.noBackupFilesDir, "sync-pull").apply { deleteRecursively() }
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
-            SyncActions(workspace, accounts) { _, _ -> server }.actions.forEach(::register)
+            SyncActions(workspace, accounts, lock = this) { _, _ -> server }.actions.forEach(::register)
         }
+    }
+
+    // Another action, run while sync.now waits on the server: it may not wait on sync.now, which waits on it.
+    private fun meanwhile(action: String, params: String = "{}"): Outcome = runBlocking {
+        withTimeout(10_000) { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+    }
+
+    // Joined to a workspace of one layer, 野外点 (L1), with one row, r1 (D001), pulled to seq 5.
+    private fun joined() {
+        val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
+            "name": ${field("野外点", 1)}, "deleted": null,
+            "fields": [{"id": "f1", "name": "点名", "type": "string"}, {"id": "f2", "name": "描述", "type": "string"}]}"""
+        server.pages[0] = """{"layers": [$layer], "rows": [{"layer": "L1", "id": "r1", "conflicted": false, "deleted": null,
+            "fields": {"f1": ${field("D001", 2)}, "geom": ${point(114.3, 2)}}}], "conflicts": [], "seq": 5, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        // What a teammate changed since: r1 renamed, and a new row, r2.
+        server.pages[5] = """{"layers": [], "rows": [
+            {"layer": "L1", "id": "r1", "conflicted": false, "deleted": null, "fields": {"f1": ${field("D001-改", 9)}}},
+            {"layer": "L1", "id": "r2", "conflicted": false, "deleted": null, "fields": {"f1": ${field("D002", 9)}, "geom": ${point(114.4, 9)}}}],
+            "conflicts": [], "seq": 9, "more": false}"""
+    }
+
+    private fun pulledTo(): Long? = workspace.current!!.data { ds ->
+        rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = '${ProjectFormat.PULLED_KEY}'").firstOrNull()?.get("value")?.toLongOrNull()
     }
 
     private fun run(action: String, params: String = "{}"): Outcome =
@@ -194,6 +221,73 @@ class SyncPullTest {
         val change = server.pushes.single()
         assertEquals("r1" to 9L, change.getValue("row").jsonPrimitive.content to change.getValue("base_seq").jsonPrimitive.long)
         assertEquals(setOf("f2"), change.getValue("set").jsonObject.keys)
+    }
+
+    @Test
+    fun anEditStartedWhileAPullWaitsKeepsThePageOutTillItIsSaved() {
+        joined()
+        val fid = workspace.current!!.data { Outbox.fidOf(it, "L1", "r1") }!!
+        val meantime = ArrayList<Outcome>()
+        server.whilePulling = {
+            meantime += meanwhile(Editing.START, """{"layer": "野外点"}""")
+            meantime += meanwhile(Editing.VALUES, """{"layer": "野外点", "fid": $fid, "values": {"描述": "花岗岩"}}""")
+        }
+        val synced = output(run(SyncActions.NOW))
+        meantime.forEach { assertTrue(it is Outcome.Done, it.toString()) }
+        // The page waits: nothing of it written, the pull not marked further, the edit as the geologist made it.
+        assertEquals(JsonNull, synced.getValue("pulled"))
+        assertEquals(Triple("D001", null, 114.3), feature("r1"))
+        assertNull(feature("r2"))
+        assertEquals(5L, pulledTo())
+        assertEquals("花岗岩", workspace.editing.features("野外点")?.single { it.fid == fid }?.properties?.get("描述")?.jsonPrimitive?.contentOrNull)
+
+        // Saved, then synced: the edit goes, the page comes, the edit stays.
+        output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        assertEquals(2, output(run(SyncActions.NOW)).getValue("pulled").jsonPrimitive.int)
+        assertTrue(server.pulls.last().contains("since=5"), server.pulls.toString())
+        assertEquals(Triple("D001-改", "花岗岩", 114.3), feature("r1"))
+        assertEquals(Triple("D002", null, 114.4), feature("r2"))
+        assertEquals(setOf("f2"), server.pushes.single().getValue("set").jsonObject.keys)
+        assertEquals(9L, pulledTo())
+    }
+
+    @Test
+    fun aSecondSyncWhileOneWaitsIsBusyAndDoesNothing() {
+        joined()
+        var second: Outcome? = null
+        server.whilePulling = { second = meanwhile(SyncActions.NOW) }
+        val pullsBefore = server.pulls.size
+        assertEquals(2, output(run(SyncActions.NOW)).getValue("pulled").jsonPrimitive.int)
+        assertEquals(SyncActions.BUSY, (second as? Outcome.Failed)?.code, second.toString())
+        assertEquals(pullsBefore + 1, server.pulls.size, "the second asked the server nothing")
+        // Once the first is done, a sync goes again.
+        assertTrue(run(SyncActions.NOW) is Outcome.Done)
+    }
+
+    @Test
+    fun aLayerRenamedOrDeletedWhileAPullWaitsCrashesNothing() {
+        joined()
+        var renamed: Outcome? = null
+        server.whilePulling = { renamed = meanwhile(Workspace.LAYER_RENAME, """{"layer": "野外点", "to": "露头点"}""") }
+        val first = run(SyncActions.NOW)
+        assertTrue(renamed != null)
+        assertTrue(first is Outcome.Done || (first as Outcome.Failed).code != "error", first.toString())
+        assertTrue(workspace.current != null)
+
+        var deleted: Outcome? = null
+        val name = workspace.current!!.layers.single().name
+        server.pages[9] = """{"layers": [], "rows": [{"layer": "L1", "id": "r3", "conflicted": false, "deleted": null,
+            "fields": {"f1": ${field("D003", 10)}, "geom": ${point(114.5, 10)}}}], "conflicts": [], "seq": 10, "more": false}"""
+        server.whilePulling = { deleted = meanwhile(Workspace.LAYER_DELETE, """{"layer": "$name"}""") }
+        val second = run(SyncActions.NOW)
+        assertTrue(deleted != null)
+        assertTrue(second is Outcome.Done || (second as Outcome.Failed).code != "error", second.toString())
+        // The project still opens and syncs.
+        val project = workspace.current!!.name
+        run(Workspace.CLOSE)
+        output(run(Workspace.OPEN, """{"name": "$project"}"""))
+        val third = run(SyncActions.NOW)
+        assertTrue(third is Outcome.Done || (third as Outcome.Failed).code != "error", third.toString())
     }
 
     @Test
