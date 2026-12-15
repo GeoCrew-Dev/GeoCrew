@@ -1265,6 +1265,10 @@
     <string name="analysis_nearest">最近的要素</string>
     <string name="analysis_param_nearest_layer">从哪个点图层找</string>
     <string name="analysis_param_nearest_other">在哪个图层里找最近的</string>
+    <string name="analysis_cluster">点聚类</string>
+    <string name="analysis_param_cluster_metres">多近算挨在一起</string>
+    <string name="analysis_param_cluster_least">至少几个点才成一类</string>
+    <string name="tool_figure_clusters">分成几类</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

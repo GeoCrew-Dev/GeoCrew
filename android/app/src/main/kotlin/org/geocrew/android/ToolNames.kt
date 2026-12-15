@@ -46,6 +46,7 @@ object ToolNames {
         AnalysisActions.SUMMARIZE to R.string.analysis_summarize,
         AnalysisActions.MEASURE to R.string.analysis_measure,
         AnalysisActions.NEAREST to R.string.analysis_nearest,
+        AnalysisActions.CLUSTER to R.string.analysis_cluster,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -99,6 +100,8 @@ object ToolNames {
         "${AnalysisActions.SUMMARIZE}/area" to R.string.analysis_param_summarize_area,
         "${AnalysisActions.SUMMARIZE}/group_by" to R.string.analysis_param_summarize_group_by,
         "sum" to R.string.analysis_param_sum,
+        "${AnalysisActions.CLUSTER}/metres" to R.string.analysis_param_cluster_metres,
+        "least" to R.string.analysis_param_cluster_least,
         "${AnalysisActions.NEAREST}/layer" to R.string.analysis_param_nearest_layer,
         "${AnalysisActions.NEAREST}/other" to R.string.analysis_param_nearest_other,
         "side" to R.string.analysis_param_side,
@@ -167,6 +170,7 @@ object ToolNames {
         "median" to R.string.tool_figure_median,
         "sd" to R.string.tool_figure_sd,
         "distinct" to R.string.tool_figure_distinct,
+        "clusters" to R.string.tool_figure_clusters,
     )
 
     /** The name of [tool]'s parameter [name]. */

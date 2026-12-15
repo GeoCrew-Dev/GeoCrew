@@ -233,6 +233,17 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (layer == other) return ActionResult.Failed(SAME_LAYER, "a layer's nearest is looked for in another layer")
                     nearestLayer(project, layer, other, p.text("name") ?: "${layer}_nearest")
                 }
+                CLUSTER -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    val least = (p["least"] as? JsonPrimitive)?.intOrNull ?: 3
+                    if (!(metres > 0 && metres <= MAX_CLUSTER_METRES)) return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_CLUSTER_METRES.toInt()}")
+                    if (least !in 1..MAX_CLUSTER_POINTS) return ActionResult.Failed(OUT_OF_RANGE, "least is 1 to $MAX_CLUSTER_POINTS")
+                    val (made, clusters) = clusterLayer(project, layer, metres, least, p.text("name") ?: "${layer}_clusters")
+                    return ActionResult.Done(
+                        JsonObject(workspace.about() + result(made) + (ToolResult.FIGURES to JsonObject(mapOf("clusters" to JsonPrimitive(clusters.toString()))))),
+                    )
+                }
                 MEASURE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
@@ -351,6 +362,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val MEASURE = "analysis.measure"
         const val SUMMARIZE = "analysis.summarize"
         const val NEAREST = "analysis.nearest"
+        const val CLUSTER = "analysis.cluster"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -872,6 +884,21 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "other": "断层", "name": "采样点_最近断层"}""",
             ),
             spec(
+                CLUSTER, "Cluster points",
+                "Adds a layer: the saved features of [layer] with their values and, for each point, its cluster number in a " +
+                    "field cluster or 聚类号 by the phone's language (empty for one in none): a point with at least [least] " +
+                    "points (itself among them) within [metres] starts a cluster, which takes in the points near it and grows " +
+                    "through those that have as many near them (DBSCAN). Named [name] (the layer's name and _clusters unless " +
+                    "given); figures says how many clusters there are. Measured in metres around the middle of the layer's points, " +
+                    "refused (too_wide) past 500 km; lines, areas and features with no shape are copied in no cluster and counted",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "maximum": ${MAX_CLUSTER_METRES.toInt()}, "default": 100},
+                    "least": {"type": "integer", "minimum": 1, "maximum": $MAX_CLUSTER_POINTS, "default": 3},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "metres": 200, "least": 3, "name": "采样点_聚类"}""",
+            ),
+            spec(
                 MEASURE, "Measure into fields",
                 "Adds a layer: the saved features of [layer] with their values and new fields of what each measures, named " +
                     "in the phone's language (x, y, length_m, area_m2, perimeter_m or X, Y, 长度_米, 面积_平方米, 周长_米, numbered " +
@@ -909,12 +936,12 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
-            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS,
+            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS,
             CONTOUR to ELEVATION,
         )
 
-        /** The figures field statistics gives, in this order (each left out when there is none, a mean of no numbers say). */
-        val FIGURES = listOf("features", "empty", "numbers", "not_numbers", "min", "max", "sum", "mean", "median", "sd", "distinct")
+        /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
+        val FIGURES = listOf("features", "empty", "numbers", "not_numbers", "min", "max", "sum", "mean", "median", "sd", "distinct", "clusters")
 
         /** How many significant digits a figure of field statistics keeps. */
         const val FIGURE_DIGITS = 6
