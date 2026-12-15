@@ -1172,6 +1172,10 @@
     <string name="analysis_buffer">Buffer</string>
     <string name="analysis_clip">Clip</string>
     <string name="analysis_param_clip_area">Areas to clip by</string>
+    <string name="analysis_contour">Contours</string>
+    <string name="analysis_param_raster">DEM</string>
+    <string name="analysis_param_contour_interval">Height between contours</string>
+    <string name="analysis_param_contour_field">Field for the height</string>
     <string name="analysis_param_layer">Layer</string>
     <string name="analysis_param_name">Name of the new layer</string>
     <string name="analysis_param_buffer_metres">Distance all round</string>

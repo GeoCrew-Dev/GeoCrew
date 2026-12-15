@@ -30,6 +30,7 @@ class AnalysisActionsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val root = File(context.filesDir, "GeoCrew-analysis")
     private val journals = File(context.noBackupFilesDir, "journals-analysis")
+    private val outside = File(context.filesDir, "analysis-outside")
     private lateinit var workspace: Workspace
     private lateinit var registry: ActionRegistry
 
@@ -38,9 +39,12 @@ class AnalysisActionsTest {
         NativeData.setup(context)
         root.deleteRecursively()
         journals.deleteRecursively()
+        outside.deleteRecursively()
+        outside.mkdirs()
         workspace = Workspace(Projects(root, journals))
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
+            RasterActions(workspace, root) { Probe.inspect(context, it.path) }.actions.forEach(::register)
             AnalysisActions(workspace).actions.forEach(::register)
         }
     }
@@ -168,5 +172,40 @@ class AnalysisActionsTest {
         val before = layerNames()
         assertEquals(AnalysisActions.NOTHING_INSIDE, failure(run(AnalysisActions.CLIP, params)))
         assertEquals(before, layerNames())
+    }
+
+    @Test
+    fun contoursAreDrawnAtTheRealHeightsOfABandWithAScaleAndOffset() {
+        // Heights kept in decimetres above 100 m (scale 0.1, offset 100, said in GDAL's side file): stored 0 .. 4500 rising
+        // west to east are 100 m .. 550 m. Every 100 m, the levels above 100 and at or below 550 are 200, 300, 400, 500
+        // (counted by hand); contoured as stored they would be 100 .. 4500.
+        val dem = File(outside, "高程.asc")
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" + "0 1000 2000 3000 4500\n".repeat(5))
+        File(outside, "高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val side = File(outside, "高程.asc.aux.xml").apply {
+            writeText("<PAMDataset><PAMRasterBand band=\"1\"><Offset>100</Offset><Scale>0.1</Scale></PAMRasterBand></PAMDataset>")
+        }
+        run(Workspace.CREATE, """{"name": "等高线", "language": "zh"}""")
+        assertEquals(AnalysisActions.NO_LAYER, failure(run(AnalysisActions.CONTOUR, """{"raster": "高程", "interval": 100}""")))
+        run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+        assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.CONTOUR, """{"raster": "高程", "interval": 0}""")))
+        assertEquals(AnalysisActions.NO_CONTOURS, failure(run(AnalysisActions.CONTOUR, """{"raster": "高程", "interval": 1000}""")), "none between 100 and 550")
+        // Every millimetre: 450 000 levels, about 450 000 × 2 × (5 + 5) = 9 000 000 vertices, refused before drawing any.
+        val before = layerNames()
+        assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.CONTOUR, """{"raster": "高程", "interval": 0.001}""")))
+        assertEquals(before, layerNames())
+
+        val about = output(run(AnalysisActions.CONTOUR, """{"raster": "高程", "interval": 100, "field": "高程", "name": "等高线100米"}"""))
+        assertEquals("等高线100米", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+        val made = about.getValue("layers").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "等高线100米" }
+        assertTrue("LINE" in made.getValue("geometry").jsonPrimitive.content, "lines: ${made["geometry"]}")
+        val heights = features("等高线100米").map { it.getValue("properties").jsonObject.getValue("高程").jsonPrimitive.double }.toSortedSet()
+        assertEquals(sortedSetOf(200.0, 300.0, 400.0, 500.0), heights)
+        // The 300 m contour stands where stored 2000 is, the middle column: x = 116.0 + 2.5 × 0.001.
+        val at300 = features("等高线100米").single { it.getValue("properties").jsonObject.getValue("高程").jsonPrimitive.double == 300.0 }
+        assertTrue(positions(at300).all { kotlin.math.abs(it.first - 116.0025) < 1e-6 }, "${positions(at300)}")
+        assertTrue(dem.exists() && side.exists(), "the DEM and its side file stay")
     }
 }
