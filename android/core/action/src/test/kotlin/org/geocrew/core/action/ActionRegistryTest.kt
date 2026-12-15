@@ -7,8 +7,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,6 +48,14 @@ private class Counter(
         return ActionResult.Done(JsonPrimitive(value), Undo(scope, redo = { value++ }) { value-- })
     }
 }
+
+/** An action whose run is [body], given the registry to call aside on. */
+private class Body(id: String, private val body: suspend () -> ActionResult) : Action {
+    override val spec = ActionSpec(id, id, "", json("""{"type": "object"}"""), Risk.EDIT, Stability.STABLE)
+    override suspend fun run(caller: Caller, params: JsonObject): ActionResult = body()
+}
+
+private fun CountDownLatch.waits(): Boolean = await(5, TimeUnit.SECONDS)
 
 class ActionRegistryTest {
     private val ok = json("""{"name": "D001"}""")
@@ -263,5 +279,91 @@ class ActionRegistryTest {
         }
         assertFailsWith<IllegalArgumentException> { ActionRegistry().register(bad) }
         assertNull(Schema.check(pointParams, ok))
+    }
+
+    @Test
+    fun otherActionsRunWhileOneWaitsAside() = runBlocking {
+        val registry = ActionRegistry()
+        val counter = Counter()
+        val inside = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        registry.register(counter)
+        registry.register(Body("slow.wait") { registry.aside { inside.countDown(); check(release.waits()) }; ActionResult.Done() })
+        val slow = async(Dispatchers.IO) { registry.invoke(Caller.USER, "slow.wait") }
+        assertTrue(inside.waits())
+        // Without aside this would wait for the slow one, which waits for it: the timeout would end the test.
+        assertEquals(Outcome.Done(JsonPrimitive(1)), withTimeout(5_000) { registry.invoke(Caller.USER, "counter.add", ok) })
+        release.countDown()
+        assertEquals(Outcome.Done(), withTimeout(5_000) { slow.await() })
+    }
+
+    @Test
+    fun theLockIsBackAfterTheBlockThrows() = runBlocking {
+        val registry = ActionRegistry()
+        val counter = Counter()
+        val thrown = CountDownLatch(1)
+        val hold = CountDownLatch(1)
+        registry.register(counter)
+        registry.register(
+            Body("throws.aside") {
+                val e = runCatching { registry.aside { error("the network went") } }.exceptionOrNull()
+                assertEquals("the network went", e?.message)
+                thrown.countDown()
+                check(hold.waits())
+                ActionResult.Done()
+            },
+        )
+        val throwing = async(Dispatchers.IO) { registry.invoke(Caller.USER, "throws.aside") }
+        assertTrue(thrown.waits())
+        val other = async(Dispatchers.IO) { registry.invoke(Caller.USER, "counter.add", ok) }
+        delay(300)
+        assertEquals(0, counter.value, "the lock is held again once the block has thrown")
+        hold.countDown()
+        assertEquals(Outcome.Done(), withTimeout(5_000) { throwing.await() })
+        assertEquals(Outcome.Done(JsonPrimitive(1)), withTimeout(5_000) { other.await() })
+    }
+
+    @Test
+    fun theOneAsideGoesOnOnlyOnceTheOtherIsDone() = runBlocking {
+        val registry = ActionRegistry()
+        val order = Collections.synchronizedList(mutableListOf<String>())
+        val inside = CountDownLatch(1)
+        val blockDone = CountDownLatch(1)
+        val otherIn = CountDownLatch(1)
+        val otherGo = CountDownLatch(1)
+        registry.register(
+            Body("slow.wait") {
+                registry.aside {
+                    inside.countDown()
+                    check(otherIn.waits())
+                    order += "block done"
+                }
+                blockDone.countDown()
+                order += "slow goes on"
+                ActionResult.Done()
+            },
+        )
+        registry.register(
+            Body("other.run") {
+                otherIn.countDown()
+                check(otherGo.waits())
+                order += "other done"
+                ActionResult.Done()
+            },
+        )
+        val slow = async(Dispatchers.IO) { registry.invoke(Caller.USER, "slow.wait") }
+        assertTrue(inside.waits())
+        val other = async(Dispatchers.IO) { registry.invoke(Caller.USER, "other.run") }
+        // The block is done while the other holds the lock: the slow one waits for it.
+        assertFalse(blockDone.await(300, TimeUnit.MILLISECONDS))
+        otherGo.countDown()
+        withTimeout(5_000) { other.await(); slow.await() }
+        assertEquals(listOf("block done", "other done", "slow goes on"), order)
+    }
+
+    @Test
+    fun asideIsOnlyForARun() {
+        val registry = ActionRegistry()
+        assertFailsWith<IllegalStateException> { registry.aside { 1 } }
     }
 }
