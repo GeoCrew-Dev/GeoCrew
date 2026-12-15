@@ -256,6 +256,16 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     pointAtChainageLayer(project, layer, metres, p.text("name") ?: "${layer}_chainage")
                 }
+                SNAP -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val other = p.getValue("other").jsonPrimitive.content
+                    if (layer == other) return ActionResult.Failed(SAME_LAYER, "points are put on another layer's lines")
+                    snapToLineLayer(project, layer, other, p.text("name") ?: "${layer}_on_line")
+                }
+                CROSSINGS -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    lineCrossingsLayer(project, layer, p.text("other")?.takeIf { it != layer }, p.text("name") ?: "${layer}_crossings")
+                }
                 LINE_LENGTH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val area = p.getValue("area").jsonPrimitive.content
@@ -389,6 +399,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val LINE_LENGTH = "analysis.line_length"
         const val POINTS_ALONG = "analysis.points_along"
         const val CHAINAGE = "analysis.chainage"
+        const val SNAP = "analysis.snap_to_line"
+        const val CROSSINGS = "analysis.line_crossings"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -952,6 +964,33 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "剖面线", "metres": 250, "name": "剖面线_水平250米"}""",
             ),
             spec(
+                SNAP, "Points onto lines",
+                "Adds a layer of points: each saved point of [layer] moved to the nearest place on the nearest saved line of " +
+                    "[other], with its own values, that line's (its fields named with other's name and _ before them), how far " +
+                    "along the line from its start and how far the point was off it, in metres, in fields chainage_m and off_m " +
+                    "or 里程_米 and 离线_米 by the phone's language. Named [name] (the layer's name and _on_line unless given). " +
+                    "Measured flat in metres around the middle of the layer's points, refused (too_wide) past 500 km; lines, " +
+                    "areas and features with no shape in [layer] are counted. Refused (same_layer) for the layer itself",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "other"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "other": {"type": "string", "x-layer": "line"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "other": "剖面线", "name": "采样点_投到剖面"}""",
+            ),
+            spec(
+                CROSSINGS, "Line crossings",
+                "Adds a layer of points: where the saved lines of [layer] cross or touch those of [other] (with no other, each " +
+                    "other; a line does not meet itself), each place once for a pair, a stretch two lines share giving its two " +
+                    "ends, with the values of both lines, the second's fields named with its layer's name and _ before them. " +
+                    "Named [name] (the layer's name and _crossings unless given). Worked out on the map in [layer]'s CRS; " +
+                    "points, areas and features with no shape are counted; refused (nothing) when no lines meet",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "other": {"type": "string", "x-layer": "line"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "断层", "other": "剖面线", "name": "断层_剖面交点"}""",
+            ),
+            spec(
                 LINE_LENGTH, "Line length in areas",
                 "Adds a layer: the features of [area] with their values and a field line_m or 线长_米 by the phone's " +
                     "language: the length in metres, on the ellipsoid, of the saved lines of [layer] within each area, the " +
@@ -1016,7 +1055,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
-            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY,
+            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION,

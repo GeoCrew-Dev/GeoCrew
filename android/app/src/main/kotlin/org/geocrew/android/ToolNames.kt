@@ -51,6 +51,8 @@ object ToolNames {
         AnalysisActions.LINE_LENGTH to R.string.analysis_line_length,
         AnalysisActions.POINTS_ALONG to R.string.analysis_points_along,
         AnalysisActions.CHAINAGE to R.string.analysis_chainage,
+        AnalysisActions.SNAP to R.string.analysis_snap,
+        AnalysisActions.CROSSINGS to R.string.analysis_crossings,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -107,6 +109,8 @@ object ToolNames {
         "${AnalysisActions.LINE_LENGTH}/layer" to R.string.analysis_param_line_length_layer,
         "${AnalysisActions.POINTS_ALONG}/metres" to R.string.analysis_param_points_along_metres,
         "${AnalysisActions.CHAINAGE}/metres" to R.string.analysis_param_chainage_metres,
+        "${AnalysisActions.SNAP}/other" to R.string.analysis_param_snap_other,
+        "${AnalysisActions.CROSSINGS}/other" to R.string.analysis_param_crossings_other,
         "${AnalysisActions.LINE_LENGTH}/area" to R.string.analysis_param_line_length_area,
         "sum" to R.string.analysis_param_sum,
         "${AnalysisActions.CLUSTER}/metres" to R.string.analysis_param_cluster_metres,

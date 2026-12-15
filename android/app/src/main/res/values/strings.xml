@@ -1334,6 +1334,10 @@
     <string name="analysis_chainage">Point at a chainage</string>
     <string name="analysis_param_points_along_metres">A point every</string>
     <string name="analysis_param_chainage_metres">How far along the line, measured flat on the map</string>
+    <string name="analysis_snap">Points onto lines</string>
+    <string name="analysis_crossings">Line crossings</string>
+    <string name="analysis_param_snap_other">Lines to put them on</string>
+    <string name="analysis_param_crossings_other">Other lines to cross (none: the layer\'s own)</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
