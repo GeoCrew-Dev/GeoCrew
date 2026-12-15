@@ -1805,4 +1805,53 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun theQuickestWayOnFootGoesStraightOnTheFlatAndRoundARidgeThroughItsGap() {
+        // UTM 50N, 30 m pixels, 21 by 11, flat at 100 m but for a ridge 300 m high down column 10, open only at the bottom
+        // line. 甲 and 乙 on line 2 six pixels apart on the flat: straight, six steps, at Tobler's flat speed. 乙 to 丙
+        // behind the ridge: down through the gap and back up, slower than straight. 丁 is off the raster.
+        val x0 = 400_000.0
+        val top = 4_400_330.0
+        val dem = File(outside, "山脊.asc")
+        val rows = (0..10).joinToString("") { r -> (0..20).joinToString(" ") { c -> if (c == 10 && r < 10) "300" else "100" } + "\n" }
+        dem.writeText("ncols 21\nnrows 11\nxllcorner $x0\nyllcorner ${top - 330}\ncellsize 30\nNODATA_value -9999\n$rows")
+        File(outside, "山脊.prj").writeText(
+            """PROJCS["WGS_1984_UTM_Zone_50N",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],""" +
+                """PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],""" +
+                """PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",117.0],PARAMETER["Scale_Factor",0.9996],""" +
+                """PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]""",
+        )
+        fun at(column: Double, line: Double) = "[${x0 + 30 * column}, ${top - 30 * line}]"
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "路线", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "计划点", "language": "zh", "srs": "EPSG:32650"}""")
+            run(Editing.START, """{"layer": "计划点"}""")
+            for ((name, place) in listOf("甲" to at(2.5, 2.5), "乙" to at(8.5, 2.5), "丙" to at(17.5, 2.5), "丁" to "[300000.0, 4400000.0]")) {
+                run(Editing.ADD, """{"layer": "计划点", "geometry": {"type": "Point", "coordinates": $place}, "properties": {"点名": "$name"}}""")
+            }
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.ROUTE, """{"layer": "计划点", "raster": "山脊"}"""))
+            assertEquals("计划点_route", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the leg to 丁, off the raster")
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("计划点_route").associateBy { value(it, "段")!!.toDouble().toInt() }
+            assertEquals(setOf(1, 2), made.keys)
+            val perPixel = 0.030 / (6 * Math.exp(-0.175)) * 60
+            val length = value(made.getValue(1), "长度_米")!!.toDouble()
+            assertTrue(length in 179.9..180.2, "six pixels a little over 30 m on the ground: $length")
+            assertEquals(length / 1000 / (6 * Math.exp(-0.175)) * 60, value(made.getValue(1), "分钟")!!.toDouble(), 1e-6)
+            assertEquals(7, positions(made.getValue(1)).size, "the two points and the five pixel middles between")
+            // Round through the gap: a vertex on the middle of column 10 on the bottom line.
+            val round = positions(made.getValue(2))
+            assertTrue(round.any { Math.abs(it.first - (x0 + 315)) < 1e-6 && Math.abs(it.second - (top - 315)) < 1e-6 }, round.toString())
+            assertTrue(value(made.getValue(2), "分钟")!!.toDouble() > 1.5 * 9 * perPixel, "slower than nine pixels straight")
+            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.ROUTE, """{"layer": "计划点_route", "raster": "山脊"}""")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

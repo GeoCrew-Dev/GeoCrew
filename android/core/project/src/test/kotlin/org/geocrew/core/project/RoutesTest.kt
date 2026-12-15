@@ -1,0 +1,78 @@
+package org.geocrew.core.project
+
+import kotlin.math.hypot
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RoutesTest {
+    /** The quickest minutes from [from] to every pixel, found the slow way: relaxing every step again and again until nothing changes. */
+    private fun relaxed(heights: List<Double?>, width: Int, dx: Double, dy: Double, from: Int): DoubleArray {
+        val best = DoubleArray(heights.size) { Double.POSITIVE_INFINITY }
+        best[from] = 0.0
+        var changed = true
+        while (changed) {
+            changed = false
+            for (a in heights.indices) {
+                val za = heights[a] ?: continue
+                if (best[a].isInfinite()) continue
+                for (b in heights.indices) {
+                    val zb = heights[b] ?: continue
+                    val dc = b % width - a % width
+                    val dl = b / width - a / width
+                    if (a == b || dc !in -1..1 || dl !in -1..1) continue
+                    val run = hypot(dc * dx, dl * dy)
+                    val speed = 6 * Math.exp(-3.5 * Math.abs((zb - za) / run + 0.05))
+                    val t = best[a] + run / 1000 / speed * 60
+                    if (t < best[b] - 1e-12) { best[b] = t; changed = true }
+                }
+            }
+        }
+        return best
+    }
+
+    @Test
+    fun onTheFlatTheWayIsStraightAndTakesItsLengthAtFlatSpeed() {
+        val flat = List(5 * 3) { 100.0 }
+        val (path, minutes) = Routes.quickest(flat, 5, 30.0, 30.0, 5, 9)!!
+        assertEquals(listOf(5, 6, 7, 8, 9), path)
+        // 120 m at 6 e^-0.175 km/h.
+        assertEquals(0.12 / (6 * Math.exp(-0.175)) * 60, minutes, 1e-12)
+    }
+
+    @Test
+    fun aRidgeWithAGapIsWalkedRoundAndNoDataIsNotCrossed() {
+        // 7 wide, 5 high, pixels 30 by 20 m (not square). A ridge 80 m high down column 3 but for a gap at the bottom; one
+        // spike far out (400 m) off the way; heights in fractions of a metre elsewhere. The minutes are checked against
+        // relaxing every step until nothing changes, and the way must go through the gap.
+        val w = 7
+        val heights = MutableList<Double?>(w * 5) { i -> 100.0 + 0.37 * (i % w) - 0.21 * (i / w) }
+        for (l in 0..3) heights[l * w + 3] = 180.0
+        heights[0 * w + 6] = 500.0
+        val from = 1 * w + 0
+        val to = 1 * w + 6
+        val (path, minutes) = Routes.quickest(heights, w, 30.0, 20.0, from, to)!!
+        assertEquals(from, path.first())
+        assertEquals(to, path.last())
+        assertTrue(4 * w + 3 in path, "through the gap: $path")
+        assertEquals(relaxed(heights, w, 30.0, 20.0, from)[to], minutes, 1e-9)
+        // Each step is to one of the eight round.
+        path.zipWithNext().forEach { (a, b) -> assertTrue(Math.abs(a % w - b % w) <= 1 && Math.abs(a / w - b / w) <= 1) }
+
+        // Shut the gap with no data: no way; an end on no data: none either.
+        heights[4 * w + 3] = null
+        assertNull(Routes.quickest(heights.map { if (it == 180.0) null else it }, w, 30.0, 20.0, from, to))
+        assertNull(Routes.quickest(heights, w, 30.0, 20.0, 4 * w + 3, to))
+    }
+
+    @Test
+    fun goingDownIsQuickerThanComingUp() {
+        // A slope of 10% along a row of four: Tobler's speeds differ each way.
+        val slope = List(4) { 100.0 + 3.0 * it }
+        val up = Routes.quickest(slope, 4, 30.0, 30.0, 0, 3)!!.second
+        val down = Routes.quickest(slope, 4, 30.0, 30.0, 3, 0)!!.second
+        assertEquals(0.09 / (6 * Math.exp(-3.5 * 0.15)) * 60, up, 1e-12)
+        assertEquals(0.09 / (6 * Math.exp(-3.5 * 0.05)) * 60, down, 1e-12)
+    }
+}

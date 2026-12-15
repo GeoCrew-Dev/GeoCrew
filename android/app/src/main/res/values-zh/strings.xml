@@ -1304,6 +1304,7 @@
     <string name="analysis_relief">点周围的起伏度</string>
     <string name="analysis_param_relief_metres">看点周围多远以内</string>
     <string name="analysis_idw">反距离插值到点</string>
+    <string name="analysis_route">最省时的步行路线</string>
     <string name="analysis_param_idw_samples">有数值的样品点</string>
     <string name="analysis_param_idw_field">要插值的字段</string>
     <string name="analysis_param_idw_power">距离的幂（越大越只看近处的样品）</string>
