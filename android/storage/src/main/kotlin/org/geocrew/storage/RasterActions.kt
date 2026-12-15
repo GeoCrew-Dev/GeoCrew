@@ -53,7 +53,8 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         },
         RasterAction(
             REFRESH, "Read raster again",
-            "Probes raster [name]'s file again, as when a file of the same name took its place, and keeps what it now is; " +
+            "Probes raster [name]'s file again, as when a file of the same name took its place, and keeps what it now is, with the " +
+                "lowest and highest value of a single band read from its pixels (not from GDAL's side file, which stays as it is); " +
                 "refused, keeping what was known, when the file is gone or no longer a raster with a CRS",
             Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
         ) { _, p ->
@@ -68,7 +69,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
                 return@RasterAction ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
             }
             refusal(info, file)?.let { return@RasterAction it }
-            project.setRasterInfo(name, withVersion(info, file))
+            project.setRasterInfo(name, withRange(withVersion(info, file), file))
             ActionResult.Done(workspace.about())
         },
         RasterAction(
@@ -123,6 +124,14 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
     // What the probe said, with the version of the file it read, so that a file put in its place is seen.
     private fun withVersion(info: JsonObject, file: File) = JsonObject(info + (FILE_VERSION to JsonPrimitive(fileVersion(file))))
 
+    // The probe's [info] with the lowest and highest value of [file]'s one band, read from its pixels: GDAL's side file
+    // (.aux.xml) may still give those of a file that was here before. Left as it was when there is no telling.
+    private fun withRange(info: JsonObject, file: File): JsonObject {
+        if ((info["bands"] as? JsonArray)?.size != 1) return info
+        val range = runCatching { rangeOf(file) }.getOrNull() ?: return info
+        return JsonObject(info + (RANGE to JsonArray(listOf(JsonPrimitive(range.first), JsonPrimitive(range.second)))))
+    }
+
     private fun within(file: File, folder: File) = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
 
     private class RasterAction(
@@ -148,6 +157,24 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
 
         /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
         const val FILE_VERSION = "file_version"
+
+        /** The key in a raster's info of its one band's lowest and highest value, as stored in the file, read by [REFRESH]. */
+        const val RANGE = "range"
+
+        /**
+         * The lowest and highest value [file]'s first band holds, as stored
+         * (before any scale and offset), counted from its pixels with no
+         * data passed over; GDAL's side file is neither read for them nor
+         * written. Null when it holds none.
+         */
+        fun rangeOf(file: File): Pair<Double, Double>? {
+            val read = Json.parseToJsonElement(org.geocrew.nativelib.GeoCrewNative.run(arrayOf("raster", "info", "--format", "json", "--mm", file.path))).jsonObject
+            val band = (read["bands"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+            fun number(key: String) = (band[key] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull?.takeIf(Double::isFinite)
+            val min = number("computedMin") ?: return null
+            val max = number("computedMax") ?: return null
+            return if (min <= max) min to max else null
+        }
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), and what is wrong with the file. */
         const val NO_PROJECT = "no_project"
