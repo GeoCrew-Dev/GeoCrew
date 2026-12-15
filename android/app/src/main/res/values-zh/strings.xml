@@ -1124,6 +1124,12 @@
     <string name="analysis_intersect">相交</string>
     <string name="analysis_union">联合</string>
     <string name="analysis_param_area">叠上去的面图层</string>
+    <string name="analysis_merge">合并图层</string>
+    <string name="analysis_param_other">要并进来的图层</string>
+    <string name="analysis_join_location">按位置连接</string>
+    <string name="analysis_param_join_area">到哪个面图层里找</string>
+    <string name="analysis_param_matched_only">只要落在面里的点</string>
+    <string name="tool_left_out_outside">不在任何面里</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

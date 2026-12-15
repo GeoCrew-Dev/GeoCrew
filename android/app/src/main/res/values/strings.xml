@@ -1177,6 +1177,12 @@
     <string name="analysis_intersect">Intersect</string>
     <string name="analysis_union">Union</string>
     <string name="analysis_param_area">Areas to lay over it</string>
+    <string name="analysis_merge">Merge layers</string>
+    <string name="analysis_param_other">Layer to add</string>
+    <string name="analysis_join_location">Join by location</string>
+    <string name="analysis_param_join_area">Areas to look the points up in</string>
+    <string name="analysis_param_matched_only">Only points that lie in an area</string>
+    <string name="tool_left_out_outside">they lie in no area</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

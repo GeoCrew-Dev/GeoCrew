@@ -260,4 +260,99 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.UNION, """{"layer": "野外点", "area": "地块"}""")), "points have no areas")
         assertEquals(2, features(a).size, "the layer stays as it is")
     }
+
+    // Web Mercator worked out from its formulas, not by PROJ: x = R λ, y = R ln tan(π/4 + φ/2).
+    private fun mercator(longitude: Double, latitude: Double): String {
+        val r = 6378137.0
+        val x = r * Math.toRadians(longitude)
+        val y = r * kotlin.math.ln(kotlin.math.tan(Math.PI / 4 + Math.toRadians(latitude) / 2))
+        return "[$x, $y]"
+    }
+
+    private fun mercatorSquare(x0: Double, y0: Double, x1: Double, y1: Double, hole: List<Double>? = null): String {
+        val rings = mutableListOf("[${mercator(x0, y0)}, ${mercator(x1, y0)}, ${mercator(x1, y1)}, ${mercator(x0, y1)}, ${mercator(x0, y0)}]")
+        if (hole != null) {
+            val (a, b, c, d) = hole
+            rings += "[${mercator(a, b)}, ${mercator(a, d)}, ${mercator(c, d)}, ${mercator(c, b)}, ${mercator(a, b)}]"
+        }
+        return """{"type": "Polygon", "coordinates": [${rings.joinToString()}]}"""
+    }
+
+    @Test
+    fun aMergeKeepsTheFieldsOfBothAndTakesTheSecondIntoTheFirstsCrs() {
+        run(Workspace.CREATE, """{"name": "合并", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "一组", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "二组", "language": "zh", "srs": "EPSG:3857"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        // The same name, another type: the second's must not land in the first's.
+        run(Workspace.FIELD_ADD, """{"layer": "一组", "name": "深度", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "二组", "name": "深度", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "二组", "name": "备注", "type": "string"}""")
+        run(Editing.START, """{"layer": "一组"}""")
+        run(Editing.ADD, """{"layer": "一组", "geometry": {"type": "Point", "coordinates": [114.00037, 30.00041]}, "properties": {"点名": "A1", "深度": 3.2e-7}}""")
+        run(Editing.ADD, """{"layer": "一组", "properties": {"点名": "A2"}}""")
+        run(Editing.START, """{"layer": "二组"}""")
+        run(Editing.ADD, """{"layer": "二组", "geometry": {"type": "Point", "coordinates": ${mercator(114.00213, 29.99987)}}, "properties": {"点名": "B1", "深度": "12D", "备注": "远"}}""")
+        run(Editing.START, """{"layer": "断层"}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.1, 30.1]]}}""")
+        run(Editing.SAVE_ALL)
+
+        val merged = output(run(AnalysisActions.MERGE, """{"layer": "一组", "other": "二组", "name": "采样点"}"""))
+        assertEquals(0, merged.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val byName = features("采样点").associateBy { value(it, "点名") }
+        assertEquals(setOf("A1", "A2", "B1"), byName.keys)
+        assertEquals(3.2e-7, value(byName.getValue("A1"), "深度")!!.toDouble(), 1e-15, "a tiny number kept")
+        assertEquals(null, value(byName.getValue("B1"), "深度"), "the text did not land in the number field")
+        assertEquals("12D", value(byName.getValue("B1"), "深度2"))
+        assertEquals("远", value(byName.getValue("B1"), "备注"))
+        assertEquals(null, value(byName.getValue("A1"), "备注"))
+        val b = positions(byName.getValue("B1")).single()
+        assertEquals(114.00213, b.first, 1e-7)
+        assertEquals(29.99987, b.second, 1e-7)
+        assertTrue(positions(byName.getValue("A2")).isEmpty(), "the feature with no shape comes with its values")
+
+        assertEquals(AnalysisActions.NOT_SAME_KIND, failure(run(AnalysisActions.MERGE, """{"layer": "一组", "other": "断层"}""")))
+        assertEquals(AnalysisActions.SAME_LAYER, failure(run(AnalysisActions.MERGE, """{"layer": "一组", "other": "一组"}""")))
+        assertEquals(2, features("一组").size, "the layers stay as they are")
+        assertEquals(1, features("二组").size)
+    }
+
+    @Test
+    fun aJoinByLocationGivesEachPointTheValuesOfTheAreaItLiesIn() {
+        run(Workspace.CREATE, """{"name": "位置连接", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地质图", "language": "zh", "template": "field-polygon", "srs": "EPSG:3857"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "地质图_名称", "type": "string"}""")
+        run(Editing.START, """{"layer": "地质图"}""")
+        // Two squares side by side, off any grid; the first with a hole.
+        run(Editing.ADD, """{"layer": "地质图", "geometry": ${mercatorSquare(114.00013, 30.00027, 114.00213, 30.00227, listOf(114.00063, 30.00077, 114.00113, 30.00127))}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "地质图", "geometry": ${mercatorSquare(114.00213, 30.00027, 114.00413, 30.00227)}, "properties": {"名称": "乙"}}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val point = { name: String, x: Double, y: Double ->
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$x, $y]}, "properties": {"点名": "$name", "地质图_名称": "自己的"}}""")
+        }
+        point("在甲", 114.00031, 30.00201)
+        point("在乙", 114.00377, 30.00049)
+        point("在洞里", 114.00087, 30.00101)
+        point("很远", 116.5, 39.9)
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "无位置"}}""")
+        run(Editing.SAVE_ALL)
+        val params = { only: Boolean, name: String -> """{"layer": "采样点", "area": "地质图", "matched_only": $only, "name": "$name"}""" }
+
+        val all = output(run(AnalysisActions.LOCATION_JOIN, params(false, "全部")))
+        assertEquals(0, all.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val unit = features("全部").associate { value(it, "点名") to value(it, "地质图2_名称") }
+        assertEquals(mapOf("在甲" to "甲", "在乙" to "乙", "在洞里" to null, "很远" to null, "无位置" to null), unit)
+        assertTrue(features("全部").all { value(it, "地质图_名称") == "自己的" }, "the layer's own field kept")
+
+        val matched = output(run(AnalysisActions.LOCATION_JOIN, params(true, "落在面里")))
+        assertEquals(3, matched.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.OUTSIDE, matched.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(setOf("在甲", "在乙"), features("落在面里").map { value(it, "点名") }.toSet())
+
+        assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.LOCATION_JOIN, """{"layer": "断层", "area": "地质图"}""")))
+        assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.LOCATION_JOIN, """{"layer": "采样点", "area": "断层"}""")))
+        assertEquals(5, features("采样点").size, "the layer stays as it is")
+    }
 }

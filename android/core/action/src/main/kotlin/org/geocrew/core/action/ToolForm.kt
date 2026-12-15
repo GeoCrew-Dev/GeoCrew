@@ -70,6 +70,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
         /** Left out as a point or a line where the tool takes only areas. */
         const val NOT_AREA = "not_area"
 
+        /** Left out as lying in no area of the layer it was looked up in. */
+        const val OUTSIDE = "outside"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count

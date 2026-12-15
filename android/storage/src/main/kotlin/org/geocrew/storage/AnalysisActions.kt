@@ -3,6 +3,7 @@ package org.geocrew.storage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
@@ -59,6 +60,18 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     tool(project, layer, area, p.text("name") ?: "${layer}_${id.substringAfter('.')}")
                 }
+                MERGE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val other = p.getValue("other").jsonPrimitive.content
+                    if (layer == other) return ActionResult.Failed(SAME_LAYER, "a layer cannot be merged with itself")
+                    mergeLayers(project, layer, other, p.text("name") ?: "${layer}_merge")
+                }
+                LOCATION_JOIN -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val area = p.getValue("area").jsonPrimitive.content
+                    val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    locationJoinLayer(project, layer, area, p.text("name") ?: "${layer}_join", matchedOnly)
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -83,6 +96,12 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: NotSameKind) {
+            return ActionResult.Failed(NOT_SAME_KIND, e.message ?: "not the same kind")
+        } catch (e: NotPoints) {
+            return ActionResult.Failed(NOT_POINTS, e.message ?: "no points")
+        } catch (e: NoMatch) {
+            return ActionResult.Failed(NO_MATCH, e.message ?: "no match")
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
@@ -100,6 +119,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
+        const val MERGE = "analysis.merge"
+        const val LOCATION_JOIN = "analysis.join_location"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -118,7 +139,9 @@ class AnalysisActions(private val workspace: Workspace) {
          * number out of range, nothing to work on, too wide to measure, no
          * CRS, a layer to clip by with no areas, nothing within the areas or
          * nothing outside them, a
-         * raster that is not heights, no contour level, too many vertices.
+         * raster that is not heights, no contour level, too many vertices,
+         * a layer merged with itself, layers of different kinds of shape, a
+         * layer of no points, no feature with a match.
          */
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
@@ -134,9 +157,13 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NOT_HEIGHTS = "not_heights"
         const val NO_CONTOURS = "no_contours"
         const val TOO_MANY = "too_many"
+        const val SAME_LAYER = "same_layer"
+        const val NOT_SAME_KIND = "not_same_kind"
+        const val NOT_POINTS = "not_points"
+        const val NO_MATCH = "no_match"
 
         // The parameters that name a layer, checked before any tool runs.
-        private val LAYER_KEYS = listOf("layer", "area")
+        private val LAYER_KEYS = listOf("layer", "area", "other")
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -206,6 +233,33 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "地块", "area": "保护区", "name": "地块和保护区"}""",
             ),
             spec(
+                MERGE, "Merge layers",
+                "Adds a layer: the saved features of [layer] and then those of [other], which hold the same kind of shape " +
+                    "(refused, not_same_kind, for points and lines, say), with the fields of both (a field of [other] of the same name " +
+                    "and type as one of [layer] is the same field; of the same name and another type, a field of its own, numbered " +
+                    "as 名称2), in [layer]'s CRS, named [name] (the layer's name and _merge unless given). When either is of " +
+                    "multi-part shapes, every shape becomes multi-part. Features of [other] that cannot be taken into the CRS are left out",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "other"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "other": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点_一组", "other": "采样点_二组", "name": "采样点"}""",
+            ),
+            spec(
+                LOCATION_JOIN, "Join by location",
+                "Adds a layer: each saved point of [layer] with its values and those of the first saved area of [area] it lies in, " +
+                    "such as the map unit each sample was taken in ([area]'s fields named as intersect names them, empty for a point " +
+                    "in no area), named [name] (the layer's name and _join unless given). With [matched_only] the points in no area, " +
+                    "and those with no position, are left out instead (refused, no_match, when none is left). Refused (not_points) " +
+                    "for a layer of no points and (not_areas) for an [area] of no areas",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "area": {"type": "string", "x-layer": "area"},
+                    "matched_only": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "area": "地质图", "matched_only": false, "name": "采样点_地层"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -223,7 +277,8 @@ class AnalysisActions(private val workspace: Workspace) {
 
         /** Each tool's menu group. */
         val GROUPS: Map<String, String> = mapOf(
-            BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY, CONTOUR to ELEVATION,
+            BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY,
+            MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
