@@ -46,6 +46,7 @@ class AnalysisActions(private val workspace: Workspace) {
         (p["raster"] as? JsonPrimitive)?.contentOrNull?.let { raster ->
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
         }
+        var estimate = false
         val made = try {
             when (id) {
                 BUFFER -> {
@@ -181,6 +182,12 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     singlePartsLayer(project, layer, p.text("name") ?: "${layer}_single")
                 }
+                REPROJECT -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val srs = p.getValue("srs").jsonPrimitive.content.trim()
+                    val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
+                    reprojectLayer(project, layer, srs, p.text("name") ?: "${layer}_$code").also { estimate = it.estimate }.made
+                }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     splitByFieldLayers(project, layer, p.getValue("field").jsonPrimitive.content, p.text("name") ?: layer)
@@ -209,6 +216,10 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: SameCrs) {
+            return ActionResult.Failed(SAME_CRS, e.message ?: "the same CRS")
+        } catch (e: UnknownCrs) {
+            return ActionResult.Failed(UNKNOWN_CRS, e.message ?: "no such CRS")
         } catch (e: TooManyLayers) {
             return ActionResult.Failed(TOO_MANY_LAYERS, e.message ?: "too many layers")
         } catch (e: NotSameKind) {
@@ -228,7 +239,8 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
-        return ActionResult.Done(JsonObject(workspace.about() + result(made)))
+        val estimated = if (estimate) mapOf(ToolResult.ESTIMATE to JsonPrimitive(true)) else emptyMap()
+        return ActionResult.Done(JsonObject(workspace.about() + result(made) + estimated))
     }
 
     private class Tool(override val spec: ActionSpec, private val body: (JsonObject) -> ActionResult) : Action {
@@ -260,6 +272,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val GRID = "analysis.grid"
         const val SINGLE_PARTS = "analysis.single_parts"
         const val SPLIT_BY_FIELD = "analysis.split_by_field"
+        const val REPROJECT = "analysis.reproject"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -301,6 +314,12 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_CONTOURS = "no_contours"
         const val TOO_MANY = "too_many"
 
+        /** The layer is in the CRS asked for already. */
+        const val SAME_CRS = "same_crs"
+
+        /** GDAL does not know the CRS asked for. */
+        const val UNKNOWN_CRS = "unknown_crs"
+
         /** Splitting by a field would make more than [MAX_SPLIT_LAYERS] layers. */
         const val TOO_MANY_LAYERS = "too_many_layers"
         const val SAME_LAYER = "same_layer"
@@ -315,7 +334,7 @@ class AnalysisActions(private val workspace: Workspace) {
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
-            NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
+            NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT,
         )
 
@@ -612,6 +631,20 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "地块", "name": "地块_单块"}""",
             ),
             spec(
+                REPROJECT, "Reproject",
+                "Adds a layer: the saved features of [layer] with their positions in CRS [srs] (EPSG:4547, WKT or a PROJ " +
+                    "string), heights and values as they were, named [name] (the layer's name and the CRS's code unless given). " +
+                    "Features with no position go along; those PROJ cannot take to srs are left out (not_transformed). The result " +
+                    "says estimate: true when the layer's CRS or srs is on Beijing 1954, New Beijing or Xian 1980 and the other is " +
+                    "not on the same one: PROJ mostly only estimates there, so tell the user. Refused (unknown_crs) for a CRS GDAL " +
+                    "does not read and (same_crs) for the layer's own",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "srs": {"type": "string", "x-crs": true, "default": "EPSG:4490"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "srs": "EPSG:4547", "name": "采样点_高斯114"}""",
+            ),
+            spec(
                 SPLIT_BY_FIELD, "Split by field",
                 "Adds one layer for each value of field [field] among the saved features of [layer], named [name] (the layer's " +
                     "name unless given), an underscore and the value, holding the features of that value with all the layer's " +
@@ -647,6 +680,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
+            REPROJECT to GEOMETRY,
             CONTOUR to ELEVATION,
         )
 

@@ -66,6 +66,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Datums
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.GaussCrs
 import org.geocrew.core.project.Numbers
@@ -110,9 +111,7 @@ fun commonCrs(near: Pair<Double, Double>?): List<String> = buildList {
  * CGCS2000 or WGS 84 over most of China, so a conversion is mostly an
  * estimate (the backlog's datum item).
  */
-fun roughDatum(name: String): Boolean = ROUGH_DATUMS.any { name.startsWith(it) }
-
-private val ROUGH_DATUMS = listOf("Xian 1980", "Beijing 1954", "New Beijing")
+fun roughDatum(name: String): Boolean = Datums.rough(name) != null
 
 /** The CRSs named by [srs] (AUTH:CODE), in that order, with their names; through crs.search. */
 suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
