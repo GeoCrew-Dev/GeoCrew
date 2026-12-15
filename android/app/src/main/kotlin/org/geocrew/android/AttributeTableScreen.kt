@@ -72,6 +72,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
@@ -185,6 +186,9 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // The cell whose value is being changed: its row's fid and its column.
     var changed by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     var layerEditing by remember { mutableStateOf(false) }
+    // The layer's filter, when it shows only what that lets through, and whether it could not be used.
+    var filter by remember { mutableStateOf<String?>(null) }
+    var filterBroken by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false to false) }
     // A change that failed, said over the table.
     var problem by remember { mutableStateOf<String?>(null) }
@@ -208,7 +212,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     LaunchedEffect(project, layer, loads) {
         failure = null
         val opened = graph.open(project)
-        val listed = if (opened is Outcome.Done) graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", layer) }) else opened
+        val listed = if (opened is Outcome.Done) graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", layer); put("filtered", true) }) else opened
         if (listed !is Outcome.Done) {
             failure = texts.of(listed)
             rows = emptyList()
@@ -219,6 +223,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         others = layers.filter { it.visible && it.name != layer && sameKind(it.geometry, mine?.geometry) }
         val collection = listed.output.jsonObject
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
+        filter = (collection["filter"] as? JsonPrimitive)?.contentOrNull
+        filterBroken = collection["filter_broken"] == JsonPrimitive(true)
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
         val read = formFields(collection)
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
@@ -369,79 +375,89 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
             }
         },
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            // A table narrower than the screen gives its last column the rest.
-            val spare = maxWidth - widths.fold(0.dp) { a, b -> a + b }
-            val widths = if (spare > 0.dp && widths.isNotEmpty()) widths.dropLast(1) + (widths.last() + spare) else widths
-            when {
-                failure != null -> Message(failure!!)
-                rows == null -> Unit
-                rows!!.isEmpty() -> Message(stringResource(R.string.no_features))
-                shown.isEmpty() -> Message(stringResource(R.string.table_no_matches))
-                else -> Column(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) {
-                    LazyColumn(Modifier.width(widths.fold(0.dp) { a, b -> a + b })) {
-                        stickyHeader {
-                            Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                fields.forEachIndexed { i, f ->
-                                    Row(
-                                        Modifier.width(widths[i]).clickable {
-                                            sorting = when {
-                                                sorting?.column != i -> Sorting(i, true)
-                                                sorting!!.ascending -> Sorting(i, false)
-                                                else -> null
-                                            }
-                                        }.padding(horizontal = 12.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            f.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        sorting?.takeIf { it.column == i }?.let {
-                                            Icon(
-                                                if (it.ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                                null,
-                                                modifier = Modifier.padding(start = 4.dp).size(16.dp),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            filter?.let { f ->
+                Text(
+                    if (filterBroken) stringResource(R.string.layer_filter_broken) else stringResource(R.string.layer_filter_shown, filterSummary(f)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (filterBroken) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // A table narrower than the screen gives its last column the rest.
+                val spare = maxWidth - widths.fold(0.dp) { a, b -> a + b }
+                val widths = if (spare > 0.dp && widths.isNotEmpty()) widths.dropLast(1) + (widths.last() + spare) else widths
+                when {
+                    failure != null -> Message(failure!!)
+                    rows == null -> Unit
+                    rows!!.isEmpty() -> Message(stringResource(R.string.no_features))
+                    shown.isEmpty() -> Message(stringResource(R.string.table_no_matches))
+                    else -> Column(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) {
+                        LazyColumn(Modifier.width(widths.fold(0.dp) { a, b -> a + b })) {
+                            stickyHeader {
+                                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                                    fields.forEachIndexed { i, f ->
+                                        Row(
+                                            Modifier.width(widths[i]).clickable {
+                                                sorting = when {
+                                                    sorting?.column != i -> Sorting(i, true)
+                                                    sorting!!.ascending -> Sorting(i, false)
+                                                    else -> null
+                                                }
+                                            }.padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                f.name,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
+                                            sorting?.takeIf { it.column == i }?.let {
+                                                Icon(
+                                                    if (it.ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                                                    null,
+                                                    modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        items(shown, key = { it.fid }) { row ->
-                            val rowModifier = when {
-                                changing -> Modifier
-                                else -> Modifier.combinedClickable(
-                                    onLongClick = { picked = picked + row.fid },
-                                    onClick = {
-                                        if (picked.isEmpty()) {
-                                            onFeature(row.fid)
-                                        } else {
-                                            picked = if (row.fid in picked) picked - row.fid else picked + row.fid
-                                        }
-                                    },
-                                ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-                            }
-                            Row(rowModifier) {
-                                row.cells.forEachIndexed { i, value ->
-                                    // Not the fid, which is GeoPackage's, nor values a form does not set either.
-                                    val tappable = changing && i > 0 && settable(fields[i].type)
-                                    Text(
-                                        value,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.width(widths[i])
-                                            .then(if (tappable) Modifier.clickable { changed = row.fid to i } else Modifier)
-                                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                                    )
+                            items(shown, key = { it.fid }) { row ->
+                                val rowModifier = when {
+                                    changing -> Modifier
+                                    else -> Modifier.combinedClickable(
+                                        onLongClick = { picked = picked + row.fid },
+                                        onClick = {
+                                            if (picked.isEmpty()) {
+                                                onFeature(row.fid)
+                                            } else {
+                                                picked = if (row.fid in picked) picked - row.fid else picked + row.fid
+                                            }
+                                        },
+                                    ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
                                 }
+                                Row(rowModifier) {
+                                    row.cells.forEachIndexed { i, value ->
+                                        // Not the fid, which is GeoPackage's, nor values a form does not set either.
+                                        val tappable = changing && i > 0 && settable(fields[i].type)
+                                        Text(
+                                            value,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.width(widths[i])
+                                                .then(if (tappable) Modifier.clickable { changed = row.fid to i } else Modifier)
+                                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }

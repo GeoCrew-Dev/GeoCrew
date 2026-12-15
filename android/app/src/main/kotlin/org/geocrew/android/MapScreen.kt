@@ -461,7 +461,7 @@ fun MapScreen(
         val loaded = LinkedHashMap<String, JsonObject>()
         for (name in layers.mapNotNull { it.name() }) {
             // In longitude and latitude, as the map wants, whatever CRS the layer is in.
-            when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE) })) {
+            when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE); put("filtered", true) })) {
                 is Outcome.Done -> loaded[name] = read.output.jsonObject
                 else -> failure = texts.of(read)
             }
