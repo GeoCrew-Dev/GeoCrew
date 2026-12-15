@@ -614,4 +614,52 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "分层点", "how": "segments"}""")))
         assertEquals(3, features("剖面").size, "the layer stays as it is")
     }
+
+    @Test
+    fun boundsGoRoundFeaturesOrTheWholeLayerAndMovesTurnClockwise() {
+        run(Workspace.CREATE, """{"name": "外框", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "界线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((x, y) in listOf(114.0 to 30.0, 114.001 to 30.0, 114.001 to 30.001, 114.0 to 30.001, 114.0005 to 30.0005)) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$x, $y]}}""")
+        }
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": ${square(114.2, 30.2, 114.201, 30.201)}, "properties": {"名称": "方"}}""")
+        // Three points on one line: an area of no area.
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.3], [114.301, 30.301], [114.302, 30.302], [114.3, 30.3]]]}, "properties": {"名称": "扁"}}""")
+        run(Editing.START, """{"layer": "界线"}""")
+        run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.001, 30.0]]}, "properties": {"名称": "东西"}}""")
+        run(Editing.SAVE_ALL)
+
+        assertEquals(AnalysisActions.FLAT, failure(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "hull"}""")), "a point alone has no area round it")
+        output(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "hull", "whole": true, "name": "范围"}"""))
+        assertEquals(5, positions(features("范围").single()).size, "four corners, closed; the middle point inside")
+        output(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "circle", "whole": true, "name": "圆"}"""))
+        assertEquals(CIRCLE_SIDES + 1, positions(features("圆").single()).size)
+        val boxes = output(run(AnalysisActions.BOUNDS, """{"layer": "地块", "how": "box", "name": "框"}"""))
+        assertEquals(1, boxes.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.FLAT, boxes.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val box = features("框").single()
+        assertEquals("方", value(box, "名称"))
+        // The box of a square along the meridians, back in degrees: its own corners, near enough.
+        val corners = positions(box)
+        assertEquals(114.2, corners.minOf { it.first }, 1e-7)
+        assertEquals(30.201, corners.maxOf { it.second }, 1e-7)
+
+        output(run(AnalysisActions.MOVE, """{"layer": "界线", "east": 100, "name": "东移"}"""))
+        val east = positions(features("东移").single())
+        // 1° of longitude at 30° N is about 96 486 m.
+        assertEquals(114.0 + 100 / 96486.0, east[0].first, 1e-6)
+        assertEquals(30.0, east[0].second, 1e-6)
+        output(run(AnalysisActions.MOVE, """{"layer": "界线", "degrees": 90, "name": "转"}"""))
+        val (west, eastEnd) = positions(features("转").single())
+        assertEquals(114.0005, west.first, 1e-7, "turned about its middle")
+        assertEquals(114.0005, eastEnd.first, 1e-7)
+        // Clockwise: the east end goes south. About 96.5 m long, 1° of latitude about 110 852 m.
+        assertEquals(96.486 / 110852, west.second - eastEnd.second, 1e-6)
+        assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.MOVE, """{"layer": "界线", "scale": 0}""")))
+        assertEquals(1, features("界线").size, "the layer stays as it is")
+    }
 }

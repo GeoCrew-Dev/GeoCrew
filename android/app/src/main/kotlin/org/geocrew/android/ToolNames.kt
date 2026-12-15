@@ -29,6 +29,8 @@ object ToolNames {
         AnalysisActions.POINTS_TO_LINE to R.string.analysis_points_to_line,
         AnalysisActions.VERTICES to R.string.analysis_vertices,
         AnalysisActions.SPLIT_LINES to R.string.analysis_split_lines,
+        AnalysisActions.BOUNDS to R.string.analysis_bounds,
+        AnalysisActions.MOVE to R.string.analysis_move,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -65,6 +67,13 @@ object ToolNames {
         "${AnalysisActions.SPLIT_LINES}/metres" to R.string.analysis_param_split_metres,
         "points" to R.string.analysis_param_split_points,
         "within" to R.string.analysis_param_split_within,
+        "${AnalysisActions.BOUNDS}/how" to R.string.analysis_param_bounds_how,
+        "whole" to R.string.analysis_param_whole,
+        "east" to R.string.analysis_param_east,
+        "north" to R.string.analysis_param_north,
+        "degrees" to R.string.analysis_param_degrees,
+        "scale" to R.string.analysis_param_scale,
+        "about_layer" to R.string.analysis_param_about_layer,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
@@ -74,6 +83,10 @@ object ToolNames {
         "how/length" to R.string.analysis_option_split_length,
         "how/points" to R.string.analysis_option_split_points,
         "how/segments" to R.string.analysis_option_split_segments,
+        "${AnalysisActions.BOUNDS}/how/box" to R.string.analysis_option_bounds_box,
+        "${AnalysisActions.BOUNDS}/how/rotated" to R.string.analysis_option_bounds_rotated,
+        "${AnalysisActions.BOUNDS}/how/hull" to R.string.analysis_option_bounds_hull,
+        "${AnalysisActions.BOUNDS}/how/circle" to R.string.analysis_option_bounds_circle,
     )
 
     /** Why a tool did not run, in words, by failure code; too_wide's words take the layer's name. */
@@ -96,6 +109,7 @@ object ToolNames {
         AnalysisActions.NO_FIELD to R.string.tool_failed_no_field,
         AnalysisActions.NOT_LINES to R.string.tool_failed_not_lines,
         AnalysisActions.NO_LINES to R.string.tool_failed_no_lines,
+        AnalysisActions.FLAT to R.string.tool_failed_flat,
     )
 
     /** The name of [tool]'s parameter [name]. */
