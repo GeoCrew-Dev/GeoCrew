@@ -636,6 +636,11 @@
     <string name="layer_kind_mixed">混合</string>
     <string name="layer_export">导出</string>
     <string name="layer_export_title">导出「%1$s」</string>
+    <string name="export_all">全部</string>
+    <string name="export_in_view">地图上看得到的范围</string>
+    <plurals name="export_picked_title">
+        <item quantity="other">导出选中的 %d 个要素</item>
+    </plurals>
     <string name="layer_move_to_group">移到分组</string>
     <string name="layer_snap">吸附到这个图层</string>
     <string name="layer_move_title">把「%1$s」移到</string>
@@ -819,6 +824,7 @@
     <string name="failure_not_found">找不到了，可能已被删除或移走</string>
     <string name="failure_outside">同勘读不到这个位置的文件</string>
     <string name="failure_gpx">GPX 只能存点和线</string>
+    <string name="failure_nothing_to_export">没有要导出的要素：筛选条件或者选的范围把它们都去掉了</string>
     <string name="failure_online_project">这个团队的数据不能带出应用</string>
     <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
     <string name="failure_linked">这个工程已经共享给团队了</string>

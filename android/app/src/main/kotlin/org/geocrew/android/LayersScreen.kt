@@ -1014,13 +1014,15 @@ fun LayersScreen(
             title = stringResource(R.string.layer_export_title, layer.name),
             geometry = layer.geometry,
             wholeProject = false,
-            onPick = { format ->
+            viewable = graph.views[project] != null,
+            onPick = { format, inView ->
                 exporting = null
                 scope.launch {
                     val params = buildJsonObject {
                         put("format", format.id)
                         put("layer", layer.name)
                         put("language", AppLanguage.speaking(context))
+                        if (inView) graph.views[project]?.let { v -> putJsonArray("view") { v.forEach { add(it) } } }
                     }
                     val done = graph.invoke(Workspace.EXPORT, params)
                     if (done is Outcome.Done) {

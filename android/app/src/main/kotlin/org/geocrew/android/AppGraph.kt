@@ -85,6 +85,9 @@ class AppGraph(private val app: Application) {
     /** Where each project's map was looking, for the next visit in this session. */
     val cameras = HashMap<String, CameraPosition>()
 
+    /** The part of each project's map on the screen when it was last left (west, south, east, north), for exporting what is in it. */
+    val views = HashMap<String, List<Double>>()
+
     /** What the map shows when it comes back, as asked from the layers page or a table; it is taken once. */
     var zoomTo: Zoom? = null
 
