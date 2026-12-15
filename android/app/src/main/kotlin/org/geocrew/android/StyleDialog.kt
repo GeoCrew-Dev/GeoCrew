@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.MathContext
+import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonArray
@@ -275,9 +276,19 @@ fun rampColor(ramp: List<Color>, t: Float): Color {
 fun recolored(ranges: List<StyleRange>, ramp: List<Color>): List<StyleRange> =
     ranges.mapIndexed { i, r -> r.copy(color = rampColor(ramp, if (ranges.size == 1) 0f else i.toFloat() / (ranges.lastIndex))) }
 
-/** The bounds of [ranges] as people read them, lowest first, to change by hand. */
-fun boundsOf(ranges: List<StyleRange>): List<String> =
-    if (ranges.isEmpty()) emptyList() else (listOf(ranges.first().from) + ranges.map { it.to }).map(::boundText)
+/**
+ * The bounds of [ranges] as people read them, lowest first, to change by
+ * hand. The outermost two are shortened outwards, so the least and the
+ * greatest value stay inside when nothing is changed.
+ */
+fun boundsOf(ranges: List<StyleRange>): List<String> {
+    if (ranges.isEmpty()) return emptyList()
+    fun outward(value: Double, way: RoundingMode) =
+        BigDecimal.valueOf(value).round(MathContext(BOUND_DIGITS, way)).stripTrailingZeros().toPlainString()
+    return listOf(outward(ranges.first().from, RoundingMode.FLOOR)) +
+        ranges.dropLast(1).map { boundText(it.to) } +
+        outward(ranges.last().to, RoundingMode.CEILING)
+}
 
 /**
  * Ranges from one bound typed by hand to the next ([texts], lowest first),
@@ -390,7 +401,10 @@ internal fun naturalBreaks(sorted: List<Double>, count: Int): List<Double> {
 fun rangeText(range: StyleRange): String = stringResource(R.string.style_range, boundText(range.from), boundText(range.to))
 
 /** A range's bound as people read it: up to six significant digits, no trailing zeros, never in exponent form. */
-fun boundText(value: Double): String = BigDecimal(value).round(MathContext(6)).stripTrailingZeros().toPlainString()
+fun boundText(value: Double): String = BigDecimal(value).round(MathContext(BOUND_DIGITS)).stripTrailingZeros().toPlainString()
+
+// How many significant digits a range's bound is shown with.
+private const val BOUND_DIGITS = 6
 
 // The palette in an order that puts unlike colours next to each other, for classes; no white or black.
 private val CLASS_COLORS = listOf(5, 0, 9, 14, 2, 7, 12, 16, 3, 10, 1, 13, 6, 18, 4, 11, 15, 8, 17).map { PALETTE[it] }
