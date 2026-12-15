@@ -1299,6 +1299,8 @@
     <string name="analysis_slope">坡度坡向</string>
     <string name="analysis_profile">高程剖面</string>
     <string name="analysis_zonal">按面统计高程</string>
+    <string name="analysis_climb">爬升、坡度和步行时间</string>
+    <string name="analysis_param_climb_metres">每隔多远读一次高程</string>
     <string name="analysis_param_profile_metres">每隔多远取一个点（地图上的水平距离）</string>
     <string name="analysis_param_layer">图层</string>
     <string name="analysis_param_name">新图层的名字</string>

@@ -337,6 +337,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_heights")
                 }
+                CLIMB -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 10.0
+                    if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    climbLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: "${layer}_climb")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -406,6 +414,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SLOPE = "analysis.slope"
         const val PROFILE = "analysis.profile"
         const val ZONAL = "analysis.zonal"
+        const val CLIMB = "analysis.climb"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1170,6 +1179,22 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "图斑", "raster": "高程", "name": "图斑_高程"}""",
             ),
+            spec(
+                CLIMB, "Climb, grade and walking time",
+                "Adds a copy of line layer [layer] with, from raster [raster] (a DEM in metres, its scale and offset applied) read " +
+                    "at each line's start, every [metres] metres along it and its end (each height weighed from the four pixels round " +
+                    "the place, so a line along a contour does not climb): the height at the start and end, the lowest and highest, " +
+                    "the climb and fall in all, the length in metres, the mean grade in percent (start to end over the length) and the " +
+                    "minutes to walk it there and back by Tobler's hiking function. Named [name] (the layer's name and _climb unless " +
+                    "given). A line with no height keeps them empty and is counted (off_raster). Refused (no_lines) for a layer with " +
+                    "no lines, (not_heights) for a raster of colours and (too_many) past $MAX_PROFILE_POINTS places: take a longer step",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 10},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "路线", "raster": "高程", "metres": 10, "name": "路线_爬升"}""",
+            ),
         )
 
         /** Each tool's menu group. */
@@ -1183,7 +1208,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */

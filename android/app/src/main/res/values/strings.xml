@@ -1354,6 +1354,8 @@
     <string name="analysis_slope">Slope and aspect</string>
     <string name="analysis_profile">Elevation profile</string>
     <string name="analysis_zonal">Elevation in areas</string>
+    <string name="analysis_climb">Climb, grade and walking time</string>
+    <string name="analysis_param_climb_metres">Read the height every</string>
     <string name="analysis_param_profile_metres">A point every (flat on the map)</string>
     <string name="analysis_param_layer">Layer</string>
     <string name="analysis_param_name">Name of the new layer</string>

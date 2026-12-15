@@ -1654,4 +1654,64 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun aLineAlongAContourOfASteepSlopeDoesNotClimbAndOneStraightUpItClimbsTheSlope() {
+        // A plane rising 30% towards 30° north of east, in UTM 50N with 30 m pixels, 150 by 150: the height of a pixel is the
+        // plane at its middle. Read pixel by pixel (the pixel each place lies in), a 3 km line across the slope along a
+        // contour, crossing pixels at a slant, climbed about 220 m in steps; weighed bilinearly it climbs nothing. A
+        // 1 km line straight up it rises 0.3 m a metre: 300 m.
+        val x0 = 400_000.0
+        val y0 = 4_400_000.0
+        val east = 0.3 * Math.cos(Math.toRadians(30.0))
+        val north = 0.3 * Math.sin(Math.toRadians(30.0))
+        fun plane(x: Double, y: Double) = 1000.0 + east * (x - x0) + north * (y - y0)
+        val dem = File(outside, "坡面.asc")
+        val text = StringBuilder("ncols 150\nnrows 150\nxllcorner $x0\nyllcorner $y0\ncellsize 30\nNODATA_value -9999\n")
+        for (r in 0 until 150) text.append((0 until 150).joinToString(" ") { c -> "%.4f".format(java.util.Locale.ROOT, plane(x0 + 30 * (c + 0.5), y0 + 4500 - 30 * (r + 0.5))) }).append("\n")
+        dem.writeText(text.toString())
+        File(outside, "坡面.prj").writeText(
+            """PROJCS["WGS_1984_UTM_Zone_50N",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],""" +
+                """PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],""" +
+                """PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",117.0],PARAMETER["Scale_Factor",0.9996],""" +
+                """PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]""",
+        )
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "爬升", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line", "srs": "EPSG:32650"}""")
+            run(Editing.START, """{"layer": "路线"}""")
+            // Along the contour, at right angles to the way it rises: (-sin 30°, cos 30°) for 3000 m.
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[402500.0, 4400500.0], [401000.0, ${4400500.0 + 3000 * Math.cos(Math.toRadians(30.0))}]]}, "properties": {"名称": "等高"}}""")
+            // Straight up it: (cos 30°, sin 30°) for 1000 m.
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[401000.0, 4401000.0], [${401000.0 + 1000 * Math.cos(Math.toRadians(30.0))}, 4401500.0]]}, "properties": {"名称": "直上"}}""")
+            run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[300000.0, 4400000.0], [300100.0, 4400000.0]]}, "properties": {"名称": "图外"}}""")
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.CLIMB, """{"layer": "路线", "raster": "坡面", "metres": 10}"""))
+            assertEquals("路线_climb", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("路线_climb").associateBy { value(it, "名称") }
+            fun number(line: String, field: String) = value(made.getValue(line), field)!!.toDouble()
+            assertTrue(number("等高", "累计爬升_米") < 0.01, "along the contour: ${number("等高", "累计爬升_米")} m")
+            assertTrue(number("等高", "累计下降_米") < 0.01, "along the contour: ${number("等高", "累计下降_米")} m")
+            assertEquals(plane(402500.0, 4400500.0), number("等高", "起点高程"), 1e-3)
+            // 3 km on the ground (UTM's scale here is a little under 1, so a little over 3000 m) at Tobler's level speed.
+            val length = number("等高", "长度_米")
+            assertTrue(length in 3000.0..3003.0, "$length")
+            assertEquals(length / 1000 / (6 * Math.exp(-0.175)) * 60, number("等高", "去程_分钟"), 0.01)
+            assertEquals(300.0, number("直上", "累计爬升_米"), 0.01)
+            assertEquals(0.0, number("直上", "累计下降_米"), 0.01)
+            assertEquals(300.0, number("直上", "终点高程") - number("直上", "起点高程"), 0.01)
+            assertEquals(30.0, number("直上", "平均坡度_百分比"), 0.05)
+            // Up 30% at 6 e^-1.225 km/h, down it at 6 e^-0.875.
+            assertEquals(1.0 / (6 * Math.exp(-1.225)) * 60, number("直上", "去程_分钟"), 0.05)
+            assertEquals(1.0 / (6 * Math.exp(-0.875)) * 60, number("直上", "返程_分钟"), 0.05)
+            assertNull(value(made.getValue("图外"), "累计爬升_米"))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }
