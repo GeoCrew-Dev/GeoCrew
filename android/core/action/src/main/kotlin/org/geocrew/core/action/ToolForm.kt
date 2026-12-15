@@ -53,13 +53,16 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
  * What a tool came to, as its dialog tells it: the new [layer]'s name, and how
  * many features were left out of it ([leftOut]) and why ([why], one of the
  * codes here or another a tool gives); [more] further layers made besides
- * it. Tools give it as {"layer", "left_out", "why"} besides anything else they
- * say, and a tool that makes several layers names them all in "layers".
+ * it; [estimate] when its positions are only estimated (a conversion PROJ
+ * can only estimate). Tools give it as {"layer", "left_out", "why"} besides
+ * anything else they say, a tool that makes several layers names them all in
+ * "layers", and "estimate": true says the last.
  */
-data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, val more: Int = 0) {
+data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, val more: Int = 0, val estimate: Boolean = false) {
     companion object {
         const val LAYER = "layer"
         const val LAYERS = "layers"
+        const val ESTIMATE = "estimate"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
 
@@ -99,6 +102,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, va
         /** Left out for having nothing in the field the tool works by (text or number). */
         const val BLANK = "blank"
 
+        /** Left out for a position PROJ cannot take to the CRS asked for. */
+        const val NOT_TRANSFORMED = "not_transformed"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count
@@ -110,7 +116,8 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, va
             val count = (o?.get(LEFT_OUT) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
             val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
             val made = (o?.get(LAYERS) as? JsonArray).orEmpty().count { (it as? JsonPrimitive)?.isString == true }
-            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0))
+            val estimate = (o?.get(ESTIMATE) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate)
         }
     }
 }
@@ -128,7 +135,8 @@ data class FormField(val name: String, val number: Boolean)
  *   of the three), line_or_area or dem;
  * - "x-field-of": a field of the layer that the named parameter is, with
  *   "x-field-type" number or text to take only those;
- * - "x-unit": the unit of a number, m or deg.
+ * - "x-unit": the unit of a number, m or deg;
+ * - "x-crs": true for a CRS, as GDAL reads one (EPSG:4547, WKT, a PROJ string).
  *
  * What the form holds is text for each slot, as typed or picked; [params]
  * gives the action's parameters once every slot is right.
@@ -164,6 +172,9 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
     /** On or off. */
     data class SwitchSlot(override val name: String, override val required: Boolean) : Slot
 
+    /** A CRS, picked from PROJ's (x-crs); its text is as GDAL reads it. */
+    data class CrsSlot(override val name: String, override val required: Boolean) : Slot
+
     /** Any text, such as the new layer's name. */
     data class TextSlot(override val name: String, override val required: Boolean) : Slot
 
@@ -180,6 +191,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
         val type = s.text("type")
         s.text("x-layer")?.let { return LayerSlot(name, required, it) }
         s.text("x-field-of")?.let { return FieldSlot(name, required, it, s.text("x-field-type")) }
+        if ((s["x-crs"] as? JsonPrimitive)?.booleanOrNull == true) return CrsSlot(name, required)
         (s["enum"] as? JsonArray)?.let { values -> return ChoiceSlot(name, required, values.mapNotNull { it as? JsonPrimitive }) }
         return when (type) {
             "number", "integer" -> NumberSlot(
@@ -222,7 +234,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
                 is ChoiceSlot -> default?.takeIf { it in slot.options }?.content ?: if (slot.required) slot.options.firstOrNull()?.content else null
                 is NumberSlot -> default?.takeIf { !it.isString }?.content
                 is SwitchSlot -> (default?.booleanOrNull ?: false).toString()
-                is TextSlot -> default?.contentOrNull
+                is CrsSlot, is TextSlot -> default?.contentOrNull
             }
             if (v != null) values[slot.name] = v
         }
@@ -266,7 +278,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
                 }
             }
             is SwitchSlot -> if (text == "true" || text == "false") null else Problem.NOT_OFFERED
-            is TextSlot -> null
+            is CrsSlot, is TextSlot -> null
         }
     }
 

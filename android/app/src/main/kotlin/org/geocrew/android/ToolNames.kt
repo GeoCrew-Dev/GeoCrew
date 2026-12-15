@@ -35,6 +35,7 @@ object ToolNames {
         AnalysisActions.GRID to R.string.analysis_grid,
         AnalysisActions.SINGLE_PARTS to R.string.analysis_single_parts,
         AnalysisActions.SPLIT_BY_FIELD to R.string.analysis_split_by_field,
+        AnalysisActions.REPROJECT to R.string.analysis_reproject,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -79,6 +80,7 @@ object ToolNames {
         "scale" to R.string.analysis_param_scale,
         "about_layer" to R.string.analysis_param_about_layer,
         "${AnalysisActions.GRID}/metres" to R.string.analysis_param_grid_metres,
+        "${AnalysisActions.REPROJECT}/srs" to R.string.analysis_param_reproject_srs,
         "${AnalysisActions.SPLIT_BY_FIELD}/field" to R.string.analysis_param_split_field,
         "${AnalysisActions.SPLIT_BY_FIELD}/name" to R.string.analysis_param_split_name,
         "raster" to R.string.analysis_param_raster,
@@ -110,6 +112,8 @@ object ToolNames {
         AnalysisActions.NO_CONTOURS to R.string.tool_failed_no_contours,
         AnalysisActions.TOO_MANY to R.string.tool_failed_too_many,
         AnalysisActions.TOO_MANY_LAYERS to R.string.tool_failed_too_many_layers,
+        AnalysisActions.SAME_CRS to R.string.tool_failed_same_crs,
+        AnalysisActions.UNKNOWN_CRS to R.string.tool_failed_unknown_crs,
         AnalysisActions.SAME_LAYER to R.string.tool_failed_same_layer,
         AnalysisActions.NOT_SAME_KIND to R.string.tool_failed_not_same_kind,
         AnalysisActions.NOT_POINTS to R.string.tool_failed_not_points,

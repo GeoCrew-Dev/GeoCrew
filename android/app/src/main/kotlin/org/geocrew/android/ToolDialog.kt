@@ -64,6 +64,7 @@ fun ToolDialog(
     onDismiss: () -> Unit,
     label: @Composable (String) -> String = { it },
     option: @Composable (slot: String, option: String) -> String = { _, o -> o },
+    crsField: @Composable (label: String, srs: String, onPick: (String) -> Unit) -> Unit = { l, s, pick -> PlainCrsField(l, s, pick) },
 ) {
     val form = remember(spec, layers) { ToolForm(spec, layers) }
     var values by remember(form) { mutableStateOf(form.start()) }
@@ -97,11 +98,12 @@ fun ToolDialog(
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
+                    if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     for (slot in form.slots) {
-                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }) { values = form.change(values + (slot.name to it)) }
+                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { values = form.change(values + (slot.name to it)) }
                     }
                 }
             }
@@ -144,6 +146,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.NOT_POINT -> stringResource(R.string.tool_left_out_not_point)
     ToolResult.SAME_SPOT -> stringResource(R.string.tool_left_out_same_spot)
     ToolResult.BLANK -> stringResource(R.string.tool_left_out_blank)
+    ToolResult.NOT_TRANSFORMED -> stringResource(R.string.tool_left_out_not_transformed)
     else -> stringResource(R.string.tool_left_out_other)
 }
 
@@ -156,6 +159,7 @@ private fun ToolSlot(
     values: Map<String, String>,
     name: String,
     option: @Composable (String) -> String,
+    crsField: @Composable (label: String, srs: String, onPick: (String) -> Unit) -> Unit,
     change: (String) -> Unit,
 ) {
     val text = values[slot.name].orEmpty()
@@ -197,6 +201,7 @@ private fun ToolSlot(
             Text(name, Modifier.weight(1f))
             Switch(checked = text == "true", onCheckedChange = { change(it.toString()) })
         }
+        is ToolForm.CrsSlot -> crsField(name, text, change)
         is ToolForm.TextSlot -> OutlinedTextField(
             value = text,
             onValueChange = change,
@@ -207,6 +212,12 @@ private fun ToolSlot(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+// A CRS typed as text (EPSG:4547, WKT, a PROJ string), where no picker is given.
+@Composable
+private fun PlainCrsField(label: String, srs: String, onPick: (String) -> Unit) {
+    OutlinedTextField(value = srs, onValueChange = onPick, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
 }
 
 /** A number's unit as the user reads it: metres or degrees; any other as the tool gave it. */
