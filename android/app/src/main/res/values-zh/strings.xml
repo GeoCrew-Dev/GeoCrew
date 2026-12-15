@@ -1112,6 +1112,22 @@
     <string name="unit_metres_short">米</string>
     <string name="unit_degrees_short">°</string>
     <!-- 分析工具（ADR 0017）、它们在菜单里的分组和参数。 -->
+    <string name="tool_failed_unsaved">先保存或放弃图层的修改</string>
+    <string name="tool_failed_out_of_range">有个数字超出了这个工具能用的范围</string>
+    <string name="tool_failed_nothing">图层里没有已保存、有位置的要素</string>
+    <string name="tool_failed_too_wide">%1$s 有要素离其余要素的中间超过 500 公里，是不是有个点的坐标填错了？</string>
+    <string name="tool_failed_no_crs">有图层没说明坐标系</string>
+    <string name="tool_failed_not_areas">那个面图层里没有面</string>
+    <string name="tool_failed_nothing_inside">没有要素落在面里</string>
+    <string name="tool_failed_nothing_outside">全都在面里，擦完什么也不剩</string>
+    <string name="tool_failed_not_heights">这个栅格是颜色，不是高程</string>
+    <string name="tool_failed_no_contours">最低和最高高程之间一条等高线也没有，把等高距改小一点</string>
+    <string name="tool_failed_too_many">点会太多：先裁小一点，或者把间距加大</string>
+    <string name="tool_failed_same_layer">要选两个不同的图层</string>
+    <string name="tool_failed_not_same_kind">两个图层的图形不是一种，比如一个是点、一个是线</string>
+    <string name="tool_failed_not_points">这个图层里没有点</string>
+    <string name="tool_failed_no_match">一个也没对上</string>
+    <string name="tool_failed_no_field">图层里没有这个字段</string>
     <string name="analysis_group_overlay">叠加</string>
     <string name="analysis_group_geometry">几何</string>
     <string name="analysis_group_check">检查</string>
