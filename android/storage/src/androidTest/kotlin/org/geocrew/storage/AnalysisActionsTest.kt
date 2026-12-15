@@ -1937,4 +1937,50 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun aFoldHingeComesFromBothLimbsAndOneLimbGivesNone() {
+        // 背斜: beds that all hold a line plunging 20° to 090 (a bed dipping towards dd holds it where tan 20° = tan dip ×
+        // cos(dd − 90)), on both limbs: the hinge is 090/20. 单斜: ten beds within two degrees of 120/40, one limb: no point,
+        // its ten beds counted. A layer of one limb alone is refused.
+        fun holding(dd: Double) = Math.toDegrees(Math.atan(Math.tan(Math.toRadians(20.0)) / Math.cos(Math.toRadians(dd - 90))))
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "褶皱", "language": "zh"}""")
+            for (layer in listOf("产状", "单斜层")) {
+                run(Workspace.LAYER_CREATE, """{"name": "$layer", "language": "zh"}""")
+                run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "倾向", "type": "real"}""")
+                run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "倾角", "type": "real"}""")
+                run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "褶皱", "type": "string"}""")
+            }
+            // Edited only once both have their fields: adding a field opens the project again.
+            for (layer in listOf("产状", "单斜层")) run(Editing.START, """{"layer": "$layer"}""")
+            var x = 114.0
+            fun add(layer: String, group: String, dd: Double, dip: Double) {
+                x += 0.0001
+                run(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [$x, 30.0]}, "properties": {"褶皱": "$group", "倾向": $dd, "倾角": $dip}}""")
+            }
+            for (dd in listOf(30.0, 150.0, 10.0, 170.0, 90.0, 61.7)) add("产状", "背斜", dd, holding(dd))
+            for (i in 0 until 10) {
+                val dd = 120.0 + (i % 3 - 1) * 1.7
+                val dip = 40.0 + (i % 4 - 1.5) * 0.9
+                add("产状", "单斜", dd, dip)
+                add("单斜层", "单斜", dd, dip)
+            }
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.FOLD_AXIS, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱"}"""))
+            assertEquals("产状_hinge", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(10, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.ONE_LIMB, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("产状_hinge").associateBy { value(it, "褶皱") }
+            assertEquals(setOf("背斜"), made.keys)
+            assertEquals(6.0, value(made.getValue("背斜"), "个数")!!.toDouble())
+            assertEquals(90.0, value(made.getValue("背斜"), "枢纽倾伏向")!!.toDouble(), 1e-6)
+            assertEquals(20.0, value(made.getValue("背斜"), "枢纽倾伏角")!!.toDouble(), 1e-6)
+            assertEquals(AnalysisActions.ONE_LIMB, failure(run(AnalysisActions.FOLD_AXIS, """{"layer": "单斜层", "dip_direction": "倾向", "dip": "倾角"}""")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

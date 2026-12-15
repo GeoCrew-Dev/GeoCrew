@@ -1253,6 +1253,7 @@
     <string name="tool_failed_no_holes">There\'s no hole to fill</string>
     <string name="tool_failed_no_small">No area is smaller than this</string>
     <string name="tool_failed_no_duplicates">No feature is the same as another</string>
+    <string name="tool_failed_one_limb">Only one limb, so no hinge can be found: these beds all dip about the same way, and both limbs are needed</string>
     <string name="tool_left_out_flat">they lie on one line or one spot, so no area goes round them</string>
     <string name="analysis_thiessen">Thiessen polygons</string>
     <string name="analysis_grid">Grid</string>
@@ -1278,6 +1279,7 @@
     <string name="tool_left_out_short">the line is shorter than that</string>
     <string name="tool_left_out_off_raster">off the raster</string>
     <string name="tool_left_out_no_data">the raster has no value there</string>
+    <string name="tool_left_out_one_limb">only one limb, so no hinge can be found</string>
     <string name="tool_left_out_duplicate">it was the same as one before it</string>
     <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Use local conversion parameters where you need them exact.</string>
     <string name="analysis_parallel">Parallel lines</string>
@@ -1363,6 +1365,7 @@
     <string name="analysis_route">Quickest way on foot</string>
     <string name="analysis_apparent_dip">Apparent dip</string>
     <string name="analysis_attitude_mean">Mean attitude</string>
+    <string name="analysis_fold_axis">Fold hinge</string>
     <string name="analysis_param_by">Group by field (leave empty for one of all)</string>
     <string name="analysis_param_dip_direction">Dip direction field</string>
     <string name="analysis_param_dip">Dip field</string>
