@@ -2036,17 +2036,13 @@ fun MapScreen(
         )
     }
     dropping?.let { m ->
-        AppDialog(
-            onDismissRequest = { dropping = null },
-            title = { Text(stringResource(R.string.move_drops_title)) },
-            text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    dropping = null
-                    move(m)
-                }) { Text(stringResource(R.string.move_anyway)) }
+        MoveDropsDialog(
+            m.to, m.lost,
+            onMove = {
+                dropping = null
+                move(m)
             },
-            dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { dropping = null },
         )
     }
     if (naming) {
@@ -2253,65 +2249,44 @@ fun MapScreen(
         }
     }
     if (discardingTrack) {
-        AppDialog(
-            onDismissRequest = { discardingTrack = false },
-            title = { Text(stringResource(R.string.track_discard_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    discardingTrack = false
-                    graph.tracks.discard()
-                }) { Text(stringResource(R.string.track_discard), color = MaterialTheme.colorScheme.error) }
+        DiscardTrackDialog(
+            onDiscard = {
+                discardingTrack = false
+                graph.tracks.discard()
             },
-            dismissButton = { TextButton(onClick = { discardingTrack = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { discardingTrack = false },
         )
     }
     if (cancellingDrawing) {
-        AppDialog(
-            onDismissRequest = { cancellingDrawing = false },
-            title = { Text(stringResource(R.string.draw_drop_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    cancellingDrawing = false
-                    drawing = null
-                }) { Text(stringResource(R.string.draw_drop), color = MaterialTheme.colorScheme.error) }
+        DropDrawingDialog(
+            onDrop = {
+                cancellingDrawing = false
+                drawing = null
             },
-            dismissButton = { TextButton(onClick = { cancellingDrawing = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { cancellingDrawing = false },
         )
     }
     if (droppingDrawing) {
-        AppDialog(
-            onDismissRequest = { droppingDrawing = false },
-            title = { Text(stringResource(R.string.draw_drop_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    droppingDrawing = false
-                    drawing = null
-                    requestLeave()
-                }) { Text(stringResource(R.string.draw_drop), color = MaterialTheme.colorScheme.error) }
+        DropDrawingDialog(
+            onDrop = {
+                droppingDrawing = false
+                drawing = null
+                requestLeave()
             },
-            dismissButton = { TextButton(onClick = { droppingDrawing = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { droppingDrawing = false },
         )
     }
     if (leaving) {
-        AppDialog(
-            onDismissRequest = { leaving = false },
-            title = { Text(stringResource(R.string.unsaved_title)) },
-            text = { Text(stringResource(R.string.unsaved_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    leaving = false
-                    once { if (act(Editing.SAVE_ALL, NONE)) close() }
-                }) { Text(stringResource(R.string.save)) }
+        UnsavedDialog(
+            onSave = {
+                leaving = false
+                once { if (act(Editing.SAVE_ALL, NONE)) close() }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = {
-                        leaving = false
-                        once { if (act(Editing.DISCARD_ALL, NONE)) close() }
-                    }) { Text(stringResource(R.string.dont_save), color = MaterialTheme.colorScheme.error) }
-                }
+            onDiscard = {
+                leaving = false
+                once { if (act(Editing.DISCARD_ALL, NONE)) close() }
             },
+            onDismiss = { leaving = false },
         )
     }
     if (ai) {
@@ -2338,33 +2313,17 @@ fun MapScreen(
     }
     exported?.let { file ->
         val title = stringResource(R.string.share_title)
-        AppDialog(
-            onDismissRequest = { exported = null },
-            icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(exportedText(file.path, lostInGbk)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    exported = null
-                    share(context, file, title)
-                }) { Text(stringResource(R.string.share)) }
+        ExportedDialog(
+            exportedText(file.path, lostInGbk),
+            onShare = {
+                exported = null
+                share(context, file, title)
             },
-            dismissButton = { TextButton(onClick = { exported = null }) { Text(stringResource(R.string.ok)) } },
+            onDismiss = { exported = null },
         )
     }
-    failure?.let { message ->
-        AppDialog(
-            onDismissRequest = { failure = null },
-            confirmButton = { TextButton(onClick = { failure = null }) { Text(stringResource(R.string.ok)) } },
-            text = { Text(message) },
-        )
-    }
-    gone?.let { message ->
-        AppDialog(
-            onDismissRequest = onBack,
-            confirmButton = { TextButton(onClick = onBack) { Text(stringResource(R.string.ok)) } },
-            text = { Text(message) },
-        )
-    }
+    failure?.let { message -> MessageDialog(message) { failure = null } }
+    gone?.let { message -> MessageDialog(message, onBack) }
 }
 
 /** A point on its way to layer [to], and the fields whose values it would leave behind. */
