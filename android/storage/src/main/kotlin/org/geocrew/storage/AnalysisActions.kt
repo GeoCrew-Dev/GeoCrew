@@ -14,6 +14,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.project.Contours
 
 /**
  * The analysis tools (ADR 0017): each makes a new layer of the open project
@@ -34,6 +35,9 @@ class AnalysisActions(private val workspace: Workspace) {
             if (project.layers.none { it.name == layer }) return ActionResult.Failed(NO_LAYER, "there is no layer $layer")
             if (workspace.editing.isModified(layer)) return ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
         }
+        (p["raster"] as? JsonPrimitive)?.contentOrNull?.let { raster ->
+            if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
+        }
         val made = try {
             when (id) {
                 BUFFER -> {
@@ -48,6 +52,12 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     clipLayer(project, layer, p.getValue("area").jsonPrimitive.content, p.text("name") ?: "${layer}_clip")
                 }
+                CONTOUR -> {
+                    val raster = p.getValue("raster").jsonPrimitive.content
+                    val interval = p.getValue("interval").jsonPrimitive.double
+                    if (!(interval > 0 && interval.isFinite())) return ActionResult.Failed(OUT_OF_RANGE, "interval is more than 0")
+                    contourLayer(project, raster, interval, p.text("field") ?: "elevation", p.text("name") ?: "${raster}_contours")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -58,6 +68,12 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NOT_AREAS, e.message ?: "no areas")
         } catch (e: NothingInside) {
             return ActionResult.Failed(NOTHING_INSIDE, e.message ?: "nothing inside")
+        } catch (e: NotHeights) {
+            return ActionResult.Failed(NOT_HEIGHTS, e.message ?: "not heights")
+        } catch (e: NoContours) {
+            return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
+        } catch (e: TooManyVertices) {
+            return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
@@ -71,6 +87,7 @@ class AnalysisActions(private val workspace: Workspace) {
     companion object {
         const val BUFFER = "analysis.buffer"
         const val CLIP = "analysis.clip"
+        const val CONTOUR = "analysis.contour"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -87,7 +104,8 @@ class AnalysisActions(private val workspace: Workspace) {
         /**
          * Failure codes: no project, no such layer or tool, unsaved edits, a
          * number out of range, nothing to work on, too wide to measure, no
-         * CRS, a layer to clip by with no areas, nothing within the areas.
+         * CRS, a layer to clip by with no areas, nothing within the areas, a
+         * raster that is not heights, no contour level, too many vertices.
          */
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
@@ -99,6 +117,9 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_CRS = "no_crs"
         const val NOT_AREAS = "not_areas"
         const val NOTHING_INSIDE = "nothing_inside"
+        const val NOT_HEIGHTS = "not_heights"
+        const val NO_CONTOURS = "no_contours"
+        const val TOO_MANY = "too_many"
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area")
@@ -134,10 +155,24 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "断层", "area": "工作区", "name": "工作区内的断层"}""",
             ),
+            spec(
+                CONTOUR, "Contours",
+                "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
+                    "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
+                    "(numbered when taken; the raster's name and _contours unless given). Refused (not_heights) for a raster of colours, " +
+                    "(no_contours) when no level lies between its lowest and highest heights, and (too_many) when they would come to more " +
+                    "than ${Contours.MAX_VERTICES} vertices: clip the DEM or take a larger interval",
+                """{"type": "object", "additionalProperties": false, "required": ["raster", "interval"], "properties": {
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "interval": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "default": 10},
+                    "field": {"type": "string", "default": "elevation"},
+                    "name": {"type": "string"}}}""",
+                """{"raster": "高程", "interval": 20, "field": "高程", "name": "等高线20米"}""",
+            ),
         )
 
         /** Each tool's menu group. */
-        val GROUPS: Map<String, String> = mapOf(BUFFER to GEOMETRY, CLIP to OVERLAY)
+        val GROUPS: Map<String, String> = mapOf(BUFFER to GEOMETRY, CLIP to OVERLAY, CONTOUR to ELEVATION)
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
             put(ToolResult.LAYER, JsonPrimitive(made.layer.name))
