@@ -299,4 +299,26 @@ class EditActionsTest {
         assertIs<Outcome.Done>(run(DELETE, """{"layer": "points", "fid": $a}"""))
         assertTrue(registry.canUndo(Editing.scope("points")))
     }
+
+    @Test
+    fun aDeletionOfSeveralCutShortByTheJournalLeavesAllOfThem() = runTest {
+        val store = FakeStore()
+        val (a, b) = store.put("a") to store.put("b")
+        val kept = MemoryJournal()
+        var left = Int.MAX_VALUE
+        // The second line cannot be written, as with no space left; later ones can.
+        val journal = object : Journal by kept {
+            override fun append(entry: JournalEntry) {
+                if (--left == 0) throw java.io.IOException("no space left")
+                kept.append(entry)
+            }
+        }
+        val registry = ActionRegistry().apply { Editing { EditTarget(store, journal) }.actions.forEach(::register) }
+        registry.invoke(Caller.USER, Editing.START, json("""{"layer": "points"}"""))
+        left = 2
+        assertIs<Outcome.Failed>(registry.invoke(Caller.USER, Editing.DELETE, json("""{"layer": "points", "fids": [$a, $b]}""")))
+        val restarted = EditBuffer(store, kept).apply { recover() }
+        assertEquals(2, restarted.features().size, "neither is gone")
+        assertFalse(registry.canUndo(Editing.scope("points")))
+    }
 }

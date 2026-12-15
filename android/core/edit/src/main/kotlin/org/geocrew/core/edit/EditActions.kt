@@ -193,8 +193,9 @@ class Editing(
                         return refused
                     }
                 }
-            } catch (e: IllegalArgumentException) {
-                takeBack()
+            } catch (e: Exception) {
+                // A journal that cannot be written (no space left) ends it half way too.
+                runCatching { takeBack() }.exceptionOrNull()?.let(e::addSuppressed)
                 throw e
             }
             val undo = Undo(
@@ -277,8 +278,8 @@ class Editing(
             val edits = ArrayList<Edit>()
             try {
                 for (fid in fids) edits += buffer.delete(fid)
-            } catch (e: IllegalArgumentException) {
-                edits.asReversed().forEach(buffer::revert)
+            } catch (e: Exception) {
+                runCatching { edits.asReversed().forEach(buffer::revert) }.exceptionOrNull()?.let(e::addSuppressed)
                 if (e is ReadOnlyLayer) return ActionResult.Failed("read-only", e.message.orEmpty())
                 throw e
             }
