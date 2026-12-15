@@ -333,6 +333,10 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     profileLayer(project, layer, raster, metres, p.text("field") ?: raster, p.text("name") ?: "${layer}_profile")
                 }
+                ZONAL -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_heights")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -352,6 +356,8 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
         } catch (e: TooManyPoints) {
+            return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: TooManyPixels) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
         } catch (e: NoHoles) {
             return ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
@@ -399,6 +405,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SAMPLE = "analysis.sample"
         const val SLOPE = "analysis.slope"
         const val PROFILE = "analysis.profile"
+        const val ZONAL = "analysis.zonal"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1149,6 +1156,20 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "剖面线", "raster": "高程", "metres": 20, "field": "高程", "name": "剖面线_剖面"}""",
             ),
+            spec(
+                ZONAL, "Elevation in areas",
+                "Adds a copy of area layer [layer] with figures of raster [raster] (a DEM, its scale and offset applied) over the " +
+                    "pixels whose middles lie within each area, not in its holes: how many have a value, the lowest, the highest, " +
+                    "the difference between them and the mean, in fields pixels, min, max, range and mean (像元数, 最小值, 最大值, " +
+                    "高差, 平均值 in Chinese). Named [name] (the layer's name and _heights unless given). An area holding no pixel " +
+                    "middle with a value keeps a count of 0 and is counted (off_raster). Refused (not_areas) for a layer with no " +
+                    "areas, (not_heights) for a raster of colours and (too_many) past $MAX_ZONE_PIXELS pixels: use a coarser DEM",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "area"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "图斑", "raster": "高程", "name": "图斑_高程"}""",
+            ),
         )
 
         /** Each tool's menu group. */
@@ -1162,7 +1183,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
