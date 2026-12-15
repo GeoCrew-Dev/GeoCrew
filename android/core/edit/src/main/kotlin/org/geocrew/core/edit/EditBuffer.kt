@@ -433,10 +433,12 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
 
     // Each change adds a whole slot to the journal, so a long edit of a few features would make it grow without end.
     // Once it holds many more lines than there are edited features, it is written again as the buffer stands, in one
-    // step (a crash keeps the old journal or the new, both whole). Never during a save, whose mark must stay.
+    // step (a crash keeps the old journal or the new, both whole). Never during a save, whose mark must stay. The change
+    // it comes after is made and in the journal already, so a journal that cannot be written again now is no failure of
+    // the change: the long one stays, and it is tried again some changes later.
     private fun compact() {
         if (saving || stale || lines < COMPACT_AFTER || lines < slots.size * 4) return
-        journal.rewrite(slots.map { (fid, slot) -> JournalEntry.Set(fid, slot) })
+        runCatching { journal.rewrite(slots.map { (fid, slot) -> JournalEntry.Set(fid, slot) }) }
         lines = slots.size
     }
 
