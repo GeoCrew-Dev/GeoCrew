@@ -21,6 +21,17 @@ class LabelFieldTest {
     }
 
     @Test
+    fun aFeatureGoesByItsNameFieldElseByWhatTheMapShows() {
+        val imported = Json.parseToJsonElement("""{"fields": [{"name": "name", "type": "string"}, {"name": "岩性", "type": "string"}], "features": []}""").jsonObject
+        val point = Json.parseToJsonElement("""{"点名": "D014", "name": "D014", "岩性": "灰岩", "空": " "}""").jsonObject
+        assertEquals("D014", featureName(point, collection, "岩性"), "its name, whatever labels it")
+        assertEquals("D014", featureName(point, imported, "name"), "no name field of a template's: the label")
+        assertNull(featureName(point, imported, null))
+        assertNull(featureName(point, imported, "空"), "a blank one says nothing")
+        assertNull(featureName(null, collection, "岩性"))
+    }
+
+    @Test
     fun labelsCanBeOff() {
         assertNull(labelField(LayerStyle(Color.Black, label = ""), collection))
     }
