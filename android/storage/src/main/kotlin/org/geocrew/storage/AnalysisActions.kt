@@ -201,6 +201,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     repairGeometryLayer(project, layer, p.text("name") ?: "${layer}_valid")
                 }
+                FILL_HOLES, DROP_SMALL -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val below = (p["below"] as? JsonPrimitive)?.doubleOrNull
+                    if (below != null && !(below > 0 && below <= MAX_AREA_SQUARE_METRES) || below == null && id == DROP_SMALL) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "below is more than 0 and at most ${MAX_AREA_SQUARE_METRES.toInt()} m²")
+                    }
+                    if (id == FILL_HOLES) fillHolesLayer(project, layer, below, p.text("name") ?: "${layer}_filled")
+                    else dropSmallAreasLayer(project, layer, below!!, p.text("name") ?: "${layer}_large")
+                }
                 REPROJECT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
@@ -235,6 +244,10 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: NoHoles) {
+            return ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
+        } catch (e: NoSmallAreas) {
+            return ActionResult.Failed(NO_SMALL, e.message ?: "no small area")
         } catch (e: AllValid) {
             return ActionResult.Failed(ALL_VALID, e.message ?: "nothing wrong")
         } catch (e: SameCrs) {
@@ -297,6 +310,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val PARALLEL = "analysis.parallel"
         const val CHECK_GEOMETRY = "analysis.check_geometry"
         const val REPAIR_GEOMETRY = "analysis.repair_geometry"
+        const val FILL_HOLES = "analysis.fill_holes"
+        const val DROP_SMALL = "analysis.drop_small"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -358,11 +373,17 @@ class AnalysisActions(private val workspace: Workspace) {
         /** Every checked line and area is valid. */
         const val ALL_VALID = "all_valid"
 
+        /** No hole is to be filled. */
+        const val NO_HOLES = "no_holes"
+
+        /** No area is under the size given. */
+        const val NO_SMALL = "no_small"
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES, FLAT, ALL_VALID,
+            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -721,6 +742,30 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "地块", "name": "地块_修复"}""",
             ),
             spec(
+                FILL_HOLES, "Fill holes",
+                "Adds a layer: the saved features of [layer] with the holes of their areas filled, only those under [below] " +
+                    "square metres (on the ellipsoid) when given, the rest of each shape and the values as they were, named " +
+                    "[name] (the layer's name and _filled unless given). Other features go along as they are. Refused " +
+                    "(not_areas) for a layer of no areas and (no_holes) when no hole is to be filled",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "area"},
+                    "below": {"type": "number", "x-unit": "m2", "exclusiveMinimum": 0, "maximum": ${MAX_AREA_SQUARE_METRES.toInt()}},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "below": 500, "name": "地块_填孔"}""",
+            ),
+            spec(
+                DROP_SMALL, "Remove small areas",
+                "Adds a layer: the saved features of [layer] less each area (a polygon or a part of a multipolygon) under " +
+                    "[below] square metres, holes taken off, on the ellipsoid, such as the specks an overlay leaves, named [name] " +
+                    "(the layer's name and _large unless given). A feature with no area left is not copied and is counted (small); " +
+                    "other features go along. Refused (not_areas) for a layer of no areas and (no_small) when none is under below",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "below"], "properties": {
+                    "layer": {"type": "string", "x-layer": "area"},
+                    "below": {"type": "number", "x-unit": "m2", "exclusiveMinimum": 0, "maximum": ${MAX_AREA_SQUARE_METRES.toInt()}, "default": 100},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "图斑", "below": 50, "name": "图斑_去碎"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -745,7 +790,7 @@ class AnalysisActions(private val workspace: Workspace) {
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
-            CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK,
+            CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK,
             CONTOUR to ELEVATION,
         )
 
