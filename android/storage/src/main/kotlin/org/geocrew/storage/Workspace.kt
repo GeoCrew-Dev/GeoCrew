@@ -211,7 +211,9 @@ class Workspace(private val projects: Projects) {
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
-                "language (zh or en) names the coordinate columns of CSV and Excel",
+                "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
+                "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
+                "nothing left fails with nothing_to_export",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -229,6 +231,18 @@ class Workspace(private val projects: Projects) {
             }
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             val layers = if (layer == null) project.layers else listOf(requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" })
+            val view = (p["view"] as? JsonArray)?.let { v ->
+                val n = v.map { (it as? JsonPrimitive)?.doubleOrNull ?: Double.NaN }
+                require(n.size == 4 && n.all(Double::isFinite) && n[0] <= n[2] && n[1] <= n[3]) { "view is west, south, east, north" }
+                org.geocrew.core.project.Shapes.Box(n[0], n[1], n[2], n[3])
+            }
+            val picked = (p["fids"] as? JsonArray)?.let { f ->
+                require(layer != null) { "fids are of one layer: give layer" }
+                f.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
+            }
+            // Cut down to what goes: through a copy, so every format gets the same; null when all of it goes.
+            val keep = ExportParts.of(project, layers, view, picked)
+            if (keep != null && keep.values.all(Set<Long>::isEmpty)) return@WorkspaceAction ActionResult.Failed(NOTHING_TO_EXPORT, "no feature is left to export")
             // GDAL makes nothing of a GeoPackage without layers, as a new project is.
             if (format != ExportFormat.GPKG && project.layers.isEmpty()) return@WorkspaceAction ActionResult.Failed("empty", "the project has no layers")
             if (format == ExportFormat.GPX && layers.none(Gpx(project)::holds)) {
@@ -241,7 +255,8 @@ class Workspace(private val projects: Projects) {
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
                 exports.export(p, format, layer, language)
             }
-            val file = if (projects.isOnline(project.name)) projects.exportable(project, write) else write(project)
+            val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
+            val file = if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, write)
             ActionResult.Done(
                 buildJsonObject {
                     put("path", file.path)
@@ -929,6 +944,9 @@ class Workspace(private val projects: Projects) {
         /** A failure: GPX holds points and lines only. */
         const val GPX_SHAPES = "gpx_shapes"
 
+        /** A failure: the filter, the view or the fids picked leave no feature to export. */
+        const val NOTHING_TO_EXPORT = "nothing_to_export"
+
         /** A failure: an online project's data does not leave the app (ADR 0018). */
         const val ONLINE_PROJECT = "online_project"
 
@@ -1005,7 +1023,8 @@ class Workspace(private val projects: Projects) {
         )
         private val EXPORT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["format"], "properties": {"format": {"enum": ${ExportFormat.entries.joinToString(prefix = "[", postfix = "]") { "\"${it.id}\"" }}}, """ +
-                """"layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}}}""",
+                """"layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}, "view": {"type": "array", "items": {"type": "number"}}, """ +
+                """"fids": {"type": "array", "items": {"type": "integer"}}}}""",
         )
         private val LAYER_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],
