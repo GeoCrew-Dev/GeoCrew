@@ -62,6 +62,7 @@ object ToolNames {
         AnalysisActions.CLIMB to R.string.analysis_climb,
         AnalysisActions.RELIEF to R.string.analysis_relief,
         AnalysisActions.IDW to R.string.analysis_idw,
+        AnalysisActions.ROUTE to R.string.analysis_route,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
