@@ -663,6 +663,12 @@
     <string name="layer_kind_mixed">Mixed</string>
     <string name="layer_export">Export</string>
     <string name="layer_export_title">Export %1$s</string>
+    <string name="export_all">All of it</string>
+    <string name="export_in_view">What the map shows</string>
+    <plurals name="export_picked_title">
+        <item quantity="one">Export the %d feature picked</item>
+        <item quantity="other">Export the %d features picked</item>
+    </plurals>
     <string name="format_kml" translatable="false">KML</string>
     <string name="format_gpkg" translatable="false">GeoPackage</string>
     <string name="format_shp" translatable="false">Shapefile</string>
@@ -869,6 +875,7 @@
     <string name="failure_not_found">It\'s gone. It may have been deleted or moved</string>
     <string name="failure_outside">GeoCrew can\'t read files in this place</string>
     <string name="failure_gpx">GPX holds points and lines only</string>
+    <string name="failure_nothing_to_export">There is nothing to export: the filter or the part chosen leaves out every feature</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
     <string name="failure_linked">This project is already shared with a team</string>

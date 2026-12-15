@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,11 +72,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -198,6 +202,12 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var deleting by remember { mutableStateOf<List<Long>?>(null) }
     var moving by remember { mutableStateOf<List<Long>?>(null) }
     var dropping by remember { mutableStateOf<RowsMove?>(null) }
+    // Rows picked to export, the layer's kind of geometry for the formats, and the file written.
+    var exportingRows by remember { mutableStateOf<List<Long>?>(null) }
+    var geometry by remember { mutableStateOf<String?>(null) }
+    var exported by remember { mutableStateOf<java.io.File?>(null) }
+    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
+    val context = LocalContext.current
     // After rows were deleted or moved here, undo and redo stay at hand.
     var acted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -221,6 +231,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         val layers = drawLayers((opened as Outcome.Done).output.jsonObject["layers"]?.jsonArray.orEmpty().map { it.jsonObject }) { 0 }
         val mine = layers.firstOrNull { it.name == layer }
         others = layers.filter { it.visible && it.name != layer && sameKind(it.geometry, mine?.geometry) }
+        geometry = mine?.geometry
         val collection = listed.output.jsonObject
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
         filter = (collection["filter"] as? JsonPrimitive)?.contentOrNull
@@ -330,6 +341,9 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         }
                         IconButton(onClick = { moving = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Layers, stringResource(R.string.move_to_layer))
+                        }
+                        IconButton(onClick = { exportingRows = pickedRows }, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) {
+                            Icon(Icons.Rounded.SaveAlt, stringResource(R.string.layer_export))
                         }
                         IconButton(onClick = { deleting = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.delete))
@@ -526,6 +540,48 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 }) { Text(stringResource(R.string.move_anyway)) }
             },
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    exportingRows?.let { fids ->
+        // The rows picked, alone, in a format chosen from the list (ADR 0004).
+        ExportSheet(
+            title = pluralStringResource(R.plurals.export_picked_title, fids.size, fids.size),
+            geometry = geometry,
+            wholeProject = false,
+            onPick = { format, _ ->
+                exportingRows = null
+                scope.launch {
+                    val params = buildJsonObject {
+                        put("format", format.id)
+                        put("layer", layer)
+                        put("language", AppLanguage.speaking(context))
+                        putJsonArray("fids") { fids.forEach { add(it) } }
+                    }
+                    val done = graph.invoke(Workspace.EXPORT, params)
+                    if (done is Outcome.Done) {
+                        lostInGbk = unencodableOf(done.output.jsonObject)
+                        exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
+                    } else {
+                        problem = texts.of(done)
+                    }
+                }
+            },
+            onDismiss = { exportingRows = null },
+        )
+    }
+    exported?.let { file ->
+        val title = stringResource(R.string.share_title)
+        AppDialog(
+            onDismissRequest = { exported = null },
+            icon = { Icon(Icons.Rounded.SaveAlt, null) },
+            text = { Text(exportedText(file.path, lostInGbk)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    exported = null
+                    share(context, file, title)
+                }) { Text(stringResource(R.string.share)) }
+            },
+            dismissButton = { TextButton(onClick = { exported = null }) { Text(stringResource(R.string.ok)) } },
         )
     }
     problem?.let { message ->

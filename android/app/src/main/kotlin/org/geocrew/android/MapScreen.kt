@@ -780,7 +780,12 @@ fun MapScreen(
 
     // Where the map was is kept for the next visit.
     DisposableEffect(mapView) {
-        onDispose { mapView.getMapAsync { graph.cameras[project] = it.cameraPosition } }
+        onDispose {
+            mapView.getMapAsync {
+                graph.cameras[project] = it.cameraPosition
+                viewOf(it, mapView.width, mapView.height)?.let { v -> graph.views[project] = v }
+            }
+        }
     }
 
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
@@ -1786,8 +1791,15 @@ fun MapScreen(
     }
 
     // The whole project, in a format chosen from the list.
-    fun export(format: String) = once {
-        when (val outcome = graph.invoke(Workspace.EXPORT, buildJsonObject { put("format", format); put("language", AppLanguage.speaking(context)) })) {
+    // [inView]: only what shows on the screen now.
+    fun export(format: String, inView: Boolean) = once {
+        val view = if (inView) viewOf(mapView.awaitMap(), mapView.width, mapView.height) else null
+        val params = buildJsonObject {
+            put("format", format)
+            put("language", AppLanguage.speaking(context))
+            view?.let { v -> putJsonArray("view") { v.forEach { add(it) } } }
+        }
+        when (val outcome = graph.invoke(Workspace.EXPORT, params)) {
             is Outcome.Done -> {
                 lostInGbk = unencodableOf(outcome.output.jsonObject)
                 exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
@@ -2570,9 +2582,10 @@ fun MapScreen(
             title = stringResource(R.string.layer_export_title, project),
             geometry = null,
             wholeProject = true,
-            onPick = { format ->
+            viewable = true,
+            onPick = { format, inView ->
                 exporting = false
-                export(format.id)
+                export(format.id, inView)
             },
             onDismiss = { exporting = false },
         )
