@@ -169,13 +169,17 @@ class Workspace(private val projects: Projects) {
         WorkspaceAction(
             FEATURES, "Layer features",
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
-                "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490)",
+                "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
+                "lets through, with filter, and filter_broken when the layer cannot use it and everything is given",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
             val project = checkNotNull(current) { "no project is open" }
             val store = project.target(layer).store
-            val features = editing.features(layer) ?: store.features()
+            val edited = editing.features(layer)
+            // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
+            val shown = if (p.flag("filtered") == true) LayerFilters.shown(project, layer, edited ?: store.features(), saved = edited == null) else null
+            val features = shown?.features ?: edited ?: store.features()
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
             val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -183,6 +187,8 @@ class Workspace(private val projects: Projects) {
                 buildJsonObject {
                     put("type", "FeatureCollection")
                     put("srs", if (wanted != null && own != null) wanted else own)
+                    if (shown != null) LayerFilters.of(project, layer)?.let { put("filter", it) }
+                    if (shown?.broken == true) put("filter_broken", true)
                     putJsonArray("features") {
                         for ((f, geometry) in features.zip(geometries)) {
                             addJsonObject {
@@ -426,6 +432,17 @@ class Workspace(private val projects: Projects) {
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             project.setDisplay(layer = p.getValue("layer").jsonPrimitive.content, visible = p.flag("visible"), opacity = p.number("opacity"))
+            ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
+            LAYER_FILTER, "Layer filter",
+            "Sets the filter of a layer of the open project (ADR 0007): one SQLite expression on its fields, true for the features the map, " +
+                "the attribute table and an export show, such as \"岩性\" = '灰岩' AND \"深度\" > 10; empty takes it off. It is only how the layer " +
+                "shows here: syncing still sends every feature. Saved in the project at once, not undone",
+            Risk.EDIT, FILTER_PARAMS, """{"layer": "野外点", "filter": "\"岩性\" = '灰岩'"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            LayerFilters.set(project, p.getValue("layer").jsonPrimitive.content, p.getValue("filter").jsonPrimitive.content)
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
@@ -797,6 +814,7 @@ class Workspace(private val projects: Projects) {
 
     private fun about(project: Project): JsonObject = buildJsonObject {
         val styles = project.styles
+        val filters = LayerFilters.of(project)
         put("name", project.name)
         put("id", project.id)
         // Shared with a team (protocol v1): what only a team's project has, such as who edited a feature, shows.
@@ -825,6 +843,7 @@ class Workspace(private val projects: Projects) {
                     put("opacity", layer.display.opacity)
                     layer.display.parent?.let { key -> project.groups.firstOrNull { Project.groupKey(it.id) == key }?.let { put("group", it.id) } }
                     styles[layer.id]?.let { put("style", it) }
+                    filters[layer.id]?.let { put("filter", it) }
                 }
             }
         }
@@ -923,6 +942,7 @@ class Workspace(private val projects: Projects) {
         const val CRS_DESCRIBE = "crs.describe"
         const val CRS_SEARCH = "crs.search"
         const val LAYER_DISPLAY = "layer.display"
+        const val LAYER_FILTER = "layer.filter"
         const val LAYER_RENAME = "layer.rename"
         const val LAYER_COPY = "layer.copy"
         const val LAYER_DELETE = "layer.delete"
@@ -999,7 +1019,11 @@ class Workspace(private val projects: Projects) {
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val FEATURES_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}}}""",
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"}}}""",
+        )
+        private val FILTER_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "filter"],
+                "properties": {"layer": {"type": "string"}, "filter": {"type": "string", "maxLength": 2000}}}""",
         )
         private val BOOKMARK_ADD_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name", "longitude", "latitude", "zoom"],

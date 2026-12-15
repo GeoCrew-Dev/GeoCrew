@@ -590,6 +590,52 @@ class WorkspaceTest {
         assertEquals("false", basemaps.getValue("cia").getValue("visible").jsonPrimitive.content)
     }
 
+    // A layer's filter shows only what it lets through, saved or not yet saved, and takes nothing out of the layer.
+    @Test
+    fun aFilterShowsWhatItLetsThroughAndKeepsTheRest() {
+        run(Workspace.CREATE, """{"name": "筛选", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "深度", "type": "real"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        // Untidy on purpose: an empty value, a missing one, a tiny number, a quote in the text.
+        val rows = listOf(
+            "D001" to """"岩性": "灰岩", "深度": 12.5""", "D002" to """"岩性": "砂岩", "深度": 3""", "D003" to """"深度": 0.0001""",
+            "D004" to """"岩性": "", "深度": null""", "D005" to """"岩性": "it's 灰岩"""",
+        )
+        for ((name, rest) in rows) run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "$name", $rest}}""")
+        run(Editing.SAVE_ALL)
+        fun listed(filtered: Boolean) = output(run(Workspace.FEATURES, """{"layer": "野外点", "filtered": $filtered}""")).getValue("features").jsonArray.map { it.jsonObject }
+        fun shown() = listed(true).map { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }.sorted()
+
+        val made = output(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"岩性\" LIKE '%灰岩%' ESCAPE '\\'"}"""))
+        assertEquals("\"岩性\" LIKE '%灰岩%' ESCAPE '\\'", made.getValue("layers").jsonArray.single().jsonObject.getValue("filter").jsonPrimitive.content, "the layer row shows it")
+        assertEquals(listOf("D001", "D005"), shown())
+        run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": " \"深度\" > 1 "}""")
+        assertEquals(listOf("D001", "D002"), shown(), "an empty depth and 0.0001 are not over 1")
+        assertEquals(5, listed(false).size, "without filtered, as a sync reads it, every feature")
+
+        // Unsaved edits are picked by the same expression.
+        run(Editing.START, """{"layer": "野外点"}""")
+        val d002 = listed(false).single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == "D002" }.getValue("id")
+        run(Editing.VALUES, """{"layer": "野外点", "fid": $d002, "values": {"深度": 0.5}}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "D006", "深度": 7}}""")
+        assertEquals(listOf("D001", "D006"), shown())
+
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"深度\" > 1; DELETE FROM 野外点"}"""), "one expression")
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"没有这个字段\" > 1"}"""), "a field the layer has not")
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "深度 >"}"""), "not SQL")
+        assertEquals(listOf("D001", "D006"), shown(), "a refused filter leaves the old one")
+        run(Editing.SAVE_ALL)
+        assertEquals(6, listed(false).size, "the filter took nothing out of the layer")
+        run(Workspace.CLOSE)
+
+        val again = output(run(Workspace.OPEN, """{"name": "筛选"}"""))
+        assertEquals("\"深度\" > 1", again.getValue("layers").jsonArray.single().jsonObject.getValue("filter").jsonPrimitive.content, "trimmed, and kept in the project")
+        run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ""}""")
+        assertEquals(6, shown().size, "an empty filter takes it off")
+    }
+
     // GeoPackage's own tables must follow, or QGIS sees a broken file.
     @Test
     fun layersAreRenamedAndDeletedCleanly() {
