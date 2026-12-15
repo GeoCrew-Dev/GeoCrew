@@ -76,6 +76,12 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
         /** Left out as matching no feature of the layer it was joined to. */
         const val NO_MATCH = "no_match"
 
+        /** Left out as a line or an area where the tool takes only points. */
+        const val NOT_POINT = "not_point"
+
+        /** Left out as a point at the same spot as one before it. */
+        const val SAME_SPOT = "same_spot"
+
         /** Left out as points all on one line or one spot, which no area goes round. */
         const val FLAT = "flat"
 

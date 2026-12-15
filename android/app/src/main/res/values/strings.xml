@@ -1249,6 +1249,11 @@
     <string name="analysis_param_about_layer">Turn and scale about the middle of the whole layer</string>
     <string name="tool_failed_flat">The features lie on one line or one spot, so no area goes round them</string>
     <string name="tool_left_out_flat">they lie on one line or one spot, so no area goes round them</string>
+    <string name="analysis_thiessen">Thiessen polygons</string>
+    <string name="analysis_grid">Grid</string>
+    <string name="analysis_param_grid_metres">Side of each cell</string>
+    <string name="tool_left_out_not_point">they are lines or areas, not points</string>
+    <string name="tool_left_out_same_spot">at the same spot as a point before it</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

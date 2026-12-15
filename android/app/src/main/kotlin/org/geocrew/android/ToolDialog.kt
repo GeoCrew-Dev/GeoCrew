@@ -137,6 +137,8 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.ALONE -> stringResource(R.string.tool_left_out_alone)
     ToolResult.NOT_LINE -> stringResource(R.string.tool_left_out_not_line)
     ToolResult.FLAT -> stringResource(R.string.tool_left_out_flat)
+    ToolResult.NOT_POINT -> stringResource(R.string.tool_left_out_not_point)
+    ToolResult.SAME_SPOT -> stringResource(R.string.tool_left_out_same_spot)
     else -> stringResource(R.string.tool_left_out_other)
 }
 

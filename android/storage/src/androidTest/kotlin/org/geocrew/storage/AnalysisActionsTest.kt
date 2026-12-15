@@ -666,4 +666,46 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.MOVE, """{"layer": "界线", "scale": 0}""")))
         assertEquals(1, features("界线").size, "the layer stays as it is")
     }
+
+    @Test
+    fun thiessenCellsSplitTheGroundBetweenPointsAndAGridNumbersItsCellsFromTheTop() {
+        run(Workspace.CREATE, """{"name": "泰森", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "雨量站", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "范围", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "雨量站"}""")
+        for ((name, at) in listOf("甲" to "[114.0, 30.0]", "乙" to "[114.01, 30.0]", "丙" to "[114.0, 30.01]", "甲又一次" to "[114.0, 30.0]")) {
+            run(Editing.ADD, """{"layer": "雨量站", "geometry": {"type": "Point", "coordinates": $at}, "properties": {"点名": "$name"}}""")
+        }
+        run(Editing.ADD, """{"layer": "雨量站", "properties": {"点名": "无图形"}}""")
+        run(Editing.START, """{"layer": "范围"}""")
+        run(Editing.ADD, """{"layer": "范围", "geometry": ${square(114.0, 30.0, 114.01, 30.01)}}""")
+        run(Editing.SAVE_ALL)
+
+        val made = output(run(AnalysisActions.THIESSEN, """{"layer": "雨量站", "name": "泰森"}"""))
+        assertEquals(2, made.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the one with no shape and the one at the same spot")
+        assertEquals(null, made[ToolResult.WHY])
+        val cells = features("泰森")
+        assertEquals(listOf("甲", "乙", "丙"), cells.map { value(it, "点名") })
+        val first = positions(cells[0])
+        // Halfway to 乙 on the east (0.005°), and on the west the frame: a tenth of the longer side,
+        // 0.01° of latitude, about 110.85 m, which is 110.85 / 96 486 of a degree of longitude.
+        assertEquals(114.005, first.maxOf { it.first }, 1e-5)
+        assertEquals(114.0 - 110.85 / 96486, first.minOf { it.first }, 1e-5)
+
+        output(run(AnalysisActions.GRID, """{"layer": "范围", "metres": 500, "name": "网格"}"""))
+        val grid = features("网格")
+        // About 965 m across and 1 108 m up: two columns and three rows.
+        assertEquals(6, grid.size)
+        assertEquals(setOf("1", "2", "3"), grid.map { value(it, "row") }.toSet())
+        assertEquals(setOf("1", "2"), grid.map { value(it, "column") }.toSet())
+        val top = positions(grid.first { value(it, "row") == "1" && value(it, "column") == "1" })
+        val below = positions(grid.first { value(it, "row") == "2" && value(it, "column") == "1" })
+        assertTrue(top.minOf { it.second } > below.minOf { it.second }, "row 1 at the top")
+        // From the box's lower left, the box drawn in metres: back in degrees a hair below the square, well under 1 m.
+        val lowest = grid.flatMap { positions(it) }.minOf { it.second }
+        assertTrue(lowest <= 30.0 + 1e-12)
+        assertEquals(30.0, lowest, 1e-5)
+        assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.GRID, """{"layer": "范围", "metres": 0.5}""")))
+        assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.THIESSEN, """{"layer": "范围"}""")))
+    }
 }
