@@ -2,6 +2,7 @@ package org.geocrew.core.project
 
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
 import org.geocrew.core.project.Shapes.Xy
 
 /** Where places fall on a raster, and its value between the middles of its pixels. */
@@ -138,4 +139,31 @@ object Pixels {
         }
         return inside
     }
+
+    /**
+     * The pixels (column to line) of a raster of [width] by [height] whose
+     * middles lie within [metres] of the place at [column], [line] (from the
+     * top left, with fractions), its pixels [dx] metres wide and [dy] high on
+     * the ground: the pixel the place lies in first, whatever [metres], then
+     * the rest row by row; those off the raster are left out. Empty for a
+     * place off the raster.
+     */
+    fun near(column: Double, line: Double, metres: Double, dx: Double, dy: Double, width: Int, height: Int): List<Pair<Int, Int>> {
+        if (!(column >= 0 && line >= 0 && column < width && line < height)) return emptyList()
+        val own = floor(column).toInt() to floor(line).toInt()
+        val across = ceil(metres / dx).toInt() + 1
+        val down = ceil(metres / dy).toInt() + 1
+        val found = mutableListOf(own)
+        for (l in maxOf(0, own.second - down)..minOf(height - 1, own.second + down)) {
+            for (c in maxOf(0, own.first - across)..minOf(width - 1, own.first + across)) {
+                if (c to l == own) continue
+                if (hypot((c + 0.5 - column) * dx, (l + 0.5 - line) * dy) <= metres) found += c to l
+            }
+        }
+        return found
+    }
+
+    /** How many pixels [near] looks at round a place, at most: the box round the circle. */
+    fun nearBox(metres: Double, dx: Double, dy: Double): Long =
+        (2L * (ceil(metres / dx).toLong() + 1) + 1) * (2L * (ceil(metres / dy).toLong() + 1) + 1)
 }
