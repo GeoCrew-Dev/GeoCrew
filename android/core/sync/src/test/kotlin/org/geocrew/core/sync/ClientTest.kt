@@ -313,4 +313,59 @@ class ClientTest {
         assertEquals(10_000, c.connectTimeout)
         assertEquals(30_000, c.readTimeout)
     }
+
+    // Roles, overrides, restoring a layer and the team's model (protocol v1 5.2, 5.4, 5.5, 5.6, 13): the method, the path and the body
+    // each sends, with names a path must not take as they are: a space, a slash, a question mark, a hash, an ampersand, Chinese.
+    // The escapes are UTF-8 percent-encoded by hand (Python's urllib.parse.quote with nothing safe gives the same).
+    @Test
+    fun rolesOverridesARestoreAndTheTeamModelGoWhereTheProtocolSaysWithEveryNameEscaped() {
+        val ws = "秋季 填图/2026"
+        val wsPath = "/api/v1/workspaces/%E7%A7%8B%E5%AD%A3%20%E5%A1%AB%E5%9B%BE%2F2026"
+        val layer = """{"id": "L 1?x", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 4, "seq": 3, "fields": []}"""
+        val fake = Fake(
+            listOf(
+                Reply(201, """{"id": "r9", "name": "测量员 a&b", "position": 3, "permissions": {"view_rows": "own", "manage_layers": true, "odd": "maybe"}, "layer_defaults": {}, "version": 1}"""),
+                Reply(200, """{"id": "m2", "nickname": "李四", "roles": ["r9"]}"""),
+                Reply(204, ""),
+                Reply(200, """{"r9": {"edit_rows": "none", "view_rows": "team", "odd": 7}, "broken": 5}"""),
+                Reply(204, ""),
+                Reply(200, layer),
+                Reply(200, """{"provider": "none"}"""),
+                Reply(200, """[{"id": "e1"}]"""),
+                Reply(200, """{"not": "a list"}"""),
+            ),
+        )
+        val client = SyncClient(fake)
+
+        val role = client.createRole(ws, "t", "测量员 a&b", 3, mapOf(Workspace.VIEW_ROWS to Level.OWN, "manage_layers" to Level.ALL), emptyMap())
+        assertEquals(mapOf(Workspace.VIEW_ROWS to Level.OWN, "manage_layers" to Level.ALL), role.permissions, "a level the phone does not know is left out")
+        assertEquals("POST" to "$wsPath/roles", fake.sent[0].first to fake.sent[0].second)
+        val made = Json.parseToJsonElement(fake.sent[0].third!!).jsonObject
+        assertEquals("own", made.getValue("permissions").jsonObject.getValue("view_rows").jsonPrimitive.content)
+        assertEquals("true", made.getValue("permissions").jsonObject.getValue("manage_layers").toString(), "a yes-or-no permission goes as true")
+
+        client.setMemberRoles(ws, "t", "m 2", emptyList())
+        assertEquals("PATCH" to "$wsPath/members/m%202", fake.sent[1].first to fake.sent[1].second)
+        assertEquals("""{"roles":[]}""", fake.sent[1].third, "an empty list takes every role away, and is sent")
+
+        client.deleteRole(ws, "t", "测量员 a&b")
+        assertEquals("DELETE" to "$wsPath/roles/%E6%B5%8B%E9%87%8F%E5%91%98%20a%26b", fake.sent[2].first to fake.sent[2].second)
+
+        assertEquals(mapOf("r9" to mapOf(Workspace.EDIT_ROWS to Level.NONE, Workspace.VIEW_ROWS to Level.TEAM)), client.layerOverrides(ws, "t", "L 1?x"))
+        assertEquals("$wsPath/layers/L%201%3Fx/overrides", fake.sent[3].second)
+
+        client.setLayerOverride(ws, "t", "L 1?x", "e#1", emptyMap())
+        assertEquals(Triple("PUT", "$wsPath/layers/L%201%3Fx/overrides/e%231", "{}"), fake.sent[4], "no overrides left is an empty object")
+
+        assertEquals("L 1?x", client.restoreLayer(ws, "t", "L 1?x").id)
+        assertEquals(Triple("POST", "$wsPath/layers/L%201%3Fx/restore", null), fake.sent[5])
+
+        client.setTeamAILogging(ws, "t", Json.parseToJsonElement("""{"on": false}""").jsonObject)
+        assertEquals("PUT" to "$wsPath/ai/logging", fake.sent[6].first to fake.sent[6].second)
+
+        assertEquals(1, client.teamAILogs(ws, "t", before = "e#1&x", limit = 7).size)
+        assertEquals("$wsPath/ai/logs?limit=7&before=e%231%26x", fake.sent[7].second)
+        assertFailsWith<java.io.IOException> { client.teamAILogs(ws, "t", null) }
+        assertEquals("$wsPath/ai/logs?limit=50", fake.sent[8].second)
+    }
 }
