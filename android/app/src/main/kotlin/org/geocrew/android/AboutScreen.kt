@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +67,11 @@ private const val SOURCE = "https://github.com/GeoCrew-Dev/GeoCrew"
 fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val noBrowser = stringResource(R.string.about_no_browser)
+    fun browse(url: String) {
+        val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isSuccess
+        if (!opened) Toast.makeText(context, noBrowser, Toast.LENGTH_LONG).show()
+    }
     // Looking for a newer version: unknown, looking, the newest already, a newer one, or no answer.
     var look by remember { mutableStateOf(if (updates.newer != null) Look.NEWER else Look.NONE) }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
@@ -141,7 +147,7 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                     leadingContent = { Icon(Icons.Rounded.Code, null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     colors = colors,
-                    modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE.toUri())) },
+                    modifier = Modifier.clickable { browse(SOURCE) },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 // The crash reports kept on this phone, packed and handed to the share sheet.
@@ -178,7 +184,7 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                     leadingContent = { Icon(Icons.Rounded.Language, null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     colors = colors,
-                    modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, EPSG_TERMS.toUri())) },
+                    modifier = Modifier.clickable { browse(EPSG_TERMS) },
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
