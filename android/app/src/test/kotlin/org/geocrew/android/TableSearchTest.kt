@@ -48,6 +48,13 @@ class TableSearchTest {
         assertFalse(matches(deep, "深度<12.5", columns))
         assertTrue(matches(deep, "深度＜２０", columns), "full-width signs and digits")
         assertFalse(matches(deep, "描述>1", columns), "text is never more than a number")
+        // What a Chinese keyboard types for the signs.
+        assertTrue(matches(deep, "深度》10", columns))
+        assertFalse(matches(deep, "深度《10", columns))
+        assertTrue(matches(deep, "深度》=12.5", columns))
+        assertTrue(matches(deep, "深度≥12.5", columns))
+        assertFalse(matches(deep, "深度≤12", columns))
+        assertTrue(matches(listOf("5", "D005", "见《报告》", "1"), "描述:《报告》", columns), "in a value they are what they are")
     }
 
     @Test
