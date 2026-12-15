@@ -28,6 +28,57 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
                 else -> Shape.MIXED
             }
         }
+
+        /**
+         * A vector layer as project.current lists it ([layer]: name,
+         * geometry) with its fields as layer.info gives them ([info]: fields,
+         * each with a name and a type); fields of integer, integer64 or real
+         * hold numbers. Null when [layer] has no name.
+         */
+        fun of(layer: JsonObject, info: JsonObject?): FormLayer? {
+            val name = (layer["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
+            val fields = (info?.get("fields") as? JsonArray).orEmpty().mapNotNull { f ->
+                val o = f as? JsonObject ?: return@mapNotNull null
+                val field = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                FormField(field, (o["type"] as? JsonPrimitive)?.contentOrNull?.lowercase() in NUMBER_TYPES)
+            }
+            return FormLayer(name, shapeOf((layer["geometry"] as? JsonPrimitive)?.contentOrNull), fields)
+        }
+
+        private val NUMBER_TYPES = setOf("integer", "integer64", "real")
+    }
+}
+
+/**
+ * What a tool came to, as its dialog tells it: the new [layer]'s name, and how
+ * many features were left out of it ([leftOut]) and why ([why], one of the
+ * codes here or another a tool gives). Tools give it as {"layer", "left_out",
+ * "why"} besides anything else they say.
+ */
+data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
+    companion object {
+        const val LAYER = "layer"
+        const val LEFT_OUT = "left_out"
+        const val WHY = "why"
+
+        /** Left out for having no geometry, or an empty one. */
+        const val EMPTY = "empty"
+
+        /** Left out for having no number in the field the tool works by. */
+        const val NO_VALUE = "no_value"
+
+        /**
+         * The result of a tool run with [params] that gave [output]: the
+         * layer it names, or else the name it was asked to make; no count
+         * below one, and no reason with none left out.
+         */
+        fun of(output: JsonElement?, params: JsonObject): ToolResult {
+            val o = output as? JsonObject
+            fun text(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
+            val count = (o?.get(LEFT_OUT) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+            val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
+            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null)
+        }
     }
 }
 

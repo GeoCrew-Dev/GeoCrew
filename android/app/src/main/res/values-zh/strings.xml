@@ -1093,4 +1093,20 @@
     <string name="gnss_irnss">NavIC（印度）</string>
     <string name="gnss_sbas">SBAS（增强）</string>
     <string name="gnss_other">其他</string>
+    <!-- 分析工具的对话框，照动作的参数画出来（ADR 0017）。 -->
+    <string name="tool_run">运行</string>
+    <string name="tool_running">正在计算…</string>
+    <string name="tool_made">新图层：%1$s</string>
+    <string name="tool_done">完成</string>
+    <plurals name="tool_left_out">
+        <item quantity="other">有 %1$d 个要素没算进去：%2$s</item>
+    </plurals>
+    <string name="tool_left_out_empty">没有图形</string>
+    <string name="tool_left_out_no_value">字段里没有数字</string>
+    <string name="tool_left_out_other">这个工具算不了它们</string>
+    <string name="tool_no_layer">工程里没有这个工具能用的图层</string>
+    <string name="tool_no_field">这个图层没有这个工具能用的字段</string>
+    <string name="tool_not_offered">不在可选的范围里</string>
+    <string name="unit_metres_short">米</string>
+    <string name="unit_degrees_short">°</string>
 </resources>

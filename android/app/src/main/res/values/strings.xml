@@ -1145,4 +1145,21 @@
     <string name="gnss_irnss">NavIC (India)</string>
     <string name="gnss_sbas">SBAS (correction)</string>
     <string name="gnss_other">Other</string>
+    <!-- An analysis tool's dialog, drawn from its action's parameters (ADR 0017). -->
+    <string name="tool_run">Run</string>
+    <string name="tool_running">Working it out…</string>
+    <string name="tool_made">New layer: %1$s</string>
+    <string name="tool_done">Done</string>
+    <plurals name="tool_left_out">
+        <item quantity="one">%1$d feature was left out: %2$s</item>
+        <item quantity="other">%1$d features were left out: %2$s</item>
+    </plurals>
+    <string name="tool_left_out_empty">it has no shape</string>
+    <string name="tool_left_out_no_value">no number in the field</string>
+    <string name="tool_left_out_other">the tool could not work them out</string>
+    <string name="tool_no_layer">The project has no layer this tool takes</string>
+    <string name="tool_no_field">This layer has no field this tool takes</string>
+    <string name="tool_not_offered">Not one of the choices</string>
+    <string name="unit_metres_short">m</string>
+    <string name="unit_degrees_short">°</string>
 </resources>
