@@ -381,7 +381,7 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun putAwayLeftovers(except: String?) {
         // Copies an export cut short left behind: the team's rows, unsealed.
-        (onlineDir?.parentFile?.listFiles().orEmpty() + root.listFiles().orEmpty()).filter { it.name.startsWith(EXPORT_COPY) }.forEach { it.deleteRecursively() }
+        listOfNotNull(onlineDir?.parentFile?.listFiles(), root.listFiles()).flatMap { it.asList() }.filter { it.name.startsWith(EXPORT_COPY) }.forEach { it.deleteRecursively() }
         for (name in onlineDir?.let(::namesIn).orEmpty()) {
             if (name == except || !gpkg(name).isFile) continue
             // Tried again the next time when it fails; said in the log meanwhile.
