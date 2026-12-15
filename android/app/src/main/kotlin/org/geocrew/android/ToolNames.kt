@@ -37,6 +37,8 @@ object ToolNames {
         AnalysisActions.SPLIT_BY_FIELD to R.string.analysis_split_by_field,
         AnalysisActions.REPROJECT to R.string.analysis_reproject,
         AnalysisActions.PARALLEL to R.string.analysis_parallel,
+        AnalysisActions.CHECK_GEOMETRY to R.string.analysis_check_geometry,
+        AnalysisActions.REPAIR_GEOMETRY to R.string.analysis_repair_geometry,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -128,6 +130,7 @@ object ToolNames {
         AnalysisActions.NOT_LINES to R.string.tool_failed_not_lines,
         AnalysisActions.NO_LINES to R.string.tool_failed_no_lines,
         AnalysisActions.FLAT to R.string.tool_failed_flat,
+        AnalysisActions.ALL_VALID to R.string.tool_failed_all_valid,
     )
 
     /** The name of [tool]'s parameter [name]. */
