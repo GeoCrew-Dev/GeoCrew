@@ -1362,6 +1362,8 @@
     <string name="analysis_idw">Inverse distance to points</string>
     <string name="analysis_route">Quickest way on foot</string>
     <string name="analysis_apparent_dip">Apparent dip</string>
+    <string name="analysis_attitude_mean">Mean attitude</string>
+    <string name="analysis_param_by">Group by field (leave empty for one of all)</string>
     <string name="analysis_param_dip_direction">Dip direction field</string>
     <string name="analysis_param_dip">Dip field</string>
     <string name="analysis_param_apparent_dip_azimuth">Way the section runs (degrees from north)</string>
