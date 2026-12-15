@@ -60,4 +60,17 @@ class FiltersTest {
         assertEquals(Simple(listOf(Condition("深度", Op.GREATER, "10"))), Filters.parse("  \"深度\" > 10 "), "spaces round it do not count")
         assertFailsWith<IllegalArgumentException> { Filters.sql(Simple(emptyList())) }
     }
+
+    @Test
+    fun theNamesInDoubleQuotesAreReadAsSqliteReadsThem() {
+        // Each expected list worked out by hand from SQLite's quoting: "" in a name is one ", '' in a text is one ',
+        // and a " inside a text in single quotes is part of the text, not a name.
+        assertEquals(listOf("深度", "名 字"), Filters.quotedNames("\"深度\" > 1 AND \"名 字\" = 'a\"b'"))
+        assertEquals(listOf("x\"y"), Filters.quotedNames("\"x\"\"y\" = 'it''s'"))
+        assertEquals(listOf("岩性"), Filters.quotedNames("'\"不是名字\"' = \"岩性\""))
+        assertEquals(listOf("", "a"), Filters.quotedNames("\"\" = 1 OR \"a\" IS NULL"), "an empty name is still a name")
+        assertEquals(listOf("没关上"), Filters.quotedNames("\"没关上"))
+        assertEquals(emptyList<String>(), Filters.quotedNames("深度 > 1 AND 'x' = 'x'"))
+        assertEquals(emptyList<String>(), Filters.quotedNames(""))
+    }
 }

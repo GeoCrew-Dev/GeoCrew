@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Feature
+import org.geocrew.core.project.Filters
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.identifier
 import org.geocrew.core.project.ProjectFormat.quote
@@ -49,6 +50,11 @@ object LayerFilters {
                 return@data
             }
             require(';' !in text) { "a filter is one expression, with no semicolon" }
+            // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
+            val fields = project.target(layer).store.fields.map { it.name } + "fid"
+            Filters.quotedNames(text).firstOrNull { name -> fields.none { it.equals(name, ignoreCase = true) } }?.let {
+                throw IllegalArgumentException("the layer has no field $it")
+            }
             try {
                 rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
             } catch (e: IllegalArgumentException) {

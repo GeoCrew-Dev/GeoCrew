@@ -52,6 +52,43 @@ object Filters {
     }
 
     /** What [sql] wrote, read back; null for an expression it does not write, which is then edited as text. */
+    /**
+     * The names in double quotes in [sql], as SQLite reads them: a doubled
+     * quote is one quote, and a double quote inside a text in single quotes
+     * belongs to the text. SQLite takes a quoted name that is no column for a
+     * piece of text, so a filter that names a field the layer has not would
+     * quietly compare a word; the caller checks these names against the
+     * fields. A quote left open gives what follows it.
+     */
+    fun quotedNames(sql: String): List<String> {
+        val names = ArrayList<String>()
+        var i = 0
+        while (i < sql.length) {
+            val quote = sql[i]
+            if (quote != '\'' && quote != '"') {
+                i++
+                continue
+            }
+            val inside = StringBuilder()
+            var j = i + 1
+            while (j < sql.length) {
+                if (sql[j] == quote) {
+                    if (j + 1 < sql.length && sql[j + 1] == quote) {
+                        inside.append(quote)
+                        j += 2
+                        continue
+                    }
+                    break
+                }
+                inside.append(sql[j])
+                j++
+            }
+            if (quote == '"') names += inside.toString()
+            i = j + 1
+        }
+        return names
+    }
+
     fun parse(sql: String): Simple? {
         var rest = sql.trim()
         val conditions = ArrayList<Condition>()
