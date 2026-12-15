@@ -52,6 +52,26 @@ object ToolNames {
 
     val OPTIONS: Map<String, Int> = emptyMap()
 
+    /** Why a tool did not run, in words, by failure code; too_wide's words take the layer's name. */
+    val FAILURES: Map<String, Int> = mapOf(
+        AnalysisActions.UNSAVED to R.string.tool_failed_unsaved,
+        AnalysisActions.OUT_OF_RANGE to R.string.tool_failed_out_of_range,
+        AnalysisActions.NOTHING to R.string.tool_failed_nothing,
+        AnalysisActions.TOO_WIDE to R.string.tool_failed_too_wide,
+        AnalysisActions.NO_CRS to R.string.tool_failed_no_crs,
+        AnalysisActions.NOT_AREAS to R.string.tool_failed_not_areas,
+        AnalysisActions.NOTHING_INSIDE to R.string.tool_failed_nothing_inside,
+        AnalysisActions.NOTHING_OUTSIDE to R.string.tool_failed_nothing_outside,
+        AnalysisActions.NOT_HEIGHTS to R.string.tool_failed_not_heights,
+        AnalysisActions.NO_CONTOURS to R.string.tool_failed_no_contours,
+        AnalysisActions.TOO_MANY to R.string.tool_failed_too_many,
+        AnalysisActions.SAME_LAYER to R.string.tool_failed_same_layer,
+        AnalysisActions.NOT_SAME_KIND to R.string.tool_failed_not_same_kind,
+        AnalysisActions.NOT_POINTS to R.string.tool_failed_not_points,
+        AnalysisActions.NO_MATCH to R.string.tool_failed_no_match,
+        AnalysisActions.NO_FIELD to R.string.tool_failed_no_field,
+    )
+
     /** The name of [tool]'s parameter [name]. */
     @StringRes
     fun param(tool: String, name: String): Int? = PARAMS["$tool/$name"] ?: PARAMS[name]

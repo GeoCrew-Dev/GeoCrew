@@ -43,6 +43,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolForm
 import org.geocrew.core.action.ToolForm.Problem
 import org.geocrew.core.action.ToolResult
+import org.geocrew.storage.AnalysisActions
 
 /**
  * An analysis tool's dialog, drawn from its action's parameters (ADR 0017)
@@ -70,6 +71,9 @@ fun ToolDialog(
     var result by remember { mutableStateOf<ToolResult?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val failures = failures()
+    val failureWords = ToolNames.FAILURES.mapValues { (code, id) ->
+        if (code == AnalysisActions.TOO_WIDE) stringResource(id, values["layer"].orEmpty()) else stringResource(id)
+    }
     val scope = rememberCoroutineScope()
     val params = form.params(values)
     val done = result
@@ -111,7 +115,7 @@ fun ToolDialog(
                         scope.launch {
                             val outcome = run(asked)
                             running = false
-                            if (outcome is Outcome.Done) result = ToolResult.of(outcome.output, asked) else failure = failures.of(outcome)
+                            if (outcome is Outcome.Done) result = ToolResult.of(outcome.output, asked) else failure = (outcome as? Outcome.Failed)?.code?.let(failureWords::get) ?: failures.of(outcome)
                         }
                     },
                 ) { Text(stringResource(R.string.tool_run)) }
