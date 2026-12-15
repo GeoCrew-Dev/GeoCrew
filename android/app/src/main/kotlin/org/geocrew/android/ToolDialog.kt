@@ -90,11 +90,20 @@ fun ToolDialog(
                     Text(stringResource(R.string.tool_running))
                 }
                 done != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        done.layer?.let {
-                            if (done.more > 0) pluralStringResource(R.plurals.tool_made_more, done.more, it, done.more) else stringResource(R.string.tool_made, it)
-                        } ?: stringResource(R.string.tool_done),
-                    )
+                    if (done.layer != null || done.figures.isEmpty()) {
+                        Text(
+                            done.layer?.let {
+                                if (done.more > 0) pluralStringResource(R.plurals.tool_made_more, done.more, it, done.more) else stringResource(R.string.tool_made, it)
+                            } ?: stringResource(R.string.tool_done),
+                        )
+                    }
+                    for ((name, value) in done.figures) {
+                        Text(stringResource(R.string.tool_figure, ToolNames.FIGURES[name]?.let { stringResource(it) } ?: name, value))
+                    }
+                    if (done.common.isNotEmpty()) {
+                        Text(stringResource(R.string.tool_common), style = MaterialTheme.typography.titleSmall)
+                        for ((value, count) in done.common) Text(pluralStringResource(R.plurals.tool_common_value, count, value, count))
+                    }
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }

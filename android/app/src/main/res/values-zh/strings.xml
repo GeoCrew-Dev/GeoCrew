@@ -1237,6 +1237,24 @@
     <string name="analysis_param_drop_small_below">去掉比这小的面</string>
     <string name="analysis_dedupe">去重</string>
     <string name="analysis_param_dedupe_same_values">属性也一样才算重复</string>
+    <string name="analysis_field_stats">字段统计</string>
+    <string name="analysis_measure">量长度面积到字段</string>
+    <string name="tool_figure">%1$s：%2$s</string>
+    <string name="tool_figure_features">要素</string>
+    <string name="tool_figure_empty">没填的</string>
+    <string name="tool_figure_numbers">数字</string>
+    <string name="tool_figure_not_numbers">不是数字的</string>
+    <string name="tool_figure_min">最小</string>
+    <string name="tool_figure_max">最大</string>
+    <string name="tool_figure_sum">合计</string>
+    <string name="tool_figure_mean">平均</string>
+    <string name="tool_figure_median">中位数</string>
+    <string name="tool_figure_sd">标准差</string>
+    <string name="tool_figure_distinct">不同的值</string>
+    <string name="tool_common">最常见的值</string>
+    <plurals name="tool_common_value">
+        <item quantity="other">%1$s：%2$d 个</item>
+    </plurals>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

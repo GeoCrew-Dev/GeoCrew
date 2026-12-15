@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.math.cos
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -982,5 +983,94 @@ class AnalysisActionsTest {
         assertEquals(1, features(output(run(AnalysisActions.DEDUPE, """{"layer": "地块"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content).size, "an area from another corner is the same area")
         assertEquals(AnalysisActions.NO_DUPLICATES, failure(run(AnalysisActions.DEDUPE, """{"layer": "按位置"}""")))
         assertEquals(6, features("采样点").size, "the layer stays as it is")
+    }
+
+    @Test
+    fun fieldStatisticsKeepTinyNumbersAndCountWhatIsNotANumber() {
+        run(Workspace.CREATE, """{"name": "统计", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "品位", "type": "real"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val add = { grade: String, rock: String -> run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.1, 30.5]}, "properties": {"品位": $grade, "描述": $rock}}""") }
+        add("3.2e-7", "\"砂岩\"")
+        add("3.4e-7", "\"<0.05\"")
+        add("3.0e-7", "\"砂岩\"")
+        add("null", "null")
+        run(Editing.SAVE_ALL)
+
+        val grade = output(run(AnalysisActions.FIELD_STATS, """{"layer": "采样点", "field": "品位"}"""))
+        val figures = grade.getValue(ToolResult.FIGURES).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        // By hand: (3.2 + 3.4 + 3.0) / 3 = 3.2 (e-7); spread sqrt((0² + 0.2² + 0.2²) / 2) = 0.2 (e-7). Not 0.0.
+        assertEquals("4", figures["features"])
+        assertEquals("1", figures["empty"])
+        assertEquals("3", figures["numbers"])
+        assertEquals("3e-7", figures["min"])
+        assertEquals("3.4e-7", figures["max"])
+        assertEquals("9.6e-7", figures["sum"])
+        assertEquals("3.2e-7", figures["mean"])
+        assertEquals("3.2e-7", figures["median"])
+        assertEquals("2e-8", figures["sd"])
+        assertNull(grade[ToolResult.LAYER], "no layer is made")
+        assertEquals(listOf("采样点"), layerNames())
+
+        val rock = output(run(AnalysisActions.FIELD_STATS, """{"layer": "采样点", "field": "描述"}"""))
+        val rockFigures = rock.getValue(ToolResult.FIGURES).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals("0", rockFigures["numbers"], "\"<0.05\" is no number")
+        assertEquals("3", rockFigures["not_numbers"])
+        assertNull(rockFigures["mean"], "no mean of no numbers")
+        assertEquals("2", rockFigures["distinct"])
+        val common = rock.getValue(ToolResult.COMMON).jsonArray.map { it.jsonObject }
+        assertEquals("砂岩", common[0].getValue("value").jsonPrimitive.content)
+        assertEquals(2, common[0].getValue("count").jsonPrimitive.int)
+        assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.FIELD_STATS, """{"layer": "采样点", "field": "深度"}""")))
+    }
+
+    @Test
+    fun measuringPutsGeodesicLengthsAndEllipsoidAreasIntoNewFieldsAndKeepsTheRest() {
+        run(Workspace.CREATE, """{"name": "量", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "路线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        // The layer has a field X already: the new one is numbered past it.
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "X", "type": "string"}""")
+        run(Editing.START, """{"layer": "路线"}""")
+        // Due north from 30° to 31° by a vertex off the grid's lines.
+        run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.0, 30.123456789], [114.0, 31.0]]}, "properties": {"名称": "子午线"}}""")
+        run(Editing.ADD, """{"layer": "路线", "properties": {"名称": "空"}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [${metreSquare(0.0, 0.0, 100.0)}, ${metreSquare(10.0, 10.0, 10.0)}]}, "properties": {"名称": "有洞"}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "采样点"}""")
+        run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.987654321, -0.000001]}, "properties": {"点名": "P1", "X": "旧"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val lines = output(run(AnalysisActions.MEASURE, """{"layer": "路线"}"""))
+            assertEquals(1, lines.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.EMPTY, lines.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val measured = features(lines.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("子午线", "空"), measured.map { value(it, "名称") }, "every feature is copied")
+            // The meridian arc on WGS84, by Simpson's rule over M(φ) = a(1 − e²)/(1 − e² sin²φ)^1.5 with 1000 steps: 110860.9256 m.
+            val length = value(measured[0], "长度_米")!!.toDouble()
+            assertTrue(kotlin.math.abs(length - 110860.9256) < 0.01, "$length")
+            assertNull(value(measured[1], "长度_米"), "no shape, no length")
+
+            val area = features(output(run(AnalysisActions.MEASURE, """{"layer": "地块"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content).single()
+            // A 100 m square less a 10 m hole: 10000 − 100 m²; its edges 400 + 40 m.
+            val square = value(area, "面积_平方米")!!.toDouble()
+            assertTrue(kotlin.math.abs(square - 9900.0) < 1.0, "$square")
+            val perimeter = value(area, "周长_米")!!.toDouble()
+            assertTrue(kotlin.math.abs(perimeter - 440.0) < 0.05, "$perimeter")
+
+            val point = features(output(run(AnalysisActions.MEASURE, """{"layer": "采样点"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content).single()
+            assertEquals("旧", value(point, "X"), "the layer's own X stays")
+            assertEquals(114.987654321, value(point, "X2")!!.toDouble(), 1e-12)
+            assertEquals(-0.000001, value(point, "Y")!!.toDouble(), 1e-15)
+            assertTrue(features("路线").none { value(it, "长度_米") != null }, "the layer stays as it was")
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
     }
 }

@@ -46,6 +46,12 @@ class ToolNamesTest {
     }
 
     @Test
+    fun everyFigureAToolGivesIsNamed() {
+        assertEquals(AnalysisActions.FIGURES.toSet(), ToolNames.FIGURES.keys)
+        for (figure in AnalysisActions.FIGURES) assertNamed(ToolNames.FIGURES[figure], figure)
+    }
+
+    @Test
     fun everyWayAToolCanFailIsSaidInWords() {
         assertEquals(AnalysisActions.FAILURES.toSet(), ToolNames.FAILURES.keys, "words for each code, and for no code that is not there")
         for (code in AnalysisActions.FAILURES) assertNamed(ToolNames.FAILURES[code], code)
