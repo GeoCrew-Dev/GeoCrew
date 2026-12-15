@@ -1,9 +1,15 @@
 package org.geocrew.android
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -17,10 +23,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.nativelib.GeoCrewNative
@@ -202,7 +211,42 @@ object RasterTiles : Interceptor {
     private const val HOST = "geocrew.tiles"
 
     /** The client MapLibre makes all its requests with: one for the app, answering raster tiles itself. */
-    val client: OkHttpClient by lazy { OkHttpClient.Builder().addInterceptor(this).build() }
+    val client: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(CONNECT_S, TimeUnit.SECONDS).addInterceptor(this).build() }
+
+    // How long a server on the internet may take to let the app in: each of its addresses is tried for so long.
+    private const val CONNECT_S = 5L
+
+    // The servers that do not answer, so requests to them do not hold up the phone's own tiles; and the last request
+    // to one, to try it with again.
+    private const val REST_MS = 15_000L
+    private val reach = Reach(REST_MS, SystemClock::elapsedRealtime)
+
+    @Volatile private var unanswered: Request? = null
+
+    @Volatile private var back: (() -> Unit)? = null
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val trying = Runnable {
+        val request = unanswered
+        if (request != null && back != null) {
+            client.newCall(request).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = Unit // tried again later (see fromAfar)
+
+                override fun onResponse(call: Call, response: Response) = response.close()
+            })
+        }
+    }
+
+    /**
+     * While a map is in front, what it does when a server that did not answer
+     * does again: it asks for the tiles it lacks, as MapLibre asks once for
+     * each and no more. The server is tried every so often meanwhile. Null
+     * when no map is in front. Called on the main thread, as [then] is.
+     */
+    fun whenBack(then: (() -> Unit)?) {
+        back = then
+        main.removeCallbacks(trying)
+        if (then != null && unanswered != null) main.post(trying)
+    }
 
     // What each raster draws, by raster id: the file, or the pipeline that makes it 8-bit grey, RGB or RGBA.
     private val drawn = ConcurrentHashMap<String, File>()
@@ -218,7 +262,7 @@ object RasterTiles : Interceptor {
     // A failure is an answer, never an exception: one thrown here would stop OkHttp's thread (M1 spike).
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        if (request.url.host != HOST) return chain.proceed(request)
+        if (request.url.host != HOST) return fromAfar(chain)
         fun answer(code: Int, png: ByteArray? = null) = Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
@@ -239,6 +283,32 @@ object RasterTiles : Interceptor {
             if (png.isEmpty()) answer(204) else answer(200, png)
         } catch (e: Throwable) {
             answer(500)
+        }
+    }
+
+    // A request over the internet, for the basemap.
+    private fun fromAfar(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val host = request.url.host
+        if (!reach.ask(host)) throw ConnectException("$host did not answer just now")
+        try {
+            val response = chain.proceed(request)
+            if (reach.answered(host)) {
+                unanswered = null
+                main.post { back?.invoke() }
+            }
+            return response
+        } catch (e: IOException) {
+            // A request no longer wanted says nothing of the server.
+            if (!chain.call().isCanceled()) {
+                reach.silent(host)
+                unanswered = request
+            }
+            if (unanswered != null) {
+                main.removeCallbacks(trying)
+                main.postDelayed(trying, REST_MS + 500)
+            }
+            throw e
         }
     }
 

@@ -867,6 +867,23 @@ fun MapScreen(
         }
     }
 
+    // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment
+    // and shown again, the basemap asks for the ones it lacks, and has the others at hand.
+    var basemapBack by remember { mutableIntStateOf(0) }
+    DisposableEffect(inFront) {
+        RasterTiles.whenBack(if (inFront) ({ basemapBack++ }) else null)
+        onDispose { RasterTiles.whenBack(null) }
+    }
+    LaunchedEffect(basemapBack) {
+        if (basemapBack == 0) return@LaunchedEffect
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        val shown = MapStyles.Tianditu.entries.flatMap { listOf("base-${it.base}", "labels-${it.base}") }
+            .mapNotNull { style.getLayer(it) }.filter { it.visibility.value == Property.VISIBLE }
+        shown.forEach { it.setProperties(PropertyFactory.visibility(Property.NONE)) }
+        delay(BASEMAP_BLINK_MS)
+        shown.forEach { it.setProperties(PropertyFactory.visibility(Property.VISIBLE)) }
+    }
+
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     LaunchedEffect(styleLoads, collections, editors, conflicts) {
         val map = mapView.awaitMap()
@@ -2595,6 +2612,9 @@ private const val CONFLICT_MARK = "geocrew-conflict"
 // The other places of geometries in conflict, in the marks' colour.
 private const val CONFLICT_PLACES = "geocrew-conflict-places"
 private const val CONFLICT_COLOR = "#ff8f00"
+
+// How long the basemap is hidden to have it ask for its missing tiles: a few frames.
+private const val BASEMAP_BLINK_MS = 120L
 
 // How far above its place a conflict mark sits.
 private const val MARK_OFFSET = "_mark_offset"
