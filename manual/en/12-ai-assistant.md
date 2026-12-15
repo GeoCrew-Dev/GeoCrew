@@ -1,0 +1,150 @@
+# 12. AI assistant
+
+> Status: experimental, not yet checked item by item on a real phone.
+
+The AI assistant lets you tell GeoCrew what to do in one sentence, for example "make a spring points layer with two fields, flow and water temperature". The assistant first lists the steps it would take, and only acts when you tap **Do it**.
+
+The assistant needs an AI model service. You can use your own key, or the team's (set up by the leader). With no model service set, the assistant still understands a few simple words.
+
+## Opening the assistant
+
+On the map, tap **AI assistant** at the bottom right.
+
+<!-- Screenshot: the AI assistant, with the box What should I do? and a confirm card -->
+
+## Setting a model service (with your own key)
+
+1. On the home screen, tap **Settings** at the top right, then **AI model service**. You can also tap **Set it** when the assistant tells you to set a model service first.
+2. Fill in:
+   - **Service address**: the address of the model service. Any service that works like OpenAI's will do.
+   - **Model**: the model's name.
+   - **Key**: the key you got from the service provider.
+3. Save.
+
+Notes:
+
+- The address must start with `https://`. The settings page also takes `http://` addresses on this phone (`localhost`, `127.x`) or on the local network (`10.x`, `172.16`–`172.31`, `192.168.x`), but the release of GeoCrew installed from the download page does not allow unencrypted `http://` connections. Such an address can be saved, but asking gives **Cannot reach the model service. Check the network and the address.** For a model you run yourself on the local network, give it `https://`, or use the team's model service instead (see below).
+- The key is only kept in GeoCrew's own settings on this phone, and is not in the phone's backup.
+- Under **AI model service**, the settings page shows how many times you asked this month and how many tokens that used. It starts from zero each month.
+- How to fill in the service address and model name is in your service provider's instructions. (To be checked: how to fill them in for common providers in China, once they are tried.)
+
+## Using the assistant
+
+1. Open the assistant, type a sentence in **What should I do?**, and tap **Ask**.
+2. **The first time**, it tells you which service what you type goes to, together with the names of this project and its layers, and that if the service is abroad, the data leaves the country. Only if you agree, tap **Agree**.
+3. The assistant answers with a confirm card that says **I will do this:** and lists the steps, for example **New layer**, **Add field**.
+4. Read it carefully. If it is right, tap **Do it**. If not, cancel and ask again in other words.
+5. When it is done it shows **Done:**, with ✓ or ✗ before each step, and the reason for any that failed. If a step fails, it stops and does not do the ones after it.
+
+**The assistant only acts after you tap Do it, and what it does is the same as tapping the buttons yourself**: points it adds and values it changes are only written into the project when you tap **Save** on the map, and can be undone.
+
+### What the assistant can do
+
+| Kind | What it can do |
+|---|---|
+| Layers | Make a layer, rename a layer, delete a layer, show or hide a layer, change a layer's style |
+| Fields | Add a field, rename a field, delete a field |
+| Features | Add a feature, delete a feature, change values, move a feature, change a shape |
+| Editing | Start editing a layer, save changes, drop all changes, undo, redo |
+| Map | Add a bookmark, change the basemap, show everything, move the map to a longitude and latitude, point north (these three only move the map's view and do not change the project); measure distance, area and bearing between longitudes and latitudes, with the line or area drawn on the map just as when you tap points with the **Measure** tool yourself (not while you are placing a point or drawing a line or area, so what you drew halfway is not lost) |
+| Tracks | Start recording, pause, continue, finish (finishing is the same as tapping **Finish** yourself: it asks which layer to save to, and saves only when you choose) |
+| Projects | Make a project, open a project, export a project |
+| Team | Sync now, send a message |
+
+Things you can say:
+
+- "Make a point layer called springs with three number fields: flow, water temperature and conductivity"
+- "Hide the tracks layer"
+- "Change the basemap to terrain"
+- "Move the map to 116.39 east, 39.91 north"
+- "Start recording a track"
+- "How far is it from 116.39 E 39.91 N to 116.40 E 39.92 N"
+- "Save"
+
+The assistant keeps to the same rules as you, such as allowed ranges and pick lists, and does not write values they do not allow. A team's read-only layers work as when you change them yourself: the phone does not stop it, and the server does not take it when syncing (chapter 6, "Read-only layers").
+
+**For now, change, delete and move existing points and lines yourself.** Each time, the assistant only knows the project name and layer names. It does not know which features a layer has, or their numbers (fid). Say "change D012's rock type to limestone", and it will most likely ask back. If the confirm card shows some fid, that number is a guess and most likely not D012: tap **Cancel**. (To be checked: what common models actually answer.)
+
+### How the assistant knows what it can do
+
+GeoCrew can do a great many things, and sending the descriptions of all of them every time would use up too much of your allowance. So the first time, the assistant only sends the names of all of them, and the full descriptions of the dozen or so most used (add a point, change values, delete a point, make a layer, show or hide, change style, show everything, move to a place, measure distance, record a track, export, sync, undo). If what you ask needs something else, such as an analysis tool, the model first asks for its description, and the assistant asks the model again, so that sentence is a little slower and uses a little more allowance. For one sentence it asks the model at most three times; if it still cannot settle, it says **I did not understand that well enough to do it. Say it another way.**
+
+### With no model service set
+
+With no model service set, or with no internet, the assistant only understands these words (in Chinese or English):
+
+| Say | It does |
+|---|---|
+| 撤销, 撤回, 撤销一步, 撤销上一步, undo | Undo |
+| 重做, 恢复, 重做一步, redo | Redo |
+| 保存, 存一下, 保存修改, 保存全部, save, save all | Save all changes |
+| 同步, 立即同步, 马上同步, sync, sync now | Sync now |
+
+These do not go through the model and send nothing out, but still show a confirm card first. It is the same when a model service is set and there is internet: if what you say is exactly one of these, the phone recognises it itself and does not ask the model.
+
+Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set you see **Set a model service first: the assistant needs your own key.**
+
+## Using the team's model service
+
+Once the leader has set up a model service on the server, the assistant in a team project asks through the team's server, and members do not need their own key. The assistant shows **Using the team model service (service name)**.
+
+- The first time, it tells you which service what you type goes to, through the team's server.
+- Each person has an allowance each month. When it is used up, you see **Your AI allowance for this month is used up. Ask the leader.**
+  - The allowance is checked before asking: as long as it is not used up the question goes through, so the last one may go a little over.
+  - It counts by month, starting from zero on the 1st. The server changes month by world time (UTC), which is 8 in the morning on the 1st in Beijing time.
+  - It counts the tokens the model service itself reports. Some services report none; then only the number of times is kept, and tokens stay at 0.
+- The team server has a rule: the model service's address must use `https://`, and a model run on the local network can only be used if whoever runs the server starts it with `-ai-allow-private` (protocol 13.4).
+- On the team page, tap **Team AI model service** to see how much was used this month and the allowance, written as "model name · this month n times, m tokens, allowance x tokens". If the leader has not turned it on yet, it says **The team has no model service on.**
+
+### Leader: turning on the team's model service
+
+1. On the team page, tap **Team AI model service**.
+2. Turn **On** on, and fill in the service address, model and key.
+3. **Tokens per person per month**: fill in the allowance; leave it empty for no limit.
+4. Save.
+
+The key is only kept on the server, and once saved nobody can see it, the leader included. When you change the settings later, leave the key empty to keep it (**Leave empty to keep the key**).
+
+The phone cannot set a separate allowance for one member yet: the server can do it per person, but the phone has no place for it, so everyone counts against **Tokens per person per month**.
+
+### Leader: keeping what members type to the AI
+
+By default the server only keeps how many times each person asked and how many tokens they used, not what they typed. The leader can turn this on when needed:
+
+1. In **Team AI model service**, turn on **Keep what members type to the AI**.
+2. Fill in **Days to keep (1 to 30)**; the default is 7 days.
+3. Save.
+
+Once it is on:
+
+- The next time members open the assistant, they first see once: **The team leader has started keeping what members type to the AI.** After that the assistant always shows **The team leader can see what you type here. It is kept for n days.**, and the first use needs agreeing again.
+- The leader taps **See what members typed** to open **What members typed to the AI**:
+  1. The newest are at the top, 50 at a time. Scroll to the bottom and tap **Earlier** for 50 more.
+  2. Each one shows the name and time at the top (month-day hour:minute, in the phone's time zone), then the last sentence that person typed, then the AI's answer and **Asked the AI to: …** (the steps the AI offered to take; the member may not have tapped to confirm them).
+  3. When there is nothing yet, it says **Nothing yet**.
+  4. These are read from the server over the internet, so they cannot be opened without it.
+- Anything older than the number of days is deleted by itself. When you turn keeping off, everything kept so far is deleted.
+
+## Messages you may see
+
+| Message | What it means and what to do |
+|---|---|
+| **Set a model service first: the assistant needs your own key.** | Tap **Set it** |
+| **Cannot reach the model service. Check the network and the address.** | No internet, or the service address is wrong |
+| **The model service refused. Check the key and the model.** | The key is wrong or out of date, or the model name is wrong |
+| **I did not understand that well enough to do it. Say it another way.** | Say it more exactly, for example with the layer's name |
+| **The team model service is off.** | Ask the leader to turn it on, or set your own model service. It is the same message when the team is archived: while archived, the team's service cannot be used until the leader opens the team again |
+| **The model service refused. Check the key and the model.** while using the team's service | The key and model name are set by the leader on the server, and you cannot change them. Most likely something is wrong with the service the team set (key out of date, service unreachable, wrong answers); tell the leader. |
+
+## Why confirm first
+
+- The model sometimes gets it wrong, for example taking "delete D012's photo" as deleting the whole point. The confirm card writes each step as GeoCrew's own action name, so you can see at a glance what it would touch.
+- The assistant goes through the same actions as your buttons, so undo, save, allowed ranges and the other rules hold for it just the same, and it cannot get round them.
+- The few words that do not go through the model (undo, save and so on) also show a confirm card. That way, however you ask, there is the same pause before anything is done.
+
+## Watch out
+
+- **Think about where the data goes before you use it.** What you type, and the names of the project and its layers, go to the model service provider. For confidential work, do not use a service abroad.
+- The model may misunderstand. Look at each step on the confirm card before you tap **Do it**.
+- Under each step on the confirm card, the values it uses are written small, values only, separated by "·", each up to 40 characters, for example "Field points · 12 · {"rock type":"limestone"}". In a step that changes a feature, the number on its own is the fid, the feature's number in the file, which you can see in the first column of the attribute table (chapter 7). Check that it is the one you meant.
+- Steps that cannot be undone, such as deleting a layer or a field, are written on the confirm card too. Read them carefully before you tap.
