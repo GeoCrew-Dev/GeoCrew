@@ -28,6 +28,7 @@ object ToolNames {
         AnalysisActions.LINE_TO_AREA to R.string.analysis_line_to_area,
         AnalysisActions.POINTS_TO_LINE to R.string.analysis_points_to_line,
         AnalysisActions.VERTICES to R.string.analysis_vertices,
+        AnalysisActions.SPLIT_LINES to R.string.analysis_split_lines,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -60,12 +61,20 @@ object ToolNames {
         "order_by" to R.string.analysis_param_order_by,
         "group_by" to R.string.analysis_param_group_by,
         "ends_only" to R.string.analysis_param_ends_only,
+        "how" to R.string.analysis_param_split_how,
+        "${AnalysisActions.SPLIT_LINES}/metres" to R.string.analysis_param_split_metres,
+        "points" to R.string.analysis_param_split_points,
+        "within" to R.string.analysis_param_split_within,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
     )
 
-    val OPTIONS: Map<String, Int> = emptyMap()
+    val OPTIONS: Map<String, Int> = mapOf(
+        "how/length" to R.string.analysis_option_split_length,
+        "how/points" to R.string.analysis_option_split_points,
+        "how/segments" to R.string.analysis_option_split_segments,
+    )
 
     /** Why a tool did not run, in words, by failure code; too_wide's words take the layer's name. */
     val FAILURES: Map<String, Int> = mapOf(
