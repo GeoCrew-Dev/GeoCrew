@@ -244,6 +244,10 @@ class AnalysisActions(private val workspace: Workspace) {
                         JsonObject(workspace.about() + result(made) + (ToolResult.FIGURES to JsonObject(mapOf("clusters" to JsonPrimitive(clusters.toString()))))),
                     )
                 }
+                ELLIPSE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    ellipseLayers(project, layer, p.text("group_by"), p.text("name") ?: "${layer}_ellipse")
+                }
                 MEASURE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
@@ -363,6 +367,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SUMMARIZE = "analysis.summarize"
         const val NEAREST = "analysis.nearest"
         const val CLUSTER = "analysis.cluster"
+        const val ELLIPSE = "analysis.ellipse"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -899,6 +904,22 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "metres": 200, "least": 3, "name": "采样点_聚类"}""",
             ),
             spec(
+                ELLIPSE, "Standard deviational ellipse",
+                "Adds two layers: [name] (the layer's name and _ellipse unless given), for the saved points of [layer] (all " +
+                    "of them, or each group with one value of field [group_by]) an area: their standard deviational ellipse, " +
+                    "its half-axes one standard deviation along and across the direction they spread most, with the group's " +
+                    "value, how many points and the half-axes in metres and the long axis's bearing in degrees from north (0 " +
+                    "to 180) in fields named by the phone's language; and that name with _centre, each group's mean centre as " +
+                    "a point. Measured in metres around the middle of the layer's points, refused (too_wide) past 500 km; a group " +
+                    "of fewer than three points or all on one line gives none and its points are counted (flat), refused (flat) " +
+                    "when no group gives one; lines, areas and features with no shape are counted",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "group_by": {"type": "string", "x-field-of": "layer"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "group_by": "岩性", "name": "采样点_椭圆"}""",
+            ),
+            spec(
                 MEASURE, "Measure into fields",
                 "Adds a layer: the saved features of [layer] with their values and new fields of what each measures, named " +
                     "in the phone's language (x, y, length_m, area_m2, perimeter_m or X, Y, 长度_米, 面积_平方米, 周长_米, numbered " +
@@ -936,7 +957,7 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
-            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS,
+            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS,
             CONTOUR to ELEVATION,
         )
 

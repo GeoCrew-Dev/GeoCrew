@@ -1208,4 +1208,52 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun theEllipseSpreadsOneStandardDeviationEachWayAndGroupsTooFewOrOnOneLineAreCounted() {
+        run(Workspace.CREATE, """{"name": "椭圆", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val point = { east: Double, north: Double, rock: String? ->
+            val value = rock?.let { "\"$it\"" } ?: "null"
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, north)}]}, "properties": {"描述": $value}}""")
+        }
+        // A cross, long east to west: by hand x² averages (900 + 900) / 4 = 450 and y² (100 + 100) / 4 = 50,
+        // so the half-axes are √450 = 21.21 m and √50 = 7.07 m and the long one points east (90°).
+        point(-30.0, 0.0, "砂岩")
+        point(30.0, 0.0, "砂岩")
+        point(0.0, -10.0, "砂岩")
+        point(0.0, 10.0, "砂岩")
+        // Two, and one with no value: too few for an ellipse.
+        point(500.0, 0.0, "泥岩")
+        point(510.0, 10.0, "泥岩")
+        point(800.0, 300.0, null)
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"描述": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val made = output(run(AnalysisActions.ELLIPSE, """{"layer": "采样点", "group_by": "描述"}"""))
+            assertEquals(4, made.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.FLAT, made.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val got = features(made.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(1, got.size)
+            assertEquals("砂岩", value(got[0], "描述"))
+            assertEquals("4", value(got[0], "点数"))
+            assertEquals(21.213, value(got[0], "长半轴_米")!!.toDouble(), 0.05)
+            assertEquals(7.071, value(got[0], "短半轴_米")!!.toDouble(), 0.05)
+            assertEquals(90.0, value(got[0], "长轴方向_度")!!.toDouble(), 0.5)
+            val centres = features("采样点_ellipse_centre")
+            assertEquals(listOf("砂岩"), centres.map { value(it, "描述") })
+            assertEquals(8, features("采样点").size)
+            // All on one line (one meridian) with no group: refused.
+            run(Workspace.LAYER_CREATE, """{"name": "一条线", "language": "zh"}""")
+            run(Editing.START, """{"layer": "一条线"}""")
+            for (k in 0..3) run(Editing.ADD, """{"layer": "一条线", "geometry": {"type": "Point", "coordinates": [${metrePoint(0.0, k * 7.3)}]}}""")
+            run(Editing.SAVE_ALL)
+            assertEquals(AnalysisActions.FLAT, failure(run(AnalysisActions.ELLIPSE, """{"layer": "一条线"}""")))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }
