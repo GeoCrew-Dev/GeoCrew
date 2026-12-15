@@ -324,6 +324,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     slopeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_slope")
                 }
+                PROFILE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val raster = p.getValue("raster").jsonPrimitive.content
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 10.0
+                    if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    profileLayer(project, layer, raster, metres, p.text("field") ?: raster, p.text("name") ?: "${layer}_profile")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -389,6 +398,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CONTOUR = "analysis.contour"
         const val SAMPLE = "analysis.sample"
         const val SLOPE = "analysis.slope"
+        const val PROFILE = "analysis.profile"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1122,6 +1132,23 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "采样点", "raster": "高程", "name": "采样点_坡度"}""",
             ),
+            spec(
+                PROFILE, "Elevation profile",
+                "Adds a layer of points: along each line of [layer] (each part from its own start) a point at its start, one every " +
+                    "[metres] metres measured flat on the map and one at its end, with its line's fields, how far along it lies in " +
+                    "field chainage_m (里程_米 in Chinese) and the value of raster [raster] (a DEM, its scale and offset applied) " +
+                    "there in field [field] (the raster's name unless given), weighed from the four pixels round it (bilinear). Named " +
+                    "[name] (the layer's name and _profile unless given). Points off the raster (off_raster) or on a pixel with no " +
+                    "data (no_data) keep an empty value and are counted. Refused (no_lines) for a layer with no lines, (not_heights) " +
+                    "for a raster of colours and (too_many) past $MAX_PROFILE_POINTS points: take a longer step",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 10},
+                    "field": {"type": "string"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "raster": "高程", "metres": 20, "field": "高程", "name": "剖面线_剖面"}""",
+            ),
         )
 
         /** Each tool's menu group. */
@@ -1135,7 +1162,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
