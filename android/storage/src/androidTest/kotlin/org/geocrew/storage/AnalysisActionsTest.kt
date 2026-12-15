@@ -627,8 +627,9 @@ class AnalysisActionsTest {
         }
         run(Editing.START, """{"layer": "地块"}""")
         run(Editing.ADD, """{"layer": "地块", "geometry": ${square(114.2, 30.2, 114.201, 30.201)}, "properties": {"名称": "方"}}""")
-        // Three points on one line: an area of no area.
-        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.3], [114.301, 30.301], [114.302, 30.302], [114.3, 30.3]]]}, "properties": {"名称": "扁"}}""")
+        // There and back along one edge: an area of no area. (Three points on one line in degrees
+        // are not on one line in metres, the meridians lean together.)
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.3], [114.301, 30.301], [114.3, 30.3], [114.301, 30.301], [114.3, 30.3]]]}, "properties": {"名称": "扁"}}""")
         run(Editing.START, """{"layer": "界线"}""")
         run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.001, 30.0]]}, "properties": {"名称": "东西"}}""")
         run(Editing.SAVE_ALL)
