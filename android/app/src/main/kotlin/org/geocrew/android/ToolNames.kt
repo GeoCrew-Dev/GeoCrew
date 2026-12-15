@@ -63,6 +63,7 @@ object ToolNames {
         AnalysisActions.RELIEF to R.string.analysis_relief,
         AnalysisActions.IDW to R.string.analysis_idw,
         AnalysisActions.ROUTE to R.string.analysis_route,
+        AnalysisActions.APPARENT_DIP to R.string.analysis_apparent_dip,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -144,6 +145,9 @@ object ToolNames {
         "${AnalysisActions.IDW}/samples" to R.string.analysis_param_idw_samples,
         "${AnalysisActions.IDW}/field" to R.string.analysis_param_idw_field,
         "${AnalysisActions.IDW}/power" to R.string.analysis_param_idw_power,
+        "dip_direction" to R.string.analysis_param_dip_direction,
+        "dip" to R.string.analysis_param_dip,
+        "${AnalysisActions.APPARENT_DIP}/azimuth" to R.string.analysis_param_apparent_dip_azimuth,
         "${AnalysisActions.PROFILE}/field" to R.string.analysis_param_sample_field,
     )
 

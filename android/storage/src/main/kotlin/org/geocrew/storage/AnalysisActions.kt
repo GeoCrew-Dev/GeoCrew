@@ -350,6 +350,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     routeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_route")
                 }
+                APPARENT_DIP -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val azimuth = (p["azimuth"] as? JsonPrimitive)?.doubleOrNull
+                    if (azimuth == null || !(azimuth >= 0 && azimuth <= 360)) return ActionResult.Failed(OUT_OF_RANGE, "azimuth is from 0 to 360")
+                    apparentDipLayer(
+                        project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
+                        azimuth, p.text("name") ?: "${layer}_apparent",
+                    )
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -439,6 +448,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val RELIEF = "analysis.relief"
         const val IDW = "analysis.idw"
         const val ROUTE = "analysis.route"
+        const val APPARENT_DIP = "analysis.apparent_dip"
 
         /** The least and greatest power of the distance an interpolation weighs by. */
         const val MIN_IDW_POWER = 0.5
@@ -1242,6 +1252,23 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "计划点", "raster": "高程", "name": "计划点_路线"}""",
             ),
             spec(
+                APPARENT_DIP, "Apparent dip",
+                "Adds a copy of [layer] with, for each feature, the apparent dip in degrees of the plane of its fields " +
+                    "[dip_direction] and [dip] in a section running towards [azimuth] (degrees clockwise from north, 0 to 360), " +
+                    "tan apparent = tan dip × |cos(dip direction − azimuth)|, and the way it dips along the section, in fields " +
+                    "apparent_dip and apparent_dip_direction (视倾角 and 视倾向 in Chinese). A level bed, with or without a dip " +
+                    "direction, has 0 and no way. Named [name] (the layer's name and _apparent unless given). Features whose fields " +
+                    "make no plane (a dip outside 0 to 90, or no dip direction for a dip that is not 0) keep both empty and are " +
+                    "counted (no_value). Refused (no_field) for a field the layer lacks",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "azimuth"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "azimuth": {"type": "number", "x-unit": "°", "minimum": 0, "maximum": 360},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45, "name": "产状_视倾角"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1288,6 +1315,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION, ROUTE to ELEVATION,
+            APPARENT_DIP to GEOLOGY,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
