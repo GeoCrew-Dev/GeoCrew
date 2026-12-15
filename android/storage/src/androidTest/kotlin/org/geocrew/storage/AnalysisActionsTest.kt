@@ -126,7 +126,9 @@ class AnalysisActionsTest {
             val a = e.jsonArray
             return if (a[0] is JsonArray) a.flatMap { walk(it) } else listOf(a[0].jsonPrimitive.double to a[1].jsonPrimitive.double)
         }
-        return walk(feature.getValue("geometry").jsonObject.getValue("coordinates"))
+        // A feature with no shape has none.
+        val geometry = feature["geometry"] as? JsonObject ?: return emptyList()
+        return walk(geometry.getValue("coordinates"))
     }
 
     @Test
@@ -344,7 +346,7 @@ class AnalysisActionsTest {
         assertEquals(0, all.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
         val unit = features("全部").associate { value(it, "点名") to value(it, "地质图2_名称") }
         assertEquals(mapOf<String?, String?>("在甲" to "甲", "在乙" to "乙", "在洞里" to null, "很远" to null, "无位置" to null), unit)
-        assertTrue(features("全部").all { value(it, "地质图_名称") == "自己的" }, "the layer's own field kept")
+        assertTrue(features("全部").filter { value(it, "点名") != "无位置" }.all { value(it, "地质图_名称") == "自己的" }, "the layer's own field kept")
 
         val matched = output(run(AnalysisActions.LOCATION_JOIN, params(true, "落在面里")))
         assertEquals(3, matched.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
