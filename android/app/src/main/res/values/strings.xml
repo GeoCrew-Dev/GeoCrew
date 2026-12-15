@@ -1212,6 +1212,12 @@
     <string name="analysis_densify">Add points along lines</string>
     <string name="analysis_param_densify_metres">At most this far apart</string>
     <string name="tool_failed_not_lines">This layer holds only points</string>
+    <string name="analysis_centres">Centre points</string>
+    <string name="analysis_param_on_feature">Keep the point on the feature</string>
+    <string name="analysis_area_to_line">Areas to lines</string>
+    <string name="analysis_line_to_area">Lines to areas</string>
+    <string name="tool_failed_no_lines">This layer has no lines</string>
+    <string name="tool_left_out_not_closed">the line does not end where it starts</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

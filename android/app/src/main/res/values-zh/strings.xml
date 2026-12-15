@@ -1159,6 +1159,12 @@
     <string name="analysis_densify">加密折点</string>
     <string name="analysis_param_densify_metres">折点之间最远</string>
     <string name="tool_failed_not_lines">这个图层只有点</string>
+    <string name="analysis_centres">转中心点</string>
+    <string name="analysis_param_on_feature">点要落在要素上</string>
+    <string name="analysis_area_to_line">面转线</string>
+    <string name="analysis_line_to_area">线转面</string>
+    <string name="tool_failed_no_lines">这个图层没有线</string>
+    <string name="tool_left_out_not_closed">线没有首尾相接</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

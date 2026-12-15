@@ -98,6 +98,19 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (times !in 1..Lines.MAX_SMOOTH_TIMES) return ActionResult.Failed(OUT_OF_RANGE, "times is 1 to ${Lines.MAX_SMOOTH_TIMES}")
                     smoothLayer(project, layer, times, p.text("name") ?: "${layer}_smooth")
                 }
+                CENTRES -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val onFeature = (p["on_feature"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    centresLayer(project, layer, onFeature, p.text("name") ?: "${layer}_centres")
+                }
+                AREA_TO_LINE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    edgesLayer(project, layer, p.text("name") ?: "${layer}_lines")
+                }
+                LINE_TO_AREA -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    ringsLayer(project, layer, p.text("name") ?: "${layer}_areas")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -130,6 +143,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_MATCH, e.message ?: "no match")
         } catch (e: MissingField) {
             return ActionResult.Failed(NO_FIELD, e.message ?: "no such field")
+        } catch (e: NoLines) {
+            return ActionResult.Failed(NO_LINES, e.message ?: "no lines")
         } catch (e: NotLines) {
             return ActionResult.Failed(NOT_LINES, e.message ?: "no lines or areas")
         } catch (e: NoCrs) {
@@ -155,6 +170,9 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SIMPLIFY = "analysis.simplify"
         const val SMOOTH = "analysis.smooth"
         const val DENSIFY = "analysis.densify"
+        const val CENTRES = "analysis.centres"
+        const val AREA_TO_LINE = "analysis.area_to_line"
+        const val LINE_TO_AREA = "analysis.line_to_area"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -198,11 +216,13 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_MATCH = "no_match"
         const val NO_FIELD = "no_field"
         const val NOT_LINES = "not_lines"
+        const val NO_LINES = "no_lines"
 
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
+            NO_LINES,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -356,6 +376,40 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "剖面线", "metres": 10, "name": "剖面线_加密"}""",
             ),
             spec(
+                CENTRES, "Centres",
+                "Adds a layer of points: the middle of each saved feature of [layer] (of an area the centre of its area, holes " +
+                    "taken out; of a line the centre of its length; of points their mean), worked out in metres around the middle of " +
+                    "the layer, or with [on_feature] a point near it that lies on the feature (the middle of a hook can fall outside " +
+                    "it), keeping their values, named [name] (the layer's name and _centres unless given). Refused (too_wide) for a " +
+                    "layer reaching more than 500 km from its middle",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "on_feature": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地层", "on_feature": true, "name": "地层_中心点"}""",
+            ),
+            spec(
+                AREA_TO_LINE, "Areas to lines",
+                "Adds a layer of lines: the edges of each saved area of [layer], its outer ring and each hole a line, one feature " +
+                    "per area keeping its values, named [name] (the layer's name and _lines unless given). Points and lines of a layer " +
+                    "of mixed shapes are left out; refused (not_areas) for a layer with no areas",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "area"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地层", "name": "地层_界线"}""",
+            ),
+            spec(
+                LINE_TO_AREA, "Lines to areas",
+                "Adds a layer of areas: the closed lines (ending where they start) of each saved feature of [layer] as areas, a " +
+                    "ring inside another a hole in it, so the edges of areas turned into lines come back as those areas, keeping their " +
+                    "values, named [name] (the layer's name and _areas unless given). A feature with no closed line is left out; " +
+                    "refused (no_lines) for a layer with no lines",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "圈闭界线", "name": "圈闭"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -375,7 +429,8 @@ class AnalysisActions(private val workspace: Workspace) {
         val GROUPS: Map<String, String> = mapOf(
             BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY,
             MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
-            SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY, CONTOUR to ELEVATION,
+            SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
+            CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
