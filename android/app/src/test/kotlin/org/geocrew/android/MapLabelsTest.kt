@@ -165,4 +165,13 @@ class MapLabelsTest {
         assertNull(MapLabels.attitudeShown(null, 30.0))
         assertNull(MapLabels.attitudeShown(120.0, null))
     }
+
+    @Test
+    fun aNameStartsBeyondThePointsAttitudeSymbol() {
+        assertEquals(24.0, MapLabels.attitudeReach(90), 1e-9, "dipping east, past the angle written there")
+        assertEquals(11.0, MapLabels.attitudeReach(0), 1e-9, "dipping north, past the line along the strike")
+        assertEquals(11.0, MapLabels.attitudeReach(180), 1e-9)
+        assertTrue(MapLabels.attitudeReach(270) < 1.0, "dipping west, nothing reaches right")
+        assertTrue(MapLabels.attitudeReach(20) < 12.0, "an angle above the name is not in its way")
+    }
 }

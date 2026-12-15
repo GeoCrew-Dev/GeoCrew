@@ -335,8 +335,7 @@ internal object MapLabels {
         val x = (xy.getOrNull(0) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val y = (xy.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val properties = f["properties"] as? JsonObject
-        fun number(field: String) = (properties?.get(field) as? JsonPrimitive)?.contentOrNull?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
-        val (direction, angle) = attitudeShown(number(dipDirection), number(dip)) ?: return@mapNotNull null
+        val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: return@mapNotNull null
         val color = colorOf(properties)
         val image = "attitude:$direction:$angle:$color"
         if (style.getImage(image) == null) style.addImage(image, drawAttitude(direction, angle, color, density))
@@ -362,6 +361,28 @@ internal object MapLabels {
         val angle = wholeDip(dip)
         if (angle == 0) return null
         return wholeDirection((dipDirection % 360 + 360) % 360) to angle
+    }
+
+    /** The whole degrees (see [attitudeShown]) the symbol of a feature with [properties] shows, from its [dipDirection] and [dip] fields; null for no symbol. */
+    internal fun attitudeOf(properties: JsonObject?, dipDirection: String, dip: String): Pair<Int, Int>? {
+        fun number(field: String) = (properties?.get(field) as? JsonPrimitive)?.contentOrNull?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        return attitudeShown(number(dipDirection), number(dip))
+    }
+
+    // About how far from its point a symbol's dip angle is written, half as wide and as high as it is, in dp; and half a name's height.
+    private const val ANGLE_OFF = 17.0
+    private const val ANGLE_HALF = 7.0
+    private const val NAME_HALF = 8.0
+
+    /**
+     * How far right of its point, in dp with north up, the symbol of a plane
+     * dipping toward [direction] reaches: the point's name starts beyond it.
+     * The dip angle counts when it is beside the name, not above or below it.
+     */
+    internal fun attitudeReach(direction: Int): Double {
+        val r = Math.toRadians(direction.toDouble())
+        val beside = sin(r) > 0 && ANGLE_OFF * abs(cos(r)) < ANGLE_HALF + NAME_HALF
+        return maxOf(STRIKE_HALF * abs(cos(r)), TICK * sin(r), if (beside) ANGLE_OFF * sin(r) + ANGLE_HALF else 0.0)
     }
 
     // The symbol of an attitude in [color], its lines with a white rim and the dip angle in white with a dark halo.
