@@ -10,6 +10,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Centres
 import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Cuts
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Rings
 import org.geocrew.core.project.Shapes
@@ -202,3 +203,76 @@ fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: Stri
     val leftOut = each.count { it.isEmpty() }
     return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
 }
+
+// A position of a line as numbers.
+private fun numbers(p: JsonArray): DoubleArray = DoubleArray(p.size) { (p[it] as JsonPrimitive).content.toDouble() }
+
+private fun lineOf(points: List<DoubleArray>) =
+    JsonObject(mapOf("type" to JsonPrimitive("LineString"), "coordinates" to JsonArray(points.map { p -> JsonArray(p.map { JsonPrimitive(it) }) })))
+
+/**
+ * Adds to [project] a new layer [name] of lines: each saved line of [layer]
+ * cut up [how]: [SPLIT_LENGTH] into pieces of [metres] from its start (the
+ * last one what is left), [SPLIT_POINTS] where the points of layer [points]
+ * that lie within [within] metres of it come nearest it, [SPLIT_SEGMENTS]
+ * into one piece for each segment. Measured in metres in a projection
+ * centred on the layer; the cut points on the segments as drawn in the
+ * layer's own coordinates, heights carried along ([Cuts]). Each piece keeps
+ * its line's values and its place from 1 in field piece (numbered when
+ * taken). Areas and points of a layer of mixed shapes, and features with no
+ * position, are left out and counted; refused ([NoLines]) for a layer with
+ * no lines and ([TooManyVertices]) for more than [Contours.MAX_VERTICES] pieces.
+ */
+fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double, points: String?, within: Double, name: String): Made {
+    val frame = frameOf(project, layer)
+    val lines = frame.kept.map { f -> Shapes.kind(f.geometry) == Shapes.LINE }
+    if (lines.none { it }) throw NoLines("$layer holds no lines")
+    val metric = Crs.transform(frame.kept.map { it.geometry }, frame.srs, frame.metric)
+    val marks: List<Pair<Double, Double>> = if (how == SPLIT_POINTS) {
+        val by = project.layers.firstOrNull { it.name == points } ?: throw IllegalArgumentException("there is no layer $points")
+        val bySrs = by.srs ?: throw NoCrs("$points does not say its CRS")
+        val found = project.target(by.name).store.features().filter { Shapes.kind(it.geometry) == Shapes.POINT }
+        if (found.isEmpty()) throw NotPoints("$points holds no points")
+        Crs.transform(found.map { it.geometry }, bySrs, frame.metric).flatMap { Places.positions(it) }
+    } else {
+        emptyList()
+    }
+    val ownFields = carried(project, layer)
+    val number = Shapes.freeName("piece", ownFields.map { it.name })
+    val names = ownFields.map { it.name }.toSet()
+    val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
+    for (i in frame.kept.indices) {
+        if (!lines[i]) continue
+        val values = frame.kept[i].properties.filterKeys { it in names }
+        val own = Vertices.parts(frame.kept[i].geometry).map { part -> part.positions.map(::numbers) }
+        val inMetres = Vertices.parts(metric[i]).map { part -> part.positions.map(::numbers) }
+        var k = 0
+        own.forEachIndexed { j, part ->
+            val m = inMetres.getOrNull(j) ?: part
+            val pieces = when (how) {
+                SPLIT_SEGMENTS -> Cuts.segments(part)
+                SPLIT_POINTS -> Cuts.at(part, m, marks.mapNotNull { (x, y) -> Cuts.nearest(m, x, y)?.takeIf { it.second <= within }?.first })
+                else -> Cuts.at(part, m, Cuts.every(m, metres, Contours.MAX_VERTICES.toLong()) ?: throw TooManyVertices(Contours.MAX_VERTICES.toLong() + 1))
+            }
+            for (piece in pieces) {
+                k++
+                rows += lineOf(piece) to (values + (number to JsonPrimitive(k)))
+                if (rows.size > Contours.MAX_VERTICES) throw TooManyVertices(rows.size.toLong())
+            }
+        }
+    }
+    if (rows.isEmpty()) throw NothingToMeasure("$layer has no line of any length")
+    val added = importRows(project, "LINESTRING", frame.srs, ownFields + Field(number, FieldType.INTEGER), rows, name)
+    val notLines = lines.count { !it }
+    val counts = mapOf(ToolResult.EMPTY to frame.leftOut, ToolResult.NOT_LINE to notLines)
+    return Made(added, counts.values.sum(), counts.filterValues { it > 0 }.keys.singleOrNull())
+}
+
+/** How [splitLinesLayer] cuts: into pieces of a length. */
+const val SPLIT_LENGTH = "length"
+
+/** How [splitLinesLayer] cuts: at points. */
+const val SPLIT_POINTS = "points"
+
+/** How [splitLinesLayer] cuts: at every vertex. */
+const val SPLIT_SEGMENTS = "segments"

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -120,6 +121,22 @@ class AnalysisActions(private val workspace: Workspace) {
                     val endsOnly = (p["ends_only"] as? JsonPrimitive)?.booleanOrNull ?: false
                     verticesLayer(project, layer, endsOnly, p.text("name") ?: "${layer}_vertices")
                 }
+                SPLIT_LINES -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val how = p.text("how") ?: SPLIT_LENGTH
+                    if (how !in listOf(SPLIT_LENGTH, SPLIT_POINTS, SPLIT_SEGMENTS)) return ActionResult.Failed(OUT_OF_RANGE, "how is length, points or segments")
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
+                    val within = (p["within"] as? JsonPrimitive)?.doubleOrNull ?: 5.0
+                    if (how == SPLIT_LENGTH && !(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    if (how == SPLIT_POINTS && !(within >= 0 && within <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "within is 0 to ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    val points = p.text("points")
+                    if (how == SPLIT_POINTS && points == null) return ActionResult.Failed(NO_LAYER, "points names the layer of points to cut at")
+                    splitLinesLayer(project, layer, how, metres, points, within, p.text("name") ?: "${layer}_split")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -184,6 +201,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val LINE_TO_AREA = "analysis.line_to_area"
         const val POINTS_TO_LINE = "analysis.points_to_line"
         const val VERTICES = "analysis.vertices"
+        const val SPLIT_LINES = "analysis.split_lines"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -237,7 +255,7 @@ class AnalysisActions(private val workspace: Workspace) {
         )
 
         // The parameters that name a layer, checked before any tool runs.
-        private val LAYER_KEYS = listOf("layer", "area", "other")
+        private val LAYER_KEYS = listOf("layer", "area", "other", "points")
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -447,6 +465,24 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "剖面线", "ends_only": true, "name": "剖面线_端点"}""",
             ),
             spec(
+                SPLIT_LINES, "Split lines",
+                "Adds a layer of lines: each saved line of [layer] cut up as [how] says: length (unless given) into pieces of " +
+                    "[metres] from its start, the last one what is left; points where the points of layer [points] that lie within " +
+                    "[within] metres of it (5 unless given) come nearest it; segments into one piece for each segment. Measured in " +
+                    "metres around the middle of the layer, the cuts on the line as drawn, heights carried along; each piece keeps " +
+                    "its line's values and its place from 1 in field piece (numbered when taken), named [name] (the layer's name and " +
+                    "_split unless given). Refused (no_lines) for a layer with no lines, (not_points) when [points] has none and " +
+                    "(too_many) for more than ${Contours.MAX_VERTICES} pieces",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "how": {"type": "string", "enum": ["length", "points", "segments"], "default": "length"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100},
+                    "points": {"type": "string", "x-layer": "point"},
+                    "within": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 5},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "how": "points", "points": "分层点", "within": 2, "name": "剖面线_分段"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -468,7 +504,7 @@ class AnalysisActions(private val workspace: Workspace) {
             MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
-            VERTICES to GEOMETRY, CONTOUR to ELEVATION,
+            VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {

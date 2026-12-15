@@ -76,6 +76,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
         /** Left out as matching no feature of the layer it was joined to. */
         const val NO_MATCH = "no_match"
 
+        /** Left out as a point or an area where the tool takes only lines. */
+        const val NOT_LINE = "not_line"
+
         /** Left out as the only point of its group, which makes no line. */
         const val ALONE = "alone"
 

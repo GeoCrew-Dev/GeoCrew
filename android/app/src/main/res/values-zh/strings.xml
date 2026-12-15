@@ -1172,6 +1172,15 @@
     <string name="analysis_vertices">提取折点</string>
     <string name="analysis_param_ends_only">只要端点</string>
     <string name="tool_left_out_alone">一组只有一个点，连不成线</string>
+    <string name="analysis_split_lines">切分线</string>
+    <string name="analysis_param_split_how">怎么切</string>
+    <string name="analysis_option_split_length">按长度</string>
+    <string name="analysis_option_split_points">按点</string>
+    <string name="analysis_option_split_segments">每段一条</string>
+    <string name="analysis_param_split_metres">每段多长</string>
+    <string name="analysis_param_split_points">在哪个点图层的点处切</string>
+    <string name="analysis_param_split_within">点离线多远以内才切</string>
+    <string name="tool_left_out_not_line">是点或面，不是线</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
