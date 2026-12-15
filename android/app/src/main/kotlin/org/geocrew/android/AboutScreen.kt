@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -170,6 +171,16 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
                     colors = colors,
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                // The EPSG Dataset comes with PROJ's proj.db: its terms ask that IOGP be named and the terms made known.
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.about_crs_data)) },
+                    supportingContent = { Text(stringResource(R.string.about_crs_data_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Language, null) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
+                    colors = colors,
+                    modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_VIEW, EPSG_TERMS.toUri())) },
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.about_map_data)) },
                     supportingContent = { Text(stringResource(R.string.about_map_data_body)) },
@@ -184,3 +195,6 @@ fun AboutScreen(updates: Updates, onBack: () -> Unit, onUpdate: () -> Unit) {
 
 // Where the About page's look for a newer version stands.
 private enum class Look { NONE, LOOKING, NEWEST, NEWER, FAILED }
+
+/** The terms of use of the EPSG Dataset, which the app carries in PROJ's proj.db. */
+private const val EPSG_TERMS = "https://epsg.org/terms-of-use.html"
