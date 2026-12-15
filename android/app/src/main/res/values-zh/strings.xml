@@ -1103,6 +1103,7 @@
     </plurals>
     <string name="tool_left_out_empty">没有图形</string>
     <string name="tool_left_out_no_value">字段里没有数字</string>
+    <string name="tool_left_out_not_area">是点或线，不是面</string>
     <string name="tool_left_out_other">这个工具算不了它们</string>
     <string name="tool_no_layer">工程里没有这个工具能用的图层</string>
     <string name="tool_no_field">这个图层没有这个工具能用的字段</string>
@@ -1119,6 +1120,10 @@
     <string name="analysis_buffer">缓冲区</string>
     <string name="analysis_clip">裁剪</string>
     <string name="analysis_param_clip_area">按哪些面裁</string>
+    <string name="analysis_erase">擦除</string>
+    <string name="analysis_intersect">相交</string>
+    <string name="analysis_union">联合</string>
+    <string name="analysis_param_area">叠上去的面图层</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

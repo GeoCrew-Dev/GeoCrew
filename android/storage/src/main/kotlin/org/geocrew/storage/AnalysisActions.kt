@@ -48,9 +48,16 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     bufferLayer(project, layer, metres, p.text("name") ?: "${layer}_buffer")
                 }
-                CLIP -> {
+                CLIP, ERASE, INTERSECT, UNION -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    clipLayer(project, layer, p.getValue("area").jsonPrimitive.content, p.text("name") ?: "${layer}_clip")
+                    val area = p.getValue("area").jsonPrimitive.content
+                    val tool: (Project, String, String, String) -> Made = when (id) {
+                        CLIP -> ::clipLayer
+                        ERASE -> ::eraseLayer
+                        INTERSECT -> ::intersectLayer
+                        else -> ::unionLayer
+                    }
+                    tool(project, layer, area, p.text("name") ?: "${layer}_${id.substringAfter('.')}")
                 }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
@@ -66,6 +73,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NOTHING, e.message ?: "nothing to work on")
         } catch (e: NotAreas) {
             return ActionResult.Failed(NOT_AREAS, e.message ?: "no areas")
+        } catch (e: NothingOutside) {
+            return ActionResult.Failed(NOTHING_OUTSIDE, e.message ?: "nothing outside")
         } catch (e: NothingInside) {
             return ActionResult.Failed(NOTHING_INSIDE, e.message ?: "nothing inside")
         } catch (e: NotHeights) {
@@ -88,6 +97,9 @@ class AnalysisActions(private val workspace: Workspace) {
         const val BUFFER = "analysis.buffer"
         const val CLIP = "analysis.clip"
         const val CONTOUR = "analysis.contour"
+        const val ERASE = "analysis.erase"
+        const val INTERSECT = "analysis.intersect"
+        const val UNION = "analysis.union"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -104,7 +116,8 @@ class AnalysisActions(private val workspace: Workspace) {
         /**
          * Failure codes: no project, no such layer or tool, unsaved edits, a
          * number out of range, nothing to work on, too wide to measure, no
-         * CRS, a layer to clip by with no areas, nothing within the areas, a
+         * CRS, a layer to clip by with no areas, nothing within the areas or
+         * nothing outside them, a
          * raster that is not heights, no contour level, too many vertices.
          */
         const val NO_PROJECT = "no_project"
@@ -117,6 +130,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_CRS = "no_crs"
         const val NOT_AREAS = "not_areas"
         const val NOTHING_INSIDE = "nothing_inside"
+        const val NOTHING_OUTSIDE = "nothing_outside"
         const val NOT_HEIGHTS = "not_heights"
         const val NO_CONTOURS = "no_contours"
         const val TOO_MANY = "too_many"
@@ -128,6 +142,12 @@ class AnalysisActions(private val workspace: Workspace) {
 
         private fun spec(id: String, name: String, description: String, params: String, example: String) =
             ActionSpec(id, name, description, schema(params), Risk.EDIT, Stability.PREVIEW, examples = listOf(schema(example)))
+
+        // A layer and the areas to lay over it.
+        private const val OVERLAY_PARAMS = """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
+            "layer": {"type": "string", "x-layer": "vector"},
+            "area": {"type": "string", "x-layer": "area"},
+            "name": {"type": "string"}}}"""
 
         /** Every tool's spec, in the menu's order, with no project needed to read them (for the form's names, say). */
         val SPECS: List<ActionSpec> = listOf(
@@ -156,6 +176,36 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "断层", "area": "工作区", "name": "工作区内的断层"}""",
             ),
             spec(
+                ERASE, "Erase",
+                "Adds a layer: the saved features of [layer] with what lies within the saved areas of [area] taken away (points " +
+                    "within them go, lines and areas are cut at their edges), keeping their values, named [name] (numbered when taken; " +
+                    "the layer's name and _erase unless given): the opposite of a clip. Refused (not_areas) when [area] has no areas, " +
+                    "and (nothing_outside) when nothing is left. Features with no shape are left out. Neither layer may have unsaved edits",
+                OVERLAY_PARAMS,
+                """{"layer": "采样点", "area": "禁采区", "name": "禁采区外的采样点"}""",
+            ),
+            spec(
+                INTERSECT, "Intersect",
+                "Adds a layer: each saved feature of [layer] cut by each saved area of [area] it meets, keeping its values and the " +
+                    "area's (named after [area] and _, as 地块_名称, numbered as 地块2_名称 so as never to write over a field of [layer]), " +
+                    "named [name] (the layer's name and _intersect unless given). A feature across two areas becomes two. Refused " +
+                    "(nothing_inside) when nothing lies within the areas. Features with no shape are left out",
+                OVERLAY_PARAMS,
+                """{"layer": "断层", "area": "地质图", "name": "断层_分段"}""",
+            ),
+            spec(
+                UNION, "Union",
+                "Adds a layer of areas: the saved areas of [layer] and of [area] laid over each other and cut where they meet, so " +
+                    "each piece lies in one, the other or both, keeping the values of each it lies in ([area]'s named as intersect " +
+                    "names them), named [name] (the layer's name and _union unless given). Both must hold areas; points and lines of " +
+                    "a layer of mixed shapes, and features with no shape, are left out",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
+                    "layer": {"type": "string", "x-layer": "area"},
+                    "area": {"type": "string", "x-layer": "area"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "area": "保护区", "name": "地块和保护区"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -172,7 +222,9 @@ class AnalysisActions(private val workspace: Workspace) {
         )
 
         /** Each tool's menu group. */
-        val GROUPS: Map<String, String> = mapOf(BUFFER to GEOMETRY, CLIP to OVERLAY, CONTOUR to ELEVATION)
+        val GROUPS: Map<String, String> = mapOf(
+            BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY, CONTOUR to ELEVATION,
+        )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
             put(ToolResult.LAYER, JsonPrimitive(made.layer.name))
