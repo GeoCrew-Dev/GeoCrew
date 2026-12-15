@@ -1306,6 +1306,8 @@
     <string name="analysis_idw">反距离插值到点</string>
     <string name="analysis_route">最省时的步行路线</string>
     <string name="analysis_apparent_dip">视倾角</string>
+    <string name="analysis_attitude_mean">平均产状</string>
+    <string name="analysis_param_by">按哪个字段分组（不选就全部算一个）</string>
     <string name="analysis_param_dip_direction">倾向字段</string>
     <string name="analysis_param_dip">倾角字段</string>
     <string name="analysis_param_apparent_dip_azimuth">剖面的方向（从北顺时针，度）</string>
