@@ -126,6 +126,9 @@ data class ToolResult(
         /** Not copied: the same as a feature before it. */
         const val DUPLICATE = "duplicate"
 
+        /** Left out for a line shorter than the distance asked for. */
+        const val SHORT = "short"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count

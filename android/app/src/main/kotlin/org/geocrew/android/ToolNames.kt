@@ -49,6 +49,8 @@ object ToolNames {
         AnalysisActions.CLUSTER to R.string.analysis_cluster,
         AnalysisActions.ELLIPSE to R.string.analysis_ellipse,
         AnalysisActions.LINE_LENGTH to R.string.analysis_line_length,
+        AnalysisActions.POINTS_ALONG to R.string.analysis_points_along,
+        AnalysisActions.CHAINAGE to R.string.analysis_chainage,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -103,6 +105,8 @@ object ToolNames {
         "${AnalysisActions.SUMMARIZE}/group_by" to R.string.analysis_param_summarize_group_by,
         "${AnalysisActions.ELLIPSE}/group_by" to R.string.analysis_param_ellipse_group_by,
         "${AnalysisActions.LINE_LENGTH}/layer" to R.string.analysis_param_line_length_layer,
+        "${AnalysisActions.POINTS_ALONG}/metres" to R.string.analysis_param_points_along_metres,
+        "${AnalysisActions.CHAINAGE}/metres" to R.string.analysis_param_chainage_metres,
         "${AnalysisActions.LINE_LENGTH}/area" to R.string.analysis_param_line_length_area,
         "sum" to R.string.analysis_param_sum,
         "${AnalysisActions.CLUSTER}/metres" to R.string.analysis_param_cluster_metres,

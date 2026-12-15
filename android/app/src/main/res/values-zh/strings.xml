@@ -1220,6 +1220,7 @@
     <string name="tool_failed_unknown_crs">读不懂这个坐标系</string>
     <string name="tool_left_out_not_transformed">换算不到这个坐标系</string>
     <string name="tool_left_out_small">整个要素都比给的面积小，去掉了</string>
+    <string name="tool_left_out_short">线没有那么长</string>
     <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_parallel">平行线</string>
@@ -1273,6 +1274,10 @@
     <string name="analysis_line_length">按面算线长</string>
     <string name="analysis_param_line_length_layer">量哪个线图层</string>
     <string name="analysis_param_line_length_area">在哪个面图层里量</string>
+    <string name="analysis_points_along">沿线等距点</string>
+    <string name="analysis_chainage">按里程放点</string>
+    <string name="analysis_param_points_along_metres">每隔多远放一个点</string>
+    <string name="analysis_param_chainage_metres">沿线多远（地图上的水平距离）</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
