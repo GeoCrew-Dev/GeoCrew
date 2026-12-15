@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -675,9 +676,16 @@ fun StyleDialog(
                             }
                         }
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        for ((i, m) in BreakMethod.entries.withIndex()) {
-                            SegmentedButton(
+                    // Chips, which go on to another line: four names do not fit in one.
+                    FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (m in BreakMethod.entries) {
+                            val name = when (m) {
+                                BreakMethod.EQUAL -> R.string.style_equal
+                                BreakMethod.QUANTILE -> R.string.style_quantile
+                                BreakMethod.NATURAL -> R.string.style_natural
+                                BreakMethod.MANUAL -> R.string.style_manual
+                            }
+                            FilterChip(
                                 selected = method == m,
                                 onClick = {
                                     if (m == BreakMethod.MANUAL) {
@@ -689,16 +697,8 @@ fun StyleDialog(
                                         grade()
                                     }
                                 },
-                                shape = SegmentedButtonDefaults.itemShape(i, BreakMethod.entries.size),
-                            ) {
-                                val name = when (m) {
-                                    BreakMethod.EQUAL -> R.string.style_equal
-                                    BreakMethod.QUANTILE -> R.string.style_quantile
-                                    BreakMethod.NATURAL -> R.string.style_natural
-                                    BreakMethod.MANUAL -> R.string.style_manual
-                                }
-                                Text(stringResource(name), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                                label = { Text(stringResource(name)) },
+                            )
                         }
                     }
                     if (method == BreakMethod.MANUAL) {
@@ -764,12 +764,13 @@ fun StyleDialog(
                         for ((text, size) in LABEL_SIZES) {
                             FilterChip(selected = labelSize == size, onClick = { labelSize = size }, label = { Text(stringResource(text)) })
                         }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (c in LABEL_COLORS) {
                             val described = stringResource(R.string.style_label_color)
                             ColorDot(
                                 c, 32.dp,
                                 Modifier
-                                    .align(Alignment.CenterVertically)
                                     .border(if (c == labelColor) 3.dp else 1.dp, if (c == labelColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
                                     .clickable { labelColor = c }
                                     .semantics { contentDescription = described; selected = c == labelColor },
@@ -885,7 +886,7 @@ private fun FieldChips(fields: List<String>, chosen: String?, onChoose: (String)
 @Composable
 private fun ClassRow(value: String, color: Color, scale: Float? = null, onResize: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ColorDot(color, 24.dp)
