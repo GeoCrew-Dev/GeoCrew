@@ -644,10 +644,13 @@ class AnalysisActionsTest {
         assertEquals(ToolResult.FLAT, boxes.getValue(ToolResult.WHY).jsonPrimitive.content)
         val box = features("框").single()
         assertEquals("方", value(box, "名称"))
-        // The box of a square along the meridians, back in degrees: its own corners, near enough.
+        // The box is drawn along the axes of the metric projection, where the meridians of this
+        // square lean a little: back in degrees it holds the square and is wider by well under 1 m.
         val corners = positions(box)
-        assertEquals(114.2, corners.minOf { it.first }, 1e-7)
-        assertEquals(30.201, corners.maxOf { it.second }, 1e-7)
+        assertTrue(corners.minOf { it.first } <= 114.2 + 1e-12)
+        assertEquals(114.2, corners.minOf { it.first }, 1e-5)
+        assertTrue(corners.maxOf { it.second } >= 30.201 - 1e-12)
+        assertEquals(30.201, corners.maxOf { it.second }, 1e-5)
 
         output(run(AnalysisActions.MOVE, """{"layer": "界线", "east": 100, "name": "东移"}"""))
         val east = positions(features("东移").single())
