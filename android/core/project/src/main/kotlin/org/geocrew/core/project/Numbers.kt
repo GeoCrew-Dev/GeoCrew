@@ -27,8 +27,18 @@ object Numbers {
         }
     }.trim()
 
-    /** The finite number [text] says, typed either way; null for anything else. */
-    fun double(text: String): Double? = plain(text).toDoubleOrNull()?.takeIf { it.isFinite() }
+    /**
+     * The finite number [text] says, typed either way; null for anything
+     * else. Only digits with a sign, a decimal point and an exponent count:
+     * Kotlin would read 12D, 1.5f and 0x1p3 as numbers too, and a sample
+     * called 12D is no number.
+     */
+    fun double(text: String): Double? = plain(text).takeIf { DECIMAL.matches(it) }?.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+    /** Whether [text], as it is, is a decimal number: digits with a sign, a decimal point and an exponent, nothing else. */
+    fun isDecimal(text: String): Boolean = DECIMAL.matches(text)
+
+    private val DECIMAL = Regex("""[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?""")
 
     /** The whole number [text] says, typed either way; null for anything else. */
     fun long(text: String): Long? = plain(text).toLongOrNull()
