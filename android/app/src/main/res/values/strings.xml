@@ -1361,6 +1361,10 @@
     <string name="analysis_param_relief_metres">Look this far round each point</string>
     <string name="analysis_idw">Inverse distance to points</string>
     <string name="analysis_route">Quickest way on foot</string>
+    <string name="analysis_apparent_dip">Apparent dip</string>
+    <string name="analysis_param_dip_direction">Dip direction field</string>
+    <string name="analysis_param_dip">Dip field</string>
+    <string name="analysis_param_apparent_dip_azimuth">Way the section runs (degrees from north)</string>
     <string name="analysis_param_idw_samples">Sample points with values</string>
     <string name="analysis_param_idw_field">Field to fill in between</string>
     <string name="analysis_param_idw_power">Power of the distance (higher looks more at the nearest samples)</string>

@@ -1854,4 +1854,36 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun anApparentDipCountsALevelBedWithNoDirection() {
+        // A section towards 045: 甲 90/30 dips atan(tan 30° cos 45°) = 22.21° towards 045; 乙 is level with its dip direction
+        // left empty: 0 and no way; 丙 dips 30° with no direction: no plane, counted.
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "视倾角", "language": "zh"}""")
+            run(Workspace.LAYER_CREATE, """{"name": "产状", "language": "zh"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾向", "type": "real"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾角", "type": "real"}""")
+            run(Editing.START, """{"layer": "产状"}""")
+            run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.0, 30.0]}, "properties": {"点名": "甲", "倾向": 90, "倾角": 30}}""")
+            run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.001, 30.0]}, "properties": {"点名": "乙", "倾角": 0}}""")
+            run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.002, 30.0]}, "properties": {"点名": "丙", "倾角": 30}}""")
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.APPARENT_DIP, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45}"""))
+            assertEquals("产状_apparent", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("产状_apparent").associateBy { value(it, "点名") }
+            assertEquals(Math.toDegrees(Math.atan(Math.tan(Math.toRadians(30.0)) * Math.cos(Math.toRadians(45.0)))), value(made.getValue("甲"), "视倾角")!!.toDouble(), 1e-9)
+            assertEquals(45.0, value(made.getValue("甲"), "视倾向")!!.toDouble(), 1e-9)
+            assertEquals(0.0, value(made.getValue("乙"), "视倾角")!!.toDouble(), 1e-12)
+            assertNull(value(made.getValue("乙"), "视倾向"))
+            assertNull(value(made.getValue("丙"), "视倾角"))
+            assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.APPARENT_DIP, """{"layer": "产状", "dip_direction": "走向", "dip": "倾角", "azimuth": 45}""")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }
