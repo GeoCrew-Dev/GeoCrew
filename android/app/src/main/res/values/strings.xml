@@ -1183,6 +1183,12 @@
     <string name="analysis_param_join_area">Areas to look the points up in</string>
     <string name="analysis_param_matched_only">Only points that lie in an area</string>
     <string name="tool_left_out_outside">they lie in no area</string>
+    <string name="analysis_join_field">Join by field</string>
+    <string name="analysis_param_join_other">Layer to look the values up in</string>
+    <string name="analysis_param_join_matched_only">Only features that find a match</string>
+    <string name="analysis_param_field">Field</string>
+    <string name="analysis_param_other_field">Field to match it with</string>
+    <string name="tool_left_out_no_match">no match in the other layer</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

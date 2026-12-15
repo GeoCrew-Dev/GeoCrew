@@ -357,4 +357,46 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.LOCATION_JOIN, """{"layer": "采样点", "area": "断层"}""")))
         assertEquals(5, features("采样点").size, "the layer stays as it is")
     }
+
+    @Test
+    fun aJoinByFieldMatchesTextsOnceTrimmedAndNumbersHoweverWritten() {
+        run(Workspace.CREATE, """{"name": "字段连接", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "化验, 第一批", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "样号", "type": "integer"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验, 第一批", "name": "样号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "化验, 第一批", "name": "品位", "type": "real"}""")
+        run(Editing.START, """{"layer": "化验, 第一批"}""")
+        run(Editing.ADD, """{"layer": "化验, 第一批", "properties": {"样号": " 7 ", "品位": 3.2e-7, "点名": "化验甲"}}""")
+        run(Editing.ADD, """{"layer": "化验, 第一批", "properties": {"样号": "7", "品位": 9.9}}""")
+        run(Editing.ADD, """{"layer": "化验, 第一批", "properties": {"样号": "12D", "品位": 1.5}}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((name, number) in listOf("七号" to "7", "十二号" to "12", "空的" to "null")) {
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.00031, 30.00201]}, "properties": {"点名": "$name", "样号": $number}}""")
+        }
+        run(Editing.SAVE_ALL)
+        val params = { only: Boolean, name: String ->
+            """{"layer": "采样点", "field": "样号", "other": "化验, 第一批", "other_field": "样号", "matched_only": $only, "name": "$name"}"""
+        }
+
+        val all = output(run(AnalysisActions.FIELD_JOIN, params(false, "全部")))
+        assertEquals(0, all.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val grade = features("全部").associate { value(it, "点名") to value(it, "化验, 第一批_品位")?.toDouble() }
+        // The number 7 matches the text " 7 " first; 12 is not 12D; nothing matches nothing.
+        assertEquals(mapOf<String?, Double?>("七号" to 3.2e-7, "十二号" to null, "空的" to null), grade)
+        assertEquals("化验甲", value(features("全部").single { value(it, "点名") == "七号" }, "化验, 第一批_点名"))
+        assertTrue(features("全部").none { it.getValue("properties").jsonObject.containsKey("化验, 第一批_样号") }, "the field matched on comes once")
+
+        val matched = output(run(AnalysisActions.FIELD_JOIN, params(true, "找到的")))
+        assertEquals(2, matched.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.NO_MATCH, matched.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(listOf("七号"), features("找到的").map { value(it, "点名") })
+        assertEquals(1, positions(features("找到的").single()).size, "the point keeps its place")
+
+        assertEquals(
+            AnalysisActions.NO_FIELD,
+            failure(run(AnalysisActions.FIELD_JOIN, """{"layer": "采样点", "field": "编号", "other": "化验, 第一批", "other_field": "样号"}""")),
+        )
+        assertEquals(3, features("采样点").size, "the layer stays as it is")
+    }
 }

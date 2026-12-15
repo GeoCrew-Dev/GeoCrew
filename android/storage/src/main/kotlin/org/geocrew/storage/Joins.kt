@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.JoinIndex
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
@@ -173,4 +174,44 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
         else -> ToolResult.OUTSIDE
     }
     return Made(added, leftOut, why)
+}
+
+/** A failure: the layer has no field of that name. */
+class MissingField(message: String) : Exception(message)
+
+/**
+ * Adds to [project] a new layer [name]: each saved feature of [layer] with
+ * its values and those of the first saved feature of [other] (in its order)
+ * whose [otherField] matches its [field] ([JoinIndex]: 1 matches "1" and
+ * " 1.0 ", text "001" does not match text "1", 12D is no number), such as a
+ * table of assay results joined to the sample points by sample number.
+ * [other]'s fields but [otherField] are named as intersect names them
+ * (样品表_品位, never over a field of [layer]) and are empty for a feature
+ * with no match. [other]'s shapes are not used. In [layer]'s CRS. With [matchedOnly] a feature with no match is
+ * left out and counted instead ([NoMatch] when none is left). Like an
+ * imported layer it is saved at once and not undone.
+ */
+fun fieldJoinLayer(project: Project, layer: String, field: String, other: String, otherField: String, name: String, matchedOnly: Boolean): Made {
+    val own = project.layerNamed(layer)
+    project.layerNamed(other)
+    val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
+    val fields = project.editableFields(layer)
+    if (fields.none { it.name == field }) throw MissingField("$layer has no field $field")
+    val otherFields = project.editableFields(other)
+    if (otherFields.none { it.name == otherField }) throw MissingField("$other has no field $otherField")
+    val others = project.target(other).store.features()
+    val index = JoinIndex(others.map { it.properties[otherField] })
+    val joined = otherFields.filter { it.name != otherField }
+    val kept = fields.map { it.name }.toSet()
+    val prefix = Shapes.prefixFor(other, joined.map { it.name }, kept)
+    val features = project.target(layer).store.features()
+    val rows = features.mapNotNull { f ->
+        val match = index.first(f.properties[field])?.let { others[it].properties }
+        if (match == null && matchedOnly) return@mapNotNull null
+        f.geometry to (f.properties.filterKeys { it in kept } + joined.associate { j -> prefix + j.name to (match?.get(j.name) ?: JsonNull) })
+    }
+    if (rows.isEmpty()) throw NoMatch(if (features.isEmpty()) "$layer has no feature" else "no feature of $layer matches one of $other")
+    val added = importRows(project, own.geometry ?: "GEOMETRY", srs, fields + joined.map { Field(prefix + it.name, it.type) }, rows, name)
+    val leftOut = features.size - rows.size
+    return Made(added, leftOut, if (leftOut > 0) ToolResult.NO_MATCH else null)
 }
