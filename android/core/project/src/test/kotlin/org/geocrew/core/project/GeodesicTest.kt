@@ -39,4 +39,27 @@ class GeodesicTest {
         assertEquals(2.0, Geodesic.length(listOf(start, Xy(114.987654, 30.123 + Math.toDegrees(1 / m)), start)), 1e-6)
         assertEquals(0.0, Geodesic.length(listOf(start)))
     }
+
+    @Test
+    fun goingADistanceAtABearingComesBackByTheOtherFormula() {
+        // North along the meridian: 30° to 31° is 110860.9256 m (Simpson's rule on the meridian arc, as above).
+        val north = Geodesic.destination(Xy(114.0, 30.0), 0.0, 110860.9256)
+        assertEquals(114.0, north.x, 1e-9)
+        assertEquals(31.0, north.y, 1e-7)
+        // East on the equator: the semi-major axis's arc, so a degree is 6378137 × π / 180 m.
+        val east = Geodesic.destination(Xy(10.0, 0.0), 90.0, 6378137.0 * Math.PI / 180)
+        assertEquals(11.0, east.x, 1e-9)
+        assertEquals(0.0, east.y, 1e-9)
+        // Off the grid, 37.3 km at 123.4° from (114.98765, 45.1234), and 450° the same as 90°: checked by the inverse formula.
+        val from = Xy(114.98765, 45.1234)
+        val there = Geodesic.destination(from, 123.4, 37_300.0)
+        assertEquals(37_300.0, Geodesic.distance(from, there), 1e-4)
+        assertEquals(Geodesic.destination(from, 90.0, 5000.0), Geodesic.destination(from, 450.0, 5000.0))
+        // Across the antimeridian: east of 179.9° comes out west of −179.9°.
+        val over = Geodesic.destination(Xy(179.9, 0.0), 90.0, 6378137.0 * Math.PI / 180 * 0.2)
+        assertEquals(-179.9, over.x, 1e-9)
+        assertEquals(from, Geodesic.destination(from, 17.0, 0.0))
+        // A centimetre still moves it.
+        assertEquals(0.01, Geodesic.distance(from, Geodesic.destination(from, 300.0, 0.01)), 1e-6)
+    }
 }
