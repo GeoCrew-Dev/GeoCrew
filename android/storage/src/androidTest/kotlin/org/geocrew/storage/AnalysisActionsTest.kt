@@ -1174,4 +1174,38 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun clusteringNumbersEachGroupAndLeavesTheLoneOnesAndThoseWithNoShapeEmpty() {
+        run(Workspace.CREATE, """{"name": "聚类", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val point = { east: Double, north: Double, n: String -> run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, north)}]}, "properties": {"点名": "$n"}}""") }
+        point(0.0, 0.0, "A1")
+        point(5.0, 0.0, "A2")
+        point(10.0, 0.0, "A3")
+        point(0.0, 5.0, "A4")
+        point(1000.0, 1000.0, "孤")
+        point(500.0, 0.0, "B1")
+        point(503.0, 0.0, "B2")
+        point(506.0, 0.0, "B3")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val made = output(run(AnalysisActions.CLUSTER, """{"layer": "采样点", "metres": 6, "least": 3}"""))
+            assertEquals("2", made.getValue(ToolResult.FIGURES).jsonObject.getValue("clusters").jsonPrimitive.content)
+            assertEquals(1, made.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            val got = features(made.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            // By hand, 6 m and 3 points: A1 (A2, A4 at 5 m) and A2 (A1, A3) are cores, A3 and A4 (7.1 m from A2) border points;
+            // B2 has B1 and B3 at 3 m; 孤 is alone.
+            assertEquals(listOf("1", "1", "1", "1", null, "2", "2", "2", null), got.map { value(it, "聚类号") })
+            assertEquals(listOf("A1", "A2", "A3", "A4", "孤", "B1", "B2", "B3", "空"), got.map { value(it, "点名") })
+            assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.CLUSTER, """{"layer": "采样点", "metres": 0}""")))
+            assertEquals(9, features("采样点").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

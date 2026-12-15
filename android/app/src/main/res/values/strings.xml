@@ -1320,6 +1320,10 @@
     <string name="analysis_nearest">Nearest feature</string>
     <string name="analysis_param_nearest_layer">Points to look from</string>
     <string name="analysis_param_nearest_other">Layer to find the nearest in</string>
+    <string name="analysis_cluster">Cluster points</string>
+    <string name="analysis_param_cluster_metres">How near points count as together</string>
+    <string name="analysis_param_cluster_least">Fewest points to start a cluster</string>
+    <string name="tool_figure_clusters">Clusters</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
