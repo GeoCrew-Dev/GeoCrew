@@ -13,13 +13,13 @@ import org.geocrew.core.project.Shapes
 
 /**
  * What field [field] of the saved features of [layer] comes to
- * ([FieldStats]). Refused ([MissingField]) for a field the layer lacks.
+ * ([FieldStats], with the [top] most common values). Refused ([MissingField]) for a field the layer lacks.
  */
-fun fieldStatsOf(project: Project, layer: String, field: String): FieldStats {
+fun fieldStatsOf(project: Project, layer: String, field: String, top: Int = FieldStats.COMMON): FieldStats {
     project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val store = project.target(layer).store
     if (store.fields.none { it.name == field }) throw MissingField("$layer has no field $field")
-    return FieldStats.of(store.features().map { it.properties[field] })
+    return FieldStats.of(store.features().map { it.properties[field] }, top)
 }
 
 /**

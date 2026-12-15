@@ -1073,4 +1073,66 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    // The point [east] and [north] metres from where metreSquare starts, as "lon, lat".
+    private fun metrePoint(east: Double, north: Double): String {
+        val corner = Regex("""\[\[([^,]+), ([^\]]+)\]""").find(metreSquare(east, north, 1.0))!!
+        return "${corner.groupValues[1]}, ${corner.groupValues[2]}"
+    }
+
+    @Test
+    fun summarizingCountsPointsInEveryAreaTheyLieInAndAddsTextNumbersOnly() {
+        run(Workspace.CREATE, """{"name": "汇总", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "品位", "type": "string"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val add = { east: Double, grade: String, rock: String ->
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, 50.0)}]}, "properties": {"品位": "$grade", "描述": "$rock"}}""")
+        }
+        add(25.0, "1.5", "砂岩")
+        add(75.0, "2.25", "砂岩")
+        add(75.0, "<0.05", "页岩")
+        add(125.0, "4", "砂岩")
+        add(5000.0, "100", "灰岩")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"品位": "9", "描述": "砂岩"}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "图斑"}""")
+        // Two 100 m squares overlapping by 50 m, and an area with no shape.
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [${metreSquare(0.0, 0.0, 100.0)}]}, "properties": {"名称": "甲"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [${metreSquare(50.0, 0.0, 100.0)}]}, "properties": {"名称": "乙"}}""")
+        run(Editing.ADD, """{"layer": "图斑", "properties": {"名称": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val counted = output(run(AnalysisActions.SUMMARIZE, """{"layer": "采样点", "area": "图斑", "sum": "品位"}"""))
+            assertEquals(1, counted.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.EMPTY, counted.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val areas = features(counted.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("甲", "乙", "空"), areas.map { value(it, "名称") })
+            // By hand: 甲 holds the points at 25 and 75 m (two there), 乙 those at 75 (two) and 125; the one 5 km off is in neither.
+            assertEquals(listOf("3", "3", null), areas.map { value(it, "个数") })
+            // "<0.05" adds nothing: 1.5 + 2.25 and 2.25 + 4.
+            assertEquals(3.75, value(areas[0], "合计_品位")!!.toDouble(), 1e-12)
+            assertEquals(6.25, value(areas[1], "合计_品位")!!.toDouble(), 1e-12)
+            // 3 points on 0.01 km².
+            val density = value(areas[0], "每平方公里个数")!!.toDouble()
+            assertTrue(kotlin.math.abs(density - 300.0) < 0.05, "$density")
+            assertNull(value(areas[2], "每平方公里个数"))
+
+            val classes = output(run(AnalysisActions.SUMMARIZE, """{"layer": "采样点", "how": "field", "group_by": "描述"}"""))
+            assertNull(classes[ToolResult.LAYER])
+            val common = classes.getValue(ToolResult.COMMON).jsonArray.map { it.jsonObject.getValue("value").jsonPrimitive.content to it.jsonObject.getValue("count").jsonPrimitive.int }
+            assertEquals(listOf("砂岩" to 4, "页岩" to 1, "灰岩" to 1), common, "most first, ties in the order they come; the feature with no shape counts too")
+            assertEquals(setOf("features", "empty", "distinct"), classes.getValue(ToolResult.FIGURES).jsonObject.keys)
+
+            assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "采样点", "how": "field"}""")))
+            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "图斑", "area": "图斑"}""")))
+            assertEquals(6, features("采样点").size, "the layers stay as they were")
+            assertEquals(3, features("图斑").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

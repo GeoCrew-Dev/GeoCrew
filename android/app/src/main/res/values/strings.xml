@@ -1291,6 +1291,13 @@
     <string name="analysis_dedupe">Remove duplicates</string>
     <string name="analysis_param_dedupe_same_values">Only when the values are the same too</string>
     <string name="analysis_field_stats">Field statistics</string>
+    <string name="analysis_summarize">Count by area or by class</string>
+    <string name="analysis_param_summarize_how">Count</string>
+    <string name="analysis_option_summarize_area">Points in each area</string>
+    <string name="analysis_option_summarize_field">Features of each value</string>
+    <string name="analysis_param_summarize_area">Area layer to count in</string>
+    <string name="analysis_param_summarize_group_by">Field whose values to count</string>
+    <string name="analysis_param_sum">Also add up this field</string>
     <string name="analysis_measure">Measure into fields</string>
     <string name="tool_figure">%1$s: %2$s</string>
     <string name="tool_figure_features">Features</string>

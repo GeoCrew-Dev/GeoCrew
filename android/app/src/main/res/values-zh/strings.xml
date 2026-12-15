@@ -1237,6 +1237,13 @@
     <string name="analysis_dedupe">去重</string>
     <string name="analysis_param_dedupe_same_values">属性也一样才算重复</string>
     <string name="analysis_field_stats">字段统计</string>
+    <string name="analysis_summarize">分组汇总</string>
+    <string name="analysis_param_summarize_how">怎么数</string>
+    <string name="analysis_option_summarize_area">数每个面里的点</string>
+    <string name="analysis_option_summarize_field">数每个值有几个</string>
+    <string name="analysis_param_summarize_area">在哪个面图层里数</string>
+    <string name="analysis_param_summarize_group_by">按哪个字段的值数</string>
+    <string name="analysis_param_sum">顺便加总这个字段</string>
     <string name="analysis_measure">量长度面积到字段</string>
     <string name="tool_figure">%1$s：%2$s</string>
     <string name="tool_figure_features">要素</string>
