@@ -105,6 +105,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, va
         /** Left out for a position PROJ cannot take to the CRS asked for. */
         const val NOT_TRANSFORMED = "not_transformed"
 
+        /** Not copied: every area of the feature was under the size asked for. */
+        const val SMALL = "small"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count
@@ -135,7 +138,7 @@ data class FormField(val name: String, val number: Boolean)
  *   of the three), line_or_area or dem;
  * - "x-field-of": a field of the layer that the named parameter is, with
  *   "x-field-type" number or text to take only those;
- * - "x-unit": the unit of a number, m or deg;
+ * - "x-unit": the unit of a number, m, m2 (square metres) or deg;
  * - "x-crs": true for a CRS, as GDAL reads one (EPSG:4547, WKT, a PROJ string).
  *
  * What the form holds is text for each slot, as typed or picked; [params]

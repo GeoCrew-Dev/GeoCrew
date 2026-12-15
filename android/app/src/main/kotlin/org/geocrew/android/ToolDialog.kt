@@ -147,6 +147,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.SAME_SPOT -> stringResource(R.string.tool_left_out_same_spot)
     ToolResult.BLANK -> stringResource(R.string.tool_left_out_blank)
     ToolResult.NOT_TRANSFORMED -> stringResource(R.string.tool_left_out_not_transformed)
+    ToolResult.SMALL -> stringResource(R.string.tool_left_out_small)
     else -> stringResource(R.string.tool_left_out_other)
 }
 
@@ -225,6 +226,7 @@ private fun PlainCrsField(label: String, srs: String, onPick: (String) -> Unit) 
 fun unitName(unit: String): String = when (unit) {
     "m" -> stringResource(R.string.unit_metres_short)
     "deg" -> stringResource(R.string.unit_degrees_short)
+    "m2" -> stringResource(R.string.unit_square_metres_short)
     else -> unit
 }
 

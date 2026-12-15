@@ -888,4 +888,67 @@ class AnalysisActionsTest {
         assertEquals(3, features("地块").size, "the layer stays as it is")
         assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.REPAIR_GEOMETRY, """{"layer": "野外点"}""")))
     }
+
+    // A square [side] metres each way with its south-west corner [east] and [north] metres from (114.98765° E, 45.1234° N),
+    // in degrees from the ellipsoid's radii of curvature there (dφ = 1 / M, dλ = 1 / (N cos φ)): independent of how a tool measures.
+    private fun metreSquare(east: Double, north: Double, side: Double): String {
+        val a = 6378137.0
+        val e2 = (1 / 298.257223563) * (2 - 1 / 298.257223563)
+        val phi = Math.toRadians(45.1234)
+        val w = 1 - e2 * Math.sin(phi) * Math.sin(phi)
+        val lat = Math.toDegrees(1 / (a * (1 - e2) / Math.pow(w, 1.5)))
+        val lon = Math.toDegrees(1 / (a / Math.sqrt(w) * cos(phi)))
+        val x0 = 114.98765 + east * lon
+        val y0 = 45.1234 + north * lat
+        val x1 = x0 + side * lon
+        val y1 = y0 + side * lat
+        return "[[$x0, $y0], [$x1, $y0], [$x1, $y1], [$x0, $y1], [$x0, $y0]]"
+    }
+
+    @Test
+    fun fillingHolesAndRemovingSmallAreasMeasureOnTheEllipsoidAndKeepTheRest() {
+        run(Workspace.CREATE, """{"name": "填孔", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val g = { text: String -> Json.parseToJsonElement(text).jsonObject }
+        val name = { n: String -> mapOf("名称" to JsonPrimitive(n)) }
+        importRows(
+            workspace.current!!, "MULTIPOLYGON", "EPSG:4490",
+            listOf(org.geocrew.core.edit.Field("名称", org.geocrew.core.edit.FieldType.STRING)),
+            listOf(
+                // 100 m across with holes of 100 m² and 400 m²: 9 500 m² of area.
+                g("""{"type": "MultiPolygon", "coordinates": [[${metreSquare(0.0, 0.0, 100.0)}, ${metreSquare(10.0, 10.0, 10.0)}, ${metreSquare(50.0, 50.0, 20.0)}]]}""") to name("两洞"),
+                // 2 500 m², and a 9 m² speck 300 m off.
+                g("""{"type": "MultiPolygon", "coordinates": [[${metreSquare(200.0, 0.0, 50.0)}], [${metreSquare(600.0, 0.0, 3.0)}]]}""") to name("碎块"),
+                g("""{"type": "MultiPolygon", "coordinates": [[${metreSquare(0.0, 300.0, 5.0)}]]}""") to name("小块"),
+                null to name("没图形"),
+            ),
+            "地块",
+        )
+        fun rings(feature: JsonObject): List<Int> = feature.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonArray.size }
+
+        output(run(AnalysisActions.FILL_HOLES, """{"layer": "地块", "below": 150, "name": "填小洞"}"""))
+        val filled = features("填小洞").associateBy { value(it, "名称") }
+        assertEquals(setOf("两洞", "碎块", "小块", "没图形"), filled.keys, "every feature goes along")
+        assertEquals(listOf(2), rings(filled.getValue("两洞")), "the 100 m² hole is filled, the 400 m² one stays")
+        assertEquals(listOf(1, 1), rings(filled.getValue("碎块")))
+        output(run(AnalysisActions.FILL_HOLES, """{"layer": "地块", "name": "全填"}"""))
+        assertEquals(listOf(1), rings(features("全填").first { value(it, "名称") == "两洞" }), "with no size every hole is filled")
+        assertEquals(AnalysisActions.NO_HOLES, failure(run(AnalysisActions.FILL_HOLES, """{"layer": "地块", "below": 50}""")))
+
+        val large = output(run(AnalysisActions.DROP_SMALL, """{"layer": "地块", "below": 150, "name": "去碎"}"""))
+        assertEquals(1, large.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "only the 25 m² area goes whole")
+        assertEquals(ToolResult.SMALL, large.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val kept = features("去碎").associateBy { value(it, "名称") }
+        assertEquals(setOf("两洞", "碎块", "没图形"), kept.keys)
+        assertEquals(1, rings(kept.getValue("碎块")).size, "the speck goes, the 2 500 m² part stays")
+        assertEquals(listOf(3), rings(kept.getValue("两洞")), "kept with its holes")
+        // 9 500 m² once its holes are taken off: under 9 600, though its outer ring holds 10 000.
+        val holesOff = output(run(AnalysisActions.DROP_SMALL, """{"layer": "地块", "below": 9600, "name": "只剩没图形"}"""))
+        assertEquals(3, holesOff.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(listOf("没图形"), features("只剩没图形").map { value(it, "名称") })
+        assertEquals(AnalysisActions.NO_SMALL, failure(run(AnalysisActions.DROP_SMALL, """{"layer": "地块", "below": 8}""")))
+        assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.DROP_SMALL, """{"layer": "地块", "below": 0}""")))
+        assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.FILL_HOLES, """{"layer": "野外点"}""")))
+        assertEquals(4, features("地块").size, "the layer stays as it is")
+    }
 }

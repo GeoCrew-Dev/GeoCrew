@@ -1110,6 +1110,7 @@
     <string name="tool_not_offered">不在可选的范围里</string>
     <string name="unit_metres_short">米</string>
     <string name="unit_degrees_short">°</string>
+    <string name="unit_square_metres_short">平方米</string>
     <!-- 分析工具（ADR 0017）、它们在菜单里的分组和参数。 -->
     <string name="tool_failed_unsaved">先保存或放弃图层的修改</string>
     <string name="tool_failed_out_of_range">有个数字超出了这个工具能用的范围</string>
@@ -1195,6 +1196,8 @@
     <string name="analysis_param_about_layer">绕整个图层的中间转和放大</string>
     <string name="tool_failed_flat">要素排成一条线或叠在一点上，围不出面</string>
     <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
+    <string name="tool_failed_no_holes">没有要填的洞</string>
+    <string name="tool_failed_no_small">没有比这小的面</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
     <string name="analysis_thiessen">泰森多边形</string>
     <string name="analysis_grid">生成网格</string>
@@ -1215,6 +1218,7 @@
     <string name="tool_failed_same_crs">这个图层已经是这个坐标系了</string>
     <string name="tool_failed_unknown_crs">读不懂这个坐标系</string>
     <string name="tool_left_out_not_transformed">换算不到这个坐标系</string>
+    <string name="tool_left_out_small">整个要素都比给的面积小，去掉了</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_parallel">平行线</string>
     <string name="analysis_param_parallel_metres">离线多远</string>
@@ -1224,6 +1228,10 @@
     <string name="analysis_option_side_right">右边</string>
     <string name="analysis_check_geometry">检查几何</string>
     <string name="analysis_repair_geometry">修复几何</string>
+    <string name="analysis_fill_holes">填孔</string>
+    <string name="analysis_drop_small">去掉小面</string>
+    <string name="analysis_param_fill_holes_below">只填比这小的洞（空着就全填）</string>
+    <string name="analysis_param_drop_small_below">去掉比这小的面</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
