@@ -180,4 +180,42 @@ class ToolFormTest {
         assertEquals(Shape.TABLE, FormLayer.shapeOf(null))
         assertEquals(Shape.TABLE, FormLayer.shapeOf("None"))
     }
+
+    @Test
+    fun aLayerIsReadFromProjectCurrentAndLayerInfo() {
+        val layer = Json.parseToJsonElement("""{"name": "样品, 第二批", "id": "a1", "geometry": "MultiPoint", "visible": false}""").jsonObject
+        val info = Json.parseToJsonElement(
+            """{"fields": [{"name": "Au", "type": "real"}, {"name": "编号", "type": "string"}, {"name": "n", "type": "Integer64"},
+                {"name": "", "type": "real"}, {"type": "real"}, {"name": 7, "type": "real"}, "坏", {"name": "日期", "type": "date"},
+                {"name": "说不清"}]}""",
+        ).jsonObject
+        assertEquals(
+            FormLayer("样品, 第二批", Shape.POINT, listOf(FormField("Au", true), FormField("编号", false), FormField("n", true), FormField("日期", false), FormField("说不清", false))),
+            FormLayer.of(layer, info),
+        )
+        // No info: no fields; no geometry: a table; no name: nothing.
+        assertEquals(FormLayer("表", Shape.TABLE), FormLayer.of(Json.parseToJsonElement("""{"name": "表", "geometry": null}""").jsonObject, null))
+        assertNull(FormLayer.of(Json.parseToJsonElement("""{"name": "", "geometry": "Point"}""").jsonObject, info))
+        assertNull(FormLayer.of(Json.parseToJsonElement("""{"geometry": "Point"}""").jsonObject, info))
+    }
+
+    @Test
+    fun aToolsResultSaysItsLayerAndWhatWasLeftOut() {
+        val asked = Json.parseToJsonElement("""{"layer": "断层", "metres": 50, "name": "断层_缓冲"}""").jsonObject
+        fun of(output: String) = ToolResult.of(Json.parseToJsonElement(output), asked)
+        assertEquals(ToolResult("断层_缓冲(2)", 3, ToolResult.EMPTY), of("""{"layer": "断层_缓冲(2)", "left_out": 3, "why": "empty"}"""))
+        // The name it was asked for when it names none; nothing left out says no reason.
+        assertEquals(ToolResult("断层_缓冲", 0, null), of("""{"left_out": 0, "why": "empty"}"""))
+        assertEquals(ToolResult("断层_缓冲", 0, null), ToolResult.of(null, asked))
+        // A count that is no count is none: text, negative, a fraction below one, too large; a fraction above one is cut.
+        assertEquals(0, of("""{"left_out": "3"}""").leftOut)
+        assertEquals(0, of("""{"left_out": -2}""").leftOut)
+        assertEquals(0, of("""{"left_out": 0.4}""").leftOut)
+        assertEquals(0, of("""{"left_out": 1e12}""").leftOut)
+        assertEquals(2, of("""{"left_out": 2.9}""").leftOut)
+        // A reason a tool makes up is kept for the dialog to say in general words.
+        assertEquals("far", of("""{"left_out": 1, "why": "far"}""").why)
+        // Not an object, and no name asked for: nothing to name.
+        assertEquals(ToolResult(null, 0, null), ToolResult.of(JsonPrimitive(true), JsonObject(emptyMap())))
+    }
 }
