@@ -71,6 +71,15 @@ data class RasterInfo(
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
 
+    /**
+     * The lowest and highest value of its one band, as stored, read from its
+     * pixels when its file was read again; null before that, or when they are
+     * the same.
+     */
+    val range: Pair<Double, Double>?
+        get() = (info[RasterActions.RANGE] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }
+            ?.takeIf { it.size == 2 && it.all(Double::isFinite) && it[0] < it[1] }?.let { it[0] to it[1] }
+
     /** Whether it has a single band of values (a DEM, say), which can be shaded or coloured by height. */
     val single: Boolean
         get() = (info["bands"] as? JsonArray)?.size == 1 && (info["palette"] as? JsonPrimitive)?.booleanOrNull != true
@@ -98,19 +107,37 @@ val RELIEF_RAMPS: Map<String, List<String>> = linkedMapOf(
     "earth" to listOf("0% 246 232 195", "35% 223 194 125", "70% 140 81 10", "100% 84 48 5"),
 )
 
-/** GDAL's colour map for [ramp], no data clear; a ramp it does not know is terrain. */
-fun reliefRamp(ramp: String): String =
-    (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
+/**
+ * GDAL's colour map for [ramp], no data clear; a ramp it does not know is
+ * terrain. With [range], the lowest and highest value of the raster as we
+ * read them, each stop is that far between them; without, a share of what
+ * GDAL takes for them, which its side file may keep from another file.
+ */
+fun reliefRamp(ramp: String, range: Pair<Double, Double>? = null): String =
+    (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).map { stop ->
+        if (range == null || !(range.first < range.second)) return@map stop
+        val share = stop.substringBefore(' ').removeSuffix("%").toDouble() / 100
+        val value = if (share >= 1.0) range.second else range.first + share * (range.second - range.first)
+        rampValue(value) + " " + stop.substringAfter(' ')
+    }.plus("nv 0 0 0 0").joinToString("\n", postfix = "\n")
+
+// A value in a colour map: twelve significant digits, written out, so a tiny step between two stops is not lost.
+internal fun rampValue(value: Double): String =
+    java.math.BigDecimal(value).round(java.math.MathContext(12)).stripTrailingZeros().toPlainString().let { if (it == "-0") "0" else it }
+
+/** What tells one [range] from another in a file's name: nothing for none. */
+fun rangeKey(range: Pair<Double, Double>?): String =
+    if (range == null) "" else "_r" + "${range.first},${range.second}".hashCode().toUInt().toString(16)
 
 /**
  * GDAL's colour map for [ramp] broken into bands at [breaks] (rising): one
  * colour for each band, taken evenly along the ramp, the lowest band below the
  * first break and the highest above the last; no data clear. Each band is a
  * pair of entries of one colour, so nothing is blended but the last
- * hundredth of a metre (or less) under each break. No breaks is the smooth [reliefRamp].
+ * hundredth of a metre (or less) under each break. No breaks is the smooth [reliefRamp], over [range].
  */
-fun bandedRamp(ramp: String, breaks: List<Double>): String {
-    if (breaks.isEmpty()) return reliefRamp(ramp)
+fun bandedRamp(ramp: String, breaks: List<Double>, range: Pair<Double, Double>? = null): String {
+    if (breaks.isEmpty()) return reliefRamp(ramp, range)
     val stops = (RELIEF_RAMPS[ramp] ?: RELIEF_RAMPS.getValue(RAMP_TERRAIN)).map { stop ->
         val parts = stop.split(' ')
         parts[0].removeSuffix("%").toDouble() / 100 to parts.drop(1).map { it.toDouble() }
@@ -330,7 +357,7 @@ object RasterTiles : Interceptor {
             // Each ramp its own too, the terrain one keeping the name it had.
             // And each set of breaks.
             raster.single && raster.render == RENDER_RELIEF ->
-                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks) + shadeKey(raster)
+                (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks) + rangeKey(raster.range) + shadeKey(raster)
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
             else -> return raster.file
@@ -361,7 +388,7 @@ object RasterTiles : Interceptor {
                 else -> if (how.startsWith("hillshade_")) {
                     hillshadeArgs(raster.light, raster.file.path, made.path)
                 } else if (how.startsWith("relief")) {
-                    val ramp = File(dir, "$how.txt").apply { writeText(bandedRamp(raster.ramp, raster.breaks)) }
+                    val ramp = File(dir, "$how.txt").apply { writeText(bandedRamp(raster.ramp, raster.breaks, raster.range)) }
                     arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
                 } else {
                     arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
