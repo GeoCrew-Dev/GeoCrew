@@ -514,6 +514,7 @@ internal val ACTION_LABELS = mapOf(
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,
     "layer.display" to R.string.ai_action_layer_display,
+    "layer.filter" to R.string.layer_filter,
     "layer.style" to R.string.ai_action_layer_style,
     "layer.field.add" to R.string.ai_action_layer_field_add,
     "layer.field.rename" to R.string.ai_action_layer_field_rename,
