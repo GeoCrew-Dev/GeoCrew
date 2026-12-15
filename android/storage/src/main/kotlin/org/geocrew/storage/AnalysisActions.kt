@@ -216,6 +216,17 @@ class AnalysisActions(private val workspace: Workspace) {
                     val stats = fieldStatsOf(project, p.getValue("layer").jsonPrimitive.content, p.getValue("field").jsonPrimitive.content)
                     return ActionResult.Done(JsonObject(workspace.about() + figures(stats)))
                 }
+                SUMMARIZE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val how = p.text("how") ?: BY_AREA
+                    if (how !in listOf(BY_AREA, BY_FIELD)) return ActionResult.Failed(OUT_OF_RANGE, "how is area or field")
+                    if (how == BY_FIELD) {
+                        val field = p.text("group_by") ?: return ActionResult.Failed(NO_FIELD, "group_by names the field to count by")
+                        return ActionResult.Done(JsonObject(workspace.about() + classes(fieldStatsOf(project, layer, field, MAX_COUNTED_CLASSES))))
+                    }
+                    val area = p.text("area") ?: return ActionResult.Failed(NO_LAYER, "area names the layer of areas to count in")
+                    countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: "${area}_counts")
+                }
                 MEASURE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
@@ -332,6 +343,11 @@ class AnalysisActions(private val workspace: Workspace) {
         const val DEDUPE = "analysis.dedupe"
         const val FIELD_STATS = "analysis.field_stats"
         const val MEASURE = "analysis.measure"
+        const val SUMMARIZE = "analysis.summarize"
+
+        /** How summarize groups: by the areas of another layer, or by the values of a field. */
+        const val BY_AREA = "area"
+        const val BY_FIELD = "field"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -815,6 +831,26 @@ class AnalysisActions(private val workspace: Workspace) {
                 Risk.VIEW,
             ),
             spec(
+                SUMMARIZE, "Summarize",
+                "With how area (the default): adds a layer of the features of [area] with their values and new fields " +
+                    "(in the phone's language, numbered past the layer's own: count, sum_<sum>, per_km2 or 个数, 合计_<sum>, " +
+                    "每平方公里个数): how many saved points of [layer] lie in each area (in both of two that overlap), the sum " +
+                    "of field [sum]'s numbers over them when given, and how many per square kilometre on the ellipsoid, not " +
+                    "rounded; named [name] (the area layer's name and _counts unless given). Lines, areas and features with no " +
+                    "shape of [layer] are left out and counted. Refused (not_points) for a layer with no points and (not_areas) " +
+                    "for an area layer with none. With how field: changes nothing and says, as common, every value of field " +
+                    "[group_by] (up to $MAX_COUNTED_CLASSES) with how many saved features have it, most first, and in figures features, " +
+                    "empty and distinct",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "how": {"type": "string", "enum": ["$BY_AREA", "$BY_FIELD"], "default": "$BY_AREA"},
+                    "area": {"type": "string", "x-layer": "area"},
+                    "sum": {"type": "string", "x-field-of": "layer"},
+                    "group_by": {"type": "string", "x-field-of": "layer"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "how": "area", "area": "图斑", "sum": "品位", "name": "图斑_样品数"}""",
+            ),
+            spec(
                 MEASURE, "Measure into fields",
                 "Adds a layer: the saved features of [layer] with their values and new fields of what each measures, named " +
                     "in the phone's language (x, y, length_m, area_m2, perimeter_m or X, Y, 长度_米, 面积_平方米, 周长_米, numbered " +
@@ -852,7 +888,7 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
-            FIELD_STATS to STATISTICS, MEASURE to STATISTICS,
+            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS,
             CONTOUR to ELEVATION,
         )
 
@@ -875,6 +911,12 @@ class AnalysisActions(private val workspace: Workspace) {
                 ToolResult.FIGURES to JsonObject(figures),
                 ToolResult.COMMON to JsonArray(s.common.map { (value, count) -> JsonObject(mapOf("value" to JsonPrimitive(value), "count" to JsonPrimitive(count))) }),
             )
+        }
+
+        private fun classes(s: FieldStats): Map<String, JsonElement> {
+            val all = figures(s)
+            val kept = (all.getValue(ToolResult.FIGURES) as JsonObject).filterKeys { it in listOf("features", "empty", "distinct") }
+            return all + (ToolResult.FIGURES to JsonObject(kept))
         }
 
         private fun result(made: Made): Map<String, JsonElement> = buildMap {

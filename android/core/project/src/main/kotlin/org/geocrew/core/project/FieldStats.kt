@@ -31,8 +31,8 @@ data class FieldStats(
         /** How many of the most common values are given. */
         const val COMMON = 5
 
-        /** The stats of [values], one a feature: null, JSON null or empty text is no value. */
-        fun of(values: List<JsonElement?>): FieldStats {
+        /** The stats of [values], one a feature: null, JSON null or empty text is no value; the [top] most common values. */
+        fun of(values: List<JsonElement?>, top: Int = COMMON): FieldStats {
             val texts = values.map { v -> (v as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() } }
             val given = texts.filterNotNull()
             val numbers = values.zip(texts).mapNotNull { (v, t) ->
@@ -56,7 +56,7 @@ data class FieldStats(
             }
             val counts = LinkedHashMap<String, Int>()
             for (k in keys) counts[k] = (counts[k] ?: 0) + 1
-            val common = counts.entries.sortedByDescending { it.value }.take(COMMON).map { it.key to it.value }
+            val common = counts.entries.sortedByDescending { it.value }.take(top).map { it.key to it.value }
             return FieldStats(
                 features = values.size, empty = values.size - given.size, numbers = n, notNumbers = given.size - n,
                 min = sorted.firstOrNull(), max = sorted.lastOrNull(), sum = if (n == 0) null else numbers.sumOf { it },
