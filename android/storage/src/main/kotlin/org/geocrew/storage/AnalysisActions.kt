@@ -72,6 +72,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
                     locationJoinLayer(project, layer, area, p.text("name") ?: "${layer}_join", matchedOnly)
                 }
+                FIELD_JOIN -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val other = p.getValue("other").jsonPrimitive.content
+                    val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    fieldJoinLayer(
+                        project, layer, p.getValue("field").jsonPrimitive.content, other, p.getValue("other_field").jsonPrimitive.content,
+                        p.text("name") ?: "${layer}_join", matchedOnly,
+                    )
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -102,6 +111,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NOT_POINTS, e.message ?: "no points")
         } catch (e: NoMatch) {
             return ActionResult.Failed(NO_MATCH, e.message ?: "no match")
+        } catch (e: MissingField) {
+            return ActionResult.Failed(NO_FIELD, e.message ?: "no such field")
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
@@ -121,6 +132,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val UNION = "analysis.union"
         const val MERGE = "analysis.merge"
         const val LOCATION_JOIN = "analysis.join_location"
+        const val FIELD_JOIN = "analysis.join_field"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -141,7 +153,7 @@ class AnalysisActions(private val workspace: Workspace) {
          * nothing outside them, a
          * raster that is not heights, no contour level, too many vertices,
          * a layer merged with itself, layers of different kinds of shape, a
-         * layer of no points, no feature with a match.
+         * layer of no points, no feature with a match, no such field.
          */
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
@@ -161,6 +173,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NOT_SAME_KIND = "not_same_kind"
         const val NOT_POINTS = "not_points"
         const val NO_MATCH = "no_match"
+        const val NO_FIELD = "no_field"
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other")
@@ -260,6 +273,23 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "area": "地质图", "matched_only": false, "name": "采样点_地层"}""",
             ),
             spec(
+                FIELD_JOIN, "Join by field",
+                "Adds a layer: each saved feature of [layer] with its values and those of the first saved feature of [other] whose " +
+                    "[other_field] matches its [field], such as assay results joined to sample points by sample number (texts match " +
+                    "once trimmed, a number matches the same number written as text; [other]'s other fields named as intersect names " +
+                    "them, empty for a feature with no match), named [name] (the layer's name and _join unless given). [other]'s shapes " +
+                    "are not used. With [matched_only] features with no match are left out instead (refused, no_match, " +
+                    "when none is left). Refused (no_field) when a field is not there",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "field", "other", "other_field"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "field": {"type": "string", "x-field-of": "layer"},
+                    "other": {"type": "string", "x-layer": "vector"},
+                    "other_field": {"type": "string", "x-field-of": "other"},
+                    "matched_only": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "field": "样号", "other": "化验结果", "other_field": "样号", "name": "采样点_化验"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -278,7 +308,7 @@ class AnalysisActions(private val workspace: Workspace) {
         /** Each tool's menu group. */
         val GROUPS: Map<String, String> = mapOf(
             BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY,
-            MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, CONTOUR to ELEVATION,
+            MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
