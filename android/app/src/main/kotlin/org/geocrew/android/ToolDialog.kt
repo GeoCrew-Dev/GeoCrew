@@ -135,6 +135,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.NO_MATCH -> stringResource(R.string.tool_left_out_no_match)
     ToolResult.NOT_CLOSED -> stringResource(R.string.tool_left_out_not_closed)
     ToolResult.ALONE -> stringResource(R.string.tool_left_out_alone)
+    ToolResult.NOT_LINE -> stringResource(R.string.tool_left_out_not_line)
     else -> stringResource(R.string.tool_left_out_other)
 }
 

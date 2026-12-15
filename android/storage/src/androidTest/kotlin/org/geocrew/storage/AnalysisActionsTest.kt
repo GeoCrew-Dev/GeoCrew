@@ -570,4 +570,48 @@ class AnalysisActionsTest {
         assertEquals(listOf(114.1, 114.3), features("端点").flatMap { positions(it) }.map { it.first })
         assertEquals(2, features("剖面").size, "the layer stays as it is")
     }
+
+    @Test
+    fun linesAreCutByLengthAtPointsAndAtEveryVertex() {
+        run(Workspace.CREATE, """{"name": "切分", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "长线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "分层点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "剖面"}""")
+        // 0.01° of longitude at 30° N, about 964.9 m (1° about 96 486 m).
+        run(Editing.ADD, """{"layer": "剖面", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.01, 30.0]]}, "properties": {"名称": "直"}}""")
+        run(Editing.ADD, """{"layer": "剖面", "geometry": {"type": "LineString", "coordinates": [[114.1, 30.1], [114.1, 30.1], [114.101, 30.1], [114.101, 30.101]]}, "properties": {"名称": "折"}}""")
+        run(Editing.ADD, """{"layer": "剖面", "properties": {"名称": "无图形"}}""")
+        run(Editing.START, """{"layer": "长线"}""")
+        run(Editing.ADD, """{"layer": "长线", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.5, 30.0]]}}""")
+        run(Editing.START, """{"layer": "分层点"}""")
+        // About 1.1 m off the line: a cut. About 11 m off: none. Past the line's end: nearest its end, no cut.
+        for ((x, y) in listOf(114.003 to 30.00001, 114.007 to 30.0001, 114.02 to 30.0)) {
+            run(Editing.ADD, """{"layer": "分层点", "geometry": {"type": "Point", "coordinates": [$x, $y]}}""")
+        }
+        run(Editing.SAVE_ALL)
+
+        val byLength = output(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "length", "metres": 300, "name": "按长度"}"""))
+        assertEquals(1, byLength.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.EMPTY, byLength.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val straight = features("按长度").filter { value(it, "名称") == "直" }
+        assertEquals(listOf("1", "2", "3", "4"), straight.map { value(it, "piece") }, "300, 300, 300 and what is left, about 65 m")
+        assertEquals(114.0 + 300 / 96486.0, positions(straight[0]).last().first, 1e-6)
+        assertEquals(positions(straight[0]).last(), positions(straight[1]).first(), "the pieces meet")
+        assertEquals(114.01, positions(straight.last()).last().first, 1e-12)
+
+        output(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "points", "points": "分层点", "within": 5, "name": "按点"}"""))
+        val atPoints = features("按点").filter { value(it, "名称") == "直" }
+        assertEquals(2, atPoints.size)
+        assertEquals(114.003, positions(atPoints[0]).last().first, 1e-7)
+        assertEquals(30.0, positions(atPoints[0]).last().second, 1e-12, "on the line as drawn, not at the point")
+
+        output(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "segments", "name": "每段"}"""))
+        assertEquals(listOf("直", "折", "折"), features("每段").map { value(it, "名称") }, "the repeated point is no segment")
+
+        assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "长线", "how": "length", "metres": 0.01}""")), "48 km by the centimetre")
+        assertEquals(AnalysisActions.NO_LAYER, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "points"}""")))
+        assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "分层点", "how": "segments"}""")))
+        assertEquals(3, features("剖面").size, "the layer stays as it is")
+    }
 }

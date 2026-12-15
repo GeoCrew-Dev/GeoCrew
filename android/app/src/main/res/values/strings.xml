@@ -1225,6 +1225,15 @@
     <string name="analysis_vertices">Take out vertices</string>
     <string name="analysis_param_ends_only">Only the ends</string>
     <string name="tool_left_out_alone">a group of one point makes no line</string>
+    <string name="analysis_split_lines">Split lines</string>
+    <string name="analysis_param_split_how">How to cut</string>
+    <string name="analysis_option_split_length">By length</string>
+    <string name="analysis_option_split_points">At points</string>
+    <string name="analysis_option_split_segments">Each segment</string>
+    <string name="analysis_param_split_metres">Length of each piece</string>
+    <string name="analysis_param_split_points">Points to cut at</string>
+    <string name="analysis_param_split_within">Cut only at points this close to the line</string>
+    <string name="tool_left_out_not_line">they are points or areas, not lines</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
