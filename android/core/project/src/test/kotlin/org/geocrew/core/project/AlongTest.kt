@@ -50,4 +50,14 @@ class AlongTest {
         assertEquals(1000.0, past.first, 1e-9)
         assertEquals(500.0, past.second, 1e-9)
     }
+
+    // Running sums of the Pythagorean lengths by hand: 0, 5 (3-4-5), 5 (no move), 15 (10 straight down), 15 + 1e-9.
+    @Test
+    fun howFarAlongCountsRepeatedPointsAsNoWayAndTinyStepsAsTheyAre() {
+        val got = Along.cumulative(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(3.0, 4.0), doubleArrayOf(3.0, 4.0), doubleArrayOf(3.0, -6.0), doubleArrayOf(3.0 + 1e-9, -6.0)))
+        assertEquals(listOf(0.0, 5.0, 5.0, 15.0), got.toList().take(4))
+        assertEquals(15.0 + 1e-9, got[4], 1e-15)
+        assertContentEquals(doubleArrayOf(), Along.cumulative(emptyList()))
+        assertContentEquals(doubleArrayOf(0.0), Along.cumulative(listOf(doubleArrayOf(7.0, 7.0))))
+    }
 }

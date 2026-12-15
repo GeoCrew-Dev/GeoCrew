@@ -79,4 +79,55 @@ class LinesTest {
         // A huge line by a tiny length: counted, not made.
         assertEquals(9_999_999_999L, Lines.added(g("""{"type": "LineString", "coordinates": [[0, 0], [10000000, 0]]}"""), 0.001))
     }
+
+    // Each pass of Chaikin's corner cutting puts a point a quarter and three quarters along each segment, by hand:
+    // (0,0) (4,0) (4,4) gives (0,0) (1,0) (3,0) (4,1) (4,3) (4,4).
+    @Test
+    fun smoothingCutsEachCornerAQuarterAlongBothSegments() {
+        val got = Lines.smoothed(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(4.0, 0.0), doubleArrayOf(4.0, 4.0)), 1, closed = false)
+        assertEquals(listOf(listOf(0.0, 0.0), listOf(1.0, 0.0), listOf(3.0, 0.0), listOf(4.0, 1.0), listOf(4.0, 3.0), listOf(4.0, 4.0)), got.map { it.toList() })
+    }
+
+    // A 4 × 4 square cut once loses a 1 × 1 / 2 triangle at each corner: 16 − 4 × 0.5 = 14 by the shoelace formula, and the ring stays closed.
+    @Test
+    fun smoothingARingKeepsItClosedAndCutsEveryCornerItsStartToo() {
+        val square = listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 4.0, 0.0 to 4.0, 0.0 to 0.0).map { doubleArrayOf(it.first, it.second) }
+        val got = Lines.smoothed(square, 1, closed = true)
+        assertEquals(9, got.size)
+        assertEquals(got.first().toList(), got.last().toList())
+        assertEquals(listOf(1.0, 0.0), got.first().toList(), "the corner at the start is cut too")
+        val shoelace = got.zipWithNext().sumOf { (a, b) -> a[0] * b[1] - b[0] * a[1] } / 2
+        assertEquals(14.0, shoelace, 1e-12)
+    }
+
+    // Ugly: an outlier a thousand kilometres off, a nanometre step, a repeated point and a point with a height among flat ones.
+    // An open line of n points becomes 2(n − 1) + 2 points each pass: 5 → 10 → 20.
+    @Test
+    fun smoothingAnUglyLineKeepsItsEndsAndEveryPointOnItsSegment() {
+        val line = listOf(
+            doubleArrayOf(0.0, 0.0), doubleArrayOf(1e-9, 0.0), doubleArrayOf(1e-9, 0.0),
+            doubleArrayOf(1e6, 1e6, 250.0), doubleArrayOf(1e6 + 1, 1e6),
+        )
+        val once = Lines.smoothed(line, 1, closed = false)
+        assertEquals(10, once.size)
+        assertEquals(20, Lines.smoothed(line, 2, closed = false).size)
+        assertEquals(listOf(0.0, 0.0), once.first().toList())
+        assertEquals(listOf(1e6 + 1, 1e6), once.last().toList())
+        assertTrue(once.all { p -> p.all { it.isFinite() } }, "the repeated point gives no NaN")
+        assertEquals(listOf(2.5e-10, 0.0), once[1].toList())
+        // From the repeated point to the outlier: a quarter of the way is 250 km east and north; the height is dropped, as one end has none.
+        assertEquals(1e-9 + (1e6 - 1e-9) / 4, once[5][0], 1e-6)
+        assertEquals(2, once[5].size)
+    }
+
+    @Test
+    fun aLineTooShortToSmoothOrNoPassLeavesItAsItIs() {
+        val two = listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(1.0, 1.0))
+        assertEquals(two.map { it.toList() }, Lines.smoothed(two, 3, closed = false).map { it.toList() })
+        val flat = listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(1.0, 0.0), doubleArrayOf(0.0, 0.0))
+        assertEquals(flat.map { it.toList() }, Lines.smoothed(flat, 2, closed = true).map { it.toList() }, "two corners make no ring")
+        val square = listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 4.0, 0.0 to 4.0, 0.0 to 0.0).map { doubleArrayOf(it.first, it.second) }
+        assertEquals(square.map { it.toList() }, Lines.smoothed(square, 0, closed = true).map { it.toList() })
+        assertEquals(emptyList(), Lines.smoothed(emptyList(), 2, closed = false))
+    }
 }

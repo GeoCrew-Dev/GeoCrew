@@ -116,4 +116,49 @@ class PlanesTest {
         assertEquals(true, found.zipWithNext().all { (a, b) -> a.first <= b.first })
         assertEquals(4.0 + 2.5 + 1e-6, found.sumOf { it.first }, 1e-9)
     }
+
+    // A plane dipping 45° east has its upward pole leaning 45° east: (sin 45°, 0, cos 45°) in east, north, up.
+    // Either way along the pole, and at any length, it is the same plane.
+    @Test
+    fun aPoleEitherWayAndAtAnyLengthGivesItsPlane() {
+        val s = Math.sqrt(0.5)
+        for (v in listOf(doubleArrayOf(s, 0.0, s), doubleArrayOf(-s, 0.0, -s), doubleArrayOf(1000.0, 0.0, 1000.0), doubleArrayOf(1e-9, 0.0, 1e-9))) {
+            val p = Planes.planeOf(v)
+            assertEquals(90.0, p.dipDirection!!, 1e-9)
+            assertEquals(45.0, p.dip, 1e-9)
+        }
+        // A pole 0.01° off the vertical is below the 0.05° that counts as level: no dip direction.
+        val nearly = Math.toRadians(0.01)
+        assertEquals(Planes.Plane(null, 0.0), Planes.planeOf(doubleArrayOf(Math.sin(nearly), 0.0, Math.cos(nearly))))
+        assertEquals(Planes.Plane(null, 0.0), Planes.planeOf(doubleArrayOf(0.0, 0.0, -3.0)))
+        // A level pole is a vertical plane, dipping 90° to one side of it or the other.
+        val upright = Planes.planeOf(doubleArrayOf(0.0, 1.0, 0.0))
+        assertEquals(90.0, upright.dip, 1e-9)
+        kotlin.test.assertTrue(upright.dipDirection!! == 0.0 || upright.dipDirection == 180.0)
+    }
+
+    // (0, 1, −1) points north and down at 45°; the same line given upwards is turned down. A level line is given trending below 180°.
+    @Test
+    fun aLineEitherWayIsGivenPlungingDownAndALevelOneTrendingBelow180() {
+        for (v in listOf(doubleArrayOf(0.0, 1.0, -1.0), doubleArrayOf(0.0, -1.0, 1.0), doubleArrayOf(0.0, 1e-9, -1e-9))) {
+            val l = Planes.lineOf(v)
+            assertEquals(0.0, l.trend, 1e-9)
+            assertEquals(45.0, l.plunge, 1e-9)
+        }
+        assertEquals(90.0, Planes.lineOf(doubleArrayOf(-5.0, 0.0, 0.0)).trend, 1e-9)
+        assertEquals(90.0, Planes.lineOf(doubleArrayOf(5.0, 0.0, 0.0)).trend, 1e-9)
+        val almostLevel = Planes.lineOf(doubleArrayOf(0.0, -1.0, 1e-15))
+        assertEquals(0.0, almostLevel.trend, 1e-9)
+        assertEquals(0.0, almostLevel.plunge, 1e-9)
+        assertEquals(90.0, Planes.lineOf(doubleArrayOf(0.0, 0.0, 2.0)).plunge, 1e-9)
+    }
+
+    // The sum of each vector times itself, by hand: e₁e₁ + e₂e₂ + (0.6, 0.8, 0)(0.6, 0.8, 0).
+    @Test
+    fun theOrientationMatrixSumsEachVectorTimesItself() {
+        val m = Planes.orientation(listOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 1.0, 0.0), doubleArrayOf(0.6, 0.8, 0.0)))
+        val expected = listOf(listOf(1.36, 0.48, 0.0), listOf(0.48, 1.64, 0.0), listOf(0.0, 0.0, 0.0))
+        for (i in 0..2) for (j in 0..2) assertEquals(expected[i][j], m[i][j], 1e-12)
+        kotlin.test.assertTrue(Planes.orientation(emptyList()).all { row -> row.all { it == 0.0 } })
+    }
 }
