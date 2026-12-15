@@ -14,6 +14,7 @@ object ToolNames {
     val TOOLS: Map<String, Int> = mapOf(
         AnalysisActions.BUFFER to R.string.analysis_buffer,
         AnalysisActions.CLIP to R.string.analysis_clip,
+        AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -30,6 +31,9 @@ object ToolNames {
         "name" to R.string.analysis_param_name,
         "${AnalysisActions.BUFFER}/metres" to R.string.analysis_param_buffer_metres,
         "${AnalysisActions.CLIP}/area" to R.string.analysis_param_clip_area,
+        "raster" to R.string.analysis_param_raster,
+        "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
+        "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
     )
 
     val OPTIONS: Map<String, Int> = emptyMap()
