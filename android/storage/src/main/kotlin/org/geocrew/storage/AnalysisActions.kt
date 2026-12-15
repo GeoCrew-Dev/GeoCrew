@@ -20,8 +20,10 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Contours
+import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
 import org.geocrew.core.project.Lines
+import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Offsets
 import org.geocrew.core.project.Voronoi
 
@@ -210,6 +212,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (id == FILL_HOLES) fillHolesLayer(project, layer, below, p.text("name") ?: "${layer}_filled")
                     else dropSmallAreasLayer(project, layer, below!!, p.text("name") ?: "${layer}_large")
                 }
+                FIELD_STATS -> {
+                    val stats = fieldStatsOf(project, p.getValue("layer").jsonPrimitive.content, p.getValue("field").jsonPrimitive.content)
+                    return ActionResult.Done(JsonObject(workspace.about() + figures(stats)))
+                }
+                MEASURE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
+                }
                 DEDUPE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val sameValues = (p["same_values"] as? JsonPrimitive)?.booleanOrNull ?: true
@@ -320,6 +330,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val FILL_HOLES = "analysis.fill_holes"
         const val DROP_SMALL = "analysis.drop_small"
         const val DEDUPE = "analysis.dedupe"
+        const val FIELD_STATS = "analysis.field_stats"
+        const val MEASURE = "analysis.measure"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -402,8 +414,8 @@ class AnalysisActions(private val workspace: Workspace) {
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
-        private fun spec(id: String, name: String, description: String, params: String, example: String) =
-            ActionSpec(id, name, description, schema(params), Risk.EDIT, Stability.PREVIEW, examples = listOf(schema(example)))
+        private fun spec(id: String, name: String, description: String, params: String, example: String, risk: Risk = Risk.EDIT) =
+            ActionSpec(id, name, description, schema(params), risk, Stability.PREVIEW, examples = listOf(schema(example)))
 
         // A layer and the areas to lay over it.
         private const val OVERLAY_PARAMS = """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
@@ -790,6 +802,31 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "same_values": false, "name": "采样点_去重"}""",
             ),
             spec(
+                FIELD_STATS, "Field statistics",
+                "Changes nothing: says what field [field] of the saved features of [layer] comes to, in figures: features, " +
+                    "empty (no value), numbers (values that are plain numbers; \"<0.05\" and \"12D\" are not), not_numbers, " +
+                    "and of the numbers min, max, sum, mean, median and sd (sample standard deviation), each as text kept to " +
+                    "${FIGURE_DIGITS} significant digits (3.2e-7, not 0), and distinct (how many different values); and in common the " +
+                    "${FieldStats.COMMON} most common values with their counts. Refused (no_field) for a field the layer lacks",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "field"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "field": {"type": "string", "x-field-of": "layer"}}}""",
+                """{"layer": "采样点", "field": "品位"}""",
+                Risk.VIEW,
+            ),
+            spec(
+                MEASURE, "Measure into fields",
+                "Adds a layer: the saved features of [layer] with their values and new fields of what each measures, named " +
+                    "in the phone's language (x, y, length_m, area_m2, perimeter_m or X, Y, 长度_米, 面积_平方米, 周长_米, numbered " +
+                    "past the layer's own): a point's x and y in the layer's coordinates, a line's length, an area's area (less " +
+                    "holes) and perimeter, in metres and square metres on the ellipsoid whatever the CRS. Named [name] (the " +
+                    "layer's name and _measured unless given). Features with no shape are copied unmeasured and counted (empty)",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "name": "地块_面积"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -815,8 +852,30 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
+            FIELD_STATS to STATISTICS, MEASURE to STATISTICS,
             CONTOUR to ELEVATION,
         )
+
+        /** The figures field statistics gives, in this order (each left out when there is none, a mean of no numbers say). */
+        val FIGURES = listOf("features", "empty", "numbers", "not_numbers", "min", "max", "sum", "mean", "median", "sd", "distinct")
+
+        /** How many significant digits a figure of field statistics keeps. */
+        const val FIGURE_DIGITS = 6
+
+        private fun figures(s: FieldStats): Map<String, JsonElement> {
+            fun n(v: Double?) = v?.let { JsonPrimitive(Numbers.significant(it, FIGURE_DIGITS)) }
+            val figures = listOf(
+                "features" to JsonPrimitive(s.features.toString()), "empty" to JsonPrimitive(s.empty.toString()),
+                "numbers" to JsonPrimitive(s.numbers.toString()), "not_numbers" to JsonPrimitive(s.notNumbers.toString()),
+                "min" to n(s.min), "max" to n(s.max), "sum" to n(s.sum), "mean" to n(s.mean), "median" to n(s.median), "sd" to n(s.sd),
+                "distinct" to JsonPrimitive(s.distinct.toString()),
+            ).mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+            check(figures.keys.all { it in FIGURES })
+            return mapOf(
+                ToolResult.FIGURES to JsonObject(figures),
+                ToolResult.COMMON to JsonArray(s.common.map { (value, count) -> JsonObject(mapOf("value" to JsonPrimitive(value), "count" to JsonPrimitive(count))) }),
+            )
+        }
 
         private fun result(made: Made): Map<String, JsonElement> = buildMap {
             put(ToolResult.LAYER, JsonPrimitive(made.layer.name))

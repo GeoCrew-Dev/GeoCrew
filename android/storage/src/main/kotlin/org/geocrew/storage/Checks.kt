@@ -76,7 +76,7 @@ private val REASONS_ZH = mapOf(
 )
 
 /** Whether the phone's language is Chinese: a check writes its reasons in it. */
-private fun chinese(): Boolean = Locale.getDefault().language == "zh"
+internal fun chinese(): Boolean = Locale.getDefault().language == "zh"
 
 /**
  * The saved features of [layer] that have a geometry, refused ([NotLines])

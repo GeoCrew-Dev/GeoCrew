@@ -1290,6 +1290,25 @@
     <string name="analysis_param_drop_small_below">Remove areas smaller than</string>
     <string name="analysis_dedupe">Remove duplicates</string>
     <string name="analysis_param_dedupe_same_values">Only when the values are the same too</string>
+    <string name="analysis_field_stats">Field statistics</string>
+    <string name="analysis_measure">Measure into fields</string>
+    <string name="tool_figure">%1$s: %2$s</string>
+    <string name="tool_figure_features">Features</string>
+    <string name="tool_figure_empty">With no value</string>
+    <string name="tool_figure_numbers">Numbers</string>
+    <string name="tool_figure_not_numbers">Not numbers</string>
+    <string name="tool_figure_min">Smallest</string>
+    <string name="tool_figure_max">Largest</string>
+    <string name="tool_figure_sum">Sum</string>
+    <string name="tool_figure_mean">Mean</string>
+    <string name="tool_figure_median">Median</string>
+    <string name="tool_figure_sd">Standard deviation</string>
+    <string name="tool_figure_distinct">Different values</string>
+    <string name="tool_common">Most common</string>
+    <plurals name="tool_common_value">
+        <item quantity="one">%1$s: %2$d feature</item>
+        <item quantity="other">%1$s: %2$d features</item>
+    </plurals>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
