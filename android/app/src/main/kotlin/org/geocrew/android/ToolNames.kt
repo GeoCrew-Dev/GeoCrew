@@ -58,6 +58,7 @@ object ToolNames {
         AnalysisActions.SAMPLE to R.string.analysis_sample,
         AnalysisActions.SLOPE to R.string.analysis_slope,
         AnalysisActions.PROFILE to R.string.analysis_profile,
+        AnalysisActions.ZONAL to R.string.analysis_zonal,
     )
 
     val GROUPS: Map<String, Int> = mapOf(

@@ -73,4 +73,28 @@ class PixelsTest {
         assertEquals(1e-9 * (1.25 + 0.8), Pixels.bilinear(1.75, 1.3, 5, 5, small)!!, 1e-18)
         assertEquals(42.0, Pixels.bilinear(0.9, 0.1, 1, 1) { _, _ -> 42.0 })
     }
+
+    @Test
+    fun theMiddlesWithinAnAreaLeaveOutItsHoleAndWhatIsOffTheRaster() {
+        // 1 m pixels from 0, 10 down, 10 by 10. A square 2..6 by 2..6 (in y) holds the middles of columns 2..5 and the
+        // lines whose middles have y 2.5..5.5, lines 4..7: 16 pixels, counted by hand. A hole 3..4 by 3..4 takes out the
+        // one middle 3.5, 3.5 (column 3, line 6). A second area reaching off the raster to the west keeps only what is on it.
+        val t = listOf(0.0, 1.0, 0.0, 10.0, 0.0, -1.0)
+        fun ring(x0: Double, y0: Double, x1: Double, y1: Double) = listOf(Xy(x0, y0), Xy(x1, y0), Xy(x1, y1), Xy(x0, y1), Xy(x0, y0))
+        val square = listOf(ring(2.0, 2.0, 6.0, 6.0))
+        val inside = Pixels.within(t, 10, 10, listOf(square))
+        assertEquals(16, inside.size)
+        assertEquals((4..7).flatMap { l -> (2..5).map { c -> c to l } }, inside)
+        val holed = Pixels.within(t, 10, 10, listOf(square + listOf(ring(3.0, 3.0, 4.0, 4.0))))
+        assertEquals(inside - (3 to 6), holed)
+        // Off to the west by 1000 m: only column 0 of lines 8 and 9 (middles 0.5, 1.5 and 0.5, 0.5).
+        assertEquals(listOf(0 to 8, 0 to 9), Pixels.within(t, 10, 10, listOf(listOf(ring(-1000.0, 0.2, 1.0, 1.9)))))
+        // An area smaller than a pixel between middles holds none; one far off and one with no rings hold none.
+        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(listOf(ring(4.6, 4.6, 4.9, 4.9)))))
+        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(listOf(ring(500.0, 500.0, 600.0, 600.0)))))
+        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(emptyList())))
+        assertEquals(0L, Pixels.boxCells(t, 10, 10, listOf(emptyList())))
+        // The box looked at for the first square: columns 2..6, lines 4..8.
+        assertEquals(25L, Pixels.boxCells(t, 10, 10, listOf(square)))
+    }
 }

@@ -1,5 +1,6 @@
 package org.geocrew.core.project
 
+import kotlin.math.ceil
 import kotlin.math.floor
 import org.geocrew.core.project.Shapes.Xy
 
@@ -74,5 +75,67 @@ object Pixels {
         val z01 = at(c0, l0 + 1) ?: return own
         val z11 = at(c0 + 1, l0 + 1) ?: return own
         return (z00 * (1 - fx) + z10 * fx) * (1 - fy) + (z01 * (1 - fx) + z11 * fx) * fy
+    }
+
+    /** The column and line of [x], [y] by geotransform [transform], on the raster or off it; null when it cannot be turned round. */
+    fun space(transform: List<Double>, x: Double, y: Double): Xy? {
+        if (transform.size != 6 || !x.isFinite() || !y.isFinite()) return null
+        val det = transform[1] * transform[5] - transform[2] * transform[4]
+        if (det == 0.0 || !det.isFinite()) return null
+        val dx = x - transform[0]
+        val dy = y - transform[3]
+        return Xy((transform[5] * dx - transform[2] * dy) / det, (transform[1] * dy - transform[4] * dx) / det)
+    }
+
+    /**
+     * How many pixels of a raster of [width] by [height] laid out by
+     * [transform] lie in the box on the raster that [areas] (each an area's
+     * rings, outer first, in the raster's CRS) reach: the most [within] looks at.
+     */
+    fun boxCells(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): Long =
+        window(transform, width, height, areas)?.let { (c0, c1, l0, l1) -> (c1 - c0 + 1).toLong() * (l1 - l0 + 1) } ?: 0L
+
+    // The first and last column and line of the pixels the outer rings of [areas] reach, kept on the raster; null when they miss it.
+    private fun window(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): List<Int>? {
+        val corners = areas.flatMap { it.firstOrNull().orEmpty() }.mapNotNull { space(transform, it.x, it.y) }
+        if (corners.isEmpty() || width <= 0 || height <= 0) return null
+        val c0 = maxOf(0, floor(corners.minOf { it.x }).toInt())
+        val c1 = minOf(width - 1, ceil(corners.maxOf { it.x }).toInt())
+        val l0 = maxOf(0, floor(corners.minOf { it.y }).toInt())
+        val l1 = minOf(height - 1, ceil(corners.maxOf { it.y }).toInt())
+        return if (c0 > c1 || l0 > l1) null else listOf(c0, c1, l0, l1)
+    }
+
+    /**
+     * The pixels (column to line) of a raster of [width] by [height] laid out
+     * by [transform] whose middles lie within one of [areas] (each an area's
+     * rings, outer first then holes, in the raster's CRS; inside by crossings,
+     * so a hole's middle is out), each once, row by row. A middle exactly on
+     * an edge may fall either side.
+     */
+    fun within(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): List<Pair<Int, Int>> {
+        val (c0, c1, l0, l1) = window(transform, width, height, areas) ?: return emptyList()
+        val found = ArrayList<Pair<Int, Int>>()
+        for (line in l0..l1) for (column in c0..c1) {
+            val p = centre(transform, column, line)
+            if (areas.any { inRings(p, it) }) found += column to line
+        }
+        return found
+    }
+
+    // Whether [p] lies within [rings], counted by crossings over all of them.
+    private fun inRings(p: Xy, rings: List<List<Xy>>): Boolean {
+        var inside = false
+        for (ring in rings) {
+            if (ring.size < 3) continue
+            var j = ring.size - 1
+            for (i in ring.indices) {
+                val a = ring[i]
+                val b = ring[j]
+                if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+                j = i
+            }
+        }
+        return inside
     }
 }

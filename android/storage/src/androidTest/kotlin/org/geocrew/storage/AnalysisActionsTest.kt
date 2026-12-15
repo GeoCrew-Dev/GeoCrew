@@ -1602,4 +1602,56 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun heightsInAreasCountThePixelMiddlesWithinEachLeavingOutHolesAndPixelsWithNoData() {
+        // Stored 10 a column and 100 a row down, no data at column 3, line 3. The middle of pixel c, l is at
+        // 116 + 0.001 (c + 0.5), 40.005 - 0.001 (l + 0.5); each area below is drawn round the middles it should hold, and
+        // the figures expected are worked out from those pixels by hand.
+        val dem = File(outside, "图斑高程.asc")
+        val rows = (0..4).joinToString("") { r -> (0..4).joinToString(" ") { c -> if (c == 3 && r == 3) "-9999" else "${10 * c + 100 * r}" } + "\n" }
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n$rows")
+        File(outside, "图斑高程.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "图斑高程", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon"}""")
+            run(Editing.START, """{"layer": "图斑"}""")
+            val holed = """{"type": "Polygon", "coordinates": [[[116.0012, 40.0022], [116.0028, 40.0022], [116.0028, 40.0038], [116.0012, 40.0038], [116.0012, 40.0022]],
+                [[116.0013, 40.0033], [116.0017, 40.0033], [116.0017, 40.0037], [116.0013, 40.0037], [116.0013, 40.0033]]]}"""
+            for ((name, geometry) in listOf(
+                "四格" to square(116.0012, 40.0022, 116.0028, 40.0038), // columns 1, 2 and lines 1, 2: 110, 120, 210, 220
+                "带洞" to holed, // the same less column 1, line 1: 120, 210, 220
+                "缺一格" to square(116.0032, 40.0002, 116.0049, 40.0018), // columns 3, 4 and lines 3, 4 less no data: 340, 430, 440
+                "太小" to square(116.0021, 40.0031, 116.0024, 40.0034), // between middles
+                "远处" to square(117.0, 41.0, 117.001, 41.001),
+            )) {
+                run(Editing.ADD, """{"layer": "图斑", "geometry": $geometry, "properties": {"名称": "$name"}}""")
+            }
+            run(Editing.ADD, """{"layer": "图斑", "properties": {"名称": "无形"}}""")
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.ZONAL, """{"layer": "图斑", "raster": "图斑高程"}"""))
+            assertEquals("图斑_heights", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "too small, far off and no shape")
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("图斑_heights").associateBy { value(it, "名称") }
+            fun figures(name: String) = listOf("像元数", "最小值", "最大值", "高差", "平均值").map { value(made.getValue(name), it)?.toDouble() }
+            assertEquals(listOf(4.0, 110.0, 220.0, 110.0, 165.0), figures("四格"))
+            val h = figures("带洞")
+            assertEquals(listOf(3.0, 120.0, 220.0, 100.0), h.take(4))
+            assertEquals(550.0 / 3, h[4]!!, 1e-9)
+            val n = figures("缺一格")
+            assertEquals(listOf(3.0, 340.0, 440.0, 100.0), n.take(4))
+            assertEquals(1210.0 / 3, n[4]!!, 1e-9)
+            assertEquals(listOf(0.0, null, null, null, null), figures("太小"))
+            assertEquals(listOf(0.0, null, null, null, null), figures("远处"))
+            assertEquals(setOf("四格", "带洞", "缺一格", "太小", "远处"), made.keys)
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }
