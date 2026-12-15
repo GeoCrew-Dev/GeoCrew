@@ -69,4 +69,28 @@ class ShapesTest {
         assertEquals("b3_", Shapes.prefixFor("b", listOf("Name"), listOf("B_name", "b2_NAME")))
         assertEquals("x_", Shapes.prefixFor("x", emptyList(), listOf("x_")))
     }
+
+    @Test
+    fun aShapesKindIsTheSameSingleOrMultiAndNoneForACollectionOrNothing() {
+        assertEquals(Shapes.POINT, Shapes.kind(g("""{"type": "MultiPoint", "coordinates": [[1e-7, -89.99999]]}""")))
+        assertEquals(Shapes.LINE, Shapes.kind(g("""{"type": "LineString", "coordinates": []}""")))
+        assertEquals(Shapes.AREA, Shapes.kind(holed))
+        assertNull(Shapes.kind(g("""{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [1, 2]}]}""")))
+        assertNull(Shapes.kind(g("""{"type": "Multipolygon", "coordinates": []}""")))
+        assertNull(Shapes.kind(null))
+    }
+
+    @Test
+    fun aSinglePartShapeBecomesAMultiPartOneOfItselfAndOthersStayAsTheyAre() {
+        val multi = Shapes.multi(holed)!!
+        assertEquals("MultiPolygon", multi["type"].toString().trim('"'))
+        // The same rings, one level deeper: the area's box and a point in its hole read the same.
+        assertEquals(Shapes.box(holed), Shapes.box(multi))
+        assertFalse(Shapes.inArea(Xy(114.30075, 30.60085), multi))
+        assertTrue(Shapes.inArea(Xy(114.3003, 30.6004), multi))
+        val already = g("""{"type": "MultiLineString", "coordinates": [[[0.1, 0.2], [0.3, 0.4]]]}""")
+        assertEquals(already, Shapes.multi(already))
+        assertEquals(listOf(listOf(Xy(0.1, 0.2), Xy(0.3, 0.4))), Shapes.lines(Shapes.multi(g("""{"type": "LineString", "coordinates": [[0.1, 0.2], [0.3, 0.4]]}"""))))
+        assertNull(Shapes.multi(null))
+    }
 }

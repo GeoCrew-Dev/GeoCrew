@@ -14,6 +14,10 @@ import kotlinx.serialization.json.doubleOrNull
  * numbers is skipped.
  */
 object Shapes {
+    const val POINT = "point"
+    const val LINE = "line"
+    const val AREA = "area"
+
     /** One position: x, y. */
     data class Xy(val x: Double, val y: Double)
 
@@ -62,6 +66,21 @@ object Shapes {
             "GeometryCollection" -> members(geometry!!).flatMap { areas(it) }
             else -> emptyList()
         }.filter { it.isNotEmpty() && it[0].isNotEmpty() }
+    }
+
+    /** What [geometry] is, single or multi-part: [POINT], [LINE] or [AREA]; null for none, a collection or anything else. */
+    fun kind(geometry: JsonObject?): String? = when (type(geometry)?.removePrefix("Multi")) {
+        "Point" -> POINT
+        "LineString" -> LINE
+        "Polygon" -> AREA
+        else -> null
+    }
+
+    /** [geometry] as a multi-part one: a Point as a MultiPoint of it, and so for lines and areas; others as they are. */
+    fun multi(geometry: JsonObject?): JsonObject? {
+        val t = type(geometry)
+        if (geometry == null || t !in setOf("Point", "LineString", "Polygon")) return geometry
+        return JsonObject(mapOf("type" to JsonPrimitive("Multi$t"), "coordinates" to JsonArray(listOfNotNull(geometry["coordinates"]))))
     }
 
     /** The box round [positions]; null for none. */
