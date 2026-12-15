@@ -320,6 +320,10 @@ class AnalysisActions(private val workspace: Workspace) {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     sampleLayer(project, layer, raster, p.text("field") ?: raster, p.text("name") ?: "${layer}_${raster}")
                 }
+                SLOPE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    slopeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_slope")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -337,6 +341,8 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoContours) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
+            return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: TooManyPoints) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
         } catch (e: NoHoles) {
             return ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
@@ -382,6 +388,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CLIP = "analysis.clip"
         const val CONTOUR = "analysis.contour"
         const val SAMPLE = "analysis.sample"
+        const val SLOPE = "analysis.slope"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1100,6 +1107,21 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "采样点", "raster": "高程", "field": "高程", "name": "采样点_高程"}""",
             ),
+            spec(
+                SLOPE, "Slope and aspect",
+                "Adds a layer of points: each point of [layer] with its fields and the slope and aspect of raster [raster] (a DEM in " +
+                    "metres) at the pixel it lies in, by Horn's method from the eight pixels round it, their sizes on the ground " +
+                    "measured on the ellipsoid: the slope in degrees in field slope_deg (坡度_度 in Chinese) and the way the slope " +
+                    "faces, in degrees clockwise from north, in aspect_deg (坡向_度; empty on the flat). Named [name] (the layer's " +
+                    "name and _slope unless given). Points off the raster (off_raster), on its edge or next to a pixel with no data " +
+                    "(no_data) keep both empty and are counted; lines and areas are left out (not_point). Refused (not_points) for a " +
+                    "layer with no points, (not_heights) for a raster of colours and (too_many) past $MAX_SLOPE_POINTS points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "raster": "高程", "name": "采样点_坡度"}""",
+            ),
         )
 
         /** Each tool's menu group. */
@@ -1113,7 +1135,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
