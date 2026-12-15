@@ -308,6 +308,8 @@ class SyncPullTest {
         // Done once: the next sync takes nothing more.
         output(run(SyncActions.NOW))
         assertTrue(here("L1", "r2") && here("L2", "h1"))
+        // Off this phone only: the team's copy is never told to go.
+        assertTrue(server.pushes.isEmpty(), "nothing is sent: ${server.pushes}")
     }
 
     @Test
@@ -329,6 +331,8 @@ class SyncPullTest {
         assertTrue(here("L2", "h2"), "the hole this member made stays")
         assertTrue(here("L1", "r1"), "other layers are not touched")
         assertEquals(setOf("L1", "L2"), workspace.current!!.layers.map { it.id }.toSet(), "the layer itself stays")
+        output(run(SyncActions.NOW))
+        assertTrue(server.pushes.isEmpty(), "nothing is sent: ${server.pushes}")
     }
 
     @Test
