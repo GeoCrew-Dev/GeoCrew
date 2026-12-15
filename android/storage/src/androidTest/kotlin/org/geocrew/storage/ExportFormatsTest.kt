@@ -14,6 +14,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
@@ -170,5 +171,63 @@ class ExportFormatsTest {
         val gpx = export("""{"format": "gpx"}""").readText()
         assertTrue(gpx.indexOf("<wpt") in 0 until gpx.indexOf("<trk"), "waypoints before tracks")
         assertTrue(!gpx.contains("A1"))
+    }
+
+    @Test
+    fun twoOfFiveGoOutAsPickedInTheViewOrThroughTheFilterInEachFormat() {
+        // Five points, untidy: one gone astray to 0, 0, one on top of D001, an empty description beside a missing one.
+        run(Editing.START, """{"layer": "野外点"}""")
+        for ((name, xy, about) in listOf(
+            Triple("D002", "[114.3204, 30.6107]", null),
+            Triple("D003", "[0.0, 0.0]", "\"跑偏\""),
+            Triple("D004", "[114.3, 30.6]", "\"\""),
+            Triple("D005", "[114.35, 30.65]", "\"石英脉\""),
+        )) {
+            val properties = if (about == null) """{"点名": "$name"}""" else """{"点名": "$name", "描述": $about}"""
+            run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": $xy}, "properties": $properties}""")
+        }
+        run(Editing.SAVE_ALL)
+        fun fids(): Map<String, Long> = ((run(Workspace.FEATURES, """{"layer": "野外点"}""") as Outcome.Done).output as JsonObject)
+            .getValue("features").jsonArray.associate { f ->
+                f.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content to f.jsonObject.getValue("id").jsonPrimitive.long
+            }
+        val fid = fids()
+        assertEquals(5, fid.size)
+
+        // Picked in the table: D002 and D004, with both fields.
+        val picked = Json.parseToJsonElement(export("""{"format": "geojson", "layer": "野外点", "fids": [${fid["D002"]}, ${fid["D004"]}]}""").readText()).jsonObject
+        val out = picked.getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+        assertEquals(listOf("D002", "D004"), out.map { it.getValue("点名").jsonPrimitive.content }.sorted())
+        assertTrue(out.all { "描述" in it }, out.toString())
+
+        // In the view 114.319 to 114.36 east, 30.605 to 30.66 north: by hand, D002 (114.3204, 30.6107) and D005 (114.35, 30.65)
+        // are inside; D001 and D004 (114.3) are west of it, D003 far off.
+        val shp = export("""{"format": "shp", "layer": "野外点", "view": [114.319, 30.605, 114.36, 30.66]}""")
+        ZipFile(shp).use { z ->
+            val dbf = z.getInputStream(z.getEntry("野外点.dbf")).readBytes()
+            // A dBASE file's record count is the four bytes from the fifth, low byte first.
+            assertEquals(2, (0..3).sumOf { (dbf[4 + it].toInt() and 0xff) shl (8 * it) })
+            val text = String(dbf, Charsets.UTF_8)
+            assertTrue(text.contains("D002") && text.contains("D005") && listOf("D001", "D003", "D004").none(text::contains), text)
+            assertTrue(text.contains("点名") && text.contains("描述"), "the fields are all there")
+        }
+
+        // Through the layer's filter: D003, and D004 whose description is empty; not D002, whose description is missing.
+        assertTrue(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"点名\" = 'D003' OR \"描述\" = ''"}""") is Outcome.Done)
+        ZipFile(export("""{"format": "xlsx", "layer": "野外点", "language": "zh"}""")).use { z ->
+            val strings = z.getInputStream(z.getEntry("xl/sharedStrings.xml")).reader().readText()
+            assertTrue(strings.contains("D003") && strings.contains("D004") && listOf("D001", "D002", "D005").none(strings::contains), strings)
+            assertTrue(strings.contains("描述"), strings)
+        }
+        // The filter and the view together leave nothing: said, and no file.
+        val none = run(Workspace.EXPORT, """{"format": "xlsx", "layer": "野外点", "view": [114.319, 30.605, 114.36, 30.66]}""")
+        assertEquals(Workspace.NOTHING_TO_EXPORT, (none as Outcome.Failed).code)
+        assertTrue(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ""}""") is Outcome.Done)
+        assertTrue(run(Workspace.EXPORT, """{"format": "geojson", "layer": "野外点", "view": [114.319, 30.605, 114.36]}""") is Outcome.Failed, "a view needs four numbers")
+
+        // The project keeps all five, and no copy is left behind.
+        assertEquals(fid, fids())
+        assertTrue(root.walkTopDown().none { it.name.startsWith("export-copy-") }, root.walkTopDown().toList().toString())
+        assertEquals(5, Json.parseToJsonElement(export("""{"format": "geojson", "layer": "野外点"}""").readText()).jsonObject.getValue("features").jsonArray.size)
     }
 }

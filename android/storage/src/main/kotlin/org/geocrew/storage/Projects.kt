@@ -381,7 +381,7 @@ class Projects(private val root: File, private val journals: File, online: File?
      */
     fun putAwayLeftovers(except: String?) {
         // Copies an export cut short left behind: the team's rows, unsealed.
-        onlineDir?.parentFile?.listFiles().orEmpty().filter { it.name.startsWith(EXPORT_COPY) }.forEach { it.deleteRecursively() }
+        (onlineDir?.parentFile?.listFiles().orEmpty() + root.listFiles().orEmpty()).filter { it.name.startsWith(EXPORT_COPY) }.forEach { it.deleteRecursively() }
         for (name in onlineDir?.let(::namesIn).orEmpty()) {
             if (name == except || !gpkg(name).isFile) continue
             // Tried again the next time when it fails; said in the log meanwhile.
@@ -394,15 +394,30 @@ class Projects(private val root: File, private val journals: File, online: File?
      * member may take away ([Project.keepExportable]); the copy is in the
      * app's own files and gone afterwards.
      */
-    fun <T> exportable(project: Project, block: (Project) -> T): T {
+    fun <T> exportable(project: Project, block: (Project) -> T): T = copied(project, {}, block)
+
+    /**
+     * [block] run on a copy of [project], its file and attachments but not
+     * its snapshots, first cut by [prepare] (as [Project.keepOnly] does) and,
+     * for an online project, to what this member may take away
+     * ([Project.keepExportable]). The copy is in the app's own files and gone
+     * afterwards; [project] itself is not changed.
+     */
+    fun <T> copied(project: Project, prepare: (Project) -> Unit, block: (Project) -> T): T {
         project.checkpoint()
-        val root = File(checkNotNull(onlineDir) { "no place for online projects" }.parentFile, "$EXPORT_COPY${System.nanoTime()}")
+        val online = isOnline(project.name)
+        val place = if (online) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root
+        val root = File(place, "$EXPORT_COPY${System.nanoTime()}")
         try {
-            project.folder.copyRecursively(File(File(root, ProjectFormat.PROJECTS), project.name))
+            val to = File(File(root, ProjectFormat.PROJECTS), project.name)
+            for (part in project.folder.listFiles().orEmpty()) {
+                if (part.name != ProjectFormat.SNAPSHOTS) part.copyRecursively(File(to, part.name))
+            }
             val copies = Projects(root, File(root, ".journals"))
             val copy = copies.open(project.name, snapshot = false)
             try {
-                copy.keepExportable()
+                if (online) copy.keepExportable()
+                prepare(copy)
                 return block(copy)
             } finally {
                 copy.close()
@@ -1953,11 +1968,7 @@ class Project internal constructor(
         }
         // Nothing of the team's rest in what goes out: the sync's own tables hold other members' values and ids, and an
         // attachment no feature holds any more goes; the file is compacted, so nothing deleted stays in it.
-        if (has(AttachmentTables.TABLE)) {
-            val held = rows(ds, "SELECT id FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["id"] }.map(AttachmentTables::mapping).filter(::has)
-                .joinToString(" UNION ") { "SELECT related_id FROM ${ProjectFormat.identifier(it)}" }
-            ds.sql("DELETE FROM ${AttachmentTables.TABLE}" + if (held.isEmpty()) "" else " WHERE id NOT IN ($held)")
-        }
+        dropUnheldAttachments(ds, ::has)
         for (table in listOf(
             ProjectFormat.CONFLICTS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.ROWS_TABLE,
             ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE, ProjectFormat.UPLOADS_TABLE, Keeping.TABLE,
@@ -1965,6 +1976,40 @@ class Project internal constructor(
             if (has(table)) ds.sql("DROP TABLE $table")
         }
         ds.sql("VACUUM")
+    }
+
+    /**
+     * Deletes from this project's layers every feature but those [keep] names,
+     * fids by layer id, with their ties to attachments and the attachments
+     * then held by none; a layer not in [keep] stays whole. For a copy to
+     * export ([Projects.copied]), never the project itself.
+     */
+    internal fun keepOnly(keep: Map<String, Set<Long>>) {
+        val ds = dataset
+        fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        for (r in rows(ds, "SELECT table_name, id FROM ${ProjectFormat.LAYERS_TABLE}")) {
+            val layerId = r["id"] ?: continue
+            val wanted = keep[layerId] ?: continue
+            val table = ProjectFormat.identifier(r["table_name"].orEmpty())
+            val map = AttachmentTables.mapping(layerId)
+            // As (fid + 0): GDAL takes a column named fid for the feature id.
+            val gone = rows(ds, "SELECT (fid + 0) AS row_fid FROM $table").mapNotNull { it["row_fid"]?.toDoubleOrNull()?.toLong() }.filter { it !in wanted }
+            for (chunk in gone.chunked(500)) {
+                val fids = chunk.joinToString()
+                ds.sql("DELETE FROM $table WHERE fid IN ($fids)")
+                if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)} WHERE base_id IN ($fids)")
+            }
+        }
+        dropUnheldAttachments(ds, ::has)
+        fixFeatureCounts(ds, layers.map { it.name })
+    }
+
+    // Deletes the attachments no feature of any layer holds.
+    private fun dropUnheldAttachments(ds: VectorDataset, has: (String) -> Boolean) {
+        if (!has(AttachmentTables.TABLE)) return
+        val held = rows(ds, "SELECT id FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["id"] }.map(AttachmentTables::mapping).filter(has)
+            .joinToString(" UNION ") { "SELECT related_id FROM ${ProjectFormat.identifier(it)}" }
+        ds.sql("DELETE FROM ${AttachmentTables.TABLE}" + if (held.isEmpty()) "" else " WHERE id NOT IN ($held)")
     }
 
     /** Whether the project has been closed: its file is no longer open. */
