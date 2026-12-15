@@ -1248,6 +1248,7 @@
     <string name="analysis_param_scale">Times as large</string>
     <string name="analysis_param_about_layer">Turn and scale about the middle of the whole layer</string>
     <string name="tool_failed_flat">The features lie on one line or one spot, so no area goes round them</string>
+    <string name="tool_failed_all_valid">The lines and areas that have a shape are all fine</string>
     <string name="tool_left_out_flat">they lie on one line or one spot, so no area goes round them</string>
     <string name="analysis_thiessen">Thiessen polygons</string>
     <string name="analysis_grid">Grid</string>
@@ -1276,6 +1277,8 @@
     <string name="analysis_option_side_both">Both sides</string>
     <string name="analysis_option_side_left">Left</string>
     <string name="analysis_option_side_right">Right</string>
+    <string name="analysis_check_geometry">Check geometry</string>
+    <string name="analysis_repair_geometry">Repair geometry</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
