@@ -306,6 +306,10 @@ val NUMBER_TYPES = setOf("integer", "integer64", "real")
 
 // How many ranges a graduated style makes: at least, at most, and to begin with; and its ramp to begin with.
 private const val MIN_RANGES = 2
+private const val MAX_RANGES = 9
+private const val DEFAULT_RANGES = 5
+private val RAMP_START = Color(0xFFFFF59D)
+private val RAMP_END = Color(0xFFC62828)
 
 /** The label sizes to choose from: small, middle (the default) and big. */
 private val LABEL_SIZES = listOf(R.string.style_label_small to 11f, R.string.style_label_middle to LayerStyle.DEFAULT_LABEL_SIZE, R.string.style_label_big to 17f)
@@ -315,10 +319,6 @@ private val LABEL_ZOOMS = listOf(R.string.style_label_always to 0, R.string.styl
 
 /** The label colours to choose from: white (the default), black, yellow, red and blue. */
 private val LABEL_COLORS = listOf(LayerStyle.DEFAULT_LABEL_COLOR, Color.Black, Color(0xFFFFEB3B), Color(0xFFE53935), Color(0xFF1E88E5))
-private const val MAX_RANGES = 9
-private const val DEFAULT_RANGES = 5
-private val RAMP_START = Color(0xFFFFF59D)
-private val RAMP_END = Color(0xFFC62828)
 
 /** The range of [ranges] that [value] falls in, by its place; null for none. */
 fun rangeOf(ranges: List<StyleRange>, value: Double): Int? = ranges.indices.firstOrNull { i ->
