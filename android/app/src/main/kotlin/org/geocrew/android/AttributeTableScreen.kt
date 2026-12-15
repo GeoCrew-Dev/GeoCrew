@@ -146,11 +146,14 @@ private fun condition(q: String, columns: List<String>): Triple<Int, String, Str
     val m = CONDITION.matchEntire(q) ?: return null
     val column = columns.indexOfFirst { folded(it).trim() == m.groupValues[1].trim() }
     if (column < 0) return null
-    return Triple(column, m.groupValues[2], m.groupValues[3].trim())
+    return Triple(column, SIGNS[m.groupValues[2]] ?: m.groupValues[2], m.groupValues[3].trim())
 }
 
+// What a Chinese keyboard gives for the signs.
+private val SIGNS = mapOf("》" to ">", "《" to "<", "》=" to ">=", "《=" to "<=", "≥" to ">=", "≤" to "<=")
+
 // A name, then the first sign: >= and <= before > and <. The name holds none of the signs.
-private val CONDITION = Regex("""([^:=<>]+?)\s*(>=|<=|[:=<>])(.*)""")
+private val CONDITION = Regex("""([^:=<>《》≤≥]+?)\s*([<>《》]=|[:=<>《》≤≥])(.*)""")
 
 // Text as compared in a search: full-width forms as plain ones (NFKC), lower case.
 private fun folded(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
