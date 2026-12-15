@@ -1219,6 +1219,12 @@
     <string name="analysis_line_to_area">Lines to areas</string>
     <string name="tool_failed_no_lines">This layer has no lines</string>
     <string name="tool_left_out_not_closed">the line does not end where it starts</string>
+    <string name="analysis_points_to_line">Points to line</string>
+    <string name="analysis_param_order_by">Field to order by</string>
+    <string name="analysis_param_group_by">Field to make one line for each value of</string>
+    <string name="analysis_vertices">Take out vertices</string>
+    <string name="analysis_param_ends_only">Only the ends</string>
+    <string name="tool_left_out_alone">a group of one point makes no line</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
