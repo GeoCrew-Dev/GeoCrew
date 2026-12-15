@@ -134,6 +134,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.FieldType
@@ -286,6 +287,8 @@ fun MapScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     // The project's rasters, under its layers.
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
+    // The analysis tool whose form is open.
+    var analysis by remember { mutableStateOf<ActionSpec?>(null) }
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
@@ -2164,15 +2167,19 @@ fun MapScreen(
                     // An online project's data does not leave the app (ADR 0018).
                     .filterNot { (it == MapTool.EXPORT && !exportable) || (it == MapTool.SCREENSHOT && online) }
                     .map { entry(it) }
-                val extra = if (group == R.string.menu_map) {
-                    listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
-                } else {
-                    emptyList()
+                val extra: List<MenuEntry> = when (group) {
+                    R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
+                    // The analysis tools in their six groups, each drawn from its action (ADR 0017).
+                    R.string.menu_analysis -> analysisGroups { spec -> menu = false; analysis = spec }
+                    else -> emptyList()
                 }
                 MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
             },
             onDismiss = { menu = false },
         )
+    }
+    analysis?.let { spec ->
+        AnalysisDialog(graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null })
     }
     if (editingToolbar) {
         ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { editingToolbar = false })
