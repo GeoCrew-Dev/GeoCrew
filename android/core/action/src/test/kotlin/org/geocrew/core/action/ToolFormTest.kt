@@ -1,0 +1,183 @@
+package org.geocrew.core.action
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.geocrew.core.action.FormLayer.Shape
+import org.geocrew.core.action.ToolForm.Problem
+
+class ToolFormTest {
+    private fun spec(params: String) =
+        ActionSpec("analysis.try", "Try", "A tool to try the form on", Json.parseToJsonElement(params).jsonObject, Risk.EDIT, Stability.PREVIEW)
+
+    // A tool with one of each kind of slot.
+    private val buffer = spec(
+        """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+            "layer": {"type": "string", "x-layer": "vector"},
+            "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "maximum": 100000, "default": 100},
+            "by": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+            "ends": {"enum": ["round", "flat"], "default": "flat"},
+            "segments": {"type": "integer", "minimum": 1, "maximum": 64},
+            "dissolve": {"type": "boolean"},
+            "name": {"type": "string"}}}""",
+    )
+
+    // A project as it comes: a mixed table, a layer of no geometry, a name with a comma, a DEM, a layer with no fields.
+    private val layers = listOf(
+        FormLayer("断层", Shape.LINE, listOf(FormField("名称", false), FormField("倾角", true))),
+        FormLayer("野外点", Shape.POINT, listOf(FormField("点名", false), FormField("高程", true), FormField("深度", true))),
+        FormLayer("样品, 第二批", Shape.POINT, emptyList()),
+        FormLayer("导入的", Shape.MIXED, listOf(FormField("x", true))),
+        FormLayer("清单", Shape.TABLE, listOf(FormField("编号", true))),
+        FormLayer("dem", Shape.DEM),
+        FormLayer("地层", Shape.AREA, listOf(FormField("代号", false))),
+    )
+
+    @Test
+    fun eachPropertyIsASlotInTheSchemasOrder() {
+        val form = ToolForm(buffer, layers)
+        assertEquals(listOf("layer", "metres", "by", "ends", "segments", "dissolve", "name"), form.slots.map { it.name })
+        assertEquals(ToolForm.LayerSlot("layer", true, "vector"), form.slots[0])
+        assertEquals(ToolForm.NumberSlot("metres", true, whole = false, unit = "m", maximum = 100000.0, above = 0.0), form.slots[1])
+        assertEquals(ToolForm.FieldSlot("by", false, "layer", "number"), form.slots[2])
+        assertEquals(listOf("round", "flat"), (form.slots[3] as ToolForm.ChoiceSlot).options.map { it.content })
+        assertEquals(ToolForm.NumberSlot("segments", false, whole = true, unit = null, minimum = 1.0, maximum = 64.0), form.slots[4])
+        assertTrue(form.slots[5] is ToolForm.SwitchSlot)
+        assertTrue(form.slots[6] is ToolForm.TextSlot)
+    }
+
+    @Test
+    fun aLayerSlotOffersOnlyTheLayersOfItsKind() {
+        fun offered(kind: String) = ToolForm(spec("""{"type": "object", "properties": {"l": {"type": "string", "x-layer": "$kind"}}}"""), layers)
+            .let { f -> f.layersFor(f.slots.single() as ToolForm.LayerSlot) }
+        // A GEOMETRY table holds all three; a table of no geometry and a raster are no vector layer.
+        assertEquals(listOf("断层", "野外点", "样品, 第二批", "导入的", "地层"), offered("vector"))
+        assertEquals(listOf("野外点", "样品, 第二批", "导入的"), offered("point"))
+        assertEquals(listOf("断层", "导入的"), offered("line"))
+        assertEquals(listOf("导入的", "地层"), offered("area"))
+        assertEquals(listOf("dem"), offered("dem"))
+        assertEquals(emptyList(), offered("bogus"))
+        // A project with nothing of the kind: a required layer stays empty, and is missing.
+        val none = ToolForm(buffer, listOf(FormLayer("清单", Shape.TABLE)))
+        val start = none.start()
+        assertNull(start["layer"])
+        assertEquals(Problem.MISSING, none.problem(none.slots[0], start))
+        assertNull(none.params(start))
+    }
+
+    @Test
+    fun theFormOpensOnDefaultsAndTheFirstLayerThatFits() {
+        val form = ToolForm(buffer, layers)
+        val start = form.start()
+        assertEquals("断层", start["layer"])
+        assertEquals("100", start["metres"])
+        assertNull(start["by"], "an optional field is left for the user")
+        assertEquals("flat", start["ends"])
+        assertNull(start["segments"])
+        assertEquals("false", start["dissolve"])
+        // A default layer that is not in the project, or not of the kind, gives way to the first that fits.
+        val odd = spec("""{"type": "object", "required": ["l"], "properties": {"l": {"type": "string", "x-layer": "area", "default": "野外点"}}}""")
+        assertEquals("导入的", ToolForm(odd, layers).start()["l"])
+    }
+
+    @Test
+    fun aFieldSlotFollowsItsLayer() {
+        val form = ToolForm(
+            spec(
+                """{"type": "object", "required": ["layer", "by"], "properties": {"layer": {"type": "string", "x-layer": "point"},
+                "by": {"type": "string", "x-field-of": "layer", "x-field-type": "number"}, "label": {"type": "string", "x-field-of": "layer", "x-field-type": "text"},
+                "any": {"type": "string", "x-field-of": "layer"}}}""",
+            ),
+            layers,
+        )
+        val by = form.slots[1] as ToolForm.FieldSlot
+        val start = form.start()
+        assertEquals("野外点", start["layer"])
+        assertEquals(listOf("高程", "深度"), form.fieldsFor(by, start))
+        assertEquals("高程", start["by"], "a required field takes the first that fits")
+        assertEquals(listOf("点名"), form.fieldsFor(form.slots[2] as ToolForm.FieldSlot, start))
+        assertEquals(listOf("点名", "高程", "深度"), form.fieldsFor(form.slots[3] as ToolForm.FieldSlot, start))
+
+        // Another field picked, then another layer: a field the layer has not goes; the layer's first takes its place.
+        val picked = form.change(start + ("by" to "深度"))
+        assertEquals("深度", picked["by"])
+        val moved = form.change(picked + ("layer" to "导入的"))
+        assertEquals("x", moved["by"])
+        // A layer with no field of the type: none, and the slot is missing.
+        val bare = form.change(moved + ("layer" to "样品, 第二批"))
+        assertNull(bare["by"])
+        assertEquals(Problem.MISSING, form.problem(by, bare))
+        // A field typed by hand that the layer lacks is not offered.
+        assertEquals(Problem.NOT_OFFERED, form.problem(by, start + ("by" to "点名")))
+    }
+
+    @Test
+    fun aNumberIsOnlyOneWrittenAsANumberAndWithinItsLimits() {
+        val form = ToolForm(buffer, layers)
+        val metres = form.slots[1]
+        val segments = form.slots[4]
+        val start = form.start()
+        fun metres(text: String) = form.problem(metres, start + ("metres" to text))
+        fun segments(text: String) = form.problem(segments, start + ("segments" to text))
+        // Kotlin's toDouble takes 12D and 1f, and NaN: none of them is a distance.
+        for (text in listOf("12D", "1f", "NaN", "Infinity", "0x1F", "1,5", "５", "12 m", "--3", "1e")) assertEquals(Problem.NOT_A_NUMBER, metres(text), text)
+        assertNull(metres(" 3.2e-7 "), "a tiny distance is a number, and above 0")
+        assertNull(metres(".5"))
+        assertNull(metres("5."))
+        assertNull(metres("100000"))
+        assertEquals(Problem.TOO_LARGE, metres("100000.001"))
+        assertEquals(Problem.TOO_SMALL, metres("0"), "exclusiveMinimum: 0 itself is out")
+        assertEquals(Problem.TOO_SMALL, metres("-1e-9"))
+        assertEquals(Problem.MISSING, metres("  "))
+        assertNull(segments(""), "optional: left out")
+        assertEquals(Problem.NOT_WHOLE, segments("2.5"))
+        assertNull(segments("2.0"), "JSON Schema counts 2.0 as whole")
+        assertEquals(Problem.TOO_SMALL, segments("0"))
+        assertNull(segments("64"))
+        assertEquals(Problem.TOO_LARGE, segments("65"))
+        assertEquals(1e-7, ToolForm.numberOf("1E-7"))
+    }
+
+    @Test
+    fun theParamsAreTheActionsAndFitItsSchema() {
+        val form = ToolForm(buffer, layers)
+        val values = form.start() + mapOf("layer" to "样品, 第二批", "metres" to "3.2e-7", "ends" to "round", "segments" to "8", "dissolve" to "true", "name" to "  缓冲 ")
+        val params = form.params(values)!!
+        assertEquals(
+            Json.parseToJsonElement("""{"layer": "样品, 第二批", "metres": 3.2E-7, "ends": "round", "segments": 8, "dissolve": true, "name": "缓冲"}"""),
+            params,
+        )
+        assertEquals(JsonPrimitive(8L), params["segments"])
+        assertNull(Schema.check(buffer.params, params))
+        // A choice keeps the type the action gave it.
+        val levels = ToolForm(spec("""{"type": "object", "required": ["n"], "properties": {"n": {"enum": [1, 2.5, "多"]}}}"""), layers)
+        assertEquals(JsonObject(mapOf("n" to JsonPrimitive(2.5))), levels.params(mapOf("n" to "2.5")))
+        assertEquals(Problem.NOT_OFFERED, levels.problem(levels.slots.single(), mapOf("n" to "3")))
+        // Anything wrong: no params.
+        assertNull(form.params(values + ("metres" to "12D")))
+        assertNull(form.params(values + ("ends" to "square")))
+    }
+
+    @Test
+    fun theFormsKeysAreLeftAloneByTheSchemaCheck() {
+        val params = Json.parseToJsonElement("""{"layer": "断层", "metres": 5}""").jsonObject
+        assertNull(Schema.check(buffer.params, params))
+    }
+
+    @Test
+    fun shapesAreTakenFromOgrsGeometryTypes() {
+        assertEquals(Shape.POINT, FormLayer.shapeOf("Point"))
+        assertEquals(Shape.POINT, FormLayer.shapeOf("MultiPoint25D"))
+        assertEquals(Shape.LINE, FormLayer.shapeOf("MULTILINESTRING"))
+        assertEquals(Shape.AREA, FormLayer.shapeOf("Polygon"))
+        assertEquals(Shape.MIXED, FormLayer.shapeOf("Geometry"))
+        assertEquals(Shape.MIXED, FormLayer.shapeOf("GeometryCollection"))
+        assertEquals(Shape.TABLE, FormLayer.shapeOf(null))
+        assertEquals(Shape.TABLE, FormLayer.shapeOf("None"))
+    }
+}
