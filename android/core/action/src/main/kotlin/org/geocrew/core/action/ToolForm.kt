@@ -1,0 +1,235 @@
+package org.geocrew.core.action
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+
+/**
+ * A layer of the open project as a tool's form offers it: its [name], what
+ * its features are ([shape]) and its [fields].
+ */
+data class FormLayer(val name: String, val shape: Shape, val fields: List<FormField> = emptyList()) {
+    /** What a layer holds: points, lines, areas, any of them (a GEOMETRY table), no geometry, or a raster of heights. */
+    enum class Shape { POINT, LINE, AREA, MIXED, TABLE, DEM }
+
+    companion object {
+        /** The shape of a vector layer by its OGR geometry type (Point, MultiLineString, Geometry and so on). */
+        fun shapeOf(geometry: String?): Shape {
+            val g = geometry?.uppercase()?.removePrefix("MULTI").orEmpty()
+            return when {
+                g.startsWith("POINT") -> Shape.POINT
+                g.startsWith("LINESTRING") -> Shape.LINE
+                g.startsWith("POLYGON") -> Shape.AREA
+                g.isEmpty() || g == "NONE" -> Shape.TABLE
+                else -> Shape.MIXED
+            }
+        }
+    }
+}
+
+/** A field of a [FormLayer]: its name and whether it holds numbers. */
+data class FormField(val name: String, val number: Boolean)
+
+/**
+ * The form of a tool, made from its action's parameters (ADR 0017): one
+ * [Slot] for each property of [ActionSpec.params], in their order, with what
+ * it may take of [layers]. Besides JSON Schema's type, enum, default,
+ * minimum, maximum, exclusiveMinimum and exclusiveMaximum, a property may say
+ * (keys [Schema.check] leaves alone):
+ * - "x-layer": a layer of the project, one of point, line, area, vector (any
+ *   of the three) or dem;
+ * - "x-field-of": a field of the layer that the named parameter is, with
+ *   "x-field-type" number or text to take only those;
+ * - "x-unit": the unit of a number, m or deg.
+ *
+ * What the form holds is text for each slot, as typed or picked; [params]
+ * gives the action's parameters once every slot is right.
+ */
+class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
+    /** One parameter of the action: [name] as the schema has it; [required] when the action cannot do without it. */
+    sealed interface Slot {
+        val name: String
+        val required: Boolean
+    }
+
+    /** A layer of one of [kind]'s shapes (x-layer). */
+    data class LayerSlot(override val name: String, override val required: Boolean, val kind: String) : Slot
+
+    /** A field of the layer that slot [of] holds; only number or text fields with [type]. */
+    data class FieldSlot(override val name: String, override val required: Boolean, val of: String, val type: String?) : Slot
+
+    /** One of [options] (enum), each as the action takes it. */
+    data class ChoiceSlot(override val name: String, override val required: Boolean, val options: List<JsonPrimitive>) : Slot
+
+    /** A number, a whole one when [whole], in [unit], within the limits the schema gives. */
+    data class NumberSlot(
+        override val name: String,
+        override val required: Boolean,
+        val whole: Boolean,
+        val unit: String?,
+        val minimum: Double? = null,
+        val maximum: Double? = null,
+        val above: Double? = null,
+        val below: Double? = null,
+    ) : Slot
+
+    /** On or off. */
+    data class SwitchSlot(override val name: String, override val required: Boolean) : Slot
+
+    /** Any text, such as the new layer's name. */
+    data class TextSlot(override val name: String, override val required: Boolean) : Slot
+
+    /** What is wrong with a slot's text. */
+    enum class Problem { MISSING, NOT_A_NUMBER, NOT_WHOLE, TOO_SMALL, TOO_LARGE, NOT_OFFERED }
+
+    private val properties: Map<String, JsonObject> = (spec.params["properties"] as? JsonObject).orEmpty()
+        .mapNotNull { (k, v) -> (v as? JsonObject)?.let { k to it } }.toMap()
+    private val needed: Set<String> = (spec.params["required"] as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.contentOrNull }
+
+    val slots: List<Slot> = properties.map { (name, s) -> slotOf(name, s, name in needed) }
+
+    private fun slotOf(name: String, s: JsonObject, required: Boolean): Slot {
+        val type = s.text("type")
+        s.text("x-layer")?.let { return LayerSlot(name, required, it) }
+        s.text("x-field-of")?.let { return FieldSlot(name, required, it, s.text("x-field-type")) }
+        (s["enum"] as? JsonArray)?.let { values -> return ChoiceSlot(name, required, values.mapNotNull { it as? JsonPrimitive }) }
+        return when (type) {
+            "number", "integer" -> NumberSlot(
+                name, required, whole = type == "integer", unit = s.text("x-unit"),
+                minimum = s.number("minimum"), maximum = s.number("maximum"),
+                above = s.number("exclusiveMinimum"), below = s.number("exclusiveMaximum"),
+            )
+            "boolean" -> SwitchSlot(name, required)
+            else -> TextSlot(name, required)
+        }
+    }
+
+    /** The layers [slot] may take: those of its kind, in the project's order. */
+    fun layersFor(slot: LayerSlot): List<String> = layers.filter { fits(slot.kind, it.shape) }.map { it.name }
+
+    /** The fields [slot] may take, of the layer [values] has for its layer slot; none while no layer is picked. */
+    fun fieldsFor(slot: FieldSlot, values: Map<String, String>): List<String> {
+        val layer = values[slot.of]?.let { picked -> layers.firstOrNull { it.name == picked } } ?: return emptyList()
+        return layer.fields.filter {
+            when (slot.type) {
+                NUMBER -> it.number
+                TEXT -> !it.number
+                else -> true
+            }
+        }.map { it.name }
+    }
+
+    /**
+     * The form as it opens: each slot's default, a required layer the first
+     * that fits, a required field the first of its layer's, a required choice
+     * its first option, a switch off.
+     */
+    fun start(): Map<String, String> {
+        val values = LinkedHashMap<String, String>()
+        for (slot in slots) {
+            val default = properties[slot.name]?.get("default") as? JsonPrimitive
+            val v = when (slot) {
+                is LayerSlot -> default?.contentOrNull?.takeIf { it in layersFor(slot) } ?: if (slot.required) layersFor(slot).firstOrNull() else null
+                is FieldSlot -> null // once its layer is in
+                is ChoiceSlot -> default?.takeIf { it in slot.options }?.content ?: if (slot.required) slot.options.firstOrNull()?.content else null
+                is NumberSlot -> default?.takeIf { !it.isString }?.content
+                is SwitchSlot -> (default?.booleanOrNull ?: false).toString()
+                is TextSlot -> default?.contentOrNull
+            }
+            if (v != null) values[slot.name] = v
+        }
+        return change(values)
+    }
+
+    /**
+     * [values] once its layers are as they are: a field no longer of its
+     * layer's goes, and a required one takes the layer's first.
+     */
+    fun change(values: Map<String, String>): Map<String, String> {
+        val out = LinkedHashMap(values)
+        for (slot in slots.filterIsInstance<FieldSlot>()) {
+            val offered = fieldsFor(slot, out)
+            val now = out[slot.name]
+            if (now == null || now !in offered) {
+                val first = if (slot.required) offered.firstOrNull() else null
+                if (first == null) out.remove(slot.name) else out[slot.name] = first
+            }
+        }
+        return out
+    }
+
+    /** What is wrong with [slot] as [values] has it, or null when it is right. */
+    fun problem(slot: Slot, values: Map<String, String>): Problem? {
+        val text = values[slot.name]?.trim().orEmpty()
+        if (text.isEmpty()) return if (slot.required && slot !is SwitchSlot) Problem.MISSING else null
+        return when (slot) {
+            is LayerSlot -> if (text in layersFor(slot)) null else Problem.NOT_OFFERED
+            is FieldSlot -> if (text in fieldsFor(slot, values)) null else Problem.NOT_OFFERED
+            is ChoiceSlot -> if (slot.options.any { it.content == text }) null else Problem.NOT_OFFERED
+            is NumberSlot -> {
+                val n = numberOf(text) ?: return Problem.NOT_A_NUMBER
+                when {
+                    slot.whole && n % 1.0 != 0.0 -> Problem.NOT_WHOLE
+                    slot.minimum != null && n < slot.minimum -> Problem.TOO_SMALL
+                    slot.above != null && n <= slot.above -> Problem.TOO_SMALL
+                    slot.maximum != null && n > slot.maximum -> Problem.TOO_LARGE
+                    slot.below != null && n >= slot.below -> Problem.TOO_LARGE
+                    else -> null
+                }
+            }
+            is SwitchSlot -> if (text == "true" || text == "false") null else Problem.NOT_OFFERED
+            is TextSlot -> null
+        }
+    }
+
+    /** The action's parameters from [values], or null while any slot is wrong. A slot left empty is left out. */
+    fun params(values: Map<String, String>): JsonObject? {
+        if (slots.any { problem(it, values) != null }) return null
+        val out = LinkedHashMap<String, JsonElement>()
+        for (slot in slots) {
+            val text = values[slot.name]?.trim().orEmpty()
+            if (text.isEmpty()) continue
+            out[slot.name] = when (slot) {
+                is NumberSlot -> numberOf(text)!!.let { if (slot.whole) JsonPrimitive(it.toLong()) else JsonPrimitive(it) }
+                is SwitchSlot -> JsonPrimitive(text == "true")
+                is ChoiceSlot -> slot.options.first { it.content == text }
+                else -> JsonPrimitive(text)
+            }
+        }
+        return JsonObject(out)
+    }
+
+    companion object {
+        const val POINT = "point"
+        const val LINE = "line"
+        const val AREA = "area"
+        const val VECTOR = "vector"
+        const val DEM = "dem"
+        const val NUMBER = "number"
+        const val TEXT = "text"
+
+        // A number as people write one: digits with a point and an exponent, nothing after (Kotlin's toDouble also takes 12D, 1f, NaN).
+        private val NUMBER_TEXT = Regex("""[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?""")
+
+        /** [text] as a number, only when it is written as one; null for 12D, 0x1F, NaN, Infinity and the like. */
+        fun numberOf(text: String): Double? = text.trim().takeIf { NUMBER_TEXT.matches(it) }?.toDouble()?.takeIf { it.isFinite() }
+
+        /** Whether a layer of [shape] is one an x-layer of [kind] takes. */
+        fun fits(kind: String, shape: FormLayer.Shape): Boolean = when (kind) {
+            POINT -> shape == FormLayer.Shape.POINT || shape == FormLayer.Shape.MIXED
+            LINE -> shape == FormLayer.Shape.LINE || shape == FormLayer.Shape.MIXED
+            AREA -> shape == FormLayer.Shape.AREA || shape == FormLayer.Shape.MIXED
+            VECTOR -> shape in setOf(FormLayer.Shape.POINT, FormLayer.Shape.LINE, FormLayer.Shape.AREA, FormLayer.Shape.MIXED)
+            DEM -> shape == FormLayer.Shape.DEM
+            else -> false
+        }
+
+        private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+        private fun JsonObject.number(key: String): Double? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+    }
+}
