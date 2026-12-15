@@ -1215,6 +1215,12 @@
     <string name="tool_failed_unknown_crs">读不懂这个坐标系</string>
     <string name="tool_left_out_not_transformed">换算不到这个坐标系</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
+    <string name="analysis_parallel">平行线</string>
+    <string name="analysis_param_parallel_metres">离线多远</string>
+    <string name="analysis_param_side">顺着线的方向看，画在哪边</string>
+    <string name="analysis_option_side_both">两边都画</string>
+    <string name="analysis_option_side_left">左边</string>
+    <string name="analysis_option_side_right">右边</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

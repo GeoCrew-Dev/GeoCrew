@@ -22,6 +22,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.Grid
 import org.geocrew.core.project.Lines
+import org.geocrew.core.project.Offsets
 import org.geocrew.core.project.Voronoi
 
 /**
@@ -182,6 +183,16 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     singlePartsLayer(project, layer, p.text("name") ?: "${layer}_single")
                 }
+                PARALLEL -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    if (!(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    val side = p.text("side") ?: SIDE_BOTH
+                    if (side !in listOf(SIDE_LEFT, SIDE_RIGHT, SIDE_BOTH)) return ActionResult.Failed(OUT_OF_RANGE, "side is left, right or both")
+                    parallelLayer(project, layer, metres, side, p.text("name") ?: "${layer}_parallel")
+                }
                 REPROJECT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
@@ -273,6 +284,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SINGLE_PARTS = "analysis.single_parts"
         const val SPLIT_BY_FIELD = "analysis.split_by_field"
         const val REPROJECT = "analysis.reproject"
+        const val PARALLEL = "analysis.parallel"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -631,6 +643,21 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "地块", "name": "地块_单块"}""",
             ),
             spec(
+                PARALLEL, "Parallel lines",
+                "Adds a layer of lines beside each saved line of [layer], [metres] away on [side] looking along it (left, right " +
+                    "or both, both unless given; with both each line gives two features, field side saying which), corners meeting " +
+                    "at their mitre and cut across where sharper than ${Offsets.MITRE_LIMIT.toInt()} times the distance, worked out " +
+                    "in metres around the middle of the layer, keeping the line's values, named [name] (the layer's name and " +
+                    "_parallel unless given). Where a bend is tighter than the distance the new line may cross itself. Refused " +
+                    "(no_lines) for a layer with no lines",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 10},
+                    "side": {"enum": ["both", "left", "right"], "default": "both"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "道路", "metres": 5, "side": "both", "name": "道路边线"}""",
+            ),
+            spec(
                 REPROJECT, "Reproject",
                 "Adds a layer: the saved features of [layer] with their positions in CRS [srs] (EPSG:4547, WKT or a PROJ " +
                     "string), heights and values as they were, named [name] (the layer's name and the CRS's code unless given). " +
@@ -680,7 +707,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
-            REPROJECT to GEOMETRY,
+            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CONTOUR to ELEVATION,
         )
 
