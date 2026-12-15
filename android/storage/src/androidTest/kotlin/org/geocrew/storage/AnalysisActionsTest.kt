@@ -1953,8 +1953,9 @@ class AnalysisActionsTest {
                 run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "倾向", "type": "real"}""")
                 run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "倾角", "type": "real"}""")
                 run(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "褶皱", "type": "string"}""")
-                run(Editing.START, """{"layer": "$layer"}""")
             }
+            // Edited only once both have their fields: adding a field opens the project again.
+            for (layer in listOf("产状", "单斜层")) run(Editing.START, """{"layer": "$layer"}""")
             var x = 114.0
             fun add(layer: String, group: String, dd: Double, dip: Double) {
                 x += 0.0001

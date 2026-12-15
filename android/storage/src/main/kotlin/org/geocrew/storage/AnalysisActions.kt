@@ -592,7 +592,7 @@ class AnalysisActions(private val workspace: Workspace) {
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES,
+            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB,
         )
 
         // The parameters that name a layer, checked before any tool runs.
