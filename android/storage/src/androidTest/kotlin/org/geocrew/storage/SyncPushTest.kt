@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -64,6 +65,7 @@ class SyncPushTest {
         val asked = mutableListOf<String>() // every upload started, by hash
         var leaderStays = false // the member leaving is the leader, who must hand over first
         val left = mutableListOf<String>()
+        var whileRows: (() -> Unit)? = null // done once, while the next push waits on this server
 
         override fun sendBytes(method: String, path: String, token: String?, body: ByteArray): Reply {
             val id = path.substringAfter("/uploads/").substringBefore("?")
@@ -109,6 +111,7 @@ class SyncPushTest {
                     Reply(200, """{"upload": "$id", "offset": 0, "chunk_size": 4096}""")
                 }
                 path.endsWith("/rows") -> {
+                    whileRows?.let { whileRows = null; it() }
                     val changes = o!!.getValue("changes").jsonArray.map { it.jsonObject }
                     pushes += changes
                     events += "rows"
@@ -163,7 +166,7 @@ class SyncPushTest {
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
-            SyncActions(workspace, accounts) { _, _ -> server }.also {
+            SyncActions(workspace, accounts, lock = this) { _, _ -> server }.also {
                 it.actions.forEach(::register)
                 workspace.afterOpen = it::adopt
             }
@@ -172,6 +175,11 @@ class SyncPushTest {
 
     private fun run(action: String, params: String = "{}"): Outcome =
         runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+
+    // Another action, run while sync.now waits on the server: it may not wait on sync.now, which waits on it.
+    private fun meanwhile(action: String, params: String = "{}"): Outcome = runBlocking {
+        withTimeout(10_000) { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+    }
 
     private fun output(outcome: Outcome): JsonObject {
         assertTrue(outcome is Outcome.Done, outcome.toString())
@@ -524,6 +532,69 @@ class SyncPushTest {
         assertEquals(pushesSoFar, server.pushes.size, "nothing more to send")
         assertEquals(1, output(run(SyncActions.STATUS)).getValue("rejected").jsonPrimitive.int)
         assertEquals(SyncActions.LINKED, (run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}""") as Outcome.Failed).code)
+    }
+
+    @Test
+    fun aPointAddedWhileAPushWaitsIsKeptAndSentOnceNextTime() {
+        run(Workspace.CREATE, """{"name": "等待", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        add("D002", 114.4)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+
+        // While D002 goes, the geologist adds D003 and saves it: neither waits for the other.
+        val meantime = ArrayList<Outcome>()
+        server.whileRows = {
+            meantime += meanwhile(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.5, 30.6]}, "properties": {"点名": "D003"}}""")
+            meantime += meanwhile(Editing.SAVE, """{"layer": "野外点"}""")
+        }
+        assertEquals(1, output(run(SyncActions.NOW)).getValue("sent").jsonPrimitive.int)
+        assertEquals(2, meantime.size)
+        meantime.forEach { assertTrue(it is Outcome.Done, it.toString()) }
+        assertEquals(1, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int, "D003 waits for the next sync")
+        assertEquals(3, workspace.current!!.target("野外点").store.features().size)
+
+        assertEquals(1, output(run(SyncActions.NOW)).getValue("sent").jsonPrimitive.int)
+        assertEquals(0, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int)
+        // Every change went once: three rows made, none sent twice.
+        val sent = server.pushes.flatten().map { it.getValue("id").jsonPrimitive.content }
+        assertEquals(sent.distinct(), sent)
+        assertEquals(3, server.pushes.flatten().map { it.getValue("row").jsonPrimitive.content }.distinct().size)
+        assertEquals(0, output(run(SyncActions.NOW)).getValue("sent").jsonPrimitive.int)
+    }
+
+    @Test
+    fun aProjectClosedWhileAPushWaitsIsLeftAloneAndItsChangeSentOnce() {
+        run(Workspace.CREATE, """{"name": "关闭", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        add("D002", 114.4)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        val closed = workspace.current!!
+
+        var close: Outcome? = null
+        server.whileRows = { close = meanwhile(Workspace.CLOSE) }
+        // The server took D002, but the project was closed before the phone heard: nothing more of it is touched.
+        assertEquals(SyncActions.CLOSED, (run(SyncActions.NOW) as Outcome.Failed).code)
+        assertTrue(close is Outcome.Done, close.toString())
+        assertEquals(null, workspace.current)
+        val first = server.pushes.last().single().getValue("id").jsonPrimitive.content
+
+        run(Workspace.OPEN, """{"name": "关闭"}""")
+        assertTrue(workspace.current !== closed)
+        assertEquals(1, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int, "D002 is still to go")
+        output(run(SyncActions.NOW))
+        assertEquals(first, server.pushes.last().single().getValue("id").jsonPrimitive.content, "the same change, which the server knows")
+        assertEquals(0, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int)
+        // On the server, D002 is one row, applied once.
+        assertEquals(2, server.applied.size)
+        assertEquals(2, workspace.current!!.target("野外点").store.features().size)
     }
 
     @Test

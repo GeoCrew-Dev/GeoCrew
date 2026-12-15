@@ -295,6 +295,8 @@ internal class ProjectSync(
     // The queued layers pulled, or left queued for the next sync when that fails: the pull before it stands.
     private fun backfillOrLater(batch: Int): Pulled = try {
         backfill(batch)
+    } catch (e: ProjectClosed) {
+        throw e // the project is not to be touched any more
     } catch (e: Exception) {
         Log.w(TAG, "backfill left for the next sync: $e")
         Pulled(0, 0, 0)
