@@ -111,6 +111,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     ringsLayer(project, layer, p.text("name") ?: "${layer}_areas")
                 }
+                POINTS_TO_LINE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    pointsToLineLayer(project, layer, p.text("order_by"), p.text("group_by"), p.text("name") ?: "${layer}_line")
+                }
+                VERTICES -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val endsOnly = (p["ends_only"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    verticesLayer(project, layer, endsOnly, p.text("name") ?: "${layer}_vertices")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -173,6 +182,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CENTRES = "analysis.centres"
         const val AREA_TO_LINE = "analysis.area_to_line"
         const val LINE_TO_AREA = "analysis.line_to_area"
+        const val POINTS_TO_LINE = "analysis.points_to_line"
+        const val VERTICES = "analysis.vertices"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -410,6 +421,32 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "圈闭界线", "name": "圈闭"}""",
             ),
             spec(
+                POINTS_TO_LINE, "Points to line",
+                "Adds a layer of lines: the saved points of [layer] joined up in order of field [order_by] (numbers, also written " +
+                    "as text, before texts; ties and no [order_by] in the order they were added), one line for each value of field " +
+                    "[group_by] carrying that field, or one line of all, named [name] (the layer's name and _line unless given). " +
+                    "Points with no value in [order_by] or [group_by] and a group of one point are left out. Refused (not_points) " +
+                    "for a layer with no points and (no_field) for a field it does not have",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "order_by": {"type": "string", "x-field-of": "layer"},
+                    "group_by": {"type": "string", "x-field-of": "layer"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "观测点", "order_by": "点号", "group_by": "路线", "name": "路线"}""",
+            ),
+            spec(
+                VERTICES, "Vertices",
+                "Adds a layer of points: the vertices of each saved feature of [layer], heights kept (with [ends_only] only the " +
+                    "two ends of each line and the start of each ring), each keeping its feature's values and its place along it " +
+                    "from 1 in field vertex (numbered when taken), named [name] (the layer's name and _vertices unless given). " +
+                    "Refused (too_many) for more than ${Contours.MAX_VERTICES} points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "ends_only": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "ends_only": true, "name": "剖面线_端点"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -430,7 +467,8 @@ class AnalysisActions(private val workspace: Workspace) {
             BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY,
             MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
-            CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, CONTOUR to ELEVATION,
+            CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
+            VERTICES to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
