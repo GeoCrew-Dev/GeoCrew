@@ -1,0 +1,215 @@
+package org.geocrew.android
+
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+
+/**
+ * The map's own sources and layers, put on [style] once it has loaded, in
+ * the order they draw: the project's areas, lines and points, the other
+ * places of conflicts, attitude symbols, names, conflict marks, the
+ * measurement or drawing, then the track, the team and this phone's place.
+ * Line names start turned for the map's [bearing]; the map turns them as it turns.
+ */
+internal fun addMapLayers(style: Style, bearing: Double) {
+    style.addSource(GeoJsonSource(POINT_SOURCE))
+    // Areas under lines under points, each in its layer's colour.
+    style.addLayer(
+        FillLayer(FEATURE_FILL, POINT_SOURCE).withProperties(
+            PropertyFactory.fillColor(Expression.get(FEATURE_COLOR)),
+            PropertyFactory.fillOpacity(Expression.product(Expression.get(OPACITY), Expression.get(FILL))),
+        ).withFilter(isType("Polygon")),
+    )
+    style.addLayer(
+        LineLayer(FEATURE_LINE, POINT_SOURCE).withProperties(
+            PropertyFactory.lineColor(Expression.get(FEATURE_COLOR)),
+            PropertyFactory.lineOpacity(Expression.get(OPACITY)),
+            PropertyFactory.lineWidth(Expression.get(WIDTH)),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
+    )
+    // The other place of a feature whose geometry is in conflict (protocol v1 6.5), in the marks' colour: a ring for a
+    // point with a line from the point to it, a line or an area's outline. Under the points, which keep their look.
+    // Solid: MapLibre drew no line with a dash array on the emulator.
+    style.addSource(GeoJsonSource(CONFLICT_PLACES))
+    style.addLayer(
+        LineLayer("$CONFLICT_PLACES-line", CONFLICT_PLACES).withProperties(
+            PropertyFactory.lineColor(CONFLICT_COLOR),
+            PropertyFactory.lineWidth(2f),
+            PropertyFactory.lineOpacity(Expression.get(OPACITY)),
+        ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
+    )
+    style.addLayer(
+        CircleLayer("$CONFLICT_PLACES-point", CONFLICT_PLACES).withProperties(
+            PropertyFactory.circleRadius(Expression.get(SIZE)),
+            PropertyFactory.circleOpacity(0f),
+            PropertyFactory.circleStrokeColor(CONFLICT_COLOR),
+            PropertyFactory.circleStrokeWidth(2f),
+            PropertyFactory.circleStrokeOpacity(Expression.get(OPACITY)),
+        ).withFilter(isType("Point")),
+    )
+    style.addLayer(
+        CircleLayer(POINT_SOURCE, POINT_SOURCE).withProperties(
+            PropertyFactory.circleRadius(Expression.get(SIZE)),
+            PropertyFactory.circleColor(Expression.get(FEATURE_COLOR)),
+            PropertyFactory.circleOpacity(Expression.get(DOT_OPACITY)),
+            PropertyFactory.circleStrokeOpacity(Expression.get(DOT_OPACITY)),
+            PropertyFactory.circleStrokeColor("#ffffff"),
+            PropertyFactory.circleStrokeWidth(2f),
+        ).withFilter(isType("Point")),
+    )
+    // Attitude symbols over the points of layers whose style asks for them, drawn for north up and turned with the map.
+    // Their images and opacity come from the features, as the labels' do.
+    style.addSource(GeoJsonSource(ATTITUDE_MARKS))
+    style.addLayer(
+        SymbolLayer(ATTITUDE_MARKS, ATTITUDE_MARKS).withProperties(
+            PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+    // Point names to the right of the points; MapLibre keeps them from piling up. A layer for each zoom labels
+    // can be set to show from (MapLabels.ZOOMS), so the map hides them below it without the labels being made again.
+    for (zoom in MapLabels.ZOOMS) {
+        style.addLayer(
+            SymbolLayer(labelLayer(POINT_LABELS, zoom), POINT_SOURCE).withProperties(
+                PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
+                PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
+                PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+            ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+        )
+    }
+    // Names of lines (turned with them, so they turn with the map) and of areas (upright on the screen).
+    style.addSource(GeoJsonSource(SHAPE_LABELS))
+    for ((kind, alignment) in listOf("line" to Property.ICON_ROTATION_ALIGNMENT_MAP, "area" to Property.ICON_ROTATION_ALIGNMENT_VIEWPORT)) {
+        for (zoom in MapLabels.ZOOMS) {
+            style.addLayer(
+                SymbolLayer(labelLayer("$SHAPE_LABELS-$kind", zoom), SHAPE_LABELS).withProperties(
+                    PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                    PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(bearing) else Expression.literal(0f)),
+                    PropertyFactory.iconRotationAlignment(alignment),
+                    PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+                ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind)), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+            )
+        }
+    }
+    // Features with conflicts to settle (protocol v1 6.5): a mark above each, over the labels and clear of them.
+    // Its image and opacity come from the feature, as a label's do: with constant ones MapLibre drew no icon.
+    style.addSource(GeoJsonSource(CONFLICT_MARKS))
+    style.addLayer(
+        SymbolLayer(CONFLICT_MARKS, CONFLICT_MARKS).withProperties(
+            PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            PropertyFactory.iconOffset(Expression.get(MARK_OFFSET)),
+            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+    // The measurement on top of everything: its line or polygon, and its points.
+    style.addSource(GeoJsonSource(MEASURE_SOURCE))
+    style.addLayer(
+        FillLayer("$MEASURE_SOURCE-fill", MEASURE_SOURCE).withProperties(
+            PropertyFactory.fillColor(MEASURE_COLOR),
+            PropertyFactory.fillOpacity(0.2f),
+        ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Polygon"))),
+    )
+    style.addLayer(
+        LineLayer("$MEASURE_SOURCE-line", MEASURE_SOURCE).withProperties(
+            PropertyFactory.lineColor(MEASURE_COLOR),
+            PropertyFactory.lineWidth(3f),
+        ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))),
+    )
+    style.addLayer(
+        // A drawing's vertices are marked by role: the picked one bigger and blue, the middles of sides small and hollow.
+        CircleLayer("$MEASURE_SOURCE-points", MEASURE_SOURCE).withProperties(
+            PropertyFactory.circleRadius(
+                Expression.match(
+                    Expression.get("role"), Expression.literal(5f),
+                    Expression.stop("picked", 9f), Expression.stop("middle", 4f), Expression.stop("snap", 12f),
+                ),
+            ),
+            PropertyFactory.circleColor(
+                Expression.toColor(
+                    Expression.match(
+                        Expression.get("role"), Expression.literal(MEASURE_COLOR),
+                        Expression.stop("picked", PICKED_COLOR), Expression.stop("middle", "#ffffff"), Expression.stop("snap", "rgba(0, 0, 0, 0)"),
+                    ),
+                ),
+            ),
+            PropertyFactory.circleStrokeColor(
+                Expression.toColor(
+                    Expression.match(Expression.get("role"), Expression.literal("#ffffff"), Expression.stop("middle", MEASURE_COLOR), Expression.stop("snap", SNAP_COLOR)),
+                ),
+            ),
+            PropertyFactory.circleStrokeWidth(Expression.match(Expression.get("role"), Expression.literal(2f), Expression.stop("snap", 3f))),
+        ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))),
+    )
+    addTrackLayers(style)
+    addTeamLayers(style)
+    addMyLocationLayers(style)
+}
+
+// The map layers that draw the lines and areas of the features source.
+internal const val FEATURE_LINE = "geocrew-points-line"
+internal const val FEATURE_FILL = "geocrew-points-fill"
+
+// Features of geometry [type] (Point, LineString, Polygon), single or multi.
+internal fun isType(type: String): Expression =
+    Expression.any(Expression.eq(Expression.geometryType(), Expression.literal(type)), Expression.eq(Expression.geometryType(), Expression.literal("Multi$type")))
+
+// Where the names of lines and areas are shown, as points.
+internal const val SHAPE_LABELS = "geocrew-shape-labels"
+
+// The label layer [base] for labels that show from map zoom [zoom] on: the base itself for those always shown.
+internal fun labelLayer(base: String, zoom: Int) = if (zoom == 0) base else "$base-z$zoom"
+
+// Labels set to show from map zoom [zoom] on (one of MapLabels.ZOOMS); a label that does not say shows always.
+internal fun labelZoomIs(zoom: Int): Expression =
+    Expression.eq(Expression.coalesce(Expression.get(MapLabels.ZOOM), Expression.literal(0)), Expression.literal(zoom))
+
+// The marks of the features with conflicts to settle, and the image they show.
+internal const val CONFLICT_MARKS = "geocrew-conflict-marks"
+internal const val ATTITUDE_MARKS = "geocrew-attitude-marks"
+internal const val CONFLICT_MARK = "geocrew-conflict"
+
+// The other places of geometries in conflict, in the marks' colour.
+internal const val CONFLICT_PLACES = "geocrew-conflict-places"
+internal const val CONFLICT_COLOR = "#ff8f00"
+
+// How far above its place a conflict mark sits.
+internal const val MARK_OFFSET = "_mark_offset"
+
+// The measuring tool's source on the map, and its colour.
+internal const val MEASURE_SOURCE = "geocrew-measure"
+internal const val MEASURE_COLOR = "#ff6d00"
+
+// A drawing's picked vertex.
+internal const val PICKED_COLOR = "#1565c0"
+
+// Where drawing snaps: the layers it snaps to, and the ring that shows it.
+internal val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_FILL)
+internal const val SNAP_COLOR = "#d500f9"
+
+// Feature properties the map reads: the colour of the point's layer.
+internal const val FEATURE_COLOR = "_color"
+
+// The point's layer's opacity, and its dot's: 0 under an attitude symbol.
+internal const val OPACITY = "_opacity"
+internal const val DOT_OPACITY = "_dot_opacity"
+
+// The layer's style: a point's radius, a line's width, an area's fill opacity.
+internal const val SIZE = "_size"
+internal const val WIDTH = "_width"
+internal const val FILL = "_fill"
+internal const val LABEL_OFFSET = "_label_offset"
