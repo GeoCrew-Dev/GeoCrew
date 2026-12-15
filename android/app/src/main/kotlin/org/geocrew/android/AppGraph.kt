@@ -26,6 +26,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ImportActions
@@ -159,6 +160,8 @@ class AppGraph(private val app: Application) {
         RasterActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        // The analysis tools, each a new layer made from saved features (ADR 0017).
+        AnalysisActions(ws).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
