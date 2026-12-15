@@ -1553,4 +1553,53 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun aProfileReadsTheRasterAlongEachLineWithItsChainageAndPointsOffTheRasterKeepNoValue() {
+        // Stored 10 a column and 100 a row down, so along the middle row (line 2.5, 200 there) the height rises 10 m a
+        // pixel. A line from the first pixel's middle to the last one's, 0.004° across: the value at chainage d of the
+        // line's whole length L lies at column 0.5 + 4 d / L, so 200 + 40 d / L (worked out from the plane, not the code).
+        val dem = File(outside, "剖面.asc")
+        val rows = (0..4).joinToString("") { r -> (0..4).joinToString(" ") { c -> "${10 * c + 100 * r}" } + "\n" }
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n$rows")
+        File(outside, "剖面.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "剖面", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+            run(Editing.START, """{"layer": "剖面线"}""")
+            run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[116.0005, 40.0025], [116.0045, 40.0025]]}, "properties": {"名称": "甲"}}""")
+            // Running from inside the raster to well off it to the east.
+            run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[116.0040, 40.0025], [116.0100, 40.0025]]}, "properties": {"名称": "乙"}}""")
+            run(Editing.ADD, """{"layer": "剖面线", "properties": {"名称": "无形"}}""")
+            run(Editing.SAVE_ALL)
+            assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.PROFILE, """{"layer": "剖面线", "raster": "剖面", "metres": 0}""")))
+            val about = output(run(AnalysisActions.PROFILE, """{"layer": "剖面线", "raster": "剖面", "metres": 100, "field": "高程"}"""))
+            assertEquals("剖面线_profile", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            val made = features("剖面线_profile")
+            val first = made.filter { value(it, "名称") == "甲" }.sortedBy { value(it, "里程_米")!!.toDouble() }
+            val length = value(first.last(), "里程_米")!!.toDouble()
+            assertEquals(listOf(0.0, 100.0, 200.0, 300.0), first.dropLast(1).map { value(it, "里程_米")!!.toDouble() })
+            assertTrue(length in 300.0..400.0, "about 341 m: $length")
+            for (f in first) {
+                val d = value(f, "里程_米")!!.toDouble()
+                assertEquals(200 + 40 * d / length, value(f, "高程")!!.toDouble(), 1e-6, "at $d")
+            }
+            // The second line's points east of 116.005 are off the raster: kept, no value, counted, with the line with no shape.
+            val second = made.filter { value(it, "名称") == "乙" }
+            val off = second.count { positions(it).single().first >= 116.005 }
+            assertTrue(off >= 4, "$off")
+            assertTrue(second.filter { positions(it).single().first >= 116.005 }.all { value(it, "高程") == null })
+            assertTrue(second.filter { positions(it).single().first < 116.0049 }.all { value(it, "高程") != null })
+            assertEquals(off + 1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            assertEquals(3, features("剖面线").size)
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }
