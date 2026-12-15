@@ -1153,6 +1153,13 @@
     <string name="analysis_param_field">字段</string>
     <string name="analysis_param_other_field">和它对上的字段</string>
     <string name="tool_left_out_no_match">在另一个图层里没找到</string>
+    <string name="analysis_simplify">简化</string>
+    <string name="analysis_param_simplify_metres">弯得比这小的去掉</string>
+    <string name="analysis_smooth">平滑</string>
+    <string name="analysis_param_smooth_times">平滑几遍</string>
+    <string name="analysis_densify">加密折点</string>
+    <string name="analysis_param_densify_metres">折点之间最远</string>
+    <string name="tool_failed_not_lines">这个图层只有点</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

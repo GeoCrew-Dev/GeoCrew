@@ -399,4 +399,55 @@ class AnalysisActionsTest {
         )
         assertEquals(3, features("采样点").size, "the layer stays as it is")
     }
+
+    @Test
+    fun simplifySmoothAndDensifyChangeLinesAndAreasButNotPoints() {
+        run(Workspace.CREATE, """{"name": "折点", "language": "zh"}""")
+        val lines = "界线, 一"
+        run(Workspace.LAYER_CREATE, """{"name": "$lines", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "长线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        // Metres east and north of 114.00013, 30.00027 as degrees, near enough at 30° N (1° of longitude about 96 486 m, of latitude 110 852 m).
+        fun at(east: Double, north: Double) = "[${114.00013 + east / 96486}, ${30.00027 + north / 110852}]"
+        run(Editing.START, """{"layer": "$lines"}""")
+        // Up 50 m to the middle and down again, with a bend of 0.4 m on each half.
+        val zigzag = listOf(at(0.0, 0.0), at(250.0, 25.4), at(500.0, 50.0), at(750.0, 25.4), at(1000.0, 0.0)).joinToString()
+        run(Editing.ADD, """{"layer": "$lines", "geometry": {"type": "LineString", "coordinates": [$zigzag]}, "properties": {"名称": "折线"}}""")
+        run(Editing.ADD, """{"layer": "$lines", "geometry": {"type": "LineString", "coordinates": [[114.00013, 30.00027], [114.01013, 30.00027]]}, "properties": {"名称": "直线"}}""")
+        run(Editing.ADD, """{"layer": "$lines", "properties": {"名称": "无图形"}}""")
+        run(Editing.START, """{"layer": "长线"}""")
+        run(Editing.ADD, """{"layer": "长线", "geometry": {"type": "LineString", "coordinates": [[114.00013, 30.00027], [114.50013, 30.00027]]}}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [
+            [[114.3001, 30.6002], [114.3014, 30.6002], [114.3014, 30.6015], [114.3001, 30.6015], [114.3001, 30.6002]],
+            [[114.3005, 30.6006], [114.3010, 30.6006], [114.3010, 30.6011], [114.3005, 30.6011], [114.3005, 30.6006]]]}}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.001, 30.001]}}""")
+        run(Editing.SAVE_ALL)
+
+        val simple = output(run(AnalysisActions.SIMPLIFY, """{"layer": "$lines", "metres": 5, "name": "简化"}"""))
+        assertEquals(1, simple.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the line with no shape")
+        val zig = features("简化").single { value(it, "名称") == "折线" }
+        assertEquals(3, positions(zig).size, "the two small bends gone, the big one kept")
+        assertEquals(30.00027 + 50 / 110852.0, positions(zig).maxOf { it.second }, 1e-7)
+
+        output(run(AnalysisActions.SMOOTH, """{"layer": "地块", "times": 1, "name": "平滑"}"""))
+        val rings = features("平滑").single().getValue("geometry").jsonObject.getValue("coordinates").jsonArray
+        assertEquals(listOf(9, 9), rings.map { it.jsonArray.size }, "each ring's four corners cut into eight, the hole still a ring")
+        assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.SMOOTH, """{"layer": "野外点"}""")))
+        assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.SMOOTH, """{"layer": "地块", "times": 6}""")))
+
+        output(run(AnalysisActions.DENSIFY, """{"layer": "$lines", "metres": 100, "name": "加密"}"""))
+        val straight = positions(features("加密").single { value(it, "名称") == "直线" })
+        // 0.01° of longitude at 30° N is about 964 m: nine points put in, every 0.001°, all on the line as drawn in degrees.
+        assertEquals(11, straight.size)
+        straight.forEachIndexed { k, (x, y) ->
+            assertEquals(114.00013 + k * 0.001, x, 1e-10)
+            assertEquals(30.00027, y, 1e-12)
+        }
+        assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.DENSIFY, """{"layer": "长线", "metres": 0.001}""")), "48 km by the millimetre")
+        assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.DENSIFY, """{"layer": "野外点", "metres": 10}""")))
+        assertEquals(3, features(lines).size, "the layer stays as it is")
+    }
 }

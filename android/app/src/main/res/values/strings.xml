@@ -1206,6 +1206,13 @@
     <string name="analysis_param_field">Field</string>
     <string name="analysis_param_other_field">Field to match it with</string>
     <string name="tool_left_out_no_match">no match in the other layer</string>
+    <string name="analysis_simplify">Simplify</string>
+    <string name="analysis_param_simplify_metres">Leave out bends smaller than</string>
+    <string name="analysis_smooth">Smooth</string>
+    <string name="analysis_param_smooth_times">How many times</string>
+    <string name="analysis_densify">Add points along lines</string>
+    <string name="analysis_param_densify_metres">At most this far apart</string>
+    <string name="tool_failed_not_lines">This layer holds only points</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
