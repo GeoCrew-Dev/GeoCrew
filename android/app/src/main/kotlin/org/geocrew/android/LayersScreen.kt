@@ -1030,12 +1030,15 @@ fun LayersScreen(
     describing?.let { layer ->
         // The box around its features is read when the dialog opens: it reads every feature.
         var extent by remember(layer.name) { mutableStateOf<List<Double>?>(null) }
+        var source by remember(layer.name) { mutableStateOf<String?>(null) }
         LaunchedEffect(layer.name) {
             val read = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name); put("extent", true) })
-            extent = ((read as? Outcome.Done)?.output as? JsonObject)?.get("extent")?.let { it as? JsonArray }
+            val info = (read as? Outcome.Done)?.output as? JsonObject
+            extent = info?.get("extent")?.let { it as? JsonArray }
                 ?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+            source = layerSource(info)
         }
-        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, extent, onDismiss = { describing = null })
+        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, extent, source, onDismiss = { describing = null })
     }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     if (showDeleted) {
