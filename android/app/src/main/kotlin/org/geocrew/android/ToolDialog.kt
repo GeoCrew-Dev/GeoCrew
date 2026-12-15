@@ -262,15 +262,16 @@ private fun problemText(problem: Problem, slot: ToolForm.Slot): String {
 /**
  * One of [options] picked from a list under a box named [name], showing the
  * one [picked]; one not [required] can be cleared. With no options the box
- * says [empty].
+ * says [empty]. Given [none], the list starts with it, and the box shows it
+ * while nothing is picked; picking it clears the box.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PickList(name: String, options: List<String>, picked: String, required: Boolean, empty: String, onPick: (String) -> Unit) {
+fun PickList(name: String, options: List<String>, picked: String, required: Boolean, empty: String, none: String? = null, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open && options.isNotEmpty(), onExpandedChange = { open = it }) {
         OutlinedTextField(
-            value = picked,
+            value = picked.ifEmpty { none.orEmpty() },
             onValueChange = {},
             readOnly = true,
             label = { Text(name) },
@@ -280,25 +281,37 @@ fun PickList(name: String, options: List<String>, picked: String, required: Bool
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
         )
         ExposedDropdownMenu(expanded = open && options.isNotEmpty(), onDismissRequest = { open = false }) {
-            for (o in options) {
+            for (entry in pickEntries(options, picked, required, none = none != null)) {
                 DropdownMenuItem(
-                    text = { Text(o) },
-                    trailingIcon = if (o == picked) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    text = { Text(entry.option ?: none ?: stringResource(R.string.clear)) },
+                    trailingIcon = if (entry.picked) ({ Icon(Icons.Rounded.Check, null) }) else null,
                     onClick = {
                         open = false
-                        onPick(o)
-                    },
-                )
-            }
-            if (!required && picked.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.clear)) },
-                    onClick = {
-                        open = false
-                        onPick("")
+                        onPick(entry.option ?: "")
                     },
                 )
             }
         }
+    }
+}
+
+/** A line of a [PickList]'s menu: one of its options, [picked] or not, or (with no option) the one that clears it. */
+data class PickEntry(val option: String?, val picked: Boolean = false)
+
+/**
+ * What a [PickList] offers: each of [options] once, in their order, the one
+ * [picked] marked. With [none], a line for picking nothing comes first, marked
+ * while nothing is picked; without it, a line that clears the pick comes last
+ * when the pick is not [required] and something is picked. A value picked
+ * before that is no longer an option is marked nowhere, but can be cleared.
+ * With no options there is nothing to pick, not even nothing.
+ */
+fun pickEntries(options: List<String>, picked: String, required: Boolean, none: Boolean = false): List<PickEntry> {
+    if (options.isEmpty()) return emptyList()
+    val entries = options.distinct().map { PickEntry(it, picked.isNotEmpty() && it == picked) }
+    return when {
+        none -> listOf(PickEntry(null, picked.isEmpty())) + entries
+        !required && picked.isNotEmpty() -> entries + PickEntry(null)
+        else -> entries
     }
 }
