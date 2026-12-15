@@ -72,12 +72,12 @@ fun fillHolesLayer(project: Project, layer: String, below: Double?, name: String
         var next = at
         at += holes[i].size
         val values: Map<String, JsonElement> = f.properties.filterKeys { it in names }
-        val polygons = polygonsOf(f.geometry) ?: return@map f.geometry to values
+        val polygons = polygonsOf(f.geometry) ?: return@mapIndexed f.geometry to values
         val kept = polygons.map { rings ->
             JsonArray(rings.filterIndexed { i, ring -> i == 0 || ring !is JsonArray || !fill[next++] })
         }
         val geometry = if ((f.geometry!!["type"] as JsonPrimitive).content == "Polygon") kept.single() else JsonArray(kept)
-        JsonObject(f.geometry + ("coordinates" to geometry)) to values
+        JsonObject(f.geometry!! + ("coordinates" to geometry)) to values
     }
     return Made(importRows(project, own.geometry ?: "POLYGON", own.srs!!, fields, rows, name))
 }
