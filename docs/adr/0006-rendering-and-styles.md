@@ -76,4 +76,4 @@
 
 2026-12-08 山体阴影的光照方向：样式表里栅格的样式可以多一个 `light`（`n`、`ne`、`e`、`se`、`s`、`sw`、`w`、`nw`），有它时用 `gdal raster hillshade --azimuth` 从那个方向打光（北 0、东 90，和 GDAL 一样），没有时照旧多方向光照；动作 `raster.display` 加了 `light`，`all` 是四面都照。每个方向一份管线文件，因为原生库按路径缓存打开的数据集。
 
-2026-12-08 分层设色的色带：栅格的样式可以多一个 `ramp`（`terrain` 默认、`blue_red`、`earth`），分层设色按它选 `gdal raster color-map` 的颜色表，仍按这幅图的最低到最高分；动作 `raster.display` 加了 `ramp`。每种色带一份管线文件和颜色表文件，道理同上。按高程手动分段还没做。
+2026-12-08 分层设色的色带：栅格的样式可以多一个 `ramp`（`terrain` 默认、`blue_red`、`earth`），分层设色按它选 `gdal raster color-map` 的颜色表，仍按这幅图的最低到最高分；动作 `raster.display` 加了 `ramp`。每种色带一份管线文件和颜色表文件，道理同上。同一天还加了两样：`breaks`（从低到高最多 12 个高程，按它分段、每段一种颜色，空着就是平滑过渡）；`shade`（把山体阴影叠到颜色上，用 `gdal raster blend` 的 `hsv-value`，光照方向跟着 `light`）。
