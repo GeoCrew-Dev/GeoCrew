@@ -343,7 +343,7 @@ class AnalysisActionsTest {
         val all = output(run(AnalysisActions.LOCATION_JOIN, params(false, "全部")))
         assertEquals(0, all.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
         val unit = features("全部").associate { value(it, "点名") to value(it, "地质图2_名称") }
-        assertEquals(mapOf("在甲" to "甲", "在乙" to "乙", "在洞里" to null, "很远" to null, "无位置" to null), unit)
+        assertEquals(mapOf<String?, String?>("在甲" to "甲", "在乙" to "乙", "在洞里" to null, "很远" to null, "无位置" to null), unit)
         assertTrue(features("全部").all { value(it, "地质图_名称") == "自己的" }, "the layer's own field kept")
 
         val matched = output(run(AnalysisActions.LOCATION_JOIN, params(true, "落在面里")))
