@@ -384,7 +384,7 @@ class Workspace(private val projects: Projects) {
             LAYER_COPY, "Copy layer",
             "Adds a copy of a layer to the open project: its fields with their ranges and options, geometry type, CRS and style, " +
                 "and every feature with its values but not its attachments, named name (numbered when taken; the layer's name and _copy unless given), " +
-                "on top. The layer may have no unsaved edits. Saved at once, not undone",
+                "placed as a new layer is. The layer may have no unsaved edits. Saved at once, not undone",
             Risk.EDIT, COPY_PARAMS, """{"layer": "野外点", "name": "野外点 副本"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
