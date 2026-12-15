@@ -135,7 +135,19 @@ class ImportActionsTest {
         assertEquals(setOf("剖面", "钻孔", "剖面 2"), all.keys)
         assertEquals(1, count("钻孔"))
         assertEquals(ImportActions.NOT_FOUND, failure(run(ImportActions.IMPORT, """{"path": ${json(gpkg)}, "layers": ["无"]}""")))
+        assertEquals("资料.gpkg: 剖面", source("剖面"), "the file and, of several, the layer")
+        assertEquals("资料.gpkg: 钻孔", source("钻孔"))
+        run(Workspace.LAYER_CREATE, """{"name": "新建", "language": "zh"}""")
+        assertEquals(null, source("新建"), "made here, from no file")
+        run(Workspace.CLOSE)
+        run(Workspace.OPEN, """{"name": "导入"}""")
+        assertEquals("资料.gpkg: 剖面", source("剖面"), "kept in the project")
+        run(Workspace.LAYER_RENAME, """{"layer": "剖面", "to": "勘探线"}""")
+        assertEquals("资料.gpkg: 剖面", source("勘探线"), "whatever it is called now")
     }
+
+    private fun source(layer: String): String? =
+        ((run(Workspace.LAYER_INFO, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject["source"] as? JsonPrimitive)?.content
 
     @Test
     fun aZippedShapefileIsReadFromInside() {
@@ -157,6 +169,7 @@ class ImportActionsTest {
         val made = layers(run(ImportActions.IMPORT, """{"path": ${json(zip)}}"""))
         assertEquals("MULTILINESTRING", made.getValue("地质界线").getValue("geometry").jsonPrimitive.content, "multi-part, as some lines are")
         assertEquals(2, count("地质界线"))
+        assertEquals("地质界线.zip", source("地质界线"), "one layer: the file alone")
     }
 
     @Test
