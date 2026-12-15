@@ -119,6 +119,17 @@ class GraduatedStyleTest {
     }
 
     @Test
+    fun aSavedStyleOpensWithTheRampItWasColouredAlong() {
+        val plain = (0..4).map { StyleRange(it.toDouble(), it + 1.0, Color.Unspecified) }
+        for (preset in RampPreset.entries) {
+            val ramp = presetRamp(preset, red)
+            assertEquals(ramp.size, rampOf(recolored(plain, ramp), red).size, "$preset")
+        }
+        assertEquals(presetRamp(RampPreset.GREEN_YELLOW_RED, red), rampOf(recolored(plain, presetRamp(RampPreset.GREEN_YELLOW_RED, red)), red), "the yellow in the middle too")
+        assertEquals(listOf(red, blue), rampOf(recolored(plain, listOf(red, blue)), red))
+    }
+
+    @Test
     fun aRampColoursAlongAllItsColours() {
         val green = Color(0xFF00FF00)
         val ramp = listOf(red, green, blue)
