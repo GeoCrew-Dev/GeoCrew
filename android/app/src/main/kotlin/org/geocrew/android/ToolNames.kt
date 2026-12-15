@@ -31,6 +31,8 @@ object ToolNames {
         AnalysisActions.SPLIT_LINES to R.string.analysis_split_lines,
         AnalysisActions.BOUNDS to R.string.analysis_bounds,
         AnalysisActions.MOVE to R.string.analysis_move,
+        AnalysisActions.THIESSEN to R.string.analysis_thiessen,
+        AnalysisActions.GRID to R.string.analysis_grid,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -74,6 +76,7 @@ object ToolNames {
         "degrees" to R.string.analysis_param_degrees,
         "scale" to R.string.analysis_param_scale,
         "about_layer" to R.string.analysis_param_about_layer,
+        "${AnalysisActions.GRID}/metres" to R.string.analysis_param_grid_metres,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
