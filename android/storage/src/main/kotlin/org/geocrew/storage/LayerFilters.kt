@@ -78,7 +78,8 @@ object LayerFilters {
         val kept = try {
             project.data { ds ->
                 if (saved) {
-                    rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($expression)").mapNotNullTo(HashSet()) { it[FID]?.toLongOrNull() }
+                    // As (fid + 0): GDAL takes a column that is the table's fid for the feature id, under any name.
+                    rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression)").mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
                 } else {
                     picked(ds, project.target(layer).store.fields.map { it.name }, features, expression)
                 }
