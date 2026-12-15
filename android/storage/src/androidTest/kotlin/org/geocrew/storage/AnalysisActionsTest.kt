@@ -800,4 +800,41 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.UNKNOWN_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:99999999"}""")))
         assertEquals(2, features("采样点").size, "the layer stays as it is")
     }
+
+    @Test
+    fun parallelLinesRunBesideOnTheSideAskedAndMeetAtCorners() {
+        run(Workspace.CREATE, """{"name": "平行线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "道路", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "混合", "language": "zh"}""")
+        run(Editing.START, """{"layer": "道路"}""")
+        // East along 30° N, then north: an L, its corner at 114.01° E.
+        run(Editing.ADD, """{"layer": "道路", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.01, 30.0], [114.01, 30.01]]}, "properties": {"名称": "拐弯"}}""")
+        run(Editing.ADD, """{"layer": "道路", "properties": {"名称": "没图形"}}""")
+        run(Editing.SAVE_ALL)
+
+        val both = output(run(AnalysisActions.PARALLEL, """{"layer": "道路", "metres": 10, "name": "两边"}"""))
+        assertEquals(1, both.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.EMPTY, both.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val lines = features("两边")
+        assertEquals(listOf("left", "right"), lines.map { value(it, "side") })
+        assertEquals(listOf("拐弯", "拐弯"), lines.map { value(it, "名称") })
+        // 10 m of latitude is 10 / 110 852 of a degree: left of an eastward line is north.
+        val left = positions(lines[0])
+        val right = positions(lines[1])
+        assertEquals(30.0 + 10 / 110852.0, left.first().second, 1e-6)
+        assertEquals(30.0 - 10 / 110852.0, right.first().second, 1e-6)
+        // The inner corner is 10 m west of 114.01° E (1° of longitude at 30° N about 96 486 m), the outer 10 m east.
+        assertEquals(114.01 - 10 / 96486.0, left[1].first, 1e-6)
+        assertEquals(114.01 + 10 / 96486.0, right[1].first, 1e-6)
+        assertEquals(3, right.size, "the right angle meets at its mitre, no cut")
+
+        output(run(AnalysisActions.PARALLEL, """{"layer": "道路", "metres": 10, "side": "right", "name": "右边"}"""))
+        assertEquals(listOf(null), features("右边").map { value(it, "side") }, "one side: no side field")
+        assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.PARALLEL, """{"layer": "道路", "metres": 0}""")))
+        run(Editing.START, """{"layer": "混合"}""")
+        run(Editing.ADD, """{"layer": "混合", "geometry": {"type": "Point", "coordinates": [114.0, 30.0]}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.PARALLEL, """{"layer": "混合", "metres": 5}""")))
+        assertEquals(2, features("道路").size, "the layer stays as it is")
+    }
 }
