@@ -1714,4 +1714,56 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun reliefRoundAPointTakesThePixelsWhoseMiddlesLieWithinTheDistancePassingOverNoData() {
+        // UTM 50N, 30 m pixels, 5 by 5, stored 10 a column and 100 a row down; no data at column 2 line 2 and in the bottom
+        // right corner's three pixels. 40 m round each point, the gaps to the middles worked out by hand:
+        // 甲 at column 2.3, line 1.8: pixels (1, 1) 110, (1, 2) 210, (2, 0) 20, (2, 1) 120, (2, 2) no data, (3, 1) 130 are
+        // within 40 m (the nearest left out, (3, 2), is 41.7 m off): 20 to 210, 190.
+        // 角 at column 0.3, line 0.3: (0, 0) 0, (1, 0) 10, (0, 1) 100 (and (1, 1) 50.9 m off): 0 to 100.
+        // 空 in the middle of the corner pixel: it and the two beside it all have no data ((3, 3) is 42.4 m off).
+        val x0 = 400_000.0
+        val top = 4_400_150.0
+        val dem = File(outside, "起伏.asc")
+        val gaps = setOf(2 to 2, 4 to 4, 3 to 4, 4 to 3)
+        val rows = (0..4).joinToString("") { r -> (0..4).joinToString(" ") { c -> if (c to r in gaps) "-9999" else "${10 * c + 100 * r}" } + "\n" }
+        dem.writeText("ncols 5\nnrows 5\nxllcorner $x0\nyllcorner ${top - 150}\ncellsize 30\nNODATA_value -9999\n$rows")
+        File(outside, "起伏.prj").writeText(
+            """PROJCS["WGS_1984_UTM_Zone_50N",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],""" +
+                """PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],""" +
+                """PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",117.0],PARAMETER["Scale_Factor",0.9996],""" +
+                """PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]""",
+        )
+        fun at(column: Double, line: Double) = "[${x0 + 30 * column}, ${top - 30 * line}]"
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "起伏", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "测点", "language": "zh", "srs": "EPSG:32650"}""")
+            run(Editing.START, """{"layer": "测点"}""")
+            for ((name, place) in listOf("甲" to at(2.3, 1.8), "角" to at(0.3, 0.3), "空" to at(4.5, 4.5), "远" to "[300000.0, 4400000.0]")) {
+                run(Editing.ADD, """{"layer": "测点", "geometry": {"type": "Point", "coordinates": $place}, "properties": {"点名": "$name"}}""")
+            }
+            run(Editing.ADD, """{"layer": "测点", "properties": {"点名": "无形"}}""")
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.RELIEF, """{"layer": "测点", "raster": "起伏", "metres": 40}"""))
+            assertEquals("测点_relief", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "far off, no data round it and no shape")
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("测点_relief").associateBy { value(it, "点名") }
+            fun figures(name: String) = listOf("最低高程", "最高高程", "起伏度").map { value(made.getValue(name), it)?.toDouble() }
+            assertEquals(listOf(20.0, 210.0, 190.0), figures("甲"))
+            assertEquals(listOf(0.0, 100.0, 100.0), figures("角"))
+            assertEquals(listOf<Double?>(null, null, null), figures("空"))
+            assertEquals(listOf<Double?>(null, null, null), figures("远"))
+            assertEquals(setOf("甲", "角", "空", "远"), made.keys)
+            // A layer of lines is refused: it holds no points.
+            run(Workspace.LAYER_CREATE, """{"name": "线", "language": "zh", "template": "field-line"}""")
+            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.RELIEF, """{"layer": "线", "raster": "起伏"}""")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

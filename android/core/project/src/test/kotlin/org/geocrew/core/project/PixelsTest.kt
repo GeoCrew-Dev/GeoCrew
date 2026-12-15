@@ -97,4 +97,24 @@ class PixelsTest {
         // The box looked at for the first square: columns 2..6, lines 4..8.
         assertEquals(25L, Pixels.boxCells(t, 10, 10, listOf(square)))
     }
+
+    @Test
+    fun theNearPixelsAreThoseWhoseMiddlesLieWithinTheDistanceOfThePlaceCutAtTheEdge() {
+        // Pixels 30 m wide and 20 m high, a place at column 2.3, line 1.8 (in pixel 2, 1), 35 m. Worked out by hand from
+        // the gaps to the middles: across -54, -24, 6, 36 m for columns 0 to 3, down -26, -6, 14, 34 m for lines 0 to 3.
+        // Column 1 reaches 25.5 m up or down (lines 1, 2), column 2 34.5 m (lines 0 to 3), columns 0 and 3 nothing.
+        val all = Pixels.near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 10)
+        assertEquals(2 to 1, all.first())
+        assertEquals(setOf(1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2, 2 to 3), all.toSet())
+        assertEquals(6, all.size)
+        // Three lines high: line 3 is off the raster.
+        assertEquals(setOf(1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2), Pixels.near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 3).toSet())
+        // Nearer than any middle: the pixel the place lies in alone.
+        assertEquals(listOf(2 to 1), Pixels.near(2.3, 1.8, 1.0, 30.0, 20.0, 10, 10))
+        // Off the raster, and on its right edge (off too).
+        assertEquals(emptyList(), Pixels.near(-0.1, 1.0, 100.0, 30.0, 20.0, 10, 10))
+        assertEquals(emptyList(), Pixels.near(10.0, 1.0, 100.0, 30.0, 20.0, 10, 10))
+        // The box looked in: 2 (ceil(35/30) + 1) + 1 = 7 across, 2 (ceil(35/20) + 1) + 1 = 7 down.
+        assertEquals(49L, Pixels.nearBox(35.0, 30.0, 20.0))
+    }
 }
