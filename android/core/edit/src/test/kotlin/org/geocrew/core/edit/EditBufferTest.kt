@@ -158,6 +158,22 @@ class EditBufferTest {
     }
 
     @Test
+    fun aJournalThatCannotBeWrittenShorterFailsNoChange() {
+        val full = object : Journal {
+            override fun append(entry: JournalEntry) = journal.append(entry)
+            override fun entries() = journal.entries()
+            override fun rewrite(entries: List<JournalEntry>): Unit = throw java.io.IOException("no space left")
+        }
+        val a = store.put("a")
+        val long = EditBuffer(store, full)
+        for (i in 1..600) long.changeValues(a, json("""{"rock": "a$i"}"""))
+        assertEquals(600, journal.entries().size, "the long journal stays")
+        val restarted = EditBuffer(store, journal)
+        assertEquals(Recovery.RESTORED, restarted.recover())
+        assertEquals(long.features(), restarted.features(), "and still brings back every edit")
+    }
+
+    @Test
     fun aSaveThatWentThroughIsNotDoneTwice() {
         val a = store.put("a")
         buffer.changeValues(a, json("""{"rock": "a2"}"""))
