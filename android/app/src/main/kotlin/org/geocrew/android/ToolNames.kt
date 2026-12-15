@@ -65,6 +65,7 @@ object ToolNames {
         AnalysisActions.ROUTE to R.string.analysis_route,
         AnalysisActions.APPARENT_DIP to R.string.analysis_apparent_dip,
         AnalysisActions.ATTITUDE_MEAN to R.string.analysis_attitude_mean,
+        AnalysisActions.FOLD_AXIS to R.string.analysis_fold_axis,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -196,6 +197,7 @@ object ToolNames {
         AnalysisActions.NO_HOLES to R.string.tool_failed_no_holes,
         AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
         AnalysisActions.NO_DUPLICATES to R.string.tool_failed_no_duplicates,
+        AnalysisActions.ONE_LIMB to R.string.tool_failed_one_limb,
     )
 
     /** The names of the figures a tool gives with no layer ([org.geocrew.core.action.ToolResult.figures]). */
