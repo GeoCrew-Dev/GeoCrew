@@ -1325,6 +1325,9 @@
     <string name="tool_figure_clusters">Clusters</string>
     <string name="analysis_ellipse">Standard deviational ellipse</string>
     <string name="analysis_param_ellipse_group_by">Field to draw one ellipse for each value of</string>
+    <string name="analysis_line_length">Line length in areas</string>
+    <string name="analysis_param_line_length_layer">Lines to measure</string>
+    <string name="analysis_param_line_length_area">Areas to measure them in</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
