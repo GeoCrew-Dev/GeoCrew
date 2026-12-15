@@ -191,4 +191,36 @@ class RasterActionsTest {
         assertEquals(known, version(run(Workspace.OPEN, """{"name": "栅格"}""")))
         assertEquals(RasterActions.NOT_FOUND, (run(RasterActions.REFRESH, """{"name": "无"}""") as Outcome.Failed).code)
     }
+
+    @Test
+    fun aDemPutInItsPlaceGetsItsOwnLowestAndHighestNotThoseOfTheSideFile() {
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        val dem = File(outside, "高程.asc")
+        val prj = """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        File(outside, "高程.prj").writeText(prj)
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" + "0 1000 2000 3000 4500\n".repeat(5))
+        run(RasterActions.ADD, """{"path": ${json(dem)}}""")
+        // GDAL's side file still says 0 .. 4500, as it did for the old DEM.
+        val side = File(outside, "高程.asc.aux.xml").apply {
+            writeText(
+                "<PAMDataset><PAMRasterBand band=\"1\"><Metadata><MDI key=\"STATISTICS_MINIMUM\">0</MDI>" +
+                    "<MDI key=\"STATISTICS_MAXIMUM\">4500</MDI></Metadata></PAMRasterBand></PAMDataset>",
+            )
+        }
+        // The new DEM: one cell with no data, a negative height, a tiny one and one spike far above the rest. Read by
+        // eye from the rows: lowest -12.5, highest 8848.86 (kept as a 32-bit float, so to about a thousandth).
+        dem.writeText(
+            "ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n" +
+                "-12.5 -9999 3.75 0.0003 2\n1 1 1 1 1\n0 0 8848.86 0 0\n1 2 3 4 5\n1 2 3 4 5\n",
+        )
+        dem.setLastModified(dem.lastModified() + 60_000)
+        val info = rasters(run(RasterActions.REFRESH, """{"name": "高程"}""")).single().getValue("info").jsonObject
+        val range = info.getValue(RasterActions.RANGE).jsonArray.map { it.jsonPrimitive.content.toDouble() }
+        assertEquals(-12.5, range[0], 1e-9, "not the side file's 0, and no data is passed over")
+        assertEquals(8848.86, range[1], 1e-3)
+        assertTrue(side.exists() && "STATISTICS_MAXIMUM" in side.readText(), "the user's side file stays")
+        // Read again with nothing changed: the same.
+        val again = rasters(run(RasterActions.REFRESH, """{"name": "高程"}""")).single().getValue("info").jsonObject
+        assertEquals(info.getValue(RasterActions.RANGE), again.getValue(RasterActions.RANGE))
+    }
 }

@@ -90,4 +90,40 @@ class ReliefRampTest {
         assertEquals("/s.json", args[args.indexOf("--overlay") + 1])
         assertEquals("hsv-value", args[args.indexOf("--operator") + 1])
     }
+
+    @Test
+    fun withTheRangeWeReadEachStopIsAHeightBetweenTheLowestAndHighest() {
+        // Terrain's stops at 0, 20, 40, 60, 80 and 100 % of 100 .. 600 m: 100 + 5 × percent, worked by hand.
+        val lines = reliefRamp(RAMP_TERRAIN, 100.0 to 600.0).trimEnd().lines()
+        assertEquals(listOf("100", "200", "300", "400", "500", "600"), lines.dropLast(1).map { it.substringBefore(' ') })
+        assertEquals("0 97 71", lines.first().substringAfter(' '), "the colours stay")
+        assertEquals("nv 0 0 0 0", lines.last())
+        // Below sea level up to a spike: -12.5 .. 8848.86. Blue to red's stops at 25 % steps of 8861.36: -12.5, 2202.84,
+        // 4418.18, 6633.52, 8848.86.
+        val wide = reliefRamp("blue_red", -12.5 to 8848.86).trimEnd().lines().dropLast(1).map { it.substringBefore(' ').toDouble() }
+        val expected = listOf(-12.5, 2202.84, 4418.18, 6633.52, 8848.86)
+        for ((e, a) in expected.zip(wide)) assertEquals(e, a, 1e-9)
+        // A tiny span is not lost to rounding: 0.0001 .. 0.0002, each stop a ten-millionth or so apart.
+        val tiny = reliefRamp("earth", 0.0001 to 0.0002).trimEnd().lines().dropLast(1).map { it.substringBefore(' ').toDouble() }
+        assertEquals(listOf(0.0001, 0.000135, 0.00017, 0.0002), tiny)
+        assertEquals(tiny.sorted().distinct(), tiny, "rising, none twice")
+        // A flat raster or one with no range read: shares, as before.
+        assertEquals(reliefRamp(RAMP_TERRAIN), reliefRamp(RAMP_TERRAIN, 5.0 to 5.0))
+        assertEquals(reliefRamp(RAMP_TERRAIN), reliefRamp(RAMP_TERRAIN, null))
+        assertEquals(reliefRamp("earth", 0.0001 to 0.0002), bandedRamp("earth", emptyList(), 0.0001 to 0.0002), "no breaks, the run over the range")
+        assertEquals("0", rampValue(-0.0))
+        assertEquals("", rangeKey(null))
+        assertTrue(rangeKey(0.0 to 1.0) != rangeKey(0.0 to 2.0), "another range, another file")
+    }
+
+    @Test
+    fun aRastersRangeIsReadFromItsInfo() {
+        fun ranged(info: String) = RasterInfo("a", "DEM", java.io.File("/x/dem.tif"), false, true, 1f, Json.parseToJsonElement(info).jsonObject).range
+        assertEquals(-12.5 to 8848.86, ranged("""{"range": [-12.5, 8848.86]}"""))
+        assertEquals(null, ranged("""{}"""), "not read yet")
+        assertEquals(null, ranged("""{"range": [5, 5]}"""), "flat")
+        assertEquals(null, ranged("""{"range": [9, 1]}"""), "the wrong way round")
+        assertEquals(null, ranged("""{"range": [1]}"""))
+        assertEquals(null, ranged("""{"range": ["low", "high"]}"""))
+    }
 }
