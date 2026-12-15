@@ -851,14 +851,15 @@ fun MapScreen(
 
     // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
     // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
-    LaunchedEffect(styleLoads, basemaps, basemapKind) {
+    var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
+    LaunchedEffect(styleLoads, basemaps, basemapKind, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val display = basemaps.associateBy { it.id }
         for (t in MapStyles.Tianditu.entries) {
             for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
                 val layer = style.getLayer(layerId) ?: continue
                 val d = display[row]
-                val shown = t.base == basemapKind && (d?.visible ?: true)
+                val shown = t.base == basemapKind && (d?.visible ?: true) && !basemapOff
                 layer.setProperties(
                     PropertyFactory.visibility(if (shown) Property.VISIBLE else Property.NONE),
                     PropertyFactory.rasterOpacity(d?.opacity ?: 1f),
@@ -876,12 +877,12 @@ fun MapScreen(
     }
     LaunchedEffect(basemapBack) {
         if (basemapBack == 0) return@LaunchedEffect
-        val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        val shown = MapStyles.Tianditu.entries.flatMap { listOf("base-${it.base}", "labels-${it.base}") }
-            .mapNotNull { style.getLayer(it) }.filter { it.visibility.value == Property.VISIBLE }
-        shown.forEach { it.setProperties(PropertyFactory.visibility(Property.NONE)) }
-        delay(BASEMAP_BLINK_MS)
-        shown.forEach { it.setProperties(PropertyFactory.visibility(Property.VISIBLE)) }
+        basemapOff = true
+        try {
+            delay(BASEMAP_BLINK_MS)
+        } finally {
+            basemapOff = false
+        }
     }
 
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
