@@ -222,7 +222,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (how !in listOf(BY_AREA, BY_FIELD)) return ActionResult.Failed(OUT_OF_RANGE, "how is area or field")
                     if (how == BY_FIELD) {
                         val field = p.text("group_by") ?: return ActionResult.Failed(NO_FIELD, "group_by names the field to count by")
-                        return ActionResult.Done(JsonObject(workspace.about() + classes(fieldStatsOf(project, layer, field, MAX_CLASSES))))
+                        return ActionResult.Done(JsonObject(workspace.about() + classes(fieldStatsOf(project, layer, field, MAX_COUNTED_CLASSES))))
                     }
                     val area = p.text("area") ?: return ActionResult.Failed(NO_LAYER, "area names the layer of areas to count in")
                     countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: "${area}_counts")
@@ -839,7 +839,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "rounded; named [name] (the area layer's name and _counts unless given). Lines, areas and features with no " +
                     "shape of [layer] are left out and counted. Refused (not_points) for a layer with no points and (not_areas) " +
                     "for an area layer with none. With how field: changes nothing and says, as common, every value of field " +
-                    "[group_by] (up to $MAX_CLASSES) with how many saved features have it, most first, and in figures features, " +
+                    "[group_by] (up to $MAX_COUNTED_CLASSES) with how many saved features have it, most first, and in figures features, " +
                     "empty and distinct",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},

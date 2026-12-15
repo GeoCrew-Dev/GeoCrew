@@ -12,7 +12,7 @@ import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 
 /** The most classes counting by class gives. */
-const val MAX_CLASSES = 100
+const val MAX_COUNTED_CLASSES = 100
 
 /** A value as a number: a number field's, or text that is a plain number ([Numbers.double]); null for anything else. */
 internal fun numberOf(v: JsonElement?): Double? {
