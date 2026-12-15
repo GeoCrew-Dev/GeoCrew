@@ -46,6 +46,18 @@ class ToolNamesTest {
     }
 
     @Test
+    fun everyWayAToolCanFailIsSaidInWords() {
+        assertEquals(AnalysisActions.FAILURES.toSet(), ToolNames.FAILURES.keys, "words for each code, and for no code that is not there")
+        for (code in AnalysisActions.FAILURES) assertNamed(ToolNames.FAILURES[code], code)
+        // The one that names the layer, in both languages.
+        val tooWide = names.getValue(ToolNames.FAILURES.getValue(AnalysisActions.TOO_WIDE))
+        for (values in listOf("values", "values-zh")) {
+            val text = Regex("""<string name="$tooWide">([^<]*)</string>""").find(File("src/main/res/$values/strings.xml").readText())!!.groupValues[1]
+            assertTrue("%1\$s" in text, "$values: $text")
+        }
+    }
+
+    @Test
     fun everyGroupIsNamedAndNoNameIsForAToolThatIsNotThere() {
         for (group in AnalysisActions.GROUP_ORDER) assertNamed(ToolNames.GROUPS[group], group)
         assertEquals(AnalysisActions.SPECS.map { it.id }.toSet(), ToolNames.TOOLS.keys)

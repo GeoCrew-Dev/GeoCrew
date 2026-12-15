@@ -175,6 +175,11 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_MATCH = "no_match"
         const val NO_FIELD = "no_field"
 
+        /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
+        val FAILURES: List<String> = listOf(
+            UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS, NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD,
+        )
+
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other")
 
