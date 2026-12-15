@@ -1766,4 +1766,43 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun anInterpolationPassesOverSamplesBelowTheDetectionLimitAndSaysHowMany() {
+        // 甲 10 and 乙 20 a hundred metres or so apart on a parallel; 丙 "<0.05" (below the detection limit) and 丁 empty
+        // nearer the middle. The middle of 甲 and 乙 weighs them alike: 15. Taken as 0.05, 丙, at about 55 m against their
+        // 48 m, would pull it under 11; so 15 shows it was passed over. On 甲 itself: 10.
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "插值", "language": "zh"}""")
+            run(Workspace.LAYER_CREATE, """{"name": "化验点", "language": "zh"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "化验点", "name": "品位", "type": "string"}""")
+            run(Workspace.LAYER_CREATE, """{"name": "格点", "language": "zh"}""")
+            run(Editing.START, """{"layer": "化验点"}""")
+            for ((name, place, grade) in listOf(
+                Triple("甲", "[114.0, 30.0]", "10"), Triple("乙", "[114.001, 30.0]", "20"),
+                Triple("丙", "[114.0005, 30.0003]", "<0.05"), Triple("丁", "[114.0005, 29.9997]", ""),
+            )) {
+                run(Editing.ADD, """{"layer": "化验点", "geometry": {"type": "Point", "coordinates": $place}, "properties": {"点名": "$name", "品位": "$grade"}}""")
+            }
+            run(Editing.START, """{"layer": "格点"}""")
+            run(Editing.ADD, """{"layer": "格点", "geometry": {"type": "Point", "coordinates": [114.0005, 30.0]}, "properties": {"点名": "中"}}""")
+            run(Editing.ADD, """{"layer": "格点", "geometry": {"type": "Point", "coordinates": [114.0, 30.0]}, "properties": {"点名": "上"}}""")
+            run(Editing.ADD, """{"layer": "格点", "properties": {"点名": "无形"}}""")
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.IDW, """{"layer": "格点", "samples": "化验点", "field": "品位"}"""))
+            assertEquals("格点_idw", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "丙 and 丁 with no number, and the point with no place")
+            assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("格点_idw").associateBy { value(it, "点名") }
+            assertEquals(setOf("中", "上"), made.keys)
+            assertEquals(15.0, value(made.getValue("中"), "插值_品位")!!.toDouble(), 1e-3)
+            assertEquals(10.0, value(made.getValue("上"), "插值_品位")!!.toDouble(), 1e-9)
+            assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.IDW, """{"layer": "格点", "samples": "化验点", "field": "深度"}""")))
+            assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.IDW, """{"layer": "格点", "samples": "化验点", "field": "品位", "power": 9}""")))
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }
