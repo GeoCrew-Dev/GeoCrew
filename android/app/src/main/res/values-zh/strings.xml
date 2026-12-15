@@ -1194,6 +1194,7 @@
     <string name="analysis_param_scale">放大几倍</string>
     <string name="analysis_param_about_layer">绕整个图层的中间转和放大</string>
     <string name="tool_failed_flat">要素排成一条线或叠在一点上，围不出面</string>
+    <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
     <string name="analysis_thiessen">泰森多边形</string>
     <string name="analysis_grid">生成网格</string>
@@ -1221,6 +1222,8 @@
     <string name="analysis_option_side_both">两边都画</string>
     <string name="analysis_option_side_left">左边</string>
     <string name="analysis_option_side_right">右边</string>
+    <string name="analysis_check_geometry">检查几何</string>
+    <string name="analysis_repair_geometry">修复几何</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

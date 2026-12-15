@@ -837,4 +837,55 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.PARALLEL, """{"layer": "混合", "metres": 5}""")))
         assertEquals(2, features("道路").size, "the layer stays as it is")
     }
+
+    @Test
+    fun checkingGeometrySkipsFeaturesWithNoShapeAndRepairingSplitsABowTie() {
+        run(Workspace.CREATE, """{"name": "检查几何", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "好地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        // A bow tie drawn on a rectangle not on any grid: its edges are the rectangle's diagonals, so they cross at its middle.
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.3137, 30.6091], [114.3137, 30.6], [114.3, 30.6091], [114.3, 30.6]]]}, "properties": {"名称": "蝶形"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "好的"}}""")
+        run(Editing.ADD, """{"layer": "地块", "properties": {"名称": "没图形"}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "好地块"}""")
+        run(Editing.ADD, """{"layer": "好地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.41, 30.6], [114.41, 30.61], [114.4, 30.6]]]}, "properties": {"名称": "好的"}}""")
+        run(Editing.ADD, """{"layer": "好地块", "properties": {"名称": "没图形"}}""")
+        run(Editing.SAVE_ALL)
+
+        assertEquals("自己和自己相交", checkReason("Self-intersection", true))
+        assertEquals("Self-intersection", checkReason("Self-intersection", false))
+        assertEquals("Something new", checkReason("Something new", true), "a reason GeoCrew does not know stays as it is")
+        assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.CHECK_GEOMETRY, """{"layer": "野外点"}""")))
+        assertEquals(AnalysisActions.ALL_VALID, failure(run(AnalysisActions.CHECK_GEOMETRY, """{"layer": "好地块"}""")), "a feature with no shape does not make it fail")
+
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        val checked = try {
+            output(run(AnalysisActions.CHECK_GEOMETRY, """{"layer": "地块", "name": "问题"}"""))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+        assertEquals(1, checked.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the feature with no shape is not checked")
+        assertEquals(ToolResult.EMPTY, checked.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val problems = features("问题")
+        assertEquals(listOf("蝶形"), problems.map { value(it, "名称") }, "only the bow tie, with its values")
+        assertTrue(value(problems.single(), "问题") in setOf("自己和自己相交", "边界自己相交"), "the reason in Chinese: ${problems.single()}")
+        val (x, y) = positions(problems.single()).single()
+        assertEquals((114.3 + 114.3137) / 2, x, 1e-9, "where the diagonals cross")
+        assertEquals((30.6 + 30.6091) / 2, y, 1e-9)
+
+        val repaired = output(run(AnalysisActions.REPAIR_GEOMETRY, """{"layer": "地块", "name": "修复"}"""))
+        assertEquals(1, repaired.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val byName = features("修复").associateBy { value(it, "名称") }
+        assertEquals(setOf("蝶形", "好的"), byName.keys)
+        val tie = byName.getValue("蝶形").getValue("geometry").jsonObject
+        assertEquals("MultiPolygon", tie.getValue("type").jsonPrimitive.content, "the two halves of the tie: $tie")
+        assertEquals(2, tie.getValue("coordinates").jsonArray.size)
+        assertEquals(4, positions(byName.getValue("好的")).size, "a valid area keeps its shape")
+        assertEquals(3, features("地块").size, "the layer stays as it is")
+        assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.REPAIR_GEOMETRY, """{"layer": "野外点"}""")))
+    }
 }

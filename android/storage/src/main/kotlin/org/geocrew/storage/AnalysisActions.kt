@@ -193,6 +193,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (side !in listOf(SIDE_LEFT, SIDE_RIGHT, SIDE_BOTH)) return ActionResult.Failed(OUT_OF_RANGE, "side is left, right or both")
                     parallelLayer(project, layer, metres, side, p.text("name") ?: "${layer}_parallel")
                 }
+                CHECK_GEOMETRY -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    checkGeometryLayer(project, layer, p.text("name") ?: "${layer}_problems")
+                }
+                REPAIR_GEOMETRY -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    repairGeometryLayer(project, layer, p.text("name") ?: "${layer}_valid")
+                }
                 REPROJECT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
@@ -227,6 +235,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: AllValid) {
+            return ActionResult.Failed(ALL_VALID, e.message ?: "nothing wrong")
         } catch (e: SameCrs) {
             return ActionResult.Failed(SAME_CRS, e.message ?: "the same CRS")
         } catch (e: UnknownCrs) {
@@ -285,6 +295,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SPLIT_BY_FIELD = "analysis.split_by_field"
         const val REPROJECT = "analysis.reproject"
         const val PARALLEL = "analysis.parallel"
+        const val CHECK_GEOMETRY = "analysis.check_geometry"
+        const val REPAIR_GEOMETRY = "analysis.repair_geometry"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -343,11 +355,14 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_LINES = "no_lines"
         const val FLAT = "flat"
 
+        /** Every checked line and area is valid. */
+        const val ALL_VALID = "all_valid"
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES, FLAT,
+            NO_LINES, FLAT, ALL_VALID,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -684,6 +699,28 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "field": "岩性"}""",
             ),
             spec(
+                CHECK_GEOMETRY, "Check geometry",
+                "Adds a layer of points: one where each saved line or area of [layer] is not valid (crossing itself, a ring " +
+                    "not closed, a hole outside its area ...), with the feature's values and the reason in the phone's language " +
+                    "in field 问题 or problem, named [name] (the layer's name and _problems unless given). Features with no " +
+                    "geometry are not checked and are left out. Refused (not_lines) for a layer of points and (all_valid) when " +
+                    "nothing is wrong",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "name": "地块_问题"}""",
+            ),
+            spec(
+                REPAIR_GEOMETRY, "Repair geometry",
+                "Adds a layer: the saved lines and areas of [layer] made valid (an area crossing itself becomes the areas it " +
+                    "bounds, a repeated vertex goes), valid ones as they are, with their values, named [name] (the layer's name " +
+                    "and _valid unless given). Features with no geometry are left out. Refused (not_lines) for a layer of points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "name": "地块_修复"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -708,6 +745,7 @@ class AnalysisActions(private val workspace: Workspace) {
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
+            CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK,
             CONTOUR to ELEVATION,
         )
 
