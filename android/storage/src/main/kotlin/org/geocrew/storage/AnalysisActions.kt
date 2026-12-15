@@ -210,6 +210,11 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (id == FILL_HOLES) fillHolesLayer(project, layer, below, p.text("name") ?: "${layer}_filled")
                     else dropSmallAreasLayer(project, layer, below!!, p.text("name") ?: "${layer}_large")
                 }
+                DEDUPE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val sameValues = (p["same_values"] as? JsonPrimitive)?.booleanOrNull ?: true
+                    dedupeLayer(project, layer, sameValues, p.text("name") ?: "${layer}_unique")
+                }
                 REPROJECT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
@@ -248,6 +253,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
         } catch (e: NoSmallAreas) {
             return ActionResult.Failed(NO_SMALL, e.message ?: "no small area")
+        } catch (e: NoDuplicates) {
+            return ActionResult.Failed(NO_DUPLICATES, e.message ?: "no duplicates")
         } catch (e: AllValid) {
             return ActionResult.Failed(ALL_VALID, e.message ?: "nothing wrong")
         } catch (e: SameCrs) {
@@ -312,6 +319,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val REPAIR_GEOMETRY = "analysis.repair_geometry"
         const val FILL_HOLES = "analysis.fill_holes"
         const val DROP_SMALL = "analysis.drop_small"
+        const val DEDUPE = "analysis.dedupe"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -379,11 +387,14 @@ class AnalysisActions(private val workspace: Workspace) {
         /** No area is under the size given. */
         const val NO_SMALL = "no_small"
 
+        /** No feature repeats another. */
+        const val NO_DUPLICATES = "no_duplicates"
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL,
+            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -766,6 +777,19 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "图斑", "below": 50, "name": "图斑_去碎"}""",
             ),
             spec(
+                DEDUPE, "Remove duplicates",
+                "Adds a layer: the saved features of [layer] less each that repeats one before it, the same shape (an area from " +
+                    "another corner or the other way round is the same; a line the other way round is not; 1 and 1.0 are one " +
+                    "number) and, unless same_values is false, the same values too; the first stays. Features with no shape all " +
+                    "stay. Named [name] (the layer's name and _unique unless given); those not copied are counted (duplicate). " +
+                    "Refused (no_duplicates) when none repeats",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "same_values": {"type": "boolean", "default": true},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "same_values": false, "name": "采样点_去重"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -790,7 +814,7 @@ class AnalysisActions(private val workspace: Workspace) {
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
-            CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK,
+            CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             CONTOUR to ELEVATION,
         )
 

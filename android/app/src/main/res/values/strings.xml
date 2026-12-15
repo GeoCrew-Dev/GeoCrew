@@ -1251,6 +1251,7 @@
     <string name="tool_failed_all_valid">The lines and areas that have a shape are all fine</string>
     <string name="tool_failed_no_holes">There\'s no hole to fill</string>
     <string name="tool_failed_no_small">No area is smaller than this</string>
+    <string name="tool_failed_no_duplicates">No feature is the same as another</string>
     <string name="tool_left_out_flat">they lie on one line or one spot, so no area goes round them</string>
     <string name="analysis_thiessen">Thiessen polygons</string>
     <string name="analysis_grid">Grid</string>
@@ -1273,6 +1274,7 @@
     <string name="tool_failed_unknown_crs">This coordinate system can\'t be read</string>
     <string name="tool_left_out_not_transformed">they can\'t be put into this coordinate system</string>
     <string name="tool_left_out_small">all of it was smaller than the size given</string>
+    <string name="tool_left_out_duplicate">it was the same as one before it</string>
     <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Use local conversion parameters where you need them exact.</string>
     <string name="analysis_parallel">Parallel lines</string>
     <string name="analysis_param_parallel_metres">How far from the line</string>
@@ -1286,6 +1288,8 @@
     <string name="analysis_drop_small">Remove small areas</string>
     <string name="analysis_param_fill_holes_below">Only fill holes smaller than this (leave empty to fill all)</string>
     <string name="analysis_param_drop_small_below">Remove areas smaller than</string>
+    <string name="analysis_dedupe">Remove duplicates</string>
+    <string name="analysis_param_dedupe_same_values">Only when the values are the same too</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
