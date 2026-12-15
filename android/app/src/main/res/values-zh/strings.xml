@@ -1165,6 +1165,12 @@
     <string name="analysis_line_to_area">线转面</string>
     <string name="tool_failed_no_lines">这个图层没有线</string>
     <string name="tool_left_out_not_closed">线没有首尾相接</string>
+    <string name="analysis_points_to_line">点连成线</string>
+    <string name="analysis_param_order_by">按哪个字段排先后</string>
+    <string name="analysis_param_group_by">按哪个字段分成几条线</string>
+    <string name="analysis_vertices">提取折点</string>
+    <string name="analysis_param_ends_only">只要端点</string>
+    <string name="tool_left_out_alone">一组只有一个点，连不成线</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

@@ -26,6 +26,8 @@ object ToolNames {
         AnalysisActions.CENTRES to R.string.analysis_centres,
         AnalysisActions.AREA_TO_LINE to R.string.analysis_area_to_line,
         AnalysisActions.LINE_TO_AREA to R.string.analysis_line_to_area,
+        AnalysisActions.POINTS_TO_LINE to R.string.analysis_points_to_line,
+        AnalysisActions.VERTICES to R.string.analysis_vertices,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -55,6 +57,9 @@ object ToolNames {
         "${AnalysisActions.DENSIFY}/metres" to R.string.analysis_param_densify_metres,
         "times" to R.string.analysis_param_smooth_times,
         "on_feature" to R.string.analysis_param_on_feature,
+        "order_by" to R.string.analysis_param_order_by,
+        "group_by" to R.string.analysis_param_group_by,
+        "ends_only" to R.string.analysis_param_ends_only,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,

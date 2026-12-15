@@ -520,4 +520,54 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.AREA_TO_LINE, """{"layer": "野外点"}""")))
         assertEquals(3, features("地块").size, "the layer stays as it is")
     }
+
+    @Test
+    fun pointsJoinInOrderOfNumbersEvenWrittenAsTextAndVerticesComeOutNumbered() {
+        run(Workspace.CREATE, """{"name": "连线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "观测点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观测点", "name": "序号", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "观测点", "name": "路线", "type": "string"}""")
+        run(Editing.START, """{"layer": "观测点"}""")
+        fun point(x: Double?, order: String, route: String) = run(
+            Editing.ADD,
+            """{"layer": "观测点", ${if (x != null) "\"geometry\": {\"type\": \"Point\", \"coordinates\": [$x, 30.0]}, " else ""}"properties": {"序号": "$order", "路线": "$route"}}""",
+        )
+        // As texts "10" < "2" < "9"; as numbers 2, 9, 10.
+        point(114.010, "10", "甲")
+        point(114.009, "9", "甲")
+        point(114.002, "2", "甲")
+        point(114.5, "1", "乙") // alone in its group
+        point(114.6, "3", " ") // no route
+        point(114.7, "", "甲") // no order
+        point(null, "1", "甲") // no position
+        run(Editing.SAVE_ALL)
+
+        val line = output(run(AnalysisActions.POINTS_TO_LINE, """{"layer": "观测点", "order_by": "序号", "group_by": "路线", "name": "路线线"}"""))
+        assertEquals(4, line.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "one with no position, two with no value, one alone")
+        assertEquals(null, line[ToolResult.WHY], "several reasons, none named")
+        val made = features("路线线").single()
+        assertEquals("甲", value(made, "路线"))
+        assertEquals(listOf(114.002, 114.009, 114.010), positions(made).map { it.first })
+        val all = output(run(AnalysisActions.POINTS_TO_LINE, """{"layer": "观测点", "name": "全部"}"""))
+        assertEquals(ToolResult.EMPTY, all.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(listOf(114.010, 114.009, 114.002, 114.5, 114.6, 114.7), positions(features("全部").single()).map { it.first }, "in the order they were added")
+        assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.POINTS_TO_LINE, """{"layer": "观测点", "order_by": "点号"}""")))
+
+        run(Workspace.LAYER_CREATE, """{"name": "剖面", "language": "zh", "template": "field-line"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "剖面", "name": "vertex", "type": "string"}""")
+        run(Editing.START, """{"layer": "剖面"}""")
+        run(Editing.ADD, """{"layer": "剖面", "geometry": {"type": "LineString", "coordinates": [[114.1, 30.1], [114.2, 30.15], [114.3, 30.1]]}, "properties": {"名称": "一号", "vertex": "旧值"}}""")
+        run(Editing.ADD, """{"layer": "剖面", "properties": {"名称": "无图形"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.POINTS_TO_LINE, """{"layer": "剖面"}""")))
+        val vertices = output(run(AnalysisActions.VERTICES, """{"layer": "剖面", "name": "折点"}"""))
+        assertEquals(1, vertices.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val taken = features("折点")
+        assertEquals(listOf("1", "2", "3"), taken.map { value(it, "vertex2") }, "the layer's own vertex field is not written over")
+        assertEquals(listOf("旧值", "旧值", "旧值"), taken.map { value(it, "vertex") })
+        assertEquals(listOf(114.2 to 30.15), positions(taken[1]))
+        output(run(AnalysisActions.VERTICES, """{"layer": "剖面", "ends_only": true, "name": "端点"}"""))
+        assertEquals(listOf(114.1, 114.3), features("端点").flatMap { positions(it) }.map { it.first })
+        assertEquals(2, features("剖面").size, "the layer stays as it is")
+    }
 }
