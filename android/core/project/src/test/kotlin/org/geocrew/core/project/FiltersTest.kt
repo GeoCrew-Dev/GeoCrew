@@ -1,0 +1,63 @@
+package org.geocrew.core.project
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import org.geocrew.core.project.Filters.Condition
+import org.geocrew.core.project.Filters.Op
+import org.geocrew.core.project.Filters.Simple
+
+// The simple editor writes one SQLite expression and reads back exactly what it wrote; the expected SQL is written out by hand.
+class FiltersTest {
+    private val numbers = setOf("深度", "流量")
+
+    @Test
+    fun eachConditionIsWrittenAsSqlite() {
+        fun one(c: Condition) = Filters.sql(Simple(listOf(c)), numbers::contains)
+        assertEquals("\"岩性\" = '灰岩'", one(Condition("岩性", Op.EQUALS, "灰岩")))
+        assertEquals("\"深度\" = 12", one(Condition("深度", Op.EQUALS, "12.0")), "a number in a number field, as a number")
+        assertEquals("\"点号\" = '12'", one(Condition("点号", Op.EQUALS, "12")), "a number in a text field stays text: D-numbers like 012 keep their zeros")
+        assertEquals("(\"岩性\" IS NULL OR \"岩性\" <> '灰岩')", one(Condition("岩性", Op.NOT_EQUALS, "灰岩")))
+        assertEquals("\"描述\" LIKE '%灰%' ESCAPE '\\'", one(Condition("描述", Op.CONTAINS, "灰")))
+        assertEquals("\"深度\" > 0.0001", one(Condition("深度", Op.GREATER, "0.00010")))
+        assertEquals("\"深度\" < -3", one(Condition("深度", Op.LESS, "－３")), "full-width digits are read as the number")
+        assertEquals("CAST(NULLIF(trim(\"样号\"), '') AS REAL) > 10", one(Condition("样号", Op.GREATER, "10")))
+        assertEquals("\"样号\" > 'B'", one(Condition("样号", Op.GREATER, "B")))
+        assertEquals("(\"描述\" IS NULL OR trim(\"描述\") = '')", one(Condition("描述", Op.EMPTY)))
+    }
+
+    @Test
+    fun awkwardTextIsQuotedSoItCannotEndTheExpression() {
+        val c = Condition("a\"b", Op.CONTAINS, "it's 50%_\\x")
+        val sql = Filters.sql(Simple(listOf(c)))
+        assertEquals("\"a\"\"b\" LIKE '%it''s 50\\%\\_\\\\x%' ESCAPE '\\'", sql)
+        assertEquals(Simple(listOf(c)), Filters.parse(sql))
+        val equals = Condition("备注", Op.EQUALS, "'); DROP TABLE x; --")
+        assertEquals("\"备注\" = '''); DROP TABLE x; --'", Filters.sql(Simple(listOf(equals))))
+        assertEquals("\"深度\" = '12D'", Filters.sql(Simple(listOf(Condition("深度", Op.EQUALS, "12D"))), numbers::contains), "12D is no number")
+    }
+
+    @Test
+    fun whatTheEditorWroteReadsBack() {
+        val cases = listOf(
+            Simple(listOf(Condition("岩性", Op.EQUALS, "灰岩"), Condition("深度", Op.GREATER, "10"), Condition("描述", Op.EMPTY)), all = true),
+            Simple(listOf(Condition("岩性", Op.NOT_EQUALS, ""), Condition("流量", Op.LESS, "0.5"), Condition("描述", Op.CONTAINS, "AND 1=1")), all = false),
+            Simple(listOf(Condition("样号", Op.GREATER, "-7"))),
+            Simple(listOf(Condition("名 字", Op.NOT_EQUALS, "x\"y"))),
+        )
+        for (c in cases) assertEquals(c, Filters.parse(Filters.sql(c, numbers::contains)), Filters.sql(c, numbers::contains))
+    }
+
+    @Test
+    fun anyOtherExpressionStaysText() {
+        assertNull(Filters.parse("深度 > 10"), "a name without quotes was not written by the editor")
+        assertNull(Filters.parse("\"岩性\" = '灰岩' AND \"深度\" > 1 OR \"深度\" < 0"), "AND and OR together")
+        assertNull(Filters.parse("(\"甲\" IS NULL OR \"乙\" <> 'x')"), "a not-equals of two fields is not the editor's")
+        assertNull(Filters.parse("\"深度\" > 10 AND"), "nothing after AND")
+        assertNull(Filters.parse("length(\"描述\") > 3"))
+        assertNull(Filters.parse(""))
+        assertEquals(Simple(listOf(Condition("深度", Op.GREATER, "10"))), Filters.parse("  \"深度\" > 10 "), "spaces round it do not count")
+        assertFailsWith<IllegalArgumentException> { Filters.sql(Simple(emptyList())) }
+    }
+}
