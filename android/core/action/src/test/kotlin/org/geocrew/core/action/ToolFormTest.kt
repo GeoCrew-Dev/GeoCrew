@@ -61,6 +61,7 @@ class ToolFormTest {
         assertEquals(listOf("断层", "导入的"), offered("line"))
         assertEquals(listOf("导入的", "地层"), offered("area"))
         assertEquals(listOf("dem"), offered("dem"))
+        assertEquals(listOf("断层", "导入的", "地层"), offered("line_or_area"))
         assertEquals(emptyList(), offered("bogus"))
         // A project with nothing of the kind: a required layer stays empty, and is missing.
         val none = ToolForm(buffer, listOf(FormLayer("清单", Shape.TABLE)))

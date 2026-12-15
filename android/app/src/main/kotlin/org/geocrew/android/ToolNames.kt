@@ -20,6 +20,9 @@ object ToolNames {
         AnalysisActions.MERGE to R.string.analysis_merge,
         AnalysisActions.LOCATION_JOIN to R.string.analysis_join_location,
         AnalysisActions.FIELD_JOIN to R.string.analysis_join_field,
+        AnalysisActions.SIMPLIFY to R.string.analysis_simplify,
+        AnalysisActions.SMOOTH to R.string.analysis_smooth,
+        AnalysisActions.DENSIFY to R.string.analysis_densify,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -45,6 +48,9 @@ object ToolNames {
         "${AnalysisActions.FIELD_JOIN}/matched_only" to R.string.analysis_param_join_matched_only,
         "field" to R.string.analysis_param_field,
         "other_field" to R.string.analysis_param_other_field,
+        "${AnalysisActions.SIMPLIFY}/metres" to R.string.analysis_param_simplify_metres,
+        "${AnalysisActions.DENSIFY}/metres" to R.string.analysis_param_densify_metres,
+        "times" to R.string.analysis_param_smooth_times,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
@@ -70,6 +76,7 @@ object ToolNames {
         AnalysisActions.NOT_POINTS to R.string.tool_failed_not_points,
         AnalysisActions.NO_MATCH to R.string.tool_failed_no_match,
         AnalysisActions.NO_FIELD to R.string.tool_failed_no_field,
+        AnalysisActions.NOT_LINES to R.string.tool_failed_not_lines,
     )
 
     /** The name of [tool]'s parameter [name]. */
