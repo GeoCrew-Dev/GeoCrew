@@ -1256,4 +1256,45 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun aLineAlongTheEdgeTwoAreasShareCountsInBothAndAFewMillimetresKeepTheirDigits() {
+        run(Workspace.CREATE, """{"name": "线长", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "图斑", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "断层"}""")
+        val line = { a: String, b: String, n: String -> run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[$a], [$b]]}, "properties": {"名称": "$n"}}""") }
+        // Up the edge the west and east squares share, 140 m of which 100 lie on it.
+        line(metrePoint(100.0, -20.0), metrePoint(100.0, 120.0), "边上")
+        // East from outside the west square, off the grid: 60.1 m of it inside.
+        line(metrePoint(-13.7, 20.3), metrePoint(60.1, 20.3), "斜穿")
+        // Three tenths of a millimetre inside the small square.
+        line(metrePoint(503.0, 5.0), metrePoint(503.0, 5.0003), "极短")
+        run(Editing.ADD, """{"layer": "断层", "properties": {"名称": "空"}}""")
+        run(Editing.START, """{"layer": "图斑"}""")
+        val area = { ring: String, n: String -> run(Editing.ADD, """{"layer": "图斑", "geometry": {"type": "Polygon", "coordinates": [$ring]}, "properties": {"名称": "$n"}}""") }
+        area(metreSquare(0.0, 0.0, 100.0), "西")
+        area(metreSquare(100.0, 0.0, 100.0), "东")
+        area(metreSquare(500.0, 0.0, 10.0), "小")
+        run(Editing.ADD, """{"layer": "图斑", "properties": {"名称": "无形"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val made = output(run(AnalysisActions.LINE_LENGTH, """{"layer": "断层", "area": "图斑"}"""))
+            assertEquals(1, made.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.EMPTY, made.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val got = features(made.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("西", "东", "小", "无形"), got.map { value(it, "名称") })
+            // By hand: 100 m on the shared edge in both, and 60.1 m more in the west.
+            assertEquals(160.1, value(got[0], "线长_米")!!.toDouble(), 0.01)
+            assertEquals(100.0, value(got[1], "线长_米")!!.toDouble(), 0.01)
+            assertEquals(0.0003, value(got[2], "线长_米")!!.toDouble(), 0.000001)
+            assertEquals(null, value(got[3], "线长_米"))
+            assertEquals(4, features("断层").size)
+            assertEquals(AnalysisActions.SAME_LAYER, failure(run(AnalysisActions.LINE_LENGTH, """{"layer": "图斑", "area": "图斑"}""")))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }
