@@ -657,8 +657,8 @@ fun MapScreen(
                 CircleLayer(POINT_SOURCE, POINT_SOURCE).withProperties(
                     PropertyFactory.circleRadius(Expression.get(SIZE)),
                     PropertyFactory.circleColor(Expression.get(COLOR)),
-                    PropertyFactory.circleOpacity(Expression.get(OPACITY)),
-                    PropertyFactory.circleStrokeOpacity(Expression.get(OPACITY)),
+                    PropertyFactory.circleOpacity(Expression.get(DOT_OPACITY)),
+                    PropertyFactory.circleStrokeOpacity(Expression.get(DOT_OPACITY)),
                     PropertyFactory.circleStrokeColor("#ffffff"),
                     PropertyFactory.circleStrokeWidth(2f),
                 ).withFilter(isType("Point")),
@@ -884,7 +884,12 @@ fun MapScreen(
                 // Under its name, who last edited it, while that shows.
                 val who = editors[l.name()].orEmpty()
                 val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density, look.labelLook()) { fidOf(it)?.let(who::get) } else own
-                labelled.map { tagged(it.jsonObject, index, look, opacity) }
+                // A point with an attitude symbol has no dot under it, and its name clear of it.
+                val attitude = if (point && look.attitude) attitudeFields(formFields(collection)) else null
+                labelled.map { it.jsonObject }.map { f ->
+                    val mark = attitude?.let { a -> MapLabels.attitudeOf(f["properties"] as? JsonObject, a.dipDirection.name, a.dip.name) }
+                    tagged(f, index, look, opacity, mark?.first)
+                }
             },
         )
         val geoJson = buildJsonObject {
@@ -2602,23 +2607,26 @@ private const val SNAP_COLOR = "#d500f9"
 // Feature properties the map reads: the colour of the point's layer.
 private const val COLOR = "_color"
 
-// A feature for the shared source: an id that names its layer, and its layer's colour.
-private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double): JsonObject {
+// A feature for the shared source: an id that names its layer, and its layer's colour. A point drawn as an attitude
+// symbol dipping toward [dipDirection] has a clear dot, which a tap still finds.
+private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double, dipDirection: Int? = null): JsonObject {
     val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
     val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
     val size = style.sizeFor(properties)
     val shown = properties + (COLOR to JsonPrimitive(style.mapColorFor(properties))) + (OPACITY to JsonPrimitive(opacity)) +
         (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties))) + (FILL to JsonPrimitive(style.fill)) +
-        // The name label starts just right of the point, however big the point is.
-        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(size + 2), JsonPrimitive(0))))
+        (DOT_OPACITY to JsonPrimitive(if (dipDirection == null) opacity else 0.0)) +
+        // The name label starts just right of the point, however big the point is, or of its attitude symbol.
+        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (dipDirection == null) size + 2 else MapLabels.attitudeReach(dipDirection) + 3), JsonPrimitive(0))))
     return JsonObject(feature + ("id" to JsonPrimitive("$layer/$fid")) + ("properties" to JsonObject(shown)))
 }
 
 // A feature's fid, as layer.features gives it (before it is tagged for the map).
 private fun fidOf(feature: JsonObject): Long? = (feature["id"] as? JsonPrimitive)?.longOrNull
 
-// The point's layer's opacity.
+// The point's layer's opacity, and its dot's: 0 under an attitude symbol.
 private const val OPACITY = "_opacity"
+private const val DOT_OPACITY = "_dot_opacity"
 
 // The layer's style: a point's radius, a line's width, an area's fill opacity.
 private const val SIZE = "_size"
