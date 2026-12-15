@@ -25,6 +25,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.action.Aside
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
@@ -59,6 +60,8 @@ class ChatActions(
     private val workspace: Workspace,
     accountsDir: File,
     private val files: File,
+    // The registry the actions run in: they wait on the server with its lock let go (ADR 0010).
+    private val lock: Aside = Aside.DIRECT,
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -166,7 +169,7 @@ class ChatActions(
             val target = fileOf(c.project, sha)
             if (!target.exists()) {
                 target.parentFile?.mkdirs()
-                when (SyncClient(transport(c.account.server, c.account.pin)).receiveFile(c.account.workspace, c.account.token, sha, target)) {
+                when (SyncClient(reach(c.account)).receiveFile(c.account.workspace, c.account.token, sha, target)) {
                     Received.DONE -> Unit
                     Received.NOT_UPLOADED -> return@ChatAction ActionResult.Failed(NOT_UPLOADED_YET, "the sender's phone has not sent the file yet")
                     Received.BROKEN -> return@ChatAction ActionResult.Failed(BROKEN, "the file did not come whole; try again")
@@ -224,7 +227,7 @@ class ChatActions(
     }
 
     private fun upload(c: Context, fs: List<MessageFile>) {
-        val sync = SyncClient(transport(c.account.server, c.account.pin))
+        val sync = SyncClient(reach(c.account))
         for (f in fs) {
             for ((sha, type) in listOfNotNull(f.thumb?.let { it to "image/jpeg" }, f.sha256 to f.type)) {
                 val file = fileOf(c.project, sha)
@@ -338,6 +341,10 @@ class ChatActions(
         }
     }
 
+    // The server of [account], each request sent with the registry's lock let go. The chat keeps nothing in the project's
+    // file, only in its own files by the project's id: a project closed meanwhile is no matter.
+    private fun reach(account: SyncAccount): Transport = AsideTransport(transport(account.server, account.pin), lock)
+
     private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     private inner class ChatAction(
@@ -355,7 +362,7 @@ class ChatActions(
             if (caller != Caller.USER && params["files"] != null) return ActionResult.Failed(USER_ONLY, "only the user attaches files, on screen")
             val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return ActionResult.Failed(NOT_LINKED, "the project is no team's")
-            val c = Context(project.id, account, ChatClient(transport(account.server, account.pin)))
+            val c = Context(project.id, account, ChatClient(reach(account)))
             return try {
                 body(params, c)
             } catch (e: ServerError) {

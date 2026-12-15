@@ -45,7 +45,7 @@ data class LogEntry(val caller: Caller, val action: String, val params: JsonObje
 class ActionRegistry(
     private val gate: Gate = Gate { _, _, _ -> null },
     private val log: (LogEntry) -> Unit = {},
-) {
+) : Aside {
     private class History {
         val undos = ArrayDeque<Undo>()
         val redos = ArrayDeque<Undo>()
@@ -113,7 +113,7 @@ class ActionRegistry(
      * on; what [block] gives, or throws, comes back. Whatever the action read
      * before may have changed by then.
      */
-    fun <T> aside(block: () -> T): T {
+    override fun <T> aside(block: () -> T): T {
         check(running.get() == true) { "aside is only for an action's run" }
         lock.unlock()
         running.set(false)
