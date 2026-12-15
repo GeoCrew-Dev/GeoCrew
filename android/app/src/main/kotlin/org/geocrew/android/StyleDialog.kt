@@ -379,6 +379,14 @@ fun presetRamp(preset: RampPreset, base: Color): List<Color> = when (preset) {
     RampPreset.SHADES -> base.copy(alpha = 1f).let { listOf(lerp(it, Color.White, 0.8f), lerp(it, Color.Black, 0.35f)) }
 }
 
+/** The ramp saved [ranges] were coloured along: the ready-made one that gives their colours ([base] for its shades), else from their first colour to their last. */
+internal fun rampOf(ranges: List<StyleRange>, base: Color): List<Color> {
+    if (ranges.isEmpty()) return listOf(RAMP_START, RAMP_END)
+    val shown = ranges.map { colorHex(it.color) }
+    return RampPreset.entries.map { presetRamp(it, base) }.firstOrNull { ramp -> ranges.size > 2 && recolored(ranges, ramp).map { colorHex(it.color) } == shown }
+        ?: listOf(ranges.first().color, ranges.last().color)
+}
+
 /**
  * [count] ranges over the numbers of [field] in [features], by [method]: of
  * equal width from the least to the most; with about as many values in each;
@@ -509,7 +517,7 @@ fun StyleDialog(
     var count by remember { mutableIntStateOf(style.ranges?.size?.coerceIn(MIN_RANGES, MAX_RANGES) ?: DEFAULT_RANGES) }
     var method by remember { mutableStateOf(style.method ?: BreakMethod.EQUAL) }
     // The colour ramp, its first colour to its last; a ready-made one may have one in the middle.
-    var ramp by remember { mutableStateOf(listOf(style.ranges?.firstOrNull()?.color ?: RAMP_START, style.ranges?.lastOrNull()?.color ?: RAMP_END)) }
+    var ramp by remember { mutableStateOf(rampOf(style.ranges.orEmpty(), style.color)) }
     // The bounds being typed by hand, while they are.
     var bounding by remember { mutableStateOf<List<String>?>(null) }
     var label by remember { mutableStateOf(style.label) }
