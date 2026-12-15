@@ -1195,6 +1195,11 @@
     <string name="analysis_param_about_layer">绕整个图层的中间转和放大</string>
     <string name="tool_failed_flat">要素排成一条线或叠在一点上，围不出面</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
+    <string name="analysis_thiessen">泰森多边形</string>
+    <string name="analysis_grid">生成网格</string>
+    <string name="analysis_param_grid_metres">格子边长</string>
+    <string name="tool_left_out_not_point">是线或面，不是点</string>
+    <string name="tool_left_out_same_spot">和前面的点在同一个位置</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

@@ -18,7 +18,9 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Grid
 import org.geocrew.core.project.Lines
+import org.geocrew.core.project.Voronoi
 
 /**
  * The analysis tools (ADR 0017): each makes a new layer of the open project
@@ -161,6 +163,18 @@ class AnalysisActions(private val workspace: Workspace) {
                     val aboutLayer = (p["about_layer"] as? JsonPrimitive)?.booleanOrNull ?: false
                     moveLayer(project, layer, east, north, degrees, scale, aboutLayer, p.text("name") ?: "${layer}_moved")
                 }
+                THIESSEN -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    thiessenLayer(project, layer, p.text("name") ?: "${layer}_thiessen")
+                }
+                GRID -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    if (!(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    gridLayer(project, layer, metres, p.text("name") ?: "${layer}_grid")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -230,6 +244,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SPLIT_LINES = "analysis.split_lines"
         const val BOUNDS = "analysis.bounds"
         const val MOVE = "analysis.move"
+        const val THIESSEN = "analysis.thiessen"
+        const val GRID = "analysis.grid"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -545,6 +561,30 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "老图界线", "east": 12.5, "north": -3, "degrees": 0.4, "scale": 1, "name": "老图界线_校正"}""",
             ),
             spec(
+                THIESSEN, "Thiessen polygons",
+                "Adds a layer of areas: for each saved point of [layer] the area nearer to it than to any other point, cut to a " +
+                    "box a tenth larger than the points', worked out in metres around the middle of the layer, keeping its point's " +
+                    "values, named [name] (the layer's name and _thiessen unless given). A point at the same spot as one before it " +
+                    "is left out. Refused (not_points) for a layer with no points and (too_many) for more than " +
+                    "${Voronoi.MAX_POINTS} points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "雨量站", "name": "雨量站_泰森"}""",
+            ),
+            spec(
+                GRID, "Grid",
+                "Adds a layer of square cells of [metres] covering the box round the saved features of [layer] from its lower " +
+                    "left corner, in metres around the middle of the layer, each with its row (from 1 at the top) and column (from " +
+                    "1 at the left) in fields row and column, named [name] (the layer's name and _grid unless given). Refused " +
+                    "(too_many) for more than ${Grid.MAX_CELLS} cells",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "工区范围", "metres": 500, "name": "工区网格"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -566,7 +606,8 @@ class AnalysisActions(private val workspace: Workspace) {
             MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
-            VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY, CONTOUR to ELEVATION,
+            VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
+            THIESSEN to GEOMETRY, GRID to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
