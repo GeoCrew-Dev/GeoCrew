@@ -1131,6 +1131,12 @@
     <string name="analysis_param_join_area">到哪个面图层里找</string>
     <string name="analysis_param_matched_only">只要落在面里的点</string>
     <string name="tool_left_out_outside">不在任何面里</string>
+    <string name="analysis_join_field">按字段连接</string>
+    <string name="analysis_param_join_other">到哪个图层里找</string>
+    <string name="analysis_param_join_matched_only">只要找到的要素</string>
+    <string name="analysis_param_field">字段</string>
+    <string name="analysis_param_other_field">和它对上的字段</string>
+    <string name="tool_left_out_no_match">在另一个图层里没找到</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

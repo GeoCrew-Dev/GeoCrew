@@ -19,6 +19,7 @@ object ToolNames {
         AnalysisActions.UNION to R.string.analysis_union,
         AnalysisActions.MERGE to R.string.analysis_merge,
         AnalysisActions.LOCATION_JOIN to R.string.analysis_join_location,
+        AnalysisActions.FIELD_JOIN to R.string.analysis_join_field,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -40,6 +41,10 @@ object ToolNames {
         "${AnalysisActions.LOCATION_JOIN}/area" to R.string.analysis_param_join_area,
         "other" to R.string.analysis_param_other,
         "matched_only" to R.string.analysis_param_matched_only,
+        "${AnalysisActions.FIELD_JOIN}/other" to R.string.analysis_param_join_other,
+        "${AnalysisActions.FIELD_JOIN}/matched_only" to R.string.analysis_param_join_matched_only,
+        "field" to R.string.analysis_param_field,
+        "other_field" to R.string.analysis_param_other_field,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
