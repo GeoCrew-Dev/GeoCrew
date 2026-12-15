@@ -244,6 +244,12 @@ class AnalysisActions(private val workspace: Workspace) {
                         JsonObject(workspace.about() + result(made) + (ToolResult.FIGURES to JsonObject(mapOf("clusters" to JsonPrimitive(clusters.toString()))))),
                     )
                 }
+                LINE_LENGTH -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val area = p.getValue("area").jsonPrimitive.content
+                    if (layer == area) return ActionResult.Failed(SAME_LAYER, "lines are measured in another layer's areas")
+                    lineLengthInAreasLayer(project, layer, area, p.text("name") ?: "${area}_line_length")
+                }
                 ELLIPSE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     ellipseLayers(project, layer, p.text("group_by"), p.text("name") ?: "${layer}_ellipse")
@@ -368,6 +374,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NEAREST = "analysis.nearest"
         const val CLUSTER = "analysis.cluster"
         const val ELLIPSE = "analysis.ellipse"
+        const val LINE_LENGTH = "analysis.line_length"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -904,6 +911,19 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "metres": 200, "least": 3, "name": "采样点_聚类"}""",
             ),
             spec(
+                LINE_LENGTH, "Line length in areas",
+                "Adds a layer: the features of [area] with their values and a field line_m or 线长_米 by the phone's " +
+                    "language: the length in metres, on the ellipsoid, of the saved lines of [layer] within each area, the " +
+                    "lines cut by the area in the areas' CRS; a line along the edge two areas share counts in both, and the " +
+                    "length is kept whole, not rounded. Named [name] (the areas' name and _line_length unless given). Points, " +
+                    "areas and features with no shape in [layer] are counted; a feature of [area] that is no area gets the field empty",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "area": {"type": "string", "x-layer": "area"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "断层", "area": "图斑", "name": "图斑_断层长度"}""",
+            ),
+            spec(
                 ELLIPSE, "Standard deviational ellipse",
                 "Adds two layers: [name] (the layer's name and _ellipse unless given), for the saved points of [layer] (all " +
                     "of them, or each group with one value of field [group_by]) an area: their standard deviational ellipse, " +
@@ -957,7 +977,7 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
-            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS,
+            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION,
         )
 

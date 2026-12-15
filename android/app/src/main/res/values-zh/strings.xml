@@ -1271,6 +1271,9 @@
     <string name="tool_figure_clusters">分成几类</string>
     <string name="analysis_ellipse">标准差椭圆</string>
     <string name="analysis_param_ellipse_group_by">按哪个字段的值各画一个</string>
+    <string name="analysis_line_length">按面算线长</string>
+    <string name="analysis_param_line_length_layer">量哪个线图层</string>
+    <string name="analysis_param_line_length_area">在哪个面图层里量</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
