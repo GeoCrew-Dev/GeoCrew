@@ -1496,4 +1496,61 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun slopeAndAspectComeFromTheEightPixelsRoundAPointMeasuredOnTheEllipsoid() {
+        // A plane rising 10 m a column east and 5 m a row down (south), 0.001° pixels at 40° N, with a spike of 9999 in the
+        // middle pixel (Horn's method leaves it out) and no data in the top right one. The expected slope and aspect come
+        // from the plane, the pixel sizes on the ground from the ellipsoid's radii at the middle row's latitude:
+        // east N cos φ Δλ and north M Δφ, worked out here, not by the code under test.
+        val dem = File(outside, "坡度.asc")
+        val rows = (0..4).joinToString("") { r ->
+            (0..4).joinToString(" ") { c -> when { c == 2 && r == 2 -> "9999"; c == 4 && r == 0 -> "-9999"; else -> "${10 * c + 5 * r}" } } + "\n"
+        }
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n$rows")
+        File(outside, "坡度.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        val a = 6378137.0
+        val e2 = 0.0066943799901413165
+        val phi = Math.toRadians(40.0025)
+        val w = 1 - e2 * Math.sin(phi) * Math.sin(phi)
+        val dx = a / Math.sqrt(w) * Math.cos(phi) * Math.toRadians(0.001)
+        val dy = a * (1 - e2) / (w * Math.sqrt(w)) * Math.toRadians(0.001)
+        val east = 10 / dx
+        val north = -5 / dy
+        val slope = Math.toDegrees(Math.atan(Math.hypot(east, north)))
+        val aspect = (Math.toDegrees(Math.atan2(-east, -north)) + 360) % 360
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "坡度", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "测点", "language": "zh"}""")
+            run(Editing.START, """{"layer": "测点"}""")
+            for ((name, xy) in listOf(
+                "中" to "116.0021, 40.0023", // the middle pixel, on the spike
+                "缺" to "116.0035, 40.0035", // next to the pixel with no data
+                "边" to "116.0003, 40.0025", // an edge pixel
+                "远" to "100.0, 25.0", // far off the raster
+            )) {
+                run(Editing.ADD, """{"layer": "测点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$name"}}""")
+            }
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.SLOPE, """{"layer": "测点", "raster": "坡度"}"""))
+            assertEquals("测点_slope", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("测点_slope").associateBy { value(it, "点名") }
+            assertEquals(slope, value(made.getValue("中"), "坡度_度")!!.toDouble(), 1e-4, "slope")
+            assertEquals(aspect, value(made.getValue("中"), "坡向_度")!!.toDouble(), 1e-4, "aspect")
+            for (name in listOf("缺", "边", "远")) {
+                assertNull(value(made.getValue(name), "坡度_度"), name)
+                assertNull(value(made.getValue(name), "坡向_度"), name)
+            }
+            assertEquals(4, features("测点").size)
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

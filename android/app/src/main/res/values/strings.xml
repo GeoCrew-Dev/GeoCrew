@@ -1352,6 +1352,7 @@
     <string name="analysis_param_contour_field">Field for the height</string>
     <string name="analysis_sample">Raster value to points</string>
     <string name="analysis_param_sample_field">Field for the value</string>
+    <string name="analysis_slope">Slope and aspect</string>
     <string name="analysis_param_layer">Layer</string>
     <string name="analysis_param_name">Name of the new layer</string>
     <string name="analysis_param_buffer_metres">Distance all round</string>
