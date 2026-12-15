@@ -122,7 +122,7 @@ class MapActions {
                 },
             )
         },
-        trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project; the user may first be asked for location", TrackStep.START),
+        trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project, or goes on with a paused one; the user may first be asked for location", TrackStep.START),
         trackAction(TRACK_PAUSE, "Pause track", "Stops recording the GPS track for a while; it stays, to go on with or to save", TrackStep.PAUSE),
         trackAction(TRACK_RESUME, "Resume track", "Goes on recording a paused GPS track", TrackStep.RESUME),
         trackAction(

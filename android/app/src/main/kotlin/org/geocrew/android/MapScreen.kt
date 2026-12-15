@@ -1545,8 +1545,9 @@ fun MapScreen(
         return when {
             projectId == null -> MapActions.NO_MAP
             now != null && own == null -> MapActions.TRACK_ELSEWHERE
+            // One paused goes on; one being recorded is what was asked for.
             step == TrackStep.START -> {
-                if (own == null) requestTrack()
+                if (own == null) requestTrack() else if (!own.recording) resumeTrack()
                 null
             }
             own == null -> MapActions.NO_TRACK
