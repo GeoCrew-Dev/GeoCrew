@@ -9,6 +9,7 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.identifier
 import org.geocrew.core.project.ProjectFormat.quote
+import org.geocrew.nativelib.VectorDataset
 
 /**
  * Each layer's filter (ADR 0007): one SQLite expression, true for the
