@@ -266,6 +266,20 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     lineCrossingsLayer(project, layer, p.text("other")?.takeIf { it != layer }, p.text("name") ?: "${layer}_crossings")
                 }
+                PUSH -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val bearing = (p["bearing"] as? JsonPrimitive)?.doubleOrNull
+                    val bearingField = p.text("bearing_field")
+                    val distance = (p["distance"] as? JsonPrimitive)?.doubleOrNull
+                    val distanceField = p.text("distance_field")
+                    if (bearing == null && bearingField == null) return ActionResult.Failed(OUT_OF_RANGE, "bearing or bearing_field says which way")
+                    if (distance == null && distanceField == null) return ActionResult.Failed(OUT_OF_RANGE, "distance or distance_field says how far")
+                    if (distance != null && !(distance >= 0 && distance <= MAX_PUSH_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "distance is 0 to ${MAX_PUSH_METRES.toInt()}")
+                    }
+                    val asLine = (p["as_line"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    pushPointsLayer(project, layer, bearing, bearingField, distance, distanceField, asLine, p.text("name") ?: "${layer}_pushed")
+                }
                 LINE_LENGTH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val area = p.getValue("area").jsonPrimitive.content
@@ -401,6 +415,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CHAINAGE = "analysis.chainage"
         const val SNAP = "analysis.snap_to_line"
         const val CROSSINGS = "analysis.line_crossings"
+        const val PUSH = "analysis.bearing_distance"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -991,6 +1006,25 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "断层", "other": "剖面线", "name": "断层_剖面交点"}""",
             ),
             spec(
+                PUSH, "Point by bearing and distance",
+                "Adds a layer: from each saved point of [layer], the place [distance] metres away (or the number in field " +
+                    "[distance_field]) at [bearing] degrees clockwise from true north (or field [bearing_field]'s), the shortest " +
+                    "way on the ellipsoid; as that point or, with [as_line], as a line from the point to it. Each keeps the " +
+                    "point's values and the bearing and distance used, in fields bearing_deg and distance_m or 方位_度 and 距离_米 " +
+                    "by the phone's language. Named [name] (the layer's name and _pushed unless given). A point whose field has " +
+                    "no number or a distance past ${MAX_PUSH_METRES.toInt()} m is counted, as are lines, areas and features with " +
+                    "no shape. A given bearing or distance is used before its field",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "bearing": {"type": "number", "x-unit": "deg", "minimum": 0, "maximum": 360},
+                    "bearing_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "distance": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_PUSH_METRES.toInt()}},
+                    "distance_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "as_line": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "测站", "bearing": 45, "distance": 120, "as_line": true, "name": "测站_视线"}""",
+            ),
+            spec(
                 LINE_LENGTH, "Line length in areas",
                 "Adds a layer: the features of [area] with their values and a field line_m or 线长_米 by the phone's " +
                     "language: the length in metres, on the ellipsoid, of the saved lines of [layer] within each area, the " +
@@ -1055,7 +1089,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
-            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY,
+            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION,
