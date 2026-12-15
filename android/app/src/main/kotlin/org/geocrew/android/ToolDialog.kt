@@ -159,6 +159,8 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.SMALL -> stringResource(R.string.tool_left_out_small)
     ToolResult.DUPLICATE -> stringResource(R.string.tool_left_out_duplicate)
     ToolResult.SHORT -> stringResource(R.string.tool_left_out_short)
+    ToolResult.OFF_RASTER -> stringResource(R.string.tool_left_out_off_raster)
+    ToolResult.NO_DATA -> stringResource(R.string.tool_left_out_no_data)
     else -> stringResource(R.string.tool_left_out_other)
 }
 

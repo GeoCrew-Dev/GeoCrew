@@ -1,0 +1,144 @@
+package org.geocrew.storage
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import org.geocrew.core.action.ToolResult
+import org.geocrew.core.edit.Field
+import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.Pixels
+import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.Shapes.Xy
+import org.geocrew.nativelib.GeoCrewNative
+
+/** How many places one run of GDAL reads: a long list goes in several runs. */
+private const val SAMPLES_AT_ONCE = 500
+
+/**
+ * The value of the first band at each place GDAL's raster pixel-info gave in
+ * [output] (its GeoJSON), in order, with the band's scale and offset applied;
+ * null where it gave none, and where the stored value is [noData] or not a
+ * number.
+ */
+internal fun pixelValues(output: String, noData: Double?): List<Double?> {
+    val features = (Json.parseToJsonElement(output).jsonObject["features"] as? JsonArray).orEmpty()
+    return features.map { f ->
+        val band = (((f as? JsonObject)?.get("properties") as? JsonObject)?.get("bands") as? JsonArray)?.firstOrNull() as? JsonObject
+        val raw = (band?.get("raw_value") as? JsonPrimitive)?.doubleOrNull
+        val value = (band?.get("unscaled_value") as? JsonPrimitive)?.doubleOrNull ?: raw
+        value?.takeIf { it.isFinite() && raw != noData }
+    }
+}
+
+/** What the file of a raster says of its pixels: its CRS, GDAL's geotransform, its size and the no-data value of its first band. */
+internal class RasterGrid(val wkt: String, val transform: List<Double>, val width: Int, val height: Int, val noData: Double?)
+
+/** The pixels of [raster] as its file says. Throws [NoCrs] when the raster does not say where it is. */
+internal fun rasterGrid(raster: Project.Raster): RasterGrid {
+    val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("raster", "info", "--format", "json", raster.file.path))).jsonObject
+    val wkt = ((info["coordinateSystem"] as? JsonObject)?.get("wkt") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: throw NoCrs("${raster.name} does not say its CRS")
+    val transform = (info["geoTransform"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
+    val size = (info["size"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.toInt() }.orEmpty()
+    val band = (info["bands"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val noData = (band?.get("noDataValue") as? JsonPrimitive)?.doubleOrNull
+    return RasterGrid(wkt, transform, size.getOrNull(0) ?: 0, size.getOrNull(1) ?: 0, noData)
+}
+
+/**
+ * The value of the first band of [raster] in each of [pixels] (column to
+ * line from the top left, all on the raster), in order, read a few hundred
+ * at a time from their middles; null where it has no data.
+ */
+internal fun pixelReads(raster: Project.Raster, grid: RasterGrid, pixels: List<Pair<Int, Int>>): List<Double?> {
+    val values = arrayOfNulls<Double>(pixels.size)
+    for (batch in pixels.indices.chunked(SAMPLES_AT_ONCE)) {
+        val args = arrayOf("raster", "pixel-info") +
+            batch.map { i -> pixels[i].let { (column, line) -> "--position=${column + 0.5},${line + 0.5}" } } +
+            arrayOf(raster.file.path)
+        val read = pixelValues(GeoCrewNative.run(args), grid.noData)
+        batch.forEachIndexed { k, i -> values[i] = read.getOrNull(k) }
+    }
+    return values.toList()
+}
+
+/**
+ * Where each of [places] (in [srs]) falls on [grid]: its column and line with
+ * fractions, null for none, off the raster and where PROJ cannot take it to
+ * the raster's CRS.
+ */
+internal fun pixelsOf(grid: RasterGrid, srs: String, places: List<Xy?>): List<Xy?> {
+    val xy = DoubleArray(places.size * 2) { Double.NaN }
+    places.forEachIndexed { i, p -> if (p != null) { xy[2 * i] = p.x; xy[2 * i + 1] = p.y } }
+    val moved = Crs.transform(srs, grid.wkt, xy)
+    return places.indices.map { i -> Pixels.of(grid.transform, grid.width, grid.height, moved[2 * i], moved[2 * i + 1]) }
+}
+
+/**
+ * The value of [raster] at each of [pixels] (column and line with fractions,
+ * null for none), weighed from the four pixels round it ([Pixels.bilinear]);
+ * each pixel is read once however many places need it.
+ */
+internal fun bilinearReads(raster: Project.Raster, grid: RasterGrid, pixels: List<Xy?>): List<Double?> {
+    val needed = pixels.filterNotNull().flatMap { Pixels.around(it.x, it.y, grid.width, grid.height) }.distinct()
+    val read = needed.zip(pixelReads(raster, grid, needed)).toMap()
+    return pixels.map { p -> p?.let { Pixels.bilinear(it.x, it.y, grid.width, grid.height) { c, l -> read[c to l] } } }
+}
+
+/**
+ * Adds to [project] a new layer [name] of points: each saved point of
+ * [layer] (a multipoint by its first), with its values and the value of
+ * raster [raster] (a single band, such as a DEM, its scale and offset
+ * applied) at its place in field [field] (numbered when the layer has it).
+ * The value is weighed from the four pixels round the place (bilinear), so it
+ * changes smoothly from pixel to pixel; next to a pixel with no data it is
+ * the value of the pixel the point is in. In the layer's CRS; the raster's
+ * file is only read. Points off the raster (off_raster) and on a pixel with no
+ * data (no_data) are kept with the field empty and counted, as are lines and
+ * areas (not_point) and features with no place (empty), which are left out.
+ * Throws [NotPoints] for a layer with no points, [NotHeights] for a raster of
+ * colours and [NoCrs] when either does not say where it is.
+ */
+fun sampleLayer(project: Project, layer: String, raster: String, field: String, name: String): Made {
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    val found = project.rasters.firstOrNull { it.name == raster } ?: throw IllegalArgumentException("there is no raster $raster")
+    val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
+    if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
+    val store = project.target(layer).store
+    val features = store.features()
+    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
+    val grid = rasterGrid(found)
+    val fields = store.fields.filter { it.type != FieldType.OTHER }
+    val kept = fields.map { it.name }.toSet()
+    val added = Shapes.freeName(field.ifBlank { raster }, kept)
+
+    var empty = 0
+    var notPoint = 0
+    val points = features.filter { f ->
+        when {
+            Shapes.box(f.geometry) == null -> { empty++; false }
+            Shapes.kind(f.geometry) != Shapes.POINT -> { notPoint++; false }
+            else -> true
+        }
+    }
+    val pixels = pixelsOf(grid, srs, points.map { Shapes.points(it.geometry).firstOrNull() })
+    val values = bilinearReads(found, grid, pixels)
+    val off = pixels.count { it == null }
+    val noData = values.indices.count { pixels[it] != null && values[it] == null }
+    val rows = points.mapIndexed { i, f ->
+        val value: JsonElement = values[i]?.let { JsonPrimitive(it) } ?: JsonNull
+        f.geometry to (f.properties.filterKeys { it in kept } + (added to value))
+    }
+    val counts = mapOf(ToolResult.OFF_RASTER to off, ToolResult.NO_DATA to noData, ToolResult.NOT_POINT to notPoint, ToolResult.EMPTY to empty)
+    return Made(
+        importRows(project, own.geometry ?: "POINT", srs, fields + Field(added, FieldType.REAL), rows, name),
+        counts.values.sum(),
+        counts.filterValues { it > 0 }.keys.firstOrNull(),
+    )
+}
