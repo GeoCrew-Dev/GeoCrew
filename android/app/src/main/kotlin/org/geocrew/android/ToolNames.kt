@@ -14,6 +14,9 @@ object ToolNames {
     val TOOLS: Map<String, Int> = mapOf(
         AnalysisActions.BUFFER to R.string.analysis_buffer,
         AnalysisActions.CLIP to R.string.analysis_clip,
+        AnalysisActions.ERASE to R.string.analysis_erase,
+        AnalysisActions.INTERSECT to R.string.analysis_intersect,
+        AnalysisActions.UNION to R.string.analysis_union,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -30,6 +33,7 @@ object ToolNames {
         "layer" to R.string.analysis_param_layer,
         "name" to R.string.analysis_param_name,
         "${AnalysisActions.BUFFER}/metres" to R.string.analysis_param_buffer_metres,
+        "area" to R.string.analysis_param_area,
         "${AnalysisActions.CLIP}/area" to R.string.analysis_param_clip_area,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,

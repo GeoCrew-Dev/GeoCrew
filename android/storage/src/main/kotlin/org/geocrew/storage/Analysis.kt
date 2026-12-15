@@ -47,10 +47,10 @@ const val WORK_LAYER = "work"
 /**
  * Writes [features] (geometry and values) of [layer] of [project], with the
  * layer's fields, geometry type and CRS, into a new GeoPackage [file] as
- * layer [WORK_LAYER] (of [geometry] when given), for GDAL to work on. GDAL reads a comma in a layer's
+ * layer [WORK_LAYER] (of [geometry] and in [srs] when given), for GDAL to work on. GDAL reads a comma in a layer's
  * name as two layers, and a tool should not see what it leaves out.
  */
-internal fun copyOut(project: Project, layer: Project.Layer, features: List<Pair<JsonObject?, Map<String, JsonElement>>>, file: File, geometry: String? = null) {
+internal fun copyOut(project: Project, layer: Project.Layer, features: List<Pair<JsonObject?, Map<String, JsonElement>>>, file: File, geometry: String? = null, srs: String? = null) {
     val store = project.target(layer.name).store
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val described = buildJsonArray {
@@ -58,7 +58,7 @@ internal fun copyOut(project: Project, layer: Project.Layer, features: List<Pair
     }.toString()
     val kept = fields.map { it.name }.toSet()
     VectorDataset.create(file.path, "GPKG").use { ds ->
-        ds.createLayer(WORK_LAYER, geometry ?: layer.geometry ?: "GEOMETRY", layer.srs, described)
+        ds.createLayer(WORK_LAYER, geometry ?: layer.geometry ?: "GEOMETRY", srs ?: layer.srs, described)
         ds.begin()
         for ((geometry, properties) in features) {
             ds.add(WORK_LAYER, buildJsonObject {

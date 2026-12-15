@@ -1157,6 +1157,7 @@
     </plurals>
     <string name="tool_left_out_empty">it has no shape</string>
     <string name="tool_left_out_no_value">no number in the field</string>
+    <string name="tool_left_out_not_area">they are points or lines, not areas</string>
     <string name="tool_left_out_other">the tool could not work them out</string>
     <string name="tool_no_layer">The project has no layer this tool takes</string>
     <string name="tool_no_field">This layer has no field this tool takes</string>
@@ -1173,6 +1174,10 @@
     <string name="analysis_buffer">Buffer</string>
     <string name="analysis_clip">Clip</string>
     <string name="analysis_param_clip_area">Areas to clip by</string>
+    <string name="analysis_erase">Erase</string>
+    <string name="analysis_intersect">Intersect</string>
+    <string name="analysis_union">Union</string>
+    <string name="analysis_param_area">Areas to lay over it</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

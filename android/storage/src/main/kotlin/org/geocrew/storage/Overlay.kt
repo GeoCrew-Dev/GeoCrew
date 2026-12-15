@@ -7,7 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Places
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -80,3 +82,120 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
         made.delete()
     }
 }
+
+/** A failure: every feature of the layer lies within the areas, so erasing them leaves nothing. */
+class NothingOutside(message: String) : Exception(message)
+
+/**
+ * GDAL's layer algebra [operation] (erase, intersection, union) of layer
+ * [WORK_LAYER] of [input] with the areas in layer [WORK_LAYER] of [method]
+ * (in the same CRS) into layer [out] of [made]: the input's fields under
+ * their own names, then, unless [prefix] is null, the areas' fields with
+ * [prefix] before their names.
+ */
+fun algebraArgs(operation: String, input: File, method: File, prefix: String?, made: File, out: String): Array<String> = arrayOf(
+    "vector", "layer-algebra",
+    "--operation", operation,
+    "--input", input.path, "--input-layer", WORK_LAYER,
+    "--method", method.path, "--method-layer", WORK_LAYER,
+    "--output", made.path, "--output-format", "GPKG", "--output-layer", out,
+    // An empty prefix said outright keeps the layer's own field names (unsaid, they become input_…).
+    "--all-input-field", "--input-prefix=",
+) + (if (prefix == null) arrayOf("--no-method-field") else arrayOf("--all-method-field", "--method-prefix=$prefix"))
+
+/**
+ * Adds to [project] a new layer [name] made by GDAL's layer algebra
+ * [operation] of the saved features of [layer] with the saved areas of layer
+ * [area], taken into [layer]'s CRS first; [joined] says whether the areas'
+ * fields come too, named after [area] ([Shapes.prefixFor], never over a
+ * field of [layer]). With [areasOnly] only the areas of [layer] take part
+ * ([NotAreas] when it has none). Features with no shape, or that PROJ cannot
+ * take into [layer]'s CRS, are left out and counted. When the algebra makes
+ * nothing, [empty] is thrown and nothing is added. Like an imported layer the
+ * new one is saved at once and not undone.
+ */
+internal fun byAreas(
+    project: Project,
+    layer: String,
+    area: String,
+    name: String,
+    operation: String,
+    joined: Boolean,
+    areasOnly: Boolean,
+    empty: () -> Exception,
+): Made {
+    val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+    val by = project.layers.firstOrNull { it.name == area } ?: throw IllegalArgumentException("there is no layer $area")
+    val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
+    val areaSrs = by.srs ?: throw NoCrs("$area does not say its CRS")
+    fun noAreas(l: Project.Layer, what: String): Exception {
+        val declared = l.geometry?.uppercase().orEmpty()
+        return if ("POLYGON" !in declared && "GEOMETRY" !in declared) NotAreas("$what holds no areas") else NothingToMeasure("$what has no area with a position")
+    }
+    val areaFeatures = project.target(area).store.features().filter { isArea(it.geometry) }
+    val moved = Crs.transform(areaFeatures.map { it.geometry }, areaSrs, srs)
+    val areas = areaFeatures.zip(moved).filter { (_, g) -> Places.positions(g).isNotEmpty() }.map { (f, g) -> g to f.properties }
+    if (areas.isEmpty()) throw noAreas(by, area)
+    val store = project.target(layer).store
+    val features = store.features()
+    val kept = features.filter { Places.positions(it.geometry).isNotEmpty() && (!areasOnly || isArea(it.geometry)) }
+    if (kept.isEmpty()) throw if (areasOnly) noAreas(own, layer) else NothingToMeasure("$layer has no feature with a position")
+    // Left out: features with no shape, and in a union a point or line among the areas of a layer of mixed shapes.
+    val leftOut = features.size - kept.size
+    val why = when {
+        leftOut == 0 -> null
+        kept.size + features.count { Places.positions(it.geometry).isEmpty() } == features.size -> ToolResult.EMPTY
+        else -> ToolResult.NOT_AREA
+    }
+    val prefix = if (joined) {
+        Shapes.prefixFor(area, project.target(area).store.fields.filter { it.type != FieldType.OTHER }.map { it.name }, store.fields.map { it.name })
+    } else {
+        null
+    }
+    val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
+    val method = File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() }
+    val made = File.createTempFile("geocrew-$operation", ".gpkg").also { it.delete() }
+    try {
+        copyOut(project, own, kept.map { it.geometry to it.properties }, work)
+        copyOut(project, by, areas, method, geometry = "GEOMETRY", srs = srs)
+        GeoCrewNative.run(algebraArgs(operation, work, method, prefix, made, "made"))
+        if (!made.exists()) throw empty()
+        val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+            if (Json.parseToJsonElement(ds.features("made")).jsonArray.isEmpty()) throw empty()
+            project.importLayer(ds, "made", project.freeLayerName(name))
+        }
+        return Made(added, leftOut, why)
+    } finally {
+        work.delete()
+        method.delete()
+        made.delete()
+    }
+}
+
+/**
+ * Adds to [project] a new layer [name]: the saved features of [layer] with
+ * what lies within the saved areas of layer [area] taken away (points within
+ * them go, lines and areas are cut at their edges), with their own values:
+ * the opposite of [clipLayer]. Nothing left: [NothingOutside].
+ */
+fun eraseLayer(project: Project, layer: String, area: String, name: String): Made =
+    byAreas(project, layer, area, name, "erase", joined = false, areasOnly = false) { NothingOutside("every feature of $layer lies within $area") }
+
+/**
+ * Adds to [project] a new layer [name]: each saved feature of [layer] cut by
+ * each saved area of layer [area] it meets, with its own values and those of
+ * that area (named after the area layer, as 地块_名称, never over a field of
+ * [layer]). A feature across two areas becomes two. Nothing within:
+ * [NothingInside].
+ */
+fun intersectLayer(project: Project, layer: String, area: String, name: String): Made =
+    byAreas(project, layer, area, name, "intersection", joined = true, areasOnly = false) { NothingInside("no feature of $layer lies within $area") }
+
+/**
+ * Adds to [project] a new layer [name]: the saved areas of [layer] and of
+ * layer [area] laid over each other and cut where they meet, so each piece
+ * lies in one, the other or both and keeps the values of each it lies in
+ * (the second layer's named as [intersectLayer] names them). Both hold areas.
+ */
+fun unionLayer(project: Project, layer: String, area: String, name: String): Made =
+    byAreas(project, layer, area, name, "union", joined = true, areasOnly = true) { NothingToMeasure("$layer and $area have no area with a position") }
