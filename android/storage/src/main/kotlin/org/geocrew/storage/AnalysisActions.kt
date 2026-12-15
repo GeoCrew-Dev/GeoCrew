@@ -337,6 +337,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_heights")
                 }
+                RELIEF -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
+                    if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    reliefLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: "${layer}_relief")
+                }
                 CLIMB -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 10.0
@@ -415,6 +423,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val PROFILE = "analysis.profile"
         const val ZONAL = "analysis.zonal"
         const val CLIMB = "analysis.climb"
+        const val RELIEF = "analysis.relief"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1180,6 +1189,23 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "图斑", "raster": "高程", "name": "图斑_高程"}""",
             ),
             spec(
+                RELIEF, "Relief round points",
+                "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
+                    "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
+                    "pixel it lies in always among them) and the difference, the local relief, in fields min_height, max_height " +
+                    "and relief (最低高程, 最高高程 and 起伏度 in Chinese). Pixels with no data are passed over. Named [name] (the " +
+                    "layer's name and _relief unless given). Points off the raster (off_raster) or with no data round them " +
+                    "(no_data) keep them empty and are counted; lines and areas are left out (not_point). Refused (not_points) for " +
+                    "a layer with no points, (not_heights) for a raster of colours and (too_many) past $MAX_ZONE_PIXELS pixels to " +
+                    "look at: take a shorter distance",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "raster": "高程", "metres": 100, "name": "采样点_起伏度"}""",
+            ),
+            spec(
                 CLIMB, "Climb, grade and walking time",
                 "Adds a copy of line layer [layer] with, from raster [raster] (a DEM in metres, its scale and offset applied) read " +
                     "at each line's start, every [metres] metres along it and its end (each height weighed from the four pixels round " +
@@ -1208,7 +1234,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
