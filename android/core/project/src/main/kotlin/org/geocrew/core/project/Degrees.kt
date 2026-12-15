@@ -51,7 +51,7 @@ object Degrees {
         }
         val parts = t.split(MARKS).filter { it.isNotEmpty() }
         if (parts.isEmpty() || parts.size > 3) return null
-        val numbers = parts.map { it.toDoubleOrNull() ?: return null }
+        val numbers = parts.map { part -> part.takeIf(Numbers::isDecimal)?.toDoubleOrNull() ?: return null }
         if (numbers.any { it < 0 || !it.isFinite() }) return null
         // Only the last part may have decimals, and minutes and seconds stay under 60.
         if (numbers.dropLast(1).any { it % 1.0 != 0.0 }) return null
