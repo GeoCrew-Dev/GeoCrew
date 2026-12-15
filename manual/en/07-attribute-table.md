@@ -1,0 +1,102 @@
+# 7. The attribute table
+
+> Status: experimental, not yet checked item by item on a real phone.
+
+The attribute table lists all of a layer's features as a table: one row per feature, one column per field. With it you can see every record at a glance, find a point, and change values cell by cell without opening forms one by one. You can pick several rows to delete together, move to another layer or export; changing the values of many rows at once is not possible yet.
+
+## Opening the attribute table
+
+1. On the map, open the **Layers** page.
+2. Tap the ⋮ to the right of a layer, then **Attribute table**.
+
+<!-- Screenshot: the attribute table, with the header, a few rows, and the search and edit buttons in the top bar -->
+
+The table shows things as they are with unsaved changes: points you just added and values you just changed are already in it. A layer with no features at all says **No features**.
+
+## Reading the table
+
+- The first column is "fid", the feature's number; after it comes one column per field, with the field names as headers.
+- When the table is wider than the screen, swipe left and right to see the other columns.
+- Each cell shows one line; longer text ends with "…". To see all of it, tap the row to open the form, or tap the cell while editing values.
+- Tap a header to sort by that column from small to large, again from large to small, and a third time to stop sorting. The arrow on the header shows how it is sorted now. Numbers sort by size, not as text; dates and times by when; empty cells always come last. Text sorts by the phone's language, and the order of Chinese is up to the phone.
+- Dates and times show in the phone's time zone.
+- An empty **Yes / no** field shows an empty cell; it does not count as **No**.
+- The table shows no coordinates, photos or files. To see those, tap the row to open the form.
+- Tapping a row goes back to the map, moves the map to that feature and opens its form.
+- When the layer has no features yet, the top bar has no **Search** and no **Edit values**.
+
+## Searching
+
+1. Tap **Search** in the top bar.
+2. Type what you are looking for in the search box.
+3. Only rows with that text stay in the table. All columns are searched, capitals do not matter, and full-width letters and digits count as half-width ones. It searches what the table shows, so for a **Yes / no** field, search for "Yes".
+4. When no row is found, it says **No matching features**.
+5. Tap **Clear**, or press back, to close the search.
+
+To search one column only, put the field name and a sign in front:
+
+- `描述:灰岩` (description:limestone): rows whose description contains "灰岩".
+- `点号=D003` (point number=D003): rows whose point number is exactly "D003". Number fields compare as numbers, so `深度=12.50` (depth=12.50) also finds 12.5.
+- `深度>10` (depth>10): rows with a depth over 10; you can also write `<`, `>=` and `<=`. Cells that are not numbers do not count.
+- Full-width signs work too, and so do `》`, `《`, `≥` and `≤` from a Chinese keyboard. When the field name is wrong, the whole line is searched as ordinary text.
+
+To use several conditions at once, separate them with semicolons (full-width or half-width), and every condition must hold: `描述:灰岩；深度>10` finds rows whose description contains "灰岩" and whose depth is over 10.
+
+## Changing values in the table
+
+Instead of opening forms one by one, you can change values in the table directly:
+
+1. Tap **Edit values** in the top bar to start editing values.
+2. Tap the cell to change, and the **Edit value** dialog opens.
+   - Fill in text and numbers as usual. Numbers can be typed with a full-width keyboard; full-width digits count as half-width ones. Mistakes are pointed out under the box at once: **Enter a number** for a number field, **Enter a whole number** for a whole-number field.
+   - For a date, or a date and time, tap the calendar icon to the right of the box and pick it. A date can also be typed, as "2026-11-26", or you see **Enter a date as 2026-11-26**; a date and time can only be picked, not typed.
+   - For a **Yes / no** field, choose **Yes** or **No**.
+   - A field with a pick list is picked from the list; a field with an allowed range cannot be saved out of range.
+3. Tap **Save**. When the value has not changed, or there is something wrong with it, **Save** is grey and cannot be tapped.
+4. When you are done, tap **Done** in the top bar to stop editing values. Pressing back also stops editing values first.
+
+While editing values, the top bar has **Undo** and **Redo**. They are the same as on the map: undo takes back the latest step in the whole project, which may be something you did on the map, not necessarily the cell you changed in the table.
+
+**Values changed in the table, like those changed in a form, are only written into the project when you go back to the map and tap Save.**
+
+Notes:
+
+- While editing values, tapping a row does not go back to the map; you are tapping a cell.
+- To empty a cell: delete everything in the box (for dates and times, tap **Clear**, an ×, to the right of the box) and tap **Save**, and the cell is empty. An empty cell is never wrong, even in a field with an allowed range.
+- The feature's number (fid) cannot be changed; field types that cannot be filled in the form cannot be tapped in the table either.
+- If the layer is not being edited yet, the first change starts editing it, as on the map.
+- Layers whose file can only be read cannot be changed, and you see **This layer can be viewed but not changed**. Layers made read-only in a team can still be changed in the table, but the server does not take the changes when syncing (chapter 6, "Read-only layers").
+
+## Picking rows to delete, move or export together
+
+1. Long-press a row to start picking. The row changes colour, and the top bar says **1 selected**.
+2. Tap other rows to add them, and tap picked rows to take them off. Tap **Select all** in the top bar to pick every row now listed in the table, and tap it again to pick none.
+3. Tap **Delete** in the top bar, then **Delete** when asked **Delete n features?**. Or tap **Move to another layer** and choose one of the layers listed. Or tap **Export** and then a format, to export only these rows to a file (chapter 8).
+4. Tap the × in the top bar, or press back, to stop picking.
+
+Notes:
+
+- While picking, tapping a row adds or takes it off; it does not go back to the map.
+- With the search open, only the rows it found count as picked; rows the search hides are not deleted or moved.
+- **Move to another layer** only lists layers shown on the map, of the same kind (a point layer lists only point layers, and likewise for lines and areas). To move to a hidden layer, show it on the layers page first.
+- As when moving from the form: values of fields with the same name go along, while fields the other layer does not have and values that do not fit are lost, and it asks **Some values will be lost** first. Photos and files go with the features.
+- Moving to a layer with another coordinate system works too, with the positions converted; if one point cannot be converted, none are moved this time.
+- If one of them cannot be deleted or moved (for example, the layer can only be read), none are changed this time, and you are told why.
+- Deleting and moving are only unsaved changes, and are only written into the project when you go back to the map and tap **Save**. After deleting or moving, the top bar has **Undo** and **Redo**: one undo brings all the rows back together.
+- While editing values, you cannot long-press to pick rows; tap **Done** first.
+
+## Why it works this way
+
+- **Why values changed in the table still need saving on the map**: changing a value in the table is the same action as changing it in a form, and goes into the unsaved changes first. So a mistake can be undone, changes you do not want can be dropped with **Don't save**, and the project file is never left half changed.
+- **Why the fid cannot be changed**: the fid is the number the GeoPackage file gives each feature itself. The file looks after it, and GeoCrew does not let you change it.
+
+## Common situations
+
+- **Tapping a cell does nothing**: first check whether you are editing values (the top right says **Done**). If not, tapping a row goes back to the map. If so, it may be the fid column, or a field that cannot be filled in the form either.
+- **I want to delete or move many at once**: long-press a row to start picking; see "Picking rows to delete, move or export together" above. To narrow down the rows to delete first, search, then tap **Select all**.
+- **A value I just changed does not show**: the attribute table shows things including unsaved changes. If it still does not show, close the attribute table and open it again.
+- **Numbers sort wrongly, with 10 before 9**: if even one cell in a column is not a number (for example "约 10" or "10m"), the whole column sorts as text. Change those cells to plain numbers, or use a number field, and it sorts by size.
+- **With the attribute table open, teammates' changes do not appear**: the attribute table reads its data when it opens, and only reads again when you change a value, undo or redo in it. For changes synced from teammates, go back to the map, sync, and open the attribute table again. It does not sync by itself while open either: syncing by itself when a teammate sends new data only happens while the map is open.
+- **In a team project, I changed a teammate's point in the table, and syncing says n changes refused by the server**: the table lets you change any value, and GeoCrew does not first check whether your role in the team may change other people's data; the server refuses it when syncing. For what to do with refused changes, see chapter 9, "Changes the server refused". If you are not sure whether you may change teammates' points, ask the leader first.
+- **Undo also undid a change on the map**: undo is shared by the whole project; see "Changing values in the table" above. If you undid too much, tap **Redo**.
+- **I tapped a row, went back to the map, opened the attribute table again, and the sorting and search are gone**: the attribute table does not remember them. Tapping a row closes the attribute table and goes back to the map; opening it again gives a new table, in the original order, with an empty search. To go through a sorted table one by one, note the fids you want to look at first. Turning the phone does not matter: sorting and search stay when you turn the phone with the attribute table open.
