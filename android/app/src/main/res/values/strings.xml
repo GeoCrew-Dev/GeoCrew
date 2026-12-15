@@ -1338,6 +1338,12 @@
     <string name="analysis_crossings">Line crossings</string>
     <string name="analysis_param_snap_other">Lines to put them on</string>
     <string name="analysis_param_crossings_other">Other lines to cross (none: the layer\'s own)</string>
+    <string name="analysis_push">Point by bearing and distance</string>
+    <string name="analysis_param_push_bearing">Bearing from true north</string>
+    <string name="analysis_param_push_bearing_field">Or take the bearing from this field</string>
+    <string name="analysis_param_push_distance">Distance</string>
+    <string name="analysis_param_push_distance_field">Or take the distance from this field</string>
+    <string name="analysis_param_push_as_line">Draw it as a line from the point</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

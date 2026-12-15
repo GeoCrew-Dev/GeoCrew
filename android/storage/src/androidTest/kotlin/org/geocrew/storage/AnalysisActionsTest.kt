@@ -1393,4 +1393,48 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun pointsArePushedByABearingAndDistanceFromFieldsOrGivenAndTextThatIsNoNumberIsCounted() {
+        run(Workspace.CREATE, """{"name": "推点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "测站", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "测站", "name": "方位", "type": "string"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "测站", "name": "距", "type": "string"}""")
+        run(Editing.START, """{"layer": "测站"}""")
+        val station = { east: Double, n: String, bearing: String, distance: String ->
+            run(Editing.ADD, """{"layer": "测站", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, 0.0)}]}, "properties": {"点名": "$n", "方位": "$bearing", "距": "$distance"}}""")
+        }
+        station(0.0, "S1", "90", "100")
+        station(300.0, "S2", "12D", "100")
+        station(600.0, "S3", "0", "<0.05")
+        run(Editing.ADD, """{"layer": "测站", "properties": {"点名": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val expected = { east: Double, north: Double -> metrePoint(east, north).split(", ").map { it.toDouble() } }
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val fromFields = output(run(AnalysisActions.PUSH, """{"layer": "测站", "bearing_field": "方位", "distance_field": "距"}"""))
+            // "12D" and "<0.05" are no numbers; one has no shape.
+            assertEquals(3, fromFields.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.NO_VALUE, fromFields.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val pushed = features(fromFields.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("S1"), pushed.map { value(it, "点名") })
+            assertEquals(90.0, value(pushed[0], "方位_度")!!.toDouble())
+            // 100 m due east: by the local scale of the ellipsoid, 100 m east of S1 (the way curves south by under a millimetre).
+            val at = pushed[0].getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+            at.zip(expected(100.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-7) }
+
+            val sights = output(run(AnalysisActions.PUSH, """{"layer": "测站", "bearing": 0, "distance": 50, "as_line": true, "name": "视线"}"""))
+            assertEquals(1, sights.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            val lines = features("视线")
+            assertEquals(listOf("S1", "S2", "S3"), lines.map { value(it, "点名") })
+            val ends = lines.map { it.getValue("geometry").jsonObject.getValue("coordinates").jsonArray }
+            ends[1].first().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-12) }
+            ends[1].last().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 50.0)).forEach { (got, want) -> assertEquals(want, got, 1e-7) }
+            assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.PUSH, """{"layer": "测站", "distance": 50}""")))
+            assertEquals(4, features("测站").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }
