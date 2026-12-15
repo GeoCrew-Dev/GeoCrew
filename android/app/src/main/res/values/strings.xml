@@ -1170,6 +1170,8 @@
     <string name="analysis_group_elevation">Elevation</string>
     <string name="analysis_group_geology">Geology</string>
     <string name="analysis_buffer">Buffer</string>
+    <string name="analysis_clip">Clip</string>
+    <string name="analysis_param_clip_area">Areas to clip by</string>
     <string name="analysis_param_layer">Layer</string>
     <string name="analysis_param_name">Name of the new layer</string>
     <string name="analysis_param_buffer_metres">Distance all round</string>

@@ -115,4 +115,58 @@ class AnalysisActionsTest {
         assertEquals(before, layerNames())
         assertEquals(11, features(layer).size)
     }
+
+    // Every position of a shape, however deep its coordinates are nested.
+    private fun positions(feature: JsonObject): List<Pair<Double, Double>> {
+        fun walk(e: kotlinx.serialization.json.JsonElement): List<Pair<Double, Double>> {
+            val a = e.jsonArray
+            return if (a[0] is JsonArray) a.flatMap { walk(it) } else listOf(a[0].jsonPrimitive.double to a[1].jsonPrimitive.double)
+        }
+        return walk(feature.getValue("geometry").jsonObject.getValue("coordinates"))
+    }
+
+    @Test
+    fun aClipCutsAtTheEdgesOfTheAreasOnlyAndCountsWhatHasNoShape() {
+        run(Workspace.CREATE, """{"name": "裁剪", "language": "zh"}""")
+        val lines = "测线, A"
+        run(Workspace.LAYER_CREATE, """{"name": "$lines", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "工作区", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val params = """{"layer": "$lines", "area": "工作区", "name": "区内测线"}"""
+        run(Editing.START, """{"layer": "$lines"}""")
+        // A line across the work area on no grid, one far outside it, one with no shape.
+        run(Editing.ADD, """{"layer": "$lines", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.5013], [114.0237, 30.5013]]}, "properties": {"名称": "穿过"}}""")
+        run(Editing.ADD, """{"layer": "$lines", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.6], [114.02, 30.6]]}, "properties": {"名称": "外面"}}""")
+        run(Editing.ADD, """{"layer": "$lines", "properties": {"名称": "无图形"}}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.01, 30.5]}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals(AnalysisActions.NOTHING, failure(run(AnalysisActions.CLIP, params)), "the area layer is empty")
+        assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.CLIP, """{"layer": "$lines", "area": "野外点"}""")), "points do not clip")
+
+        // The area: x from 114.0051 to 114.0153, so the line is cut there; a hole would not matter on this line.
+        run(Editing.START, """{"layer": "工作区"}""")
+        run(Editing.ADD, """{"layer": "工作区", "geometry": {"type": "Polygon", "coordinates": [[[114.0051, 30.49], [114.0153, 30.49], [114.0153, 30.51], [114.0051, 30.51], [114.0051, 30.49]]]}}""")
+        run(Editing.SAVE_ALL)
+        val about = output(run(AnalysisActions.CLIP, params))
+        assertEquals("区内测线", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+        assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the line with no shape")
+        val inside = features("区内测线")
+        assertEquals(listOf("穿过"), inside.map { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content })
+        // The cut ends are where the line meets the area's sides: the line is level, so they are the sides' longitudes.
+        val cut = positions(inside.single())
+        assertEquals(114.0051, cut.minOf { it.first }, 1e-9)
+        assertEquals(114.0153, cut.maxOf { it.first }, 1e-9)
+        assertTrue(cut.all { kotlin.math.abs(it.second - 30.5013) < 1e-9 }, "$cut")
+        assertEquals(3, features(lines).size, "the layer stays as it is")
+
+        // Nothing of a layer far away lies within: refused, nothing added.
+        run(Editing.START, """{"layer": "$lines"}""")
+        val far = features(lines).filter { it.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content != "外面" }
+        for (f in far) run(Editing.DELETE, """{"layer": "$lines", "fid": ${f.getValue("id")}}""")
+        run(Editing.SAVE_ALL)
+        val before = layerNames()
+        assertEquals(AnalysisActions.NOTHING_INSIDE, failure(run(AnalysisActions.CLIP, params)))
+        assertEquals(before, layerNames())
+    }
 }
