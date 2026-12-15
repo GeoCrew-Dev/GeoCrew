@@ -63,6 +63,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.ProjectFormat
 
 /**
@@ -322,7 +325,16 @@ fun GroupNameDialog(title: String, current: String, existing: List<String>, onDi
 
 /** What a layer is: what it holds, how many features and fields, and its coordinate system. */
 @Composable
-fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: Int, srs: String?, extent: List<Double>? = null, onDismiss: () -> Unit) {
+fun LayerPropertiesDialog(
+    name: String,
+    geometry: String?,
+    count: Int,
+    fields: Int,
+    srs: String?,
+    extent: List<Double>? = null,
+    source: String? = null,
+    onDismiss: () -> Unit,
+) {
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Info, null) },
@@ -343,11 +355,21 @@ fun LayerPropertiesDialog(name: String, geometry: String?, count: Int, fields: I
                     Property(stringResource(R.string.layer_property_southwest), southWest)
                     Property(stringResource(R.string.layer_property_northeast), northEast)
                 }
+                // The file it was imported from: a name that may be long, under its label.
+                source?.let {
+                    Column {
+                        Text(stringResource(R.string.layer_property_source), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
     )
 }
+
+/** Where a layer came from, as its info (the action layer.info) says: the file it was imported from; null when not known. */
+internal fun layerSource(info: JsonObject?): String? = (info?.get("source") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun Property(label: String, value: String) {

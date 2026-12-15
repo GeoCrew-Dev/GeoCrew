@@ -79,7 +79,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 // One layer is named after its file (路线.kml gives 路线), several keep their own names.
                                 val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
                                 try {
-                                    project.importLayer(if (layer in gbk && inGbk != null) inGbk else plain, layer, name)
+                                    project.importLayer(if (layer in gbk && inGbk != null) inGbk else plain, layer, name, if (there.size == 1) file.name else "${file.name}: $layer")
                                 } catch (e: NoCrs) {
                                     return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                                 }
