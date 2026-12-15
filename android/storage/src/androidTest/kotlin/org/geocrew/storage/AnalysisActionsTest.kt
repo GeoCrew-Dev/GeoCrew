@@ -1135,4 +1135,43 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun theNearestFeatureIsFoundToTheClosestPlaceOnALineAndFeaturesWithNoShapeStay() {
+        run(Workspace.CREATE, """{"name": "最近", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "断层"}""")
+        val line = { a: String, b: String, n: String -> run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[$a], [$b]]}, "properties": {"名称": "$n"}}""") }
+        line(metrePoint(0.0, 0.0), metrePoint(100.0, 0.0), "F1")
+        line(metrePoint(0.0, 30.0), metrePoint(100.0, 30.0), "F2")
+        // About 400 km east: never the nearest, and its box spares measuring it.
+        line("119.98765, 45.1234", "119.99, 45.13", "远")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "采样点"}""")
+        val point = { east: Double, north: Double, n: String -> run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, north)}]}, "properties": {"点名": "$n"}}""") }
+        point(50.0, 10.0, "P1")
+        point(50.0, 21.0, "P2")
+        point(-30.0, 0.0, "P3")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val made = output(run(AnalysisActions.NEAREST, """{"layer": "采样点", "other": "断层"}"""))
+            assertEquals(1, made.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.EMPTY, made.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val found = features(made.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("P1", "P2", "P3", "空"), found.map { value(it, "点名") })
+            // By hand: P1 is 10 m above F1, P2 9 m below F2, P3 30 m west of F1's end.
+            assertEquals(listOf("F1", "F2", "F1", null), found.map { value(it, "断层_名称") })
+            val metres = found.map { value(it, "距离_米")?.toDouble() }
+            for ((got, want) in metres.take(3).zip(listOf(10.0, 9.0, 30.0))) assertTrue(kotlin.math.abs(got!! - want) < 0.01, "$metres")
+            assertNull(metres[3])
+            assertEquals(AnalysisActions.SAME_LAYER, failure(run(AnalysisActions.NEAREST, """{"layer": "采样点", "other": "采样点"}""")))
+            assertEquals(4, features("采样点").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

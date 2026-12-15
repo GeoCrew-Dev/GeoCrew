@@ -1262,6 +1262,9 @@
     <plurals name="tool_common_value">
         <item quantity="other">%1$s：%2$d 个</item>
     </plurals>
+    <string name="analysis_nearest">最近的要素</string>
+    <string name="analysis_param_nearest_layer">从哪个点图层找</string>
+    <string name="analysis_param_nearest_other">在哪个图层里找最近的</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
