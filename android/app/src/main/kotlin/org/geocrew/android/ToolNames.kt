@@ -47,6 +47,7 @@ object ToolNames {
         AnalysisActions.MEASURE to R.string.analysis_measure,
         AnalysisActions.NEAREST to R.string.analysis_nearest,
         AnalysisActions.CLUSTER to R.string.analysis_cluster,
+        AnalysisActions.ELLIPSE to R.string.analysis_ellipse,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -99,6 +100,7 @@ object ToolNames {
         "${AnalysisActions.SUMMARIZE}/how" to R.string.analysis_param_summarize_how,
         "${AnalysisActions.SUMMARIZE}/area" to R.string.analysis_param_summarize_area,
         "${AnalysisActions.SUMMARIZE}/group_by" to R.string.analysis_param_summarize_group_by,
+        "${AnalysisActions.ELLIPSE}/group_by" to R.string.analysis_param_ellipse_group_by,
         "sum" to R.string.analysis_param_sum,
         "${AnalysisActions.CLUSTER}/metres" to R.string.analysis_param_cluster_metres,
         "least" to R.string.analysis_param_cluster_least,
