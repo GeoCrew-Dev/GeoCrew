@@ -112,6 +112,10 @@ class GraduatedStyleTest {
         // What there is, to change by hand: the first range's start, then each range's end.
         assertEquals(listOf("0", "2.5", "40"), boundsOf(made))
         assertEquals(emptyList<String>(), boundsOf(emptyList()))
+        // Shortened, the outer bounds still hold the least and the greatest value; plain ones stay as they are.
+        val long = listOf(StyleRange(-1.23456789, 0.3, red), StyleRange(0.3, 98765.4321, blue))
+        assertEquals(listOf("-1.23457", "0.3", "98765.5"), boundsOf(long))
+        assertEquals(listOf("0.3", "0.7"), boundsOf(listOf(StyleRange(0.3, 0.7, red))))
     }
 
     @Test
