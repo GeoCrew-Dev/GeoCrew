@@ -66,6 +66,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -304,6 +305,8 @@ fun LayersScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var layers by remember { mutableStateOf<List<LayerInfo>>(emptyList()) }
+    // Until the layers are read, which may wait for another action to end, the page does not say there are none.
+    var read by remember { mutableStateOf(false) }
     var tree by remember { mutableStateOf<List<TopNode>>(emptyList()) }
     // Groups are open until folded.
     val folded = remember { mutableStateMapOf<String, Boolean>() }
@@ -421,6 +424,7 @@ fun LayersScreen(
                 }
             }
         }
+        read = true
     }
 
     // A new layer from a template, or [like] another one: its fields, geometry type and CRS.
@@ -649,7 +653,9 @@ fun LayersScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState) {
-            if (layers.isEmpty()) {
+            if (layers.isEmpty() && !read) {
+                item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            } else if (layers.isEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.layers_none),
