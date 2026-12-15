@@ -1221,6 +1221,8 @@
     <string name="tool_left_out_not_transformed">换算不到这个坐标系</string>
     <string name="tool_left_out_small">整个要素都比给的面积小，去掉了</string>
     <string name="tool_left_out_short">线没有那么长</string>
+    <string name="tool_left_out_off_raster">在栅格的范围外</string>
+    <string name="tool_left_out_no_data">栅格在那里没有数值</string>
     <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_parallel">平行线</string>
@@ -1292,6 +1294,8 @@
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>
     <string name="analysis_param_contour_field">高程字段名</string>
+    <string name="analysis_sample">栅格取值到点</string>
+    <string name="analysis_param_sample_field">数值写进哪个字段</string>
     <string name="analysis_param_layer">图层</string>
     <string name="analysis_param_name">新图层的名字</string>
     <string name="analysis_param_buffer_metres">向外扩的距离</string>
