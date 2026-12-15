@@ -1316,6 +1316,9 @@
         <item quantity="one">%1$s: %2$d feature</item>
         <item quantity="other">%1$s: %2$d features</item>
     </plurals>
+    <string name="analysis_nearest">Nearest feature</string>
+    <string name="analysis_param_nearest_layer">Points to look from</string>
+    <string name="analysis_param_nearest_other">Layer to find the nearest in</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

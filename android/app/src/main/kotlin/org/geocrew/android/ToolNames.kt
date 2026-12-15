@@ -45,6 +45,7 @@ object ToolNames {
         AnalysisActions.FIELD_STATS to R.string.analysis_field_stats,
         AnalysisActions.SUMMARIZE to R.string.analysis_summarize,
         AnalysisActions.MEASURE to R.string.analysis_measure,
+        AnalysisActions.NEAREST to R.string.analysis_nearest,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -98,6 +99,8 @@ object ToolNames {
         "${AnalysisActions.SUMMARIZE}/area" to R.string.analysis_param_summarize_area,
         "${AnalysisActions.SUMMARIZE}/group_by" to R.string.analysis_param_summarize_group_by,
         "sum" to R.string.analysis_param_sum,
+        "${AnalysisActions.NEAREST}/layer" to R.string.analysis_param_nearest_layer,
+        "${AnalysisActions.NEAREST}/other" to R.string.analysis_param_nearest_other,
         "side" to R.string.analysis_param_side,
         "${AnalysisActions.SPLIT_BY_FIELD}/field" to R.string.analysis_param_split_field,
         "${AnalysisActions.SPLIT_BY_FIELD}/name" to R.string.analysis_param_split_name,
