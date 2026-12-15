@@ -1253,6 +1253,16 @@
     <string name="analysis_param_grid_metres">Side of each cell</string>
     <string name="tool_left_out_not_point">they are lines or areas, not points</string>
     <string name="tool_left_out_same_spot">at the same spot as a point before it</string>
+    <string name="analysis_single_parts">Single parts</string>
+    <string name="analysis_split_by_field">Split by field</string>
+    <string name="analysis_param_split_field">One layer for each value of</string>
+    <string name="analysis_param_split_name">New layer names start with</string>
+    <string name="tool_failed_too_many_layers">This field has more than 100 different values, too many layers to make one for each</string>
+    <string name="tool_left_out_blank">the field is empty</string>
+    <plurals name="tool_made_more">
+        <item quantity="one">New layers: %1$s and %2$d more</item>
+        <item quantity="other">New layers: %1$s and %2$d more</item>
+    </plurals>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>

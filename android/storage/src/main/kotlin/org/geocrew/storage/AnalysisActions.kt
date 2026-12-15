@@ -1,6 +1,8 @@
 package org.geocrew.storage
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -175,6 +177,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     gridLayer(project, layer, metres, p.text("name") ?: "${layer}_grid")
                 }
+                SINGLE_PARTS -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    singlePartsLayer(project, layer, p.text("name") ?: "${layer}_single")
+                }
+                SPLIT_BY_FIELD -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    splitByFieldLayers(project, layer, p.getValue("field").jsonPrimitive.content, p.text("name") ?: layer)
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -199,6 +209,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_CONTOURS, e.message ?: "no contours")
         } catch (e: TooManyVertices) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
+        } catch (e: TooManyLayers) {
+            return ActionResult.Failed(TOO_MANY_LAYERS, e.message ?: "too many layers")
         } catch (e: NotSameKind) {
             return ActionResult.Failed(NOT_SAME_KIND, e.message ?: "not the same kind")
         } catch (e: NotPoints) {
@@ -246,6 +258,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val MOVE = "analysis.move"
         const val THIESSEN = "analysis.thiessen"
         const val GRID = "analysis.grid"
+        const val SINGLE_PARTS = "analysis.single_parts"
+        const val SPLIT_BY_FIELD = "analysis.split_by_field"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -286,6 +300,9 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NOT_HEIGHTS = "not_heights"
         const val NO_CONTOURS = "no_contours"
         const val TOO_MANY = "too_many"
+
+        /** Splitting by a field would make more than [MAX_SPLIT_LAYERS] layers. */
+        const val TOO_MANY_LAYERS = "too_many_layers"
         const val SAME_LAYER = "same_layer"
         const val NOT_SAME_KIND = "not_same_kind"
         const val NOT_POINTS = "not_points"
@@ -298,7 +315,7 @@ class AnalysisActions(private val workspace: Workspace) {
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
-            NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
+            NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT,
         )
 
@@ -585,6 +602,28 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "工区范围", "metres": 500, "name": "工区网格"}""",
             ),
             spec(
+                SINGLE_PARTS, "Single parts",
+                "Adds a layer with each part of each saved feature of [layer] as a feature of its own, with its feature's values: " +
+                    "an area of several pieces becomes that many areas, each keeping its holes, named [name] (the layer's name and " +
+                    "_single unless given). Features with no position are left out",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地块", "name": "地块_单块"}""",
+            ),
+            spec(
+                SPLIT_BY_FIELD, "Split by field",
+                "Adds one layer for each value of field [field] among the saved features of [layer], named [name] (the layer's " +
+                    "name unless given), an underscore and the value, holding the features of that value with all the layer's " +
+                    "fields; the result names them all in layers. Features with no value are left out (blank). Refused (no_field) " +
+                    "for a field the layer lacks and (too_many_layers) for more than $MAX_SPLIT_LAYERS values",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "field"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "field": {"type": "string", "x-field-of": "layer"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "field": "岩性"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -607,11 +646,13 @@ class AnalysisActions(private val workspace: Workspace) {
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
-            THIESSEN to GEOMETRY, GRID to GEOMETRY, CONTOUR to ELEVATION,
+            THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
+            CONTOUR to ELEVATION,
         )
 
-        private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
+        private fun result(made: Made): Map<String, JsonElement> = buildMap {
             put(ToolResult.LAYER, JsonPrimitive(made.layer.name))
+            if (made.more.isNotEmpty()) put(ToolResult.LAYERS, JsonArray((listOf(made.layer) + made.more).map { JsonPrimitive(it.name) }))
             put(ToolResult.LEFT_OUT, JsonPrimitive(made.leftOut))
             made.why?.let { put(ToolResult.WHY, JsonPrimitive(it)) }
         }

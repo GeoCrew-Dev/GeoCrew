@@ -1200,6 +1200,15 @@
     <string name="analysis_param_grid_metres">格子边长</string>
     <string name="tool_left_out_not_point">是线或面，不是点</string>
     <string name="tool_left_out_same_spot">和前面的点在同一个位置</string>
+    <string name="analysis_single_parts">拆成单部分</string>
+    <string name="analysis_split_by_field">按字段拆分</string>
+    <string name="analysis_param_split_field">按哪个字段的值分成几个图层</string>
+    <string name="analysis_param_split_name">新图层名称的开头</string>
+    <string name="tool_failed_too_many_layers">这个字段的值有 100 种以上，一个值一个图层太多了</string>
+    <string name="tool_left_out_blank">字段是空的</string>
+    <plurals name="tool_made_more">
+        <item quantity="other">新图层：%1$s 等，另外还有 %2$d 个</item>
+    </plurals>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

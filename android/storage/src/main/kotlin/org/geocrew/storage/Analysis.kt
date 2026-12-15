@@ -27,9 +27,9 @@ class TooWide(val layer: String) : Exception("$layer reaches more than ${(Places
 /**
  * What a tool made: the new [layer], and how many saved features of the
  * layer it worked on were left out of it ([leftOut]) and why ([why], one of
- * [ToolResult]'s codes).
+ * [ToolResult]'s codes); [more] are further layers it made besides [layer].
  */
-data class Made(val layer: Project.Layer, val leftOut: Int = 0, val why: String? = null)
+data class Made(val layer: Project.Layer, val leftOut: Int = 0, val why: String? = null, val more: List<Project.Layer> = emptyList())
 
 /**
  * A projection in metres centred on [longitude], [latitude], where distances
