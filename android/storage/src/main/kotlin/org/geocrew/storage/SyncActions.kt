@@ -31,6 +31,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.action.Aside
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
@@ -66,6 +67,8 @@ class SyncActions(
     private val keyOf: (String) -> ServerKey = { Pins.keyOf(it) },
     // What else the phone keeps of a team, deleted with its sign-in when the phone is no longer in it: its chat (ADR 0022).
     private val forgetTeam: (projectId: String) -> Unit = {},
+    // The registry the actions run in: sync.now and sync.file wait on the server with its lock let go (ADR 0010).
+    private val lock: Aside = Aside.DIRECT,
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -253,11 +256,14 @@ class SyncActions(
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             val online = workspace.isOnline(project.name)
             remote {
-                val client = SyncClient(transport(account.server, account.pin))
+                // Each request waits with the lock let go; once it is back, the project must still be the one open (or
+                // the one a change of fields reopened it as).
+                var syncing: ProjectSync? = null
+                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { if (workspace.current !== (syncing?.project ?: project)) throw ProjectClosed() })
                 val info = client.info()
                 newerProtocol(info)?.let { return@remote it }
                 val ended = ArrayList<String>()
-                val sync = ProjectSync(project, client, account, changing(ended))
+                val sync = ProjectSync(project, client, account, changing(ended)).also { syncing = it }
                 // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
                 val team = keepTeam(project, client, account, info.version)
                 team?.let { keepRules(project, it, account) }
@@ -285,7 +291,14 @@ class SyncActions(
                     // No longer in the team (taken out, signed out, the workspace gone): an online project goes. Asked once
                     // more of the workspace itself first: a request within the sync may answer not_found for its own reasons.
                     val gone = e.code in GONE && online &&
-                        runCatching { client.workspace(account.workspace, account.token) }.exceptionOrNull().let { it is ServerError && it.code in GONE }
+                        try {
+                            client.workspace(account.workspace, account.token)
+                            false
+                        } catch (x: ProjectClosed) {
+                            throw x
+                        } catch (x: Exception) {
+                            x is ServerError && x.code in GONE
+                        }
                     if (gone) return@remote letGoOnline(project, REMOVED, "this phone is no longer in the team")
                     throw e
                 }
@@ -487,7 +500,8 @@ class SyncActions(
             if (!HASH.matches(sha)) return@SyncAction ActionResult.Failed(BAD_REQUEST, "file is a SHA-256 in lower-case hex")
             val type = p.text("type")!!
             remote {
-                when (ProjectSync(project, SyncClient(transport(account.server, account.pin)), account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
+                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { if (workspace.current !== project) throw ProjectClosed() })
+                when (ProjectSync(project, client, account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
                     Received.DONE -> ActionResult.Done(buildJsonObject { put("path", AttachmentFiles.fileOf(project.attachments, sha, type).path) })
                     Received.NOT_UPLOADED -> ActionResult.Failed(NOT_UPLOADED, "the file is not uploaded yet")
                     Received.BROKEN -> ActionResult.Failed(BROKEN, "what came is not the file its hash names")
@@ -1090,12 +1104,12 @@ class SyncActions(
     // pull to bring from the start (protocol v1 10.4), and the rows it no longer shows to go from the phone, before the
     // access is kept: whichever call comes to know it, the next sync compares with it.
     private fun keepTeam(project: Project, client: SyncClient, account: SyncAccount, serverVersion: String? = null, known: WorkspaceInfo? = null): Team? {
-        val ws = known ?: runCatching { client.workspace(account.workspace, account.token) }.getOrNull() ?: return null
+        val ws = known ?: unlessClosed { client.workspace(account.workspace, account.token) } ?: return null
         val last = accounts.teamOf(project.id)
         val fresh = last?.access?.takeIf { it.version == ws.accessVersion && last.leader == ws.leader } == null
-        val access = if (fresh) runCatching { client.access(account.workspace, account.token) }.getOrNull() ?: last?.access else last?.access
+        val access = if (fresh) unlessClosed { client.access(account.workspace, account.token) } ?: last?.access else last?.access
         val type = if ((fresh && access !== last?.access) || last?.type == null) {
-            runCatching { WorkspaceTypes.of(client.baseRole(account.workspace, account.token).permissions) ?: Team.CUSTOM }.getOrNull() ?: last?.type
+            unlessClosed { WorkspaceTypes.of(client.baseRole(account.workspace, account.token).permissions) ?: Team.CUSTOM } ?: last?.type
         } else {
             last.type
         }
@@ -1109,7 +1123,7 @@ class SyncActions(
 
     // The members' nicknames for conflict records, as the server lists them now; when that fails, the last ones stay.
     private fun keepNicknames(project: Project, client: SyncClient, account: SyncAccount) {
-        val members = runCatching { client.members(account.workspace, account.token) }.getOrNull() ?: return
+        val members = unlessClosed { client.members(account.workspace, account.token) } ?: return
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
     }
 
@@ -1126,6 +1140,8 @@ class SyncActions(
     // A call to the server: a refusal and a network failure each become a failure of the action, with what to tell the user.
     private inline fun remote(block: () -> ActionResult): ActionResult = try {
         block()
+    } catch (e: ProjectClosed) {
+        ActionResult.Failed(CLOSED, e.message ?: "the project was closed")
     } catch (e: ServerError) {
         ActionResult.Failed(e.code, e.message ?: "the server refused")
     } catch (e: Untrusted) {
@@ -1249,6 +1265,9 @@ class SyncActions(
         /** A failure: another field of the team's layer has the name (protocol v1 7.2). */
         const val NAME_TAKEN = "name_taken"
         const val UNSAVED = "unsaved"
+
+        /** A failure: the project was closed while the phone waited on the server; nothing more of it was touched. */
+        const val CLOSED = "closed"
         const val BAD_REQUEST = "invalid"
         const val GONE_MEMBER = "not_found"
         const val UNTRUSTED = "untrusted"

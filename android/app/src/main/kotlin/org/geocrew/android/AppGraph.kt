@@ -162,15 +162,16 @@ class AppGraph(private val app: Application) {
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
         // project's received ones go when it is put away.
-        val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"))
+        val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"), lock = registry)
         chat.actions.forEach(registry::register)
         projects.onPutAway = chat::putAway
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
+        // The team's server is waited on with the registry's lock let go: other actions go on meanwhile.
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
-        }).also {
+        }, lock = registry).also {
             it.actions.forEach(registry::register)
             // A copy of a team's project opened becomes a project of its own (ADR 0008).
             ws.afterOpen = it::adopt
