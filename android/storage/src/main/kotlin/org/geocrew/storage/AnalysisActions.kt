@@ -44,12 +44,20 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     bufferLayer(project, layer, metres, p.text("name") ?: "${layer}_buffer")
                 }
+                CLIP -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    clipLayer(project, layer, p.getValue("area").jsonPrimitive.content, p.text("name") ?: "${layer}_clip")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
             return ActionResult.Failed(NOTHING, e.message ?: "nothing to work on")
+        } catch (e: NotAreas) {
+            return ActionResult.Failed(NOT_AREAS, e.message ?: "no areas")
+        } catch (e: NothingInside) {
+            return ActionResult.Failed(NOTHING_INSIDE, e.message ?: "nothing inside")
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
@@ -62,6 +70,7 @@ class AnalysisActions(private val workspace: Workspace) {
 
     companion object {
         const val BUFFER = "analysis.buffer"
+        const val CLIP = "analysis.clip"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -75,7 +84,11 @@ class AnalysisActions(private val workspace: Workspace) {
         const val GEOLOGY = "geology"
         val GROUP_ORDER = listOf(OVERLAY, GEOMETRY, CHECK, STATISTICS, ELEVATION, GEOLOGY)
 
-        /** Failure codes: no project, no such layer or tool, unsaved edits, a number out of range, nothing to work on, too wide to measure, no CRS. */
+        /**
+         * Failure codes: no project, no such layer or tool, unsaved edits, a
+         * number out of range, nothing to work on, too wide to measure, no
+         * CRS, a layer to clip by with no areas, nothing within the areas.
+         */
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
         const val NO_TOOL = "no_tool"
@@ -84,6 +97,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NOTHING = "nothing"
         const val TOO_WIDE = "too_wide"
         const val NO_CRS = "no_crs"
+        const val NOT_AREAS = "not_areas"
+        const val NOTHING_INSIDE = "nothing_inside"
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area")
@@ -107,10 +122,22 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"layer": "野外点", "metres": 100, "name": "野外点_缓冲100米"}""",
             ),
+            spec(
+                CLIP, "Clip",
+                "Adds a layer: the saved features of [layer] that lie within the saved areas of [area], cut at their edges, keeping " +
+                    "their values, named [name] (numbered when taken; the layer's name and _clip unless given). Only the areas of [area] " +
+                    "clip; refused (not_areas) when it has none, and (nothing_inside) when nothing lies within. Features with no shape " +
+                    "are left out. Neither layer may have unsaved edits",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "area": {"type": "string", "x-layer": "area"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "断层", "area": "工作区", "name": "工作区内的断层"}""",
+            ),
         )
 
         /** Each tool's menu group. */
-        val GROUPS: Map<String, String> = mapOf(BUFFER to GEOMETRY)
+        val GROUPS: Map<String, String> = mapOf(BUFFER to GEOMETRY, CLIP to OVERLAY)
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
             put(ToolResult.LAYER, JsonPrimitive(made.layer.name))

@@ -13,6 +13,7 @@ import org.geocrew.storage.AnalysisActions
 object ToolNames {
     val TOOLS: Map<String, Int> = mapOf(
         AnalysisActions.BUFFER to R.string.analysis_buffer,
+        AnalysisActions.CLIP to R.string.analysis_clip,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -28,6 +29,7 @@ object ToolNames {
         "layer" to R.string.analysis_param_layer,
         "name" to R.string.analysis_param_name,
         "${AnalysisActions.BUFFER}/metres" to R.string.analysis_param_buffer_metres,
+        "${AnalysisActions.CLIP}/area" to R.string.analysis_param_clip_area,
     )
 
     val OPTIONS: Map<String, Int> = emptyMap()
