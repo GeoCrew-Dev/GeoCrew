@@ -76,6 +76,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?) {
         /** Left out as matching no feature of the layer it was joined to. */
         const val NO_MATCH = "no_match"
 
+        /** Left out as a line that does not end where it starts, so it closes round no area. */
+        const val NOT_CLOSED = "not_closed"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count

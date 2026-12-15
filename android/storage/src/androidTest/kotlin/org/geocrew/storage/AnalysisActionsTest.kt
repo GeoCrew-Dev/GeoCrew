@@ -450,4 +450,74 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NOT_LINES, failure(run(AnalysisActions.DENSIFY, """{"layer": "野外点", "metres": 10}""")))
         assertEquals(3, features(lines).size, "the layer stays as it is")
     }
+
+    @Test
+    fun centresEdgesAndRingsKeepHolesAsHoles() {
+        run(Workspace.CREATE, """{"name": "中心", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "界线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        val outer = "[[114.3001, 30.6002], [114.3014, 30.6002], [114.3014, 30.6015], [114.3001, 30.6015], [114.3001, 30.6002]]"
+        // The hole off to one corner and drawn the same way round as the outer ring.
+        val hole = "[[114.3002, 30.6003], [114.3006, 30.6003], [114.3006, 30.6007], [114.3002, 30.6007], [114.3002, 30.6003]]"
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [$outer, $hole]}, "properties": {"名称": "带洞"}}""")
+        // A hook: the 3 by 3 square less the piece x 1..3, y 1..2, in steps of 0.0001°.
+        val hook = listOf(0 to 0, 3 to 0, 3 to 1, 1 to 1, 1 to 2, 3 to 2, 3 to 3, 0 to 3, 0 to 0)
+            .joinToString { (x, y) -> "[${114.31 + x * 0.0001}, ${30.61 + y * 0.0001}]" }
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[$hook]]}, "properties": {"名称": "钩"}}""")
+        run(Editing.ADD, """{"layer": "地块", "properties": {"名称": "无图形"}}""")
+        run(Editing.START, """{"layer": "界线"}""")
+        run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.301, 30.6], [114.301, 30.601], [114.3, 30.6]]}, "properties": {"名称": "闭合"}}""")
+        run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.301, 30.6], [114.301, 30.601]]}, "properties": {"名称": "没闭合"}}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.001, 30.001]}}""")
+        run(Editing.SAVE_ALL)
+
+        val centres = output(run(AnalysisActions.CENTRES, """{"layer": "地块", "name": "中心"}"""))
+        assertEquals(1, centres.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.EMPTY, centres.getValue(ToolResult.WHY).jsonPrimitive.content)
+        // Worked by hand in degrees, which over 150 m differ from metres by a scale that changes less than 1e-5:
+        // the outer square (0.0013² at 114.30075, 30.60085) less the hole (0.0004² at 114.3004, 30.6005).
+        val a = 0.0013 * 0.0013
+        val h = 0.0004 * 0.0004
+        val (cx, cy) = positions(features("中心").single { value(it, "名称") == "带洞" }).single()
+        assertEquals((a * 114.30075 - h * 114.3004) / (a - h), cx, 1e-7)
+        assertEquals((a * 30.60085 - h * 30.6005) / (a - h), cy, 1e-7)
+        // The hook's middle is in the piece taken away (x = 9.5 / 7 steps, y = 1.5); the point on it is in the arm.
+        val (hx, hy) = positions(features("中心").single { value(it, "名称") == "钩" }).single()
+        assertEquals(114.31 + 9.5 / 7 * 0.0001, hx, 1e-8)
+        assertEquals(30.61 + 1.5 * 0.0001, hy, 1e-8)
+        output(run(AnalysisActions.CENTRES, """{"layer": "地块", "on_feature": true, "name": "落点"}"""))
+        val (ox, oy) = positions(features("落点").single { value(it, "名称") == "钩" }).single()
+        assertEquals(114.31 + 0.5 * 0.0001, ox, 1e-8, "the middle of the arm across at that height")
+        assertEquals(30.61 + 1.5 * 0.0001, oy, 1e-8)
+
+        val edges = output(run(AnalysisActions.AREA_TO_LINE, """{"layer": "地块", "name": "边"}"""))
+        assertEquals(1, edges.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        val holed = features("边").single { value(it, "名称") == "带洞" }.getValue("geometry").jsonObject
+        assertEquals("MultiLineString", holed.getValue("type").jsonPrimitive.content)
+        assertEquals(2, holed.getValue("coordinates").jsonArray.size, "the outer ring and the hole")
+        // And back: the hole is a hole again, not an area of its own.
+        output(run(AnalysisActions.LINE_TO_AREA, """{"layer": "边", "name": "还原"}"""))
+        val back = features("还原").single { value(it, "名称") == "带洞" }.getValue("geometry").jsonObject.getValue("coordinates").jsonArray
+        assertEquals(1, back.size, "one area")
+        fun ring(e: kotlinx.serialization.json.JsonElement) = e.jsonArray.map { it.jsonArray[0].jsonPrimitive.double to it.jsonArray[1].jsonPrimitive.double }
+        val drawn = Json.parseToJsonElement("[$outer, $hole]").jsonArray.map(::ring)
+        val made = back[0].jsonArray.map(::ring)
+        assertEquals(drawn.map { it.size }, made.map { it.size }, "the outer ring first, then the hole")
+        drawn.flatten().zip(made.flatten()).forEach { (d, m) ->
+            assertEquals(d.first, m.first, 1e-12)
+            assertEquals(d.second, m.second, 1e-12)
+        }
+        assertEquals(2, features("还原").size)
+
+        val rings = output(run(AnalysisActions.LINE_TO_AREA, """{"layer": "界线", "name": "围起来"}"""))
+        assertEquals(1, rings.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.NOT_CLOSED, rings.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(listOf("闭合"), features("围起来").map { value(it, "名称") })
+        assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.LINE_TO_AREA, """{"layer": "野外点"}""")))
+        assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.AREA_TO_LINE, """{"layer": "野外点"}""")))
+        assertEquals(3, features("地块").size, "the layer stays as it is")
+    }
 }
