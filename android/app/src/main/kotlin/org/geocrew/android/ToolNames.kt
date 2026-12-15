@@ -36,6 +36,7 @@ object ToolNames {
         AnalysisActions.SINGLE_PARTS to R.string.analysis_single_parts,
         AnalysisActions.SPLIT_BY_FIELD to R.string.analysis_split_by_field,
         AnalysisActions.REPROJECT to R.string.analysis_reproject,
+        AnalysisActions.PARALLEL to R.string.analysis_parallel,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -81,6 +82,8 @@ object ToolNames {
         "about_layer" to R.string.analysis_param_about_layer,
         "${AnalysisActions.GRID}/metres" to R.string.analysis_param_grid_metres,
         "${AnalysisActions.REPROJECT}/srs" to R.string.analysis_param_reproject_srs,
+        "${AnalysisActions.PARALLEL}/metres" to R.string.analysis_param_parallel_metres,
+        "side" to R.string.analysis_param_side,
         "${AnalysisActions.SPLIT_BY_FIELD}/field" to R.string.analysis_param_split_field,
         "${AnalysisActions.SPLIT_BY_FIELD}/name" to R.string.analysis_param_split_name,
         "raster" to R.string.analysis_param_raster,
@@ -96,6 +99,9 @@ object ToolNames {
         "${AnalysisActions.BOUNDS}/how/rotated" to R.string.analysis_option_bounds_rotated,
         "${AnalysisActions.BOUNDS}/how/hull" to R.string.analysis_option_bounds_hull,
         "${AnalysisActions.BOUNDS}/how/circle" to R.string.analysis_option_bounds_circle,
+        "side/both" to R.string.analysis_option_side_both,
+        "side/left" to R.string.analysis_option_side_left,
+        "side/right" to R.string.analysis_option_side_right,
     )
 
     /** Why a tool did not run, in words, by failure code; too_wide's words take the layer's name. */

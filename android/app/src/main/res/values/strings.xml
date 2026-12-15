@@ -1270,6 +1270,12 @@
     <string name="tool_failed_unknown_crs">This coordinate system can\'t be read</string>
     <string name="tool_left_out_not_transformed">they can\'t be put into this coordinate system</string>
     <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Use local conversion parameters where you need them exact.</string>
+    <string name="analysis_parallel">Parallel lines</string>
+    <string name="analysis_param_parallel_metres">How far from the line</string>
+    <string name="analysis_param_side">Which side, looking along the line</string>
+    <string name="analysis_option_side_both">Both sides</string>
+    <string name="analysis_option_side_left">Left</string>
+    <string name="analysis_option_side_right">Right</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
