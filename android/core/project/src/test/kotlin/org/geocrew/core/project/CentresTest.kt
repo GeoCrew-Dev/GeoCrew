@@ -1,0 +1,63 @@
+package org.geocrew.core.project
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+class CentresTest {
+    private fun g(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
+
+    @Test
+    fun anAreaWithAHoleFarFromZeroHasItsCentreOfArea() {
+        // Worked by hand: a 10 by 10 square (area 100, centre 5, 5) less a 2 by 2 hole
+        // (area 4, centre 2, 2) gives (500 - 8) / 96 = 5.125 each way. Both rings drawn
+        // the same way round and far from zero (a zone's metres), so neither the
+        // direction nor the size of the numbers may change it.
+        val x = 500000.0
+        val y = 3300000.0
+        val area = g(
+            """{"type": "Polygon", "coordinates": [
+              [[$x, $y], [${x + 10}, $y], [${x + 10}, ${y + 10}], [$x, ${y + 10}], [$x, $y]],
+              [[${x + 1}, ${y + 1}], [${x + 3}, ${y + 1}], [${x + 3}, ${y + 3}], [${x + 1}, ${y + 3}], [${x + 1}, ${y + 1}]]]}""",
+        )
+        val c = Centres.centre(area)!!
+        assertEquals(x + 5.125, c.x, 1e-9)
+        assertEquals(y + 5.125, c.y, 1e-9)
+        // It lies in the area, so the point on it is the same point.
+        assertEquals(c, Centres.on(area))
+    }
+
+    @Test
+    fun theCentreOfAHookLiesOutsideItAndThePointOnItIsInside() {
+        // A 3 by 3 square less the 2 by 1 piece x 1..3, y 1..2 (area 7):
+        // x = (9 * 1.5 - 2 * 2) / 7 = 9.5 / 7, y = 1.5, in the piece taken away.
+        val hook = g("""{"type": "Polygon", "coordinates": [[[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [3, 2], [3, 3], [0, 3], [0, 0]]]}""")
+        val c = Centres.centre(hook)!!
+        assertEquals(9.5 / 7, c.x, 1e-12)
+        assertEquals(1.5, c.y, 1e-12)
+        // Across at y = 1.5 the area runs from x = 0 to x = 1: its middle.
+        val on = Centres.on(hook)!!
+        assertEquals(0.5, on.x, 1e-12)
+        assertEquals(1.5, on.y, 1e-12)
+    }
+
+    @Test
+    fun linesGoByTheirLengthAndPointsByTheirMean() {
+        // Two pieces of 10: middles (5, 0) and (10, 5), so (7.5, 2.5); nearest on the line
+        // is 2.5 off on either piece, the first found kept.
+        val bend = g("""{"type": "LineString", "coordinates": [[0, 0], [10, 0], [10, 10]]}""")
+        assertEquals(Shapes.Xy(7.5, 2.5), Centres.centre(bend))
+        assertEquals(Shapes.Xy(7.5, 0.0), Centres.on(bend))
+        // One point far off pulls the mean; the point on it is the nearest real one.
+        val points = g("""{"type": "MultiPoint", "coordinates": [[0, 0], [4, 0], [100, 0]]}""")
+        assertEquals(104.0 / 3, Centres.centre(points)!!.x, 1e-12)
+        assertEquals(Shapes.Xy(4.0, 0.0), Centres.on(points))
+        // A line of one point repeated has no length: its point.
+        assertEquals(Shapes.Xy(2.0, 3.0), Centres.centre(g("""{"type": "LineString", "coordinates": [[2, 3], [2, 3]]}""")))
+        assertNull(Centres.centre(null))
+        assertNull(Centres.centre(g("""{"type": "Polygon", "coordinates": []}""")))
+    }
+}

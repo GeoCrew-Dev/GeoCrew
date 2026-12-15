@@ -1,0 +1,107 @@
+package org.geocrew.core.project
+
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlinx.serialization.json.JsonObject
+import org.geocrew.core.project.Shapes.Xy
+
+/**
+ * The middle of a shape, in the coordinates it is in (a projection in metres
+ * for a true one): of areas, the centre of their area (holes taken out); of
+ * lines, the centre of their length; of points, their mean. A shape of
+ * several kinds goes by its areas, else its lines.
+ */
+object Centres {
+    // Twice the signed area of a ring, by the shoelace formula.
+    private fun twiceArea(ring: List<Xy>): Double {
+        var sum = 0.0
+        for (i in 0 until ring.size - 1) sum += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y
+        return sum
+    }
+
+    /** The middle of [geometry]; null for one with no position, or areas of no area and lines of no length with no point. */
+    fun centre(geometry: JsonObject?): Xy? {
+        val areas = Shapes.areas(geometry)
+        if (areas.isNotEmpty()) {
+            var a = 0.0
+            var cx = 0.0
+            var cy = 0.0
+            for (rings in areas) {
+                rings.forEachIndexed { i, ring ->
+                    // Closed for the sum; the outer ring adds, each hole takes away, whichever way it is drawn.
+                    val r = if (ring.first() == ring.last()) ring else ring + ring.first()
+                    val twice = twiceArea(r)
+                    val sign = (if (i == 0) 1.0 else -1.0) * (if (twice < 0) -1.0 else 1.0)
+                    // Taken about the ring's first point, so large coordinates (metres in a zone) lose no digits.
+                    val o = r.first()
+                    for (k in 0 until r.size - 1) {
+                        val x0 = r[k].x - o.x
+                        val y0 = r[k].y - o.y
+                        val x1 = r[k + 1].x - o.x
+                        val y1 = r[k + 1].y - o.y
+                        val cross = x0 * y1 - x1 * y0
+                        a += sign * cross
+                        cx += sign * (x0 + x1 + 3 * o.x) * cross
+                        cy += sign * (y0 + y1 + 3 * o.y) * cross
+                    }
+                }
+            }
+            if (abs(a) > 0) return Xy(cx / (3 * a), cy / (3 * a))
+        }
+        val lines = Shapes.lines(geometry) + areas.flatten()
+        var length = 0.0
+        var lx = 0.0
+        var ly = 0.0
+        for (line in lines) for ((p, q) in line.zipWithNext()) {
+            val d = hypot(q.x - p.x, q.y - p.y)
+            length += d
+            lx += d * (p.x + q.x) / 2
+            ly += d * (p.y + q.y) / 2
+        }
+        if (length > 0) return Xy(lx / length, ly / length)
+        val points = Places.positions(geometry).map { Xy(it.first, it.second) }
+        if (points.isEmpty()) return null
+        return Xy(points.sumOf { it.x } / points.size, points.sumOf { it.y } / points.size)
+    }
+
+    /**
+     * A point of [geometry] near its middle that lies on it: for areas, the
+     * [centre] when that lies within them, else the middle of the widest
+     * stretch inside them along the line across at the centre's height (a
+     * crescent's centre lies outside it); for lines, the point of a line
+     * nearest the centre; for points, the one nearest it.
+     */
+    fun on(geometry: JsonObject?): Xy? {
+        val c = centre(geometry) ?: return null
+        val areas = Shapes.areas(geometry)
+        if (areas.isNotEmpty()) {
+            if (Shapes.inArea(c, geometry)) return c
+            // Where the line y = c.y crosses the edges, in order; inside between each pair, the widest pair wins.
+            val crossings = ArrayList<Double>()
+            for (ring in areas.flatten()) {
+                for ((p, q) in ring.zipWithNext()) if ((p.y > c.y) != (q.y > c.y)) crossings += p.x + (c.y - p.y) * (q.x - p.x) / (q.y - p.y)
+            }
+            crossings.sort()
+            val best = crossings.chunked(2).filter { it.size == 2 }.maxByOrNull { it[1] - it[0] }
+            if (best != null) return Xy((best[0] + best[1]) / 2, c.y)
+        }
+        val lines = Shapes.lines(geometry)
+        if (lines.isNotEmpty()) {
+            var nearest: Xy? = null
+            var distance = Double.POSITIVE_INFINITY
+            for (line in lines) for ((p, q) in if (line.size == 1) listOf(line[0] to line[0]) else line.zipWithNext()) {
+                val dx = q.x - p.x
+                val dy = q.y - p.y
+                val t = if (dx == 0.0 && dy == 0.0) 0.0 else (((c.x - p.x) * dx + (c.y - p.y) * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
+                val at = Xy(p.x + t * dx, p.y + t * dy)
+                val d = hypot(at.x - c.x, at.y - c.y)
+                if (d < distance) {
+                    distance = d
+                    nearest = at
+                }
+            }
+            return nearest
+        }
+        return Places.positions(geometry).map { Xy(it.first, it.second) }.minByOrNull { hypot(it.x - c.x, it.y - c.y) }
+    }
+}

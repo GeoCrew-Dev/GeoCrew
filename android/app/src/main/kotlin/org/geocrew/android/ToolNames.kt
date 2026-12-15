@@ -23,6 +23,9 @@ object ToolNames {
         AnalysisActions.SIMPLIFY to R.string.analysis_simplify,
         AnalysisActions.SMOOTH to R.string.analysis_smooth,
         AnalysisActions.DENSIFY to R.string.analysis_densify,
+        AnalysisActions.CENTRES to R.string.analysis_centres,
+        AnalysisActions.AREA_TO_LINE to R.string.analysis_area_to_line,
+        AnalysisActions.LINE_TO_AREA to R.string.analysis_line_to_area,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -51,6 +54,7 @@ object ToolNames {
         "${AnalysisActions.SIMPLIFY}/metres" to R.string.analysis_param_simplify_metres,
         "${AnalysisActions.DENSIFY}/metres" to R.string.analysis_param_densify_metres,
         "times" to R.string.analysis_param_smooth_times,
+        "on_feature" to R.string.analysis_param_on_feature,
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
@@ -77,6 +81,7 @@ object ToolNames {
         AnalysisActions.NO_MATCH to R.string.tool_failed_no_match,
         AnalysisActions.NO_FIELD to R.string.tool_failed_no_field,
         AnalysisActions.NOT_LINES to R.string.tool_failed_not_lines,
+        AnalysisActions.NO_LINES to R.string.tool_failed_no_lines,
     )
 
     /** The name of [tool]'s parameter [name]. */
