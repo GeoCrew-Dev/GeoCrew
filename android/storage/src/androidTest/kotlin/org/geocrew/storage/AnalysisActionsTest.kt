@@ -1297,4 +1297,42 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun pointsGoAlongLinesFromTheStartToTheEndAndAChainageIsPutOnlyOnLinesLongEnough() {
+        run(Workspace.CREATE, """{"name": "沿线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "剖面线"}""")
+        // 1000 m east, a repeated corner, then 70 m north: 1070 m; and a second line of 50 m.
+        run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[${metrePoint(0.0, 0.0)}], [${metrePoint(1000.0, 0.0)}], [${metrePoint(1000.0, 0.0)}], [${metrePoint(1000.0, 70.0)}]]}, "properties": {"名称": "长"}}""")
+        run(Editing.ADD, """{"layer": "剖面线", "geometry": {"type": "LineString", "coordinates": [[${metrePoint(0.0, 100.0)}], [${metrePoint(50.0, 100.0)}]]}, "properties": {"名称": "短"}}""")
+        run(Editing.ADD, """{"layer": "剖面线", "properties": {"名称": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val xy = { f: JsonObject -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double } }
+        val expected = { east: Double, north: Double -> metrePoint(east, north).split(", ").map { it.toDouble() } }
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val along = output(run(AnalysisActions.POINTS_ALONG, """{"layer": "剖面线", "metres": 300}"""))
+            assertEquals(1, along.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            val points = features(along.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            // By hand: 0, 300, 600, 900 and the end at 1070 on the long one; 0 and the end at 50 on the short one.
+            assertEquals(listOf("长", "长", "长", "长", "长", "短", "短"), points.map { value(it, "名称") })
+            val chainages = points.map { value(it, "里程_米")!!.toDouble() }
+            listOf(0.0, 300.0, 600.0, 900.0, 1070.0, 0.0, 50.0).zip(chainages).forEach { (want, got) -> assertEquals(want, got, 0.1) }
+            xy(points[2]).zip(expected(600.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-6) }
+            xy(points[4]).zip(expected(1000.0, 70.0)).forEach { (got, want) -> assertEquals(want, got, 1e-9) }
+
+            val at = output(run(AnalysisActions.CHAINAGE, """{"layer": "剖面线", "metres": 250}"""))
+            assertEquals(2, at.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.SHORT, at.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val placed = features(at.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("长"), placed.map { value(it, "名称") })
+            xy(placed[0]).zip(expected(250.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-6) }
+            assertEquals(AnalysisActions.NOTHING, failure(run(AnalysisActions.CHAINAGE, """{"layer": "剖面线", "metres": 5000}""")))
+            assertEquals(3, features("剖面线").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }

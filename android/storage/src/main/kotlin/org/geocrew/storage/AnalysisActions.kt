@@ -244,6 +244,18 @@ class AnalysisActions(private val workspace: Workspace) {
                         JsonObject(workspace.about() + result(made) + (ToolResult.FIGURES to JsonObject(mapOf("clusters" to JsonPrimitive(clusters.toString()))))),
                     )
                 }
+                POINTS_ALONG -> {
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    if (!(metres > 0)) return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0")
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    pointsAlongLayer(project, layer, metres, p.text("name") ?: "${layer}_points")
+                }
+                CHAINAGE -> {
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    if (!(metres >= 0 && metres.isFinite())) return ActionResult.Failed(OUT_OF_RANGE, "metres is 0 or more")
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    pointAtChainageLayer(project, layer, metres, p.text("name") ?: "${layer}_chainage")
+                }
                 LINE_LENGTH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val area = p.getValue("area").jsonPrimitive.content
@@ -375,6 +387,8 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CLUSTER = "analysis.cluster"
         const val ELLIPSE = "analysis.ellipse"
         const val LINE_LENGTH = "analysis.line_length"
+        const val POINTS_ALONG = "analysis.points_along"
+        const val CHAINAGE = "analysis.chainage"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -911,6 +925,33 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "metres": 200, "least": 3, "name": "采样点_聚类"}""",
             ),
             spec(
+                POINTS_ALONG, "Points along lines",
+                "Adds a layer of points: along each saved line of [layer] (each part of a multiline from its own start), " +
+                    "one at its start, one every [metres] metres and one at its end, with the line's values and how far along " +
+                    "it lies in metres in a field chainage_m or 里程_米 by the phone's language. Named [name] (the layer's name " +
+                    "and _points unless given). Measured flat in metres around the middle of the layer, refused (too_wide) past " +
+                    "500 km, the points put on the line as the layer draws it; points, areas and features with no shape are " +
+                    "counted; refused (too_many) past ${Contours.MAX_VERTICES} points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "default": 100},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "metres": 50, "name": "剖面线_每50米"}""",
+            ),
+            spec(
+                CHAINAGE, "Point at a chainage",
+                "Adds a layer of points: on each saved line of [layer] (each part of a multiline from its own start), the " +
+                    "place [metres] metres along it from its start, a horizontal distance measured flat on the map, not up and " +
+                    "down the slope, with the line's values and the chainage in a field chainage_m or 里程_米. Named [name] (the " +
+                    "layer's name and _chainage unless given). A line shorter than that is counted (short), as are points, areas " +
+                    "and features with no shape; refused (nothing_to_measure) when every line is shorter",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": 0},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "metres": 250, "name": "剖面线_水平250米"}""",
+            ),
+            spec(
                 LINE_LENGTH, "Line length in areas",
                 "Adds a layer: the features of [area] with their values and a field line_m or 线长_米 by the phone's " +
                     "language: the length in metres, on the ellipsoid, of the saved lines of [layer] within each area, the " +
@@ -975,7 +1016,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
-            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
+            REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION,
