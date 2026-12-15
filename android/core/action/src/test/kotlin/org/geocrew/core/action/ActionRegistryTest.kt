@@ -366,4 +366,22 @@ class ActionRegistryTest {
         val registry = ActionRegistry()
         assertFailsWith<IllegalStateException> { registry.aside { 1 } }
     }
+
+    // ADR 0010: stable to every caller, preview to the user and the AI, internal to the user alone.
+    @Test
+    fun eachStabilityOpensToTheCallersTheAdrNames() {
+        val open = Stability.entries.associateWith { s -> Caller.entries.filter { s.opensTo(it) }.toSet() }
+        assertEquals(Caller.entries.toSet(), open[Stability.STABLE])
+        assertEquals(setOf(Caller.USER, Caller.AI), open[Stability.PREVIEW])
+        assertEquals(setOf(Caller.USER), open[Stability.INTERNAL])
+    }
+
+    @Test
+    fun onlyASchemaWhoseTypeIsTheWordObjectIsAnObjectSchema() {
+        fun schema(s: String) = Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+        assertTrue(Schema.isObjectSchema(schema("""{"type": "object"}""")))
+        assertTrue(Schema.isObjectSchema(schema("""{"type": "object", "properties": {}}""")))
+        for (no in listOf("""{}""", """{"type": "array"}""", """{"type": "Object"}""", """{"type": ["object", "null"]}""", """{"type": null}""", """{"properties": {"a": {"type": "object"}}}"""))
+            assertFalse(Schema.isObjectSchema(schema(no)), no)
+    }
 }

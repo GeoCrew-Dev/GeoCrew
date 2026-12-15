@@ -69,4 +69,19 @@ class FieldOptionsTest {
     private class Changing(inner: FakeStore) : LayerStore by inner {
         override var fields: List<Field> = inner.fields
     }
+
+    // A field with a dropdown takes its options as written, an empty value, and nothing else: not a near miss, not a number, not a list.
+    @Test
+    fun aDropdownTakesItsOptionsExactlyAndAnEmptyValue() {
+        val lithology = Field("岩性", FieldType.STRING, options = listOf("灰岩", "砂岩", ""))
+        assertTrue(lithology.inOptions(JsonPrimitive("灰岩")))
+        assertTrue(lithology.inOptions(JsonPrimitive("")), "an empty option is an option")
+        assertTrue(lithology.inOptions(JsonNull))
+        assertFalse(lithology.inOptions(JsonPrimitive("灰岩 ")), "a trailing space is another word")
+        assertFalse(lithology.inOptions(JsonPrimitive("灰")))
+        assertFalse(lithology.inOptions(JsonPrimitive(7)))
+        assertFalse(lithology.inOptions(kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("灰岩")))))
+        assertTrue(Field("备注", FieldType.STRING).inOptions(JsonPrimitive(3.5)), "no options, anything")
+        assertFalse(Field("空", FieldType.STRING, options = emptyList()).inOptions(JsonPrimitive("灰岩")), "an empty list leaves nothing to pick")
+    }
 }
