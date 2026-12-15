@@ -1298,6 +1298,7 @@
     <string name="analysis_param_sample_field">数值写进哪个字段</string>
     <string name="analysis_slope">坡度坡向</string>
     <string name="analysis_profile">高程剖面</string>
+    <string name="analysis_zonal">按面统计高程</string>
     <string name="analysis_param_profile_metres">每隔多远取一个点（地图上的水平距离）</string>
     <string name="analysis_param_layer">图层</string>
     <string name="analysis_param_name">新图层的名字</string>
