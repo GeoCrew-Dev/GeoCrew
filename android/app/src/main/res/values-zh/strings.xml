@@ -1199,6 +1199,7 @@
     <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
     <string name="tool_failed_no_holes">没有要填的洞</string>
     <string name="tool_failed_no_small">没有比这小的面</string>
+    <string name="tool_failed_no_duplicates">没有重复的要素</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
     <string name="analysis_thiessen">泰森多边形</string>
     <string name="analysis_grid">生成网格</string>
@@ -1220,6 +1221,7 @@
     <string name="tool_failed_unknown_crs">读不懂这个坐标系</string>
     <string name="tool_left_out_not_transformed">换算不到这个坐标系</string>
     <string name="tool_left_out_small">整个要素都比给的面积小，去掉了</string>
+    <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_parallel">平行线</string>
     <string name="analysis_param_parallel_metres">离线多远</string>
@@ -1233,6 +1235,8 @@
     <string name="analysis_drop_small">去掉小面</string>
     <string name="analysis_param_fill_holes_below">只填比这小的洞（空着就全填）</string>
     <string name="analysis_param_drop_small_below">去掉比这小的面</string>
+    <string name="analysis_dedupe">去重</string>
+    <string name="analysis_param_dedupe_same_values">属性也一样才算重复</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

@@ -951,4 +951,36 @@ class AnalysisActionsTest {
         assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.FILL_HOLES, """{"layer": "野外点"}""")))
         assertEquals(4, features("地块").size, "the layer stays as it is")
     }
+
+    @Test
+    fun removingDuplicatesKeepsTheFirstAndEveryFeatureWithNoShape() {
+        run(Workspace.CREATE, """{"name": "去重", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val add = { x: String, n: String -> run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$x, 30.5]}, "properties": {"点名": "$n"}}""") }
+        add("114.123456789", "P1")
+        add("114.1234567890", "P1")
+        add("114.123456789", "P1b")
+        add("114.123456790", "P1")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "空"}}""")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "空"}}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.31, 30.6], [114.31, 30.61], [114.3, 30.6]]]}, "properties": {"名称": "三角"}}""")
+        // The same triangle drawn from another corner the other way round.
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.31, 30.61], [114.31, 30.6], [114.3, 30.6], [114.31, 30.61]]]}, "properties": {"名称": "三角"}}""")
+        run(Editing.SAVE_ALL)
+
+        val unique = output(run(AnalysisActions.DEDUPE, """{"layer": "采样点", "name": "不重复"}"""))
+        assertEquals(1, unique.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "only the same place with the same values")
+        assertEquals(ToolResult.DUPLICATE, unique.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(listOf("P1", "P1b", "P1", "空", "空"), features("不重复").map { value(it, "点名") }, "the first stays, a billionth of a degree off is another place, no shape all stay")
+        val placesOnly = output(run(AnalysisActions.DEDUPE, """{"layer": "采样点", "same_values": false, "name": "按位置"}"""))
+        assertEquals(2, placesOnly.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(listOf("P1", "P1", "空", "空"), features("按位置").map { value(it, "点名") })
+        assertEquals(1, features(output(run(AnalysisActions.DEDUPE, """{"layer": "地块"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content).size, "an area from another corner is the same area")
+        assertEquals(AnalysisActions.NO_DUPLICATES, failure(run(AnalysisActions.DEDUPE, """{"layer": "按位置"}""")))
+        assertEquals(6, features("采样点").size, "the layer stays as it is")
+    }
 }

@@ -108,6 +108,9 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, va
         /** Not copied: every area of the feature was under the size asked for. */
         const val SMALL = "small"
 
+        /** Not copied: the same as a feature before it. */
+        const val DUPLICATE = "duplicate"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count
