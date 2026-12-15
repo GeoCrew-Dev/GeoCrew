@@ -129,6 +129,12 @@ data class ToolResult(
         /** Left out for a line shorter than the distance asked for. */
         const val SHORT = "short"
 
+        /** Left out of the values for lying off the raster: kept with the value empty. */
+        const val OFF_RASTER = "off_raster"
+
+        /** Left out of the values for lying on a pixel with no data: kept with the value empty. */
+        const val NO_DATA = "no_data"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count

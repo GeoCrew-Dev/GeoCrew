@@ -1,0 +1,76 @@
+package org.geocrew.core.project
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import org.geocrew.core.project.Shapes.Xy
+
+class PixelsTest {
+    @Test
+    fun aPlaceFallsOnTheColumnAndLineTheGeotransformSaysEvenTurnedAndTiny() {
+        // North up, 0.001° pixels from 116, 40.005 down: 116.00175, 40.0037 is 1.75 across and 1.3 down.
+        val up = listOf(116.0, 0.001, 0.0, 40.005, 0.0, -0.001)
+        val p = assertNotNull(Pixels.of(up, 5, 5, 116.00175, 40.0037))
+        assertEquals(1.75, p.x, 1e-9)
+        assertEquals(1.3, p.y, 1e-9)
+        // The left and top edges are on the raster; just past the right and bottom ones is off it.
+        assertEquals(Xy(0.0, 0.0), Pixels.of(up, 5, 5, 116.0, 40.005))
+        assertNull(Pixels.of(up, 5, 5, 116.00501, 40.003))
+        assertNull(Pixels.of(up, 5, 5, 116.002, 39.99999))
+        // A point far off, one that is not a number and a geotransform that squashes everything onto a line.
+        assertNull(Pixels.of(up, 5, 5, -73.9, 40.7))
+        assertNull(Pixels.of(up, 5, 5, Double.NaN, 40.003))
+        assertNull(Pixels.of(listOf(0.0, 1.0, 2.0, 0.0, 0.5, 1.0), 5, 5, 1.0, 1.0))
+        assertNull(Pixels.of(listOf(0.0, 1.0, 0.0), 5, 5, 1.0, 1.0))
+
+        // Turned 30° with 7 m by 3 m pixels: the column and line found go back to the place by the geotransform itself.
+        val turned = listOf(500_000.3, 6.0621778, 1.5, 4_400_000.7, 3.5, -2.5980762)
+        for ((x, y) in listOf(500_010.0 to 4_400_001.0, 500_026.749 to 4_399_999.689)) {
+            val q = assertNotNull(Pixels.of(turned, 100, 100, x, y), "$x, $y")
+            assertEquals(x, turned[0] + q.x * turned[1] + q.y * turned[2], 1e-6)
+            assertEquals(y, turned[3] + q.x * turned[4] + q.y * turned[5], 1e-6)
+        }
+        // Pixels a nanometre across far from 0 still place to a part of a pixel.
+        val tiny = listOf(1_000.0, 1e-9, 0.0, 2_000.0, 0.0, -1e-9)
+        assertEquals(2.5, assertNotNull(Pixels.of(tiny, 10, 10, 1_000.0 + 2.5e-9, 2_000.0 - 1e-9)).x, 1e-3)
+    }
+
+    @Test
+    fun theMiddleOfAPixelIsHalfAPixelInFromItsCorner() {
+        val up = listOf(116.0, 0.001, 0.0, 40.005, 0.0, -0.001)
+        assertEquals(116.0025, Pixels.centre(up, 2, 0).x, 1e-12)
+        assertEquals(40.0045, Pixels.centre(up, 2, 0).y, 1e-12)
+    }
+
+    @Test
+    fun bilinearValuesFollowAPlaneInsideAndLieLevelAtTheEdgesAndKeepClearOfMissingPixels() {
+        // The pixels of a plane, height 3 a column and 7 a line from 2 at the first pixel's middle. Bilinear weighing
+        // gives a plane back exactly, so inside the expected value is the plane at the place less half a pixel each way.
+        val plane = { c: Int, l: Int -> 2.0 + 3.0 * c + 7.0 * l }
+        fun expected(column: Double, line: Double) = 2.0 + 3.0 * (column - 0.5) + 7.0 * (line - 0.5)
+        for ((c, l) in listOf(1.75 to 1.3, 0.5 to 0.5, 3.99 to 2.01, 2.5 to 3.5, 1.0 to 4.0)) {
+            assertEquals(expected(c, l), assertNotNull(Pixels.bilinear(c, l, 5, 5, plane)), 1e-9, "$c, $l")
+        }
+        // Within half a pixel of the left edge, the edge column stands in for the one past it: level across.
+        assertEquals(expected(0.5, 2.5), Pixels.bilinear(0.1, 2.5, 5, 5, plane)!!, 1e-9)
+        assertEquals(expected(4.5, 4.5), Pixels.bilinear(4.9, 4.99, 5, 5, plane)!!, 1e-9)
+        assertEquals(listOf(4 to 4), Pixels.around(4.9, 4.99, 5, 5))
+        assertEquals(listOf(1 to 0, 2 to 0, 1 to 1, 2 to 1), Pixels.around(1.75, 1.3, 5, 5))
+        // Off the raster: none.
+        assertNull(Pixels.bilinear(5.0, 1.0, 5, 5, plane))
+        assertNull(Pixels.bilinear(-0.01, 1.0, 5, 5, plane))
+
+        // A pixel with no data at 2, 1: a place in it has no value; one next to it takes its own pixel's value as it is.
+        val holed = { c: Int, l: Int -> if (c == 2 && l == 1) null else plane(c, l) }
+        assertNull(Pixels.bilinear(2.5, 1.5, 5, 5, holed))
+        assertEquals(plane(1, 1), Pixels.bilinear(1.75, 1.3, 5, 5, holed))
+        // Far from the hole the weighing goes on as before.
+        assertEquals(expected(3.9, 3.9), Pixels.bilinear(3.9, 3.9, 5, 5, holed)!!, 1e-9)
+
+        // Very small heights (a millionth of a millimetre a pixel) and a one-pixel raster.
+        val small = { c: Int, l: Int -> 1e-9 * (c + l) }
+        assertEquals(1e-9 * (1.25 + 0.8), Pixels.bilinear(1.75, 1.3, 5, 5, small)!!, 1e-18)
+        assertEquals(42.0, Pixels.bilinear(0.9, 0.1, 1, 1) { _, _ -> 42.0 })
+    }
+}

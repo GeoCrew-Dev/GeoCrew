@@ -1437,4 +1437,63 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun rasterValuesAreWeighedFromTheFourPixelsRoundEachPointAndPointsOffTheRasterOrOnNoDataKeepAnEmptyValue() {
+        // Stored 10 a column and 100 a row down (the last column 45, not 40), scale 0.1 and offset 100 in GDAL's side file,
+        // and no data in the bottom left pixel. Every expected value is worked out by hand from the pixel middles: a place
+        // at column c, line l (from the top left) is weighed between the pixels whose middles are at c - 0.5 and l - 0.5.
+        val dem = File(outside, "取值.asc")
+        val rows = (0..4).joinToString("") { r -> (0..4).joinToString(" ") { c -> if (c == 0 && r == 4) "-9999" else if (c == 4) "${45 + 100 * r}" else "${10 * c + 100 * r}" } + "\n" }
+        dem.writeText("ncols 5\nnrows 5\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\nNODATA_value -9999\n$rows")
+        File(outside, "取值.prj").writeText(
+            """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
+        )
+        File(outside, "取值.asc.aux.xml").writeText("<PAMDataset><PAMRasterBand band=\"1\"><Offset>100</Offset><Scale>0.1</Scale></PAMRasterBand></PAMDataset>")
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "取值", "language": "zh"}""")
+            run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}""")
+            run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "采样点", "name": "高程", "type": "string"}""")
+            run(Editing.START, """{"layer": "采样点"}""")
+            for ((name, xy) in listOf(
+                // Column 1.75, line 1.3: between stored 10, 20, 110 and 120 at 0.25 across and 0.8 down, 92.5, so 109.25 m
+                // (the pixel it lies in alone would say 111).
+                "甲" to "116.00175, 40.0037",
+                // Column 3.9, line 2.5: on the middle row between 230 and 245 at 0.4, 236, so 123.6 m.
+                "乙" to "116.0039, 40.0025",
+                // Column 1.2, line 4.6: the pixel to its left has no data, so its own pixel's 410 as it is, 141 m.
+                "丙" to "116.0012, 40.0004",
+                // In the pixel with no data, and far off the raster: kept with no value.
+                "丁" to "116.0005, 40.0005",
+                "远" to "-73.9, 40.7",
+                // Column 4.9, line 0.2: within half a pixel of the top right corner, level with that pixel's 45, so 104.5 m.
+                "角" to "116.0049, 40.0048",
+            )) {
+                run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [$xy]}, "properties": {"点名": "$name"}}""")
+            }
+            run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "无形"}}""")
+            run(Editing.SAVE_ALL)
+            run(Workspace.LAYER_CREATE, """{"name": "测线", "language": "zh", "template": "field-line"}""")
+            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.SAMPLE, """{"layer": "测线", "raster": "取值"}""")))
+
+            val about = output(run(AnalysisActions.SAMPLE, """{"layer": "采样点", "raster": "取值", "field": "高程"}"""))
+            assertEquals("采样点_取值", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "off the raster, no data, no shape")
+            assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("采样点_取值").associateBy { value(it, "点名") }
+            assertEquals(setOf("甲", "乙", "丙", "丁", "远", "角"), made.keys, "the one with no shape left out")
+            val expected = mapOf("甲" to 109.25, "乙" to 123.6, "丙" to 141.0, "角" to 104.5)
+            for ((name, height) in expected) assertEquals(height, value(made.getValue(name), "高程2")!!.toDouble(), 1e-6, name)
+            assertNull(value(made.getValue("丁"), "高程2"))
+            assertNull(value(made.getValue("远"), "高程2"))
+            assertNull(value(made.getValue("甲"), "高程"), "the layer's own field stays its own")
+            assertEquals(7, features("采样点").size, "the layer stays as it is")
+            assertTrue(dem.exists(), "the raster's file is only read")
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

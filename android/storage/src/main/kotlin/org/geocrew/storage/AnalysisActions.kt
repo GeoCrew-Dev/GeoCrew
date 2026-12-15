@@ -315,6 +315,11 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(interval > 0 && interval.isFinite())) return ActionResult.Failed(OUT_OF_RANGE, "interval is more than 0")
                     contourLayer(project, raster, interval, p.text("field") ?: "elevation", p.text("name") ?: "${raster}_contours")
                 }
+                SAMPLE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val raster = p.getValue("raster").jsonPrimitive.content
+                    sampleLayer(project, layer, raster, p.text("field") ?: raster, p.text("name") ?: "${layer}_${raster}")
+                }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
         } catch (e: TooWide) {
@@ -376,6 +381,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val BUFFER = "analysis.buffer"
         const val CLIP = "analysis.clip"
         const val CONTOUR = "analysis.contour"
+        const val SAMPLE = "analysis.sample"
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1079,6 +1085,21 @@ class AnalysisActions(private val workspace: Workspace) {
                     "name": {"type": "string"}}}""",
                 """{"raster": "高程", "interval": 20, "field": "高程", "name": "等高线20米"}""",
             ),
+            spec(
+                SAMPLE, "Raster value to points",
+                "Adds a layer of points: each point of [layer] with its fields and the value of raster [raster] (a single band, such " +
+                    "as a DEM, its scale and offset applied) at its place in field [field] (the raster's name unless given; numbered " +
+                    "when the layer has it), weighed from the four pixels round the place (bilinear); next to a pixel with no data, " +
+                    "the value of the pixel it is in. Named [name] (the layer's and raster's names unless given). Points off the raster " +
+                    "(off_raster) or on a pixel with no data (no_data) keep an empty value and are counted; lines and areas are left " +
+                    "out (not_point). Refused (not_points) for a layer with no points and (not_heights) for a raster of colours",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "field": {"type": "string"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "raster": "高程", "field": "高程", "name": "采样点_高程"}""",
+            ),
         )
 
         /** Each tool's menu group. */
@@ -1092,7 +1113,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */

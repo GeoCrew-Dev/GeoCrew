@@ -55,6 +55,7 @@ object ToolNames {
         AnalysisActions.CROSSINGS to R.string.analysis_crossings,
         AnalysisActions.PUSH to R.string.analysis_push,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
+        AnalysisActions.SAMPLE to R.string.analysis_sample,
     )
 
     val GROUPS: Map<String, Int> = mapOf(
@@ -129,6 +130,7 @@ object ToolNames {
         "raster" to R.string.analysis_param_raster,
         "${AnalysisActions.CONTOUR}/interval" to R.string.analysis_param_contour_interval,
         "${AnalysisActions.CONTOUR}/field" to R.string.analysis_param_contour_field,
+        "${AnalysisActions.SAMPLE}/field" to R.string.analysis_param_sample_field,
     )
 
     val OPTIONS: Map<String, Int> = mapOf(
