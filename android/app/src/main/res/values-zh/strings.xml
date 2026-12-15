@@ -1279,6 +1279,10 @@
     <string name="analysis_chainage">按里程放点</string>
     <string name="analysis_param_points_along_metres">每隔多远放一个点</string>
     <string name="analysis_param_chainage_metres">沿线多远（地图上的水平距离）</string>
+    <string name="analysis_snap">点投到线</string>
+    <string name="analysis_crossings">线交点</string>
+    <string name="analysis_param_snap_other">投到哪个线图层</string>
+    <string name="analysis_param_crossings_other">和哪个线图层求交点（不选就是图层里的线互相求）</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

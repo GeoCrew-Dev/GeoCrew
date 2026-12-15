@@ -1335,4 +1335,62 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(before)
         }
     }
+
+    @Test
+    fun pointsGoOntoTheNearestLineAndLinesMeetWhereTheyCrossOrTouch() {
+        run(Workspace.CREATE, """{"name": "投点", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "剖面线", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "断层", "language": "zh", "template": "field-line"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        val line = { layer: String, a: String, b: String, n: String -> run(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "LineString", "coordinates": [[$a], [$b]]}, "properties": {"名称": "$n"}}""") }
+        run(Editing.START, """{"layer": "剖面线"}""")
+        line("剖面线", metrePoint(0.0, 0.0), metrePoint(1000.0, 0.0), "甲")
+        line("剖面线", metrePoint(0.0, 500.0), metrePoint(1000.0, 500.0), "乙")
+        run(Editing.START, """{"layer": "断层"}""")
+        // Two that cross at (50, 50), each touching 甲 at an end; one far from everything.
+        line("断层", metrePoint(0.0, 0.0), metrePoint(100.0, 100.0), "F1")
+        line("断层", metrePoint(0.0, 100.0), metrePoint(100.0, 0.0), "F2")
+        line("断层", metrePoint(3000.0, 3000.0), metrePoint(3010.0, 3020.0), "远")
+        run(Editing.ADD, """{"layer": "断层", "properties": {"名称": "空"}}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        val point = { east: Double, north: Double, n: String -> run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [${metrePoint(east, north)}]}, "properties": {"点名": "$n"}}""") }
+        point(400.0, -30.0, "P1")
+        point(300.0, 480.0, "P2")
+        point(-100.0, 0.0, "P3")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "空"}}""")
+        run(Editing.SAVE_ALL)
+        val xy = { f: JsonObject -> f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double } }
+        val expected = { east: Double, north: Double -> metrePoint(east, north).split(", ").map { it.toDouble() } }
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            val snapped = output(run(AnalysisActions.SNAP, """{"layer": "采样点", "other": "剖面线"}"""))
+            assertEquals(1, snapped.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            val on = features(snapped.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("P1", "P2", "P3"), on.map { value(it, "点名") })
+            assertEquals(listOf("甲", "乙", "甲"), on.map { value(it, "剖面线_名称") })
+            // By hand: P1 400 m along 甲, 30 m off; P2 300 m along 乙, 20 m off; P3 before 甲's start, 100 m from it.
+            listOf(400.0, 300.0, 0.0).zip(on.map { value(it, "里程_米")!!.toDouble() }).forEach { (want, got) -> assertEquals(want, got, 0.05) }
+            listOf(30.0, 20.0, 100.0).zip(on.map { value(it, "离线_米")!!.toDouble() }).forEach { (want, got) -> assertEquals(want, got, 0.05) }
+            xy(on[0]).zip(expected(400.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-6) }
+            xy(on[2]).zip(expected(0.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-12) }
+
+            val among = output(run(AnalysisActions.CROSSINGS, """{"layer": "断层"}"""))
+            assertEquals(1, among.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            val crossed = features(among.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("F1" to "F2"), crossed.map { value(it, "名称") to value(it, "断层_名称") })
+            xy(crossed[0]).zip(expected(50.0, 50.0)).forEach { (got, want) -> assertEquals(want, got, 1e-9) }
+
+            val withOther = features(output(run(AnalysisActions.CROSSINGS, """{"layer": "断层", "other": "剖面线", "name": "交点"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(listOf("F1" to "甲", "F2" to "甲"), withOther.map { value(it, "名称") to value(it, "剖面线_名称") })
+            xy(withOther[0]).zip(expected(0.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 0.0) }
+            xy(withOther[1]).zip(expected(100.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 0.0) }
+            // 甲 and 乙 run side by side and never meet.
+            assertEquals(AnalysisActions.NOTHING, failure(run(AnalysisActions.CROSSINGS, """{"layer": "剖面线"}""")))
+            assertEquals(4, features("断层").size)
+            assertEquals(4, features("采样点").size)
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
 }
