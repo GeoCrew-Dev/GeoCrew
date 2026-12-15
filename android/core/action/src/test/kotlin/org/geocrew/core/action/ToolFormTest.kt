@@ -231,4 +231,35 @@ class ToolFormTest {
         assertEquals(0, of("""{"layer": "a", "layers": [1, null, {}]}""").more)
         assertEquals(1, of("""{"layer": "a", "layers": ["a", 7, "b"]}""").more)
     }
+
+    @Test
+    fun aCrsSlotStartsAtItsDefaultAndTakesAnyDefinition() {
+        val form = ToolForm(
+            spec(
+                """{"type": "object", "required": ["layer", "srs"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "srs": {"type": "string", "x-crs": true, "default": "EPSG:4490"},
+                    "other": {"type": "string", "x-crs": false}}}""",
+            ),
+            layers,
+        )
+        assertEquals(ToolForm.CrsSlot("srs", true), form.slots[1])
+        assertTrue(form.slots[2] is ToolForm.TextSlot, "x-crs false is plain text")
+        val start = form.start()
+        assertEquals("EPSG:4490", start["srs"])
+        // A PROJ string is taken as it is, spaces inside and all; an empty one is missing.
+        val proj = "+proj=tmerc +lat_0=0 +lon_0=114 +k=1 +x_0=500000 +y_0=0 +ellps=GRS80 +units=m +no_defs"
+        assertEquals(proj, form.params(start + ("srs" to " $proj "))!!["srs"]!!.let { (it as JsonPrimitive).content })
+        assertEquals(Problem.MISSING, form.problem(form.slots[1], start + ("srs" to "  ")))
+        assertNull(form.params(start + ("srs" to "")))
+    }
+
+    @Test
+    fun aToolsResultSaysWhenItIsOnlyAnEstimate() {
+        val asked = Json.parseToJsonElement("""{"layer": "点", "srs": "EPSG:2383"}""").jsonObject
+        fun of(output: String) = ToolResult.of(Json.parseToJsonElement(output), asked)
+        assertTrue(of("""{"layer": "点_2383", "estimate": true}""").estimate)
+        assertEquals(false, of("""{"layer": "点_2383", "estimate": "true"}""").estimate, "text is no flag")
+        assertEquals(false, of("""{"layer": "点_2383"}""").estimate)
+    }
 }

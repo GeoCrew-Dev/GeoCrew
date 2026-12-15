@@ -759,4 +759,45 @@ class AnalysisActionsTest {
         assertEquals(7, features("采样点").size, "the layer stays as it is")
         assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.SPLIT_BY_FIELD, """{"layer": "采样点", "field": "岩性"}""")))
     }
+
+    @Test
+    fun reprojectingKeepsHeightsAndSaysWhenBeijingOrXianMakeItAnEstimate() {
+        run(Workspace.CREATE, """{"name": "换坐标", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.0, 30.0, 52.5]}, "properties": {"点名": "中央经线上"}}""")
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "没图形"}}""")
+        run(Editing.SAVE_ALL)
+
+        val gauss = output(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:4547"}"""))
+        assertEquals("采样点_4547", gauss.getValue(ToolResult.LAYER).jsonPrimitive.content)
+        assertEquals(0, gauss.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the one with no shape goes along")
+        assertEquals(null, gauss[ToolResult.ESTIMATE], "CGCS2000 to CGCS2000: exact")
+        val moved = features("采样点_4547")
+        assertEquals(listOf("中央经线上", "没图形"), moved.map { value(it, "点名") })
+        val at = moved[0].getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        // On the zone's central meridian 114° E: easting 500 000 m; northing the GRS80 meridian arc to 30° N,
+        // 3 320 113.398 m by integrating a(1 − e²) / (1 − e² sin²φ)^1.5 from 0 to 30°.
+        assertEquals(500000.0, at[0], 1e-3)
+        assertEquals(3320113.398, at[1], 1e-2)
+        assertEquals(52.5, at[2], 1e-9, "the height stays")
+
+        // From Xian 1980's Gauss zone (EPSG:2383, CM 114° E) back to CGCS2000: only an estimate, from the source's side too.
+        importRows(
+            workspace.current!!, "POINT", "EPSG:2383",
+            listOf(org.geocrew.core.edit.Field("名称", org.geocrew.core.edit.FieldType.STRING)),
+            listOf(Json.parseToJsonElement("""{"type": "Point", "coordinates": [500000.0, 3320000.0]}""").jsonObject to mapOf("名称" to JsonPrimitive("西安80点"))),
+            "旧图",
+        )
+        val back = output(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "srs": "EPSG:4490", "name": "旧图_2000"}"""))
+        assertEquals(true, back.getValue(ToolResult.ESTIMATE).jsonPrimitive.content.toBoolean())
+        // Into another Xian 1980 CRS: one datum, exact.
+        val same = output(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "srs": "EPSG:4610"}"""))
+        assertEquals(null, same[ToolResult.ESTIMATE])
+        assertEquals(114.0, positions(features(same.getValue(ToolResult.LAYER).jsonPrimitive.content).single()).single().first, 1e-6)
+
+        assertEquals(AnalysisActions.SAME_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:4490"}""")))
+        assertEquals(AnalysisActions.UNKNOWN_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:99999999"}""")))
+        assertEquals(2, features("采样点").size, "the layer stays as it is")
+    }
 }

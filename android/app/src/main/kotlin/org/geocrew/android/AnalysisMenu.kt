@@ -95,5 +95,6 @@ fun AnalysisDialog(
         onDismiss = onDismiss,
         label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
         option = { name, value -> ToolNames.option(spec.id, name, value)?.let { stringResource(it) } ?: value },
+        crsField = { label, srs, pick -> CrsField(graph, srs, pick, label = label) },
     )
 }
