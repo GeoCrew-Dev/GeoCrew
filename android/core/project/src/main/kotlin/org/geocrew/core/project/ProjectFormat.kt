@@ -62,6 +62,14 @@ object ProjectFormat {
     const val STYLE_SCHEMA = "CREATE TABLE IF NOT EXISTS $STYLE_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, style TEXT NOT NULL)"
 
     /**
+     * Each layer's filter (ADR 0007): one SQLite expression on its table,
+     * true for the features shown. Like the display, kept on this phone and
+     * not synced; made when the first filter is set.
+     */
+    const val FILTER_TABLE = "geocrew_layer_filter"
+    const val FILTER_SCHEMA = "CREATE TABLE IF NOT EXISTS $FILTER_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, expression TEXT NOT NULL)"
+
+    /**
      * Rasters shown under the layers (GeoTIFF and the like), kept where they
      * are, as QGIS keeps them, and not synced with the team: each with a
      * stable id, a name in the project, its path (from the project's folder
