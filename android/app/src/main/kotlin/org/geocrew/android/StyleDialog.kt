@@ -642,7 +642,7 @@ fun StyleDialog(
             when (mode) {
                 StyleMode.CATEGORIZED -> {
                     val chosen = field
-                    FieldChips(fields, chosen) { if (it != chosen) categorize(it) }
+                    StyleField(fields, chosen) { if (it != chosen) categorize(it) }
                     classes.forEachIndexed { i, c ->
                         // A point's or a line's class can be drawn bigger or smaller than the rest; an area's keeps its outline.
                         val resize: (() -> Unit)? = if (point || !area) {
@@ -666,7 +666,7 @@ fun StyleDialog(
                 }
                 StyleMode.GRADUATED -> {
                     val chosen = number
-                    FieldChips(numbers, chosen) {
+                    StyleField(numbers, chosen) {
                         if (it != chosen) {
                             number = it
                             // Bounds typed for another field mean nothing for this one.
@@ -761,11 +761,12 @@ fun StyleDialog(
             if (collection != null) {
                 // Which field labels the features: the name field until another is chosen, or none.
                 val labelled = labelField(LayerStyle(color, label = label), collection)
-                Text(stringResource(R.string.style_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = labelled == null, onClick = { label = "" }, label = { Text(stringResource(R.string.style_label_none)) })
-                    for (f in fields) FilterChip(selected = f == labelled, onClick = { label = f }, label = { Text(f) })
-                }
+                // "None": no field labels them.
+                Spacer(Modifier.height(12.dp))
+                PickList(
+                    stringResource(R.string.style_label), fields, labelled ?: "", required = false,
+                    empty = stringResource(R.string.filter_no_fields), none = stringResource(R.string.style_label_none),
+                ) { label = it }
                 if (labelled != null) {
                     // How big the labels are, and their colour.
                     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -880,13 +881,11 @@ private sealed interface Pick {
     data object RampEnd : Pick
 }
 
-// The fields to choose from, [chosen] marked.
+// The field that colours the features, [chosen] shown, picked from a list as a tool's field is.
 @Composable
-private fun FieldChips(fields: List<String>, chosen: String?, onChoose: (String) -> Unit) {
-    Text(stringResource(R.string.style_field), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (f in fields) FilterChip(selected = f == chosen, onClick = { onChoose(f) }, label = { Text(f) })
-    }
+private fun StyleField(fields: List<String>, chosen: String?, onChoose: (String) -> Unit) {
+    Spacer(Modifier.height(12.dp))
+    PickList(stringResource(R.string.style_field), fields, chosen ?: "", required = true, empty = stringResource(R.string.filter_no_fields), onPick = onChoose)
     Spacer(Modifier.height(8.dp))
 }
 
