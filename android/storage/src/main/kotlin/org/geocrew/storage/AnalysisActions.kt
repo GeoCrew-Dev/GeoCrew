@@ -137,6 +137,30 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (how == SPLIT_POINTS && points == null) return ActionResult.Failed(NO_LAYER, "points names the layer of points to cut at")
                     splitLinesLayer(project, layer, how, metres, points, within, p.text("name") ?: "${layer}_split")
                 }
+                BOUNDS -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val how = p.text("how") ?: BOUNDS_BOX
+                    if (how !in listOf(BOUNDS_BOX, BOUNDS_ROTATED, BOUNDS_HULL, BOUNDS_CIRCLE)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "how is box, rotated, hull or circle")
+                    }
+                    val whole = (p["whole"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    boundsLayer(project, layer, how, whole, p.text("name") ?: "${layer}_$how")
+                }
+                MOVE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    fun number(key: String, default: Double) = (p[key] as? JsonPrimitive)?.doubleOrNull ?: default
+                    val east = number("east", 0.0)
+                    val north = number("north", 0.0)
+                    val degrees = number("degrees", 0.0)
+                    val scale = number("scale", 1.0)
+                    if (!(kotlin.math.abs(east) <= MAX_BUFFER_METRES && kotlin.math.abs(north) <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "east and north are at most ${MAX_BUFFER_METRES.toInt()} either way")
+                    }
+                    if (!(degrees >= -360 && degrees <= 360)) return ActionResult.Failed(OUT_OF_RANGE, "degrees is -360 to 360")
+                    if (!(scale > 0 && scale <= MAX_SCALE)) return ActionResult.Failed(OUT_OF_RANGE, "scale is more than 0 and at most $MAX_SCALE")
+                    val aboutLayer = (p["about_layer"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    moveLayer(project, layer, east, north, degrees, scale, aboutLayer, p.text("name") ?: "${layer}_moved")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -169,6 +193,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_MATCH, e.message ?: "no match")
         } catch (e: MissingField) {
             return ActionResult.Failed(NO_FIELD, e.message ?: "no such field")
+        } catch (e: Flat) {
+            return ActionResult.Failed(FLAT, e.message ?: "flat")
         } catch (e: NoLines) {
             return ActionResult.Failed(NO_LINES, e.message ?: "no lines")
         } catch (e: NotLines) {
@@ -202,6 +228,11 @@ class AnalysisActions(private val workspace: Workspace) {
         const val POINTS_TO_LINE = "analysis.points_to_line"
         const val VERTICES = "analysis.vertices"
         const val SPLIT_LINES = "analysis.split_lines"
+        const val BOUNDS = "analysis.bounds"
+        const val MOVE = "analysis.move"
+
+        /** The most times larger a move may make a shape. */
+        const val MAX_SCALE = 1000.0
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -246,12 +277,13 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_FIELD = "no_field"
         const val NOT_LINES = "not_lines"
         const val NO_LINES = "no_lines"
+        const val FLAT = "flat"
 
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES,
+            NO_LINES, FLAT,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -483,6 +515,36 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "剖面线", "how": "points", "points": "分层点", "within": 2, "name": "剖面线_分段"}""",
             ),
             spec(
+                BOUNDS, "Bounds",
+                "Adds a layer of areas drawn round each saved feature of [layer] as [how] says: box (unless given) along north " +
+                    "and east, rotated the smallest rectangle at any angle, hull the convex hull, circle the smallest circle as " +
+                    "$CIRCLE_SIDES sides; each keeping its values, or with [whole] one round them all, worked out in metres around " +
+                    "the middle of the layer, named [name] (the layer's name, _ and [how] unless given). A feature on one line or " +
+                    "one spot is left out; refused (flat) when nothing is left",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "how": {"type": "string", "enum": ["box", "rotated", "hull", "circle"], "default": "box"},
+                    "whole": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "how": "hull", "whole": true, "name": "采样范围"}""",
+            ),
+            spec(
+                MOVE, "Move, turn and scale",
+                "Adds a layer: the saved features of [layer] turned [degrees] clockwise and made [scale] times as large about the " +
+                    "middle of each (with [about_layer] about the middle of the box round them all), then moved [east] and [north] " +
+                    "metres, worked out in metres around the middle of the layer, heights as they were, keeping their values, named " +
+                    "[name] (the layer's name and _moved unless given)",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "east": {"type": "number", "x-unit": "m", "minimum": -${MAX_BUFFER_METRES.toInt()}, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 0},
+                    "north": {"type": "number", "x-unit": "m", "minimum": -${MAX_BUFFER_METRES.toInt()}, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 0},
+                    "degrees": {"type": "number", "x-unit": "deg", "minimum": -360, "maximum": 360, "default": 0},
+                    "scale": {"type": "number", "exclusiveMinimum": 0, "maximum": ${MAX_SCALE.toInt()}, "default": 1},
+                    "about_layer": {"type": "boolean", "default": false},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "老图界线", "east": 12.5, "north": -3, "degrees": 0.4, "scale": 1, "name": "老图界线_校正"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -504,7 +566,7 @@ class AnalysisActions(private val workspace: Workspace) {
             MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
-            VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, CONTOUR to ELEVATION,
+            VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {
