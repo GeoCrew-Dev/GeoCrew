@@ -40,6 +40,25 @@ object Numbers {
 
     private val DECIMAL = Regex("""[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?""")
 
+    /**
+     * [value] to [digits] significant digits, as people write it: 3.2e-7
+     * stays 3.2e-7 and is not rounded to 0, 1234.5678 is 1234.57, trailing
+     * zeros go (2.50 is 2.5); plain digits from 1e-4 to below 1e15, an
+     * exponent beyond.
+     */
+    fun significant(value: Double, digits: Int = 6): String {
+        require(digits in 1..17) { "1 to 17 digits" }
+        if (!value.isFinite()) return value.toString()
+        if (value == 0.0) return "0"
+        val rounded = java.math.BigDecimal(value).round(java.math.MathContext(digits, java.math.RoundingMode.HALF_EVEN)).stripTrailingZeros()
+        val size = kotlin.math.abs(rounded.toDouble())
+        if (size >= 1e-4 && size < 1e15) return rounded.toPlainString()
+        val unscaled = rounded.unscaledValue().abs().toString()
+        val exponent = unscaled.length - 1 - rounded.scale()
+        val mantissa = if (unscaled.length == 1) unscaled else unscaled[0] + "." + unscaled.substring(1)
+        return (if (rounded.signum() < 0) "-" else "") + mantissa + "e" + exponent
+    }
+
     /** The whole number [text] says, typed either way; null for anything else. */
     fun long(text: String): Long? = plain(text).toLongOrNull()
 

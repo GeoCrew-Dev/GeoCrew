@@ -221,6 +221,25 @@ class ToolFormTest {
     }
 
     @Test
+    fun aToolThatMakesNoLayerGivesItsFiguresInOrderAndTheMostCommonValues() {
+        val asked = Json.parseToJsonElement("""{"layer": "采样点", "field": "品位"}""").jsonObject
+        val r = ToolResult.of(
+            Json.parseToJsonElement(
+                """{"figures": {"features": "4", "min": "3.2e-7", "sd": 0.5, "mean": "1.00001"},
+                "common": [{"value": "砂岩", "count": 2}, {"value": "", "count": 1}, {"value": "页岩", "count": "1"},
+                {"value": "灰岩", "count": 0}, {"value": "泥岩", "count": 1}, "x"]}""",
+            ),
+            asked,
+        )
+        assertNull(r.layer)
+        // Only text figures, in the order given; a number where text is due is dropped, not shown as 0.5.
+        assertEquals(listOf("features" to "4", "min" to "3.2e-7", "mean" to "1.00001"), r.figures)
+        // A blank value, a count that is text, a count below one and an entry that is no object are dropped.
+        assertEquals(listOf("砂岩" to 2, "泥岩" to 1), r.common)
+        assertEquals(emptyList<Pair<String, String>>(), ToolResult.of(null, asked).figures)
+    }
+
+    @Test
     fun aToolThatMakesSeveralLayersSaysHowManyMore() {
         val asked = Json.parseToJsonElement("""{"layer": "采样点", "field": "岩性"}""").jsonObject
         fun of(output: String) = ToolResult.of(Json.parseToJsonElement(output), asked)

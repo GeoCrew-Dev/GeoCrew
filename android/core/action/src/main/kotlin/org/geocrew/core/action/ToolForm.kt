@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * A layer of the open project as a tool's form offers it: its [name], what
@@ -58,8 +59,22 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
  * anything else they say, a tool that makes several layers names them all in
  * "layers", and "estimate": true says the last.
  */
-data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, val more: Int = 0, val estimate: Boolean = false) {
+data class ToolResult(
+    val layer: String?,
+    val leftOut: Int,
+    val why: String?,
+    val more: Int = 0,
+    val estimate: Boolean = false,
+    val figures: List<Pair<String, String>> = emptyList(),
+    val common: List<Pair<String, Int>> = emptyList(),
+) {
     companion object {
+        /** Figures a tool that makes no layer gives, by name in the order given, each as text (field statistics, say). */
+        const val FIGURES = "figures"
+
+        /** The most common values a tool found, each with its count. */
+        const val COMMON = "common"
+
         const val LAYER = "layer"
         const val LAYERS = "layers"
         const val ESTIMATE = "estimate"
@@ -123,7 +138,17 @@ data class ToolResult(val layer: String?, val leftOut: Int, val why: String?, va
             val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
             val made = (o?.get(LAYERS) as? JsonArray).orEmpty().count { (it as? JsonPrimitive)?.isString == true }
             val estimate = (o?.get(ESTIMATE) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
-            return ToolResult(text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate)
+            val figures = (o?.get(FIGURES) as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }
+            val common = (o?.get(COMMON) as? JsonArray).orEmpty().mapNotNull { e ->
+                val c = e as? JsonObject ?: return@mapNotNull null
+                val value = text(c, "value") ?: return@mapNotNull null
+                val n = (c["count"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+                value to n
+            }
+            return ToolResult(
+                text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate,
+                figures, common,
+            )
         }
     }
 }

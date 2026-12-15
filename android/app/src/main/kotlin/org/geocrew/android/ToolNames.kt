@@ -42,6 +42,8 @@ object ToolNames {
         AnalysisActions.FILL_HOLES to R.string.analysis_fill_holes,
         AnalysisActions.DROP_SMALL to R.string.analysis_drop_small,
         AnalysisActions.DEDUPE to R.string.analysis_dedupe,
+        AnalysisActions.FIELD_STATS to R.string.analysis_field_stats,
+        AnalysisActions.MEASURE to R.string.analysis_measure,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -140,6 +142,21 @@ object ToolNames {
         AnalysisActions.NO_HOLES to R.string.tool_failed_no_holes,
         AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
         AnalysisActions.NO_DUPLICATES to R.string.tool_failed_no_duplicates,
+    )
+
+    /** The names of the figures a tool gives with no layer ([org.geocrew.core.action.ToolResult.figures]). */
+    val FIGURES: Map<String, Int> = mapOf(
+        "features" to R.string.tool_figure_features,
+        "empty" to R.string.tool_figure_empty,
+        "numbers" to R.string.tool_figure_numbers,
+        "not_numbers" to R.string.tool_figure_not_numbers,
+        "min" to R.string.tool_figure_min,
+        "max" to R.string.tool_figure_max,
+        "sum" to R.string.tool_figure_sum,
+        "mean" to R.string.tool_figure_mean,
+        "median" to R.string.tool_figure_median,
+        "sd" to R.string.tool_figure_sd,
+        "distinct" to R.string.tool_figure_distinct,
     )
 
     /** The name of [tool]'s parameter [name]. */
