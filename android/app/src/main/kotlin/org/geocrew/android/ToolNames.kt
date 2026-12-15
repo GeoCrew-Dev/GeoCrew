@@ -39,6 +39,8 @@ object ToolNames {
         AnalysisActions.PARALLEL to R.string.analysis_parallel,
         AnalysisActions.CHECK_GEOMETRY to R.string.analysis_check_geometry,
         AnalysisActions.REPAIR_GEOMETRY to R.string.analysis_repair_geometry,
+        AnalysisActions.FILL_HOLES to R.string.analysis_fill_holes,
+        AnalysisActions.DROP_SMALL to R.string.analysis_drop_small,
         AnalysisActions.CONTOUR to R.string.analysis_contour,
     )
 
@@ -85,6 +87,8 @@ object ToolNames {
         "${AnalysisActions.GRID}/metres" to R.string.analysis_param_grid_metres,
         "${AnalysisActions.REPROJECT}/srs" to R.string.analysis_param_reproject_srs,
         "${AnalysisActions.PARALLEL}/metres" to R.string.analysis_param_parallel_metres,
+        "${AnalysisActions.FILL_HOLES}/below" to R.string.analysis_param_fill_holes_below,
+        "${AnalysisActions.DROP_SMALL}/below" to R.string.analysis_param_drop_small_below,
         "side" to R.string.analysis_param_side,
         "${AnalysisActions.SPLIT_BY_FIELD}/field" to R.string.analysis_param_split_field,
         "${AnalysisActions.SPLIT_BY_FIELD}/name" to R.string.analysis_param_split_name,
@@ -131,6 +135,8 @@ object ToolNames {
         AnalysisActions.NO_LINES to R.string.tool_failed_no_lines,
         AnalysisActions.FLAT to R.string.tool_failed_flat,
         AnalysisActions.ALL_VALID to R.string.tool_failed_all_valid,
+        AnalysisActions.NO_HOLES to R.string.tool_failed_no_holes,
+        AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
     )
 
     /** The name of [tool]'s parameter [name]. */
