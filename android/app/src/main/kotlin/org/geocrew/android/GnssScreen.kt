@@ -83,16 +83,19 @@ internal fun ageSeconds(takenNanos: Long, nowNanos: Long): Int = ((nowNanos - ta
 fun GnssScreen(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(LocationManager::class.java) }
-    val allowed = remember { mayLocate(context) }
-    val on = remember { manager?.isLocationEnabled == true }
+    // Both can change while the page is open: location turned on from the quick settings, say.
+    var allowed by remember { mutableStateOf(mayLocate(context)) }
+    var on by remember { mutableStateOf(manager?.isLocationEnabled == true) }
     var satellites by remember { mutableStateOf<List<Satellite>?>(null) }
     // The position, read while the page is open; GNSS first, as on the map.
     val position by rememberPhonePosition(allowed && on)
-    // Ticks each second, for how long ago the position was taken.
+    // Ticks each second, for how long ago the position was taken and whether the phone can still be located.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
     LaunchedEffect(Unit) {
         while (true) {
             now = SystemClock.elapsedRealtimeNanos()
+            allowed = mayLocate(context)
+            on = manager?.isLocationEnabled == true
             delay(1_000)
         }
     }
