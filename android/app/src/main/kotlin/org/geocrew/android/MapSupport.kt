@@ -89,6 +89,7 @@ internal fun failures() = Failures(
         "not_found" to stringResource(R.string.failure_not_found),
         "outside" to stringResource(R.string.failure_outside),
         Workspace.GPX_SHAPES to stringResource(R.string.failure_gpx),
+        Workspace.NOTHING_TO_EXPORT to stringResource(R.string.failure_nothing_to_export),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
@@ -373,6 +374,20 @@ internal suspend fun MapView.awaitMap(): MapLibreMap =
 
 /** 1e-7 degrees is about a centimetre. */
 internal fun round7(degrees: Double): Double = (degrees * 1e7).roundToLong() / 1e7
+
+/**
+ * The part of the map [map] shows on a screen [width] by [height] pixels: west,
+ * south, east, north in degrees, round its four corners (a turned map shows a
+ * little more); null before the map has a size.
+ */
+internal fun viewOf(map: org.maplibre.android.maps.MapLibreMap, width: Int, height: Int): List<Double>? {
+    if (width <= 0 || height <= 0) return null
+    val corners = listOf(0f to 0f, width.toFloat() to 0f, 0f to height.toFloat(), width.toFloat() to height.toFloat())
+        .map { (x, y) -> map.projection.fromScreenLocation(android.graphics.PointF(x, y)) }
+        .filter { it.longitude.isFinite() && it.latitude.isFinite() }
+    if (corners.size < 4) return null
+    return listOf(corners.minOf { it.longitude }, corners.minOf { it.latitude }, corners.maxOf { it.longitude }, corners.maxOf { it.latitude })
+}
 
 /**
  * What an export in GBK could not hold, from workspace.export's [output]: how
