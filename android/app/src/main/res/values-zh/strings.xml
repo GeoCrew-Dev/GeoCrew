@@ -1296,6 +1296,7 @@
     <string name="analysis_param_contour_field">高程字段名</string>
     <string name="analysis_sample">栅格取值到点</string>
     <string name="analysis_param_sample_field">数值写进哪个字段</string>
+    <string name="analysis_slope">坡度坡向</string>
     <string name="analysis_param_layer">图层</string>
     <string name="analysis_param_name">新图层的名字</string>
     <string name="analysis_param_buffer_metres">向外扩的距离</string>
