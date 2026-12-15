@@ -1886,4 +1886,55 @@ class AnalysisActionsTest {
             java.util.Locale.setDefault(locale)
         }
     }
+
+    @Test
+    fun aMeanAttitudeMeetsSteepBedsEitherSideOfTheVerticalAndCountsLevelBeds() {
+        // 陡: 8 at 90/85 and 2 at 270/85: the poles turned to one side give 90/86.995 (atan(6 sin 5° / 10 cos 5°) = 3.005° off
+        // the vertical; summed as they are they would give 90/81.7). 缓: a level bed with no dip direction and 90/20:
+        // half way, 90/10. 平: beds dipping 0.02° and 0.03°: a mean under 0.05°, level, no direction. 坏 dips 30° with no
+        // direction: left out.
+        val locale = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+        try {
+            run(Workspace.CREATE, """{"name": "平均产状", "language": "zh"}""")
+            run(Workspace.LAYER_CREATE, """{"name": "产状", "language": "zh"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾向", "type": "real"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "倾角", "type": "real"}""")
+            run(Workspace.FIELD_ADD, """{"layer": "产状", "name": "组", "type": "string"}""")
+            run(Editing.START, """{"layer": "产状"}""")
+            var x = 114.0
+            fun add(group: String, dd: Double?, dip: Double) {
+                x += 0.0001
+                val direction = dd?.let { ", \"倾向\": $it" } ?: ""
+                run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [$x, 30.0]}, "properties": {"组": "$group", "倾角": $dip$direction}}""")
+            }
+            repeat(8) { add("陡", 90.0, 85.0) }
+            repeat(2) { add("陡", 270.0, 85.0) }
+            add("缓", null, 0.0)
+            add("缓", 90.0, 20.0)
+            add("平", 90.0, 0.02)
+            add("平", 90.0, 0.03)
+            add("坏", null, 30.0)
+            run(Editing.SAVE_ALL)
+            val about = output(run(AnalysisActions.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "组"}"""))
+            assertEquals("产状_mean", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+            assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
+            val made = features("产状_mean").associateBy { value(it, "组") }
+            assertEquals(setOf("陡", "缓", "平"), made.keys)
+            fun number(group: String, field: String) = value(made.getValue(group), field)?.toDouble()
+            assertEquals(10.0, number("陡", "个数"))
+            assertEquals(90.0, number("陡", "平均倾向")!!, 1e-9)
+            assertEquals(90 - Math.toDegrees(Math.atan(6 * Math.sin(Math.toRadians(5.0)) / (10 * Math.cos(Math.toRadians(5.0))))), number("陡", "平均倾角")!!, 1e-9)
+            assertEquals(2.0, number("缓", "个数"))
+            assertEquals(90.0, number("缓", "平均倾向")!!, 1e-9)
+            assertEquals(10.0, number("缓", "平均倾角")!!, 1e-9)
+            assertNull(number("平", "平均倾向"))
+            assertEquals(0.0, number("平", "平均倾角")!!, 1e-12)
+            // The point of 缓 lies between its two beds.
+            assertEquals(114.00115, positions(made.getValue("缓")).single().first, 1e-9)
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
 }

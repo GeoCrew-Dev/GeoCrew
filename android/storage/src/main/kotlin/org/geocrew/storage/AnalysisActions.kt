@@ -359,6 +359,13 @@ class AnalysisActions(private val workspace: Workspace) {
                         azimuth, p.text("name") ?: "${layer}_apparent",
                     )
                 }
+                ATTITUDE_MEAN -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    attitudeMeanLayer(
+                        project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
+                        p.text("by"), p.text("name") ?: "${layer}_mean",
+                    )
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -449,6 +456,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val IDW = "analysis.idw"
         const val ROUTE = "analysis.route"
         const val APPARENT_DIP = "analysis.apparent_dip"
+        const val ATTITUDE_MEAN = "analysis.attitude_mean"
 
         /** The least and greatest power of the distance an interpolation weighs by. */
         const val MIN_IDW_POWER = 0.5
@@ -1269,6 +1277,25 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45, "name": "产状_视倾角"}""",
             ),
             spec(
+                ATTITUDE_MEAN, "Mean attitude",
+                "Adds a layer of points: the mean plane of the planes of fields [dip_direction] and [dip] of the points of " +
+                    "[layer], of all of them or of each value of field [by], at the middle of them: the poles turned to the side " +
+                    "of the axis they lie most along and summed, so steep beds dipping either way of the vertical meet; with the " +
+                    "value of [by], the count, the mean dip direction (empty for a level mean) and dip, Fisher's k and alpha95 in " +
+                    "fields count, dip_direction, dip, k and alpha95 (个数, 平均倾向, 平均倾角, K值 and 置信角_度 in Chinese). A level " +
+                    "bed with no dip direction counts. Named [name] (the layer's name and _mean unless given). Points whose fields " +
+                    "make no plane (no_value), lines and areas (not_point) and features with no place (empty) are left out and " +
+                    "counted. Refused (no_field) for a field the layer lacks, (not_points) for a layer with no points and " +
+                    "(nothing) when no point has a plane",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "by": {"type": "string", "x-field-of": "layer"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "地层", "name": "产状_平均"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1315,7 +1342,7 @@ class AnalysisActions(private val workspace: Workspace) {
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
             CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION, ROUTE to ELEVATION,
-            APPARENT_DIP to GEOLOGY,
+            APPARENT_DIP to GEOLOGY, ATTITUDE_MEAN to GEOLOGY,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
