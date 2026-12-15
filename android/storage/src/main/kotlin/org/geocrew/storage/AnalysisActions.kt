@@ -346,6 +346,10 @@ class AnalysisActions(private val workspace: Workspace) {
                     val field = p.getValue("field").jsonPrimitive.content
                     idwLayer(project, layer, p.getValue("samples").jsonPrimitive.content, field, power, p.text("name") ?: "${layer}_idw")
                 }
+                ROUTE -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    routeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_route")
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -434,6 +438,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val CLIMB = "analysis.climb"
         const val RELIEF = "analysis.relief"
         const val IDW = "analysis.idw"
+        const val ROUTE = "analysis.route"
 
         /** The least and greatest power of the distance an interpolation weighs by. */
         const val MIN_IDW_POWER = 0.5
@@ -1221,6 +1226,22 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "格点", "samples": "化验点", "field": "品位", "power": 2, "name": "格点_品位"}""",
             ),
             spec(
+                ROUTE, "Quickest way on foot",
+                "Adds a layer of lines: the quickest way on foot over raster [raster] (a DEM in metres) from each point of " +
+                    "[layer] to the next in the layer's order, stepping from pixel to any of the eight round it at the speed " +
+                    "Tobler's hiking function gives for the slope and never over no data; each leg with its number, its minutes " +
+                    "and its length in metres in fields leg, minutes and length_m (段, 分钟 and 长度_米 in Chinese). It looks only " +
+                    "round the points (widened by half their spread and at least 10 pixels). Named [name] (the layer's name and " +
+                    "_route unless given). A leg with an end off the raster (off_raster) or cut off by no data (no_data) is left " +
+                    "out and counted. Refused (not_points) for a layer with no points, (nothing) for fewer than two, " +
+                    "(not_heights) for a raster of colours and (too_many) past $MAX_ZONE_PIXELS pixels to look at",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "raster": {"type": "string", "x-layer": "dem"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "计划点", "raster": "高程", "name": "计划点_路线"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1266,7 +1287,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION, ROUTE to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
