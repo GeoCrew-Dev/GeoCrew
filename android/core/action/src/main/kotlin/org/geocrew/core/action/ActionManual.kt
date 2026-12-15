@@ -18,8 +18,13 @@ import kotlinx.serialization.json.JsonObject
  * actions open to [caller] are in it: for the AI, stable and preview ones.
  * A group is an action's id up to its last dot: `feature.add` is in `feature`.
  */
-class ActionManual(private val registry: ActionRegistry, private val caller: Caller = Caller.AI) {
-    private fun specs(): List<ActionSpec> = registry.specs().filter { it.stability.opensTo(caller) }
+class ActionManual private constructor(private val all: () -> List<ActionSpec>, private val caller: Caller) {
+    constructor(registry: ActionRegistry, caller: Caller = Caller.AI) : this({ registry.specs() }, caller)
+
+    /** A manual of [specs] alone, for a caller that holds the actions' specs and not the registry. */
+    constructor(specs: List<ActionSpec>, caller: Caller = Caller.AI) : this({ specs }, caller)
+
+    private fun specs(): List<ActionSpec> = all().filter { it.stability.opensTo(caller) }
 
     /** The groups, by name, each with its actions in the order they were registered. */
     fun groups(): Map<String, List<ActionSpec>> = specs().groupBy { groupOf(it.id) }.toSortedMap()
@@ -57,7 +62,10 @@ class ActionManual(private val registry: ActionRegistry, private val caller: Cal
         for ((_, actions) in groups()) for (spec in actions) append('\n').append(describe(spec))
     }
 
-    private fun open(name: String): ActionSpec? = registry.find(name)?.spec?.takeIf { it.stability.opensTo(caller) }
+    /** Action [name] (an id or an alias), when it is open to the caller. */
+    fun find(name: String): ActionSpec? = specs().firstOrNull { it.id == name || name in it.aliases }
+
+    private fun open(name: String): ActionSpec? = find(name)
 
     private fun line(spec: ActionSpec) = "- `${spec.id}` (${riskWord(spec.risk)}): ${spec.name}. ${spec.description}\n"
 

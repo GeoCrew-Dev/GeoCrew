@@ -28,11 +28,27 @@ class PlannerTest {
         }
     }
 
+    // Answers each request with the next reply, keeping every body it was sent.
+    private class Replies(private vararg val replies: String) : ModelTransport {
+        val bodies = mutableListOf<JsonObject>()
+
+        override fun post(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+            bodies += Json.parseToJsonElement(body).jsonObject
+            return 200 to replies[minOf(bodies.size, replies.size) - 1]
+        }
+    }
+
+    private fun call(name: String, arguments: String, id: String = "c") =
+        """{"choices": [{"message": {"tool_calls": [{"id": "$id", "type": "function", "function": {"name": "$name", "arguments": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(arguments))}}}]}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5}}"""
+
+    private fun toolsOf(body: JsonObject) = body["tools"]!!.jsonArray.map { it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content }
+
     private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
     private val specs = listOf(
         ActionSpec("layer.create", "Create layer", "Makes a layer named [name]", schema("""{"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}"""), Risk.EDIT, Stability.PREVIEW),
-        ActionSpec("map.zoom", "Zoom", "Zooms the map", schema("""{"type": "object", "properties": {}}"""), Risk.VIEW, Stability.STABLE),
+        ActionSpec("map.zoom", "Zoom", "Zooms the map", schema("""{"type": "object", "properties": {"zoomLevel": {"type": "number"}}}"""), Risk.VIEW, Stability.STABLE, aliases = listOf("map.scale")),
         ActionSpec("app.secret", "Internal", "Not for the AI", schema("""{"type": "object", "properties": {}}"""), Risk.SETTINGS, Stability.INTERNAL),
     )
 
@@ -55,7 +71,10 @@ class PlannerTest {
         assertEquals("test-model", body["model"]!!.jsonPrimitive.content)
         assertEquals("low", body["reasoning_effort"]!!.jsonPrimitive.content)
         val tools = body["tools"]!!.jsonArray.map { it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content }
-        assertEquals(listOf("layer__create", "map__zoom"), tools, "internal actions are not the AI's")
+        assertEquals(listOf("layer__create", "describe"), tools, "a common action and describe; internal actions are not the AI's")
+        val manual = body["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue("- `map` (1): zoom" in manual, "the overview names every group's actions: $manual")
+        assertTrue("secret" !in manual)
         assertTrue(body["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content == "新建一个采样点图层")
         plan as Plan.Do
         assertEquals("layer.create", plan.steps.single().action)
@@ -79,9 +98,58 @@ class PlannerTest {
         assertEquals(Plan.Say("哪个图层？"), Planner(ModelClient(config, Fake(200, """{"choices": [{"message": {"content": "哪个图层？"}}]}"""))).plan("删掉它", specs, ""))
         val unknown = Fake(200, """{"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "app__secret", "arguments": "{}"}}]}}]}""")
         assertEquals(Plan.Unclear("app__secret"), Planner(ModelClient(config, unknown)).plan("x", specs, ""))
-        val broken = Fake(200, """{"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "map__zoom", "arguments": "{oops"}}]}}]}""")
-        assertEquals(Plan.Unclear("map.zoom"), Planner(ModelClient(config, broken)).plan("x", specs, ""))
+        val broken = Fake(200, """{"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "layer__create", "arguments": "{oops"}}]}}]}""")
+        assertEquals(Plan.Unclear("layer.create"), Planner(ModelClient(config, broken)).plan("x", specs, ""))
         val refused = assertFailsWith<ModelError> { ModelClient(config, Fake(401, """{"error": {"message": "invalid api key"}}""")).chat(listOf(ChatMessage.User("x"))) }
         assertEquals(401 to "invalid api key", refused.status to refused.message)
+    }
+
+    @Test
+    fun theFirstRequestCarriesNoUncommonSchema() {
+        val fake = Replies("""{"choices": [{"message": {"content": "哪个图层？"}}]}""")
+        Planner(ModelClient(config, fake)).plan("放大", specs, "")
+        assertEquals(1, fake.bodies.size)
+        val first = fake.bodies.single()
+        assertTrue("map__zoom" !in toolsOf(first), "an uncommon action is no tool yet")
+        assertTrue("zoomLevel" !in first.toString(), "nor are its parameters anywhere in the request")
+        assertTrue("\"name\"" in first["tools"].toString(), "a common action's parameters are")
+    }
+
+    @Test
+    fun aDescribedActionIsDefinedAndOfferedInTheNextRequest() {
+        val fake = Replies(
+            call("describe", """{"actions": ["map.scale", "nothing.here", "app.secret"]}""", id = "d1"),
+            call("map__zoom", """{"zoomLevel": 12}""", id = "z1"),
+        )
+        val planner = Planner(ModelClient(config, fake))
+        val plan = planner.plan("放大到 12 级", specs, "")
+        assertEquals(2, fake.bodies.size)
+        assertTrue("map__zoom" in toolsOf(fake.bodies[1]), "the action read is a tool now")
+        val answer = fake.bodies[1]["messages"]!!.jsonArray.last().jsonObject
+        assertEquals("tool", answer["role"]!!.jsonPrimitive.content)
+        assertEquals("d1", answer["tool_call_id"]!!.jsonPrimitive.content)
+        val text = answer["content"]!!.jsonPrimitive.content
+        assertTrue("### `map.zoom`" in text && "zoomLevel" in text, "found by its alias, in full: $text")
+        assertTrue("There is no action `nothing.here`." in text && "There is no action `app.secret`." in text, "an unknown or internal name is said to be missing: $text")
+        plan as Plan.Do
+        assertEquals("map.zoom", plan.steps.single().action)
+        assertEquals(200 to 10, planner.usage, "both requests counted")
+    }
+
+    @Test
+    fun anActionCalledUnreadRunsOnlyAfterItsDefinition() {
+        val fake = Replies(call("map__zoom", """{"zoom": 3}"""), call("map__zoom", """{"zoomLevel": 3}"""))
+        val plan = Planner(ModelClient(config, fake)).plan("放大", specs, "")
+        val answer = fake.bodies[1]["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue(answer.startsWith("Not run") && "zoomLevel" in answer, answer)
+        assertEquals("""{"zoomLevel":3}""", (plan as Plan.Do).steps.single().params.toString(), "the second call, made with the schema")
+    }
+
+    @Test
+    fun threeRoundsWithoutAPlanAreNotUnderstood() {
+        val fake = Replies(call("describe", """{"actions": []}"""), call("describe", """{}"""), call("describe", """{"actions": ["map.zoom"]}"""), call("map__zoom", "{}"))
+        assertEquals(Plan.Unclear(Planner.DESCRIBE), Planner(ModelClient(config, fake)).plan("嗯", specs, ""))
+        assertEquals(Planner.MAX_ROUNDS, fake.bodies.size, "no fourth request")
+        assertTrue("Give the ids" in fake.bodies[1]["messages"].toString(), "an empty ask is told what to give")
     }
 }
