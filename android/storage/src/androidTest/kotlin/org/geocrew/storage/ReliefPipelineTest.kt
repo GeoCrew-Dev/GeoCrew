@@ -52,5 +52,7 @@ class ReliefPipelineTest {
         val plain = File(dir, "relief.tif")
         GeoCrewNative.run(arrayOf("raster", "convert", "--of", "GTiff", relief.path, plain.path))
         assertEquals(4, bands(plain), "the relief alone, with its alpha")
+        // The map asks for it a tile at a time, through the two pipelines under it: the tile around 114° E, 30° N.
+        assertTrue(GeoCrewNative.renderTile(shaded.path, 10, 836, 422).isNotEmpty(), "a tile of it")
     }
 }
