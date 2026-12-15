@@ -671,7 +671,13 @@ class SyncClient(private val transport: Transport) {
  * [KeyChanged]. Without one the system's certificate authorities decide, and
  * a certificate they do not vouch for is [Untrusted].
  */
-class HttpTransport(private val base: String, private val pin: String? = null, private val timeoutMs: Int = 30_000) : Transport {
+class HttpTransport(
+    private val base: String,
+    private val pin: String? = null,
+    private val timeoutMs: Int = 30_000,
+    // A server out of reach is said in a few seconds: a sync then gives way rather than keep the phone waiting.
+    private val connectTimeoutMs: Int = CONNECT_MS,
+) : Transport {
     private val pinned = pin?.let(Pins::pinned)
 
     override fun send(method: String, path: String, token: String?, body: String?): Reply =
@@ -711,16 +717,21 @@ class HttpTransport(private val base: String, private val pin: String? = null, p
     }
 
     // A connection to [path], taking only the pinned key when there is one, with this transport's timeouts.
-    private fun connect(path: String): HttpURLConnection {
+    internal fun connect(path: String): HttpURLConnection {
         val c = URI(base.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection
         if (pinned != null) {
             if (c !is HttpsURLConnection) throw IOException("a pinned key needs an https address")
             c.sslSocketFactory = pinned.socketFactory
             c.setHostnameVerifier { _, _ -> true }
         }
-        c.connectTimeout = timeoutMs
+        c.connectTimeout = connectTimeoutMs
         c.readTimeout = timeoutMs
         return c
+    }
+
+    companion object {
+        /** How long a connection to the server is waited for, in milliseconds; an answer once connected may take longer. */
+        const val CONNECT_MS = 10_000
     }
 
     private fun exchange(method: String, path: String, token: String?, body: ByteArray?, type: String): Reply {

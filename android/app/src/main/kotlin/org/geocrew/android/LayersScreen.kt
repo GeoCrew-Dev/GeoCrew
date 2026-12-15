@@ -1054,7 +1054,8 @@ fun LayersScreen(
                 var done = graph.invoke(SyncActions.LAYER_RESTORE, buildJsonObject { put("id", id) })
                 // Back in the team: the sync brings it back here.
                 if (done is Outcome.Done) done = graph.invoke(SyncActions.NOW)
-                if (done is Outcome.Done) loads++ else failure = sync.of(done)
+                // A sync already under way (busy) brings it back too: nothing to say.
+                if (done is Outcome.Done || (done as? Outcome.Failed)?.code == SyncActions.BUSY) loads++ else failure = sync.of(done)
             }
         })
     }

@@ -305,4 +305,12 @@ class ClientTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun aServerOutOfReachIsGivenUpOnSoonerThanASlowAnswer() {
+        // openConnection connects nothing yet: the timeouts are what the connection would wait with.
+        val c = HttpTransport("http://127.0.0.1:9/").connect("/api/v1/info")
+        assertEquals(10_000, c.connectTimeout)
+        assertEquals(30_000, c.readTimeout)
+    }
 }

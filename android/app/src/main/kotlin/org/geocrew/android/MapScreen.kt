@@ -113,6 +113,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -414,6 +415,7 @@ fun MapScreen(
     // One operation at a time: a tap while one runs is ignored, so a quick
     // double tap cannot add two points or save twice.
     val busy = remember { Mutex() }
+    val syncing = remember { Mutex() } // a sync under way: one at a time, on a lock of its own
     fun once(block: suspend () -> Unit) = scope.launch {
         if (!busy.tryLock()) return@launch
         try {
@@ -1635,60 +1637,72 @@ fun MapScreen(
     // new layers too, open for editing like the others.
     // With [offlineSaid], a server out of reach is said so in a line, not as a failure: an online project's save or opening.
     // [quiet]: a sync the realtime channel asked for, which says only what is worth saying and no failure but losing the team.
-    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = once {
-        when (val done = graph.invoke(SyncActions.NOW)) {
-            is Outcome.Done -> {
-                (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
-                for (name in layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }) {
-                    graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
-                }
-                reload()
-                val out = done.output.jsonObject
-                val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
-                val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-                val renamed = renamedFields(context, out)
-                // A dissolved team takes nothing more: said first.
-                val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
-                // The project moved where the team now says members keep it (ADR 0018).
-                val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
-                    "online" -> movedOnlineText
-                    "local" -> movedLocalText
-                    else -> null
-                }
-                if (moved != null) graph.storageMoved()
-                val said = listOfNotNull(
-                    if (archived) dissolvedText else null,
-                    moved,
-                    if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
-                    renamed,
-                ).joinToString(" · ")
-                // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
-                val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                if (quiet && !archived && moved == null && renamed == null && received == 0) return@once
-                scope.launch {
-                    if (open == 0) {
-                        snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
-                    } else {
-                        val shown = said + " · " + context.resources.getQuantityString(R.plurals.team_conflicts_open, open, open)
-                        if (snackbar.showSnackbar(shown, actionLabel = viewText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
+    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = scope.launch {
+        // Not under once's lock: while the phone waits on the server, adding points, saving and the rest go on (ADR 0010).
+        if (!syncing.tryLock()) return@launch
+        try {
+            val done = graph.invoke(SyncActions.NOW)
+            // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
+            busy.withLock {
+                when (done) {
+                    is Outcome.Done -> {
+                        (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
+                        for (name in layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }) {
+                            graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
+                        }
+                        reload()
+                        val out = done.output.jsonObject
+                        val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
+                        val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                        val renamed = renamedFields(context, out)
+                        // A dissolved team takes nothing more: said first.
+                        val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
+                        // The project moved where the team now says members keep it (ADR 0018).
+                        val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
+                            "online" -> movedOnlineText
+                            "local" -> movedLocalText
+                            else -> null
+                        }
+                        if (moved != null) graph.storageMoved()
+                        val said = listOfNotNull(
+                            if (archived) dissolvedText else null,
+                            moved,
+                            if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
+                            renamed,
+                        ).joinToString(" · ")
+                        // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
+                        val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        if (quiet && !archived && moved == null && renamed == null && received == 0) return@launch
+                        scope.launch {
+                            if (open == 0) {
+                                snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
+                            } else {
+                                val shown = said + " · " + context.resources.getQuantityString(R.plurals.team_conflicts_open, open, open)
+                                if (snackbar.showSnackbar(shown, actionLabel = viewText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
+                            }
+                        }
                     }
+                    is Outcome.Failed -> when {
+                        // Another sync is under way, or the project was closed while it waited: that one says what came of it.
+                        done.code == SyncActions.BUSY || done.code == SyncActions.CLOSED -> {}
+                        done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
+                        // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
+                        done.code == SyncActions.KEY_CHANGED -> scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
+                        }
+                        quiet -> {}
+                        offlineSaid != null && done.code == SyncActions.OFFLINE ->
+                            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
+                        else -> failure = syncFailures.of(done)
+                    }
+                    else -> if (!quiet) failure = syncFailures.of(done)
                 }
             }
-            is Outcome.Failed -> when {
-                done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
-                // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
-                done.code == SyncActions.KEY_CHANGED -> scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
-                }
-                quiet -> {}
-                offlineSaid != null && done.code == SyncActions.OFFLINE ->
-                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                else -> failure = syncFailures.of(done)
-            }
-            else -> if (!quiet) failure = syncFailures.of(done)
+        } finally {
+            syncing.unlock()
         }
     }
 
