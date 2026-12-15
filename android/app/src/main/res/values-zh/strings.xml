@@ -1268,6 +1268,8 @@
     <string name="analysis_param_cluster_metres">多近算挨在一起</string>
     <string name="analysis_param_cluster_least">至少几个点才成一类</string>
     <string name="tool_figure_clusters">分成几类</string>
+    <string name="analysis_ellipse">标准差椭圆</string>
+    <string name="analysis_param_ellipse_group_by">按哪个字段的值各画一个</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>
     <string name="analysis_param_contour_interval">等高距</string>

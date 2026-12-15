@@ -1323,6 +1323,8 @@
     <string name="analysis_param_cluster_metres">How near points count as together</string>
     <string name="analysis_param_cluster_least">Fewest points to start a cluster</string>
     <string name="tool_figure_clusters">Clusters</string>
+    <string name="analysis_ellipse">Standard deviational ellipse</string>
+    <string name="analysis_param_ellipse_group_by">Field to draw one ellipse for each value of</string>
     <string name="analysis_contour">Contours</string>
     <string name="analysis_param_raster">DEM</string>
     <string name="analysis_param_contour_interval">Height between contours</string>
