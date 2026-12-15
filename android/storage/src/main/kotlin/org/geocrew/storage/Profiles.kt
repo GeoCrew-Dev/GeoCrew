@@ -47,7 +47,7 @@ fun profileLayer(project: Project, layer: String, raster: String, metres: Double
     val added = Shapes.freeName(field.ifBlank { raster }, taken)
     val places = ArrayList<Triple<Int, DoubleArray, Double>>()
     parts.forEachIndexed { k, (i, own, metric) ->
-        val marks = Along.every(totals[k], metres, MAX_PROFILE_POINTS) ?: throw TooManyPoints(MAX_PROFILE_POINTS + 1, MAX_PROFILE_POINTS)
+        val marks = Along.every(totals[k], metres, MAX_PROFILE_POINTS.toLong()) ?: throw TooManyPoints(MAX_PROFILE_POINTS + 1, MAX_PROFILE_POINTS)
         for (d in marks) Along.at(own, metric, d)?.let { places += Triple(i, it, d) }
     }
     if (places.isEmpty()) throw NoLines("$layer holds no line with two positions")
