@@ -337,6 +337,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_heights")
                 }
+                IDW -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val power = (p["power"] as? JsonPrimitive)?.doubleOrNull ?: 2.0
+                    if (!(power >= MIN_IDW_POWER && power <= MAX_IDW_POWER)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "power is from $MIN_IDW_POWER to $MAX_IDW_POWER")
+                    }
+                    val field = p.getValue("field").jsonPrimitive.content
+                    idwLayer(project, layer, p.getValue("samples").jsonPrimitive.content, field, power, p.text("name") ?: "${layer}_idw")
+                }
                 RELIEF -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val metres = (p["metres"] as? JsonPrimitive)?.doubleOrNull ?: 100.0
@@ -424,6 +433,11 @@ class AnalysisActions(private val workspace: Workspace) {
         const val ZONAL = "analysis.zonal"
         const val CLIMB = "analysis.climb"
         const val RELIEF = "analysis.relief"
+        const val IDW = "analysis.idw"
+
+        /** The least and greatest power of the distance an interpolation weighs by. */
+        const val MIN_IDW_POWER = 0.5
+        const val MAX_IDW_POWER = 5.0
         const val ERASE = "analysis.erase"
         const val INTERSECT = "analysis.intersect"
         const val UNION = "analysis.union"
@@ -1189,6 +1203,24 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "图斑", "raster": "高程", "name": "图斑_高程"}""",
             ),
             spec(
+                IDW, "Inverse distance interpolation",
+                "Adds a layer of points: each point of [layer] with its fields and the value there of field [field] of the " +
+                    "points of [samples], weighed by inverse distance to the [power] (2 unless given, from $MIN_IDW_POWER to " +
+                    "$MAX_IDW_POWER; a point within a millimetre of samples takes their mean), measured in metres, in a new field " +
+                    "idw_ and the field (插值_ and the field in Chinese). Named [name] (the layer's name and _idw unless given). " +
+                    "Samples whose field holds no number, such as \"<0.05\" below a detection limit, are passed over and counted " +
+                    "(no_value); points with no place are left out (empty). Refused (not_points) when either layer holds no points, " +
+                    "(no_field) for a field [samples] lacks, (nothing) when no sample has a number and (too_many) past " +
+                    "$MAX_IDW_PAIRS samples times points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "samples": {"type": "string", "x-layer": "point"},
+                    "field": {"type": "string", "x-field-of": "samples"},
+                    "power": {"type": "number", "minimum": $MIN_IDW_POWER, "maximum": $MAX_IDW_POWER, "default": 2},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "格点", "samples": "化验点", "field": "品位", "power": 2, "name": "格点_品位"}""",
+            ),
+            spec(
                 RELIEF, "Relief round points",
                 "Adds a layer of points: each point of [layer] with its fields and, from raster [raster] (a DEM in metres), the " +
                     "lowest and highest height of the pixels whose middles lie within [metres] metres of it on the ground (the " +
@@ -1234,7 +1266,7 @@ class AnalysisActions(private val workspace: Workspace) {
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,
-            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION,
+            CONTOUR to ELEVATION, SAMPLE to ELEVATION, SLOPE to ELEVATION, PROFILE to ELEVATION, ZONAL to ELEVATION, CLIMB to ELEVATION, RELIEF to ELEVATION, IDW to ELEVATION,
         )
 
         /** The figures field statistics (and clustering, its count of clusters) gives, in this order (each left out when there is none, a mean of no numbers say). */
