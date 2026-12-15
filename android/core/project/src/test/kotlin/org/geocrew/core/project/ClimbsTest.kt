@@ -55,4 +55,16 @@ class ClimbsTest {
         assertNull(Climbs.of(listOf(listOf(0.0 to null, 10.0 to null))))
         assertNull(Climbs.of(emptyList()))
     }
+
+    // Tobler: 6 e^(−3.5 |rise + 0.05|) km/h. Worked out by hand: 6 on a 5 % fall, 6 e^−0.175 = 5.0367 on the flat,
+    // 6 e^−3.675 = 0.1521 up a 45° slope; the same either side of the 5 % fall.
+    @Test
+    fun toblersSpeedPeaksOnASlightFallAndIsTheSameEitherSideOfIt() {
+        assertEquals(6.0, Climbs.tobler(-0.05), 1e-12)
+        assertEquals(5.036742, Climbs.tobler(0.0), 1e-6)
+        assertEquals(5.036742, Climbs.tobler(1e-12), 1e-6)
+        assertEquals(0.152096, Climbs.tobler(1.0), 1e-6)
+        assertEquals(Climbs.tobler(0.1), Climbs.tobler(-0.2), 1e-12)
+        assertEquals(0.0, Climbs.tobler(Double.POSITIVE_INFINITY))
+    }
 }

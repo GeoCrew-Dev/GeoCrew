@@ -40,4 +40,11 @@ class NumbersTest {
         assertEquals("砂岩 12.5", Numbers.plain("砂岩 １２．５"))
         assertEquals("E114°18'", Numbers.plain("Ｅ114°18＇"))
     }
+
+    @Test
+    fun aDecimalIsDigitsWithASignAPointAndAnExponentAndNothingElse() {
+        for (yes in listOf("1", "-1.5", "+.5", "1.", "007", "1e5", "2.5E-3", "-0.0")) kotlin.test.assertTrue(Numbers.isDecimal(yes), yes)
+        // Not as written: commas, spaces, full-width digits, words, hex and underscores are not taken here (plain() takes some first).
+        for (no in listOf("", ".", "-", "1e", "e5", "1,5", " 1", "1 ", "１", "NaN", "Infinity", "1_000", "0x1A", "--1", "1.2.3")) kotlin.test.assertFalse(Numbers.isDecimal(no), no)
+    }
 }

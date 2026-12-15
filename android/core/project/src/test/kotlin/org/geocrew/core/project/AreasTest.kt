@@ -58,4 +58,19 @@ class AreasTest {
         assertEquals(0.0, Areas.ring(listOf(Xy(114.0, 30.0), Xy(115.0, 30.0))), "a line has none")
         assertEquals(0.0, Areas.area(emptyList()))
     }
+
+    // The authalic latitude from the series β = φ − (e²/3 + 31e⁴/180 + 59e⁶/560) sin 2φ + (17e⁴/360 + 61e⁶/1260) sin 4φ − 383e⁶/45360 sin 6φ
+    // (Snyder, Map Projections, 3-18), worked out apart from the code: sin β at 45° is 0.7055216512, at 30.5° 0.5058514860, at −60° −0.8650532440.
+    @Test
+    fun theAuthalicSineMatchesItsSeriesAndRunsFromMinusOneToOne() {
+        assertEquals(0.7055216512, Areas.authalicSine(45.0), 1e-9)
+        assertEquals(0.5058514860, Areas.authalicSine(30.5), 1e-9)
+        assertEquals(-0.8650532440, Areas.authalicSine(-60.0), 1e-9)
+        assertEquals(0.0, Areas.authalicSine(0.0), 1e-15)
+        assertEquals(1.0, Areas.authalicSine(90.0), 1e-12)
+        assertEquals(-1.0, Areas.authalicSine(-90.0), 1e-12)
+        assertTrue(Areas.authalicSine(45.0) < sin(Math.toRadians(45.0)), "the authalic latitude is a little nearer the equator")
+        // Near the equator the logarithm in q loses relative precision (a few parts in 10⁷ at 1e-7°), but only about 1e-16 of it, far below a square millimetre of area.
+        assertEquals(-Areas.authalicSine(1e-7), Areas.authalicSine(-1e-7), 1e-15)
+    }
 }
