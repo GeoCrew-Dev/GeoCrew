@@ -101,7 +101,7 @@ data class FormField(val name: String, val number: Boolean)
  * minimum, maximum, exclusiveMinimum and exclusiveMaximum, a property may say
  * (keys [Schema.check] leaves alone):
  * - "x-layer": a layer of the project, one of point, line, area, vector (any
- *   of the three) or dem;
+ *   of the three), line_or_area or dem;
  * - "x-field-of": a field of the layer that the named parameter is, with
  *   "x-field-type" number or text to take only those;
  * - "x-unit": the unit of a number, m or deg.
@@ -268,6 +268,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
         const val LINE = "line"
         const val AREA = "area"
         const val VECTOR = "vector"
+        const val LINE_OR_AREA = "line_or_area"
         const val DEM = "dem"
         const val NUMBER = "number"
         const val TEXT = "text"
@@ -283,6 +284,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
             POINT -> shape == FormLayer.Shape.POINT || shape == FormLayer.Shape.MIXED
             LINE -> shape == FormLayer.Shape.LINE || shape == FormLayer.Shape.MIXED
             AREA -> shape == FormLayer.Shape.AREA || shape == FormLayer.Shape.MIXED
+            LINE_OR_AREA -> shape == FormLayer.Shape.LINE || shape == FormLayer.Shape.AREA || shape == FormLayer.Shape.MIXED
             VECTOR -> shape in setOf(FormLayer.Shape.POINT, FormLayer.Shape.LINE, FormLayer.Shape.AREA, FormLayer.Shape.MIXED)
             DEM -> shape == FormLayer.Shape.DEM
             else -> false

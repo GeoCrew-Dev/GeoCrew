@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.Action
@@ -16,6 +17,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Lines
 
 /**
  * The analysis tools (ADR 0017): each makes a new layer of the open project
@@ -81,6 +83,21 @@ class AnalysisActions(private val workspace: Workspace) {
                         p.text("name") ?: "${layer}_join", matchedOnly,
                     )
                 }
+                SIMPLIFY, DENSIFY -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val metres = p.getValue("metres").jsonPrimitive.double
+                    if (!(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
+                        return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
+                    }
+                    val tool = if (id == SIMPLIFY) ::simplifyLayer else ::densifyLayer
+                    tool(project, layer, metres, p.text("name") ?: "${layer}_${id.substringAfter('.')}")
+                }
+                SMOOTH -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val times = (p["times"] as? JsonPrimitive)?.intOrNull ?: 2
+                    if (times !in 1..Lines.MAX_SMOOTH_TIMES) return ActionResult.Failed(OUT_OF_RANGE, "times is 1 to ${Lines.MAX_SMOOTH_TIMES}")
+                    smoothLayer(project, layer, times, p.text("name") ?: "${layer}_smooth")
+                }
                 CONTOUR -> {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
@@ -113,6 +130,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(NO_MATCH, e.message ?: "no match")
         } catch (e: MissingField) {
             return ActionResult.Failed(NO_FIELD, e.message ?: "no such field")
+        } catch (e: NotLines) {
+            return ActionResult.Failed(NOT_LINES, e.message ?: "no lines or areas")
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
@@ -133,6 +152,9 @@ class AnalysisActions(private val workspace: Workspace) {
         const val MERGE = "analysis.merge"
         const val LOCATION_JOIN = "analysis.join_location"
         const val FIELD_JOIN = "analysis.join_field"
+        const val SIMPLIFY = "analysis.simplify"
+        const val SMOOTH = "analysis.smooth"
+        const val DENSIFY = "analysis.densify"
 
         /** The shortest distance a tool takes, in metres: GDAL is given distances to the millimetre. */
         const val MIN_METRES = 0.001
@@ -153,7 +175,8 @@ class AnalysisActions(private val workspace: Workspace) {
          * nothing outside them, a
          * raster that is not heights, no contour level, too many vertices,
          * a layer merged with itself, layers of different kinds of shape, a
-         * layer of no points, no feature with a match, no such field.
+         * layer of no points, no feature with a match, no such field, a
+         * layer of no lines or areas.
          */
         const val NO_PROJECT = "no_project"
         const val NO_LAYER = "no_layer"
@@ -174,10 +197,12 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NOT_POINTS = "not_points"
         const val NO_MATCH = "no_match"
         const val NO_FIELD = "no_field"
+        const val NOT_LINES = "not_lines"
 
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
-            UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS, NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD,
+            UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
+            NO_CONTOURS, TOO_MANY, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -295,6 +320,42 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "field": "样号", "other": "化验结果", "other_field": "样号", "name": "采样点_化验"}""",
             ),
             spec(
+                SIMPLIFY, "Simplify",
+                "Adds a layer: the saved lines and areas of [layer] with the points taken out where they bend less than [metres] " +
+                    "from a straight line, each area kept an area, keeping their values, named [name] (the layer's name and " +
+                    "_simplify unless given). Measured in metres around the middle of the layer; refused (too_wide) when it reaches " +
+                    "more than 500 km from there, and (not_lines) for a layer of points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line_or_area"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 5},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "轨迹", "metres": 5, "name": "轨迹_简化"}""",
+            ),
+            spec(
+                SMOOTH, "Smooth",
+                "Adds a layer: the saved lines and areas of [layer] with their corners cut [times] times (1 to " +
+                    "${Lines.MAX_SMOOTH_TIMES}, 2 unless given; each time doubles the points), holes kept as holes, keeping their " +
+                    "values, named [name] (the layer's name and _smooth unless given). Refused (not_lines) for a layer of points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line_or_area"},
+                    "times": {"type": "integer", "minimum": 1, "maximum": ${Lines.MAX_SMOOTH_TIMES}, "default": 2},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "地质界线", "times": 2, "name": "地质界线_平滑"}""",
+            ),
+            spec(
+                DENSIFY, "Densify",
+                "Adds a layer: the saved lines and areas of [layer] with points put in evenly along each segment so that no piece " +
+                    "is longer than [metres], on the segment as it is in the layer's own coordinates, heights carried along, keeping " +
+                    "their values, named [name] (the layer's name and _densify unless given). Refused (too_many) when that would put " +
+                    "in more than ${Contours.MAX_VERTICES} points, (too_wide) for a layer reaching more than 500 km from its middle " +
+                    "and (not_lines) for a layer of points",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
+                    "layer": {"type": "string", "x-layer": "line_or_area"},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 10},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "剖面线", "metres": 10, "name": "剖面线_加密"}""",
+            ),
+            spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
@@ -313,7 +374,8 @@ class AnalysisActions(private val workspace: Workspace) {
         /** Each tool's menu group. */
         val GROUPS: Map<String, String> = mapOf(
             BUFFER to GEOMETRY, CLIP to OVERLAY, ERASE to OVERLAY, INTERSECT to OVERLAY, UNION to OVERLAY,
-            MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY, CONTOUR to ELEVATION,
+            MERGE to OVERLAY, LOCATION_JOIN to OVERLAY, FIELD_JOIN to OVERLAY,
+            SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY, CONTOUR to ELEVATION,
         )
 
         private fun result(made: Made): Map<String, JsonPrimitive> = buildMap {

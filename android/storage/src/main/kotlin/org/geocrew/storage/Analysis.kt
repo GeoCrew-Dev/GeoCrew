@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Places
@@ -113,6 +114,36 @@ fun bufferLayer(project: Project, layer: String, metres: Double, name: String): 
  * not undone.
  */
 internal fun inMetres(project: Project, layer: String, name: String, step: Array<String>): Made {
+    val frame = frameOf(project, layer)
+    val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
+    val made = File.createTempFile("geocrew-${step.first()}", ".gpkg").also { it.delete() }
+    try {
+        copyOut(project, frame.own, frame.kept.map { f -> f.geometry to f.properties }, work)
+        GeoCrewNative.run(inMetresArgs(work, frame.metric, step, frame.srs, made, "made"))
+        val added = VectorDataset.open(made.path, update = false, wal = false).use { project.importLayer(it, "made", project.freeLayerName(name)) }
+        return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
+    } finally {
+        work.delete()
+        made.delete()
+    }
+}
+
+/**
+ * The saved features of layer [own] (in CRS [srs]), those of them with a
+ * position ([kept], the others are [leftOut]), and [metric]: a projection in
+ * metres centred on the median of their places ([localMetres]).
+ */
+internal class Frame(val own: Project.Layer, val srs: String, val features: List<Feature>, val kept: List<Feature>, val metric: String) {
+    val leftOut: Int get() = features.size - kept.size
+}
+
+/**
+ * The [Frame] of [layer] of [project]: refused for a layer that does not say
+ * its CRS ([NoCrs]), that has no feature with a position
+ * ([NothingToMeasure]) or that reaches more than [Places.MAX_FROM_CENTRE]
+ * from the median of its places ([TooWide]).
+ */
+internal fun frameOf(project: Project, layer: String): Frame {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val features = project.target(layer).store.features()
@@ -122,16 +153,5 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")
     val (longitude, latitude) = Places.centre(kept.map { it.second })!!
     if (Places.farthest(places, longitude to latitude) > Places.MAX_FROM_CENTRE) throw TooWide(layer)
-    val leftOut = features.size - kept.size
-    val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
-    val made = File.createTempFile("geocrew-${step.first()}", ".gpkg").also { it.delete() }
-    try {
-        copyOut(project, own, kept.map { (f, _) -> f.geometry to f.properties }, work)
-        GeoCrewNative.run(inMetresArgs(work, localMetres(longitude, latitude), step, srs, made, "made"))
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { project.importLayer(it, "made", project.freeLayerName(name)) }
-        return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
-    } finally {
-        work.delete()
-        made.delete()
-    }
+    return Frame(own, srs, features, kept.map { it.first }, localMetres(longitude, latitude))
 }
