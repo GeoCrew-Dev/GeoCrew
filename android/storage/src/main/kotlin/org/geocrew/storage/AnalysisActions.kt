@@ -227,6 +227,12 @@ class AnalysisActions(private val workspace: Workspace) {
                     val area = p.text("area") ?: return ActionResult.Failed(NO_LAYER, "area names the layer of areas to count in")
                     countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: "${area}_counts")
                 }
+                NEAREST -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val other = p.getValue("other").jsonPrimitive.content
+                    if (layer == other) return ActionResult.Failed(SAME_LAYER, "a layer's nearest is looked for in another layer")
+                    nearestLayer(project, layer, other, p.text("name") ?: "${layer}_nearest")
+                }
                 MEASURE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
@@ -344,6 +350,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val FIELD_STATS = "analysis.field_stats"
         const val MEASURE = "analysis.measure"
         const val SUMMARIZE = "analysis.summarize"
+        const val NEAREST = "analysis.nearest"
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -851,6 +858,20 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"layer": "采样点", "how": "area", "area": "图斑", "sum": "品位", "name": "图斑_样品数"}""",
             ),
             spec(
+                NEAREST, "Nearest feature",
+                "Adds a layer: the saved features of [layer] with their values and, for each point, the values of the " +
+                    "nearest saved feature of [other] (its fields named with other's name and _ before them) and how far it is " +
+                    "in metres in a field distance_m or 距离_米 by the phone's language: to a point, to the closest place on a " +
+                    "line, 0 within an area. Named [name] (the layer's name and _nearest unless given). Measured in metres " +
+                    "around the middle of the layer's points, refused (too_wide) past 500 km; lines, areas and features with no " +
+                    "shape are copied with the new fields empty and counted. Refused (same_layer) for the layer itself",
+                """{"type": "object", "additionalProperties": false, "required": ["layer", "other"], "properties": {
+                    "layer": {"type": "string", "x-layer": "point"},
+                    "other": {"type": "string", "x-layer": "vector"},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "other": "断层", "name": "采样点_最近断层"}""",
+            ),
+            spec(
                 MEASURE, "Measure into fields",
                 "Adds a layer: the saved features of [layer] with their values and new fields of what each measures, named " +
                     "in the phone's language (x, y, length_m, area_m2, perimeter_m or X, Y, 长度_米, 面积_平方米, 周长_米, numbered " +
@@ -888,7 +909,7 @@ class AnalysisActions(private val workspace: Workspace) {
             THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
-            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS,
+            FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS,
             CONTOUR to ELEVATION,
         )
 
