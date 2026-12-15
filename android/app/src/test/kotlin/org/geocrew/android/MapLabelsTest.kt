@@ -6,7 +6,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 class MapLabelsTest {
@@ -157,13 +159,42 @@ class MapLabelsTest {
     }
 
     @Test
-    fun anAttitudeSymbolShowsWholeDegreesAndNoneForALevelBed() {
+    fun anAttitudeSymbolShowsWholeDegreesAndACrossForALevelBed() {
         assertEquals(135 to 42, MapLabels.attitudeShown(135.4, 41.6))
         assertEquals(0 to 30, MapLabels.attitudeShown(359.6, 30.0), "359.6 is read as 0")
         assertEquals(350 to 90, MapLabels.attitudeShown(-10.0, 95.0), "a direction past north comes round; a dip stays at most 90")
-        assertNull(MapLabels.attitudeShown(120.0, 0.2), "a level bed points nowhere")
-        assertNull(MapLabels.attitudeShown(null, 30.0))
+        assertNull(MapLabels.attitudeShown(null, 30.0), "a tilted bed with no direction gets no symbol")
         assertNull(MapLabels.attitudeShown(120.0, null))
+        assertNull(MapLabels.attitudeShown(null, null))
+        // A level bed, as the app keeps it (dip 0, no direction), or with a direction from elsewhere: a cross, no number.
+        assertEquals(null to 0, MapLabels.attitudeShown(null, 0.0))
+        assertEquals(null to 0, MapLabels.attitudeShown(null, -0.0), "minus zero is level too")
+        assertEquals(null to 0, MapLabels.attitudeShown(120.0, 0.2), "0.2 shows as 0, which points nowhere")
+        assertEquals(null to 0, MapLabels.attitudeShown(null, 1e-12), "a tiny dip is level")
+        assertEquals(null to 0, MapLabels.attitudeShown(null, 0.49))
+        assertNull(MapLabels.attitudeShown(null, 0.5), "0.5 shows as 1: tilted, and with no direction no symbol")
+        assertEquals(1 to 1, MapLabels.attitudeShown(0.5, 0.5), "whole degrees round half up (Math.round)")
+    }
+
+    @Test
+    fun aLevelBedFromItsFieldsIsACrossOfEqualArms() {
+        fun of(vararg pairs: Pair<String, String?>) =
+            MapLabels.attitudeOf(JsonObject(pairs.associate { (k, v) -> k to (if (v == null) JsonNull else JsonPrimitive(v)) }), "倾向", "倾角")
+        assertEquals(null to 0, of("倾向" to null, "倾角" to "0"), "dip direction left empty")
+        assertEquals(null to 0, of("倾向" to "", "倾角" to " 0 "), "an empty text and spaces round the dip")
+        assertEquals(null to 0, of("倾角" to "0"), "no dip direction at all")
+        assertNull(of("倾向" to null, "倾角" to null), "nothing measured: the dot stays")
+        assertNull(of("倾向" to "90", "倾角" to "很缓"), "a dip that is not a number")
+        // The two arms: as long as each other, at right angles, crossing at the point. Worked by hand: (0,±8) and (±8,0).
+        val (one, two) = MapLabels.levelMark(half = 8.0)
+        fun length(arm: Pair<Pair<Double, Double>, Pair<Double, Double>>) = Math.hypot(arm.second.first - arm.first.first, arm.second.second - arm.first.second)
+        assertEquals(16.0, length(one), 1e-9)
+        assertEquals(length(one), length(two), 1e-9)
+        val dot = (one.second.first - one.first.first) * (two.second.first - two.first.first) + (one.second.second - one.first.second) * (two.second.second - two.first.second)
+        assertEquals(0.0, dot, 1e-9, "at right angles")
+        near(0.0 to 0.0, (one.first.first + one.second.first) / 2 to (one.first.second + one.second.second) / 2)
+        near(0.0 to 0.0, (two.first.first + two.second.first) / 2 to (two.first.second + two.second.second) / 2)
+        assertEquals(8.0, MapLabels.attitudeReach(null), 1e-9, "a name starts past the cross's right arm")
     }
 
     @Test

@@ -302,6 +302,17 @@ internal object MapLabels {
     private const val STRIKE_HALF = 11.0
     private const val TICK = 6.0
 
+    // Half of each arm of a level bed's cross, in dp.
+    private const val LEVEL_HALF = 8.0
+
+    /**
+     * The cross of a level bed: two arms of the same length [half] each way
+     * from the point, one north and south, one east and west, as pairs of
+     * ends in dp (x to the right, y down, north up).
+     */
+    internal fun levelMark(half: Double = LEVEL_HALF): List<Pair<Pair<Double, Double>, Pair<Double, Double>>> =
+        listOf((0.0 to -half) to (0.0 to half), (-half to 0.0) to (half to 0.0))
+
     /** The symbol of a plane dipping toward [dipDirection] (degrees clockwise from north). */
     internal fun attitudeMark(dipDirection: Double, half: Double = STRIKE_HALF, tick: Double = TICK): AttitudeMark {
         fun toward(bearing: Double, length: Double): Pair<Double, Double> {
@@ -337,8 +348,8 @@ internal object MapLabels {
         val properties = f["properties"] as? JsonObject
         val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: return@mapNotNull null
         val color = colorOf(properties)
-        val image = "attitude:$direction:$angle:$color"
-        if (style.getImage(image) == null) style.addImage(image, drawAttitude(direction, angle, color, density))
+        val image = if (direction == null) "attitude:level:$color" else "attitude:$direction:$angle:$color"
+        if (style.getImage(image) == null) style.addImage(image, if (direction == null) drawLevel(color, density) else drawAttitude(direction, angle, color, density))
         tag(
             buildJsonObject {
                 put("type", "Feature")
@@ -353,18 +364,21 @@ internal object MapLabels {
 
     /**
      * The whole degrees an attitude symbol shows for [dipDirection] and [dip]:
-     * the direction 0 to 359, the dip 0 to 90. Null without both, or for a
-     * level bed (dip 0), which has no direction to point.
+     * the direction 0 to 359, the dip 0 to 90. A level bed (dip 0, the app
+     * keeps it with no direction) has no direction to point: null for the
+     * direction, and its symbol is a cross. Null without a dip, or without a
+     * direction for a bed that is not level.
      */
-    internal fun attitudeShown(dipDirection: Double?, dip: Double?): Pair<Int, Int>? {
-        if (dipDirection == null || dip == null) return null
+    internal fun attitudeShown(dipDirection: Double?, dip: Double?): Pair<Int?, Int>? {
+        if (dip == null) return null
         val angle = wholeDip(dip)
-        if (angle == 0) return null
+        if (angle == 0) return null to 0
+        if (dipDirection == null) return null
         return wholeDirection((dipDirection % 360 + 360) % 360) to angle
     }
 
     /** The whole degrees (see [attitudeShown]) the symbol of a feature with [properties] shows, from its [dipDirection] and [dip] fields; null for no symbol. */
-    internal fun attitudeOf(properties: JsonObject?, dipDirection: String, dip: String): Pair<Int, Int>? {
+    internal fun attitudeOf(properties: JsonObject?, dipDirection: String, dip: String): Pair<Int?, Int>? {
         fun number(field: String) = (properties?.get(field) as? JsonPrimitive)?.contentOrNull?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
         return attitudeShown(number(dipDirection), number(dip))
     }
@@ -376,10 +390,11 @@ internal object MapLabels {
 
     /**
      * How far right of its point, in dp with north up, the symbol of a plane
-     * dipping toward [direction] reaches: the point's name starts beyond it.
+     * dipping toward [direction] reaches, or of a level bed (null): the point's name starts beyond it.
      * The dip angle counts when it is beside the name, not above or below it.
      */
-    internal fun attitudeReach(direction: Int): Double {
+    internal fun attitudeReach(direction: Int?): Double {
+        if (direction == null) return LEVEL_HALF
         val r = Math.toRadians(direction.toDouble())
         val beside = sin(r) > 0 && ANGLE_OFF * abs(cos(r)) < ANGLE_HALF + NAME_HALF
         return maxOf(STRIKE_HALF * abs(cos(r)), TICK * sin(r), if (beside) ANGLE_OFF * sin(r) + ANGLE_HALF else 0.0)
@@ -432,6 +447,29 @@ internal object MapLabels {
         val baseline = cy - (metrics.ascent + metrics.descent) / 2
         canvas.drawText(number, cx - w / 2, baseline, textHalo)
         canvas.drawText(number, cx - w / 2, baseline, text)
+        return bitmap
+    }
+
+    // A level bed's cross in [color], its arms with a white rim, and no number.
+    private fun drawLevel(color: Int, density: Float): Bitmap {
+        val size = ceil(2 * (LEVEL_HALF + 3) * density).toInt()
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        val c = size / 2f
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = Color.WHITE
+            strokeWidth = 4f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        val line = Paint(rim).apply {
+            this.color = color
+            strokeWidth = 2f * density
+        }
+        for (paint in listOf(rim, line)) {
+            for ((from, to) in levelMark()) {
+                canvas.drawLine(c + (from.first * density).toFloat(), c + (from.second * density).toFloat(), c + (to.first * density).toFloat(), c + (to.second * density).toFloat(), paint)
+            }
+        }
         return bitmap
     }
 
