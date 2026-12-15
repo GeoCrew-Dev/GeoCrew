@@ -135,6 +135,9 @@ data class ToolResult(
         /** Left out of the values for lying on a pixel with no data: kept with the value empty. */
         const val NO_DATA = "no_data"
 
+        /** Left out of a fold's hinge for being one limb: planes that all dip about alike hold no one line. */
+        const val ONE_LIMB = "one_limb"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make; no count

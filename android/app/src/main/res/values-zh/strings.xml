@@ -1200,6 +1200,7 @@
     <string name="tool_failed_no_holes">没有要填的洞</string>
     <string name="tool_failed_no_small">没有比这小的面</string>
     <string name="tool_failed_no_duplicates">没有重复的要素</string>
+    <string name="tool_failed_one_limb">只有一翼，定不出枢纽：这些产状差不多都朝一个方向倾，要有两翼的产状才行</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
     <string name="analysis_thiessen">泰森多边形</string>
     <string name="analysis_grid">生成网格</string>
@@ -1224,6 +1225,7 @@
     <string name="tool_left_out_short">线没有那么长</string>
     <string name="tool_left_out_off_raster">在栅格的范围外</string>
     <string name="tool_left_out_no_data">栅格在那里没有数值</string>
+    <string name="tool_left_out_one_limb">只有一翼，定不出枢纽</string>
     <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_parallel">平行线</string>
@@ -1308,6 +1310,7 @@
     <string name="analysis_route">最省时的步行路线</string>
     <string name="analysis_apparent_dip">视倾角</string>
     <string name="analysis_attitude_mean">平均产状</string>
+    <string name="analysis_fold_axis">褶皱枢纽</string>
     <string name="analysis_param_by">按哪个字段分组（不选就全部算一个）</string>
     <string name="analysis_param_dip_direction">倾向字段</string>
     <string name="analysis_param_dip">倾角字段</string>

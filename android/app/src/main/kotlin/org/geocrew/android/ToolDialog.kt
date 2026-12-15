@@ -161,6 +161,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.SHORT -> stringResource(R.string.tool_left_out_short)
     ToolResult.OFF_RASTER -> stringResource(R.string.tool_left_out_off_raster)
     ToolResult.NO_DATA -> stringResource(R.string.tool_left_out_no_data)
+    ToolResult.ONE_LIMB -> stringResource(R.string.tool_left_out_one_limb)
     else -> stringResource(R.string.tool_left_out_other)
 }
 
