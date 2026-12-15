@@ -208,4 +208,56 @@ class AnalysisActionsTest {
         assertTrue(positions(at300).all { kotlin.math.abs(it.first - 116.0025) < 1e-6 }, "${positions(at300)}")
         assertTrue(dem.exists() && side.exists(), "the DEM and its side file stay")
     }
+
+    // A field's value as text, null when empty or missing.
+    private fun value(feature: JsonObject, field: String): String? =
+        (feature.getValue("properties").jsonObject[field] as? kotlinx.serialization.json.JsonPrimitive)?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.content
+
+    private fun square(x0: Double, y0: Double, x1: Double, y1: Double) =
+        """{"type": "Polygon", "coordinates": [[[$x0, $y0], [$x1, $y0], [$x1, $y1], [$x0, $y1], [$x0, $y0]]]}"""
+
+    @Test
+    fun eraseIntersectAndUnionKeepEveryFieldOfTheLayer() {
+        run(Workspace.CREATE, """{"name": "叠加", "language": "zh"}""")
+        val a = "地块, 甲"
+        run(Workspace.LAYER_CREATE, """{"name": "$a", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "地块", "language": "zh", "template": "field-polygon"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        // A field of the layer named as the area layer's fields would be: the joined ones must not write over it.
+        run(Workspace.FIELD_ADD, """{"layer": "$a", "name": "地块_名称", "type": "string"}""")
+        run(Editing.START, """{"layer": "$a"}""")
+        run(Editing.ADD, """{"layer": "$a", "geometry": ${square(114.00013, 30.00027, 114.00213, 30.00227)}, "properties": {"名称": "甲一", "地块_名称": "自己的"}}""")
+        run(Editing.ADD, """{"layer": "$a", "properties": {"名称": "无图形"}}""")
+        run(Editing.START, """{"layer": "地块"}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": ${square(114.00113, 30.00027, 114.00313, 30.00227)}, "properties": {"名称": "乙一"}}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.001, 30.001]}}""")
+        run(Editing.SAVE_ALL)
+        val params = { name: String -> """{"layer": "$a", "area": "地块", "name": "$name"}""" }
+
+        // The two squares overlap from x 114.00113 to 114.00213.
+        val cut = output(run(AnalysisActions.INTERSECT, params("相交")))
+        assertEquals(1, cut.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the area with no shape")
+        val piece = features("相交").single()
+        assertEquals("甲一", value(piece, "名称"))
+        assertEquals("自己的", value(piece, "地块_名称"), "the layer's own field kept")
+        assertEquals("乙一", value(piece, "地块2_名称"), "the area layer's field under a free name")
+        assertEquals(114.00113, positions(piece).minOf { it.first }, 1e-9)
+        assertEquals(114.00213, positions(piece).maxOf { it.first }, 1e-9)
+
+        output(run(AnalysisActions.ERASE, params("擦除")))
+        val left = features("擦除").single()
+        assertEquals(listOf("名称", "描述", "地块_名称").toSet(), left.getValue("properties").jsonObject.keys - "fid")
+        assertEquals(114.00013, positions(left).minOf { it.first }, 1e-9)
+        assertEquals(114.00113, positions(left).maxOf { it.first }, 1e-9)
+        assertEquals(AnalysisActions.NOTHING_OUTSIDE, failure(run(AnalysisActions.ERASE, """{"layer": "地块", "area": "地块"}""")), "erased by itself")
+
+        // Three pieces: only the first square, both, only the second.
+        output(run(AnalysisActions.UNION, params("联合")))
+        val pieces = features("联合").associateBy { value(it, "名称") to value(it, "地块2_名称") }
+        assertEquals(setOf("甲一" to null, "甲一" to "乙一", null to "乙一"), pieces.keys)
+        assertEquals(114.00313, positions(pieces.getValue(null to "乙一")).maxOf { it.first }, 1e-9)
+        assertEquals(AnalysisActions.NOT_AREAS, failure(run(AnalysisActions.UNION, """{"layer": "野外点", "area": "地块"}""")), "points have no areas")
+        assertEquals(2, features(a).size, "the layer stays as it is")
+    }
 }
