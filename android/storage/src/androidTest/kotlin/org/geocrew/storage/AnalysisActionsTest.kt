@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -707,5 +708,55 @@ class AnalysisActionsTest {
         assertEquals(30.0, lowest, 1e-5)
         assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.GRID, """{"layer": "范围", "metres": 0.5}""")))
         assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.THIESSEN, """{"layer": "范围"}""")))
+    }
+
+    @Test
+    fun singlePartsKeepHolesAndValuesAndSplittingByFieldLeavesBlankValuesOut() {
+        run(Workspace.CREATE, """{"name": "拆分", "language": "zh"}""")
+        // A layer of areas of several pieces, made as a tool would make it.
+        val g = { text: String -> Json.parseToJsonElement(text).jsonObject }
+        importRows(
+            workspace.current!!, "MULTIPOLYGON", "EPSG:4490",
+            listOf(org.geocrew.core.edit.Field("名称", org.geocrew.core.edit.FieldType.STRING)),
+            listOf(
+                // Two pieces, the first with a hole.
+                g("""{"type": "MultiPolygon", "coordinates": [[[[114.0, 30.0], [114.01, 30.0], [114.01, 30.01], [114.0, 30.01], [114.0, 30.0]], [[114.002, 30.002], [114.003, 30.002], [114.003, 30.003], [114.002, 30.002]]], [[[114.1, 30.1], [114.1000001, 30.1], [114.1000001, 30.1000001], [114.1, 30.1]]]]}""") to
+                    mapOf("名称" to JsonPrimitive("两块")),
+                g("""{"type": "MultiPolygon", "coordinates": [[[[114.2, 30.2], [114.21, 30.2], [114.21, 30.21], [114.2, 30.2]]]]}""") to mapOf("名称" to JsonPrimitive("一块")),
+                null to mapOf("名称" to JsonPrimitive("没图形")),
+            ),
+            "地块",
+        )
+        val single = output(run(AnalysisActions.SINGLE_PARTS, """{"layer": "地块", "name": "单块"}"""))
+        assertEquals(1, single.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.EMPTY, single.getValue(ToolResult.WHY).jsonPrimitive.content)
+        val parts = features("单块")
+        assertEquals(listOf("两块", "两块", "一块"), parts.map { value(it, "名称") })
+        assertEquals(listOf("Polygon", "Polygon", "Polygon"), parts.map { it.getValue("geometry").jsonObject.getValue("type").jsonPrimitive.content })
+        assertEquals(2, parts[0].getValue("geometry").jsonObject.getValue("coordinates").jsonArray.size, "the hole stays with its piece")
+        // The tiny piece, about 1 cm across, is still its own area.
+        assertEquals(114.1, positions(parts[1]).minOf { it.first }, 1e-9)
+        assertEquals(3, features("地块").size, "the layer stays as it is")
+
+        run(Workspace.LAYER_CREATE, """{"name": "采样点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "采样点"}""")
+        for ((name, rock) in listOf("A1" to "砂岩", "A2" to "泥岩", "A3" to "砂岩", "A4" to "", "A5" to null, "A6" to " 砂岩")) {
+            val properties = buildString {
+                append(""""点名": "$name"""")
+                if (rock != null) append(""", "描述": "$rock"""")
+            }
+            run(Editing.ADD, """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [114.0, 30.0]}, "properties": {$properties}}""")
+        }
+        run(Editing.ADD, """{"layer": "采样点", "properties": {"点名": "A7", "描述": "泥岩"}}""")
+        run(Editing.SAVE_ALL)
+        val split = output(run(AnalysisActions.SPLIT_BY_FIELD, """{"layer": "采样点", "field": "描述"}"""))
+        // Empty and missing values are left out; " 砂岩" is written apart from "砂岩", so it is a value of its own.
+        assertEquals(2, split.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
+        assertEquals(ToolResult.BLANK, split.getValue(ToolResult.WHY).jsonPrimitive.content)
+        assertEquals(listOf("采样点_砂岩", "采样点_泥岩", "采样点_ 砂岩"), split.getValue(ToolResult.LAYERS).jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("A1", "A3"), features("采样点_砂岩").map { value(it, "点名") })
+        assertEquals(listOf("A2", "A7"), features("采样点_泥岩").map { value(it, "点名") }, "a feature with no shape goes along")
+        assertEquals(7, features("采样点").size, "the layer stays as it is")
+        assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.SPLIT_BY_FIELD, """{"layer": "采样点", "field": "岩性"}""")))
     }
 }
