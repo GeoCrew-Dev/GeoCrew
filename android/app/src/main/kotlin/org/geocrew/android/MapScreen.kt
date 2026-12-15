@@ -805,11 +805,17 @@ fun MapScreen(
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
         // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
-        val replaced = withContext(Dispatchers.IO) { rasters.filter { probedAnother(it) && reprobed.add(it.id + "@" + fileVersion(it.file)) } }
+        val replaced = withContext(Dispatchers.IO) { rasters.filter { it.id + "@" + fileVersion(it.file) !in reprobed && probedAnother(it) } }
         if (replaced.isNotEmpty()) {
-            val refreshed = replaced.count { graph.invoke(RasterActions.REFRESH, buildJsonObject { put("name", it.name) }) is Outcome.Done }
-            if (refreshed > 0) {
-                reload()
+            var about: JsonObject? = null
+            for (r in replaced) {
+                val done = graph.invoke(RasterActions.REFRESH, buildJsonObject { put("name", r.name) })
+                if (done is Outcome.Done) about = done.output.jsonObject
+                // Noted once tried through: opening the map starts this twice, and the first run is cut short.
+                reprobed += r.id + "@" + fileVersion(r.file)
+            }
+            about?.let {
+                show(it)
                 return@LaunchedEffect
             }
         }
