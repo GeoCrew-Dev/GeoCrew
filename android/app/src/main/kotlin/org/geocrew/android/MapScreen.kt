@@ -924,7 +924,7 @@ fun MapScreen(
                 val attitude = if (point && look.attitude) attitudeFields(formFields(collection)) else null
                 labelled.map { it.jsonObject }.map { f ->
                     val mark = attitude?.let { a -> MapLabels.attitudeOf(f["properties"] as? JsonObject, a.dipDirection.name, a.dip.name) }
-                    tagged(f, index, look, opacity, mark?.first)
+                    tagged(f, index, look, opacity, mark?.let { m -> MapLabels.attitudeReach(m.first) })
                 }
             },
         )
@@ -2682,16 +2682,16 @@ private const val SNAP_COLOR = "#d500f9"
 private const val COLOR = "_color"
 
 // A feature for the shared source: an id that names its layer, and its layer's colour. A point drawn as an attitude
-// symbol dipping toward [dipDirection] has a clear dot, which a tap still finds.
-private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double, dipDirection: Int? = null): JsonObject {
+// symbol reaching [reach] dp right of it has a clear dot, which a tap still finds.
+private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double, reach: Double? = null): JsonObject {
     val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
     val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
     val size = style.sizeFor(properties)
     val shown = properties + (COLOR to JsonPrimitive(style.mapColorFor(properties))) + (OPACITY to JsonPrimitive(opacity)) +
         (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties))) + (FILL to JsonPrimitive(style.fill)) +
-        (DOT_OPACITY to JsonPrimitive(if (dipDirection == null) opacity else 0.0)) +
+        (DOT_OPACITY to JsonPrimitive(if (reach == null) opacity else 0.0)) +
         // The name label starts just right of the point, however big the point is, or of its attitude symbol.
-        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (dipDirection == null) size + 2 else MapLabels.attitudeReach(dipDirection) + 3), JsonPrimitive(0))))
+        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (reach == null) size + 2 else reach + 3), JsonPrimitive(0))))
     return JsonObject(feature + ("id" to JsonPrimitive("$layer/$fid")) + ("properties" to JsonObject(shown)))
 }
 
