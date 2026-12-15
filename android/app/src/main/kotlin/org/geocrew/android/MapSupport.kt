@@ -150,6 +150,13 @@ internal fun nameField(collection: JsonObject?): String? {
     return Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, names) } ?: names.firstOrNull { it in EARLIER_NAME_FIELDS }
 }
 
+/**
+ * What a feature with [properties] is called: by its layer's name field, else
+ * by the field that labels it on the map ([label]); null when neither says.
+ */
+internal fun featureName(properties: JsonObject?, collection: JsonObject?, label: String?): String? =
+    listOfNotNull(nameField(collection), label).firstNotNullOfOrNull { f -> (properties?.get(f) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } }
+
 // The number field of the first point template, in projects made before it became the name field.
 private val EARLIER_NAME_FIELDS = setOf("点号", "Number")
 

@@ -2304,7 +2304,8 @@ fun MapScreen(
             ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid }
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
-            val name = nameField(collection)?.let { (properties[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }
+            val look = layers.firstOrNull { it.name() == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }
+            val name = featureName(properties, collection, look?.let { labelField(it, collection) })
             // Without a name, what it is and its number: point, line or area.
             val title = name ?: stringResource(
                 when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
@@ -2337,7 +2338,8 @@ fun MapScreen(
                 onShare = if (linked) {
                     {
                         selected = null
-                        sendingToChat = Triple(layer, fid, title)
+                        // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
+                        sendingToChat = Triple(layer, fid, name ?: layer)
                     }
                 } else {
                     null
