@@ -70,6 +70,9 @@ class DegreesTest {
         assertNull(Degrees.parse("114.5°30'"), "only the last part has decimals")
         assertNull(Degrees.parse("1 2 3 4"))
         assertNull(Degrees.parse("114°-3'"))
+        // Kotlin would read 30d and 15f as numbers.
+        assertNull(Degrees.parse("114°30d"))
+        assertNull(Degrees.parse("15f"))
     }
 
     @Test

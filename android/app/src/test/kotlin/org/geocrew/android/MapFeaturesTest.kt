@@ -1,0 +1,63 @@
+package org.geocrew.android
+
+import kotlin.test.assertEquals
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Test
+
+class MapFeaturesTest {
+    private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+
+    private val layers = listOf(
+        json("""{"name": "野外点", "geometry": "POINT", "opacity": "0.4"}"""),
+        json("""{"name": "藏起来的", "geometry": "POINT", "visible": "false"}"""),
+    )
+    private val other = json("""{"type": "Point", "coordinates": [115.0, 31.0]}""")
+    private val collections = mapOf(
+        "野外点" to json(
+            """{"features": [
+                {"id": 1, "geometry": {"type": "Point", "coordinates": [114.5, 30.5]}, "properties": {}},
+                {"id": 2, "geometry": null, "properties": {}},
+                {"id": 3, "geometry": {"type": "Point", "coordinates": [-179.99999, 0.000001]}, "properties": {}},
+                "不是要素"
+            ]}""",
+        ),
+        "藏起来的" to json("""{"features": [{"id": 1, "geometry": {"type": "Point", "coordinates": [1, 1]}, "properties": {}}]}"""),
+    )
+    // Fid 1 and 2 are in conflict, 3 is not; the hidden layer's fid 1 is too, and shows nothing.
+    private val conflicts = mapOf("野外点" to mapOf(1L to listOf(other), 2L to listOf(other)), "藏起来的" to mapOf(1L to listOf(other)))
+
+    @Test
+    fun aConflictMarkStandsOverEachPointInConflictAndNoneForTheRest() {
+        val marks = conflictMarks(layers, collections, conflicts)
+        // Only fid 1: fid 2 has no place to put a mark, fid 3 no conflict, the other layer is hidden.
+        assertEquals(1, marks.size)
+        val mark = marks.single()
+        assertEquals(listOf(114.5, 30.5), mark["geometry"]!!.jsonObject["coordinates"]!!.jsonArray.map { it.jsonPrimitive.content.toDouble() })
+        val properties = mark["properties"]!!.jsonObject
+        assertEquals(CONFLICT_MARK, properties[MapLabels.PROPERTY]!!.jsonPrimitive.content)
+        assertEquals(0.4, properties[OPACITY]!!.jsonPrimitive.content.toDouble())
+        // Clear of the point: as far up as the point's radius, and two more.
+        val size = styleOf(layers[0], layerColor(madeIndex(layers[0]))).size
+        assertEquals(listOf(0.0, -(size + 2.0)), properties[MARK_OFFSET]!!.jsonArray.map { it.jsonPrimitive.content.toDouble() })
+    }
+
+    @Test
+    fun theOtherPlaceOfAConflictIsDrawnWithALineToItFromAPointThatHasOne() {
+        val places = conflictPlaces(layers, collections, conflicts)
+        // Fid 1: its other place and the line to it; fid 2, with no geometry of its own: the other place, no line.
+        assertEquals(listOf("Point", "LineString", "Point"), places.map { it["geometry"]!!.jsonObject["type"]!!.jsonPrimitive.content })
+        assertEquals(other, places[0]["geometry"])
+        assertEquals(
+            listOf(listOf(114.5, 30.5), listOf(115.0, 31.0)),
+            (places[1]["geometry"]!!.jsonObject["coordinates"] as JsonArray).map { p -> p.jsonArray.map { it.jsonPrimitive.content.toDouble() } },
+        )
+        assertEquals(JsonPrimitive(0.4), places[1]["properties"]!!.jsonObject[OPACITY])
+        assertEquals(emptyList<JsonObject>(), conflictPlaces(layers, collections, emptyMap()))
+    }
+}

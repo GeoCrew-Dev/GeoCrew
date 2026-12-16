@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
@@ -146,6 +148,8 @@ data class LayerInfo(
     val style: LayerStyle = LayerStyle(color),
     val group: String? = null,
     val shown: Boolean = visible,
+    /** Its filter (ADR 0007), an SQLite expression; null for none. */
+    val filter: String? = null,
 )
 
 /** A group in the layer list (ADR 0017): its id, name, whether it is a vector layer, whether it shows, and its layers in order. */
@@ -199,6 +203,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         opacity = (listed["opacity"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: 1f,
         group = (listed["group"] as? JsonPrimitive)?.contentOrNull,
         shown = (listed["visible"] as? JsonPrimitive)?.contentOrNull != "false",
+        filter = (listed["filter"] as? JsonPrimitive)?.contentOrNull,
     )
 }
 
@@ -327,6 +332,7 @@ fun LayersScreen(
     val folds = remember { mutableStateMapOf<String, Boolean>() }
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
+    var filtering by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
     var leads by remember { mutableStateOf(false) }
     // Whether the project shares with a team at all: a range set on a shared layer stays on this phone.
@@ -493,7 +499,11 @@ fun LayersScreen(
                 LayerRow(
                     title = layer.name,
                     marked = layer.modified,
-                    detail = listOfNotNull(pluralStringResource(countOf(layer.geometry), layer.count, layer.count), unsentText.takeIf { layer.unsent }).joinToString(" · "),
+                    detail = listOfNotNull(
+                        pluralStringResource(countOf(layer.geometry), layer.count, layer.count),
+                        unsentText.takeIf { layer.unsent },
+                        layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
+                    ).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
                     swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown) },
@@ -513,6 +523,12 @@ fun LayersScreen(
                                 MoreItem(R.string.attribute_table, Icons.Rounded.TableChart) { onTable(layer.name) },
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
+                                MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
+                            ) + listOfNotNull(
+                                MoreItem(R.string.layer_filter_clear, Icons.Rounded.FilterAltOff) {
+                                    display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", "") })
+                                }.takeIf { layer.filter != null },
+                            ) + listOf(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
                                 MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = layer },
@@ -998,13 +1014,15 @@ fun LayersScreen(
             title = stringResource(R.string.layer_export_title, layer.name),
             geometry = layer.geometry,
             wholeProject = false,
-            onPick = { format ->
+            viewable = graph.views[project] != null,
+            onPick = { format, inView ->
                 exporting = null
                 scope.launch {
                     val params = buildJsonObject {
                         put("format", format.id)
                         put("layer", layer.name)
                         put("language", AppLanguage.speaking(context))
+                        if (inView) graph.views[project]?.let { v -> putJsonArray("view") { v.forEach { add(it) } } }
                     }
                     val done = graph.invoke(Workspace.EXPORT, params)
                     if (done is Outcome.Done) {
@@ -1054,7 +1072,8 @@ fun LayersScreen(
                 var done = graph.invoke(SyncActions.LAYER_RESTORE, buildJsonObject { put("id", id) })
                 // Back in the team: the sync brings it back here.
                 if (done is Outcome.Done) done = graph.invoke(SyncActions.NOW)
-                if (done is Outcome.Done) loads++ else failure = sync.of(done)
+                // A sync already under way (busy) brings it back too: nothing to say.
+                if (done is Outcome.Done || (done as? Outcome.Failed)?.code == SyncActions.BUSY) loads++ else failure = sync.of(done)
             }
         })
     }
@@ -1068,6 +1087,12 @@ fun LayersScreen(
                 createLayer(name, null, null, like = layer.name)
             },
         )
+    }
+    filtering?.let { layer ->
+        LayerFilterDialog(layer, onDismiss = { filtering = null }) { filter ->
+            filtering = null
+            display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+        }
     }
     styling?.let { layer ->
         // The layer's features, for the values a categorized style colours.

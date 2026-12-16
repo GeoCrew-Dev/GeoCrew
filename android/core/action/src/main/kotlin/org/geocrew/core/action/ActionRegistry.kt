@@ -1,8 +1,11 @@
 package org.geocrew.core.action
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -42,7 +45,7 @@ data class LogEntry(val caller: Caller, val action: String, val params: JsonObje
 class ActionRegistry(
     private val gate: Gate = Gate { _, _, _ -> null },
     private val log: (LogEntry) -> Unit = {},
-) {
+) : Aside {
     private class History {
         val undos = ArrayDeque<Undo>()
         val redos = ArrayDeque<Undo>()
@@ -52,6 +55,10 @@ class ActionRegistry(
     private val names = HashMap<String, Action>() // ids and aliases
     private val histories = HashMap<String?, History>()
     private val lock = Mutex()
+
+    // Whether the code on this thread is an action's run, holding the lock: aside may only be called there. It follows
+    // the run's coroutine from thread to thread.
+    private val running = ThreadLocal<Boolean?>()
 
     // How many undos and redos each scope has, for reading without the lock:
     // invoke holds it for a whole run, and it is not reentrant.
@@ -92,10 +99,30 @@ class ActionRegistry(
             action == null -> Outcome.Unknown
             !opensTo(action.spec.stability, caller) ->
                 Outcome.Denied("${action.spec.id} is ${action.spec.stability.name.lowercase()}, not open to ${caller.name.lowercase()}")
-            else -> run(caller, action, params)
+            else -> withContext(running.asContextElement(true)) { run(caller, action, params) }
         }
         log(LogEntry(caller, action?.spec?.id ?: name, params, outcome))
         outcome
+    }
+
+    /**
+     * Runs [block] with the lock let go, so other actions run meanwhile: for an
+     * action that waits on something slow, as a sync on the server. Only an
+     * action's run calls it. Once [block] is done, or has thrown, the lock is
+     * taken again, waiting for the action that holds it then, and the run goes
+     * on; what [block] gives, or throws, comes back. Whatever the action read
+     * before may have changed by then.
+     */
+    override fun <T> aside(block: () -> T): T {
+        check(running.get() == true) { "aside is only for an action's run" }
+        lock.unlock()
+        running.set(false)
+        try {
+            return block()
+        } finally {
+            running.set(true)
+            runBlocking { lock.lock() }
+        }
     }
 
     private suspend fun run(caller: Caller, action: Action, params: JsonObject): Outcome {

@@ -25,6 +25,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ImportActions
@@ -83,6 +84,9 @@ class AppGraph(private val app: Application) {
 
     /** Where each project's map was looking, for the next visit in this session. */
     val cameras = HashMap<String, CameraPosition>()
+
+    /** The part of each project's map on the screen when it was last left (west, south, east, north), for exporting what is in it. */
+    val views = HashMap<String, List<Double>>()
 
     /** What the map shows when it comes back, as asked from the layers page or a table; it is taken once. */
     var zoomTo: Zoom? = null
@@ -158,19 +162,22 @@ class AppGraph(private val app: Application) {
         RasterActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        // The analysis tools, each a new layer made from saved features (ADR 0017).
+        AnalysisActions(ws).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
         // project's received ones go when it is put away.
-        val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"))
+        val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"), lock = registry)
         chat.actions.forEach(registry::register)
         projects.onPutAway = chat::putAway
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
+        // The team's server is waited on with the registry's lock let go: other actions go on meanwhile.
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
-        }).also {
+        }, lock = registry).also {
             it.actions.forEach(registry::register)
             // A copy of a team's project opened becomes a project of its own (ADR 0008).
             ws.afterOpen = it::adopt

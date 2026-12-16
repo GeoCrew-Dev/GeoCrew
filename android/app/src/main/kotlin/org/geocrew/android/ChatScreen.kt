@@ -90,6 +90,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,7 +101,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -377,7 +382,11 @@ fun ConversationScreen(
     var more by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<JsonObject?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var text by remember { mutableStateOf("") }
+    // What is being written, with where the cursor is, so it can be put after an @name picked from the list.
+    var field by remember { mutableStateOf(TextFieldValue("")) }
+    val typing = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var mentioned by remember { mutableIntStateOf(0) }
     var replyTo by remember { mutableStateOf<JsonObject?>(null) }
     var editing by remember { mutableStateOf<JsonObject?>(null) }
     var menuOf by remember { mutableStateOf<String?>(null) }
@@ -454,14 +463,14 @@ fun ConversationScreen(
 
     fun send(extra: JsonObject = JsonObject(emptyMap())) = scope.launch {
         val edit = editing
-        val typed = text
+        val typed = field.text
         if (edit != null) {
             editing = null
-            text = ""
+            field = TextFieldValue("")
             val done = graph.invoke(ChatActions.EDIT, buildJsonObject { put("channel", channel); put("message", edit.text("id").orEmpty()); put("text", typed.trim()) })
             if (done is Outcome.Done) load() else {
                 // Refused (too late, no signal): give the words back rather than lose them, unless something new was typed.
-                if (text.isEmpty()) { text = typed; editing = edit }
+                if (field.text.isEmpty()) { field = typedToEnd(typed); editing = edit }
                 failure = failed(done)
             }
             return@launch
@@ -476,13 +485,13 @@ fun ConversationScreen(
             to?.text("id")?.let { put("reply_to", it) }
             for ((k, v) in extra) put(k, v)
         }
-        text = ""
+        field = TextFieldValue("")
         picked = emptyMap()
         replyTo = null
         val done = graph.invoke(ChatActions.SEND, params)
         if (done is Outcome.Done) load() else {
             // No signal queues the message (Done); a refusal from the server lands here, so put the words back.
-            if (text.isEmpty() && replyTo == null) { text = typed; replyTo = to; picked = chosen }
+            if (field.text.isEmpty() && replyTo == null) { field = typedToEnd(typed); replyTo = to; picked = chosen }
             failure = failed(done)
         }
     }
@@ -591,7 +600,7 @@ fun ConversationScreen(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = {
-                            if (editing != null) text = ""
+                            if (editing != null) field = TextFieldValue("")
                             replyTo = null
                             editing = null
                         }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
@@ -603,7 +612,7 @@ fun ConversationScreen(
                             EMOJI.chunked(8).forEach { row ->
                                 Row {
                                     row.forEach { e ->
-                                        Text(e, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clickable { text += e }.padding(8.dp))
+                                        Text(e, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clickable { field = typedToEnd((field.text + e).take(2000)) }.padding(8.dp))
                                     }
                                 }
                             }
@@ -669,13 +678,13 @@ fun ConversationScreen(
                         )
                     } else {
                         TextField(
-                            text, { text = it.take(2000) },
+                            field, { field = if (it.text.length > 2000) it.copy(text = it.text.take(2000)) else it },
                             placeholder = { Text(stringResource(R.string.chat_hint)) },
                             maxLines = 5,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).focusRequester(typing),
                         )
                     }
-                    if (text.isBlank() && editing == null) {
+                    if (field.text.isBlank() && editing == null) {
                         // Hold to talk: let go to send; a moment is too short to count.
                         Box(
                             Modifier.size(48.dp).clip(CircleShape)
@@ -709,7 +718,7 @@ fun ConversationScreen(
                             )
                         }
                     } else {
-                        IconButton(enabled = text.isNotBlank(), onClick = { send() }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send)) }
+                        IconButton(enabled = field.text.isNotBlank(), onClick = { send() }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.chat_send)) }
                     }
                 }
             }
@@ -757,7 +766,7 @@ fun ConversationScreen(
                                     menuOf = null
                                     editing = m
                                     replyTo = null
-                                    text = m.text("text").orEmpty()
+                                    field = typedToEnd(m.text("text").orEmpty())
                                 })
                             }
                             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = {
@@ -772,6 +781,13 @@ fun ConversationScreen(
         }
     }
 
+    // Once a teammate is picked and the list has closed, back to the box, with the keyboard up, to go on writing.
+    // Not while a voice message is being recorded: the box is not there then.
+    LaunchedEffect(mentioned) {
+        if (mentioned == 0) return@LaunchedEffect
+        delay(50)
+        if (runCatching { typing.requestFocus() }.isSuccess) keyboard?.show()
+    }
     mentioning?.let { members ->
         AppDialog(
             onDismissRequest = { mentioning = null },
@@ -788,8 +804,9 @@ fun ConversationScreen(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable {
                                 mentioning = null
-                                text = withMention(text, name).take(2000)
+                                field = withMentionAtEnd(field, name)
                                 picked = picked + (name to m.text("id").orEmpty())
+                                mentioned++
                             },
                         )
                     }

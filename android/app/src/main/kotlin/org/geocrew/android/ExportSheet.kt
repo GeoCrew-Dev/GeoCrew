@@ -1,6 +1,9 @@
 package org.geocrew.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -27,6 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,19 +71,35 @@ private fun iconOf(format: ExportFormat): ImageVector = when (format) {
 /**
  * The formats to export in, a button each (ADR 0004): for one layer, whose
  * [geometry] decides whether GPX can hold it, or for the whole project
- * ([geometry] null), where a format of one layer comes as a zip.
+ * ([geometry] null), where a format of one layer comes as a zip. When
+ * [viewable], a choice above them of all or only what the map shows; the
+ * format is picked with it, true for the map's part.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ExportSheet(title: String, geometry: String?, wholeProject: Boolean, onPick: (ExportFormat) -> Unit, onDismiss: () -> Unit) {
+fun ExportSheet(
+    title: String,
+    geometry: String?,
+    wholeProject: Boolean,
+    onPick: (ExportFormat, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    viewable: Boolean = false,
+) {
     val kind = geometry?.uppercase().orEmpty()
     val formats = ExportFormat.entries.filter { it != ExportFormat.GPX || wholeProject || "POINT" in kind || "LINE" in kind || kind == "GEOMETRY" }
+    var inView by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
+            if (viewable) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                    FilterChip(selected = !inView, onClick = { inView = false }, label = { Text(stringResource(R.string.export_all)) })
+                    FilterChip(selected = inView, onClick = { inView = true }, label = { Text(stringResource(R.string.export_in_view)) })
+                }
+            }
             for (format in formats) {
                 Surface(
-                    onClick = { onPick(format) },
+                    onClick = { onPick(format, inView) },
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

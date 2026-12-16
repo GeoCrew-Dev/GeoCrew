@@ -1,0 +1,130 @@
+package org.geocrew.storage
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import org.geocrew.core.edit.Feature
+import org.geocrew.core.project.Filters
+import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.ProjectFormat.identifier
+import org.geocrew.core.project.ProjectFormat.quote
+import org.geocrew.nativelib.VectorDataset
+
+/**
+ * Each layer's filter (ADR 0007): one SQLite expression, true for the
+ * features the map, the attribute table and an export show. It is how the
+ * layer shows on this phone, like its display, and not sent to the team:
+ * a sync sends every feature.
+ */
+object LayerFilters {
+    /** What a filter let through, and whether it could not be used (a field it names has gone, say): then everything shows. */
+    data class Shown(val features: List<Feature>, val broken: Boolean = false)
+
+    /** The filters of [project]'s layers, by layer id. */
+    fun of(project: Project): Map<String, String> = project.data { ds ->
+        val made = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.FILTER_TABLE}'").isNotEmpty()
+        if (!made) return@data emptyMap()
+        rows(ds, "SELECT layer_id, expression FROM ${ProjectFormat.FILTER_TABLE}").mapNotNull { row ->
+            val id = row["layer_id"] ?: return@mapNotNull null
+            row["expression"]?.takeIf { it.isNotBlank() }?.let { id to it }
+        }.toMap()
+    }
+
+    /** The filter of layer [layer]; null when it has none. */
+    fun of(project: Project, layer: String): String? = project.layers.firstOrNull { it.name == layer }?.let { of(project)[it.id] }
+
+    /**
+     * Sets the filter of layer [layer] to [expression], or takes it off when
+     * it is null or blank; saved at once, not undone. It must be one
+     * expression (no semicolon) that the layer's table takes.
+     */
+    fun set(project: Project, layer: String, expression: String?) {
+        val found = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
+        val text = expression?.trim().orEmpty()
+        project.data { ds ->
+            ds.sql(ProjectFormat.FILTER_SCHEMA)
+            if (text.isEmpty()) {
+                ds.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
+                return@data
+            }
+            require(';' !in text) { "a filter is one expression, with no semicolon" }
+            // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
+            val fields = project.target(layer).store.fields.map { it.name } + "fid"
+            Filters.quotedNames(text).firstOrNull { name -> fields.none { it.equals(name, ignoreCase = true) } }?.let {
+                throw IllegalArgumentException("the layer has no field $it")
+            }
+            try {
+                rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalArgumentException("the layer cannot use this filter: ${e.message}", e)
+            }
+            ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.FILTER_TABLE} (layer_id, expression) VALUES (${quote(found.id)}, ${quote(text)})")
+        }
+    }
+
+    /**
+     * The features of [features] that layer [layer]'s filter lets through.
+     * [saved] says they are the layer's saved features, read from its table
+     * by the filter itself; otherwise (unsaved edits) they are put in a table
+     * made of their values, and the same expression picks from that, so both
+     * show alike.
+     */
+    fun shown(project: Project, layer: String, features: List<Feature>, saved: Boolean): Shown {
+        val expression = of(project, layer) ?: return Shown(features)
+        val kept = try {
+            project.data { ds ->
+                if (saved) {
+                    // As (fid + 0): GDAL takes a column that is the table's fid for the feature id, under any name.
+                    rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression)").mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
+                } else {
+                    picked(ds, project.target(layer).store.fields.map { it.name }, features, expression)
+                }
+            }
+        } catch (e: Exception) {
+            return Shown(features, broken = true)
+        }
+        return Shown(features.filter { it.fid in kept })
+    }
+
+    // The fids of [features] that [expression] picks, a batch at a time: each batch a table of literal rows, a column a field.
+    private fun picked(ds: VectorDataset, fields: List<String>, features: List<Feature>, expression: String): Set<Long> {
+        val kept = HashSet<Long>()
+        var batch = StringBuilder()
+        var rows = 0
+        fun run() {
+            if (rows == 0) return
+            rows(ds, "SELECT fid AS $FID FROM ($batch) WHERE ($expression)").mapNotNullTo(kept) { it[FID]?.toLongOrNull() }
+            batch = StringBuilder()
+            rows = 0
+        }
+        for (f in features) {
+            if (rows > 0) batch.append(" UNION ALL ")
+            batch.append("SELECT ").append(f.fid).append(" AS fid")
+            for (name in fields) batch.append(", ").append(literal(f.properties[name])).append(" AS ").append(identifier(name))
+            rows++
+            if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) run()
+        }
+        run()
+        return kept
+    }
+
+    // A value as SQLite would hold it: a number as a number, text in quotes, nothing as NULL.
+    private fun literal(v: JsonElement?): String {
+        val p = v as? JsonPrimitive ?: return if (v == null || v is JsonNull) "NULL" else quote(v.toString())
+        if (p is JsonNull) return "NULL"
+        if (p.isString) return quote(p.content)
+        p.booleanOrNull?.let { return if (it) "1" else "0" }
+        return p.doubleOrNull?.takeIf { it.isFinite() }?.let { p.content } ?: quote(p.content)
+    }
+
+    // The column a query's fids come back in: named so that GDAL keeps it a value, not the result's own feature id.
+    private const val FID = "geocrew_fid"
+
+    // SQLite takes at most 500 terms in a compound SELECT, and a statement of at most a million bytes.
+    private const val BATCH_ROWS = 400
+    private const val BATCH_CHARS = 400_000
+}

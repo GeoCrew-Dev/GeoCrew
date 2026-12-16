@@ -53,6 +53,9 @@ internal class ProjectSync(
     private val client: SyncClient,
     private val account: SyncAccount,
     private val changing: (Project, () -> Unit) -> Project? = { p, change -> change(); p },
+    // Whether the project has edits not saved yet, asked again before each page is written: the user may start one
+    // while the phone waits on the server (ADR 0010). A pull then stops there and goes on at the next sync.
+    private val held: () -> Boolean = { false },
 ) {
     /** The project, as it is after any change of fields. */
     var project: Project = project
@@ -78,8 +81,9 @@ internal class ProjectSync(
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
 
     /** What a pull did: rows written, layers made, conflict records kept. */
-    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int) {
-        operator fun plus(o: Pulled) = Pulled(rows + o.rows, layers + o.layers, conflicts + o.conflicts)
+    /** What a pull brought; [held] when it stopped short for edits not saved yet, to go on at the next sync. */
+    data class Pulled(val rows: Int, val layers: Int, val conflicts: Int, val held: Boolean = false) {
+        operator fun plus(o: Pulled) = Pulled(rows + o.rows, layers + o.layers, conflicts + o.conflicts, held || o.held)
     }
 
     /**
@@ -201,18 +205,23 @@ internal class ProjectSync(
         var done = Pulled(0, 0, 0)
         do {
             val page = client.pull(account.workspace, account.token, since, batch)
+            // Not written, and the pull not marked further on: the next sync asks for the page again.
+            if (held()) return done.copy(held = true)
             done += take(page)
             since = page.seq
             // After the page is written: a pull cut short writes it again, to the same end.
             project.data { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
         } while (page.more)
         done += backfillOrLater(batch)
+        if (done.held) return done
         val made = unmade.filterTo(mutableSetOf()) { id -> project.layers.any { it.id == id } }
         unmade.clear()
         if (made.isNotEmpty()) {
             queueBackfill(made)
             done += backfillOrLater(batch)
+            if (done.held) return done
         }
+        if (held()) return done.copy(held = true)
         narrow()
         fetchThumbs(until = System.currentTimeMillis() + thumbsFor)
         return done
@@ -295,6 +304,8 @@ internal class ProjectSync(
     // The queued layers pulled, or left queued for the next sync when that fails: the pull before it stands.
     private fun backfillOrLater(batch: Int): Pulled = try {
         backfill(batch)
+    } catch (e: ProjectClosed) {
+        throw e // the project is not to be touched any more
     } catch (e: Exception) {
         Log.w(TAG, "backfill left for the next sync: $e")
         Pulled(0, 0, 0)
@@ -309,6 +320,7 @@ internal class ProjectSync(
         var since = 0L
         do {
             val page = client.pull(account.workspace, account.token, since, batch, layers)
+            if (held()) return done.copy(held = true) // the layers stay queued, to come from the start again
             done += take(page)
             since = page.seq
         } while (page.more)

@@ -113,6 +113,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -133,6 +134,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
+import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.FieldType
@@ -285,6 +287,8 @@ fun MapScreen(
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     // The project's rasters, under its layers.
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
+    // The analysis tool whose form is open.
+    var analysis by remember { mutableStateOf<ActionSpec?>(null) }
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
@@ -414,6 +418,7 @@ fun MapScreen(
     // One operation at a time: a tap while one runs is ignored, so a quick
     // double tap cannot add two points or save twice.
     val busy = remember { Mutex() }
+    val syncing = remember { Mutex() } // a sync under way: one at a time, on a lock of its own
     fun once(block: suspend () -> Unit) = scope.launch {
         if (!busy.tryLock()) return@launch
         try {
@@ -454,7 +459,7 @@ fun MapScreen(
         val loaded = LinkedHashMap<String, JsonObject>()
         for (name in layers.mapNotNull { it.name() }) {
             // In longitude and latitude, as the map wants, whatever CRS the layer is in.
-            when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE) })) {
+            when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE); put("filtered", true) })) {
                 is Outcome.Done -> loaded[name] = read.output.jsonObject
                 else -> failure = texts.of(read)
             }
@@ -616,146 +621,7 @@ fun MapScreen(
         // While a point is being placed, where the crosshair is.
         map.addOnCameraMoveListener { if (placing || drawing != null) center = map.cameraPosition.target?.wrap() }
         map.setStyle(Style.Builder().fromJson(key?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
-            style.addSource(GeoJsonSource(POINT_SOURCE))
-            // Areas under lines under points, each in its layer's colour.
-            style.addLayer(
-                FillLayer(FEATURE_FILL, POINT_SOURCE).withProperties(
-                    PropertyFactory.fillColor(Expression.get(COLOR)),
-                    PropertyFactory.fillOpacity(Expression.product(Expression.get(OPACITY), Expression.get(FILL))),
-                ).withFilter(isType("Polygon")),
-            )
-            style.addLayer(
-                LineLayer(FEATURE_LINE, POINT_SOURCE).withProperties(
-                    PropertyFactory.lineColor(Expression.get(COLOR)),
-                    PropertyFactory.lineOpacity(Expression.get(OPACITY)),
-                    PropertyFactory.lineWidth(Expression.get(WIDTH)),
-                    PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                    PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
-            )
-            // The other place of a feature whose geometry is in conflict (protocol v1 6.5), in the marks' colour: a ring for a
-            // point with a line from the point to it, a line or an area's outline. Under the points, which keep their look.
-            // Solid: MapLibre drew no line with a dash array on the emulator.
-            style.addSource(GeoJsonSource(CONFLICT_PLACES))
-            style.addLayer(
-                LineLayer("$CONFLICT_PLACES-line", CONFLICT_PLACES).withProperties(
-                    PropertyFactory.lineColor(CONFLICT_COLOR),
-                    PropertyFactory.lineWidth(2f),
-                    PropertyFactory.lineOpacity(Expression.get(OPACITY)),
-                ).withFilter(Expression.any(isType("LineString"), isType("Polygon"))),
-            )
-            style.addLayer(
-                CircleLayer("$CONFLICT_PLACES-point", CONFLICT_PLACES).withProperties(
-                    PropertyFactory.circleRadius(Expression.get(SIZE)),
-                    PropertyFactory.circleOpacity(0f),
-                    PropertyFactory.circleStrokeColor(CONFLICT_COLOR),
-                    PropertyFactory.circleStrokeWidth(2f),
-                    PropertyFactory.circleStrokeOpacity(Expression.get(OPACITY)),
-                ).withFilter(isType("Point")),
-            )
-            style.addLayer(
-                CircleLayer(POINT_SOURCE, POINT_SOURCE).withProperties(
-                    PropertyFactory.circleRadius(Expression.get(SIZE)),
-                    PropertyFactory.circleColor(Expression.get(COLOR)),
-                    PropertyFactory.circleOpacity(Expression.get(DOT_OPACITY)),
-                    PropertyFactory.circleStrokeOpacity(Expression.get(DOT_OPACITY)),
-                    PropertyFactory.circleStrokeColor("#ffffff"),
-                    PropertyFactory.circleStrokeWidth(2f),
-                ).withFilter(isType("Point")),
-            )
-            // Attitude symbols over the points of layers whose style asks for them, drawn for north up and turned with the map.
-            // Their images and opacity come from the features, as the labels' do.
-            style.addSource(GeoJsonSource(ATTITUDE_MARKS))
-            style.addLayer(
-                SymbolLayer(ATTITUDE_MARKS, ATTITUDE_MARKS).withProperties(
-                    PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-                    PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                ),
-            )
-            // Point names to the right of the points; MapLibre keeps them from piling up. A layer for each zoom labels
-            // can be set to show from (MapLabels.ZOOMS), so the map hides them below it without the labels being made again.
-            for (zoom in MapLabels.ZOOMS) {
-                style.addLayer(
-                    SymbolLayer(labelLayer(POINT_LABELS, zoom), POINT_SOURCE).withProperties(
-                        PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
-                        PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
-                        PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                    ).withFilter(Expression.all(Expression.has(MapLabels.PROPERTY), isType("Point"), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
-                )
-            }
-            // Names of lines (turned with them, so they turn with the map) and of areas (upright on the screen).
-            style.addSource(GeoJsonSource(SHAPE_LABELS))
-            for ((kind, alignment) in listOf("line" to Property.ICON_ROTATION_ALIGNMENT_MAP, "area" to Property.ICON_ROTATION_ALIGNMENT_VIEWPORT)) {
-                for (zoom in MapLabels.ZOOMS) {
-                    style.addLayer(
-                        SymbolLayer(labelLayer("$SHAPE_LABELS-$kind", zoom), SHAPE_LABELS).withProperties(
-                            PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                            PropertyFactory.iconRotate(if (kind == "line") MapLabels.upright(map.cameraPosition.bearing) else Expression.literal(0f)),
-                            PropertyFactory.iconRotationAlignment(alignment),
-                            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                        ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal(kind)), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
-                    )
-                }
-            }
-            // Features with conflicts to settle (protocol v1 6.5): a mark above each, over the labels and clear of them.
-            // Its image and opacity come from the feature, as a label's do: with constant ones MapLibre drew no icon.
-            style.addSource(GeoJsonSource(CONFLICT_MARKS))
-            style.addLayer(
-                SymbolLayer(CONFLICT_MARKS, CONFLICT_MARKS).withProperties(
-                    PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
-                    PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-                    PropertyFactory.iconOffset(Expression.get(MARK_OFFSET)),
-                    PropertyFactory.iconOpacity(Expression.get(OPACITY)),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                ),
-            )
-            // The measurement on top of everything: its line or polygon, and its points.
-            style.addSource(GeoJsonSource(MEASURE_SOURCE))
-            style.addLayer(
-                FillLayer("$MEASURE_SOURCE-fill", MEASURE_SOURCE).withProperties(
-                    PropertyFactory.fillColor(MEASURE_COLOR),
-                    PropertyFactory.fillOpacity(0.2f),
-                ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Polygon"))),
-            )
-            style.addLayer(
-                LineLayer("$MEASURE_SOURCE-line", MEASURE_SOURCE).withProperties(
-                    PropertyFactory.lineColor(MEASURE_COLOR),
-                    PropertyFactory.lineWidth(3f),
-                ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))),
-            )
-            style.addLayer(
-                // A drawing's vertices are marked by role: the picked one bigger and blue, the middles of sides small and hollow.
-                CircleLayer("$MEASURE_SOURCE-points", MEASURE_SOURCE).withProperties(
-                    PropertyFactory.circleRadius(
-                        Expression.match(
-                            Expression.get("role"), Expression.literal(5f),
-                            Expression.stop("picked", 9f), Expression.stop("middle", 4f), Expression.stop("snap", 12f),
-                        ),
-                    ),
-                    PropertyFactory.circleColor(
-                        Expression.toColor(
-                            Expression.match(
-                                Expression.get("role"), Expression.literal(MEASURE_COLOR),
-                                Expression.stop("picked", PICKED_COLOR), Expression.stop("middle", "#ffffff"), Expression.stop("snap", "rgba(0, 0, 0, 0)"),
-                            ),
-                        ),
-                    ),
-                    PropertyFactory.circleStrokeColor(
-                        Expression.toColor(
-                            Expression.match(Expression.get("role"), Expression.literal("#ffffff"), Expression.stop("middle", MEASURE_COLOR), Expression.stop("snap", SNAP_COLOR)),
-                        ),
-                    ),
-                    PropertyFactory.circleStrokeWidth(Expression.match(Expression.get("role"), Expression.literal(2f), Expression.stop("snap", 3f))),
-                ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))),
-            )
-            addTrackLayers(style)
-            addTeamLayers(style)
-            addMyLocationLayers(style)
+            addMapLayers(style, map.cameraPosition.bearing)
             styleLoads++
         }
     }
@@ -773,7 +639,12 @@ fun MapScreen(
 
     // Where the map was is kept for the next visit.
     DisposableEffect(mapView) {
-        onDispose { mapView.getMapAsync { graph.cameras[project] = it.cameraPosition } }
+        onDispose {
+            mapView.getMapAsync {
+                graph.cameras[project] = it.cameraPosition
+                viewOf(it, mapView.width, mapView.height)?.let { v -> graph.views[project] = v }
+            }
+        }
     }
 
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
@@ -896,60 +767,16 @@ fun MapScreen(
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
-        val features = JsonArray(
-            layers.mapIndexed { index, l -> index to l }.reversed().flatMap { (index, l) ->
-                if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-                val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-                val collection = collections[l.name()] ?: return@flatMap emptyList()
-                val own = collection["features"] as? JsonArray ?: return@flatMap emptyList()
-                val point = (l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT"
-                val look = styleOf(l, layerColor(madeIndex(l)))
-                val field = labelField(look, collection)
-                // Under its name, who last edited it, while that shows.
-                val who = editors[l.name()].orEmpty()
-                val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density, look.labelLook()) { fidOf(it)?.let(who::get) } else own
-                // A point with an attitude symbol has no dot under it, and its name clear of it.
-                val attitude = if (point && look.attitude) attitudeFields(formFields(collection)) else null
-                labelled.map { it.jsonObject }.map { f ->
-                    val mark = attitude?.let { a -> MapLabels.attitudeOf(f["properties"] as? JsonObject, a.dipDirection.name, a.dip.name) }
-                    tagged(f, index, look, opacity, mark?.first)
-                }
-            },
-        )
+        val features = mapFeatures(layers, collections, editors, style, density)
         val geoJson = buildJsonObject {
             put("type", "FeatureCollection")
             put("features", features)
         }
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(geoJson.toString())
         // The names of lines and areas, as points of their own: in the middle of a line, turned with it; in an area's centre.
-        val shapeLabels = layers.reversed().flatMap { l ->
-            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT") return@flatMap emptyList()
-            val collection = collections[l.name()] ?: return@flatMap emptyList()
-            val look = styleOf(l, layerColor(madeIndex(l)))
-            val field = labelField(look, collection)
-            val who = editors[l.name()].orEmpty()
-            if (field == null && who.isEmpty()) return@flatMap emptyList()
-            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-            val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
-            MapLabels.shapes(features, field, style, density, look.labelLook(), second = { f -> fidOf(f)?.let(who::get) }) { label ->
-                JsonObject(label + ("properties" to JsonObject((label["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
-            }
-        }
+        val shapeLabels = shapeLabels(layers, collections, editors, style, density)
         // The attitude symbols of point layers whose style asks for them.
-        val attitudes = layers.reversed().flatMap { l ->
-            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-            if ((l["geometry"] as? JsonPrimitive)?.contentOrNull != "POINT") return@flatMap emptyList()
-            val look = styleOf(l, layerColor(madeIndex(l)))
-            if (!look.attitude) return@flatMap emptyList()
-            val collection = collections[l.name()] ?: return@flatMap emptyList()
-            val fields = attitudeFields(formFields(collection)) ?: return@flatMap emptyList()
-            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-            val features = collection["features"] as? JsonArray ?: return@flatMap emptyList()
-            MapLabels.attitudes(features, fields.dipDirection.name, fields.dip.name, style, density, { look.colorFor(it).toArgb() }) { mark ->
-                JsonObject(mark + ("properties" to JsonObject((mark["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
-            }
-        }
+        val attitudes = attitudeMarks(layers, collections, style, density)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(
             buildJsonObject {
                 put("type", "FeatureCollection")
@@ -957,69 +784,9 @@ fun MapScreen(
             }.toString(),
         )
         // A mark above each feature with a conflict to settle: over a point, over a line's or an area's label place.
-        val marks = layers.flatMap { l ->
-            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-            val fids = conflicts[l.name()]?.keys ?: return@flatMap emptyList()
-            val point = (l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT"
-            val size = styleOf(l, layerColor(madeIndex(l))).size
-            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-            (collections[l.name()]?.get("features") as? JsonArray).orEmpty().mapNotNull { feature ->
-                val f = feature as? JsonObject ?: return@mapNotNull null
-                if (fidOf(f) !in fids) return@mapNotNull null
-                val geometry = f["geometry"] as? JsonObject ?: return@mapNotNull null
-                val at = if (point) coordinatesOf(f) else MapLabels.anchor(geometry)?.first
-                at ?: return@mapNotNull null
-                buildJsonObject {
-                    put("type", "Feature")
-                    putJsonObject("properties") {
-                        put(MapLabels.PROPERTY, CONFLICT_MARK)
-                        put(OPACITY, opacity)
-                        // Clear of the point, or of the label in a line's or an area's middle.
-                        putJsonArray(MARK_OFFSET) { add(0); add(if (point) -(size + 2) else -12) }
-                    }
-                    putJsonObject("geometry") {
-                        put("type", "Point")
-                        putJsonArray("coordinates") { add(at.first); add(at.second) }
-                    }
-                }
-            }
-        }
+        val marks = conflictMarks(layers, collections, conflicts)
         // The other place of each feature whose geometry is in conflict, and from a point a line to it.
-        val places = layers.flatMap { l ->
-            if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
-            val byFid = conflicts[l.name()] ?: return@flatMap emptyList()
-            val size = styleOf(l, layerColor(madeIndex(l))).size
-            val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-            (collections[l.name()]?.get("features") as? JsonArray).orEmpty().flatMap { feature ->
-                val f = feature as? JsonObject ?: return@flatMap emptyList()
-                val here = coordinatesOf(f)
-                fidOf(f)?.let(byFid::get).orEmpty().flatMap { other ->
-                    val there = coordinatesOf(buildJsonObject { put("geometry", other) })
-                    listOfNotNull(
-                        buildJsonObject {
-                            put("type", "Feature")
-                            putJsonObject("properties") { put(SIZE, size); put(OPACITY, opacity) }
-                            put("geometry", other)
-                        },
-                        if (here == null || there == null) {
-                            null
-                        } else {
-                            buildJsonObject {
-                                put("type", "Feature")
-                                putJsonObject("properties") { put(OPACITY, opacity) }
-                                putJsonObject("geometry") {
-                                    put("type", "LineString")
-                                    putJsonArray("coordinates") {
-                                        addJsonArray { add(here.first); add(here.second) }
-                                        addJsonArray { add(there.first); add(there.second) }
-                                    }
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
+        val places = conflictPlaces(layers, collections, conflicts)
         style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(
             buildJsonObject {
                 put("type", "FeatureCollection")
@@ -1635,60 +1402,72 @@ fun MapScreen(
     // new layers too, open for editing like the others.
     // With [offlineSaid], a server out of reach is said so in a line, not as a failure: an online project's save or opening.
     // [quiet]: a sync the realtime channel asked for, which says only what is worth saying and no failure but losing the team.
-    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = once {
-        when (val done = graph.invoke(SyncActions.NOW)) {
-            is Outcome.Done -> {
-                (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
-                for (name in layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }) {
-                    graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
-                }
-                reload()
-                val out = done.output.jsonObject
-                val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
-                val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-                val renamed = renamedFields(context, out)
-                // A dissolved team takes nothing more: said first.
-                val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
-                // The project moved where the team now says members keep it (ADR 0018).
-                val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
-                    "online" -> movedOnlineText
-                    "local" -> movedLocalText
-                    else -> null
-                }
-                if (moved != null) graph.storageMoved()
-                val said = listOfNotNull(
-                    if (archived) dissolvedText else null,
-                    moved,
-                    if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
-                    renamed,
-                ).joinToString(" · ")
-                // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
-                val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                if (quiet && !archived && moved == null && renamed == null && received == 0) return@once
-                scope.launch {
-                    if (open == 0) {
-                        snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
-                    } else {
-                        val shown = said + " · " + context.resources.getQuantityString(R.plurals.team_conflicts_open, open, open)
-                        if (snackbar.showSnackbar(shown, actionLabel = viewText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
+    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = scope.launch {
+        // Not under once's lock: while the phone waits on the server, adding points, saving and the rest go on (ADR 0010).
+        if (!syncing.tryLock()) return@launch
+        try {
+            val done = graph.invoke(SyncActions.NOW)
+            // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
+            busy.withLock {
+                when (done) {
+                    is Outcome.Done -> {
+                        (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
+                        for (name in layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }) {
+                            graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
+                        }
+                        reload()
+                        val out = done.output.jsonObject
+                        val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
+                        val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                        val renamed = renamedFields(context, out)
+                        // A dissolved team takes nothing more: said first.
+                        val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
+                        // The project moved where the team now says members keep it (ADR 0018).
+                        val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
+                            "online" -> movedOnlineText
+                            "local" -> movedLocalText
+                            else -> null
+                        }
+                        if (moved != null) graph.storageMoved()
+                        val said = listOfNotNull(
+                            if (archived) dissolvedText else null,
+                            moved,
+                            if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
+                            renamed,
+                        ).joinToString(" · ")
+                        // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
+                        val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                        if (quiet && !archived && moved == null && renamed == null && received == 0) return@launch
+                        scope.launch {
+                            if (open == 0) {
+                                snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
+                            } else {
+                                val shown = said + " · " + context.resources.getQuantityString(R.plurals.team_conflicts_open, open, open)
+                                if (snackbar.showSnackbar(shown, actionLabel = viewText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
+                            }
+                        }
                     }
+                    is Outcome.Failed -> when {
+                        // Another sync is under way, or the project was closed while it waited: that one says what came of it.
+                        done.code == SyncActions.BUSY || done.code == SyncActions.CLOSED -> {}
+                        done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
+                        // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
+                        done.code == SyncActions.KEY_CHANGED -> scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
+                        }
+                        quiet -> {}
+                        offlineSaid != null && done.code == SyncActions.OFFLINE ->
+                            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
+                        else -> failure = syncFailures.of(done)
+                    }
+                    else -> if (!quiet) failure = syncFailures.of(done)
                 }
             }
-            is Outcome.Failed -> when {
-                done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
-                // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
-                done.code == SyncActions.KEY_CHANGED -> scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
-                }
-                quiet -> {}
-                offlineSaid != null && done.code == SyncActions.OFFLINE ->
-                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                else -> failure = syncFailures.of(done)
-            }
-            else -> if (!quiet) failure = syncFailures.of(done)
+        } finally {
+            syncing.unlock()
         }
     }
 
@@ -1758,8 +1537,15 @@ fun MapScreen(
     }
 
     // The whole project, in a format chosen from the list.
-    fun export(format: String) = once {
-        when (val outcome = graph.invoke(Workspace.EXPORT, buildJsonObject { put("format", format); put("language", AppLanguage.speaking(context)) })) {
+    // [inView]: only what shows on the screen now.
+    fun export(format: String, inView: Boolean) = once {
+        val view = if (inView) viewOf(mapView.awaitMap(), mapView.width, mapView.height) else null
+        val params = buildJsonObject {
+            put("format", format)
+            put("language", AppLanguage.speaking(context))
+            view?.let { v -> putJsonArray("view") { v.forEach { add(it) } } }
+        }
+        when (val outcome = graph.invoke(Workspace.EXPORT, params)) {
             is Outcome.Done -> {
                 lostInGbk = unencodableOf(outcome.output.jsonObject)
                 exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
@@ -2139,15 +1925,19 @@ fun MapScreen(
                     // An online project's data does not leave the app (ADR 0018).
                     .filterNot { (it == MapTool.EXPORT && !exportable) || (it == MapTool.SCREENSHOT && online) }
                     .map { entry(it) }
-                val extra = if (group == R.string.menu_map) {
-                    listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
-                } else {
-                    emptyList()
+                val extra: List<MenuEntry> = when (group) {
+                    R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
+                    // The analysis tools in their six groups, each drawn from its action (ADR 0017).
+                    R.string.menu_analysis -> analysisGroups { spec -> menu = false; analysis = spec }
+                    else -> emptyList()
                 }
                 MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
             },
             onDismiss = { menu = false },
         )
+    }
+    analysis?.let { spec ->
+        AnalysisDialog(graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null })
     }
     if (editingToolbar) {
         ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { editingToolbar = false })
@@ -2246,17 +2036,13 @@ fun MapScreen(
         )
     }
     dropping?.let { m ->
-        AppDialog(
-            onDismissRequest = { dropping = null },
-            title = { Text(stringResource(R.string.move_drops_title)) },
-            text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    dropping = null
-                    move(m)
-                }) { Text(stringResource(R.string.move_anyway)) }
+        MoveDropsDialog(
+            m.to, m.lost,
+            onMove = {
+                dropping = null
+                move(m)
             },
-            dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { dropping = null },
         )
     }
     if (naming) {
@@ -2463,65 +2249,44 @@ fun MapScreen(
         }
     }
     if (discardingTrack) {
-        AppDialog(
-            onDismissRequest = { discardingTrack = false },
-            title = { Text(stringResource(R.string.track_discard_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    discardingTrack = false
-                    graph.tracks.discard()
-                }) { Text(stringResource(R.string.track_discard), color = MaterialTheme.colorScheme.error) }
+        DiscardTrackDialog(
+            onDiscard = {
+                discardingTrack = false
+                graph.tracks.discard()
             },
-            dismissButton = { TextButton(onClick = { discardingTrack = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { discardingTrack = false },
         )
     }
     if (cancellingDrawing) {
-        AppDialog(
-            onDismissRequest = { cancellingDrawing = false },
-            title = { Text(stringResource(R.string.draw_drop_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    cancellingDrawing = false
-                    drawing = null
-                }) { Text(stringResource(R.string.draw_drop), color = MaterialTheme.colorScheme.error) }
+        DropDrawingDialog(
+            onDrop = {
+                cancellingDrawing = false
+                drawing = null
             },
-            dismissButton = { TextButton(onClick = { cancellingDrawing = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { cancellingDrawing = false },
         )
     }
     if (droppingDrawing) {
-        AppDialog(
-            onDismissRequest = { droppingDrawing = false },
-            title = { Text(stringResource(R.string.draw_drop_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    droppingDrawing = false
-                    drawing = null
-                    requestLeave()
-                }) { Text(stringResource(R.string.draw_drop), color = MaterialTheme.colorScheme.error) }
+        DropDrawingDialog(
+            onDrop = {
+                droppingDrawing = false
+                drawing = null
+                requestLeave()
             },
-            dismissButton = { TextButton(onClick = { droppingDrawing = false }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { droppingDrawing = false },
         )
     }
     if (leaving) {
-        AppDialog(
-            onDismissRequest = { leaving = false },
-            title = { Text(stringResource(R.string.unsaved_title)) },
-            text = { Text(stringResource(R.string.unsaved_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    leaving = false
-                    once { if (act(Editing.SAVE_ALL, NONE)) close() }
-                }) { Text(stringResource(R.string.save)) }
+        UnsavedDialog(
+            onSave = {
+                leaving = false
+                once { if (act(Editing.SAVE_ALL, NONE)) close() }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) }
-                    TextButton(onClick = {
-                        leaving = false
-                        once { if (act(Editing.DISCARD_ALL, NONE)) close() }
-                    }) { Text(stringResource(R.string.dont_save), color = MaterialTheme.colorScheme.error) }
-                }
+            onDiscard = {
+                leaving = false
+                once { if (act(Editing.DISCARD_ALL, NONE)) close() }
             },
+            onDismiss = { leaving = false },
         )
     }
     if (ai) {
@@ -2538,42 +2303,27 @@ fun MapScreen(
             title = stringResource(R.string.layer_export_title, project),
             geometry = null,
             wholeProject = true,
-            onPick = { format ->
+            viewable = true,
+            onPick = { format, inView ->
                 exporting = false
-                export(format.id)
+                export(format.id, inView)
             },
             onDismiss = { exporting = false },
         )
     }
     exported?.let { file ->
         val title = stringResource(R.string.share_title)
-        AppDialog(
-            onDismissRequest = { exported = null },
-            icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(exportedText(file.path, lostInGbk)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    exported = null
-                    share(context, file, title)
-                }) { Text(stringResource(R.string.share)) }
+        ExportedDialog(
+            exportedText(file.path, lostInGbk),
+            onShare = {
+                exported = null
+                share(context, file, title)
             },
-            dismissButton = { TextButton(onClick = { exported = null }) { Text(stringResource(R.string.ok)) } },
+            onDismiss = { exported = null },
         )
     }
-    failure?.let { message ->
-        AppDialog(
-            onDismissRequest = { failure = null },
-            confirmButton = { TextButton(onClick = { failure = null }) { Text(stringResource(R.string.ok)) } },
-            text = { Text(message) },
-        )
-    }
-    gone?.let { message ->
-        AppDialog(
-            onDismissRequest = onBack,
-            confirmButton = { TextButton(onClick = onBack) { Text(stringResource(R.string.ok)) } },
-            text = { Text(message) },
-        )
-    }
+    failure?.let { message -> MessageDialog(message) { failure = null } }
+    gone?.let { message -> MessageDialog(message, onBack) }
 }
 
 /** A point on its way to layer [to], and the fields whose values it would leave behind. */
@@ -2582,86 +2332,16 @@ private data class Move(val layer: String, val fid: Long, val to: String, val lo
 /** A point about to be added: its layer, where it goes and its first values. The form's save adds it. */
 private data class Draft(val layer: String, val longitude: Double, val latitude: Double, val values: JsonObject)
 
-// The map layers that draw the lines and areas of the features source.
 // What turns this phone's shared position off for the team (protocol v1 10.3).
 private const val STOP_SHARING = """{"type":"position_stop"}"""
 
 // How long a reminder from the realtime channel waits for others to come with it before the sync.
 private const val LIVE_SETTLE_MS = 800L
-private const val FEATURE_LINE = "geocrew-points-line"
-private const val FEATURE_FILL = "geocrew-points-fill"
-
-// Features of geometry [type] (Point, LineString, Polygon), single or multi.
-private fun isType(type: String): Expression =
-    Expression.any(Expression.eq(Expression.geometryType(), Expression.literal(type)), Expression.eq(Expression.geometryType(), Expression.literal("Multi$type")))
-
-// Where the names of lines and areas are shown, as points.
-private const val SHAPE_LABELS = "geocrew-shape-labels"
-
-// The label layer [base] for labels that show from map zoom [zoom] on: the base itself for those always shown.
-private fun labelLayer(base: String, zoom: Int) = if (zoom == 0) base else "$base-z$zoom"
-
-// Labels set to show from map zoom [zoom] on (one of MapLabels.ZOOMS); a label that does not say shows always.
-private fun labelZoomIs(zoom: Int): Expression =
-    Expression.eq(Expression.coalesce(Expression.get(MapLabels.ZOOM), Expression.literal(0)), Expression.literal(zoom))
-
-// The marks of the features with conflicts to settle, and the image they show.
-private const val CONFLICT_MARKS = "geocrew-conflict-marks"
-private const val ATTITUDE_MARKS = "geocrew-attitude-marks"
-private const val CONFLICT_MARK = "geocrew-conflict"
-
-// The other places of geometries in conflict, in the marks' colour.
-private const val CONFLICT_PLACES = "geocrew-conflict-places"
-private const val CONFLICT_COLOR = "#ff8f00"
 
 // How long the basemap is hidden to have it ask for its missing tiles: a few frames.
 private const val BASEMAP_BLINK_MS = 120L
 
-// How far above its place a conflict mark sits.
-private const val MARK_OFFSET = "_mark_offset"
-
 private const val EMPTY_COLLECTION = """{"type":"FeatureCollection","features":[]}"""
-
-// The measuring tool's source on the map, and its colour.
-private const val MEASURE_SOURCE = "geocrew-measure"
-private const val MEASURE_COLOR = "#ff6d00"
-
-// A drawing's picked vertex.
-private const val PICKED_COLOR = "#1565c0"
-
-// Where drawing snaps: how near, in dp, the layers it snaps to, and the ring that shows it.
-private val SNAP_LAYERS = arrayOf(POINT_SOURCE, FEATURE_LINE, FEATURE_FILL)
-private const val SNAP_COLOR = "#d500f9"
-
-// Feature properties the map reads: the colour of the point's layer.
-private const val COLOR = "_color"
-
-// A feature for the shared source: an id that names its layer, and its layer's colour. A point drawn as an attitude
-// symbol dipping toward [dipDirection] has a clear dot, which a tap still finds.
-private fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity: Double, dipDirection: Int? = null): JsonObject {
-    val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
-    val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
-    val size = style.sizeFor(properties)
-    val shown = properties + (COLOR to JsonPrimitive(style.mapColorFor(properties))) + (OPACITY to JsonPrimitive(opacity)) +
-        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties))) + (FILL to JsonPrimitive(style.fill)) +
-        (DOT_OPACITY to JsonPrimitive(if (dipDirection == null) opacity else 0.0)) +
-        // The name label starts just right of the point, however big the point is, or of its attitude symbol.
-        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (dipDirection == null) size + 2 else MapLabels.attitudeReach(dipDirection) + 3), JsonPrimitive(0))))
-    return JsonObject(feature + ("id" to JsonPrimitive("$layer/$fid")) + ("properties" to JsonObject(shown)))
-}
-
-// A feature's fid, as layer.features gives it (before it is tagged for the map).
-private fun fidOf(feature: JsonObject): Long? = (feature["id"] as? JsonPrimitive)?.longOrNull
-
-// The point's layer's opacity, and its dot's: 0 under an attitude symbol.
-private const val OPACITY = "_opacity"
-private const val DOT_OPACITY = "_dot_opacity"
-
-// The layer's style: a point's radius, a line's width, an area's fill opacity.
-private const val SIZE = "_size"
-private const val WIDTH = "_width"
-private const val FILL = "_fill"
-private const val LABEL_OFFSET = "_label_offset"
 
 /** The project's name, and whether it has edits to save; fixed and opaque. */
 @Composable
