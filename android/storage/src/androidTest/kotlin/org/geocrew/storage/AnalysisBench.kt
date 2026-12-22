@@ -76,9 +76,18 @@ abstract class AnalysisBench(private val name: String) {
         done(run(Editing.SAVE_ALL))
     }
 
-    protected fun point(x: Double, y: Double) = """{"type": "Point", "coordinates": [${114.3 + x}, ${30.6 + y}]}"""
+    /** The longitude the layers' west side lies at; near 180 they reach across the 180th meridian, as people write it there: 179.999, then -179.999. */
+    protected var west = 114.3
 
-    protected fun ring(vararg xy: Double) = xy.toList().chunked(2).joinToString(", ", "[", "]") { (x, y) -> "[${114.3 + x}, ${30.6 + y}]" }
+    private fun position(x: Double, y: Double): String {
+        // To the ten billionth of a degree, so that the same place comes out the same wherever [west] is.
+        val longitude = Math.round((west + x) * 1e10) / 1e10
+        return "[${if (longitude > 180) Math.round((longitude - 360) * 1e10) / 1e10 else longitude}, ${30.6 + y}]"
+    }
+
+    protected fun point(x: Double, y: Double) = """{"type": "Point", "coordinates": ${position(x, y)}}"""
+
+    protected fun ring(vararg xy: Double) = xy.toList().chunked(2).joinToString(", ", "[", "]") { (x, y) -> position(x, y) }
 
     protected fun line(vararg xy: Double) = """{"type": "LineString", "coordinates": ${ring(*xy)}}"""
 
@@ -156,11 +165,12 @@ abstract class AnalysisBench(private val name: String) {
 
     // Heights 100 m and up, on no even slope, over the whole of the layers: 30 by 30 pixels of about 25 m.
     protected fun dem(): File {
-        val file = File(outside, "$DEM.asc")
+        val folder = File(outside, "$west").apply { mkdirs() }
+        val file = File(folder, "$DEM.asc")
         if (file.exists()) return file
         val rows = (0 until 30).joinToString("\n") { r -> (0 until 30).joinToString(" ") { c -> "${100 + 3 * c + 2 * (30 - r) + (c * 7 + r * 5) % 11}" } }
-        file.writeText("ncols 30\nnrows 30\nxllcorner 114.299\nyllcorner 30.599\ncellsize 0.00025\nNODATA_value -9999\n$rows\n")
-        File(outside, "$DEM.prj").writeText(
+        file.writeText("ncols 30\nnrows 30\nxllcorner ${Math.round((west - 0.001) * 1e6) / 1e6}\nyllcorner 30.599\ncellsize 0.00025\nNODATA_value -9999\n$rows\n")
+        File(folder, "$DEM.prj").writeText(
             """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
         )
         return file

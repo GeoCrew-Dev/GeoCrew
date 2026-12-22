@@ -1603,9 +1603,10 @@ class Project internal constructor(
      * [name] (ADR 0002's import): its geometry type, its CRS, the fields
      * GeoCrew can edit, and every feature, in one transaction. Like a new
      * layer it is saved at once and not undone; a copy that fails leaves no
-     * layer behind. Refused for a layer that does not say its CRS.
+     * layer behind. Refused for a layer that does not say its CRS. [shape] gives,
+     * for that CRS, what each geometry is to be changed into, if anything.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1616,7 +1617,8 @@ class Project internal constructor(
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
         val kept = fields.map { it.name }.toSet()
-        val features = packedFeatures(source.features(sourceLayer))
+        val change = shape(srs)
+        val features = packedFeatures(source.features(sourceLayer)).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared

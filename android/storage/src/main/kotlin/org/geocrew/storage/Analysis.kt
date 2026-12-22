@@ -2,15 +2,20 @@ package org.geocrew.storage
 
 import java.io.File
 import java.util.Locale
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
@@ -129,8 +134,12 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
     val made = File.createTempFile("geocrew-${step.first()}", ".gpkg").also { it.delete() }
     try {
         copyOut(project, frame.own, frame.kept.map { f -> f.geometry to f.properties }, work)
-        gdal(inMetresArgs(work, frame.metric, step, frame.srs, made, "made"))
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
+        // GDAL cuts in two what it takes back across the 180th meridian: there it leaves that to this.
+        val across = Across180.isOn
+        gdal(inMetresArgs(work, frame.metric, step, if (across) frame.metric else frame.srs, made, "made"))
+        val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+            if (across) takeBack(project, ds, "made", layer, frame.metric, frame.srs, name) else takeMade(project, ds, "made", name)
+        }
         return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
     } finally {
         work.delete()
@@ -150,7 +159,16 @@ internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: S
     if (size.features > Limits.FEATURES) throw TooManyVertices(size.features)
     if (size.vertices > Limits.VERTICES) throw TooManyVertices(size.vertices)
     LongWork.last()
-    return project.importLayer(ds, made, project.freeLayerName(name))
+    return project.importLayer(ds, made, project.freeLayerName(name), shape = { Across180.back(it) })
+}
+
+/** As [takeMade], for a layer made of [layer]'s features in CRS [from]: in [srs], its lines and areas in one piece across the 180th meridian. */
+internal fun takeBack(project: Project, ds: VectorDataset, made: String, layer: String, from: String, srs: String, name: String): Project.Layer {
+    val features = packedFeatures(ds.features(made))
+    val back = Crs.transform(features.map { it.geometry }, from, srs)
+    val fields = project.target(layer).store.fields.filter { it.type != FieldType.OTHER }
+    val type = Json.parseToJsonElement(ds.layerInfo(made)).jsonObject["geometryType"]?.jsonPrimitive?.contentOrNull
+    return importRows(project, type ?: "GEOMETRY", srs, fields, features.mapIndexed { i, f -> back[i] to f.properties }, name)
 }
 
 /**
@@ -166,7 +184,9 @@ internal fun savedFeatures(project: Project, layer: String): List<Feature> {
     val features = LayerFilters.saved(project, layer)
     LongWork.check()
     if (features.isEmpty() && project.count(layer) > 0) throw NothingToMeasure("the filter of $layer lets no feature through", AnalysisActions.FILTERED_OUT)
-    return features
+    val srs = project.layers.firstOrNull { it.name == layer }?.srs ?: return features
+    val shapes = Across180.east(features.map { it.geometry }, srs)
+    return features.mapIndexed { i, f -> if (shapes[i] === f.geometry) f else f.copy(geometry = shapes[i]) }
 }
 
 /**
