@@ -22,7 +22,7 @@ class FiltersTest {
         assertEquals("\"描述\" LIKE '%灰%' ESCAPE '\\'", one(Condition("描述", Op.CONTAINS, "灰")))
         assertEquals("\"深度\" > 0.0001", one(Condition("深度", Op.GREATER, "0.00010")))
         assertEquals("\"深度\" < -3", one(Condition("深度", Op.LESS, "－３")), "full-width digits are read as the number")
-        assertEquals("CAST(NULLIF(trim(\"样号\"), '') AS REAL) > 10", one(Condition("样号", Op.GREATER, "10")))
+        assertEquals("(CAST(trim(\"样号\") AS REAL) = trim(\"样号\") AND CAST(trim(\"样号\") AS REAL) > 10)", one(Condition("样号", Op.GREATER, "10")))
         assertEquals("\"样号\" > 'B'", one(Condition("样号", Op.GREATER, "B")))
         assertEquals("(\"描述\" IS NULL OR trim(\"描述\") = '')", one(Condition("描述", Op.EMPTY)))
     }
