@@ -37,8 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -56,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -517,29 +514,21 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         )
     }
     moving?.let { fids ->
+        var picked by remember { mutableStateOf("") }
+        val to = others.pickedBy(picked) { it.name }
         AppDialog(
             onDismissRequest = { moving = null },
-            title = { Text(stringResource(R.string.move_title)) },
+            title = { Text(stringResource(R.string.move_to_layer)) },
             text = {
-                if (others.isEmpty()) {
-                    Text(stringResource(R.string.table_move_none))
-                } else {
-                    Column {
-                        for (other in others) {
-                            ListItem(
-                                headlineContent = { Text(other.name) },
-                                leadingContent = { LayerDot(other.color) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable {
-                                    moving = null
-                                    requestMove(fids, other.name)
-                                },
-                            )
-                        }
-                    }
-                }
+                PickList(stringResource(R.string.move_title), others.map { it.name }, picked, required = true, empty = stringResource(R.string.table_move_none)) { picked = it }
             },
-            confirmButton = { TextButton(onClick = { moving = null }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                TextButton(enabled = to != null, onClick = {
+                    moving = null
+                    if (to != null) requestMove(fids, to.name)
+                }) { Text(stringResource(R.string.files_move)) }
+            },
+            dismissButton = { TextButton(onClick = { moving = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     dropping?.let { m ->
