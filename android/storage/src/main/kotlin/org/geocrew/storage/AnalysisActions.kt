@@ -19,6 +19,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
@@ -597,6 +598,10 @@ class AnalysisActions(private val workspace: Workspace) {
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other", "points")
+
+        // The usual names of the attitude's fields, for x-field-names.
+        private val DIP_DIRECTION = JsonArray(Attitudes.DIP_DIRECTION_NAMES.map(::JsonPrimitive))
+        private val DIP = JsonArray(Attitudes.DIP_NAMES.map(::JsonPrimitive))
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -1283,8 +1288,8 @@ class AnalysisActions(private val workspace: Workspace) {
                     "counted (no_value). Refused (no_field) for a field the layer lacks",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip", "azimuth"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
-                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
-                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP},
                     "azimuth": {"type": "number", "x-unit": "°", "minimum": 0, "maximum": 360},
                     "name": {"type": "string"}}}""",
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45, "name": "产状_视倾角"}""",
@@ -1302,8 +1307,8 @@ class AnalysisActions(private val workspace: Workspace) {
                     "(nothing) when no point has a plane",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
-                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
-                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP},
                     "by": {"type": "string", "x-field-of": "layer"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "地层", "name": "产状_平均"}""",
@@ -1322,8 +1327,8 @@ class AnalysisActions(private val workspace: Workspace) {
                     "points and (nothing) when no point has a plane",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
-                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
-                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
+                    "dip": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP},
                     "by": {"type": "string", "x-field-of": "layer"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱", "name": "产状_枢纽"}""",
