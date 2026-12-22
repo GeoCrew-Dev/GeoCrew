@@ -7,6 +7,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RoutesTest {
+    private fun quickest(heights: List<Double?>, width: Int, dx: Double, dy: Double, from: Int, to: Int) =
+        Routes(DoubleArray(heights.size) { heights[it] ?: Double.NaN }, width, dx, dy).quickest(from, to)
+
     /** The quickest minutes from [from] to every pixel, found the slow way: relaxing every step again and again until nothing changes. */
     private fun relaxed(heights: List<Double?>, width: Int, dx: Double, dy: Double, from: Int): DoubleArray {
         val best = DoubleArray(heights.size) { Double.POSITIVE_INFINITY }
@@ -35,7 +38,7 @@ class RoutesTest {
     @Test
     fun onTheFlatTheWayIsStraightAndTakesItsLengthAtFlatSpeed() {
         val flat = List(5 * 3) { 100.0 }
-        val (path, minutes) = Routes.quickest(flat, 5, 30.0, 30.0, 5, 9)!!
+        val (path, minutes) = quickest(flat, 5, 30.0, 30.0, 5, 9)!!
         assertEquals(listOf(5, 6, 7, 8, 9), path)
         // 120 m at 6 e^-0.175 km/h.
         assertEquals(0.12 / (6 * Math.exp(-0.175)) * 60, minutes, 1e-12)
@@ -52,7 +55,7 @@ class RoutesTest {
         heights[0 * w + 6] = 500.0
         val from = 1 * w + 0
         val to = 1 * w + 6
-        val (path, minutes) = Routes.quickest(heights, w, 30.0, 20.0, from, to)!!
+        val (path, minutes) = quickest(heights, w, 30.0, 20.0, from, to)!!
         assertEquals(from, path.first())
         assertEquals(to, path.last())
         assertTrue(4 * w + 3 in path, "through the gap: $path")
@@ -62,17 +65,51 @@ class RoutesTest {
 
         // Shut the gap with no data: no way; an end on no data: none either.
         heights[4 * w + 3] = null
-        assertNull(Routes.quickest(heights.map { if (it == 180.0) null else it }, w, 30.0, 20.0, from, to))
-        assertNull(Routes.quickest(heights, w, 30.0, 20.0, 4 * w + 3, to))
+        assertNull(quickest(heights.map { if (it == 180.0) null else it }, w, 30.0, 20.0, from, to))
+        assertNull(quickest(heights, w, 30.0, 20.0, 4 * w + 3, to))
     }
 
     @Test
     fun goingDownIsQuickerThanComingUp() {
         // A slope of 10% along a row of four: Tobler's speeds differ each way.
         val slope = List(4) { 100.0 + 3.0 * it }
-        val up = Routes.quickest(slope, 4, 30.0, 30.0, 0, 3)!!.second
-        val down = Routes.quickest(slope, 4, 30.0, 30.0, 3, 0)!!.second
+        val up = quickest(slope, 4, 30.0, 30.0, 0, 3)!!.second
+        val down = quickest(slope, 4, 30.0, 30.0, 3, 0)!!.second
         assertEquals(0.09 / (6 * Math.exp(-3.5 * 0.15)) * 60, up, 1e-12)
         assertEquals(0.09 / (6 * Math.exp(-3.5 * 0.05)) * 60, down, 1e-12)
+    }
+
+    @Test
+    fun severalWaysOverOneGridAreEachTheQuickestAsRelaxingFindsThem() {
+        // Rough ground by a fixed run of numbers, with holes, level stretches (ties) and a cliff; 13 by 9, not square pixels.
+        val w = 13
+        var n = 12345L
+        val heights = List<Double?>(w * 9) {
+            n = (n * 1103515245 + 12345) and 0x7fffffff
+            when { n % 13 == 0L -> null; n % 7 == 0L -> 100.0; it % w > 9 -> 400.0 + n % 5; else -> 100.0 + (n % 600) / 10.0 }
+        }
+        val routes = Routes(DoubleArray(heights.size) { heights[it] ?: Double.NaN }, w, 30.0, 12.5)
+        val ends = listOf(0, 5, 40, 62, 90, 116).filter { heights[it] != null }
+        assertTrue(ends.size >= 4)
+        for (a in ends) {
+            val slow = relaxed(heights, w, 30.0, 12.5, a)
+            for (b in ends) {
+                val found = routes.quickest(a, b)
+                if (slow[b].isInfinite()) { assertNull(found); continue }
+                val (path, minutes) = found!!
+                assertEquals(slow[b], minutes, 1e-9, "$a to $b")
+                assertEquals(a to b, path.first() to path.last())
+                assertTrue(path.none { heights[it] == null })
+            }
+        }
+    }
+
+    @Test
+    fun aGridOfAMillionPixelsIsCrossedCornerToCorner() {
+        val side = 1000
+        val flat = Routes(DoubleArray(side * side) { 50.0 }, side, 30.0, 30.0)
+        val (path, minutes) = flat.quickest(0, side * side - 1)!!
+        assertEquals(side, path.size, "straight down the diagonal")
+        assertEquals((side - 1) * 30 * Math.sqrt(2.0) / 1000 / (6 * Math.exp(-0.175)) * 60, minutes, 1e-6)
     }
 }
