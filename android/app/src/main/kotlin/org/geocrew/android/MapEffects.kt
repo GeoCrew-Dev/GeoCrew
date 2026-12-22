@@ -1,6 +1,8 @@
 package org.geocrew.android
 
 import android.graphics.RectF
+import android.hardware.GeomagneticField
+import android.location.Location
 import android.view.Gravity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
@@ -10,18 +12,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.hypot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.Outcome
+import org.geocrew.storage.RasterActions
+import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
 
 /** The map on the screen: its style as loaded, and where it looks. */
 internal class ShownMap {
@@ -140,5 +155,177 @@ internal fun MapSetup(
         }
     }
 }
+
+/**
+ * What the map shows, drawn again as it changes: the drawing or measurement in
+ * hand, the rasters, the [track], the [phone] and where it points ([heading]),
+ * the [basemap] chosen, and the layers' features with their names and marks.
+ */
+@Composable
+internal fun MapContents(
+    graph: AppGraph,
+    project: String,
+    mapView: MapView,
+    shown: ShownMap,
+    data: MapProject,
+    team: TeamState,
+    draw: DrawingState,
+    measuring: MeasuringState,
+    edits: MapEdits,
+    pictures: StylePictures,
+    snapFeatures: () -> Map<String, JsonObject>,
+    basemap: String?,
+    track: Track?,
+    phone: Location?,
+    heading: Float?,
+    inFront: Boolean,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
+    // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
+    LaunchedEffect(draw.drawing, draw.center, data.featuresById, graph.settings.snapping) {
+        val d = draw.drawing
+        val c = draw.center
+        if (d == null || c == null || !graph.settings.snapping) {
+            draw.snapped = null
+            return@LaunchedEffect
+        }
+        val map = mapView.awaitMap()
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+    }
+
+    LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        val mode = measuring.mode
+        val d = draw.drawing
+        val snapped = draw.snapped
+        val drawing = when {
+            d != null -> drawingGeoJson(d, snapped ?: draw.center, snapped = snapped != null)
+            mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
+            else -> measureGeoJson(mode, measuring.points)
+        }
+        style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(drawing.toString())
+    }
+
+    // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
+    LaunchedEffect(shown.styleLoads, data.rasters) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
+        // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
+        val replaced = withContext(Dispatchers.IO) { data.rasters.filter { it.id + "@" + fileVersion(it.file) !in reprobed && probedAnother(it) } }
+        if (replaced.isNotEmpty()) {
+            var about: JsonObject? = null
+            for (r in replaced) {
+                val done = graph.invoke(RasterActions.REFRESH, buildJsonObject { put("name", r.name) })
+                if (done is Outcome.Done) about = done.output.jsonObject
+                // Noted once tried through: opening the map starts this twice, and the first run is cut short.
+                reprobed += r.id + "@" + fileVersion(r.file)
+            }
+            about?.let {
+                edits.show(it)
+                return@LaunchedEffect
+            }
+        }
+        val files = withContext(Dispatchers.IO) {
+            if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
+            data.rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
+        }
+        // The style may have been replaced meanwhile; the next run shows them there.
+        if (mapView.awaitMap().style === style) showRasters(style, data.rasters, files, below = FEATURE_FILL)
+    }
+
+    // The track as it grows; it goes when it is saved or thrown away.
+    LaunchedEffect(shown.styleLoads, track?.points) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        showTrack(style, track?.points)
+    }
+
+    // The phone's position and heading on the map; the compass gives magnetic north, the map wants true north.
+    LaunchedEffect(shown.styleLoads, phone, heading, shown.coneZoom) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        val at = phone
+        val north = if (at == null || heading == null) heading else
+            (heading!! + GeomagneticField(at.latitude.toFloat(), at.longitude.toFloat(), 0f, System.currentTimeMillis()).declination + 360) % 360
+        style.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(myLocationGeoJson(at, north, shown.coneZoom).toString())
+    }
+
+    // Rotation locked: north stays up and two fingers no longer turn the map.
+    LaunchedEffect(graph.settings.rotationLocked) {
+        val map = mapView.awaitMap()
+        map.uiSettings.isRotateGesturesEnabled = !graph.settings.rotationLocked
+        if (graph.settings.rotationLocked) map.resetNorth()
+    }
+
+    // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
+    // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
+    var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
+    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, basemapOff) {
+        val style = mapView.awaitMap().style ?: return@LaunchedEffect
+        val display = data.basemaps.associateBy { it.id }
+        for (t in MapStyles.Tianditu.entries) {
+            for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
+                val layer = style.getLayer(layerId) ?: continue
+                val d = display[row]
+                val visible = t.base == basemap && (d?.visible ?: true) && !basemapOff
+                layer.setProperties(
+                    PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE),
+                    PropertyFactory.rasterOpacity(d?.opacity ?: 1f),
+                )
+            }
+        }
+    }
+
+    // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment
+    // and shown again, the basemap asks for the ones it lacks, and has the others at hand.
+    var basemapBack by remember { mutableIntStateOf(0) }
+    DisposableEffect(inFront) {
+        RasterTiles.whenBack(if (inFront) ({ basemapBack++ }) else null)
+        onDispose { RasterTiles.whenBack(null) }
+    }
+    LaunchedEffect(basemapBack) {
+        if (basemapBack == 0) return@LaunchedEffect
+        basemapOff = true
+        try {
+            delay(BASEMAP_BLINK_MS)
+        } finally {
+            basemapOff = false
+        }
+    }
+
+    var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
+    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts) {
+        val map = mapView.awaitMap()
+        val style = map.style ?: return@LaunchedEffect
+        // With no layers left, nothing of theirs stays on the map.
+        if (data.collections.isEmpty()) {
+            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
+            return@LaunchedEffect
+        }
+        // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
+        // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
+        // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
+        // starts this effect anew, and what was being worked out goes nowhere.
+        mapPictures(data.layers, data.collections, team.editors, pictures.on(style), density)
+        pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
+        val texts = mapTexts(data.layers, data.collections, team.editors, team.conflicts)
+        if (map.style !== style) return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
+        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
+        style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(texts.conflictPlaces)
+        style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(texts.shapeLabels)
+        style.getSourceAs<GeoJsonSource>(CONFLICT_MARKS)?.setGeoJson(texts.conflictMarks)
+        // The first visit shows the points there are.
+        if (!fitted && shown.styleLoads > 0) {
+            fitted = true
+            fit(map, data.shownFeatures(), density)
+        }
+    }
+}
+
+// How long the basemap is hidden to have it ask for its missing tiles: a few frames.
+private const val BASEMAP_BLINK_MS = 120L
+
+private const val EMPTY_COLLECTION = """{"type":"FeatureCollection","features":[]}"""
 
 private fun JsonObject.name(): String? = (this["name"] as? JsonPrimitive)?.contentOrNull
