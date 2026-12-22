@@ -51,4 +51,24 @@ class CutsTest {
         // A repeated point is no segment.
         assertEquals(2, Cuts.segments(line(p(0.0, 0.0), p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0))).size)
     }
+
+    // Against looking at every point: what the box passes over must be only what is out of reach.
+    @Test
+    fun ofManyPointsThoseWithinReachOfALineAreFoundAndNoOthers() {
+        val random = java.util.Random(12)
+        val points = List(3000) { random.nextDouble() * 5000 - 2500 to random.nextDouble() * 5000 - 2500 }
+        // Bent, back over itself, straight along an axis (a box of no height), of one spot, and closed.
+        val lines = listOf(
+            line(p(-1200.3, 40.7), p(311.9, -900.1), p(12.5, 1800.0), p(-1200.3, 40.7)), line(p(-2000.0, 7.25), p(1999.0, 7.25)),
+            line(p(3.0, 4.0)), line(p(0.0, 0.0), p(500.0, 1.0), p(0.0, 2.0)),
+        )
+        for (l in lines) for (within in listOf(0.0, 0.5, 60.0, 4000.0)) {
+            val each = points.mapNotNull { (x, y) -> Cuts.nearest(l, x, y)?.takeIf { it.second <= within }?.first }
+            assertEquals(each, Cuts.nearestOf(l, points, within), "$within m")
+        }
+        // Just at the distance, off the end, off the side and on the line itself.
+        val along = line(p(0.1, 0.3), p(100.1, 0.3))
+        assertEquals(listOf(0.0, 50.0, 100.0), Cuts.nearestOf(along, listOf(-4.9 to 0.3, 50.1 to 5.3, 100.1 to 0.3, 50.0 to 5.4, 105.2 to 0.3), 5.0).map { Math.round(it * 1e6) / 1e6 })
+        assertEquals(emptyList(), Cuts.nearestOf(emptyList(), points, 5.0))
+    }
 }
