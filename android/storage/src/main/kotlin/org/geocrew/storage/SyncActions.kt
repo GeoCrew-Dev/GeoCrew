@@ -1106,7 +1106,7 @@ class SyncActions(
     // (protocol v1 4.9); one kept on the phone keeps everything and has none.
     private fun keepRules(project: Project, team: Team, account: SyncAccount) {
         val access = team.access
-        project.data { ds ->
+        project.records { ds ->
             if (team.online(account.member) && access != null) {
                 Keeping.record(ds, account.member, access, team.keepLeaseDays, System.currentTimeMillis())
             } else {

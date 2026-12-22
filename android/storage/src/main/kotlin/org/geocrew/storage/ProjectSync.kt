@@ -97,13 +97,13 @@ internal class ProjectSync(
         for (spec in specs) {
             val made = client.createLayer(account.workspace, account.token, spec)
             // The layer's row as the workspace has it: its style or place changed here later goes from this seq.
-            project.data {
+            project.records {
                 Outbox.seenSystemRow(it, spec.id, made.seq)
                 SharedSchema.put(it, spec.id, made.schemaVersion, made.fields)
             }
         }
         project.link(account.workspace)
-        project.data { ds ->
+        project.records { ds ->
             ds.transaction {
                 for (layer in project.layers) {
                     val store = project.target(layer.name).store
@@ -125,31 +125,31 @@ internal class ProjectSync(
     fun push(batch: Int, maxFileSize: Long, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
         // The structure first (protocol v1 7.4): what the workspace has not taken waits, the rest goes.
         sendStructure()
-        project.data { Sending.prepare(it, SharedSchema.unsent(it, project)) }
-        project.data { Outbox.limitNow(it, maxFileSize) }
+        project.records { Sending.prepare(it, SharedSchema.unsent(it, project)) }
+        project.records { Outbox.limitNow(it, maxFileSize) }
         limit = maxFileSize
         sendFiles(thumbs = true, until = System.currentTimeMillis() + thumbsFor)
         var sent = 0
         var conflicts = 0
         while (true) {
-            val changes = project.data { Sending.next(it, batch.coerceAtLeast(1)) }
+            val changes = project.records { Sending.next(it, batch.coerceAtLeast(1)) }
             if (changes.isEmpty()) break
             val (results, _) = client.push(account.workspace, account.token, Instant.now(), changes)
-            project.data { Sending.done(it, results, account.member) }
+            project.records { Sending.done(it, results, account.member) }
             sent += results.count { it.status != PushResult.REJECTED }
             conflicts += results.sumOf { it.conflicts.size }
             // A server that answers for none of them would be asked again and again.
             if (results.none { r -> changes.any { it.id == r.id } }) break
         }
         sendFiles(thumbs = false, until = System.currentTimeMillis() + originalsFor)
-        return Pushed(sent, project.data(Sending::counts).second, conflicts, project.data(Outbox::filesWaiting))
+        return Pushed(sent, project.records(Sending::counts).second, conflicts, project.records(Outbox::filesWaiting))
     }
 
     // The files waiting, thumbnails or originals, until the clock passes [until]. One gone from the phone, or not
     // the file its hash names, can never go: it waits no more.
     private fun sendFiles(thumbs: Boolean, until: Long) {
-        val tooLarge = project.data(Outbox::tooLarge).files
-        for ((sha, type) in project.data { Outbox.uploads(it, thumbs) }) {
+        val tooLarge = project.records(Outbox::tooLarge).files
+        for ((sha, type) in project.records { Outbox.uploads(it, thumbs) }) {
             if (System.currentTimeMillis() > until) return
             if (sha in tooLarge) continue
             val file = AttachmentFiles.fileOf(project.attachments, sha, type)
@@ -163,7 +163,7 @@ internal class ProjectSync(
                     // It is not sent again till the limit changes.
                     if (e.code == "too_large") {
                         Log.w(TAG, "file $sha is over the server's limit: it waits")
-                        project.data { Outbox.refusedTooLarge(it, sha, limit) }
+                        project.records { Outbox.refusedTooLarge(it, sha, limit) }
                         continue
                     }
                     // Refused (a member who may edit nothing, an archived workspace): the files wait, the changes and the pull go on.
@@ -173,7 +173,7 @@ internal class ProjectSync(
             }
             if (sent == Sent.LATER) return
             if (sent == Sent.BROKEN) Log.w(TAG, "file $sha cannot be sent: missing, or not what its name says")
-            project.data { Outbox.uploaded(it, sha) }
+            project.records { Outbox.uploaded(it, sha) }
         }
     }
 
@@ -190,11 +190,11 @@ internal class ProjectSync(
      * nothing unsaved: edit buffers know nothing of what it writes.
      */
     fun pull(batch: Int, thumbsFor: Long = THUMBS_MS): Pulled {
-        project.data { ds ->
+        project.records { ds ->
             Outbox.ensureRows(ds)
             ds.sql(ProjectFormat.CONFLICTS_SCHEMA)
         }
-        var since = project.data { ds ->
+        var since = project.records { ds ->
             rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.PULLED_KEY)}").firstOrNull()?.get("value")?.toLongOrNull() ?: 0L
         }
         var done = Pulled(0, 0, 0)
@@ -205,7 +205,7 @@ internal class ProjectSync(
             done += take(page)
             since = page.seq
             // After the page is written: a pull cut short writes it again, to the same end.
-            project.data { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
+            project.records { ds -> ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.PULLED_KEY)}, ${quote(since.toString())})") }
         } while (page.more)
         done += backfillOrLater(batch)
         if (done.held) return done
@@ -231,11 +231,11 @@ internal class ProjectSync(
      * Done once all of it went: a pull cut short does it again.
      */
     private fun narrow() {
-        val narrowed = project.data { narrowing(it) } ?: return
+        val narrowed = project.records { narrowing(it) } ?: return
         val member = account.member
         val ids = narrowed.hidden + narrowed.ownOnly
         val layers = project.layers.filter { it.id in ids }
-        val waiting = project.data { ds ->
+        val waiting = project.records { ds ->
             Outbox.ensureRows(ds)
             HashSet<String>().apply {
                 if (has(ds, ProjectFormat.OUTBOX_TABLE)) rows(ds, "SELECT row FROM ${ProjectFormat.OUTBOX_TABLE}").mapNotNullTo(this) { it["row"] }
@@ -245,7 +245,7 @@ internal class ProjectSync(
         val gone = HashSet<String>()
         for (layer in layers) {
             // As (fid + 0): GDAL takes a column named fid for the feature id and leaves it out of the fields.
-            val theirs = project.data { ds ->
+            val theirs = project.records { ds ->
                 rows(ds, "SELECT (fid + 0) AS row_fid, uuid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layer.id)} AND owner IS NOT NULL AND owner <> ${quote(member)}")
             }.mapNotNull { r -> r["row_fid"]?.toLongOrNull()?.let { fid -> r["uuid"]?.let { fid to it } } }
             if (theirs.isEmpty()) continue
@@ -270,7 +270,7 @@ internal class ProjectSync(
                 }
             }
             gone += left
-            project.data { ds ->
+            project.records { ds ->
                 Sending.refuse(ds, kept, REFUSED_UNSEEN)
                 for (chunk in left.chunked(500)) {
                     val which = chunk.joinToString { quote(it) }
@@ -282,7 +282,7 @@ internal class ProjectSync(
                 }
             }
         }
-        project.data { ds ->
+        project.records { ds ->
             dropPendingAttachments(ds, gone, narrowed.hidden)
             ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.NARROWED_KEY)}")
         }
@@ -304,7 +304,7 @@ internal class ProjectSync(
     // The layers queued by queueBackfill, pulled from the start with the layers parameter (protocol v1 8.2): this
     // pull's seq only carries it on, the project's own stays. Dropped from the queue once all of it came.
     private fun backfill(batch: Int): Pulled {
-        val layers = project.data { backfilling(it) }
+        val layers = project.records { backfilling(it) }
         if (layers.isEmpty()) return Pulled(0, 0, 0)
         var done = Pulled(0, 0, 0)
         var since = 0L
@@ -314,7 +314,7 @@ internal class ProjectSync(
             done += take(page)
             since = page.seq
         } while (page.more)
-        project.data { ds ->
+        project.records { ds ->
             val left = backfilling(ds) - layers // queued meanwhile, for the next pull
             if (left.isEmpty()) {
                 ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}")
@@ -336,10 +336,10 @@ internal class ProjectSync(
         writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
         // Attachment rows waiting for features that will not come: deleted rows' (save while this phone itself still has
         // a deletion or restoration of the row to send), and deleted layers'. One restored comes again with its next change.
-        val waiting = project.data(Outbox::waiting)
+        val waiting = project.records(Outbox::waiting)
         val gone = page.rows.filter { it.deleted && it.layer != Outbox.ATTACHMENTS && Outbox.DELETED !in waiting[it.id].orEmpty() }.mapTo(HashSet()) { it.id }
         val layersGone = page.layers.filter { it.deleted }.mapTo(HashSet()) { it.id }
-        project.data { ds -> dropPendingAttachments(ds, gone, layersGone) }
+        project.records { ds -> dropPendingAttachments(ds, gone, layersGone) }
         keepConflicts(page.conflicts)
         // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
         followDeletions(page.layers, restored = false)
@@ -350,12 +350,12 @@ internal class ProjectSync(
     // this phone still has a change of to send stands as it is here; one whose feature is not here yet waits for it
     // ([ProjectFormat.PENDING_ATTACHMENTS_TABLE]), and those waiting are tried again once rows have come.
     private fun writeAttachments(rows: List<PulledRow>, seq: Long, rowsCame: Boolean) {
-        val waiting = project.data(Outbox::waiting)
-        project.data { ds ->
+        val waiting = project.records(Outbox::waiting)
+        project.records { ds ->
             ds.sql(ProjectFormat.SYSTEM_ROWS_SCHEMA)
             ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
             val pending = if (rowsCame) rows(ds, "SELECT uuid, row, seq FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}") else emptyList()
-            if (rows.isEmpty() && pending.isEmpty()) return@data
+            if (rows.isEmpty() && pending.isEmpty()) return@records
             ds.transaction {
                 for (p in pending) {
                     val o = Json.parseToJsonElement(p.getValue("row")!!).jsonObject
@@ -413,7 +413,7 @@ internal class ProjectSync(
     // The thumbnails of the project's attachments that are not here yet, until the clock passes [until]; one not
     // uploaded yet, or that cannot be had, comes another time. The pull is done by now: a failure here is not its.
     private fun fetchThumbs(until: Long) {
-        for (thumb in project.data(AttachmentTables::thumbs)) {
+        for (thumb in project.records(AttachmentTables::thumbs)) {
             if (System.currentTimeMillis() > until) return
             val file = AttachmentFiles.fileOf(project.attachments, thumb, "image/jpeg")
             if (file.isFile) continue
@@ -443,7 +443,7 @@ internal class ProjectSync(
      * A layer whose new name this phone still has to send keeps it.
      */
     private fun followNames(layers: List<PulledLayer>) {
-        val waiting = project.data(Outbox::waiting)
+        val waiting = project.records(Outbox::waiting)
         val names = project.layers.associate { it.id to it.name }
         // Every table in the file counts, the layers the team deleted (hidden here) too.
         val tables = project.tableNames
@@ -470,19 +470,19 @@ internal class ProjectSync(
     // place. A layer this phone still has a change of to send stands as it is here; its name comes in [followNames].
     private fun writeLayerProps(layers: List<PulledLayer>) {
         if (layers.isEmpty()) return
-        val waiting = project.data(Outbox::waiting)
+        val waiting = project.records(Outbox::waiting)
         val places = ArrayList<Pair<String, Int>>()
         for (l in layers) {
             if (l.deleted || l.id in waiting || project.layers.none { it.id == l.id }) continue
-            l.style?.let { style -> if ((project.styles[l.id] ?: JsonNull) != style) project.data { project.applyStyle(l.id, style) } }
+            l.style?.let { style -> if ((project.styles[l.id] ?: JsonNull) != style) project.records { project.applyStyle(l.id, style) } }
             l.order?.let { places += l.id to it.toInt() }
-            project.data { Outbox.seenSystemRow(it, l.id, l.seq) }
+            project.records { Outbox.seenSystemRow(it, l.id, l.seq) }
         }
         if (places.isEmpty()) return
         // A place counts among the shared layers: each to the one it came with, the lowest first (the sender's order),
         // into the slots the shared layers have here; layers only this phone has stay where they are.
         val all = project.layers.map { it.id }
-        val shared = project.data(Outbox::systemRows)
+        val shared = project.records(Outbox::systemRows)
         val ranked = all.filter { it in shared }.toMutableList()
         for ((id, at) in places.sortedBy { it.second }) {
             ranked.remove(id)
@@ -509,7 +509,7 @@ internal class ProjectSync(
             }
             val fields = l.fields.map { f -> Triple(f.id, SharedSchema.localName(f.name), SharedSchema.localType(f.type)) }
             project.createSharedLayer(l.id, project.freeLayerName(l.name ?: "layer"), geometry, l.crs, fields)
-            project.data { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
+            project.records { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
             made++
         }
         return made
@@ -548,7 +548,7 @@ internal class ProjectSync(
             // Nothing is unsaved while a pull comes in; were it, the page would come again with the next pull.
             project = changing(project) { changes.forEach(::follow) } ?: throw IllegalStateException("edits are unsaved")
         }
-        for (l in here) project.data { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
+        for (l in here) project.records { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
     }
 
     /**
@@ -576,7 +576,7 @@ internal class ProjectSync(
     private fun changeSchema(layer: String, field: String, call: (String, Long, String) -> PulledLayer) {
         val l = project.layers.single { it.name == layer }
         val id = project.fieldIds(layer).getValue(field)
-        val version = project.data { SharedSchema.of(it, l.id) }?.version ?: 0
+        val version = project.records { SharedSchema.of(it, l.id) }?.version ?: 0
         val now = try {
             call(l.id, version, id)
         } catch (e: ServerError) {
@@ -602,7 +602,7 @@ internal class ProjectSync(
         val layer = project.layers.first { it.id == l.id }.name
         val ids = project.fieldIds(layer) // name -> id
         val team = l.fields.associateBy { it.id }
-        val before = project.data { SharedSchema.of(it, l.id) }?.fields.orEmpty()
+        val before = project.records { SharedSchema.of(it, l.id) }?.fields.orEmpty()
         return before.any { it.id !in team && it.id in ids.values } ||
             l.fields.any { f -> ids.none { (name, id) -> id == f.id && name == SharedSchema.localName(f.name) } } ||
             ids.any { (name, id) -> id !in team && l.fields.any { SharedSchema.sameName(it.name, name) } } ||
@@ -614,7 +614,7 @@ internal class ProjectSync(
         val layer = project.layers.first { it.id == l.id }.name
         val team = l.fields.associateBy { it.id }
         // The team had them and has them no more: deleted there, deleted here. Ones it never had are this phone's own.
-        for (gone in project.data { SharedSchema.of(it, l.id) }?.fields.orEmpty().filter { it.id !in team }) {
+        for (gone in project.records { SharedSchema.of(it, l.id) }?.fields.orEmpty().filter { it.id !in team }) {
             project.fieldIds(layer).entries.firstOrNull { it.value == gone.id }?.let { project.deleteField(layer, it.key) }
         }
         val mineNow = project.target(layer).store.fields.associateBy { it.name }
@@ -622,7 +622,7 @@ internal class ProjectSync(
             val ids = project.fieldIds(layer)
             val mine = ids.entries.firstOrNull { (name, id) -> id !in team && SharedSchema.sameName(name, f.name) }?.key ?: continue
             if (f.id !in ids.values && sameKind(mineNow[mine], f)) {
-                project.data { project.adoptFieldId(layer, l.id, mine, f.id) }
+                project.records { project.adoptFieldId(layer, l.id, mine, f.id) }
             } else {
                 giveUp(layer, mine, l.fields)
             }
@@ -644,7 +644,7 @@ internal class ProjectSync(
             // A field just added here is not among the store's yet, nor GDAL's till the file opens again: written as such.
             val name = names[f.id] ?: continue
             if (SharedSchema.localType(f.type) == FieldType.STRING && now[name]?.options != optionsOf(f)) {
-                project.data { ds -> FieldConstraints.setOptions(ds, layer, name, optionsOf(f)) }
+                project.records { ds -> FieldConstraints.setOptions(ds, layer, name, optionsOf(f)) }
             }
         }
     }
@@ -670,7 +670,7 @@ internal class ProjectSync(
      * values with it; the rest of the sync goes on.
      */
     private fun sendStructure() {
-        val shared = project.data(Outbox::systemRows)
+        val shared = project.records(Outbox::systemRows)
         for (layer in project.layers.filter { it.id !in shared }) {
             val spec = runCatching { spec(project, layer) }.getOrNull() ?: continue // a layer the workspace cannot take
             val made = try {
@@ -681,7 +681,7 @@ internal class ProjectSync(
             // Its features go as new rows, as when a project is shared: ones not edited here since (imported, copied with
             // the layer) are not queued yet; ones that are stay as they are.
             val store = project.target(layer.name).store
-            project.data { ds ->
+            project.records { ds ->
                 ds.transaction {
                     Outbox.seenSystemRow(ds, made.id, made.seq)
                     SharedSchema.put(ds, made.id, made.schemaVersion, made.fields)
@@ -689,7 +689,7 @@ internal class ProjectSync(
                 }
             }
         }
-        for (layer in project.layers) project.data { SharedSchema.of(it, layer.id) }?.let { sendFields(layer, it) }
+        for (layer in project.layers) project.records { SharedSchema.of(it, layer.id) }?.let { sendFields(layer, it) }
     }
 
     /**
@@ -708,7 +708,7 @@ internal class ProjectSync(
             if (adds.isEmpty()) return
             val theirs = try {
                 val l = client.addFields(account.workspace, account.token, layer.id, known.version, adds)
-                project.data { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
+                project.records { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
                 return
             } catch (e: ServerError) {
                 client.fieldIn(e) ?: return // refused otherwise: they stay here
@@ -717,7 +717,7 @@ internal class ProjectSync(
             known = known.copy(fields = known.fields.filter { it.id != theirs.id } + theirs)
             if (theirs.id !in project.fieldIds(layer.name).values && sameKind(fields[mine.name], theirs)) {
                 // One field made twice offline: this phone's values go into the team's.
-                project.data {
+                project.records {
                     project.adoptFieldId(layer.name, layer.id, mine.name, theirs.id)
                     SharedSchema.put(it, layer.id, known.version, known.fields)
                 }
@@ -729,7 +729,7 @@ internal class ProjectSync(
 
     // [rows] into their layers, each layer in one transaction; how many were written.
     private fun writeRows(rows: List<PulledRow>, seq: Long): Int {
-        val waiting = project.data(Outbox::waiting)
+        val waiting = project.records(Outbox::waiting)
         var written = 0
         for ((layerId, layerRows) in rows.groupBy { it.layer }) {
             val layer = project.layers.firstOrNull { it.id == layerId }
@@ -750,7 +750,7 @@ internal class ProjectSync(
 
     // One row into the layer: made, changed, deleted or brought back; the fields in [mine] as this phone has them.
     private fun write(store: org.geocrew.core.edit.LayerStore, layerId: String, names: Map<String, String>, row: PulledRow, mine: Set<String>, seq: Long): Boolean {
-        val fid = project.data { Outbox.fidOf(it, layerId, row.id) }
+        val fid = project.records { Outbox.fidOf(it, layerId, row.id) }
         val existing = fid?.let(store::feature)
         val values = row.fields.entries.filter { (id, _) -> id != Outbox.GEOMETRY && id !in mine }
             .mapNotNull { (id, v) -> names[id]?.let { it to v.value } }.toMap()
@@ -767,7 +767,7 @@ internal class ProjectSync(
             } ?: false
             existing == null -> {
                 val made = store.add(if (takeGeometry) geometry else null, JsonObject(values))
-                project.data { Outbox.map(it, layerId, made, row.id, seq) }
+                project.records { Outbox.map(it, layerId, made, row.id, seq) }
                 true
             }
             else -> {
@@ -777,11 +777,11 @@ internal class ProjectSync(
                 changed.isNotEmpty() || moved
             }
         }
-        if (row.owner.isNotEmpty()) project.data { Outbox.owned(it, row.id, row.owner) }
+        if (row.owner.isNotEmpty()) project.records { Outbox.owned(it, row.id, row.owner) }
         // A row with fields still to send keeps the base they were edited from: the server must see what changed alongside;
         // and this phone stays its last editor. Otherwise whoever made the row's latest change is.
         if (mine.isEmpty()) {
-            project.data { ds ->
+            project.records { ds ->
                 Outbox.seen(ds, row.id, seq)
                 row.fields.values.maxByOrNull { it.seq }?.by?.takeIf { it.isNotEmpty() }?.let { Outbox.edited(ds, row.id, it) }
             }
@@ -796,14 +796,14 @@ internal class ProjectSync(
      * kept as the server now has it.
      */
     fun resolve(conflict: String, choose: String) {
-        project.data { it.sql(ProjectFormat.CONFLICTS_SCHEMA) }
+        project.records { it.sql(ProjectFormat.CONFLICTS_SCHEMA) }
         keepConflicts(listOf(client.resolve(account.workspace, account.token, conflict, choose)))
     }
 
     // Conflict records as the pull gives them, new or changed (resolved), for the page that lists them.
     private fun keepConflicts(conflicts: List<PulledConflict>) {
         if (conflicts.isEmpty()) return
-        project.data { ds ->
+        project.records { ds ->
             for (c in conflicts) {
                 fun json(v: FieldValue?) = v?.let {
                     buildJsonObject {
@@ -829,7 +829,7 @@ internal class ProjectSync(
          */
         fun queueBackfill(project: Project, layers: Set<String>) {
             if (layers.isEmpty()) return
-            project.data { ds ->
+            project.records { ds ->
                 val all = (backfilling(ds) + layers).sorted().joinToString(",")
                 ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.BACKFILL_KEY)}, ${quote(all)})")
             }
@@ -857,7 +857,7 @@ internal class ProjectSync(
          * keeps its rows. Called whenever the access changes, before it is kept.
          */
         fun queueNarrowing(project: Project, narrowed: Narrowed, now: MyAccess) {
-            project.data { ds ->
+            project.records { ds ->
                 val all = (narrowing(ds) ?: Narrowed()).plus(narrowed, now)
                 if (all.isEmpty()) {
                     ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.NARROWED_KEY)}")
