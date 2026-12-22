@@ -1117,18 +1117,19 @@ fun LayersScreen(
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null })
     }
     styling?.let { layer ->
-        // The layer's features, for the values a categorized style colours.
-        var collection by remember(layer.name) { mutableStateOf<JsonObject?>(null) }
-        LaunchedEffect(layer.name) {
-            val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", layer.name) })
-            if (read !is Outcome.Done) failure = texts.of(read)
-            collection = (read as? Outcome.Done)?.output as? JsonObject ?: JsonObject(emptyMap())
+        // What [action] says of the layer; nothing, once said why, when it fails.
+        suspend fun ask(action: String, field: String? = null): JsonObject {
+            val answered = graph.invoke(action, buildJsonObject { put("layer", layer.name); if (field != null) put("field", field) })
+            if (answered !is Outcome.Done) failure = texts.of(answered)
+            return (answered as? Outcome.Done)?.output as? JsonObject ?: JsonObject(emptyMap())
         }
         StyleDialog(
             layer = layer.name,
             geometry = layer.geometry,
             style = layer.style,
-            collection = collection,
+            fields = layer.fields,
+            valuesOf = { valuesFound(ask(Workspace.FIELD_VALUES, it)) },
+            read = { ask(Workspace.FEATURES)["features"] as? JsonArray ?: JsonArray(emptyList()) },
             onDismiss = { styling = null },
             onSave = { style ->
                 styling = null

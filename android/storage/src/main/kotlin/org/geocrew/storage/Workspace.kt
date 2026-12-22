@@ -371,6 +371,28 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field); filters(emptyList(), if (cleared) listOf(layer) else emptyList()) }, endsUndo = ended)
         },
         WorkspaceAction(
+            FIELD_VALUES, "Field values",
+            "The values a field of a layer of the open project has, each once with how many features have it (count), as edited, whatever " +
+                "the layer's filter: the commonest first, at most $MOST_VALUES; distinct is how many there are in all. Blank ones are left out",
+            Risk.VIEW, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "岩性"}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val name = p.getValue("field").jsonPrimitive.content
+            val field = project.target(layer).store.fields.firstOrNull { it.name == name } ?: throw IllegalArgumentException("$layer has no field $name")
+            // Only edits not saved take reading the layer, and one too big for that is counted as it is saved.
+            val edited = if (editing.isModified(layer) && project.size(layer).memory <= room) editing.features(layer) else null
+            val found = if (edited != null) fieldValuesOf(edited, field) else fieldValuesOf(project, layer, name)
+            ActionResult.Done(
+                buildJsonObject {
+                    put("layer", layer)
+                    put("field", name)
+                    putJsonArray("values") { for ((value, n) in found.counted) add(buildJsonObject { put("value", value); put("count", n) }) }
+                    put("distinct", found.distinct)
+                },
+            )
+        },
+        WorkspaceAction(
             FIELD_RANGE, "Set field range",
             "Lets a number field of a layer of the open project take only the numbers from min to max, both included; " +
                 "with neither, any number. Kept as a GeoPackage range constraint; values already there stay",
@@ -1069,6 +1091,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
         const val FIELD_OPTIONS = "layer.field.options"
+        const val FIELD_VALUES = "layer.field.values"
         const val LAYER_INFO = "layer.info"
         const val LAYER_CREATE = "layer.create"
         const val CRS_DESCRIBE = "crs.describe"
