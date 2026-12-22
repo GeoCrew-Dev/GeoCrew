@@ -8,7 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
-import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
 
@@ -41,7 +41,7 @@ private fun chainageField(fields: List<Field>) = Shapes.freeName(if (chinese()) 
  * the points put on the line as the layer draws it ([Along]). Points and
  * areas of a layer of mixed shapes, and features with no position, are left
  * out and counted; refused ([NoLines]) for a layer with no lines and
- * ([TooManyVertices]) for more than [Contours.MAX_VERTICES] points.
+ * ([TooManyVertices]) for more than [Limits.FEATURES] points.
  */
 fun pointsAlongLayer(project: Project, layer: String, metres: Double, name: String): Made {
     require(metres > 0) { "metres is more than 0" }
@@ -54,7 +54,7 @@ fun pointsAlongLayer(project: Project, layer: String, metres: Double, name: Stri
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
     for ((i, own, metric) in lineParts(frame)) {
         val total = Along.cumulative(metric).last()
-        val marks = Along.every(total, metres, Contours.MAX_VERTICES - rows.size) ?: throw TooManyVertices(rows.size + (total / metres).toLong())
+        val marks = Along.every(total, metres, Limits.FEATURES - rows.size) ?: throw TooManyVertices(rows.size + (total / metres).toLong())
         val values = frame.kept[i].properties.filterKeys { it in names }
         for (d in marks) Along.at(own, metric, d)?.let { rows += pointAt(it) to (values + (chainage to JsonPrimitive(d))) }
     }

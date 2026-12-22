@@ -179,6 +179,9 @@ interface LayerStore {
     /** Every feature of the layer. */
     fun features(): List<Feature>
 
+    /** Every feature of the layer, for showing: with lines and areas packed ([Positions]), so that a phone can hold a big one. */
+    fun packed(): List<Feature> = features().map(Feature::packed)
+
     /** Feature [fid]'s attachments, in their order; none where the store keeps none. */
     fun attachments(fid: Long): List<Attachment> = emptyList()
 

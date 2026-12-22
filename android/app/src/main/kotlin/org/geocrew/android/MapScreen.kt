@@ -117,6 +117,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -138,6 +139,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.toGeoJson
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
@@ -764,6 +766,10 @@ fun MapScreen(
         }
     }
 
+    // The features of the layers that show.
+    fun shownFeatures(): List<JsonElement> =
+        layers.filter { it.text("visible") != "false" }.mapNotNull { it.name() }.flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
+
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     LaunchedEffect(styleLoads, collections, editors, conflicts) {
         val map = mapView.awaitMap()
@@ -775,12 +781,8 @@ fun MapScreen(
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
-        val features = mapFeatures(layers, collections, editors, style, density)
-        val geoJson = buildJsonObject {
-            put("type", "FeatureCollection")
-            put("features", features)
-        }
-        style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(geoJson.toString())
+        val drawn = mapFeatures(layers, collections, editors, style, density).toGeoJson()
+        style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(drawn)
         // The names of lines and areas, as points of their own: in the middle of a line, turned with it; in an area's centre.
         val shapeLabels = shapeLabels(layers, collections, editors, style, density)
         // The attitude symbols of point layers whose style asks for them.
@@ -817,7 +819,7 @@ fun MapScreen(
         // The first visit shows the points there are.
         if (!fitted && styleLoads > 0) {
             fitted = true
-            fit(map, features, density)
+            fit(map, shownFeatures(), density)
         }
     }
 
@@ -1198,7 +1200,6 @@ fun MapScreen(
     // Every point of every layer in view.
     // Every feature of every layer in view, and the rasters shown, by their extents.
     fun showAll() = scope.launch {
-        val shown = layers.filter { it.text("visible") != "false" }.mapNotNull { it.name() }
         val boxes = rasters.filter { it.visible && !it.missing }.mapNotNull { it.extent }.map { (west, south, east, north) ->
             buildJsonObject {
                 put("type", "Feature")
@@ -1211,8 +1212,7 @@ fun MapScreen(
                 }
             }
         }
-        val all = JsonArray(shown.flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() } + boxes)
-        fit(mapView.awaitMap(), all, density)
+        fit(mapView.awaitMap(), shownFeatures() + boxes, density)
     }
 
     fun northUp() = scope.launch { mapView.awaitMap().resetNorth() }

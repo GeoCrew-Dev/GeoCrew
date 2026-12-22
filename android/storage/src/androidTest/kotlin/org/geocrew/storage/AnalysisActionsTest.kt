@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlin.math.cos
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -22,6 +23,8 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Limits
+import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1985,5 +1988,32 @@ class AnalysisActionsTest {
         } finally {
             java.util.Locale.setDefault(locale)
         }
+    }
+
+    // A layer of more would fill the memory each time its project is opened, and close the app: nobody could even delete it.
+    @Test
+    fun aResultTooBigToShowIsNotTakenIn() {
+        run(Workspace.CREATE, """{"name": "太大", "language": "zh"}""")
+        val project = workspace.current!!
+        val before = layerNames()
+        fun made(name: String, geometry: String, features: Sequence<String>): File = File(outside, name).also { file ->
+            VectorDataset.create(file.path, "GPKG").use { ds ->
+                ds.createLayer("made", geometry, "EPSG:4490", "[]")
+                ds.begin()
+                for (g in features) ds.add("made", """{"geometry": $g, "properties": {}}""")
+                ds.commit()
+            }
+        }
+        fun take(file: File, name: String) = VectorDataset.open(file.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
+        val point = """{"type": "Point", "coordinates": [114.5, 30.5]}"""
+        val points = made("points.gpkg", "POINT", generateSequence { point }.take(Limits.FEATURES.toInt() + 1))
+        assertFailsWith<TooManyVertices> { take(points, "太多点") }
+        fun line(vertices: Long) = (1..vertices).joinToString(",", """{"type": "LineString", "coordinates": [""", "]}") { "[114.5,${30 + it * 1e-6}]" }
+        assertFailsWith<TooManyVertices> { take(made("line.gpkg", "LINESTRING", sequenceOf(line(Limits.VERTICES + 1))), "长线") }
+        assertEquals(before, layerNames(), "nothing of them left behind")
+        // Just under, it is.
+        take(made("shorter.gpkg", "LINESTRING", sequenceOf(line(Limits.VERTICES - 10))), "长线")
+        assertEquals(1, features("长线").size)
+        assertEquals(Limits.VERTICES - 10, positions(features("长线").single()).size.toLong())
     }
 }

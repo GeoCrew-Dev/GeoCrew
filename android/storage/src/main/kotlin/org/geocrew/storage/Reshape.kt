@@ -2,7 +2,7 @@ package org.geocrew.storage
 
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
-import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Lines
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
@@ -62,7 +62,7 @@ fun smoothLayer(project: Project, layer: String, times: Int, name: String): Made
  * [metres] ([Lines.densify]): measured in metres in a projection centred on
  * the layer, the new points on the segments as they are in the layer's own
  * coordinates, heights carried along. Refused ([TooManyVertices]) when it
- * would put in more than [Contours.MAX_VERTICES] points.
+ * would put in more than [Limits.VERTICES] points.
  */
 fun densifyLayer(project: Project, layer: String, metres: Double, name: String): Made {
     require(metres >= AnalysisActions.MIN_METRES && metres <= MAX_BUFFER_METRES)
@@ -70,7 +70,7 @@ fun densifyLayer(project: Project, layer: String, metres: Double, name: String):
     requireLines(frame.own, frame.kept)
     val metric = Crs.transform(frame.kept.map { it.geometry }, frame.srs, frame.metric)
     val more = metric.fold(0L) { n, g -> (n + Lines.added(g, metres)).coerceAtMost(Long.MAX_VALUE / 2) }
-    if (more > Contours.MAX_VERTICES) throw TooManyVertices(more)
+    if (more > Limits.VERTICES) throw TooManyVertices(more)
     val store = project.target(layer).store
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()

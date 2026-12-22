@@ -5,9 +5,6 @@ import org.geocrew.core.project.Shapes.Xy
 
 /** Square cells over a box in a plane (a projection in metres). */
 object Grid {
-    /** The most cells a grid may have. */
-    const val MAX_CELLS = 200_000L
-
     /** A cell: its row from 1 at the top, its column from 1 at the left, and its ring, closed, anticlockwise. */
     data class Cell(val row: Int, val column: Int, val ring: List<Xy>)
 
@@ -15,15 +12,15 @@ object Grid {
     fun count(box: Shapes.Box, size: Double): Long {
         val columns = ceil((box.maxX - box.minX) / size).toLong().coerceAtLeast(1)
         val rows = ceil((box.maxY - box.minY) / size).toLong().coerceAtLeast(1)
-        return if (columns > MAX_CELLS || rows > MAX_CELLS) Long.MAX_VALUE else columns * rows
+        return if (columns > Limits.FEATURES || rows > Limits.FEATURES) Long.MAX_VALUE else columns * rows
     }
 
     /**
      * Cells of [size] metres covering [box], starting at its lower left corner
-     * (the last row and column reach past it); null for more than [MAX_CELLS].
+     * (the last row and column reach past it); null for more than [Limits.FEATURES].
      */
     fun cells(box: Shapes.Box, size: Double): List<Cell>? {
-        if (count(box, size) > MAX_CELLS) return null
+        if (count(box, size) > Limits.FEATURES) return null
         val columns = ceil((box.maxX - box.minX) / size).toInt().coerceAtLeast(1)
         val rows = ceil((box.maxY - box.minY) / size).toInt().coerceAtLeast(1)
         val out = ArrayList<Cell>(rows * columns)

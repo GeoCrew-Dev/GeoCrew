@@ -30,15 +30,16 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FileJournal
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.ProjectFormat
-import org.geocrew.core.sync.Level
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
+import org.geocrew.core.sync.Level
 import org.geocrew.nativelib.VectorDataset
 
 /** A project whose file fails SQLite's check: opening it again will not help. */
@@ -1587,9 +1588,9 @@ class Project internal constructor(
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
         val kept = fields.map { it.name }.toSet()
-        val features = Json.parseToJsonElement(source.features(sourceLayer)).jsonArray
+        val features = packedFeatures(source.features(sourceLayer))
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
-        val multi = features.any { ((it.jsonObject["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
+        val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
         addLayer(dataset, name, geometry, srs, null, fields)
         try {
@@ -1597,9 +1598,8 @@ class Project internal constructor(
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
             dataset.begin()
             for (f in features) {
-                val feature = f.jsonObject
-                val properties = (feature["properties"] as? JsonObject).orEmpty().filterKeys { it in kept }
-                dataset.add(name, buildJsonObject { put("geometry", feature["geometry"] ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
+                val properties = f.properties.filterKeys { it in kept }
+                dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
             }
             dataset.commit()
         } catch (e: Exception) {

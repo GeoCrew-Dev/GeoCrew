@@ -1,11 +1,9 @@
 package org.geocrew.storage
 
 import java.io.File
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Places
@@ -72,8 +70,8 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
         GeoCrewNative.run(clipArgs(work, srs, by2, areaSrs, points, made, "made"))
         if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
         val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
-            if (Json.parseToJsonElement(ds.features("made")).jsonArray.isEmpty()) throw NothingInside("no feature of $layer lies within $area")
-            project.importLayer(ds, "made", project.freeLayerName(name))
+            if (rowCount(ds, "made") == 0L) throw NothingInside("no feature of $layer lies within $area")
+            takeMade(project, ds, "made", name)
         }
         return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
     } finally {
@@ -161,8 +159,8 @@ internal fun byAreas(
         GeoCrewNative.run(algebraArgs(operation, work, method, prefix, made, "made"))
         if (!made.exists()) throw empty()
         val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
-            if (Json.parseToJsonElement(ds.features("made")).jsonArray.isEmpty()) throw empty()
-            project.importLayer(ds, "made", project.freeLayerName(name))
+            if (rowCount(ds, "made") == 0L) throw empty()
+            takeMade(project, ds, "made", name)
         }
         return Made(added, leftOut, why)
     } finally {

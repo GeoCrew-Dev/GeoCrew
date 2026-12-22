@@ -18,6 +18,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Saved
+import org.geocrew.core.edit.packedFeatures
 import org.geocrew.nativelib.VectorDataset
 
 /**
@@ -53,6 +54,8 @@ class VectorLayerStore(private val dataset: VectorDataset, private val layer: St
     override fun feature(fid: Long): Feature? = dataset.feature(layer, fid)?.let { Json.decodeFromString(Feature.serializer(), it) }
 
     override fun features(): List<Feature> = Json.decodeFromString(ListSerializer(Feature.serializer()), dataset.features(layer))
+
+    override fun packed(): List<Feature> = packedFeatures(dataset.features(layer))
 
     // A GeoPackage's fid is its table's rowid, whatever the column is called;
     // other formats are read through.

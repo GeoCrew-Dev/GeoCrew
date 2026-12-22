@@ -9,8 +9,8 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Centres
-import org.geocrew.core.project.Contours
 import org.geocrew.core.project.Cuts
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Rings
 import org.geocrew.core.project.Shapes
@@ -178,7 +178,7 @@ fun pointsToLineLayer(project: Project, layer: String, orderBy: String?, groupBy
  * kept, each with its feature's values and its place along the feature from
  * 1 in a new field (vertex, numbered when taken). Features with no position
  * are left out and counted; refused ([TooManyVertices]) for more than
- * [Contours.MAX_VERTICES] points.
+ * [Limits.FEATURES] points.
  */
 fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
@@ -187,7 +187,7 @@ fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: Stri
     val features = store.features()
     val each = features.map { Vertices.vertices(it.geometry, endsOnly) }
     val total = each.sumOf { it.size.toLong() }
-    if (total > Contours.MAX_VERTICES) throw TooManyVertices(total)
+    if (total > Limits.FEATURES) throw TooManyVertices(total)
     if (total == 0L) throw NothingToMeasure("$layer has no feature with a position")
     val ownFields = carried(project, layer)
     val number = Shapes.freeName("vertex", ownFields.map { it.name })
@@ -221,7 +221,7 @@ private fun lineOf(points: List<DoubleArray>) =
  * its line's values and its place from 1 in field piece (numbered when
  * taken). Areas and points of a layer of mixed shapes, and features with no
  * position, are left out and counted; refused ([NoLines]) for a layer with
- * no lines and ([TooManyVertices]) for more than [Contours.MAX_VERTICES] pieces.
+ * no lines and ([TooManyVertices]) for more than [Limits.FEATURES] pieces.
  */
 fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double, points: String?, within: Double, name: String): Made {
     val frame = frameOf(project, layer)
@@ -252,12 +252,12 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
             val pieces = when (how) {
                 SPLIT_SEGMENTS -> Cuts.segments(part)
                 SPLIT_POINTS -> Cuts.at(part, m, marks.mapNotNull { (x, y) -> Cuts.nearest(m, x, y)?.takeIf { it.second <= within }?.first })
-                else -> Cuts.at(part, m, Cuts.every(m, metres, Contours.MAX_VERTICES.toLong()) ?: throw TooManyVertices(Contours.MAX_VERTICES.toLong() + 1))
+                else -> Cuts.at(part, m, Cuts.every(m, metres, Limits.FEATURES) ?: throw TooManyVertices(Limits.FEATURES + 1))
             }
             for (piece in pieces) {
                 k++
                 rows += lineOf(piece) to (values + (number to JsonPrimitive(k)))
-                if (rows.size > Contours.MAX_VERTICES) throw TooManyVertices(rows.size.toLong())
+                if (rows.size > Limits.FEATURES) throw TooManyVertices(rows.size.toLong())
             }
         }
     }

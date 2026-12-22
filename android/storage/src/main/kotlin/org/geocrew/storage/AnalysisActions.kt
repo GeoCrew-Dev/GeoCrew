@@ -23,6 +23,7 @@ import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Lines
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Offsets
@@ -742,7 +743,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 "Adds a layer: the saved lines and areas of [layer] with points put in evenly along each segment so that no piece " +
                     "is longer than [metres], on the segment as it is in the layer's own coordinates, heights carried along, keeping " +
                     "their values, named [name] (the layer's name and _densify unless given). Refused (too_many) when that would put " +
-                    "in more than ${Contours.MAX_VERTICES} points, (too_wide) for a layer reaching more than 500 km from its middle " +
+                    "in more than ${Limits.VERTICES} points, (too_wide) for a layer reaching more than 500 km from its middle " +
                     "and (not_lines) for a layer of points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
                     "layer": {"type": "string", "x-layer": "line_or_area"},
@@ -803,7 +804,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 "Adds a layer of points: the vertices of each saved feature of [layer], heights kept (with [ends_only] only the " +
                     "two ends of each line and the start of each ring), each keeping its feature's values and its place along it " +
                     "from 1 in field vertex (numbered when taken), named [name] (the layer's name and _vertices unless given). " +
-                    "Refused (too_many) for more than ${Contours.MAX_VERTICES} points",
+                    "Refused (too_many) for more than ${Limits.FEATURES} points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
                     "ends_only": {"type": "boolean", "default": false},
@@ -818,7 +819,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "metres around the middle of the layer, the cuts on the line as drawn, heights carried along; each piece keeps " +
                     "its line's values and its place from 1 in field piece (numbered when taken), named [name] (the layer's name and " +
                     "_split unless given). Refused (no_lines) for a layer with no lines, (not_points) when [points] has none and " +
-                    "(too_many) for more than ${Contours.MAX_VERTICES} pieces",
+                    "(too_many) for more than ${Limits.FEATURES} pieces",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
                     "layer": {"type": "string", "x-layer": "line"},
                     "how": {"type": "string", "enum": ["length", "points", "segments"], "default": "length"},
@@ -875,7 +876,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 "Adds a layer of square cells of [metres] covering the box round the saved features of [layer] from its lower " +
                     "left corner, in metres around the middle of the layer, each with its row (from 1 at the top) and column (from " +
                     "1 at the left) in fields row and column, named [name] (the layer's name and _grid unless given). Refused " +
-                    "(too_many) for more than ${Grid.MAX_CELLS} cells",
+                    "(too_many) for more than ${Limits.FEATURES} cells",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
                     "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100},
@@ -1061,7 +1062,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "it lies in metres in a field chainage_m or 里程_米 by the phone's language. Named [name] (the layer's name " +
                     "and _points unless given). Measured flat in metres around the middle of the layer, refused (too_wide) past " +
                     "500 km, the points put on the line as the layer draws it; points, areas and features with no shape are " +
-                    "counted; refused (too_many) past ${Contours.MAX_VERTICES} points",
+                    "counted; refused (too_many) past ${Limits.FEATURES} points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
                     "layer": {"type": "string", "x-layer": "line"},
                     "metres": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "default": 100},
@@ -1174,7 +1175,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
                     "(numbered when taken; the raster's name and _contours unless given). Refused (not_heights) for a raster of colours, " +
                     "(no_contours) when no level lies between its lowest and highest heights, and (too_many) when they would come to more " +
-                    "than ${Contours.MAX_VERTICES} vertices: clip the DEM or take a larger interval",
+                    "than ${Limits.VERTICES} vertices: clip the DEM or take a larger interval",
                 """{"type": "object", "additionalProperties": false, "required": ["raster", "interval"], "properties": {
                     "raster": {"type": "string", "x-layer": "dem"},
                     "interval": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "default": 10},

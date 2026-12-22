@@ -200,16 +200,27 @@ internal fun positionsOf(feature: JsonObject): List<LatLng> = buildList {
 }
 
 /** Moves the camera to show the features: one point close up, several (or a line, an area) all at once. */
-internal fun fit(map: MapLibreMap, features: JsonArray, density: Float) {
-    val points = features.flatMap { f -> (f as? JsonObject)?.let(::positionsOf).orEmpty() }
-    if (points.isEmpty()) return
+internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) {
+    // A feature at a time: a layer of contours has hundreds of thousands of positions, too many to list.
+    var first: LatLng? = null
+    var north = Double.NEGATIVE_INFINITY
+    var south = Double.POSITIVE_INFINITY
+    var east = Double.NEGATIVE_INFINITY
+    var west = Double.POSITIVE_INFINITY
+    for (feature in features) for (p in (feature as? JsonObject)?.let(::positionsOf).orEmpty()) {
+        if (first == null) first = p
+        north = maxOf(north, p.latitude)
+        south = minOf(south, p.latitude)
+        east = maxOf(east, p.longitude)
+        west = minOf(west, p.longitude)
+    }
+    if (first == null) return
     // Points that span no distance (all in one place) are shown like a single one:
     // a box of no size would zoom in past the basemap's last level.
-    val spread = points.maxOf { it.latitude } - points.minOf { it.latitude } + points.maxOf { it.longitude } - points.minOf { it.longitude }
-    if (spread < 1e-6) {
-        map.cameraPosition = CameraPosition.Builder().target(points.first()).zoom(15.0).build()
+    if (north - south + east - west < 1e-6) {
+        map.cameraPosition = CameraPosition.Builder().target(first).zoom(15.0).build()
     } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.fromLatLngs(points), (64 * density).toInt()))
+        map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (64 * density).toInt()))
     }
 }
 

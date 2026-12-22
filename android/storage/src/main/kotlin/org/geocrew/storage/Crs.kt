@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
+import org.geocrew.core.edit.Positions
 import org.geocrew.nativelib.Coordinates
 
 /**
@@ -30,20 +31,27 @@ object Crs {
 
     /**
      * [geometries] (GeoJSON of any type, or null) from [from] to [to], in one
-     * batch; a third coordinate, such as elevation, stays as it was. A geometry
-     * with a position PROJ cannot transform comes back as null.
+     * batch; a third coordinate, such as elevation, stays as it was, and what
+     * is packed ([Positions]) stays packed. A geometry with a position PROJ
+     * cannot transform comes back as null.
      */
     fun transform(geometries: List<JsonObject?>, from: String, to: String): List<JsonObject?> {
         if (same(from, to)) return geometries
-        val xy = ArrayList<Double>()
+        var xy = DoubleArray(256)
+        var n = 0
+        fun put(x: Double, y: Double) {
+            if (n + 2 > xy.size) xy = xy.copyOf(xy.size * 2)
+            xy[n++] = x
+            xy[n++] = y
+        }
         fun collect(e: JsonElement?) {
             val array = e as? JsonArray ?: return
             if (array.firstOrNull() is JsonPrimitive) {
-                xy += (array[0] as JsonPrimitive).doubleOrNull ?: Double.NaN
-                xy += (array.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: Double.NaN
-            } else {
-                array.forEach(::collect)
+                put((array[0] as JsonPrimitive).doubleOrNull ?: Double.NaN, (array.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: Double.NaN)
+                return
             }
+            val packed = Positions.of(array) ?: return array.forEach(::collect)
+            for (i in packed.indices) put(packed.x(i), packed.y(i))
         }
         // A collection's positions are in its geometries.
         fun collectGeometry(g: JsonObject?) {
@@ -51,7 +59,7 @@ object Crs {
             (g?.get("geometries") as? JsonArray)?.forEach { collectGeometry(it as? JsonObject) }
         }
         geometries.forEach(::collectGeometry)
-        val moved = Coordinates.transform(from, to, xy.toDoubleArray())
+        val moved = Coordinates.transform(from, to, xy.copyOf(n))
         var next = 0
         var lost = false
         fun rebuild(e: JsonElement): JsonElement {
@@ -63,7 +71,10 @@ object Crs {
                 if (!x.isFinite() || !y.isFinite()) lost = true
                 return JsonArray(listOf(JsonPrimitive(x), JsonPrimitive(y)) + array.drop(2))
             }
-            return JsonArray(array.map(::rebuild))
+            val packed = Positions.of(array) ?: return JsonArray(array.map(::rebuild))
+            val end = next + 2 * packed.size
+            if ((next..<end).any { !moved[it].isFinite() }) lost = true
+            return JsonArray(packed.movedTo(moved, next)).also { next = end }
         }
         fun rebuildGeometry(g: JsonObject): JsonObject {
             var out: Map<String, JsonElement> = g

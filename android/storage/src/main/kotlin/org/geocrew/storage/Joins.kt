@@ -52,7 +52,7 @@ internal fun importRows(
             }
             ds.commit()
         }
-        return VectorDataset.open(made.path, update = false, wal = false).use { ds -> project.importLayer(ds, "made", project.freeLayerName(name)) }
+        return VectorDataset.open(made.path, update = false, wal = false).use { ds -> takeMade(project, ds, "made", name) }
     } finally {
         made.delete()
     }

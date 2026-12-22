@@ -175,9 +175,9 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return store.feature(fid)?.let(slot::over)
     }
 
-    /** Every feature as edited: the stored ones, then the new ones in the order they were added. */
+    /** Every feature as edited: the stored ones, packed ([Positions]), then the new ones in the order they were added. */
     fun features(): List<Feature> {
-        val stored = store.features().mapNotNull { f ->
+        val stored = store.packed().mapNotNull { f ->
             val slot = slots[f.fid]
             when {
                 slot == null -> f

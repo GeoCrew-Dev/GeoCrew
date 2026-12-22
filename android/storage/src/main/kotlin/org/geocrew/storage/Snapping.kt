@@ -9,8 +9,8 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
-import org.geocrew.core.project.Contours
 import org.geocrew.core.project.Crossings
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Nearest
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
@@ -95,7 +95,7 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
  * counted (not_line, empty), and lines PROJ cannot take to [layer]'s CRS
  * (not_transformed). Refused ([NoLines]) when either holds no lines,
  * ([NothingToMeasure]) when no lines meet and ([TooManyVertices]) past
- * [Contours.MAX_VERTICES] places.
+ * [Limits.FEATURES] places.
  */
 fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
@@ -146,7 +146,7 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
                 val values = LinkedHashMap<String, JsonElement>(features[i].properties.filterKeys { it in kept })
                 for (f in joined) values[prefix + f.name] = others[j].properties[f.name] ?: JsonNull
                 rows += pointAt(doubleArrayOf(xy.x, xy.y)) to values
-                if (rows.size > Contours.MAX_VERTICES) throw TooManyVertices(rows.size.toLong())
+                if (rows.size > Limits.FEATURES) throw TooManyVertices(rows.size.toLong())
             }
         }
     }

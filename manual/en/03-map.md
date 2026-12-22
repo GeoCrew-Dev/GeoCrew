@@ -250,7 +250,8 @@ Notes:
 - The tools only use **saved** features. If the layer has unsaved changes, save or discard them first.
 - The result is a new layer, saved at once and not undoable; if you don't want it, delete that layer. The original layer doesn't change.
 - Buffers are measured in metres, in a projection centred on the median of the features' positions. If a feature in the layer is more than 500 km from that centre, it isn't done and you're told which layer, for example when a point was typed in as 0, 0 by mistake.
-- Contours first turn the raster's values into real heights with the raster's own scale and offset. When there would be too many contours (an estimated 2 million vertices or more), none are drawn; cut the DEM smaller first or use a larger interval.
+- Contours first turn the raster's values into real heights with the raster's own scale and offset.
+- A tool makes a layer of at most 20,000 features and 500,000 vertices (for contours estimated first, from the size of the DEM and the interval). When there would be more, it makes nothing: clip the area smaller, or use a larger interval, distance or cell size.
 
 ## Bookmarks
 

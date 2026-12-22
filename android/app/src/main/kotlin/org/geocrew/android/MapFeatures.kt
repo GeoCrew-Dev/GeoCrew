@@ -23,14 +23,15 @@ import org.maplibre.android.maps.Style
  * each with its layer's colour and an id that names its layer. Bottom of the
  * list first, so the first layer is drawn on top; hidden layers left out.
  * Points are labelled ([style] holds the label pictures), with who last
- * edited them under the name where [editors] says.
+ * edited them under the name where [editors] says. Worked out one by one as
+ * they are taken: a big layer's all at once would take as much memory again.
  */
-internal fun mapFeatures(layers: List<JsonObject>, collections: Map<String, JsonObject>, editors: Map<String, Map<Long, String>>, style: Style, density: Float): JsonArray = JsonArray(
-    layers.mapIndexed { index, l -> index to l }.reversed().flatMap { (index, l) ->
-        if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptyList()
+internal fun mapFeatures(layers: List<JsonObject>, collections: Map<String, JsonObject>, editors: Map<String, Map<Long, String>>, style: Style, density: Float): Sequence<JsonObject> =
+    layers.mapIndexed { index, l -> index to l }.reversed().asSequence().flatMap { (index, l) ->
+        if ((l["visible"] as? JsonPrimitive)?.contentOrNull == "false") return@flatMap emptySequence()
         val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-        val collection = collections[l.name()] ?: return@flatMap emptyList()
-        val own = collection["features"] as? JsonArray ?: return@flatMap emptyList()
+        val collection = collections[l.name()] ?: return@flatMap emptySequence()
+        val own = collection["features"] as? JsonArray ?: return@flatMap emptySequence()
         val point = (l["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT"
         val look = styleOf(l, layerColor(madeIndex(l)))
         val field = labelField(look, collection)
@@ -39,12 +40,11 @@ internal fun mapFeatures(layers: List<JsonObject>, collections: Map<String, Json
         val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, style, density, look.labelLook()) { fidOf(it)?.let(who::get) } else own
         // A point with an attitude symbol has no dot under it, and its name clear of it.
         val attitude = if (point && look.attitude) attitudeFields(formFields(collection)) else null
-        labelled.map { it.jsonObject }.map { f ->
+        labelled.asSequence().map { it.jsonObject }.map { f ->
             val mark = attitude?.let { a -> MapLabels.attitudeOf(f["properties"] as? JsonObject, a.dipDirection.name, a.dip.name) }
             tagged(f, index, look, opacity, mark?.let { m -> MapLabels.attitudeReach(m.first) })
         }
-    },
-)
+    }
 
 /** The names of lines and areas, as points of their own: in the middle of a line, turned with it; in an area's centre. */
 internal fun shapeLabels(layers: List<JsonObject>, collections: Map<String, JsonObject>, editors: Map<String, Map<Long, String>>, style: Style, density: Float): List<JsonObject> = layers.reversed().flatMap { l ->

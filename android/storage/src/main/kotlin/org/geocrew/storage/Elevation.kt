@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import org.geocrew.core.project.Contours
+import org.geocrew.core.project.Limits
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -20,8 +21,8 @@ class NotHeights(message: String) : Exception(message)
 /** A failure: no level of the interval lies between the raster's lowest and highest heights. */
 class NoContours(message: String) : Exception(message)
 
-/** A failure: the contours would come to about [vertices] vertices, more than [Contours.MAX_VERTICES]. */
-class TooManyVertices(val vertices: Long) : Exception("about $vertices vertices, more than ${Contours.MAX_VERTICES}")
+/** A failure: the layer would come to about [size] features or vertices, more than one may have ([Limits]). */
+class TooManyVertices(val size: Long) : Exception("about $size, more than a layer may have")
 
 /** Whether the probe's [info] is a single band of values, such as a DEM: not a picture's colours, nor a palette. */
 fun heights(info: JsonObject): Boolean =
@@ -50,7 +51,7 @@ private fun sqlName(name: String): String = "\"" + name.replace("\"", "\"\"") + 
  * first (a DEM kept in decimetres, say), so the levels and the heights are
  * in its real units. Refused for a raster of colours ([NotHeights]), when no
  * level lies between its lowest and highest heights ([NoContours]), and when
- * the contours would come to more than [Contours.MAX_VERTICES] vertices
+ * the contours would come to more than [Limits.VERTICES] vertices
  * ([TooManyVertices]), worked out from its size before drawing any. Like an
  * imported layer it is saved at once and not undone; the raster's file is
  * only read.
@@ -72,7 +73,7 @@ fun contourLayer(project: Project, raster: String, interval: Double, field: Stri
     val size = (read["size"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }
     if (size != null && size.size == 2) {
         val vertices = Contours.vertices(size[0], size[1], levels)
-        if (vertices > Contours.MAX_VERTICES) throw TooManyVertices(vertices)
+        if (vertices > Limits.VERTICES) throw TooManyVertices(vertices)
     }
     val (storedInterval, storedOffset) = Contours.stored(interval, scale, offset)
     val made = File.createTempFile("geocrew-contour", ".gpkg").also { it.delete() }
@@ -82,8 +83,8 @@ fun contourLayer(project: Project, raster: String, interval: Double, field: Stri
             // The stored values back to heights, each the exact multiple of the interval it stands for (Contours.height).
             val f = sqlName(field)
             ds.sql("UPDATE contour SET $f = ROUND(($f * ${plainArg(scale)} + ${plainArg(offset)}) / ${plainArg(interval)}) * ${plainArg(interval)}")
-            if (Json.parseToJsonElement(ds.features("contour")).jsonArray.isEmpty()) throw NoContours("no contour of $raster every $interval")
-            Made(project.importLayer(ds, "contour", project.freeLayerName(name)))
+            if (rowCount(ds, "contour") == 0L) throw NoContours("no contour of $raster every $interval")
+            Made(takeMade(project, ds, "contour", name))
         }
     } finally {
         made.delete()
