@@ -2,9 +2,7 @@ package org.geocrew.android
 
 import android.Manifest
 import android.app.Activity
-import android.graphics.RectF
 import android.hardware.GeomagneticField
-import android.view.Gravity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -58,7 +55,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -91,7 +87,6 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -126,6 +121,8 @@ fun MapScreen(
     val density = LocalDensity.current.density
     val mapView = rememberMapView(graph.settings.mapCacheMb)
     val key = remember { TiandituKey.read(context) }
+    // The map itself: its style, where it looks.
+    val shown = remember { ShownMap() }
     // The project as it stands: its layers and what is in them.
     val data = remember { MapProject() }
     // A team's project: how it stands with the team, the sync, the teammates.
@@ -138,10 +135,8 @@ fun MapScreen(
         return if (skipped.isEmpty()) data.featuresById else data.featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
     }
 
-    var styleLoads by remember { mutableIntStateOf(0) }
     // Adding to the map: the layer it goes into, and a point being placed.
     val adding = remember { PlacingState() }
-    var drawn by remember { mutableStateOf(false) }
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
@@ -156,8 +151,6 @@ fun MapScreen(
         form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
-    // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
-    var mapCenter by remember { mutableStateOf<LatLng?>(null) }
     // The phone's position: the system asks for permission the first time; no fix is said plainly.
     val noFixText = stringResource(R.string.no_fix)
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
@@ -181,8 +174,6 @@ fun MapScreen(
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val phone by rememberPhonePosition(located && inFront)
     val heading by rememberHeading(located && inFront)
-    // The zoom the heading cone is drawn for, in quarter steps, so it keeps its size on screen.
-    var coneZoom by remember { mutableStateOf(0.0) }
     val locate: suspend () -> Fix? = {
         if (!mayLocate(context)) {
             askForLocation()
@@ -275,88 +266,7 @@ fun MapScreen(
         }
     }
 
-    // The basemap, then the points and their names on top.
-    LaunchedEffect(mapView) {
-        val map = mapView.awaitMap()
-        map.uiSettings.isLogoEnabled = false // MapLibre's licence does not ask for it; we credit the data ourselves
-        map.uiSettings.isAttributionEnabled = false
-        map.cameraPosition = graph.cameras[project] ?: CameraPosition.Builder().target(LatLng(35.0, 105.0)).zoom(3.5).build()
-        map.addOnMapClickListener { point ->
-            if (adding.placing) return@addOnMapClickListener false
-            // While drawing, a tap on a vertex picks it (or puts it down), a tap on the middle of a side puts a vertex
-            // in there, picked; elsewhere a tap puts the pick down, or with none picked adds a vertex at the end.
-            draw.drawing?.let { d ->
-                if (d.moving) return@addOnMapClickListener true
-                val at = map.projection.toScreenLocation(point)
-                fun away(p: LatLng) = map.projection.toScreenLocation(p).let { s -> hypot(s.x - at.x, s.y - at.y) }
-                val reach = 24 * density
-                val vertex = d.vertices.indices.minByOrNull { away(d.vertices[it]) }?.takeIf { away(d.vertices[it]) <= reach }
-                val middle = d.middles().minByOrNull { away(it.second) }?.takeIf { away(it.second) <= reach }
-                val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
-                val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
-                draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
-                }
-                return@addOnMapClickListener true
-            }
-            // While measuring, a tap adds a point to the measurement.
-            if (measuring.mode != null) {
-                measuring.tap(point.wrap())
-                return@addOnMapClickListener true
-            }
-            val at = map.projection.toScreenLocation(point)
-            val reach = 24 * density
-            val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
-            val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
-                ?: map.queryRenderedFeatures(near, FEATURE_LINE).firstOrNull()
-                ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
-            // Ids name the layer and the feature: points of every layer share the source.
-            val id = hit?.id() ?: return@addOnMapClickListener false
-            namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { form.selected = it to fid } }
-            true
-        }
-        map.addOnCameraIdleListener { mapCenter = map.cameraPosition.target?.wrap() }
-        map.addOnCameraMoveListener { coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0 }
-        // Line names turn with the map; when it has turned far enough to put one upside down, it is turned round.
-        var labelBearing = 0L
-        map.addOnCameraMoveListener {
-            val bearing = Math.round(map.cameraPosition.bearing)
-            if (bearing == labelBearing) return@addOnCameraMoveListener
-            labelBearing = bearing
-            for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
-        }
-        coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
-        // A picture for the home screen only once the map has been drawn in full.
-        mapView.addOnDidBecomeIdleListener { drawn = true }
-        // While a point is being placed, where the crosshair is.
-        map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
-        map.setStyle(Style.Builder().fromJson(key?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
-            addMapLayers(style, map.cameraPosition.bearing)
-            styleLoads++
-        }
-    }
-
-    // The compass, when the map is turned, stands over the menu button, clear of
-    // the system bars and the camera in either orientation.
-    val insets = WindowInsets.safeDrawing
-    val insetStart = insets.getLeft(LocalDensity.current, LocalLayoutDirection.current)
-    val insetBottom = insets.getBottom(LocalDensity.current)
-    LaunchedEffect(insetStart, insetBottom) {
-        val map = mapView.awaitMap()
-        map.uiSettings.compassGravity = Gravity.BOTTOM or Gravity.START
-        map.uiSettings.setCompassMargins(insetStart + (24 * density).toInt(), 0, 0, insetBottom + (96 * density).toInt())
-    }
-
-    // Where the map was is kept for the next visit.
-    DisposableEffect(mapView) {
-        onDispose {
-            mapView.getMapAsync {
-                graph.cameras[project] = it.cameraPosition
-                viewOf(it, mapView.width, mapView.height)?.let { v -> graph.views[project] = v }
-            }
-        }
-    }
-
+    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onFeature = { layer, fid -> form.selected = layer to fid })
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
     LaunchedEffect(draw.drawing, draw.center, data.featuresById, graph.settings.snapping) {
         val d = draw.drawing
@@ -369,7 +279,7 @@ fun MapScreen(
         draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
-    LaunchedEffect(styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
+    LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val mode = measuring.mode
         val d = draw.drawing
@@ -383,7 +293,7 @@ fun MapScreen(
     }
 
     // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
-    LaunchedEffect(styleLoads, data.rasters) {
+    LaunchedEffect(shown.styleLoads, data.rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
         // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
@@ -410,18 +320,18 @@ fun MapScreen(
     }
 
     // The track as it grows; it goes when it is saved or thrown away.
-    LaunchedEffect(styleLoads, ownTrack?.points) {
+    LaunchedEffect(shown.styleLoads, ownTrack?.points) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         showTrack(style, ownTrack?.points)
     }
 
     // The phone's position and heading on the map; the compass gives magnetic north, the map wants true north.
-    LaunchedEffect(styleLoads, phone, heading, coneZoom) {
+    LaunchedEffect(shown.styleLoads, phone, heading, shown.coneZoom) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val at = phone
         val north = if (at == null || heading == null) heading else
             (heading!! + GeomagneticField(at.latitude.toFloat(), at.longitude.toFloat(), 0f, System.currentTimeMillis()).declination + 360) % 360
-        style.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(myLocationGeoJson(at, north, coneZoom).toString())
+        style.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(myLocationGeoJson(at, north, shown.coneZoom).toString())
     }
 
     // Rotation locked: north stays up and two fingers no longer turn the map.
@@ -434,7 +344,7 @@ fun MapScreen(
     // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
     // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
-    LaunchedEffect(styleLoads, data.basemaps, basemapKind, basemapOff) {
+    LaunchedEffect(shown.styleLoads, data.basemaps, basemapKind, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val display = data.basemaps.associateBy { it.id }
         for (t in MapStyles.Tianditu.entries) {
@@ -469,7 +379,7 @@ fun MapScreen(
 
     val pictures = remember { StylePictures() }
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
-    LaunchedEffect(styleLoads, data.collections, team.editors, team.conflicts) {
+    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
@@ -491,7 +401,7 @@ fun MapScreen(
         style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(texts.shapeLabels)
         style.getSourceAs<GeoJsonSource>(CONFLICT_MARKS)?.setGeoJson(texts.conflictMarks)
         // The first visit shows the points there are.
-        if (!fitted && styleLoads > 0) {
+        if (!fitted && shown.styleLoads > 0) {
             fitted = true
             fit(map, data.shownFeatures(), density)
         }
@@ -522,10 +432,10 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            if (drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            if (shown.drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
             // A team's project in the app keeps its picture sealed, and only if the member keeps rows of every layer once it
             // is closed: putting it away decides (ADR 0018, 2026-11-29).
-            if (drawn && team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
+            if (shown.drawn && team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
                 val plain = File(context.noBackupFilesDir, "card-${UUID.randomUUID()}.jpg")
                 try {
                     saveThumbnail(mapView.awaitMap(), plain)
@@ -677,7 +587,7 @@ fun MapScreen(
         onConflicts = onConflicts,
         onTeam = onTeam,
     )
-    TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, styleLoads, pictures)
+    TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
 
     // The whole project, in a format chosen from the list.
     // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
@@ -870,7 +780,7 @@ fun MapScreen(
     MapToolSheets(
         graph, project, mapView, data, team, open, edits,
         free = !adding.placing && draw.drawing == null,
-        near = mapCenter?.let { it.longitude to it.latitude },
+        near = shown.center?.let { it.longitude to it.latitude },
         basemap = basemapKind ?: "img",
         onBasemap = { kind ->
             basemapKind = kind
@@ -887,7 +797,7 @@ fun MapScreen(
     FeatureSheets(
         graph, data, team, adding, draw, form, edits, adds, drawables, snackbar,
         formCrs = formCrs,
-        near = mapCenter?.let { it.longitude to it.latitude },
+        near = shown.center?.let { it.longitude to it.latitude },
         locate = locate,
     )
     MeterSheets(open)
@@ -907,7 +817,7 @@ fun MapScreen(
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )
     AiSheets(graph, open, onRan = { edits.show(it) })
-    ExportSheets(graph, project, data, open, near = mapCenter?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
+    ExportSheets(graph, project, data, open, near = shown.center?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
     data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }
 }
