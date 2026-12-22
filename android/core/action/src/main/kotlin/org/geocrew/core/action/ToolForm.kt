@@ -332,15 +332,17 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
 
     /**
      * The form as it opens: each slot's default, a required layer the first
-     * that fits, a required field the first of its layer's (or of its usual
+     * that fits and no slot before it has (none when there is no other), a required field the first of its layer's (or of its usual
      * names), a required choice its first option, a switch off.
      */
     fun start(): Map<String, String> {
         val values = LinkedHashMap<String, String>()
+        val taken = given.values.mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.contentOrNull }
         for (slot in slots) {
             val default = properties[slot.name]?.get("default") as? JsonPrimitive
             val v = when (slot) {
-                is LayerSlot -> default?.contentOrNull?.takeIf { it in layersFor(slot) } ?: if (slot.required) layersFor(slot).firstOrNull() else null
+                is LayerSlot -> default?.contentOrNull?.takeIf { it in layersFor(slot) }
+                    ?: if (slot.required) layersFor(slot).firstOrNull { it !in taken || slot.kind == DEM } else null
                 is FieldSlot -> null // once its layer is in
                 is FilterSlot -> null // for the user to say
                 is ChoiceSlot -> default?.takeIf { it in slot.options }?.content ?: if (slot.required) slot.options.firstOrNull()?.content else null
@@ -349,6 +351,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
                 is CrsSlot, is TextSlot -> default?.contentOrNull
             }
             if (v != null) values[slot.name] = v
+            if (v != null && slot is LayerSlot && slot.kind != DEM) taken += v
         }
         return change(values)
     }
