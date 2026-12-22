@@ -33,10 +33,10 @@ fun lineLengthInAreasLayer(project: Project, layer: String, areas: String, name:
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val areaSrs = by.srs ?: throw NoCrs("$areas does not say its CRS")
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.LINE }) throw NoLines("$layer holds no lines")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.LINE }) throw NoLines("$layer holds no lines").orNoShapes(own, features, "LINE")
     val areaStore = project.target(areas).store
     val areaFeatures = savedFeatures(project, areas)
-    if (areaFeatures.none { isArea(it.geometry) }) throw NotAreas("$areas holds no areas")
+    if (areaFeatures.none { isArea(it.geometry) && Shapes.box(it.geometry) != null }) throw NotAreas("$areas holds no areas").orNoShapes(by, areaFeatures, "POLYGON")
 
     var notLine = 0
     var empty = 0

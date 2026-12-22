@@ -27,7 +27,7 @@ internal fun grouped(project: Project, layer: String, dipDirection: String, dip:
     val store = project.target(layer).store
     needFields(store, layer, dipDirection, dip, by)
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points").orNoShapes(own, features, "POINT")
     val planes = planesOf(features, dipDirection, dip)
     var noValue = 0
     var notPoint = 0
