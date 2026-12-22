@@ -3,6 +3,7 @@ package org.geocrew.core.project
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -59,5 +60,22 @@ class CentresTest {
         assertEquals(Shapes.Xy(2.0, 3.0), Centres.centre(g("""{"type": "LineString", "coordinates": [[2, 3], [2, 3]]}""")))
         assertNull(Centres.centre(null))
         assertNull(Centres.centre(g("""{"type": "Polygon", "coordinates": []}""")))
+    }
+
+    @Test
+    fun twoAreasWithAGapAtTheirMiddleGiveAPlaceInsideTheLarger() {
+        // A field of 10 × 4 below and one of 10 × 2 above: their centre, at y = 7.33, is in the gap between them.
+        val fields = Json.parseToJsonElement(
+            """{"type": "MultiPolygon", "coordinates": [[[[0, 20], [10, 20], [10, 22], [0, 22], [0, 20]]], [[[0, 0], [10, 0], [10, 4], [0, 4], [0, 0]]]]}""",
+        ).jsonObject
+        assertEquals(Shapes.Xy(5.0, 2.0), Centres.on(fields), "the larger's own middle, not a corner of either")
+        assertTrue(Shapes.inArea(Centres.on(fields)!!, fields))
+    }
+
+    @Test
+    fun anEmptyHoleIsNoHole() {
+        val area = Json.parseToJsonElement("""{"type": "Polygon", "coordinates": [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], []]}""").jsonObject
+        assertEquals(Shapes.Xy(2.0, 2.0), Centres.centre(area))
+        assertEquals(1, Shapes.areas(area).single().size)
     }
 }
