@@ -1,6 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -38,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -53,21 +51,23 @@ import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.Crs
 
-/** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, and its geometry type. */
-data class MapLayer(val name: String, val id: String, val color: Color, val count: Int, val visible: Boolean = true, val geometry: String? = "POINT")
+/** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, its geometry type and its points' shape. */
+data class MapLayer(val name: String, val id: String, val color: Color, val count: Int, val visible: Boolean = true, val geometry: String? = "POINT", val shape: PointShape = PointShape.CIRCLE)
 
 /** The project's point layers, from the layers project.current lists, each in its colour. */
 fun pointLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLayer> = layers.mapNotNull { l ->
     val name = l.text("name") ?: return@mapNotNull null
     if (l.text("geometry") != "POINT") return@mapNotNull null
-    MapLayer(name, l.text("id").orEmpty(), styleOf(l, layerColor(madeIndex(l))).color, counts(name), l.text("visible") != "false")
+    val style = styleOf(l, layerColor(madeIndex(l)))
+    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", shape = style.shape)
 }
 
 /** The project's layers of any geometry type (points, lines, areas), for adding a feature to one. */
 fun drawLayers(layers: List<JsonObject>, counts: (String) -> Int): List<MapLayer> = layers.mapNotNull { l ->
     val name = l.text("name") ?: return@mapNotNull null
     val geometry = l.text("geometry") ?: return@mapNotNull null
-    MapLayer(name, l.text("id").orEmpty(), styleOf(l, layerColor(madeIndex(l))).color, counts(name), l.text("visible") != "false", geometry)
+    val style = styleOf(l, layerColor(madeIndex(l)))
+    MapLayer(name, l.text("id").orEmpty(), style.color, counts(name), l.text("visible") != "false", geometry, style.shape)
 }
 
 /** When a layer listed by project.current was made among the layers: its colour stays when the list is reordered. */
@@ -141,7 +141,7 @@ fun LayerPicker(
                     ListItem(
                         headlineContent = { Text(layer.name) },
                         supportingContent = { Text(pluralStringResource(countOf(layer.geometry), layer.count, layer.count)) },
-                        leadingContent = { LayerDot(layer.color) },
+                        leadingContent = { LayerDot(layer.color, layer.shape) },
                         colors = clear,
                         modifier = Modifier.fillMaxWidth().clickable { onPick(layer, remember) },
                     )
@@ -171,13 +171,10 @@ fun LayerPicker(
     }
 }
 
-/** A layer's colour, as its points show on the map. */
+/** A layer's colour and [shape], as its points show on the map. */
 @Composable
-fun LayerDot(color: Color) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
-        Box(Modifier.size(12.dp).clip(CircleShape).background(color))
-    }
+fun LayerDot(color: Color, shape: PointShape = PointShape.CIRCLE) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { PointSymbol(shape, SolidColor(color)) }
 }
 
 /**

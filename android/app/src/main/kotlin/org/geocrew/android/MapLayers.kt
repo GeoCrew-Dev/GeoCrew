@@ -65,6 +65,17 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.circleStrokeWidth(2f),
         ).withFilter(isType("Point")),
     )
+    // Points as pictures of their layers' shapes, when not all are circles ([PointPictures]): one over another in the
+    // features' order, as the circles are, which are clear then and still found by a tap.
+    style.addLayer(
+        SymbolLayer(POINT_SHAPES, POINT_SOURCE).withProperties(
+            PropertyFactory.iconImage(Expression.get(PointPictures.PROPERTY)),
+            PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+            PropertyFactory.symbolZOrder(Property.SYMBOL_Z_ORDER_SOURCE),
+        ).withFilter(Expression.all(Expression.has(PointPictures.PROPERTY), isType("Point"))),
+    )
     // Attitude symbols over the points of layers whose style asks for them, drawn for north up and turned with the map.
     // Their images and opacity come from the features, as the labels' do.
     style.addSource(GeoJsonSource(ATTITUDE_MARKS))
@@ -177,6 +188,9 @@ internal const val FEATURE_FILL = "geocrew-points-fill"
 // Features of geometry [type] (Point, LineString, Polygon), single or multi.
 internal fun isType(type: String): Expression =
     Expression.any(Expression.eq(Expression.geometryType(), Expression.literal(type)), Expression.eq(Expression.geometryType(), Expression.literal("Multi$type")))
+
+// The map layer that draws the points of the features source as pictures.
+internal const val POINT_SHAPES = "geocrew-point-shapes"
 
 // Where the names of lines and areas are shown, as points.
 internal const val SHAPE_LABELS = "geocrew-shape-labels"

@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -125,6 +126,8 @@ data class LayerStyle(
     val labelColor: Color = DEFAULT_LABEL_COLOR,
     /** The map zoom from which the labels show: 0 for always. */
     val labelZoom: Int = 0,
+    /** The shape its points are drawn in. */
+    val shape: PointShape = PointShape.CIRCLE,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -170,6 +173,13 @@ data class LayerStyle(
         return rangeOf(ranges, value.toDoubleOrNull() ?: return color)?.let { ranges[it].color } ?: color
     }
 
+    /** Every colour (ARGB) and size a point may be drawn in: the layer's own, and those of its classes or ranges. */
+    internal fun pointLooks(): Set<Pair<Int, Float>> {
+        val own = color.toArgb() to size
+        if (field == null) return setOf(own)
+        return setOf(own) + (ranges?.map { it.color.toArgb() to size } ?: classes.map { it.color.toArgb() to size * (it.scale ?: 1f) })
+    }
+
     /** As layer.style takes it. */
     fun json(): JsonObject = buildJsonObject {
         put("color", colorHex(color))
@@ -201,6 +211,7 @@ data class LayerStyle(
         if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
         if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
         if (labelZoom != 0) put("label_zoom", labelZoom)
+        if (shape != PointShape.CIRCLE) put("shape", shape.key)
     }
 
     companion object {
@@ -250,6 +261,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         number("label_size") ?: LayerStyle.DEFAULT_LABEL_SIZE,
         (style?.get("label_color") as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: LayerStyle.DEFAULT_LABEL_COLOR,
         number("label_zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
+        PointShape.of((style?.get("shape") as? JsonPrimitive)?.contentOrNull),
     )
 }
 
@@ -537,6 +549,7 @@ fun StyleDialog(
     var labelSize by remember { mutableFloatStateOf(style.labelSize) }
     var labelColor by remember { mutableStateOf(style.labelColor) }
     var labelZoom by remember { mutableIntStateOf(MapLabels.zoomClass(style.labelZoom)) }
+    var shape by remember { mutableStateOf(style.shape) }
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
@@ -615,7 +628,7 @@ fun StyleDialog(
                         shape = SegmentedButtonDefaults.itemShape(2, 3),
                     ) { Text(stringResource(R.string.style_graduated), maxLines = 1) }
                 }
-                Preview(shown, size, width, fill, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
+                Preview(shown, size, width, fill, shape, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
             }
         },
         confirmButton = {
@@ -643,6 +656,7 @@ fun StyleDialog(
                             labelSize = labelSize,
                             labelColor = labelColor,
                             labelZoom = labelZoom,
+                            shape = shape,
                         ),
                     )
                 },
@@ -763,7 +777,20 @@ fun StyleDialog(
                 // A colour of the palette keeps the opacity there was.
                 StyleMode.SINGLE -> ColorPalette(color, onMore = { picking = Pick.Other }) { color = it.copy(alpha = color.alpha) }
             }
-            if (point) StyleSlider(stringResource(R.string.style_size), size, 2f..16f) { size = it }
+            if (point) {
+                Text(stringResource(R.string.style_shape), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (s in PointShape.entries) {
+                        FilterChip(
+                            selected = shape == s,
+                            onClick = { shape = s },
+                            label = { Text(stringResource(s.label)) },
+                            leadingIcon = { PointSymbol(s, SolidColor(shown)) },
+                        )
+                    }
+                }
+                StyleSlider(stringResource(R.string.style_size), size, 2f..16f) { size = it }
+            }
             if (attitudes) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -939,15 +966,11 @@ private fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointR
 
 // The symbol as the map draws it: a point, a line, or an area with its outline.
 @Composable
-private fun Preview(color: Color, size: Float, width: Float, fill: Float, point: Boolean, area: Boolean, modifier: Modifier) {
+private fun Preview(color: Color, size: Float, width: Float, fill: Float, shape: PointShape, point: Boolean, area: Boolean, modifier: Modifier) {
     Canvas(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         val d = density
         when {
-            point -> {
-                val c = Offset(this.size.width / 2, this.size.height / 2)
-                drawCircle(Color.White, radius = (size + 2) * d, center = c)
-                drawCircle(color, radius = size * d, center = c)
-            }
+            point -> drawPoint(shape, Offset(this.size.width / 2, this.size.height / 2), size * d, POINT_RIM * d, SolidColor(color))
             area -> {
                 val path = Path().apply {
                     moveTo(this@Canvas.size.width * 0.25f, this@Canvas.size.height * 0.2f)
