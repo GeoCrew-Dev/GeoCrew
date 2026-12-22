@@ -12,6 +12,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Shapes
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -159,7 +160,54 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         }
     }
 
-    private companion object {
+    /** Areas that only share an edge or a corner have no ground in common, and a line that only touches an area does not run in it. */
+    @Test
+    fun whatOnlyTouchesIsNotInside() {
+        // Ending at an edge from below and from the side, and across one.
+        val lines = listOf(line(0.0012, 0.001, 0.0012, 0.0), line(0.0, 0.0012, 0.001, 0.0012), line(0.0005, 0.0012, 0.0015, 0.0012))
+        rowsOf = { name, rows ->
+            val values = rows[0].first
+            when (name) {
+                // The first shares an edge with each of the second's, the second a corner; the third lies partly in one; the
+                // fourth too, and shares an edge with the other.
+                AREAS -> listOf(
+                    square(0.001, 0.001, 0.001), square(0.003, 0.002, 0.001), square(0.0025, 0.0005, 0.001),
+                    ring(0.001, 0.0015, 0.0025, 0.0015, 0.0025, 0.0025, 0.001, 0.0025, 0.001, 0.0015),
+                ).map { values to area(it) }
+                AREAS_2 -> listOf(square(0.002, 0.001, 0.001), square(0.0, 0.001, 0.001)).map { values to area(it) }
+                else -> rows
+            }
+        }
+        layers("只挨着")
+        fun shapes(id: String, more: String): List<String> {
+            val o = run(id, """{$more}""")
+            if (o is Outcome.Failed) return listOf(o.code)
+            return features(madeBy(o).single()).map { f -> (f["geometry"] as JsonObject).getValue("type").toString().trim('"') + " " + Shapes.box(f["geometry"] as JsonObject)!!.let { b -> "%.4f %.4f %.4f %.4f".format(b.minX - west, b.minY - 30.6, b.maxX - west, b.maxY - 30.6) } }
+        }
+        val byAreas = """"layer": "$AREAS", "area": "$AREAS_2""""
+        val third = "Polygon 0.0025 0.0010 0.0030 0.0015"
+        val fourth = "Polygon 0.0020 0.0015 0.0025 0.0020"
+        assertEquals(listOf(third, fourth), shapes(AnalysisActions.CLIP, byAreas))
+        assertEquals(listOf(third, fourth), shapes(AnalysisActions.INTERSECT, byAreas))
+        // Nothing of the first two goes; the others keep what lies outside, a corner cut out of the third and a side of the fourth.
+        assertEquals(
+            listOf("Polygon 0.0010 0.0010 0.0020 0.0020", "Polygon 0.0030 0.0020 0.0040 0.0030", "Polygon 0.0025 0.0005 0.0035 0.0015", "Polygon 0.0010 0.0015 0.0025 0.0025"),
+            shapes(AnalysisActions.ERASE, byAreas),
+        )
+        // Those four, the two pieces in both layers, and what is left of the second's two: of the one, two squares that meet at a corner.
+        assertEquals(List(7) { "Polygon" } + "MultiPolygon", shapes(AnalysisActions.UNION, byAreas).map { it.substringBefore(" ") }.sortedByDescending { it == "Polygon" })
+        rowsOf = { name, rows -> if (name == AREAS) listOf(rows[0].first to area(square(0.001, 0.001, 0.001))) else if (name == LINES) lines.map { rows[0].first to it } else rows }
+        layers("线只碰到")
+        val byArea = """"layer": "$LINES", "area": "$AREAS""""
+        assertEquals(listOf("LineString 0.0010 0.0012 0.0015 0.0012"), shapes(AnalysisActions.CLIP, byArea))
+        assertEquals(listOf("LineString 0.0010 0.0012 0.0015 0.0012"), shapes(AnalysisActions.INTERSECT, byArea))
+        assertEquals(
+            listOf("LineString 0.0012 0.0000 0.0012 0.0010", "LineString 0.0000 0.0012 0.0010 0.0012", "LineString 0.0005 0.0012 0.0010 0.0012"),
+            shapes(AnalysisActions.ERASE, byArea),
+        )
+    }
+
+    companion object {
         // Those that make shapes of a layer's shapes are tested on such layers by themselves.
         val RESHAPING = with(AnalysisActions) {
             setOf(
@@ -169,9 +217,9 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         }
 
         // Those that work with values alone, shape or no shape.
-        val BY_VALUES = with(AnalysisActions) { setOf(MERGE, FIELD_JOIN, FIELD_STATS, MEASURE, APPARENT_DIP) }
+        private val BY_VALUES = with(AnalysisActions) { setOf(MERGE, FIELD_JOIN, FIELD_STATS, MEASURE, APPARENT_DIP) }
 
-        val EACH_BY_ITSELF = with(AnalysisActions) {
+        private val EACH_BY_ITSELF = with(AnalysisActions) {
             listOf(
                 BUFFER, CLIP, ERASE, INTERSECT, LOCATION_JOIN, FIELD_JOIN, NEAREST, POINTS_ALONG, CHAINAGE, SNAP, CROSSINGS, PUSH, MEASURE,
                 SAMPLE, SLOPE, PROFILE, ZONAL, IDW, APPARENT_DIP, RELIEF, CLIMB,
@@ -179,8 +227,8 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         }
 
         // Why nothing comes of a feature: it has no shape, there is no such row, no number to go by, or nothing of it is left.
-        val NOTHING_OF_IT = with(AnalysisActions) { setOf(NOTHING, FILTERED_OUT, NO_VALUES, "nothing_inside", "nothing_outside") }
+        private val NOTHING_OF_IT = with(AnalysisActions) { setOf(NOTHING, FILTERED_OUT, NO_VALUES, "nothing_inside", "nothing_outside") }
 
-        val NUMBER = Regex("""-?\d+(\.\d+)?([eE]-?\d+)?""")
+        private val NUMBER = Regex("""-?\d+(\.\d+)?([eE]-?\d+)?""")
     }
 }
