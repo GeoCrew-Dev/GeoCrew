@@ -13,6 +13,7 @@ import org.geocrew.core.sync.UploadsTest.Companion.hexOf
 class DownloadsTest {
     private class Server(val files: Map<String, ByteArray>) : Transport {
         var takesRanges = true
+        var midway: (() -> Unit)? = null // done once, after the first piece of a file has been written
         val asked = mutableListOf<Long>()
 
         override fun send(method: String, path: String, token: String?, body: String?): Reply = error("not here")
@@ -24,7 +25,10 @@ class DownloadsTest {
             if (from >= bytes.size && takesRanges) return Reply(416, "")
             val ranged = from > 0 && takesRanges
             // Two bytes at a time, as a stream comes in pieces.
-            open(!ranged).use { out -> (if (ranged) bytes.copyOfRange(from.toInt(), bytes.size) else bytes).toList().chunked(2).forEach { out.write(it.toByteArray()) } }
+            open(!ranged).use { out -> (if (ranged) bytes.copyOfRange(from.toInt(), bytes.size) else bytes).toList().chunked(2).forEach { piece ->
+                out.write(piece.toByteArray())
+                midway?.let { midway = null; it() }
+            } }
             return Reply(if (ranged) 206 else 200, "")
         }
     }
@@ -63,6 +67,22 @@ class DownloadsTest {
         File(over.path + ".part").writeBytes("xxxx".toByteArray())
         assertEquals(Received.DONE, client.receiveFile("w1", "t1", sha, over))
         assertContentEquals(bytes, over.readBytes())
+    }
+
+    @Test
+    fun aFileFetchedTwiceAtOnceComesWholeBothTimes() {
+        val bytes = "0123456789".toByteArray()
+        val sha = hexOf(bytes)
+        val server = Server(mapOf(sha to bytes))
+        val target = File(dir, "twice.jpg")
+        // The viewer asks for a photo while the list's own download of it is part-way.
+        var second: Received? = null
+        server.midway = { second = SyncClient(server).receiveFile("w1", "t1", sha, target) }
+        assertEquals(Received.DONE, SyncClient(server).receiveFile("w1", "t1", sha, target))
+        assertEquals(Received.DONE, second)
+        assertContentEquals(bytes, target.readBytes())
+        assertEquals(listOf(0L, 0L), server.asked, "the second starts from the beginning, not from the first's half")
+        assertEquals(listOf("twice.jpg"), dir.list()!!.toList(), "no part file left")
     }
 
     @Test
