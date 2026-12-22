@@ -203,7 +203,8 @@ Tap **Fields** in the layer's ⋮ menu to open the layer's fields. Each field ha
 
 1. Tap **Add field**.
 2. Fill in **Field name** and pick a **Type**: **Text**, **Number**, **Whole number**, **Date**, **Date and time**, **Yes / no**, **Attitude** or **Lineation**.
-3. Tap **Add field**.
+3. For a number or whole number you can fill in the smallest and largest value under **Value range (optional)**, and for text the choices, one on each line, under **Dropdown list (optional)**. Both can be changed later in the field's menu, see below.
+4. Tap **Add field**.
 
 **Attitude** adds two whole-number fields at once, **Dip direction** and **Dip**, and the form can then measure attitude with the compass; see chapter 4. **Lineation** adds two whole-number fields at once, **Trend** and **Plunge**, and the form can then measure lineations with the phone; see chapter 4 too. With these two, there's no field name to fill in.
 
@@ -257,7 +258,7 @@ Only text fields can have one.
 
 Once set, the form and the attribute table pick from the list. Values filled in earlier that aren't in the list still show, marked **Not in the list**.
 
-(Later: setting a range and a dropdown list while adding the field; "can't be empty".)
+(Later: "can't be empty".)
 
 ## Moving features to another layer
 

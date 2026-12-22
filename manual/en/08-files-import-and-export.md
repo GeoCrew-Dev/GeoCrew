@@ -70,7 +70,7 @@ With many or large files, zipping and unzipping take a while: the screen says **
 1. Long-press a file to start picking.
 2. Tap other files to add them; tap a picked one to drop it.
 3. The top bar shows how many are picked, and has **Select all**.
-4. The bottom bar has **Copy**, **Move**, **Share**, **Rename** (when only one is picked), **Details** and **Delete**. Folders cannot be shared.
+4. The bottom bar has **Copy**, **Move**, **Share**, **Rename** (when only one is picked), **Zip**, **Details** and **Delete**. Folders cannot be shared.
 
 Press Back to stop picking.
 
@@ -179,7 +179,7 @@ When a raster file is outside the project folder, the project records its full l
 This has a cost too:
 
 - Deleting the project deletes the rasters in its folder with it.
-- The project folder gets bigger and takes longer to copy to a computer; exporting is slower too, because GeoCrew first copies the whole project folder.
+- The project folder gets bigger and takes longer to copy to a computer; exporting only some of the features (with a filter on, picked rows, or only what the map shows) or a team's online project is slower too, because GeoCrew first copies the project, rasters and all.
 - Team sync still doesn't carry rasters; each teammate has to copy their own.
 
 ### GeoCrew closes as soon as the project opens, after adding a raster
@@ -209,7 +209,7 @@ GeoCrew draws rasters itself. If the file is damaged in the middle (for example 
 
 - **What the map shows**: when exporting the whole project or one layer, there are two choices above the formats, **All of it** and **What the map shows**. Pick the second to export only the features you can see on the map screen now: points on the screen, lines and areas with some part on the screen, or areas that cover the whole screen. When exporting from the **Layers** page, it uses what the screen showed when you last left the map; if you haven't opened the map yet, this choice isn't there. When the map is turned, the area goes by the screen's four corners, so it takes in a little more than you see.
 - **Rows picked in the attribute table**: in the attribute table, long-press to pick a few rows, tap ⋮ → **Export** in the top bar, then tap a format. Only the picked rows are exported.
-- If the layer has a filter (chapter 6), only the features that match it are exported.
+- If the layer has a filter (chapter 6), only the features that match it are exported; where you pick the format it says **Of a layer with a filter, only the features the filter shows are exported.**
 - If the filter or the part you chose leaves out every feature, you see **There is nothing to export** and no file is made.
 - This works for every format. GeoCrew first copies these features into a temporary project, exports that as usual, then deletes it. The original project is not touched.
 
