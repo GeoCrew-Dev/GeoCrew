@@ -19,6 +19,17 @@ import org.maplibre.android.maps.Style
 // layer.features gives it, by name): worked out here, put in the map's sources by the map screen.
 
 /**
+ * What the map screen holds by layer name, equal to nothing but itself: the
+ * screen compares what it holds each time it is drawn, and that would go
+ * through every vertex of layers that have hundreds of thousands.
+ */
+internal class Held<V>(private val byName: Map<String, V>) : Map<String, V> by byName
+
+/** [now] to hold in place of [before]: [before] itself when each layer is the very same, so that nothing is drawn again. */
+internal fun heldNow(before: Map<String, JsonObject>, now: Map<String, JsonObject>): Map<String, JsonObject> =
+    if (before.keys.toList() == now.keys.toList() && now.all { (name, layer) -> before[name] === layer }) before else Held(now)
+
+/**
  * Every layer's features for the one source of points, lines and areas,
  * each with its layer's colour and an id that names its layer. Bottom of the
  * list first, so the first layer is drawn on top; hidden layers left out.
