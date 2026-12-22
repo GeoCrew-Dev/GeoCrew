@@ -155,7 +155,7 @@ To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered
 - When a field is renamed, the filter follows; when a field is deleted, a filter that uses it is cleared. The same goes for changes your teammates make.
 - When a field in the filter can't be found, the filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
 - You can add and change points while a filter is on. One that doesn't match isn't shown on the map, and a line at the bottom of the screen says so; it has been added, it isn't lost. Point numbers go on from all the layer's features.
-- **The tools under Analysis work only on what the filter shows** (saved features). For a tool that takes two layers, both layers' filters count. While a filter can't be used the tool won't run: put it right or clear it first.
+- **The tools under Analysis work only on what the filter shows** (saved features); under the layer picked in the form it says **Only the 12 features its filter shows**. For a tool that takes two layers, both layers' filters count. While a filter can't be used the tool won't run: put it right or clear it first.
 
 ## Style
 
