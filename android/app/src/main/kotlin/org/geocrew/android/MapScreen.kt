@@ -75,7 +75,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -193,31 +192,8 @@ fun MapScreen(
     var collections by remember { mutableStateOf<Map<String, JsonObject>>(emptyMap()) }
     // The layers too big for this phone's memory: not drawn, and so nothing is added to them either.
     var tooBig by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // A team's project: who last edited each feature, by layer and fid, while the map labels them with it.
-    var linked by remember { mutableStateOf(false) }
-    // A team's online project (ADR 0018), and whether its rows are still to come in from the server once it opened.
-    var online by remember { mutableStateOf(false) }
-    // Whether its data may leave the app: kept on the phone, or what may stay after the team (protocol v1 4.9).
-    var exportable by remember { mutableStateOf(true) }
-    var comingIn by remember { mutableStateOf(false) }
-    // A sync right after a save: with no signal the change waits, as expected, and is said so, not as a failure.
-    var afterSave by remember { mutableStateOf(false) }
-    // The team let this phone go and its online project went with it (ADR 0018): said, then home.
-    var gone by remember { mutableStateOf<String?>(null) }
-    var editorsShown by remember { mutableStateOf(false) }
-    // Sharing this phone's position with the team (protocol v1 10.3): the user's own choice, which no team setting turns
-    // off; and the teammates' last positions, by member.
-    var sharing by remember { mutableStateOf(false) }
-    val teammates = remember { mutableStateMapOf<String, TeamPosition>() }
-    // This phone's own member in the team, as hello says: its own positions are not a teammate's.
-    var me by remember { mutableStateOf<String?>(null) }
-    // Sharing asked for before location was allowed: it starts once it is.
-    var wantsSharing by remember { mutableStateOf(false) }
-    val outgoing = remember { Channel<String>(Channel.CONFLATED) }
-    var editors by remember { mutableStateOf<Map<String, Map<Long, String>>>(emptyMap()) }
-    // A team's project: the features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map,
-    // each with the other places conflicts of its geometry have.
-    var conflicts by remember { mutableStateOf<Map<String, Map<Long, List<JsonObject>>>>(emptyMap()) }
+    // A team's project: how it stands with the team, the sync, the teammates.
+    val team = remember { TeamState() }
     val meText = stringResource(R.string.conflict_me)
     // The features by their ids on the map ([mapId]), with their exact coordinates, for snapping to.
     val featuresById by remember {
@@ -252,25 +228,18 @@ fun MapScreen(
     var picking by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var rememberNew by remember { mutableStateOf(false) }
-    // A point going to another layer (its layer and fid), to a new one made like its own, and a move that would drop values.
-    var moving by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var movingNew by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var dropping by remember { mutableStateOf<Move?>(null) }
     var drawn by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<Draft?>(null) }
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
-    var selected by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    // A team project's feature on its way into the chat: its layer, fid and what it is called.
-    var sendingToChat by remember { mutableStateOf<Triple<String, Long, String>?>(null) }
-    // The selected feature's attachments, once read (feature.attachments).
-    var selectedFiles by remember { mutableStateOf<List<JsonObject>?>(null) }
-    LaunchedEffect(selected) {
-        selectedFiles = null
-        val (layer, fid) = selected ?: return@LaunchedEffect
+    // The feature whose form is open, and what is being done with one.
+    val form = remember { SelectedState() }
+    LaunchedEffect(form.selected) {
+        form.files = null
+        val (layer, fid) = form.selected ?: return@LaunchedEffect
         val listed = graph.invoke(AttachmentActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) })
-        selectedFiles = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
+        form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
     // Layers in a projected CRS, by name: their points can be entered as X and Y.
     var projected by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -310,11 +279,11 @@ fun MapScreen(
         val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
         if (granted) located = true
         if (!granted && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) failure = preciseText
-        if (granted && wantsSharing) {
-            sharing = true
+        if (granted && team.wantsSharing) {
+            team.sharing = true
             projectId?.let { graph.settings.sharePosition(it, true) }
         }
-        wantsSharing = false
+        team.wantsSharing = false
     }
     // Only while the app is in front: the map stays composed when the user goes elsewhere.
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
@@ -414,9 +383,6 @@ fun MapScreen(
     // One operation at a time: a tap while one runs is ignored, so a quick
     // double tap cannot add two points or save twice.
     val busy = remember { Mutex() }
-    val syncing = remember { Mutex() } // a sync under way: one at a time, on a lock of its own
-    var syncAsked by remember { mutableStateOf(false) } // one the user asked for, waiting for the one under way
-    var syncShown by remember { mutableStateOf(false) } // one under way that the user asked for, said beside the project's name
     fun once(block: suspend () -> Unit) = scope.launch {
         if (!busy.tryLock()) return@launch
         try {
@@ -476,8 +442,8 @@ fun MapScreen(
                 else -> failure = texts.of(read)
             }
         }
-        editors = if (editorsShown && linked) loadEditors(loaded.keys) else emptyMap()
-        conflicts = if (linked) loadConflicts() else emptyMap()
+        team.editors = if (team.editorsShown && team.linked) loadEditors(loaded.keys) else emptyMap()
+        team.conflicts = if (team.linked) loadConflicts() else emptyMap()
         collections = heldNow(collections, loaded)
         tooBig = big
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
@@ -486,11 +452,11 @@ fun MapScreen(
     // The project as project.current describes it: its id, layers and basemaps, and which layers are in a projected CRS.
     suspend fun show(about: JsonObject) {
         projectId = (about["id"] as? JsonPrimitive)?.contentOrNull
-        linked = about["linked"] == JsonPrimitive(true)
-        online = about["online"] == JsonPrimitive(true)
-        exportable = !online || about["exportable"] == JsonPrimitive(true)
-        editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
-        sharing = linked && projectId?.let(graph.settings::sharingPosition) == true
+        team.linked = about["linked"] == JsonPrimitive(true)
+        team.online = about["online"] == JsonPrimitive(true)
+        team.exportable = !team.online || about["exportable"] == JsonPrimitive(true)
+        team.editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
+        team.sharing = team.linked && projectId?.let(graph.settings::sharingPosition) == true
         layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
         groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
         basemaps = listedBasemaps(about)
@@ -545,7 +511,7 @@ fun MapScreen(
                 }
                 if (closed.isNotEmpty()) reload()
                 // An online project keeps only what it had to send while closed: the team's rows come in now.
-                if (online) comingIn = true
+                if (team.online) team.comingIn = true
                 // Back from the layers page with a layer to show in full, or from a table with a feature to open.
                 graph.zoomTo?.let { zoom ->
                     graph.zoomTo = null
@@ -563,7 +529,7 @@ fun MapScreen(
                             listOfNotNull(featureOf(collections[zoom.layer], zoom.fid))
                         }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
-                        if (zoom.fid != null && shown.isNotEmpty()) selected = zoom.layer to zoom.fid
+                        if (zoom.fid != null && shown.isNotEmpty()) form.selected = zoom.layer to zoom.fid
                         if (zoom.profile) profile = zoom.layer
                     }
                 }
@@ -609,7 +575,7 @@ fun MapScreen(
                 ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false
-            namedOnMap(id, layers)?.let { (layer, fid) -> layer.name()?.let { selected = it to fid } }
+            namedOnMap(id, layers)?.let { (layer, fid) -> layer.name()?.let { form.selected = it to fid } }
             true
         }
         map.addOnCameraIdleListener { mapCenter = map.cameraPosition.target?.wrap() }
@@ -770,7 +736,7 @@ fun MapScreen(
 
     val pictures = remember { StylePictures() }
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
-    LaunchedEffect(styleLoads, collections, editors, conflicts) {
+    LaunchedEffect(styleLoads, collections, team.editors, team.conflicts) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
@@ -782,9 +748,9 @@ fun MapScreen(
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
         // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
         // starts this effect anew, and what was being worked out goes nowhere.
-        mapPictures(layers, collections, editors, pictures.on(style), density)
+        mapPictures(layers, collections, team.editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(layers, collections, editors, conflicts)
+        val texts = mapTexts(layers, collections, team.editors, team.conflicts)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
@@ -974,7 +940,7 @@ fun MapScreen(
             // One the layer's filter leaves out does not show: said, or it would seem lost.
             val said = if (isFilteredOut(collections[layer], fid)) addedHiddenText else addedText
             val answer = snackbar.showSnackbar(said.format(layer), actionLabel = changeLayerText, duration = SnackbarDuration.Long)
-            if (answer == SnackbarResult.ActionPerformed) moving = layer to fid
+            if (answer == SnackbarResult.ActionPerformed) form.moving = layer to fid
         }
     }
 
@@ -1042,7 +1008,7 @@ fun MapScreen(
         val lost = (feature["properties"] as? JsonObject).orEmpty()
             .filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys.toList()
         val m = Move(layer, fid, to, lost)
-        if (lost.isEmpty()) move(m) else dropping = m
+        if (lost.isEmpty()) move(m) else form.dropping = m
     }
 
     // A new layer like the point's own, so the point keeps every value, then the move into it.
@@ -1060,7 +1026,7 @@ fun MapScreen(
         val lost = (feature?.get("properties") as? JsonObject).orEmpty()
             .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
         if (lost.isNotEmpty()) {
-            dropping = Move(like, fid, name, lost)
+            form.dropping = Move(like, fid, name, lost)
             return@once
         }
         if (!startEditing(like) || !startEditing(name)) return@once
@@ -1090,9 +1056,9 @@ fun MapScreen(
     fun save() = once {
         if (!act(Editing.SAVE_ALL, NONE)) return@once
         // An online project's edits go to the team at once (ADR 0018): what reaches it no longer stays on the phone.
-        if (online) {
-            afterSave = true
-            comingIn = true
+        if (team.online) {
+            team.afterSave = true
+            team.comingIn = true
         } else {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
         }
@@ -1102,10 +1068,10 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            if (drawn && !online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            if (drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
             // A team's project in the app keeps its picture sealed, and only if the member keeps rows of every layer once it
             // is closed: putting it away decides (ADR 0018, 2026-11-29).
-            if (drawn && online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
+            if (drawn && team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
                 val plain = File(context.noBackupFilesDir, "card-${UUID.randomUUID()}.jpg")
                 try {
                     saveThumbnail(mapView.awaitMap(), plain)
@@ -1350,13 +1316,13 @@ fun MapScreen(
         // One asked for while another is under way goes after it: that one may have sent what there was already, without
         // what was just saved. More than one waiting would do the same again.
         if (!quiet) {
-            if (syncAsked) return@launch
-            syncAsked = true
-            syncShown = true
+            if (team.syncAsked) return@launch
+            team.syncAsked = true
+            team.syncShown = true
         }
-        syncing.lock()
+        team.syncing.lock()
         try {
-            if (!quiet) syncAsked = false
+            if (!quiet) team.syncAsked = false
             val done = graph.sync()
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
             busy.withLock {
@@ -1403,7 +1369,7 @@ fun MapScreen(
                     is Outcome.Failed -> when {
                         // The project was closed, or left its team, while it waited.
                         overtaken(done) -> {}
-                        done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
+                        done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> team.gone = syncFailures.of(done)
                         // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
                         done.code == SyncActions.KEY_CHANGED -> scope.launch {
                             snackbar.currentSnackbarData?.dismiss()
@@ -1418,26 +1384,26 @@ fun MapScreen(
                 }
             }
         } finally {
-            syncShown = syncAsked
-            syncing.unlock()
+            team.syncShown = team.syncAsked
+            team.syncing.unlock()
         }
     }
 
     // The team's realtime channel while the map is in front (protocol v1 10): when the team changed something, or this
     // phone's access did, it comes in quietly; reminders close together make one sync.
-    LaunchedEffect(projectId, linked, inFront) {
+    LaunchedEffect(projectId, team.linked, inFront) {
         val id = projectId
-        if (!linked || !inFront || id == null) return@LaunchedEffect
+        if (!team.linked || !inFront || id == null) return@LaunchedEffect
         val reminders = Channel<Unit>(Channel.CONFLATED)
         launch {
             for (r in reminders) {
                 delay(LIVE_SETTLE_MS)
                 // Another action or a sync under way would make this one give way, and the team's change would not come in: it waits.
-                while (busy.isLocked || syncing.isLocked) delay(LIVE_SETTLE_MS)
+                while (busy.isLocked || team.syncing.isLocked) delay(LIVE_SETTLE_MS)
                 syncNow(quiet = true).join()
             }
         }
-        graph.followTeam(id, outgoing) { message ->
+        graph.followTeam(id, team.outgoing) { message ->
             when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
                 "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
                 "hello" -> {
@@ -1446,45 +1412,45 @@ fun MapScreen(
                     val got = SystemClock.elapsedRealtime()
                     val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }
                     withContext(Dispatchers.Main) {
-                        me = self
-                        teammates.clear()
-                        seen.forEach { teammates[it.member] = it }
+                        team.me = self
+                        team.teammates.clear()
+                        seen.forEach { team.teammates[it.member] = it }
                     }
                 }
-                "position" -> teamPosition(message, SystemClock.elapsedRealtime())?.let { p -> withContext(Dispatchers.Main) { if (p.member != me) teammates[p.member] = p } }
-                "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { teammates.remove(m) } }
+                "position" -> teamPosition(message, SystemClock.elapsedRealtime())?.let { p -> withContext(Dispatchers.Main) { if (p.member != team.me) team.teammates[p.member] = p } }
+                "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { team.teammates.remove(m) } }
             }
         }
     }
 
     // No team, no teammates: the dots go once the project is no longer a team's.
-    LaunchedEffect(linked) { if (!linked) teammates.clear() }
+    LaunchedEffect(team.linked) { if (!team.linked) team.teammates.clear() }
 
     // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
     // turned off (protocol v1 10.3).
-    LaunchedEffect(sharing, linked, inFront) {
-        if (!sharing || !linked || !inFront) return@LaunchedEffect
+    LaunchedEffect(team.sharing, team.linked, inFront) {
+        if (!team.sharing || !team.linked || !inFront) return@LaunchedEffect
         while (true) {
-            phone?.let { outgoing.trySend(positionMessage(it)) }
+            phone?.let { team.outgoing.trySend(positionMessage(it)) }
             delay(SHARE_EVERY_MS)
         }
     }
 
     // Teammates' positions on the map, greyed once old; looked at again each minute for that.
-    LaunchedEffect(styleLoads, teammates.toMap()) {
+    LaunchedEffect(styleLoads, team.teammates.toMap()) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         while (true) {
-            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
+            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(team.teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
             delay(60_000)
         }
     }
 
-    LaunchedEffect(comingIn) {
-        if (comingIn) {
-            comingIn = false
+    LaunchedEffect(team.comingIn) {
+        if (team.comingIn) {
+            team.comingIn = false
             // Opened with no signal, an online project has only what this phone had still to send.
-            syncNow(offlineSaid = if (afterSave) savedOfflineText else openedOfflineText)
-            afterSave = false
+            syncNow(offlineSaid = if (team.afterSave) savedOfflineText else openedOfflineText)
+            team.afterSave = false
         }
     }
 
@@ -1553,22 +1519,22 @@ fun MapScreen(
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
             MapTool.SHARE_POSITION -> {
-                if (!sharing && !mayLocate(context)) {
-                    wantsSharing = true
+                if (!team.sharing && !mayLocate(context)) {
+                    team.wantsSharing = true
                     askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 } else {
-                    sharing = !sharing
-                    projectId?.let { graph.settings.sharePosition(it, sharing) }
-                    if (!sharing) outgoing.trySend(STOP_SHARING)
+                    team.sharing = !team.sharing
+                    projectId?.let { graph.settings.sharePosition(it, team.sharing) }
+                    if (!team.sharing) team.outgoing.trySend(STOP_SHARING)
                 }
             }
             MapTool.CONVERT -> converting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
-                editorsShown = !editorsShown
-                projectId?.let { graph.settings.showEditors(it, editorsShown) }
+                team.editorsShown = !team.editorsShown
+                projectId?.let { graph.settings.showEditors(it, team.editorsShown) }
                 // Only the labels change: not held up by another map action.
-                scope.launch { editors = if (editorsShown && linked) loadEditors(collections.keys) else emptyMap() }
+                scope.launch { team.editors = if (team.editorsShown && team.linked) loadEditors(collections.keys) else emptyMap() }
             }
             MapTool.EXPORT -> exporting = true
             MapTool.FILES -> onFiles()
@@ -1593,13 +1559,13 @@ fun MapScreen(
             // A locked map is always north up.
             MapTool.NORTH_UP -> plain.copy(enabled = !graph.settings.rotationLocked)
             MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
-            MapTool.EDITORS -> plain.copy(on = editorsShown, enabled = linked)
-            MapTool.CHAT -> plain.copy(enabled = linked)
-            MapTool.WEB_LOGIN -> plain.copy(enabled = linked)
-            MapTool.SHARE_POSITION -> if (sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = linked)
+            MapTool.EDITORS -> plain.copy(on = team.editorsShown, enabled = team.linked)
+            MapTool.CHAT -> plain.copy(enabled = team.linked)
+            MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
+            MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
             // An online project's data does not leave the app (ADR 0018).
-            MapTool.EXPORT -> plain.copy(enabled = exportable)
-            MapTool.SCREENSHOT -> plain.copy(enabled = !online)
+            MapTool.EXPORT -> plain.copy(enabled = team.exportable)
+            MapTool.SCREENSHOT -> plain.copy(enabled = !team.online)
             MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring.mode == MeasureMode.DISTANCE)
             MapTool.MEASURE_AREA -> plain.copy(on = measuring.mode == MeasureMode.AREA)
             MapTool.AZIMUTH -> plain.copy(on = measuring.mode == MeasureMode.AZIMUTH)
@@ -1647,9 +1613,9 @@ fun MapScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.map_leave), onClick = ::requestLeave, solid = true)
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) { Title(project, modified, syncShown) }
+                    Box(Modifier.weight(1f)) { Title(project, modified, team.syncShown) }
                     // Said all the while this phone's position goes to the team.
-                    if (sharing) {
+                    if (team.sharing) {
                         Spacer(Modifier.width(8.dp))
                         Icon(Icons.Rounded.ShareLocation, stringResource(R.string.sharing_position_on), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -1837,7 +1803,7 @@ fun MapScreen(
     profile?.takeIf { !placing && draw.drawing == null }?.let { layer ->
         ProfilePanel(
             mapView, layer, collections[layer],
-            folder = File(graph.root, Projects.EXPORTS).takeUnless { online },
+            folder = File(graph.root, Projects.EXPORTS).takeUnless { team.online },
             onSaved = { file ->
                 lostInGbk = null
                 if (file != null) exported = file else failure = pictureFailedText
@@ -1875,9 +1841,9 @@ fun MapScreen(
                     // A locked map is always north up.
                     .filterNot { it == MapTool.NORTH_UP && graph.settings.rotationLocked }
                     // Who edited what is a team's project's.
-                    .filterNot { it == MapTool.EDITORS && !linked }
+                    .filterNot { it == MapTool.EDITORS && !team.linked }
                     // An online project's data does not leave the app (ADR 0018).
-                    .filterNot { (it == MapTool.EXPORT && !exportable) || (it == MapTool.SCREENSHOT && online) }
+                    .filterNot { (it == MapTool.EXPORT && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
                     .map { entry(it) }
                 val extra: List<MenuEntry> = when (group) {
                     R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
@@ -1965,42 +1931,42 @@ fun MapScreen(
             },
         )
     }
-    moving?.let { (layer, fid) ->
+    form.moving?.let { (layer, fid) ->
         LayerPicker(
             title = stringResource(R.string.move_title),
             // Layers of the same kind (points, lines or areas) take the feature.
             layers = drawables.filter { other -> other.visible && other.name != layer && sameKind(other.geometry, drawables.firstOrNull { it.name == layer }?.geometry) },
             showRemember = false,
             onPick = { to, _ ->
-                moving = null
+                form.moving = null
                 requestMove(layer, fid, to.name)
             },
             onNew = { _ ->
-                moving = null
-                movingNew = layer to fid
+                form.moving = null
+                form.movingNew = layer to fid
             },
-            onDismiss = { moving = null },
+            onDismiss = { form.moving = null },
         )
     }
-    movingNew?.let { (like, fid) ->
+    form.movingNew?.let { (like, fid) ->
         NewLayerDialog(
             existing = layers.mapNotNull { it.name() },
             suggested = like,
-            onDismiss = { movingNew = null },
+            onDismiss = { form.movingNew = null },
             onCreate = { name, _, _ ->
-                movingNew = null
+                form.movingNew = null
                 moveToNewLayer(name, like, fid)
             },
         )
     }
-    dropping?.let { m ->
+    form.dropping?.let { m ->
         MoveDropsDialog(
             m.to, m.lost,
             onMove = {
-                dropping = null
+                form.dropping = null
                 move(m)
             },
-            onDismiss = { dropping = null },
+            onDismiss = { form.dropping = null },
         )
     }
     if (naming) {
@@ -2020,7 +1986,7 @@ fun MapScreen(
     }
     draw.draft?.let { d ->
         FeatureForm(
-            handOut = !online,
+            handOut = !team.online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
             fields = formFields(collections[d.layer]),
             properties = JsonObject(emptyMap()),
@@ -2041,7 +2007,7 @@ fun MapScreen(
     }
     draft?.let { d ->
         FeatureForm(
-            handOut = !online,
+            handOut = !team.online,
             title = stringResource(R.string.place_new_point_in, d.layer),
             fields = formFields(collections[d.layer]),
             properties = d.values,
@@ -2059,7 +2025,7 @@ fun MapScreen(
             importFile = { importAttachment(context, graph, it) },
         )
     }
-    selected?.let { (layer, fid) ->
+    form.selected?.let { (layer, fid) ->
         // A feature that has gone (an undone addition, say) shows no form.
         val collection = collections[layer]
         val feature = featureOf(collection, fid)
@@ -2077,37 +2043,37 @@ fun MapScreen(
                 fid,
             )
             FeatureForm(
-                handOut = !online,
+                handOut = !team.online,
                 title = title,
                 fields = formFields(collection),
                 properties = properties,
                 coordinates = coordinatesOf(feature),
                 isNew = false,
-                onDismiss = { selected = null },
+                onDismiss = { form.selected = null },
                 onSave = { values, at, files ->
-                    selected = null
+                    form.selected = null
                     if (values.isNotEmpty() || at != null || files != null) change(layer, fid, values, at, files)
                 },
                 onDelete = {
-                    selected = null
+                    form.selected = null
                     delete(layer, fid)
                 },
                 onMove = {
-                    selected = null
-                    moving = layer to fid
+                    form.selected = null
+                    form.moving = layer to fid
                 },
-                onShare = if (linked) {
+                onShare = if (team.linked) {
                     {
-                        selected = null
+                        form.selected = null
                         // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
-                        sendingToChat = Triple(layer, fid, name ?: layer)
+                        form.sendingToChat = Triple(layer, fid, name ?: layer)
                     }
                 } else {
                     null
                 },
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {
-                        selected = null
+                        form.selected = null
                         startDrawing(layer, area)
                         draw.drawing = Drawing(layer, area, vertices, fid)
                     }
@@ -2117,17 +2083,17 @@ fun MapScreen(
                 // A line or an area says so when deleted.
                 area = (feature["geometry"] as? JsonObject)?.let { g -> (g["type"] as? JsonPrimitive)?.contentOrNull }
                     ?.takeUnless { it.endsWith("Point") }?.contains("Polygon"),
-                attachments = selectedFiles,
+                attachments = form.files,
                 importFile = { importAttachment(context, graph, it) },
                 fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
             )
         }
     }
-    sendingToChat?.let { (layer, fid, title) ->
+    form.sendingToChat?.let { (layer, fid, title) ->
         // Read here, not from the context in the callback, so a change of language shows (lint).
         val sent = stringResource(R.string.chat_feature_sent)
-        SendToChatDialog(graph, layer, fid, title, onDismiss = { sendingToChat = null }) { channel ->
-            sendingToChat = null
+        SendToChatDialog(graph, layer, fid, title, onDismiss = { form.sendingToChat = null }) { channel ->
+            form.sendingToChat = null
             scope.launch { snackbar.showSnackbar(sent.format(channel)) }
         }
     }
@@ -2188,7 +2154,7 @@ fun MapScreen(
             val fields = formFields(collections[layer])
             val values = trackValues(layers.firstOrNull { it.name() == layer }, collections[layer], t)
             FeatureForm(
-                handOut = !online,
+                handOut = !team.online,
                 title = stringResource(R.string.track_new_in, layer),
                 fields = fields,
                 properties = values,
@@ -2293,11 +2259,8 @@ fun MapScreen(
         )
     }
     failure?.let { message -> MessageDialog(message) { failure = null } }
-    gone?.let { message -> MessageDialog(message, onBack) }
+    team.gone?.let { message -> MessageDialog(message, onBack) }
 }
-
-/** A point on its way to layer [to], and the fields whose values it would leave behind. */
-private data class Move(val layer: String, val fid: Long, val to: String, val lost: List<String>)
 
 /** A point about to be added: its layer, where it goes and its first values. The form's save adds it. */
 private data class Draft(val layer: String, val longitude: Double, val latitude: Double, val values: JsonObject)
