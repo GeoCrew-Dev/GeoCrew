@@ -45,7 +45,17 @@ internal class RasterGrid(
     val noData: Double?,
     val scale: Double = 1.0,
     val offset: Double = 0.0,
-)
+) {
+    // The longitude of its middle; null when it is not in longitude and latitude.
+    private val middle: Double? = if (transform.size == 6 && Across180.geographic(wkt)) transform[0] + transform[1] * width / 2 + transform[2] * height / 2 else null
+
+    /**
+     * What to add to longitude [x] to have it as this raster counts them: -179.99
+     * is 180.01 on one that goes on past 180, 180.01 is -179.99 on one that begins
+     * before -180. 0 when it is not in longitude and latitude.
+     */
+    fun turn(x: Double): Double = middle?.let { Across180.turn(x, it) } ?: 0.0
+}
 
 /** The pixels of [raster] as its file says. Throws [NoCrs] when the raster does not say where it is. */
 internal fun rasterGrid(raster: Project.Raster): RasterGrid {
@@ -97,7 +107,7 @@ internal fun pixelsOf(grid: RasterGrid, srs: String, places: List<Xy?>): List<Xy
     val xy = DoubleArray(places.size * 2) { Double.NaN }
     places.forEachIndexed { i, p -> if (p != null) { xy[2 * i] = p.x; xy[2 * i + 1] = p.y } }
     val moved = Crs.transform(srs, grid.wkt, xy)
-    return places.indices.map { i -> Pixels.of(grid.transform, grid.width, grid.height, moved[2 * i], moved[2 * i + 1]) }
+    return places.indices.map { i -> Pixels.of(grid.transform, grid.width, grid.height, moved[2 * i] + grid.turn(moved[2 * i]), moved[2 * i + 1]) }
 }
 
 /**
