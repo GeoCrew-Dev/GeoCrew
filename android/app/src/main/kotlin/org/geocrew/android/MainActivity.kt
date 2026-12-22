@@ -357,6 +357,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             is Screen.Layers -> LayersScreen(
                 graph, screen.name, onBack = ::pop,
                 onZoom = { backToMap(Zoom(it)) },
+                onProfile = { backToMap(Zoom(it, profile = true)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onZoomTo = { backToMap(Zoom("", bounds = it)) },
                 onZoomLayers = { backToMap(Zoom("", layers = it)) },

@@ -55,6 +55,7 @@ A vector layer's ⋮ has:
 |---|---|
 | **Zoom to layer** | Zooms the map to the layer's extent |
 | **Attribute table** | Opens the attribute table; see chapter 7 |
+| **Show profile chart** | Only on layers made by **Elevation profile**; see "Profile chart" in chapter 3 |
 | **Style** | Colour, size, colouring by value, labels; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |

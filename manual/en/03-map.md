@@ -229,7 +229,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Elevation** | **Contours** | Draws contour lines from a height raster (DEM) at the contour interval given, each line with its height |
 | **Elevation** | **Raster value to points** | Gives each point the height from a DEM (or the value of another single-band raster) in a new field; it interpolates from the four cells around, not just the one it's in; points outside the raster get an empty value |
 | **Elevation** | **Slope and aspect** | Works out the slope and aspect where each point lies (both in degrees, aspect clockwise from north; flat ground has no aspect); points on the DEM's outermost ring of cells can't be worked out |
-| **Elevation** | **Elevation profile** | Takes a point every so many metres along a section line (plus the start and end), each with its chainage (the flat distance on the map) and height, for drawing a profile |
+| **Elevation** | **Elevation profile** | Takes a point every so many metres along a section line (plus the start and end), each with its chainage (the flat distance on the map) and height; tap **Show profile chart** when it is done, see "Profile chart" below |
 | **Elevation** | **Elevation in areas** | The heights in each area: the number of cells, the lowest, highest, the difference, and the mean (counting only cells whose centres are inside); areas smaller than one cell can't be worked out and have 0 cells |
 | **Elevation** | **Climb, grade and walking time** | For each line: the heights at the start and end, the lowest and highest, the total climb and descent, the length, the mean grade, and roughly how many minutes it takes to walk there and back (by Tobler's hiking function, without rests) |
 | **Elevation** | **Relief round points** | The lowest and highest height within a distance of each point (100 m to start with), and the difference |
@@ -253,6 +253,19 @@ Notes:
 - Contours first turn the raster's values into real heights with the raster's own scale and offset.
 - **Elevation in areas**, **Relief round points** and **Quickest way on foot** look at up to 4 million pixels of a DEM at once: about 3,600 km² with 30 m pixels, about 100 km² with 5 m pixels. Beyond that nothing is made: split the area and run it in parts.
 - A tool makes a layer of at most 20,000 features and 500,000 vertices (for contours estimated first, from the size of the DEM and the interval). When there would be more, it makes nothing: clip the area smaller, or use a larger interval, distance or cell size.
+
+### Profile chart
+
+When **Elevation profile** is done, tap **Show profile chart** in its dialog. To see it again later, tap the layer's ⋮ on the layers page → **Show profile chart**.
+
+- Distance runs across, height runs up. Above the chart are the heights at the start and end, the highest and lowest, and how many times larger heights are drawn.
+- **Heights drawn** can be **Auto**, 1×, 2×, 5× or 10×. **Auto** picks one that shows the relief well. When the times you pick make the chart too tall for the screen, the whole chart is drawn smaller and the times stay the same.
+- Hold a finger on the chart and move it: the distance and height there show above, and an orange dot marks the same place on the map.
+- Where the DEM has no data the line breaks off.
+- When the layer comes from several lines, or a line in several parts, pick one in **Which part**; one shows at a time.
+- The picture button at the top right, **Save as a picture**, saves a PNG with a title, scales and units, which you can then share. Some team projects don't let data leave the app; then the button isn't there, see chapter 9.
+
+The chart is found by the field `chainage_m`: if you rename it, ⋮ no longer has **Show profile chart**. With a filter on, the chart only has the points that match.
 
 ## Bookmarks
 

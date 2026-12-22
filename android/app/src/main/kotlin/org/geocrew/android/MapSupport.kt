@@ -256,17 +256,22 @@ private fun writeScreenshot(snapshot: Bitmap, dir: File, project: String, attrib
         canvas.drawText(attribution, x, y, halo)
         canvas.drawText(attribution, x, y, fill)
     }
-    run {
-        dir.mkdirs()
-        val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        var out = File(dir, "$project-$stamp.png")
-        var n = 2
-        while (out.exists()) out = File(dir, "$project-$stamp-${n++}.png")
-        // Written under another name first: a picture cut short never looks finished.
-        val part = File(out.path + ".part")
-        part.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return if (part.renameTo(out)) out else null
-    }
+    return writePicture(shot, dir, project)
+}
+
+/** Writes [picture] into [dir] as a PNG named after [name] and the time, numbered when taken; null when it cannot be renamed into place. */
+internal fun writePicture(picture: Bitmap, dir: File, name: String): File? {
+    dir.mkdirs()
+    // A layer's name can hold what a file's cannot, and be longer.
+    val base = name.replace(Regex("""[\\/:*?"<>|]"""), "_").take(60)
+    val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+    var out = File(dir, "$base-$stamp.png")
+    var n = 2
+    while (out.exists()) out = File(dir, "$base-$stamp-${n++}.png")
+    // Written under another name first: a picture cut short never looks finished.
+    val part = File(out.path + ".part")
+    part.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return if (part.renameTo(out)) out else null
 }
 
 /** Keeps a small picture of the map as it is, for the project's card on the home screen. */

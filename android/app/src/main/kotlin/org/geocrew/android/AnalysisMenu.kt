@@ -65,7 +65,7 @@ fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
  * ([layers], as project.current lists them, each with its fields read from
  * layer.info) and its DEMs ([rasters] of a single band whose file is
  * there). When the tool has made its layer, [onRan] gets the project as the
- * tool describes it.
+ * tool describes it; [onProfile] the layer of a profile whose chart to show.
  */
 @Composable
 fun AnalysisDialog(
@@ -75,6 +75,7 @@ fun AnalysisDialog(
     rasters: List<RasterInfo>,
     onRan: suspend (JsonObject) -> Unit,
     onDismiss: () -> Unit,
+    onProfile: (String) -> Unit = {},
 ) {
     var formLayers by remember(spec) { mutableStateOf<List<FormLayer>?>(null) }
     LaunchedEffect(spec, layers, rasters) {
@@ -98,6 +99,16 @@ fun AnalysisDialog(
         label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
         option = { name, value -> ToolNames.option(spec.id, name, value)?.let { stringResource(it) } ?: value },
         crsField = { label, srs, pick -> CrsField(graph, srs, pick, label = label) },
+        next = { result ->
+            val layer = result.layer
+            if (spec.id != AnalysisActions.PROFILE || layer == null) return@ToolDialog emptyList()
+            listOf(
+                ToolStep(R.string.profile_show) {
+                    onDismiss()
+                    onProfile(layer)
+                },
+            )
+        },
     )
 }
 
