@@ -207,6 +207,8 @@ object ToolNames {
         AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
         AnalysisActions.NO_DUPLICATES to R.string.tool_failed_no_duplicates,
         AnalysisActions.ONE_LIMB to R.string.tool_failed_one_limb,
+        AnalysisActions.BAD_FILTER to R.string.failure_bad_filter,
+        AnalysisActions.FILTERED_OUT to R.string.tool_failed_filtered_out,
     )
 
     /** The names of the figures a tool gives with no layer ([org.geocrew.core.action.ToolResult.figures]). */

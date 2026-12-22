@@ -90,6 +90,7 @@ internal fun failures() = Failures(
         "outside" to stringResource(R.string.failure_outside),
         Workspace.GPX_SHAPES to stringResource(R.string.failure_gpx),
         Workspace.NOTHING_TO_EXPORT to stringResource(R.string.failure_nothing_to_export),
+        Workspace.BAD_FILTER to stringResource(R.string.failure_bad_filter),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
