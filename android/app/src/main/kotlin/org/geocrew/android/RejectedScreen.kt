@@ -92,7 +92,7 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
         val done = if (queued is Outcome.Done) graph.invoke(SyncActions.NOW) else queued
         busy = false
         // A sync already under way (busy) sends them: nothing to say.
-        if (done !is Outcome.Done && (done as? Outcome.Failed)?.code != SyncActions.BUSY) failure = texts.of(done)
+        if (done !is Outcome.Done && !overtaken(done)) failure = texts.of(done)
         load()
     }
 

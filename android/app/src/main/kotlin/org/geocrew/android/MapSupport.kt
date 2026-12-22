@@ -127,6 +127,13 @@ internal class FailureTexts(
     }
 }
 
+/**
+ * Whether a sync gave way: another one is under way, which says what comes of
+ * it, or the project was closed or left its team while it waited on the
+ * server. Nothing to tell the user.
+ */
+internal fun overtaken(sync: Outcome): Boolean = sync is Outcome.Failed && (sync.code == SyncActions.BUSY || sync.code == SyncActions.CLOSED)
+
 @Composable
 internal fun SheetItem(icon: ImageVector, label: String, onClick: () -> Unit) {
     ListItem(

@@ -1686,7 +1686,7 @@ fun MapScreen(
                     }
                     is Outcome.Failed -> when {
                         // Another sync is under way, or the project was closed while it waited: that one says what came of it.
-                        done.code == SyncActions.BUSY || done.code == SyncActions.CLOSED -> {}
+                        overtaken(done) -> {}
                         done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
                         // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
                         done.code == SyncActions.KEY_CHANGED -> scope.launch {
@@ -1715,8 +1715,8 @@ fun MapScreen(
         launch {
             for (r in reminders) {
                 delay(LIVE_SETTLE_MS)
-                // Another action under way would make the sync give way: it waits for it instead.
-                while (busy.isLocked) delay(LIVE_SETTLE_MS)
+                // Another action or a sync under way would make this one give way, and the team's change would not come in: it waits.
+                while (busy.isLocked || syncing.isLocked) delay(LIVE_SETTLE_MS)
                 syncNow(quiet = true).join()
             }
         }
