@@ -67,7 +67,7 @@ fun measureLayer(project: Project, layer: String, name: String): Made {
                 // x and y are the layer's own, so a point in a projected layer reads as the layer does.
                 val here = Shapes.points(f.geometry)
                 if (x != null && here.size == 1 && (f.geometry!!["type"] as? JsonPrimitive)?.content == "Point") {
-                    values[x] = JsonPrimitive(here[0].x)
+                    values[x] = JsonPrimitive(Across180.written(here[0].x, srs))
                     values[y!!] = JsonPrimitive(here[0].y)
                 }
                 val lines = Shapes.lines(g)

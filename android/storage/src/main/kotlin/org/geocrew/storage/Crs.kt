@@ -28,7 +28,7 @@ object Crs {
 
     /** [xy] (x0, y0, x1, y1, ...) from [from] to [to]; NaN for a pair PROJ cannot transform. */
     fun transform(from: String, to: String, xy: DoubleArray): DoubleArray =
-        if (same(from, to)) xy.copyOf() else Coordinates.transform(from, to, xy)
+        Across180.east(if (same(from, to)) xy.copyOf() else Coordinates.transform(from, to, xy), to)
 
     /**
      * [geometries] (GeoJSON of any type, or null) from [from] to [to], in one
@@ -63,7 +63,7 @@ object Crs {
             LongWork.check()
             collectGeometry(g)
         }
-        val moved = Coordinates.transform(from, to, xy.copyOf(n))
+        val moved = Across180.east(Coordinates.transform(from, to, xy.copyOf(n)), to)
         var next = 0
         var lost = false
         fun rebuild(e: JsonElement): JsonElement {
