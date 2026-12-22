@@ -25,11 +25,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -40,6 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
@@ -60,7 +64,8 @@ import org.geocrew.storage.AnalysisActions
  * ([LongWork], which [run] is given as its thread's), but not be closed;
  * afterwards it says what the new layer is
  * called and, when features were left out, how many and why, with what can be
- * done with it [next].
+ * done with it [next]. What is [given] was chosen before, and is not asked for
+ * ([ToolForm]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,8 +79,9 @@ fun ToolDialog(
     option: @Composable (slot: String, option: String) -> String = { _, o -> o },
     crsField: @Composable (label: String, srs: String, onPick: (String) -> Unit) -> Unit = { l, s, pick -> PlainCrsField(l, s, pick) },
     next: (ToolResult) -> List<ToolStep> = { emptyList() },
+    given: Map<String, JsonElement?> = emptyMap(),
 ) {
-    val form = remember(spec, layers) { ToolForm(spec, layers) }
+    val form = remember(spec, layers) { ToolForm(spec, layers, given) }
     var values by remember(form) { mutableStateOf(form.start()) }
     var running by remember { mutableStateOf<LongWork?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -131,6 +137,7 @@ fun ToolDialog(
                     if (done.leftOut > 0) {
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
+                    if (done.savedOnly) Text(stringResource(R.string.tool_saved_only))
                     if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (step in next(done)) OutlinedButton(onClick = step.run) { Text(stringResource(step.label)) }
@@ -139,7 +146,7 @@ fun ToolDialog(
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     for (slot in form.slots) {
-                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { values = form.change(values + (slot.name to it)) }
+                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { values = form.put(values, slot.name, it) }
                     }
                 }
             }
@@ -209,6 +216,7 @@ private fun leftOutWhy(why: String?): String = when (why) {
     ToolResult.OFF_RASTER -> stringResource(R.string.tool_left_out_off_raster)
     ToolResult.NO_DATA -> stringResource(R.string.tool_left_out_no_data)
     ToolResult.ONE_LIMB -> stringResource(R.string.tool_left_out_one_limb)
+    ToolResult.TEAMMATE -> stringResource(R.string.tool_left_out_teammate)
     else -> stringResource(R.string.tool_left_out_other)
 }
 
@@ -279,6 +287,20 @@ private fun ToolSlot(
             Switch(checked = text == "true", onCheckedChange = { change(it.toString()) })
         }
         is ToolForm.CrsSlot -> crsField(name, text, change)
+        is ToolForm.FilterSlot -> {
+            // Another layer starts it anew, with no field picked for the user: any would give a layer that looks right.
+            val layer = values[slot.of].orEmpty()
+            val state = remember(form, layer) {
+                val fields = form.fieldsOf(slot, values)
+                ConditionState(text, fields.map { it.name }, fields.filter { it.number }.map { it.name }.toSet(), first = "")
+            }
+            val now by rememberUpdatedState(change)
+            LaunchedEffect(state) { snapshotFlow { state.result.orEmpty() }.collect { now(it) } }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(name, style = MaterialTheme.typography.labelLarge)
+                ConditionEditor(state)
+            }
+        }
         is ToolForm.TextSlot -> OutlinedTextField(
             value = text,
             onValueChange = change,

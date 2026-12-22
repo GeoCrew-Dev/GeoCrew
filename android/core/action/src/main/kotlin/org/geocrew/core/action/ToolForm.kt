@@ -70,7 +70,8 @@ data class FormLayer(
  * can only estimate). Tools give it as {"layer", "left_out", "why"} besides
  * the project as project.current describes it, whose words these must not
  * take ("layers" is the project's list), a tool that makes several layers
- * names them all in "new_layers", and "estimate": true says the last.
+ * names them all in "new_layers", and "estimate": true says the last;
+ * [savedOnly] ("saved_only") when the layer has unsaved edits, which did not go along.
  */
 data class ToolResult(
     val layer: String?,
@@ -80,6 +81,7 @@ data class ToolResult(
     val estimate: Boolean = false,
     val figures: List<Pair<String, String>> = emptyList(),
     val common: List<Pair<String, Int>> = emptyList(),
+    val savedOnly: Boolean = false,
 ) {
     companion object {
         /** Figures a tool that makes no layer gives, by name in the order given, each as text (field statistics, say). */
@@ -91,6 +93,7 @@ data class ToolResult(
         const val LAYER = "layer"
         const val LAYERS = "new_layers"
         const val ESTIMATE = "estimate"
+        const val SAVED_ONLY = "saved_only"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
 
@@ -151,6 +154,9 @@ data class ToolResult(
         /** Left out of a fold's hinge for being one limb: planes that all dip about alike hold no one line. */
         const val ONE_LIMB = "one_limb"
 
+        /** Not copied: a teammate's, of whose features the team lets this member keep none. */
+        const val TEAMMATE = "teammate"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make, unless it
@@ -163,7 +169,7 @@ data class ToolResult(
             val count = (o?.get(LEFT_OUT) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
             val leftOut = if (count != null && count >= 1 && count <= Int.MAX_VALUE) count.toInt() else 0
             val made = (o?.get(LAYERS) as? JsonArray).orEmpty().count { (it as? JsonPrimitive)?.isString == true }
-            val estimate = (o?.get(ESTIMATE) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
+            fun said(key: String) = (o?.get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
             val figures = (o?.get(FIGURES) as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.let { k to it.content } }
             val common = (o?.get(COMMON) as? JsonArray).orEmpty().mapNotNull { e ->
                 val c = e as? JsonObject ?: return@mapNotNull null
@@ -172,8 +178,8 @@ data class ToolResult(
                 value to n
             }
             return ToolResult(
-                text(o, LAYER) ?: text(params, "name").takeIf { figures.isEmpty() }, leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate,
-                figures, common,
+                text(o, LAYER) ?: text(params, "name").takeIf { figures.isEmpty() }, leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), said(ESTIMATE),
+                figures, common, said(SAVED_ONLY),
             )
         }
     }
@@ -196,12 +202,20 @@ data class FormField(val name: String, val number: Boolean)
  *   such a name, and is left for the user when the layer has none, where any
  *   other field would give a wrong answer that looks right;
  * - "x-unit": the unit of a number, m, m2 (square metres) or deg;
- * - "x-crs": true for a CRS, as GDAL reads one (EPSG:4547, WKT, a PROJ string).
+ * - "x-crs": true for a CRS, as GDAL reads one (EPSG:4547, WKT, a PROJ string);
+ * - "x-filter-of": a condition on the features of the layer that the named
+ *   parameter is, an SQLite expression as a layer's filter is; the form always
+ *   wants one, where the action may be told in another way;
+ * - "x-hidden": true for what no form asks (features picked by hand, say).
+ *
+ * A form opened for something already chosen, a layer say, is [given] it by
+ * name: it asks for none of those, and passes them on; one given as null is
+ * neither asked for nor passed on.
  *
  * What the form holds is text for each slot, as typed or picked; [params]
  * gives the action's parameters once every slot is right.
  */
-class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
+class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, private val given: Map<String, JsonElement?> = emptyMap()) {
     /** One parameter of the action: [name] as the schema has it; [required] when the action cannot do without it. */
     sealed interface Slot {
         val name: String
@@ -241,6 +255,11 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
     /** A CRS, picked from PROJ's (x-crs); its text is as GDAL reads it. */
     data class CrsSlot(override val name: String, override val required: Boolean) : Slot
 
+    /** A condition on the features of the layer that slot [of] holds, an expression on its fields (x-filter-of). */
+    data class FilterSlot(override val name: String, val of: String) : Slot {
+        override val required: Boolean get() = true
+    }
+
     /** Any text, such as the new layer's name. */
     data class TextSlot(override val name: String, override val required: Boolean) : Slot
 
@@ -251,12 +270,14 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
         .mapNotNull { (k, v) -> (v as? JsonObject)?.let { k to it } }.toMap()
     private val needed: Set<String> = (spec.params["required"] as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.contentOrNull }
 
-    val slots: List<Slot> = properties.map { (name, s) -> slotOf(name, s, name in needed) }
+    val slots: List<Slot> = properties.filter { (name, s) -> name !in given && (s["x-hidden"] as? JsonPrimitive)?.booleanOrNull != true }
+        .map { (name, s) -> slotOf(name, s, name in needed) }
 
     private fun slotOf(name: String, s: JsonObject, required: Boolean): Slot {
         val type = s.text("type")
         s.text("x-layer")?.let { return LayerSlot(name, required, it) }
-        s.text("x-field-of")?.let { 
+        s.text("x-filter-of")?.let { return FilterSlot(name, it) }
+        s.text("x-field-of")?.let {
             val names = (s["x-field-names"] as? JsonArray).orEmpty().mapNotNull { n -> (n as? JsonPrimitive)?.contentOrNull }
             return FieldSlot(name, required, it, s.text("x-field-type"), names)
         }
@@ -303,6 +324,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
             val v = when (slot) {
                 is LayerSlot -> default?.contentOrNull?.takeIf { it in layersFor(slot) } ?: if (slot.required) layersFor(slot).firstOrNull() else null
                 is FieldSlot -> null // once its layer is in
+                is FilterSlot -> null // for the user to say
                 is ChoiceSlot -> default?.takeIf { it in slot.options }?.content ?: if (slot.required) slot.options.firstOrNull()?.content else null
                 is NumberSlot -> default?.takeIf { !it.isString }?.content
                 is SwitchSlot -> (default?.booleanOrNull ?: false).toString()
@@ -311,6 +333,16 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
             if (v != null) values[slot.name] = v
         }
         return change(values)
+    }
+
+    /** The fields a condition in [slot] may name, of the layer [values] has for its layer slot; none while no layer is picked. */
+    fun fieldsOf(slot: FilterSlot, values: Map<String, String>): List<FormField> =
+        values[slot.of]?.let { picked -> layers.firstOrNull { it.name == picked } }?.fields.orEmpty()
+
+    /** [values] once [text] is typed or picked in slot [name]: another layer takes the conditions on the one before with it. */
+    fun put(values: Map<String, String>, name: String, text: String): Map<String, String> {
+        val gone = if (values[name] == text) emptyList() else slots.filterIsInstance<FilterSlot>().filter { it.of == name }.map { it.name }
+        return change(values + (name to text) - gone.toSet())
     }
 
     /**
@@ -355,7 +387,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
                 }
             }
             is SwitchSlot -> if (text == "true" || text == "false") null else Problem.NOT_OFFERED
-            is CrsSlot, is TextSlot -> null
+            is CrsSlot, is FilterSlot, is TextSlot -> null
         }
     }
 
@@ -363,6 +395,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
     fun params(values: Map<String, String>): JsonObject? {
         if (slots.any { problem(it, values) != null }) return null
         val out = LinkedHashMap<String, JsonElement>()
+        for ((name, value) in given) if (value != null) out[name] = value
         for (slot in slots) {
             val text = values[slot.name]?.trim().orEmpty()
             if (text.isEmpty()) continue

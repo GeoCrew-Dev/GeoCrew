@@ -244,6 +244,7 @@ abstract class AnalysisBench(private val name: String) {
             AnalysisActions.PARALLEL to """{"metres": 20}""",
             AnalysisActions.PUSH to """{"bearing": 45, "distance_field": "深度"}""",
             AnalysisActions.SPLIT_BY_FIELD to """{"field": "类"}""",
+            AnalysisActions.EXTRACT to """{"filter": "\"类\" <> '丙'"}""",
             AnalysisActions.REPROJECT to """{"srs": "EPSG:4547"}""",
             AnalysisActions.IDW to """{"field": "深度"}""",
             AnalysisActions.APPARENT_DIP to """{"dip_direction": "倾向", "dip": "倾角", "azimuth": 45}""",
