@@ -47,22 +47,41 @@ internal object MapLabels {
     }
 
     /**
-     * [features] with each one's [field] as its label (none with null), a
-     * [second] line under it in smaller type (who last edited it, say), and
-     * the label images added to [style] that it does not have yet.
+     * The pictures the labels of [features] show ([label], [shapes]), each
+     * put in [pictures]: on the main thread, as the map takes them only there.
+     * What names them can then be worked out on any.
+     */
+    fun pictures(
+        features: JsonArray,
+        field: String?,
+        pictures: Pictures,
+        density: Float,
+        look: LabelLook = LabelLook(),
+        second: (JsonObject) -> String? = { null },
+    ) {
+        for (feature in features) {
+            val f = feature as? JsonObject ?: continue
+            val text = textOf(f["properties"] as? JsonObject, field)
+            val under = second(f)?.let(::shown)
+            image(text, under, look)?.let { name -> pictures.add(name) { draw(text, under, look, density) } }
+        }
+    }
+
+    /**
+     * [features] with each one's [field] as its label (none with null) and a
+     * [second] line under it in smaller type (who last edited it, say): the
+     * name of its picture, which [pictures] makes.
      */
     fun label(
         features: JsonArray,
         field: String?,
-        style: Style,
-        density: Float,
         look: LabelLook = LabelLook(),
         second: (JsonObject) -> String? = { null },
     ): JsonArray = JsonArray(
         features.map { feature ->
             val f = feature as? JsonObject ?: return@map feature
             val properties = f["properties"] as? JsonObject ?: return@map feature
-            val image = image(textOf(properties, field), second(f)?.let(::shown), look, style, density) ?: return@map feature
+            val image = image(textOf(properties, field), second(f)?.let(::shown), look) ?: return@map feature
             JsonObject(f + ("properties" to JsonObject(properties + (PROPERTY to JsonPrimitive(image)) + (ZOOM to JsonPrimitive(zoomClass(look.minZoom))))))
         },
     )
@@ -71,12 +90,10 @@ internal object MapLabels {
     private fun textOf(properties: JsonObject?, field: String?): String? =
         field?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull?.let(::shown) }
 
-    // The name of the label image of [text] over [under] drawn as [look], added to [style] the first time; null with neither.
-    private fun image(text: String?, under: String?, look: LabelLook, style: Style, density: Float): String? {
+    // The name of the label image of [text] over [under] drawn as [look]; null with neither.
+    private fun image(text: String?, under: String?, look: LabelLook): String? {
         if (text == null && under == null) return null
-        val image = PREFIX + look.key + ":" + text.orEmpty() + (under?.let { "\n$it" } ?: "")
-        if (style.getImage(image) == null) style.addImage(image, draw(text, under, look, density))
-        return image
+        return PREFIX + look.key + ":" + text.orEmpty() + (under?.let { "\n$it" } ?: "")
     }
 
     /** The property that turns a line's label to run with the line, degrees clockwise. */
@@ -102,22 +119,21 @@ internal object MapLabels {
      * Labels for the lines and areas of [features] that have a [field] value,
      * as points: a line's in the middle of its length, turned to run with it
      * and kept upright, and on a long line again along it (see [anchors]);
-     * an area's at its centre. The images go into [style];
+     * an area's at its centre. The images are those of [pictures];
      * [tag] adds what the map needs to each (its layer's opacity, say).
+     * Worked out one by one as they are taken.
      */
     fun shapes(
         features: JsonArray,
         field: String?,
-        style: Style,
-        density: Float,
         look: LabelLook = LabelLook(),
         second: (JsonObject) -> String? = { null },
         tag: (JsonObject) -> JsonObject,
-    ): List<JsonObject> =
-        features.flatMap { feature ->
+    ): Sequence<JsonObject> =
+        features.asSequence().flatMap { feature ->
             val f = feature as? JsonObject ?: return@flatMap emptyList()
+            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look) ?: return@flatMap emptyList()
             val places = anchors(f["geometry"] as? JsonObject).takeIf { it.isNotEmpty() } ?: return@flatMap emptyList()
-            val image = image(textOf(f["properties"] as? JsonObject, field), second(f)?.let(::shown), look, style, density) ?: return@flatMap emptyList()
             places.map { (at, rotate, kind) ->
                 tag(
                     buildJsonObject {
@@ -323,10 +339,23 @@ internal object MapLabels {
         return AttitudeMark(-strike.first to -strike.second, strike, toward(dipDirection, tick), toward(dipDirection, 1.0))
     }
 
+    /** The pictures the attitude symbols of [features] show ([attitudes]), each put in [pictures], as those of labels. */
+    fun attitudePictures(features: JsonArray, dipDirection: String, dip: String, pictures: Pictures, density: Float, colorOf: (JsonObject?) -> Int) {
+        for (feature in features) {
+            val properties = (feature as? JsonObject)?.get("properties") as? JsonObject
+            val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: continue
+            val color = colorOf(properties)
+            pictures.add(attitudeImage(direction, angle, color)) { if (direction == null) drawLevel(color, density) else drawAttitude(direction, angle, color, density) }
+        }
+    }
+
+    // The name of the picture of an attitude in [color]; a level bed has no [direction].
+    private fun attitudeImage(direction: Int?, angle: Int, color: Int) = if (direction == null) "attitude:level:$color" else "attitude:$direction:$angle:$color"
+
     /**
      * The attitude symbols of the points of [features] whose [dipDirection]
-     * and [dip] fields hold numbers, as points with their images added to
-     * [style]: each in the colour [colorOf] gives its properties (as an ARGB
+     * and [dip] fields hold numbers, as points with the images of
+     * [attitudePictures]: each in the colour [colorOf] gives its properties (as an ARGB
      * int). Drawn for a map with north up, and turned with the map. [tag]
      * adds what the map needs to each (its layer's opacity, say).
      */
@@ -334,11 +363,9 @@ internal object MapLabels {
         features: JsonArray,
         dipDirection: String,
         dip: String,
-        style: Style,
-        density: Float,
         colorOf: (JsonObject?) -> Int,
         tag: (JsonObject) -> JsonObject,
-    ): List<JsonObject> = features.mapNotNull { feature ->
+    ): Sequence<JsonObject> = features.asSequence().mapNotNull { feature ->
         val f = feature as? JsonObject ?: return@mapNotNull null
         val geometry = f["geometry"] as? JsonObject ?: return@mapNotNull null
         if ((geometry["type"] as? JsonPrimitive)?.contentOrNull != "Point") return@mapNotNull null
@@ -347,9 +374,7 @@ internal object MapLabels {
         val y = (xy.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val properties = f["properties"] as? JsonObject
         val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: return@mapNotNull null
-        val color = colorOf(properties)
-        val image = if (direction == null) "attitude:level:$color" else "attitude:$direction:$angle:$color"
-        if (style.getImage(image) == null) style.addImage(image, if (direction == null) drawLevel(color, density) else drawAttitude(direction, angle, color, density))
+        val image = attitudeImage(direction, angle, colorOf(properties))
         tag(
             buildJsonObject {
                 put("type", "Feature")
@@ -544,6 +569,28 @@ internal object MapLabels {
         val g = (color shr 8) and 0xff
         val b = color and 0xff
         return if (0.299 * r + 0.587 * g + 0.114 * b < 128) Color.WHITE else Color.BLACK
+    }
+}
+
+/** Where the pictures of labels and symbols go, by name: [add] draws one the first time it is asked for. */
+internal fun interface Pictures {
+    fun add(name: String, draw: () -> Bitmap)
+}
+
+/** The pictures of the map's style, on the main thread: those it was given are kept in mind, for asking it copies a picture. */
+internal class StylePictures : Pictures {
+    private var style: Style? = null
+    private val given = HashSet<String>()
+
+    /** For [style] from now on: a new one has none of them. */
+    fun on(style: Style): StylePictures {
+        if (this.style !== style) given.clear()
+        this.style = style
+        return this
+    }
+
+    override fun add(name: String, draw: () -> Bitmap) {
+        if (given.add(name)) style?.addImage(name, draw())
     }
 }
 
