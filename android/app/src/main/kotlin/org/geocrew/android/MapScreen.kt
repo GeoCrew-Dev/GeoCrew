@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.graphics.RectF
 import android.hardware.GeomagneticField
-import android.os.SystemClock
 import android.view.Gravity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,14 +57,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
-import java.time.Instant
 import java.util.UUID
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -90,7 +85,6 @@ import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
-import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
@@ -214,21 +208,10 @@ fun MapScreen(
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
     val saving = remember { TrackSaving() }
-    val syncFailures = syncTexts()
-    val syncedText = stringResource(R.string.team_synced)
-    val dissolvedText = stringResource(R.string.sync_archived)
-    val sentOnlyText = stringResource(R.string.team_sent_only)
-    val keyChangedText = stringResource(R.string.sync_key_changed)
-    val keyCheckText = stringResource(R.string.map_key_check)
-    val viewText = stringResource(R.string.conflicts_view)
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
     val drawables = drawLayers(readable) { name -> allFeatures(data.collections[name]).size }
-    val savedOfflineText = stringResource(R.string.saved_offline)
-    val openedOfflineText = stringResource(R.string.online_opened_offline)
-    val movedOnlineText = stringResource(R.string.sync_moved_online)
-    val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
@@ -685,152 +668,16 @@ fun MapScreen(
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
-    // Sends the project's saved edits to its team and brings in the team's (ADR 0008): the map then shows what came in,
-    // new layers too, open for editing like the others.
-    // With [offlineSaid], a server out of reach is said so in a line, not as a failure: an online project's save or opening.
-    // [quiet]: a sync the realtime channel asked for, which says only what is worth saying and no failure but losing the team.
-    fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = scope.launch {
-        // Not under once's lock: while the phone waits on the server, adding points, saving and the rest go on (ADR 0010).
-        // One asked for while another is under way goes after it: that one may have sent what there was already, without
-        // what was just saved. More than one waiting would do the same again.
-        if (!quiet) {
-            if (team.syncAsked) return@launch
-            team.syncAsked = true
-            team.syncShown = true
-        }
-        team.syncing.lock()
-        try {
-            if (!quiet) team.syncAsked = false
-            val done = graph.sync()
-            // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
-            data.busy.withLock {
-                when (done) {
-                    is Outcome.Done -> {
-                        (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { edits.show(it.output.jsonObject) }
-                        for (name in data.layers.mapNotNull { it.name() }.filterNot { data.collections[it].flag("editing") }) {
-                            graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
-                        }
-                        edits.reload()
-                        val out = done.output.jsonObject
-                        val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                        // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
-                        val pulled = (out["pulled"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-                        val renamed = renamedFields(context, out)
-                        // A dissolved team takes nothing more: said first.
-                        val archived = (out["archived"] as? JsonPrimitive)?.contentOrNull == "true"
-                        // The project moved where the team now says members keep it (ADR 0018).
-                        val moved = when ((out["moved"] as? JsonPrimitive)?.contentOrNull) {
-                            "online" -> movedOnlineText
-                            "local" -> movedLocalText
-                            else -> null
-                        }
-                        if (moved != null) graph.storageMoved()
-                        val said = listOfNotNull(
-                            if (archived) dissolvedText else null,
-                            moved,
-                            if (pulled == null) sentOnlyText.format(sent) else syncedText.format(sent, pulled),
-                            renamed,
-                        ).joinToString(" · ")
-                        // Conflicts waiting are said with it (protocol v1 8.4), with the way to them.
-                        val open = (out["open_conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                        val received = (out["conflicts"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-                        if (quiet && !archived && moved == null && renamed == null && received == 0) return@launch
-                        scope.launch {
-                            if (open == 0) {
-                                snackbar.showSnackbar(said, duration = if (renamed == null) SnackbarDuration.Short else SnackbarDuration.Long)
-                            } else {
-                                val shown = said + " · " + context.resources.getQuantityString(R.plurals.team_conflicts_open, open, open)
-                                if (snackbar.showSnackbar(shown, actionLabel = viewText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onConflicts()
-                            }
-                        }
-                    }
-                    is Outcome.Failed -> when {
-                        // The project was closed, or left its team, while it waited.
-                        overtaken(done) -> {}
-                        done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> team.gone = syncFailures.of(done)
-                        // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
-                        done.code == SyncActions.KEY_CHANGED -> scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar(keyChangedText, actionLabel = keyCheckText, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onTeam()
-                        }
-                        quiet -> {}
-                        offlineSaid != null && done.code == SyncActions.OFFLINE ->
-                            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                        else -> data.failure = syncFailures.of(done)
-                    }
-                    else -> if (!quiet) data.failure = syncFailures.of(done)
-                }
-            }
-        } finally {
-            team.syncShown = team.syncAsked
-            team.syncing.unlock()
-        }
-    }
-
-    // The team's realtime channel while the map is in front (protocol v1 10): when the team changed something, or this
-    // phone's access did, it comes in quietly; reminders close together make one sync.
-    LaunchedEffect(data.id, team.linked, inFront) {
-        val id = data.id
-        if (!team.linked || !inFront || id == null) return@LaunchedEffect
-        val reminders = Channel<Unit>(Channel.CONFLATED)
-        launch {
-            for (r in reminders) {
-                delay(LIVE_SETTLE_MS)
-                // Another action or a sync under way would make this one give way, and the team's change would not come in: it waits.
-                while (data.busy.isLocked || team.syncing.isLocked) delay(LIVE_SETTLE_MS)
-                syncNow(quiet = true).join()
-            }
-        }
-        graph.followTeam(id, team.outgoing) { message ->
-            when ((message["type"] as? JsonPrimitive)?.contentOrNull) {
-                "changes", "access_changed", "workspace_changed" -> reminders.trySend(Unit)
-                "hello" -> {
-                    reminders.trySend(Unit)
-                    val self = (message["member"] as? JsonPrimitive)?.contentOrNull
-                    val got = SystemClock.elapsedRealtime()
-                    val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }
-                    withContext(Dispatchers.Main) {
-                        team.me = self
-                        team.teammates.clear()
-                        seen.forEach { team.teammates[it.member] = it }
-                    }
-                }
-                "position" -> teamPosition(message, SystemClock.elapsedRealtime())?.let { p -> withContext(Dispatchers.Main) { if (p.member != team.me) team.teammates[p.member] = p } }
-                "position_stop" -> (message["member"] as? JsonPrimitive)?.contentOrNull?.let { m -> withContext(Dispatchers.Main) { team.teammates.remove(m) } }
-            }
-        }
-    }
-
-    // No team, no teammates: the dots go once the project is no longer a team's.
-    LaunchedEffect(team.linked) { if (!team.linked) team.teammates.clear() }
-
-    // This phone's position to the team every few seconds while sharing is on and the map in front; said to stop when
-    // turned off (protocol v1 10.3).
-    LaunchedEffect(team.sharing, team.linked, inFront) {
-        if (!team.sharing || !team.linked || !inFront) return@LaunchedEffect
-        while (true) {
-            phone?.let { team.outgoing.trySend(positionMessage(it)) }
-            delay(SHARE_EVERY_MS)
-        }
-    }
-
-    // Teammates' positions on the map, greyed once old; looked at again each minute for that.
-    LaunchedEffect(styleLoads, team.teammates.toMap()) {
-        val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        while (true) {
-            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(team.teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
-            delay(60_000)
-        }
-    }
-
-    LaunchedEffect(team.comingIn) {
-        if (team.comingIn) {
-            team.comingIn = false
-            // Opened with no signal, an online project has only what this phone had still to send.
-            syncNow(offlineSaid = if (team.afterSave) savedOfflineText else openedOfflineText)
-            team.afterSave = false
-        }
-    }
+    val sync = MapSync(
+        graph::sync, graph::invoke, data, team, edits, scope, snackbar, mapSyncTexts(),
+        failed = syncTexts()::of,
+        renamedIn = { renamedFields(context, it) },
+        conflictsOpen = { context.resources.getQuantityString(R.plurals.team_conflicts_open, it, it) },
+        onMoved = graph::storageMoved,
+        onConflicts = onConflicts,
+        onTeam = onTeam,
+    )
+    TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, styleLoads, pictures)
 
     // The whole project, in a format chosen from the list.
     // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
@@ -902,7 +749,7 @@ fun MapScreen(
                 }
             }
             MapTool.CONVERT -> open.converting = true
-            MapTool.SYNC -> syncNow()
+            MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown
                 data.id?.let { graph.settings.showEditors(it, team.editorsShown) }
@@ -1067,9 +914,6 @@ fun MapScreen(
 
 // What turns this phone's shared position off for the team (protocol v1 10.3).
 private const val STOP_SHARING = """{"type":"position_stop"}"""
-
-// How long a reminder from the realtime channel waits for others to come with it before the sync.
-private const val LIVE_SETTLE_MS = 800L
 
 // How long the basemap is hidden to have it ask for its missing tiles: a few frames.
 private const val BASEMAP_BLINK_MS = 120L
