@@ -181,6 +181,15 @@ class ToolFormTest {
     }
 
     @Test
+    fun theLayerPickedIsOneTheSlotTakes() {
+        val form = ToolForm(buffer, layers.map { if (it.name == "断层") it.copy(filtered = 3) else it })
+        val slot = form.slots[0] as ToolForm.LayerSlot
+        assertEquals(3, form.picked(slot, form.start())?.filtered)
+        assertNull(form.picked(slot, mapOf("layer" to "dem")), "a raster is no vector layer")
+        assertNull(form.picked(slot, emptyMap()))
+    }
+
+    @Test
     fun theFormsKeysAreLeftAloneByTheSchemaCheck() {
         val params = Json.parseToJsonElement("""{"layer": "断层", "metres": 5}""").jsonObject
         assertNull(Schema.check(buffer.params, params))
@@ -210,6 +219,11 @@ class ToolFormTest {
             FormLayer("样品, 第二批", Shape.POINT, listOf(FormField("Au", true), FormField("编号", false), FormField("n", true), FormField("日期", false), FormField("说不清", false))),
             FormLayer.of(layer, info),
         )
+        // With a filter on, how many features it lets through, none too; or that it cannot be used.
+        fun read(info: String) = FormLayer.of(layer, Json.parseToJsonElement(info).jsonObject)!!
+        assertEquals(12 to false, read("""{"count": 340, "filtered": 12}""").let { it.filtered to it.badFilter })
+        assertEquals(0 to false, read("""{"count": 340, "filtered": 0}""").let { it.filtered to it.badFilter })
+        assertEquals(null to true, read("""{"count": 340, "filter_broken": true}""").let { it.filtered to it.badFilter })
         // No info: no fields; no geometry: a table; no name: nothing.
         assertEquals(FormLayer("表", Shape.TABLE), FormLayer.of(Json.parseToJsonElement("""{"name": "表", "geometry": null}""").jsonObject, null))
         assertNull(FormLayer.of(Json.parseToJsonElement("""{"name": "", "geometry": "Point"}""").jsonObject, info))

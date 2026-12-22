@@ -87,6 +87,22 @@ object LayerFilters {
     }
 
     /**
+     * How many saved features of layer [layer] its filter lets through; null
+     * when it has none. Counted by the query, with no feature read. Refused
+     * ([BadFilter]) when the filter cannot be used.
+     */
+    fun count(project: Project, layer: String): Long? {
+        val expression = of(project, layer) ?: return null
+        if (missing(project, layer, expression) != null) throw BadFilter(layer)
+        val counted = try {
+            project.data { ds -> rows(ds, "SELECT COUNT(*) AS n FROM ${identifier(layer)} WHERE ($expression)") }
+        } catch (e: Exception) {
+            throw BadFilter(layer)
+        }
+        return counted.firstOrNull()?.get("n")?.toDoubleOrNull()?.toLong() ?: 0L
+    }
+
+    /**
      * The features of [features] that layer [layer]'s filter lets through.
      * [saved] says they are the layer's saved features, read from its table
      * by the filter itself; otherwise (unsaved edits) they are put in a table

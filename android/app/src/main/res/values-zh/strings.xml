@@ -1130,6 +1130,9 @@
     <string name="tool_left_out_not_area">是点或线，不是面</string>
     <string name="tool_left_out_other">这个工具算不了它们</string>
     <string name="tool_no_layer">工程里没有这个工具能用的图层</string>
+    <plurals name="tool_filtered">
+        <item quantity="other">只算筛选后的 %1$d 个要素</item>
+    </plurals>
     <string name="tool_no_field">这个图层没有这个工具能用的字段</string>
     <string name="tool_not_offered">不在可选的范围里</string>
     <string name="unit_metres_short">米</string>

@@ -1188,6 +1188,10 @@
     <string name="tool_left_out_not_area">they are points or lines, not areas</string>
     <string name="tool_left_out_other">the tool could not work them out</string>
     <string name="tool_no_layer">The project has no layer this tool takes</string>
+    <plurals name="tool_filtered">
+        <item quantity="one">Only the %1$d feature its filter shows</item>
+        <item quantity="other">Only the %1$d features its filter shows</item>
+    </plurals>
     <string name="tool_no_field">This layer has no field this tool takes</string>
     <string name="tool_not_offered">Not one of the choices</string>
     <string name="unit_metres_short">m</string>
