@@ -14,7 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -66,6 +69,8 @@ fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
  * layer.info) and its DEMs ([rasters] of a single band whose file is
  * there). When the tool has made its layer, [onRan] gets the project as the
  * tool describes it; [onProfile] the layer of a profile whose chart to show.
+ * Opened from elsewhere for something chosen there, that is [given], by the
+ * tool's parameters, and [title] says what it does with it.
  */
 @Composable
 fun AnalysisDialog(
@@ -76,6 +81,8 @@ fun AnalysisDialog(
     onRan: suspend (JsonObject) -> Unit,
     onDismiss: () -> Unit,
     onProfile: (String) -> Unit = {},
+    given: Map<String, JsonElement?> = emptyMap(),
+    title: String? = null,
 ) {
     var formLayers by remember(spec) { mutableStateOf<List<FormLayer>?>(null) }
     LaunchedEffect(spec, layers, rasters) {
@@ -87,13 +94,13 @@ fun AnalysisDialog(
         formLayers = vectors + rasters.filter { it.single && !it.missing }.map { FormLayer(it.name, FormLayer.Shape.DEM) }
     }
     val shown = formLayers ?: return
-    val title = stringResource(ToolNames.TOOLS.getValue(spec.id))
+    val tool = stringResource(ToolNames.TOOLS.getValue(spec.id))
     ToolDialog(
         spec = spec,
-        title = title,
+        title = title ?: tool,
         layers = shown,
         run = { params ->
-            graph.invoke(spec.id, named(spec, params, title)).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
+            graph.invoke(spec.id, named(spec, params, tool)).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
         },
         onDismiss = onDismiss,
         label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
@@ -109,6 +116,25 @@ fun AnalysisDialog(
                 },
             )
         },
+        given = given,
+    )
+}
+
+/**
+ * Features of layer [layer] saved as a new layer, those its [filter] shows or
+ * those picked by hand ([fids]): the extract tool, which asks here only what
+ * to call it. [onRan] gets the project as the tool describes it.
+ */
+@Composable
+fun ExtractDialog(graph: AppGraph, layer: String, filter: String? = null, fids: List<Long>? = null, onRan: suspend (JsonObject) -> Unit, onDismiss: () -> Unit) {
+    AnalysisDialog(
+        graph, AnalysisActions.SPECS.first { it.id == AnalysisActions.EXTRACT }, layers = emptyList(), rasters = emptyList(), onRan = onRan, onDismiss = onDismiss,
+        given = mapOf(
+            "layer" to JsonPrimitive(layer),
+            "filter" to filter?.let(::JsonPrimitive),
+            "fids" to fids?.let { JsonArray(it.map(::JsonPrimitive)) },
+        ),
+        title = if (fids != null) pluralStringResource(R.plurals.extract_picked_title, fids.size, fids.size) else stringResource(R.string.extract_filtered),
     )
 }
 

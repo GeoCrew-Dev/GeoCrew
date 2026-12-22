@@ -17,6 +17,9 @@ import org.geocrew.nativelib.VectorDataset
 /** A failure: [layer]'s filter cannot be used (a field it names was renamed or deleted, say), so there is no telling which of its features are meant. */
 class BadFilter(val layer: String) : Exception("the filter of $layer cannot be used: put it right or clear it")
 
+/** A failure: a condition given for [layer]'s features cannot be used: it names a field the layer has not, or is not written as SQL writes one. */
+class BadCondition(val layer: String, message: String) : Exception(message)
+
 /**
  * Each layer's filter (ADR 0007): one SQLite expression, true for the
  * features the map, the attribute table and an export show. It is how the
@@ -99,6 +102,21 @@ object LayerFilters {
         } catch (e: Exception) {
             if (expression == null) throw e
             throw BadFilter(layer)
+        }
+    }
+
+    /**
+     * The fids of the saved features of layer [layer] that meet [condition],
+     * an expression as a filter is one, whatever the layer's own filter.
+     * Refused ([BadCondition]) when the layer cannot use it.
+     */
+    fun meeting(project: Project, layer: String, condition: String): Set<Long> {
+        if (';' in condition) throw BadCondition(layer, "a condition is one expression, with no semicolon")
+        missing(project, layer, condition)?.let { throw BadCondition(layer, "$layer has no field $it") }
+        return try {
+            project.data { ds -> fids(ds, layer, condition) }
+        } catch (e: Exception) {
+            throw BadCondition(layer, "$layer cannot use this condition: ${e.message}")
         }
     }
 

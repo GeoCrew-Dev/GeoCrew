@@ -207,6 +207,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Shapes** | **Grid** | Lays square cells of the size given over the whole layer, each with its row and column number |
 | **Shapes** | **Single parts** | Splits a feature with several areas (or lines, or points) into one feature each, copying the values |
 | **Shapes** | **Split by field** | Splits a layer into several by the values of a field, such as one layer per lithology; features with that field empty are left out |
+| **Shapes** | **Extract features** | Saves the features that meet a condition as a new layer, such as the points whose lithology is limestone; the condition is filled in as for a layer's filter, the fields, style and photos go along, and the layer itself stays as it is |
 | **Shapes** | **Parallel lines** | Draws parallel lines on one or both sides of lines at the distance given, such as the edges on both sides of a road |
 | **Shapes** | **Change coordinate system** | Puts the layer into another coordinate system and saves it as a new layer; with Beijing 54 or Xi'an 80 it warns that the conversion is only an estimate |
 | **Shapes** | **Points along lines** | Puts a point every so many metres along each line from its start, plus the start and the end, each with its distance from the start (`里程_米`); for example a sample point every 50 m along a section line |

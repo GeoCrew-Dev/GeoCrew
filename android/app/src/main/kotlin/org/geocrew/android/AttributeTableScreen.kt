@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
@@ -204,6 +205,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var dropping by remember { mutableStateOf<RowsMove?>(null) }
     // Rows picked to export, the layer's kind of geometry for the formats, and the file written.
     var exportingRows by remember { mutableStateOf<List<Long>?>(null) }
+    // Rows picked to save as a layer of their own.
+    var extracting by remember { mutableStateOf<List<Long>?>(null) }
     var geometry by remember { mutableStateOf<String?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
     var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
@@ -343,12 +346,16 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         IconButton(onClick = { moving = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Layers, stringResource(R.string.move_to_layer))
                         }
-                        IconButton(onClick = { exportingRows = pickedRows }, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) {
-                            Icon(Icons.Rounded.SaveAlt, stringResource(R.string.layer_export))
-                        }
                         IconButton(onClick = { deleting = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.delete))
                         }
+                        // One button for the two that save them elsewhere: with a fifth, a narrow phone has no room to say how many are picked.
+                        MoreMenu(
+                            listOf(
+                                MoreItem(R.string.extract_picked, Icons.Rounded.LibraryAdd, enabled = pickedRows.isNotEmpty()) { extracting = pickedRows },
+                                MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { exportingRows = pickedRows },
+                            ),
+                        )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 )
@@ -541,6 +548,16 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 }) { Text(stringResource(R.string.move_anyway)) }
             },
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    extracting?.let { fids ->
+        ExtractDialog(
+            graph, layer, fids = fids,
+            onRan = {
+                picked = emptySet()
+                loads++
+            },
+            onDismiss = { extracting = null },
         )
     }
     exportingRows?.let { fids ->

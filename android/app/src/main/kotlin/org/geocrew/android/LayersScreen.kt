@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LinearScale
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
@@ -337,6 +338,8 @@ fun LayersScreen(
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     var filtering by remember { mutableStateOf<LayerInfo?>(null) }
+    // The layer whose filtered features to save as a layer of their own.
+    var extracting by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
     var leads by remember { mutableStateOf(false) }
     // Whether the project shares with a team at all: a range set on a shared layer stays on this phone.
@@ -540,6 +543,7 @@ fun LayersScreen(
                                 MoreItem(R.string.layer_filter_clear, Icons.Rounded.FilterAltOff) {
                                     display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", "") })
                                 }.takeIf { layer.filter != null },
+                                MoreItem(R.string.extract_filtered, Icons.Rounded.LibraryAdd) { extracting = layer }.takeIf { layer.filter != null },
                             ) + listOf(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
@@ -1105,6 +1109,9 @@ fun LayersScreen(
             filtering = null
             display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
         }
+    }
+    extracting?.let { layer ->
+        ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null })
     }
     styling?.let { layer ->
         // The layer's features, for the values a categorized style colours.

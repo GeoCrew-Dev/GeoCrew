@@ -59,6 +59,7 @@ A vector layer's ⋮ has:
 | **Style** | Colour, size, colouring by value, labels; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |
+| **Save filtered as layer** | Only while the layer has a filter; see "Filter" below |
 | **Move up**, **Move down** | Changes the order |
 | **Move to group** | Puts it in a group or takes it out |
 | **Export** | Exports this one layer to a file; see chapter 8 |
@@ -143,6 +144,8 @@ To see only one kind of feature, such as points where the lithology is limestone
 4. Tap **Filter**.
 
 Once set, the layer's row shows something like **Filter: Lithology is limestone** after the count. To take it off, tap ⋮ → **Clear filter**.
+
+To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered as layer**, give it a name (left empty, it is the layer's name and "_Extract features") and tap **Run**. The new layer has the same fields, coordinate system and style, and the photos go along; the first layer stays as it is, and from then on each is edited by itself. It also works while the layer has unsaved edits: what was last saved goes, and it says so. With no filter set, use **Analysis** → **Shapes** → **Extract features** and fill in the condition there; for just a few features, pick them in the attribute table (chapter 7). In a team's online project where you may keep only your own features, teammates' do not go along, and it says how many.
 
 - **is not** also keeps features where the field is empty: "is not limestone" includes features with no lithology filled in.
 - **contains** doesn't care about capital letters.

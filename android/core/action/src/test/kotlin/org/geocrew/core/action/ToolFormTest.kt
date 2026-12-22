@@ -314,4 +314,54 @@ class ToolFormTest {
         assertEquals(false, of("""{"layer": "点_2383", "estimate": "true"}""").estimate, "text is no flag")
         assertEquals(false, of("""{"layer": "点_2383"}""").estimate)
     }
+
+    // As analysis.extract has them: a condition on a layer's features, and features picked by hand that no form asks for.
+    private val extract = spec(
+        """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+            "layer": {"type": "string", "x-layer": "vector"},
+            "filter": {"type": "string", "x-filter-of": "layer"},
+            "fids": {"type": "array", "items": {"type": "integer"}, "x-hidden": true},
+            "name": {"type": "string"}}}""",
+    )
+
+    @Test
+    fun aConditionIsAlwaysAskedForAndGoesWithItsLayer() {
+        val form = ToolForm(extract, layers)
+        assertEquals(listOf("layer", "filter", "name"), form.slots.map { it.name }, "what is hidden is not asked")
+        val slot = form.slots[1] as ToolForm.FilterSlot
+        val start = form.start()
+        assertEquals("断层", start["layer"])
+        assertNull(start["filter"], "none is guessed")
+        assertEquals(Problem.MISSING, form.problem(slot, start))
+        assertNull(form.params(start), "with nothing said, there is nothing to run")
+        assertEquals(listOf(FormField("名称", false), FormField("倾角", true)), form.fieldsOf(slot, start))
+        assertEquals(emptyList(), form.fieldsOf(slot, emptyMap()))
+
+        val steep = form.put(start, "filter", "\"倾角\" > 60")
+        assertEquals("""{"layer":"断层","filter":"\"倾角\" > 60"}""", form.params(steep).toString())
+        assertEquals("\"倾角\" > 60", form.put(steep, "name", "陡的")["filter"], "another slot leaves it")
+        assertEquals("\"倾角\" > 60", form.put(steep, "layer", "断层")["filter"], "so does the same layer")
+        val moved = form.put(steep, "layer", "野外点")
+        assertNull(moved["filter"], "野外点 has no 倾角")
+        assertNull(form.params(moved))
+    }
+
+    @Test
+    fun whatIsGivenIsNotAskedForAndGoesAlong() {
+        val fids = Json.parseToJsonElement("[3, 5]")
+        // One picked by hand and named with a comma, of a layer this form is not even told of.
+        val form = ToolForm(extract, emptyList(), mapOf("layer" to JsonPrimitive("样品, 第二批"), "filter" to null, "fids" to fids))
+        assertEquals(listOf("name"), form.slots.map { it.name })
+        assertEquals("""{"layer":"样品, 第二批","fids":[3,5]}""", form.params(form.start()).toString(), "what is given as null is left out")
+        assertEquals("""{"layer":"样品, 第二批","fids":[3,5],"name":"选的"}""", form.params(form.put(form.start(), "name", " 选的 ")).toString())
+        assertNull(Schema.check(extract.params, form.params(form.start())!!))
+    }
+
+    @Test
+    fun aToolSaysThatOnlySavedFeaturesWentAlong() {
+        val said = ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "left_out": 2, "why": "teammate", "saved_only": true}"""), JsonObject(emptyMap()))
+        assertEquals(true, said.savedOnly)
+        assertEquals(2 to ToolResult.TEAMMATE, said.leftOut to said.why)
+        assertEquals(false, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "saved_only": "true"}"""), JsonObject(emptyMap())).savedOnly)
+    }
 }

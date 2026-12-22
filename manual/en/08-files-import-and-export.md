@@ -206,7 +206,7 @@ GeoCrew draws rasters itself. If the file is damaged in the middle (for example 
 ### Exporting only some features
 
 - **What the map shows**: when exporting the whole project or one layer, there are two choices above the formats, **All of it** and **What the map shows**. Pick the second to export only the features you can see on the map screen now: points on the screen, lines and areas with some part on the screen, or areas that cover the whole screen. When exporting from the **Layers** page, it uses what the screen showed when you last left the map; if you haven't opened the map yet, this choice isn't there. When the map is turned, the area goes by the screen's four corners, so it takes in a little more than you see.
-- **Rows picked in the attribute table**: in the attribute table, long-press to pick a few rows, tap **Export** in the top bar, then tap a format. Only the picked rows are exported.
+- **Rows picked in the attribute table**: in the attribute table, long-press to pick a few rows, tap ⋮ → **Export** in the top bar, then tap a format. Only the picked rows are exported.
 - If the layer has a filter (chapter 6), only the features that match it are exported.
 - If the filter or the part you chose leaves out every feature, you see **There is nothing to export** and no file is made.
 - This works for every format. GeoCrew first copies these features into a temporary project, exports that as usual, then deletes it. The original project is not touched.

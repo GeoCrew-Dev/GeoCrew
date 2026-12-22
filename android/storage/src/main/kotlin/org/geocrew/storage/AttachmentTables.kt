@@ -40,6 +40,13 @@ internal object AttachmentTables {
     /** The mapping table of the layer whose id is [layerId]. */
     fun mapping(layerId: String): String = "geocrew_attachments_" + layerId.replace("-", "")
 
+    /** The fids of the features of the layer whose id is [layerId] that have any attachment. */
+    fun holders(dataset: VectorDataset, layerId: String): Set<Long> {
+        val map = mapping(layerId)
+        if (!exists(dataset, map)) return emptySet()
+        return rows(dataset, "SELECT DISTINCT (base_id + 0) AS holder FROM ${id(map)}").mapNotNullTo(HashSet()) { it["holder"]?.toDoubleOrNull()?.toLong() }
+    }
+
     /** Feature [fid]'s attachments in the layer whose id is [layerId], in their order. */
     fun of(dataset: VectorDataset, layerId: String, fid: Long): List<Attachment> {
         val map = mapping(layerId)

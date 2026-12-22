@@ -49,10 +49,12 @@ class AnalysisActions(private val workspace: Workspace) {
 
     private fun run(id: String, p: JsonObject): ActionResult {
         val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
+        var savedOnly = false
         for (key in LAYER_KEYS) {
             val layer = (p[key] as? JsonPrimitive)?.contentOrNull ?: continue
             if (project.layers.none { it.name == layer }) return ActionResult.Failed(NO_LAYER, "there is no layer $layer")
-            if (workspace.editing.isModified(layer)) return ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
+            // Taking features out as they are saved needs no saving first; it says that it did ([ToolResult.SAVED_ONLY]).
+            if (workspace.editing.isModified(layer)) if (id == EXTRACT) savedOnly = true else return ActionResult.Failed(UNSAVED, "save or discard the edits of $layer first")
         }
         (p["raster"] as? JsonPrimitive)?.contentOrNull?.let { raster ->
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
@@ -313,6 +315,13 @@ class AnalysisActions(private val workspace: Workspace) {
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
                     reprojectLayer(project, layer, srs, p.text("name") ?: "${layer}_$code").also { estimate = it.estimate }.made
                 }
+                EXTRACT -> {
+                    val layer = p.getValue("layer").jsonPrimitive.content
+                    val fids = (p["fids"] as? JsonArray)?.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
+                    val condition = p.text("filter")
+                    if (condition == null && fids == null) return ActionResult.Failed(NO_CONDITION, "filter or fids says which features")
+                    extractLayer(project, layer, condition, fids, p.text("name") ?: "${layer}_extract", workspace.isOnline(project.name))
+                }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     splitByFieldLayers(project, layer, p.getValue("field").jsonPrimitive.content, p.text("name") ?: layer)
@@ -401,6 +410,8 @@ class AnalysisActions(private val workspace: Workspace) {
             }
         } catch (e: BadFilter) {
             return ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
+        } catch (e: BadCondition) {
+            return ActionResult.Failed(BAD_CONDITION, e.message ?: "bad condition")
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
@@ -454,8 +465,8 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
-        val estimated = if (estimate) mapOf(ToolResult.ESTIMATE to JsonPrimitive(true)) else emptyMap()
-        return ActionResult.Done(JsonObject(workspace.about() + result(made) + estimated))
+        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
+        return ActionResult.Done(JsonObject(workspace.about() + result(made) + said))
     }
 
     private class Tool(override val spec: ActionSpec, private val body: (JsonObject) -> ActionResult) : Action {
@@ -502,6 +513,7 @@ class AnalysisActions(private val workspace: Workspace) {
         const val GRID = "analysis.grid"
         const val SINGLE_PARTS = "analysis.single_parts"
         const val SPLIT_BY_FIELD = "analysis.split_by_field"
+        const val EXTRACT = "analysis.extract"
         const val REPROJECT = "analysis.reproject"
         const val PARALLEL = "analysis.parallel"
         const val CHECK_GEOMETRY = "analysis.check_geometry"
@@ -631,12 +643,31 @@ class AnalysisActions(private val workspace: Workspace) {
         /** A layer's filter lets none of its saved features through. */
         const val FILTERED_OUT = "filtered_out"
 
+        /** Nothing says which features to take. */
+        const val NO_CONDITION = "no_condition"
+
+        /** The condition for the features to take cannot be used. */
+        const val BAD_CONDITION = "bad_condition"
+
+        /** No feature meets the condition. */
+        const val NONE_MEET = "none_meet"
+
+        /** The layer, or what was picked of it, was never saved. */
+        const val NONE_SAVED = "none_saved"
+
+        /** The team lets no phone keep anything of the layer. */
+        const val NOT_KEPT = "not_kept"
+
+        /** The team lets this member keep only their own features, and these are all teammates'. */
+        const val TEAMMATES = "teammates"
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
             ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
+            NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -979,6 +1010,22 @@ class AnalysisActions(private val workspace: Workspace) {
                     "field": {"type": "string", "x-field-of": "layer"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "采样点", "field": "岩性"}""",
+            ),
+            spec(
+                EXTRACT, "Extract features",
+                "Adds a layer made like [layer] (its fields, geometry type, CRS and style) with the saved features of [layer] that " +
+                    "meet [filter], an SQLite expression on its fields as a layer's filter is (\"岩性\" = '灰岩'), and are among [fids], " +
+                    "each where given and one of them at least, with their values and photos, named [name] (numbered when taken; the " +
+                    "layer's name and _extract unless given). [layer] stays as it is and may have unsaved edits: its features go as " +
+                    "they were saved (saved_only says so). Refused (bad_condition) when the layer cannot use [filter] and (none_meet) " +
+                    "when no feature meets it. In a team's online project only the features the member may keep go: teammates' are " +
+                    "left out, unless keep_rows is all",
+                """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+                    "layer": {"type": "string", "x-layer": "vector"},
+                    "filter": {"type": "string", "x-filter-of": "layer"},
+                    "fids": {"type": "array", "items": {"type": "integer"}, "x-hidden": true},
+                    "name": {"type": "string"}}}""",
+                """{"layer": "采样点", "filter": "\"岩性\" = '灰岩'", "name": "灰岩采样点"}""",
             ),
             spec(
                 CHECK_GEOMETRY, "Check geometry",
@@ -1422,7 +1469,7 @@ class AnalysisActions(private val workspace: Workspace) {
             SIMPLIFY to GEOMETRY, SMOOTH to GEOMETRY, DENSIFY to GEOMETRY,
             CENTRES to GEOMETRY, AREA_TO_LINE to GEOMETRY, LINE_TO_AREA to GEOMETRY, POINTS_TO_LINE to GEOMETRY,
             VERTICES to GEOMETRY, SPLIT_LINES to GEOMETRY, BOUNDS to GEOMETRY, MOVE to GEOMETRY,
-            THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY,
+            THIESSEN to GEOMETRY, GRID to GEOMETRY, SINGLE_PARTS to GEOMETRY, SPLIT_BY_FIELD to GEOMETRY, EXTRACT to GEOMETRY,
             REPROJECT to GEOMETRY, PARALLEL to GEOMETRY, POINTS_ALONG to GEOMETRY, CHAINAGE to GEOMETRY, SNAP to GEOMETRY, CROSSINGS to GEOMETRY, PUSH to GEOMETRY,
             CHECK_GEOMETRY to CHECK, REPAIR_GEOMETRY to CHECK, FILL_HOLES to CHECK, DROP_SMALL to CHECK, DEDUPE to CHECK,
             FIELD_STATS to STATISTICS, SUMMARIZE to STATISTICS, MEASURE to STATISTICS, NEAREST to STATISTICS, CLUSTER to STATISTICS, ELLIPSE to STATISTICS, LINE_LENGTH to STATISTICS,

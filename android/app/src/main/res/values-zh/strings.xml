@@ -1289,6 +1289,22 @@
     <string name="tool_left_out_one_limb">只有一翼，定不出枢纽</string>
     <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
+    <string name="analysis_extract">提取要素</string>
+    <string name="analysis_param_filter">要满足的条件</string>
+    <string name="analysis_param_fids">选中的要素</string>
+    <string name="extract_filtered">把筛选出的另存为图层</string>
+    <string name="extract_picked">另存为图层</string>
+    <plurals name="extract_picked_title">
+        <item quantity="other">把选中的 %d 个要素另存为图层</item>
+    </plurals>
+    <string name="tool_saved_only">这个图层还有没保存的修改，没有带过去，新图层里是上次保存的内容。</string>
+    <string name="tool_left_out_teammate">是队友的，团队规定你只能留自己的</string>
+    <string name="tool_failed_no_condition">先说要哪些要素：填一个条件</string>
+    <string name="tool_failed_bad_condition">这个条件用不了：看看字段名对不对，文字有没有用单引号括起来</string>
+    <string name="tool_failed_none_meet">没有要素满足这个条件，没有做新图层</string>
+    <string name="tool_failed_none_saved">这些要素还没保存过，先保存图层的修改</string>
+    <string name="tool_failed_not_kept">团队规定这个图层不能留在手机上，所以不能另存</string>
+    <string name="tool_failed_teammates">这些都是队友的要素。团队规定你只能留自己的，所以不能另存</string>
     <string name="analysis_parallel">平行线</string>
     <string name="analysis_param_parallel_metres">离线多远</string>
     <string name="analysis_param_side">顺着线的方向看，画在哪边</string>
