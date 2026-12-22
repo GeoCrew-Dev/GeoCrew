@@ -40,4 +40,25 @@ class DuplicatesTest {
         assertNotEquals(Duplicates.values(mapOf("名称" to JsonPrimitive("3"))), Duplicates.values(mapOf("名称" to JsonPrimitive("3.0"))), "text is as written")
         assertNotEquals(Duplicates.values(mapOf("名称" to JsonPrimitive(""))), Duplicates.values(emptyMap()), "empty text is a value")
     }
+
+    @Test
+    fun aRingOfManyThousandCornersIsComparedWithoutBeingCopiedForEach() {
+        // A lake shore of 20,000 corners, drawn from corner 0 and, the other way round, from corner 7,777.
+        val n = 20_000
+        fun at(k: Int): String { val a = 2 * Math.PI * k / n; return "[${114 + Math.cos(a) / 100},${30 + Math.sin(a) / 100}]" }
+        val one = (0..n).joinToString(",") { at(it % n) }
+        val other = (0..n).joinToString(",") { at((7_777 - it + 2 * n) % n) }
+        assertEquals(
+            Duplicates.shape(g("""{"type": "Polygon", "coordinates": [[$one]]}""")),
+            Duplicates.shape(g("""{"type": "Polygon", "coordinates": [[$other]]}""")),
+        )
+    }
+
+    @Test
+    fun aRingThatPassesItsLowestCornerTwiceIsReadTheSameFromEither() {
+        // Two loops joined at (0, 0): both starts there are lowest, so what comes after them decides.
+        val one = Duplicates.shape(g("""{"type": "Polygon", "coordinates": [[[0, 0], [1, 2], [2, 1], [0, 0], [3, 5], [5, 3], [0, 0]]]}"""))
+        val other = Duplicates.shape(g("""{"type": "Polygon", "coordinates": [[[0, 0], [3, 5], [5, 3], [0, 0], [1, 2], [2, 1], [0, 0]]]}"""))
+        assertEquals(one, other)
+    }
 }

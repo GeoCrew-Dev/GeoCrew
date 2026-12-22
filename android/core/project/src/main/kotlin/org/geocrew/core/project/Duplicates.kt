@@ -48,20 +48,39 @@ object Duplicates {
         val points = (numbers(e) as? List<Any?>).orEmpty().map { it as? List<Double?> ?: return numbers(e) }.toMutableList()
         if (points.size > 1 && points.first() == points.last()) points.removeAt(points.size - 1)
         if (points.isEmpty()) return points
-        val ways = listOf(points, points.reversed())
-        return ways.flatMap { way -> way.indices.map { i -> way.drop(i) + way.take(i) } }.minWith(::compare)
+        val there = lowest(points)
+        val back = lowest(points.reversed())
+        for (i in there.indices) {
+            val c = compare(there[i], back[i])
+            if (c != 0) return if (c < 0) there else back
+        }
+        return there
     }
 
-    private fun compare(a: List<List<Double?>>, b: List<List<Double?>>): Int {
-        for (i in a.indices) {
-            val x = a[i]
-            val y = b[i]
-            for (j in 0 until minOf(x.size, y.size)) {
-                val c = compareValues(x[j], y[j])
-                if (c != 0) return c
-            }
-            if (x.size != y.size) return x.size - y.size
+    // [ring] read from the corner that makes it the lowest, corner by corner, of all its corners: found in one
+    // pass (two starts are run along together, and the one that proves higher skips past what was compared), so a
+    // ring of many thousand corners is not copied once for each of them.
+    private fun lowest(ring: List<List<Double?>>): List<List<Double?>> {
+        val n = ring.size
+        var i = 0
+        var j = 1
+        var same = 0
+        while (i < n && j < n && same < n) {
+            val c = compare(ring[(i + same) % n], ring[(j + same) % n])
+            if (c == 0) { same++; continue }
+            if (c > 0) i += same + 1 else j += same + 1
+            if (i == j) j++
+            same = 0
         }
-        return 0
+        val from = minOf(i, j)
+        return ring.subList(from, n) + ring.subList(0, from)
+    }
+
+    private fun compare(x: List<Double?>, y: List<Double?>): Int {
+        for (j in 0 until minOf(x.size, y.size)) {
+            val c = compareValues(x[j], y[j])
+            if (c != 0) return c
+        }
+        return x.size - y.size
     }
 }

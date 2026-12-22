@@ -75,7 +75,8 @@ fun countInAreasLayer(project: Project, layer: String, areas: String, sum: Strin
     val rows = areaFeatures.mapIndexed { k, a ->
         val values = LinkedHashMap<String, JsonElement>(a.properties.filterKeys { it in names })
         if (isArea(a.geometry)) {
-            val inside = points.filter { (p, _) -> Shapes.inArea(p, a.geometry, boxes[k]) }
+            val rings = Shapes.areas(a.geometry)
+            val inside = points.filter { (p, _) -> Shapes.inAreas(p, rings, boxes[k]) }
             values[countField] = JsonPrimitive(inside.size)
             if (sumField != null) values[sumField] = JsonPrimitive(inside.mapNotNull { it.second }.sum())
             val km2 = square[k]?.div(1e6)

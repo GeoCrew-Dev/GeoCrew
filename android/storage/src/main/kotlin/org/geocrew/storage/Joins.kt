@@ -150,6 +150,7 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
         throw if ("POLYGON" in declared || "GEOMETRY" in declared) NothingToMeasure("$areas has no area with a position") else NotAreas("$areas holds no areas")
     }
     val boxes = areaFeatures.map { Shapes.box(it.geometry) }
+    val rings = areaFeatures.map { Shapes.areas(it.geometry) }
 
     val fields = project.editableFields(layer)
     val kept = fields.map { it.name }.toSet()
@@ -159,7 +160,7 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
     var outside = 0
     val rows = features.indices.mapNotNull { i ->
         val p = at[i]
-        val match = p?.let { point -> areaFeatures.indices.firstOrNull { k -> Shapes.inArea(point, areaFeatures[k].geometry, boxes[k]) } }
+        val match = p?.let { point -> areaFeatures.indices.firstOrNull { k -> Shapes.inAreas(point, rings[k], boxes[k]) } }
         if (Places.positions(features[i].geometry).isEmpty()) noPosition++ else if (match == null) outside++
         if (match == null && matchedOnly) return@mapNotNull null
         val values = match?.let { areaFeatures[it].properties }
