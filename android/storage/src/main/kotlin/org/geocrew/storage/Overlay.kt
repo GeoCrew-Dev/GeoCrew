@@ -64,13 +64,16 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
     val by2 = File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() }
     val made = File.createTempFile("geocrew-clip", ".gpkg").also { it.delete() }
     try {
-        copyOut(project, own, kept.map { it.geometry to it.properties }, work)
+        // GDAL cuts in two what it takes to another CRS across the 180th meridian: there it is given in the areas' CRS.
+        val across = Across180.isOn && srs != areaSrs
+        val shapes = if (across) Crs.transform(kept.map { it.geometry }, srs, areaSrs) else kept.map { it.geometry }
+        copyOut(project, own, kept.mapIndexed { i, f -> shapes[i] to f.properties }, work, srs = if (across) areaSrs else null)
         copyOut(project, by, areas.map { it.geometry to it.properties }, by2, geometry = "GEOMETRY")
-        gdal(clipArgs(work, srs, by2, areaSrs, points, made, "made"))
+        gdal(clipArgs(work, if (across) areaSrs else srs, by2, areaSrs, points, made, "made"))
         if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
         val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
             if (rowCount(ds, "made") == 0L) throw NothingInside("no feature of $layer lies within $area")
-            takeMade(project, ds, "made", name)
+            if (across) takeBack(project, ds, "made", layer, areaSrs, srs, name) else takeMade(project, ds, "made", name)
         }
         return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
     } finally {

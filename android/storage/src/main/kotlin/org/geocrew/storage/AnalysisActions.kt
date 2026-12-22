@@ -69,6 +69,11 @@ class AnalysisActions(private val workspace: Workspace) {
         (p["raster"] as? JsonPrimitive)?.contentOrNull?.let { raster ->
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
         }
+        val layers = LAYER_KEYS.mapNotNull { (p[it] as? JsonPrimitive)?.contentOrNull }
+        return Across180.within(project, layers) { made(project, id, p, savedOnly) }
+    }
+
+    private fun made(project: Project, id: String, p: JsonObject, savedOnly: Boolean): ActionResult {
         var estimate = false
         val made = try {
             when (id) {
