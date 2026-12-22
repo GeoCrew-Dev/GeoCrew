@@ -302,7 +302,7 @@ When the file is moved or deleted, the raster says **File not found**.
 
 With **Hillshade** picked, tap the raster's row to unfold it: under the opacity is **Light from**. **All sides** to start with; or pick one of eight directions such as north-west, north or north-east to light it only from there. When looking for linear structures, try a few directions: ridges, faults and joints at right angles to the light stand out most.
 
-With **Relief** picked, unfold the row: under the opacity is **Colours, low to high**. **Terrain** to start with (green, yellow, brown, white); "blue to red" goes from dark blue low down through pale yellow to dark red high up, good for ground with little relief; **Earth** is one colour, pale low down and dark high up.
+With **Relief** picked, unfold the row: under the opacity is **Colours, low to high**. **Terrain** to start with (green, yellow, brown, white); **Blue to red** goes from dark blue low down through pale yellow to dark red high up, good for ground with little relief; **Earth** is one colour, pale low down and dark high up.
 
 Below that is **Bands at heights**: **None: the colours run smoothly** to start with. Tap **Set** on the right and fill in the heights to split at, such as "500, 1000, 1500" (in metres, separated by commas or spaces, in any order, at most 12). After saving, the map is coloured by band: one colour below 500 m, one from 500 to 1000 m, and so on, and one above 1500 m; the bands' colours are taken evenly along the ramp picked above, from low to high. This way the colours go by fixed heights, and two neighbouring DEMs with the same bands match up. To go back to smooth colours, open **Set**, clear the numbers and save.
 

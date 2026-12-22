@@ -173,7 +173,7 @@ internal class Exports(private val dir: File) {
                     val layer = layers[i]
                     val store = project.target(layer.name).store
                     val nameField = Kml.nameField(layer, store.fields.map { it.name })
-                    val features = store.features()
+                    val features = store.packed()
                     val rgb = "#" + described[i].color.removePrefix("#").take(6)
                     val moved = Crs.transform(features.map { it.geometry }, layer.srs ?: srs, srs)
                     for ((feature, geometry) in features.zip(moved)) {
