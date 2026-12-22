@@ -21,10 +21,12 @@ object Filters {
     /**
      * The expression for [simple]; [numeric] says whether a field holds
      * numbers, so that a number is compared as a number there. Each condition
-     * stands alone in it, so joining them changes none of them. A value of a
-     * text field that is a number compares as a number with [Op.GREATER] and
-     * [Op.LESS], an empty value as no number. [Op.NOT_EQUALS] keeps the
-     * features with no value, as a field worker reading "not limestone" expects.
+     * stands alone in it, so joining them changes none of them. In a text
+     * field a value that is a number compares as a number with [Op.GREATER]
+     * and [Op.LESS], and one that is not ("<0.05", 未检出, 12D, nothing) is
+     * neither greater nor less, where SQLite's CAST alone would take it for 0
+     * or for the number it starts with. [Op.NOT_EQUALS] keeps the features
+     * with no value, as a field worker reading "not limestone" expects.
      */
     fun sql(simple: Simple, numeric: (String) -> Boolean = { false }): String {
         require(simple.conditions.isNotEmpty()) { "a filter needs a condition" }
@@ -44,14 +46,14 @@ object Filters {
                 when {
                     number == null -> "$f $sign ${text(c.value)}"
                     numeric -> "$f $sign $number"
-                    else -> "CAST(NULLIF(trim($f), '') AS REAL) $sign $number"
+                    // The text is a number when it equals what it casts to: SQLite then compares the two as numbers.
+                    else -> "(CAST(trim($f) AS REAL) = trim($f) AND CAST(trim($f) AS REAL) $sign $number)"
                 }
             }
             Op.EMPTY -> "($f IS NULL OR trim($f) = '')"
         }
     }
 
-    /** What [sql] wrote, read back; null for an expression it does not write, which is then edited as text. */
     /**
      * The names in double quotes in [sql], as SQLite reads them: a doubled
      * quote is one quote, and a double quote inside a text in single quotes
@@ -89,6 +91,7 @@ object Filters {
         return names
     }
 
+    /** What [Filters.sql] wrote, read back; null for an expression it does not write, which is then edited as text. */
     fun parse(sql: String): Simple? {
         var rest = sql.trim()
         val conditions = ArrayList<Condition>()
@@ -136,7 +139,7 @@ object Filters {
         Regex("^$NAME LIKE '%((?:[^']|'')*)%' ESCAPE '\\\\'") to { m ->
             Condition(unname(m.groupValues[1]), Op.CONTAINS, unlike(untext(m.groupValues[2])))
         },
-        Regex("^CAST\\(NULLIF\\(trim\\($NAME\\), ''\\) AS REAL\\) ([<>]) $NUMBER") to { m ->
+        Regex("^\\(CAST\\(trim\\($NAME\\) AS REAL\\) = trim\\(\"\\1\"\\) AND CAST\\(trim\\(\"\\1\"\\) AS REAL\\) ([<>]) $NUMBER\\)") to { m ->
             Condition(unname(m.groupValues[1]), if (m.groupValues[2] == ">") Op.GREATER else Op.LESS, m.groupValues[3])
         },
         Regex("^$NAME (=|<|>) (?:$TEXT|$NUMBER)") to { m ->
