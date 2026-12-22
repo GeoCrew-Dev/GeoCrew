@@ -38,6 +38,18 @@ object Parts {
         }
     }
 
+    /**
+     * What there is of [kind] ([Shapes.kind]) in [geometry]: itself when it is
+     * that, else those of a collection's parts that are, as one shape; null
+     * when nothing is. What two areas have in common where they only touch is
+     * a line or a point, and no part of either.
+     */
+    fun only(kind: String, geometry: JsonObject?): JsonObject? {
+        if (Shapes.kind(geometry) == kind) return geometry
+        val parts = single(geometry).filter { Shapes.kind(it) == kind }
+        return if (parts.size < 2) parts.firstOrNull() else shape("Multi${type(parts[0])}", JsonArray(parts.map { it.getValue("coordinates") }))
+    }
+
     /** The geometry type (as GeoPackage names it) of a layer of [declared] taken apart: MULTIPOLYGON becomes POLYGON, and so on. */
     fun singleType(declared: String?): String = when (val d = declared?.uppercase().orEmpty()) {
         "MULTIPOINT" -> "POINT"
