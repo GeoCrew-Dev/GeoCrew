@@ -245,4 +245,77 @@ class ExportFormatsTest {
         assertTrue(root.walkTopDown().none { it.name.startsWith("export-copy-") }, root.walkTopDown().toList().toString())
         assertEquals(5, Json.parseToJsonElement(export("""{"format": "geojson", "layer": "野外点"}""").readText()).jsonObject.getValue("features").jsonArray.size)
     }
+
+    // What a DXF holds, read back: each entity's layer, kind (AcDbPoint, ...), text and geometry.
+    private data class Drawn(val layer: String, val kind: String, val text: String?, val geometry: JsonObject)
+
+    private fun drawn(dxf: File): List<Drawn> = VectorDataset.open(dxf.path, update = false, wal = false).use { ds ->
+        Json.parseToJsonElement(ds.features("entities")).jsonArray.map { it.jsonObject }.map { f ->
+            val p = f.getValue("properties").jsonObject
+            fun text(key: String) = (p[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+            Drawn(text("Layer").orEmpty(), text("SubClasses").orEmpty().substringAfterLast(':'), text("Text"), f.getValue("geometry").jsonObject)
+        }
+    }
+
+    private fun failure(params: String) = (run(Workspace.EXPORT, params) as Outcome.Failed).code
+
+    private fun said(params: String): JsonObject = (run(Workspace.EXPORT, params) as Outcome.Done).output as JsonObject
+
+    @Test
+    fun aProjectGoesOutAsOneDrawingWithALayerForEachOfItsOwn() {
+        val merged = """"format": "dxf", "one_file": true"""
+        // All in one CRS: it is the drawing's too, with no asking.
+        assertEquals(mapOf("野外点" to 2, "断层" to 1, "地块" to 1), drawn(export("{$merged}")).groupingBy { it.layer }.eachCount(), "D001 is a point and its name")
+
+        // One in metres, whose name DXF refuses in part and which then is another's in other letters; its points have heights.
+        run(Workspace.LAYER_CREATE, """{"name": "ZK", "language": "zh", "srs": "EPSG:4547"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "z*k", "language": "zh"}""")
+        for (layer in listOf("ZK", "z*k", "野外点", "断层", "地块")) run(Editing.START, """{"layer": "$layer"}""")
+        run(Editing.ADD, """{"layer": "ZK", "geometry": {"type": "Point", "coordinates": [500000, 3386000]}, "properties": {"点名": "孔{1}\\2\n号 é"}}""")
+        run(Editing.ADD, """{"layer": "ZK", "geometry": {"type": "Point", "coordinates": [500100.25, 3386000.5]}, "properties": {}}""")
+        run(Editing.ADD, """{"layer": "z*k", "geometry": {"type": "Point", "coordinates": [114.0, 30.6]}, "properties": {"点名": "西"}}""")
+        // One no projection takes, one with no place, a line that turns back on itself, an area with a hole and one in two parts.
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 95]}, "properties": {"点名": "填错的"}}""")
+        run(Editing.ADD, """{"layer": "野外点", "properties": {"点名": "没定位的"}}""")
+        run(Editing.ADD, """{"layer": "断层", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.32, 30.6], [114.31, 30.62], [114.3, 30.6]]}, "properties": {"名称": "F2"}}""")
+        run(Editing.ADD, """{"layer": "地块", "geometry": {"type": "Polygon", "coordinates": [[[114.4, 30.6], [114.5, 30.6], [114.5, 30.7], [114.4, 30.6]], [[114.46, 30.61], [114.48, 30.61], [114.48, 30.63], [114.46, 30.61]]]}, "properties": {"名称": "有洞的"}}""")
+        run(Editing.SAVE_ALL)
+        run(Workspace.LAYER_STYLE, """{"layer": "ZK", "style": {"color": "#123456"}}""")
+
+        assertEquals(Workspace.SEVERAL_CRS, failure("{$merged}"), "two CRSs, and none given")
+        val done = said("""{$merged, "srs": "EPSG:4547"}""")
+        assertEquals("1", done.getValue("not_in_crs").jsonPrimitive.content)
+        assertEquals("1", done.getValue("no_position").jsonPrimitive.content)
+        val file = File(done.getValue("path").jsonPrimitive.content)
+        assertTrue(file.name.endsWith(".dxf"), file.name)
+        val all = drawn(file)
+        assertEquals(
+            mapOf("野外点 AcDbPoint" to 1, "野外点 AcDbMText" to 1, "断层 AcDbPolyline" to 2, "地块 AcDbHatch" to 2, "ZK AcDbPoint" to 2, "ZK AcDbMText" to 1, "zk 2 AcDbPoint" to 1, "zk 2 AcDbMText" to 1),
+            all.groupingBy { "${it.layer} ${it.kind}" }.eachCount(),
+        )
+        assertEquals(setOf("D001", "孔{1}\\2 号 é", "西"), all.filter { it.kind == "AcDbMText" }.map { it.text }.toSet())
+        fun at(layer: String) = all.first { it.layer == layer && it.kind == "AcDbPoint" }.geometry.getValue("coordinates").jsonArray.take(2).map { it.jsonPrimitive.double }
+        // PROJ's own answer for D001, a coordinate at a time.
+        val d001 = Crs.transform("EPSG:4490", "EPSG:4547", doubleArrayOf(114.3, 30.6))
+        assertEquals(d001[0], at("野外点")[0], 1e-3)
+        assertEquals(d001[1], at("野外点")[1], 1e-3)
+        assertEquals(listOf(500000.0, 3386000.0), at("ZK"), "the layer already in it stays where it was")
+        val hole = all.filter { it.layer == "地块" }.map { it.geometry.getValue("coordinates").jsonArray }.single { it.size == 2 }
+        assertEquals(4, hole[1].jsonArray.size, "the hole is a hole")
+        // GBK, as old CAD programs read it, and the layer's colour on the layer.
+        val text = file.readText(charset("GBK"))
+        assertTrue("ANSI_936" in text && "野外点" in text && "\n420\n${0x123456}\n" in text, text.take(200))
+
+        // What each layer's filter lets through, and what shows on the map.
+        run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": "\"名称\" = 'F2'"}""")
+        assertEquals(1, drawn(export("""{$merged, "srs": "EPSG:4547"}""")).count { it.layer == "断层" })
+        assertEquals(setOf("zk 2"), drawn(export("""{$merged, "srs": "EPSG:4490", "view": [113.99, 30.59, 114.005, 30.601]}""")).map { it.layer }.toSet() - "ZK")
+        run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": ""}""")
+
+        // Only the one no projection takes is left: said as what it is.
+        assertEquals(Workspace.NONE_IN_CRS, failure("""{$merged, "srs": "EPSG:4547", "view": [114.2, 94, 114.4, 96]}"""))
+        assertEquals(Workspace.NOTHING_TO_EXPORT, failure("""{$merged, "srs": "EPSG:4547", "view": [10, 10, 11, 11]}"""))
+        assertTrue(File(root, "导出").list()!!.none { it.startsWith(".") }, "nothing half-written stays")
+        assertTrue(run(Workspace.EXPORT, """{"format": "dxf", "layer": "ZK", "one_file": true}""") !is Outcome.Done, "one layer is one file already")
+    }
 }
