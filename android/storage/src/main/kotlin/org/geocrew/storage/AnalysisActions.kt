@@ -28,7 +28,17 @@ import org.geocrew.core.project.Lines
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Offsets
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Voronoi
+
+/**
+ * What a tool calls the layer it makes when it is given no name: by the
+ * layer (or raster) it comes [of] and the tool, in the phone's language
+ * ("采样点_缓冲区", "samples_buffer"), at most as long as a name may be.
+ * Named here alone: the app gives a name only when the user typed one.
+ */
+private fun named(of: String, tool: String, english: String): String =
+    "${of}_${if (chinese()) AnalysisActions.CHINESE.getValue(tool) else english}".take(ProjectFormat.MAX_NAME)
 
 /**
  * The analysis tools (ADR 0017): each makes a new layer of the open project
@@ -68,7 +78,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
-                    bufferLayer(project, layer, metres, p.text("name") ?: "${layer}_buffer")
+                    bufferLayer(project, layer, metres, p.text("name") ?: named(layer, id, "buffer"))
                 }
                 CLIP, ERASE, INTERSECT, UNION -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -79,19 +89,19 @@ class AnalysisActions(private val workspace: Workspace) {
                         INTERSECT -> ::intersectLayer
                         else -> ::unionLayer
                     }
-                    tool(project, layer, area, p.text("name") ?: "${layer}_${id.substringAfter('.')}")
+                    tool(project, layer, area, p.text("name") ?: named(layer, id, "${id.substringAfter('.')}"))
                 }
                 MERGE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val other = p.getValue("other").jsonPrimitive.content
                     if (layer == other) return ActionResult.Failed(SAME_LAYER, "a layer cannot be merged with itself")
-                    mergeLayers(project, layer, other, p.text("name") ?: "${layer}_merge")
+                    mergeLayers(project, layer, other, p.text("name") ?: named(layer, id, "merge"))
                 }
                 LOCATION_JOIN -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val area = p.getValue("area").jsonPrimitive.content
                     val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    locationJoinLayer(project, layer, area, p.text("name") ?: "${layer}_join", matchedOnly)
+                    locationJoinLayer(project, layer, area, p.text("name") ?: named(layer, id, "join"), matchedOnly)
                 }
                 FIELD_JOIN -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -99,7 +109,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     val matchedOnly = (p["matched_only"] as? JsonPrimitive)?.booleanOrNull ?: false
                     fieldJoinLayer(
                         project, layer, p.getValue("field").jsonPrimitive.content, other, p.getValue("other_field").jsonPrimitive.content,
-                        p.text("name") ?: "${layer}_join", matchedOnly,
+                        p.text("name") ?: named(layer, id, "join"), matchedOnly,
                     )
                 }
                 SIMPLIFY, DENSIFY -> {
@@ -109,35 +119,35 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
                     val tool = if (id == SIMPLIFY) ::simplifyLayer else ::densifyLayer
-                    tool(project, layer, metres, p.text("name") ?: "${layer}_${id.substringAfter('.')}")
+                    tool(project, layer, metres, p.text("name") ?: named(layer, id, "${id.substringAfter('.')}"))
                 }
                 SMOOTH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val times = (p["times"] as? JsonPrimitive)?.intOrNull ?: 2
                     if (times !in 1..Lines.MAX_SMOOTH_TIMES) return ActionResult.Failed(OUT_OF_RANGE, "times is 1 to ${Lines.MAX_SMOOTH_TIMES}")
-                    smoothLayer(project, layer, times, p.text("name") ?: "${layer}_smooth")
+                    smoothLayer(project, layer, times, p.text("name") ?: named(layer, id, "smooth"))
                 }
                 CENTRES -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val onFeature = (p["on_feature"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    centresLayer(project, layer, onFeature, p.text("name") ?: "${layer}_centres")
+                    centresLayer(project, layer, onFeature, p.text("name") ?: named(layer, id, "centres"))
                 }
                 AREA_TO_LINE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    edgesLayer(project, layer, p.text("name") ?: "${layer}_lines")
+                    edgesLayer(project, layer, p.text("name") ?: named(layer, id, "lines"))
                 }
                 LINE_TO_AREA -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    ringsLayer(project, layer, p.text("name") ?: "${layer}_areas")
+                    ringsLayer(project, layer, p.text("name") ?: named(layer, id, "areas"))
                 }
                 POINTS_TO_LINE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    pointsToLineLayer(project, layer, p.text("order_by"), p.text("group_by"), p.text("name") ?: "${layer}_line")
+                    pointsToLineLayer(project, layer, p.text("order_by"), p.text("group_by"), p.text("name") ?: named(layer, id, "line"))
                 }
                 VERTICES -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val endsOnly = (p["ends_only"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    verticesLayer(project, layer, endsOnly, p.text("name") ?: "${layer}_vertices")
+                    verticesLayer(project, layer, endsOnly, p.text("name") ?: named(layer, id, "vertices"))
                 }
                 SPLIT_LINES -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -153,7 +163,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     val points = p.text("points")
                     if (how == SPLIT_POINTS && points == null) return ActionResult.Failed(NOT_PICKED, "points names the layer of points to cut at")
-                    splitLinesLayer(project, layer, how, metres, points, within, p.text("name") ?: "${layer}_split")
+                    splitLinesLayer(project, layer, how, metres, points, within, p.text("name") ?: named(layer, id, "split"))
                 }
                 BOUNDS -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -162,7 +172,7 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Failed(OUT_OF_RANGE, "how is box, rotated, hull or circle")
                     }
                     val whole = (p["whole"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    boundsLayer(project, layer, how, whole, p.text("name") ?: "${layer}_$how")
+                    boundsLayer(project, layer, how, whole, p.text("name") ?: named(layer, id, "$how"))
                 }
                 MOVE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -177,11 +187,11 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(degrees >= -360 && degrees <= 360)) return ActionResult.Failed(OUT_OF_RANGE, "degrees is -360 to 360")
                     if (!(scale > 0 && scale <= MAX_SCALE)) return ActionResult.Failed(OUT_OF_RANGE, "scale is more than 0 and at most $MAX_SCALE")
                     val aboutLayer = (p["about_layer"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    moveLayer(project, layer, east, north, degrees, scale, aboutLayer, p.text("name") ?: "${layer}_moved")
+                    moveLayer(project, layer, east, north, degrees, scale, aboutLayer, p.text("name") ?: named(layer, id, "moved"))
                 }
                 THIESSEN -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    thiessenLayer(project, layer, p.text("name") ?: "${layer}_thiessen")
+                    thiessenLayer(project, layer, p.text("name") ?: named(layer, id, "thiessen"))
                 }
                 GRID -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -189,11 +199,11 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(metres >= MIN_METRES && metres <= MAX_BUFFER_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is at least $MIN_METRES and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
-                    gridLayer(project, layer, metres, p.text("name") ?: "${layer}_grid")
+                    gridLayer(project, layer, metres, p.text("name") ?: named(layer, id, "grid"))
                 }
                 SINGLE_PARTS -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    singlePartsLayer(project, layer, p.text("name") ?: "${layer}_single")
+                    singlePartsLayer(project, layer, p.text("name") ?: named(layer, id, "single"))
                 }
                 PARALLEL -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -203,15 +213,15 @@ class AnalysisActions(private val workspace: Workspace) {
                     }
                     val side = p.text("side") ?: SIDE_BOTH
                     if (side !in listOf(SIDE_LEFT, SIDE_RIGHT, SIDE_BOTH)) return ActionResult.Failed(OUT_OF_RANGE, "side is left, right or both")
-                    parallelLayer(project, layer, metres, side, p.text("name") ?: "${layer}_parallel")
+                    parallelLayer(project, layer, metres, side, p.text("name") ?: named(layer, id, "parallel"))
                 }
                 CHECK_GEOMETRY -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    checkGeometryLayer(project, layer, p.text("name") ?: "${layer}_problems")
+                    checkGeometryLayer(project, layer, p.text("name") ?: named(layer, id, "problems"))
                 }
                 REPAIR_GEOMETRY -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    repairGeometryLayer(project, layer, p.text("name") ?: "${layer}_valid")
+                    repairGeometryLayer(project, layer, p.text("name") ?: named(layer, id, "valid"))
                 }
                 FILL_HOLES, DROP_SMALL -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -219,8 +229,8 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (below != null && !(below > 0 && below <= MAX_AREA_SQUARE_METRES) || below == null && id == DROP_SMALL) {
                         return ActionResult.Failed(OUT_OF_RANGE, "below is more than 0 and at most ${MAX_AREA_SQUARE_METRES.toInt()} m²")
                     }
-                    if (id == FILL_HOLES) fillHolesLayer(project, layer, below, p.text("name") ?: "${layer}_filled")
-                    else dropSmallAreasLayer(project, layer, below!!, p.text("name") ?: "${layer}_large")
+                    if (id == FILL_HOLES) fillHolesLayer(project, layer, below, p.text("name") ?: named(layer, id, "filled"))
+                    else dropSmallAreasLayer(project, layer, below!!, p.text("name") ?: named(layer, id, "large"))
                 }
                 FIELD_STATS -> {
                     val stats = fieldStatsOf(project, p.getValue("layer").jsonPrimitive.content, p.getValue("field").jsonPrimitive.content)
@@ -235,13 +245,13 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Done(JsonObject(workspace.about() + classes(fieldStatsOf(project, layer, field, MAX_COUNTED_CLASSES))))
                     }
                     val area = p.text("area") ?: return ActionResult.Failed(NOT_PICKED, "area names the layer of areas to count in")
-                    countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: "${area}_counts")
+                    countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: named(area, id, "counts"))
                 }
                 NEAREST -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val other = p.getValue("other").jsonPrimitive.content
                     if (layer == other) return ActionResult.Failed(SAME_LAYER, "a layer's nearest is looked for in another layer")
-                    nearestLayer(project, layer, other, p.text("name") ?: "${layer}_nearest")
+                    nearestLayer(project, layer, other, p.text("name") ?: named(layer, id, "nearest"))
                 }
                 CLUSTER -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -249,7 +259,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     val least = (p["least"] as? JsonPrimitive)?.intOrNull ?: 3
                     if (!(metres > 0 && metres <= MAX_CLUSTER_METRES)) return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_CLUSTER_METRES.toInt()}")
                     if (least !in 1..MAX_CLUSTER_POINTS) return ActionResult.Failed(OUT_OF_RANGE, "least is 1 to $MAX_CLUSTER_POINTS")
-                    val (made, clusters) = clusterLayer(project, layer, metres, least, p.text("name") ?: "${layer}_clusters")
+                    val (made, clusters) = clusterLayer(project, layer, metres, least, p.text("name") ?: named(layer, id, "clusters"))
                     return ActionResult.Done(
                         JsonObject(workspace.about() + result(made) + (ToolResult.FIGURES to JsonObject(mapOf("clusters" to JsonPrimitive(clusters.toString()))))),
                     )
@@ -258,23 +268,23 @@ class AnalysisActions(private val workspace: Workspace) {
                     val metres = p.getValue("metres").jsonPrimitive.double
                     if (!(metres > 0)) return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0")
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    pointsAlongLayer(project, layer, metres, p.text("name") ?: "${layer}_points")
+                    pointsAlongLayer(project, layer, metres, p.text("name") ?: named(layer, id, "points"))
                 }
                 CHAINAGE -> {
                     val metres = p.getValue("metres").jsonPrimitive.double
                     if (!(metres >= 0 && metres.isFinite())) return ActionResult.Failed(OUT_OF_RANGE, "metres is 0 or more")
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    pointAtChainageLayer(project, layer, metres, p.text("name") ?: "${layer}_chainage")
+                    pointAtChainageLayer(project, layer, metres, p.text("name") ?: named(layer, id, "chainage"))
                 }
                 SNAP -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val other = p.getValue("other").jsonPrimitive.content
                     if (layer == other) return ActionResult.Failed(SAME_LAYER, "points are put on another layer's lines")
-                    snapToLineLayer(project, layer, other, p.text("name") ?: "${layer}_on_line")
+                    snapToLineLayer(project, layer, other, p.text("name") ?: named(layer, id, "on_line"))
                 }
                 CROSSINGS -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    lineCrossingsLayer(project, layer, p.text("other")?.takeIf { it != layer }, p.text("name") ?: "${layer}_crossings")
+                    lineCrossingsLayer(project, layer, p.text("other")?.takeIf { it != layer }, p.text("name") ?: named(layer, id, "crossings"))
                 }
                 PUSH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -289,39 +299,39 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Failed(OUT_OF_RANGE, "distance is 0 to ${MAX_PUSH_METRES.toInt()}")
                     }
                     val asLine = (p["as_line"] as? JsonPrimitive)?.booleanOrNull ?: false
-                    pushPointsLayer(project, layer, bearing, bearingField, distance, distanceField, asLine, p.text("name") ?: "${layer}_pushed")
+                    pushPointsLayer(project, layer, bearing, bearingField, distance, distanceField, asLine, p.text("name") ?: named(layer, id, "pushed"))
                 }
                 LINE_LENGTH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val area = p.getValue("area").jsonPrimitive.content
                     if (layer == area) return ActionResult.Failed(SAME_LAYER, "lines are measured in another layer's areas")
-                    lineLengthInAreasLayer(project, layer, area, p.text("name") ?: "${area}_line_length")
+                    lineLengthInAreasLayer(project, layer, area, p.text("name") ?: named(area, id, "line_length"))
                 }
                 ELLIPSE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    ellipseLayers(project, layer, p.text("group_by"), p.text("name") ?: "${layer}_ellipse")
+                    ellipseLayers(project, layer, p.text("group_by"), p.text("name") ?: named(layer, id, "ellipse"))
                 }
                 MEASURE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    measureLayer(project, layer, p.text("name") ?: "${layer}_measured")
+                    measureLayer(project, layer, p.text("name") ?: named(layer, id, "measured"))
                 }
                 DEDUPE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val sameValues = (p["same_values"] as? JsonPrimitive)?.booleanOrNull ?: true
-                    dedupeLayer(project, layer, sameValues, p.text("name") ?: "${layer}_unique")
+                    dedupeLayer(project, layer, sameValues, p.text("name") ?: named(layer, id, "unique"))
                 }
                 REPROJECT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
-                    reprojectLayer(project, layer, srs, p.text("name") ?: "${layer}_$code").also { estimate = it.estimate }.made
+                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code")).also { estimate = it.estimate }.made
                 }
                 EXTRACT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val fids = (p["fids"] as? JsonArray)?.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
                     val condition = p.text("filter")
                     if (condition == null && fids == null) return ActionResult.Failed(NO_CONDITION, "filter or fids says which features")
-                    extractLayer(project, layer, condition, fids, p.text("name") ?: "${layer}_extract", workspace.isOnline(project.name))
+                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"), workspace.isOnline(project.name))
                 }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -331,16 +341,16 @@ class AnalysisActions(private val workspace: Workspace) {
                     val raster = p.getValue("raster").jsonPrimitive.content
                     val interval = p.getValue("interval").jsonPrimitive.double
                     if (!(interval > 0 && interval.isFinite())) return ActionResult.Failed(OUT_OF_RANGE, "interval is more than 0")
-                    contourLayer(project, raster, interval, p.text("field") ?: "elevation", p.text("name") ?: "${raster}_contours")
+                    contourLayer(project, raster, interval, p.text("field") ?: if (chinese()) "高程" else "elevation", p.text("name") ?: named(raster, id, "contours"))
                 }
                 SAMPLE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val raster = p.getValue("raster").jsonPrimitive.content
-                    sampleLayer(project, layer, raster, p.text("field") ?: raster, p.text("name") ?: "${layer}_${raster}")
+                    sampleLayer(project, layer, raster, p.text("field") ?: raster, p.text("name") ?: named(layer, id, "${raster}"))
                 }
                 SLOPE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    slopeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_slope")
+                    slopeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: named(layer, id, "slope"))
                 }
                 PROFILE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -349,11 +359,11 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
-                    profileLayer(project, layer, raster, metres, p.text("field") ?: raster, p.text("name") ?: "${layer}_profile")
+                    profileLayer(project, layer, raster, metres, p.text("field") ?: raster, p.text("name") ?: named(layer, id, "profile"))
                 }
                 ZONAL -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_heights")
+                    zonalLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: named(layer, id, "heights"))
                 }
                 IDW -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -362,11 +372,11 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Failed(OUT_OF_RANGE, "power is from $MIN_IDW_POWER to $MAX_IDW_POWER")
                     }
                     val field = p.getValue("field").jsonPrimitive.content
-                    idwLayer(project, layer, p.getValue("samples").jsonPrimitive.content, field, power, p.text("name") ?: "${layer}_idw")
+                    idwLayer(project, layer, p.getValue("samples").jsonPrimitive.content, field, power, p.text("name") ?: named(layer, id, "idw"))
                 }
                 ROUTE -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    routeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: "${layer}_route")
+                    routeLayer(project, layer, p.getValue("raster").jsonPrimitive.content, p.text("name") ?: named(layer, id, "route"))
                 }
                 APPARENT_DIP -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -374,21 +384,21 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (azimuth == null || !(azimuth >= 0 && azimuth <= 360)) return ActionResult.Failed(OUT_OF_RANGE, "azimuth is from 0 to 360")
                     apparentDipLayer(
                         project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
-                        azimuth, p.text("name") ?: "${layer}_apparent",
+                        azimuth, p.text("name") ?: named(layer, id, "apparent"),
                     )
                 }
                 ATTITUDE_MEAN -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     attitudeMeanLayer(
                         project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
-                        p.text("by"), p.text("name") ?: "${layer}_mean",
+                        p.text("by"), p.text("name") ?: named(layer, id, "mean"),
                     )
                 }
                 FOLD_AXIS -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     foldAxisLayer(
                         project, layer, p.getValue("dip_direction").jsonPrimitive.content, p.getValue("dip").jsonPrimitive.content,
-                        p.text("by"), p.text("name") ?: "${layer}_hinge",
+                        p.text("by"), p.text("name") ?: named(layer, id, "hinge"),
                     )
                 }
                 RELIEF -> {
@@ -397,7 +407,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
-                    reliefLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: "${layer}_relief")
+                    reliefLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: named(layer, id, "relief"))
                 }
                 CLIMB -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -405,7 +415,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     if (!(metres > 0 && metres <= MAX_BUFFER_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "metres is more than 0 and at most ${MAX_BUFFER_METRES.toInt()}")
                     }
-                    climbLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: "${layer}_climb")
+                    climbLayer(project, layer, p.getValue("raster").jsonPrimitive.content, metres, p.text("name") ?: named(layer, id, "climb"))
                 }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
@@ -534,6 +544,63 @@ class AnalysisActions(private val workspace: Workspace) {
         const val SNAP = "analysis.snap_to_line"
         const val CROSSINGS = "analysis.line_crossings"
         const val PUSH = "analysis.bearing_distance"
+
+        /** What each tool that makes a layer is called in Chinese, as in the app's menu: its layer goes by it. */
+        val CHINESE: Map<String, String> = mapOf(
+            BUFFER to "缓冲区",
+            CLIP to "裁剪",
+            ERASE to "擦除",
+            INTERSECT to "相交",
+            UNION to "联合",
+            MERGE to "合并图层",
+            LOCATION_JOIN to "按位置连接",
+            FIELD_JOIN to "按字段连接",
+            SIMPLIFY to "简化",
+            SMOOTH to "平滑",
+            DENSIFY to "加密折点",
+            CENTRES to "转中心点",
+            AREA_TO_LINE to "面转线",
+            LINE_TO_AREA to "线转面",
+            POINTS_TO_LINE to "点连成线",
+            VERTICES to "提取折点",
+            SPLIT_LINES to "切分线",
+            BOUNDS to "外框",
+            MOVE to "平移旋转缩放",
+            THIESSEN to "泰森多边形",
+            GRID to "生成网格",
+            SINGLE_PARTS to "拆成单部分",
+            EXTRACT to "提取要素",
+            REPROJECT to "转换坐标系",
+            PARALLEL to "平行线",
+            CHECK_GEOMETRY to "检查几何",
+            REPAIR_GEOMETRY to "修复几何",
+            FILL_HOLES to "填孔",
+            DROP_SMALL to "去掉小面",
+            DEDUPE to "去重",
+            SUMMARIZE to "分组汇总",
+            MEASURE to "量长度面积到字段",
+            NEAREST to "最近的要素",
+            CLUSTER to "点聚类",
+            ELLIPSE to "标准差椭圆",
+            LINE_LENGTH to "按面算线长",
+            POINTS_ALONG to "沿线等距点",
+            CHAINAGE to "按里程放点",
+            SNAP to "点投到线",
+            CROSSINGS to "线交点",
+            PUSH to "按方位距离推点",
+            CONTOUR to "等高线",
+            SAMPLE to "栅格取值到点",
+            SLOPE to "坡度坡向",
+            PROFILE to "高程剖面",
+            ZONAL to "按面统计高程",
+            CLIMB to "爬升、坡度和步行时间",
+            RELIEF to "点周围的起伏度",
+            IDW to "反距离插值到点",
+            ROUTE to "最省时的步行路线",
+            APPARENT_DIP to "视倾角",
+            ATTITUDE_MEAN to "平均产状",
+            FOLD_AXIS to "褶皱枢纽",
+        )
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
@@ -884,7 +951,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 VERTICES, "Vertices",
                 "Adds a layer of points: the vertices of each saved feature of [layer], heights kept (with [ends_only] only the " +
                     "two ends of each line and the start of each ring), each keeping its feature's values and its place along it " +
-                    "from 1 in field vertex (numbered when taken), named [name] (the layer's name and _vertices unless given). " +
+                    "from 1 in field vertex or 折点号 by the phone's language (numbered when taken), named [name] (the layer's name and _vertices unless given). " +
                     "Refused (too_many) for more than ${Limits.FEATURES} points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
@@ -898,7 +965,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "[metres] from its start, the last one what is left; points where the points of layer [points] that lie within " +
                     "[within] metres of it (5 unless given) come nearest it; segments into one piece for each segment. Measured in " +
                     "metres around the middle of the layer, the cuts on the line as drawn, heights carried along; each piece keeps " +
-                    "its line's values and its place from 1 in field piece (numbered when taken), named [name] (the layer's name and " +
+                    "its line's values and its place from 1 in field piece or 段号 by the phone's language (numbered when taken), named [name] (the layer's name and " +
                     "_split unless given). Refused (no_lines) for a layer with no lines, (not_points) when [points] has none and " +
                     "(too_many) for more than ${Limits.FEATURES} pieces",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
@@ -956,7 +1023,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 GRID, "Grid",
                 "Adds a layer of square cells of [metres] covering the box round the saved features of [layer] from its lower " +
                     "left corner, in metres around the middle of the layer, each with its row (from 1 at the top) and column (from " +
-                    "1 at the left) in fields row and column, named [name] (the layer's name and _grid unless given). Refused " +
+                    "1 at the left) in fields row and column or 行 and 列 by the phone's language, named [name] (the layer's name and _grid unless given). Refused " +
                     "(too_many) for more than ${Limits.FEATURES} cells",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
@@ -977,7 +1044,7 @@ class AnalysisActions(private val workspace: Workspace) {
             spec(
                 PARALLEL, "Parallel lines",
                 "Adds a layer of lines beside each saved line of [layer], [metres] away on [side] looking along it (left, right " +
-                    "or both, both unless given; with both each line gives two features, field side saying which), corners meeting " +
+                    "or both, both unless given; with both each line gives two features, field side (left, right) or 哪一侧 (左, 右) by the phone's language saying which), corners meeting " +
                     "at their mitre and cut across where sharper than ${Offsets.MITRE_LIMIT.toInt()} times the distance, worked out " +
                     "in metres around the middle of the layer, keeping the line's values, named [name] (the layer's name and " +
                     "_parallel unless given). Where a bend is tighter than the distance the new line may cross itself. Refused " +
@@ -1247,7 +1314,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "of them, or each group with one value of field [group_by]) an area: their standard deviational ellipse, " +
                     "its half-axes one standard deviation along and across the direction they spread most, with the group's " +
                     "value, how many points and the half-axes in metres and the long axis's bearing in degrees from north (0 " +
-                    "to 180) in fields named by the phone's language; and that name with _centre, each group's mean centre as " +
+                    "to 180) in fields named by the phone's language; and that name with _centre (_中心 in Chinese), each group's mean centre as " +
                     "a point. Measured in metres around the middle of the layer's points, refused (too_wide) past 500 km; a group " +
                     "of fewer than three points or all on one line gives none and its points are counted (flat), refused (flat) " +
                     "when no group gives one; lines, areas and features with no shape are counted",
@@ -1272,7 +1339,7 @@ class AnalysisActions(private val workspace: Workspace) {
             spec(
                 CONTOUR, "Contours",
                 "Adds a layer of lines: the contours of raster [raster] (a DEM) at every multiple of [interval] of its heights (the " +
-                    "band's scale and offset applied), each with its height in field [field] (elevation unless given), named [name] " +
+                    "band's scale and offset applied), each with its height in field [field] (elevation or 高程 by the phone's language unless given), named [name] " +
                     "(numbered when taken; the raster's name and _contours unless given). Refused (not_heights) for a raster of colours, " +
                     "(no_contours) when no level lies between its lowest and highest heights, and (too_many) when they would come to more " +
                     "than ${Limits.VERTICES} vertices: clip the DEM or take a larger interval",
@@ -1401,7 +1468,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "[layer], of all of them or of each value of field [by], at the middle of them: the poles turned to the side " +
                     "of the axis they lie most along and summed, so steep beds dipping either way of the vertical meet; with the " +
                     "value of [by], the count, the mean dip direction (empty for a level mean) and dip, Fisher's k and alpha95 in " +
-                    "fields count, dip_direction, dip, k and alpha95 (个数, 平均倾向, 平均倾角, K值 and 置信角_度 in Chinese). A level " +
+                    "fields count, dip_direction, dip, k and alpha95 (个数, 平均倾向, 平均倾角, 集中系数 and 置信角_度 in Chinese). A level " +
                     "bed with no dip direction counts. Named [name] (the layer's name and _mean unless given). Points whose fields " +
                     "make no plane (no_value), lines and areas (not_point) and features with no place (empty) are left out and " +
                     "counted. Refused (no_field) for a field the layer lacks, (not_points) for a layer with no points and " +

@@ -68,9 +68,10 @@ fun gridLayer(project: Project, layer: String, metres: Double, name: String): Ma
     if (Grid.count(box, metres) > Limits.FEATURES) throw TooManyVertices(Grid.count(box, metres))
     val cells = Grid.cells(box, metres)!!
     val back = Crs.transform(cells.map { ring(it.ring) }, frame.metric, frame.srs)
-    val fields = listOf(Field("row", FieldType.INTEGER), Field("column", FieldType.INTEGER))
+    val (row, column) = if (chinese()) "行" to "列" else "row" to "column"
+    val fields = listOf(Field(row, FieldType.INTEGER), Field(column, FieldType.INTEGER))
     val rows: List<Pair<JsonObject?, Map<String, JsonElement>>> = cells.indices.filter { back[it] != null }.map { i ->
-        back[i] to mapOf("row" to JsonPrimitive(cells[i].row), "column" to JsonPrimitive(cells[i].column))
+        back[i] to mapOf(row to JsonPrimitive(cells[i].row), column to JsonPrimitive(cells[i].column))
     }
     val added = importRows(project, "POLYGON", frame.srs, fields, rows, name)
     return Made(added, 0, null)

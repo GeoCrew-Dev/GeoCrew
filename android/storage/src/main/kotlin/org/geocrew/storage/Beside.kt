@@ -41,7 +41,7 @@ fun parallelLayer(project: Project, layer: String, metres: Double, side: String,
     }
     val fields = project.target(layer).store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
-    val sideField = if (side == SIDE_BOTH) Shapes.freeName("side", names) else null
+    val sideField = if (side == SIDE_BOTH) Shapes.freeName(if (chinese()) "哪一侧" else "side", names) else null
     val drawn = ArrayList<Pair<Int, String>>()
     val shapes = ArrayList<JsonObject?>()
     for (i in frame.kept.indices) {
@@ -63,7 +63,7 @@ fun parallelLayer(project: Project, layer: String, metres: Double, side: String,
     val rows = drawn.indices.filter { back[it] != null }.map { k ->
         val (i, which) = drawn[k]
         val values: Map<String, JsonElement> = frame.kept[i].properties.filterKeys { it in names }
-        back[k] to (if (sideField != null) values + (sideField to JsonPrimitive(which)) else values)
+        back[k] to (if (sideField != null) values + (sideField to JsonPrimitive(if (!chinese()) which else if (which == SIDE_LEFT) "左" else "右")) else values)
     }
     if (rows.isEmpty()) throw NothingToMeasure("$layer has no line of any length")
     val added = importRows(project, "MULTILINESTRING", frame.srs, fields + listOfNotNull(sideField?.let { Field(it, FieldType.STRING) }), rows, name)

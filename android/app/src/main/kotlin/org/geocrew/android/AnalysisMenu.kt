@@ -82,7 +82,6 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
 import org.geocrew.core.action.Outcome
-import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.Workspace
 
@@ -207,13 +206,12 @@ fun AnalysisDialog(
         formLayers = vectors + rasters.filter { it.single && !it.missing }.map { FormLayer(it.name, FormLayer.Shape.DEM) }
     }
     val shown = formLayers ?: return
-    val tool = stringResource(ToolNames.TOOLS.getValue(spec.id))
     ToolDialog(
         spec = spec,
-        title = title ?: tool,
+        title = title ?: stringResource(ToolNames.TOOLS.getValue(spec.id)),
         layers = shown,
         run = { params ->
-            graph.invoke(spec.id, named(spec, params, tool)).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
+            graph.invoke(spec.id, params).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
         },
         onDismiss = onDismiss,
         label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
@@ -249,15 +247,4 @@ fun ExtractDialog(graph: AppGraph, layer: String, filter: String? = null, fids: 
         ),
         title = if (fids != null) pluralStringResource(R.plurals.extract_picked_title, fids.size, fids.size) else stringResource(R.string.extract_filtered),
     )
-}
-
-// A new layer left without a name is called by its layer and the tool, in the user's language ("采样点_缓冲区"): the
-// action's own names are English. Tools that copy the areas are called by those; splitting names each layer by its value.
-private fun named(spec: ActionSpec, params: JsonObject, title: String): JsonObject {
-    fun text(key: String) = (params[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    if ((spec.params["properties"] as? JsonObject)?.containsKey("name") != true || text("name") != null) return params
-    if (spec.id == AnalysisActions.SPLIT_BY_FIELD) return params
-    val areas = if (spec.id == AnalysisActions.SUMMARIZE || spec.id == AnalysisActions.LINE_LENGTH) text("area") else null
-    val of = areas ?: text("layer") ?: text("raster") ?: return params
-    return JsonObject(params + ("name" to JsonPrimitive("${of}_$title".take(ProjectFormat.MAX_NAME))))
 }

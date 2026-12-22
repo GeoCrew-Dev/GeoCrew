@@ -70,7 +70,7 @@ internal fun middleOf(places: List<Shapes.Xy>, srs: String): JsonObject {
  * [by] (those with no value one group more), at the middle of them, with the
  * value of [by], the number of planes, the mean dip direction (empty for a
  * mean that is level) and dip, Fisher's k and α95 in fields count,
- * dip_direction, dip, k and alpha95 or 个数, 平均倾向, 平均倾角, K值 and 置信角_度
+ * dip_direction, dip, k and alpha95 or 个数, 平均倾向, 平均倾角, 集中系数 and 置信角_度
  * by the phone's language. A level bed with no direction counts. Points whose
  * fields make no plane (no_value), lines and areas (not_point) and features
  * with no place (empty) are left out and counted. Throws [MissingField] for a
@@ -82,7 +82,7 @@ fun attitudeMeanLayer(project: Project, layer: String, dipDirection: String, dip
     val zh = chinese()
     val taken = listOfNotNull(by).toMutableSet()
     fun field(english: String, chinese: String) = Shapes.freeName(if (zh) chinese else english, taken).also { taken += it }
-    val names = listOf(field("count", "个数"), field("dip_direction", "平均倾向"), field("dip", "平均倾角"), field("k", "K值"), field("alpha95", "置信角_度"))
+    val names = listOf(field("count", "个数"), field("dip_direction", "平均倾向"), field("dip", "平均倾角"), field("k", "集中系数"), field("alpha95", "置信角_度"))
     val rows = g.groups.mapCounted { _, (key, members) ->
         val m = Planes.mean(members.map { it.second })
         val values: List<JsonElement> = listOf(
