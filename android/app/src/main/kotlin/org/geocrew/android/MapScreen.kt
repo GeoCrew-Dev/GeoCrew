@@ -84,13 +84,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
-import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Crs
-import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -154,6 +152,8 @@ fun MapScreen(
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
+    // The sheets and dialogs open over the map.
+    val open = remember { OpenSheets() }
     // The feature whose form is open, and what is being done with one.
     val form = remember { SelectedState() }
     LaunchedEffect(form.selected) {
@@ -162,18 +162,12 @@ fun MapScreen(
         val listed = graph.invoke(AttachmentActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) })
         form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
-    // The analysis tool whose form is open.
-    var analysis by remember { mutableStateOf<ActionSpec?>(null) }
-    // The layer whose profile's chart shows over the map.
-    var profile by remember { mutableStateOf<String?>(null) }
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
     // The phone's position: the system asks for permission the first time; no fix is said plainly.
     val noFixText = stringResource(R.string.no_fix)
-    val goToOutsideText = stringResource(R.string.go_to_outside)
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
-    val pictureFailedText = stringResource(R.string.profile_save_failed)
     val attributionText = stringResource(R.string.attribution_tianditu)
     // Whether the map may show where the phone is; granted later, it shows from then on.
     var located by remember { mutableStateOf(mayLocate(context)) }
@@ -204,43 +198,23 @@ fun MapScreen(
             currentFix(context).also { if (it == null) data.failure = noFixText }
         }
     }
-    var leaving by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var goingTo by remember { mutableStateOf(false) }
-    var converting by remember { mutableStateOf(false) }
-    var webLogin by remember { mutableStateOf(false) }
-    // A code from the web console's QR code, brought here by the link.
-    var webLoginCode by remember { mutableStateOf<String?>(null) }
     // Taken by this project's map only, whether it was showing already or opens for it; nothing suspends before it
     // is taken, so clearing the key cannot cancel it.
     LaunchedEffect(graph.webLoginFor) {
         val (forProject, code) = graph.webLoginFor ?: return@LaunchedEffect
         if (forProject != project) return@LaunchedEffect
         graph.webLoginFor = null
-        webLoginCode = code
-        webLogin = true
+        open.webLoginCode = code
+        open.webLogin = true
     }
-    var lan by remember { mutableStateOf(false) }
-    var choosingBasemap by remember { mutableStateOf(false) }
-    var editingToolbar by remember { mutableStateOf(false) }
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
     // Null until the project says which: no basemap shows (or loads) before then.
     var basemapKind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(data.id) { data.id?.let { basemapKind = graph.settings.basemapKind(it) } }
-    // The bookmarks sheet: shown with the project's saved views once read.
-    var bookmarks by remember { mutableStateOf<List<MapBookmark>?>(null) }
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
     val saving = remember { TrackSaving() }
-    var clinometer by remember { mutableStateOf(false) }
-    var lineationMeter by remember { mutableStateOf(false) }
-    var satellites by remember { mutableStateOf(false) }
-    var ai by remember { mutableStateOf(false) }
-    var aiModel by remember { mutableStateOf(false) }
-    var exported by remember { mutableStateOf<File?>(null) }
-    // What of the text the last export in GBK could not hold.
-    var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     val syncFailures = syncTexts()
     val syncedText = stringResource(R.string.team_synced)
     val dissolvedText = stringResource(R.string.sync_archived)
@@ -249,10 +223,6 @@ fun MapScreen(
     val keyCheckText = stringResource(R.string.map_key_check)
     val viewText = stringResource(R.string.conflicts_view)
     val missingFileText = stringResource(R.string.attachment_missing)
-    var exporting by remember { mutableStateOf(false) }
-    // DXF was picked for the whole project, and only what the map shows or not: how it goes out is asked next.
-    var dxfInView by remember { mutableStateOf<Boolean?>(null) }
-    var leftOutText by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
@@ -317,7 +287,7 @@ fun MapScreen(
                         }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) form.selected = zoom.layer to zoom.fid
-                        if (zoom.profile) profile = zoom.layer
+                        if (zoom.profile) open.profile = zoom.layer
                     }
                 }
             }
@@ -596,7 +566,7 @@ fun MapScreen(
     fun requestLeave() {
         when {
             draw.drawing?.vertices?.isNotEmpty() == true -> draw.dropping = true // a shape half drawn is asked about first
-            modified -> leaving = true
+            modified -> open.leaving = true
             else -> edits.once { close() }
         }
     }
@@ -642,7 +612,7 @@ fun MapScreen(
     // A bookmark action; its output is the bookmarks as they now are.
     fun bookmarkAction(action: String, params: JsonObject = JsonObject(emptyMap())) = edits.once {
         when (val outcome = graph.invoke(action, params)) {
-            is Outcome.Done -> bookmarks = listedBookmarks(outcome.output.jsonObject)
+            is Outcome.Done -> open.bookmarks = listedBookmarks(outcome.output.jsonObject)
             else -> data.failure = texts.of(outcome)
         }
     }
@@ -663,7 +633,7 @@ fun MapScreen(
     }
 
     fun goToBookmark(b: MapBookmark) = scope.launch {
-        bookmarks = null
+        open.bookmarks = null
         val position = CameraPosition.Builder().target(LatLng(b.latitude, b.longitude)).zoom(b.zoom).bearing(if (graph.settings.rotationLocked) 0.0 else b.bearing).build()
         mapView.awaitMap().animateCamera(CameraUpdateFactory.newCameraPosition(position))
     }
@@ -877,9 +847,9 @@ fun MapScreen(
         }
         when (val outcome = graph.invoke(Workspace.EXPORT, params)) {
             is Outcome.Done -> {
-                leftOutText = leftOutOfDrawing(context, outcome.output.jsonObject)
-                lostInGbk = unencodableOf(outcome.output.jsonObject)
-                exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
+                open.leftOut = leftOutOfDrawing(context, outcome.output.jsonObject)
+                open.lostInGbk = unencodableOf(outcome.output.jsonObject)
+                open.exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
             }
             else -> data.failure = texts.of(outcome)
         }
@@ -903,14 +873,14 @@ fun MapScreen(
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> adds.pickLayer()
             MapTool.SHOW_ALL -> showAll()
-            MapTool.GO_TO -> goingTo = true
+            MapTool.GO_TO -> open.goingTo = true
             MapTool.NORTH_UP -> northUp()
-            MapTool.BASEMAP -> choosingBasemap = true
+            MapTool.BASEMAP -> open.choosingBasemap = true
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
                 val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, attributionText.takeIf { key != null }, density)
-                lostInGbk = null
-                if (file != null) exported = file else data.failure = screenshotFailedText
+                open.lostInGbk = null
+                if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
             MapTool.LOCK_ROTATION -> graph.settings.lockRotation(!graph.settings.rotationLocked)
@@ -919,9 +889,9 @@ fun MapScreen(
             MapTool.MEASURE_AREA -> measureOrStop(MeasureMode.AREA)
             MapTool.AZIMUTH -> measureOrStop(MeasureMode.AZIMUTH)
             MapTool.PICK -> measureOrStop(MeasureMode.PICK)
-            MapTool.CLINOMETER -> clinometer = true
-            MapTool.LINEATION -> lineationMeter = true
-            MapTool.GNSS -> satellites = true
+            MapTool.CLINOMETER -> open.clinometer = true
+            MapTool.LINEATION -> open.lineation = true
+            MapTool.GNSS -> open.satellites = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) tracks.request() else tracks.finish()
             MapTool.SHARE_POSITION -> {
@@ -934,7 +904,7 @@ fun MapScreen(
                     if (!team.sharing) team.outgoing.trySend(STOP_SHARING)
                 }
             }
-            MapTool.CONVERT -> converting = true
+            MapTool.CONVERT -> open.converting = true
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown
@@ -942,13 +912,13 @@ fun MapScreen(
                 // Only the labels change: not held up by another map action.
                 scope.launch { team.editors = if (team.editorsShown && team.linked) edits.loadEditors(data.collections.keys) else emptyMap() }
             }
-            MapTool.EXPORT -> exporting = true
+            MapTool.EXPORT -> open.exporting = true
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
-            MapTool.WEB_LOGIN -> webLogin = true
-            MapTool.LAN -> lan = true
+            MapTool.WEB_LOGIN -> open.webLogin = true
+            MapTool.LAN -> open.lan = true
             MapTool.CLOSE_PROJECT -> requestLeave()
         }
     }
@@ -1037,9 +1007,9 @@ fun MapScreen(
                     }
                 },
                 onReshaped = { edits.reshape(it) },
-                onMenu = { menu = true },
+                onMenu = { open.menu = true },
                 onAdd = adds::requestPlace,
-                onAi = { ai = true },
+                onAi = { open.ai = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
             if (key != null) {
@@ -1053,87 +1023,23 @@ fun MapScreen(
         }
     }
 
-    // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
-    profile?.takeIf { !adding.placing && draw.drawing == null }?.let { layer ->
-        ProfilePanel(
-            mapView, layer, data.collections[layer],
-            folder = File(graph.root, Projects.EXPORTS).takeUnless { team.online },
-            onSaved = { file ->
-                lostInGbk = null
-                if (file != null) exported = file else data.failure = pictureFailedText
-            },
-            onDismiss = { profile = null },
-        )
-    }
-    bookmarks?.let { list ->
-        BookmarksSheet(
-            bookmarks = list,
-            onGo = ::goToBookmark,
-            onAdd = ::addBookmark,
-            onDelete = { b -> bookmarkAction(Workspace.BOOKMARK_DELETE, buildJsonObject { put("id", b.id) }) },
-            onDismiss = { bookmarks = null },
-        )
-    }
-
-    if (menu) {
-        MapMenu(
-            project, graph.settings, team, stateOf, ::runTool,
-            onToolbar = { editingToolbar = true },
-            onAnalysis = { spec -> menu = false; analysis = spec },
-            onDismiss = { menu = false },
-        )
-    }
-    analysis?.let { spec ->
-        AnalysisDialog(
-            graph, spec, data.layers, data.rasters, onRan = { about -> edits.show(about) }, onDismiss = { analysis = null }, onTable = onTable,
-            onZoom = { layer -> scope.launch { (data.collections[layer]?.get("features") as? JsonArray)?.let { fit(mapView.awaitMap(), it, density) } } },
-            onProfile = { profile = it },
-        )
-    }
-    if (editingToolbar) {
-        ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { editingToolbar = false })
-    }
-    if (choosingBasemap) {
-        BasemapSheet(
-            chosen = basemapKind ?: "img",
-            onPick = { kind ->
-                choosingBasemap = false
-                basemapKind = kind
-                data.id?.let { graph.settings.setBasemapKind(it, kind) }
-            },
-            onDismiss = { choosingBasemap = false },
-        )
-    }
-    if (lan) LanDialog(graph, project) { lan = false }
-    if (webLogin) WebLoginDialog(graph, webLoginCode.orEmpty()) {
-        webLogin = false
-        webLoginCode = null
-    }
-    if (converting) {
-        CoordinateConvertDialog(
-            graph = graph,
-            near = mapCenter?.let { it.longitude to it.latitude },
-            onDismiss = { converting = false },
-            onShow = { longitude, latitude ->
-                converting = false
-                goTo(longitude, latitude)
-            },
-        )
-    }
-    if (goingTo) {
-        GoToDialog(
-            graph = graph,
-            near = mapCenter?.let { it.longitude to it.latitude },
-            onDismiss = { goingTo = false },
-            onGo = { at ->
-                goingTo = false
-                scope.launch {
-                    val degrees = if (Crs.same(at.srs, Crs.LONGITUDE_LATITUDE)) at.x to at.y else edits.convert(at.srs, Crs.LONGITUDE_LATITUDE, at.x, at.y)
-                    if (degrees == null) data.failure = goToOutsideText else goTo(degrees.first, degrees.second)
-                }
-            },
-        )
-    }
+    MapToolSheets(
+        graph, project, mapView, data, team, open, edits,
+        free = !adding.placing && draw.drawing == null,
+        near = mapCenter?.let { it.longitude to it.latitude },
+        basemap = basemapKind ?: "img",
+        onBasemap = { kind ->
+            basemapKind = kind
+            data.id?.let { graph.settings.setBasemapKind(it, kind) }
+        },
+        onGoTo = { longitude, latitude -> goTo(longitude, latitude) },
+        onBookmark = ::goToBookmark,
+        onAddBookmark = ::addBookmark,
+        onDeleteBookmark = { b -> bookmarkAction(Workspace.BOOKMARK_DELETE, buildJsonObject { put("id", b.id) }) },
+        onTable = onTable,
+        stateOf = stateOf,
+        onTool = ::runTool,
+    )
     if (adding.picking) {
         LayerPicker(
             title = stringResource(R.string.pick_layer_title),
@@ -1324,29 +1230,7 @@ fun MapScreen(
             scope.launch { snackbar.showSnackbar(sent.format(channel)) }
         }
     }
-    // The clinometer for the moment, from the measuring tools: nothing is recorded.
-    if (clinometer) {
-        ClinometerScreen(
-            declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
-            },
-            onRecord = null,
-            onDismiss = { clinometer = false },
-        )
-    }
-    // The same for a lineation, along the phone's long edge.
-    if (lineationMeter) {
-        ClinometerScreen(
-            declination = remember {
-                lastLocation(context, 600_000)?.let { GeomagneticField(it.latitude.toFloat(), it.longitude.toFloat(), 0f, System.currentTimeMillis()).declination }
-            },
-            onRecord = null,
-            onDismiss = { lineationMeter = false },
-            line = true,
-        )
-    }
-    // What the satellite receiver hears, from the location tools.
-    if (satellites) GnssScreen(onDismiss = { satellites = false })
+    MeterSheets(open)
     TrackSheets(
         saving, data, ownTrack, lines, handOut = !team.online,
         onCreate = { name ->
@@ -1356,84 +1240,14 @@ fun MapScreen(
         onSave = tracks::save,
         onDiscard = { graph.tracks.discard() },
     )
-    if (draw.cancelling) {
-        DropDrawingDialog(
-            onDrop = {
-                draw.cancelling = false
-                draw.drawing = null
-            },
-            onDismiss = { draw.cancelling = false },
-        )
-    }
-    if (draw.dropping) {
-        DropDrawingDialog(
-            onDrop = {
-                draw.dropping = false
-                draw.drawing = null
-                requestLeave()
-            },
-            onDismiss = { draw.dropping = false },
-        )
-    }
-    if (leaving) {
-        UnsavedDialog(
-            onSave = {
-                leaving = false
-                edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() }
-            },
-            onDiscard = {
-                leaving = false
-                edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() }
-            },
-            onDismiss = { leaving = false },
-        )
-    }
-    if (ai) {
-        AiSheet(
-            graph,
-            onSettings = { aiModel = true },
-            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { edits.show(it.output.jsonObject) } },
-            onDismiss = { ai = false },
-        )
-    }
-    if (aiModel) AiModelDialog(graph.ai) { aiModel = false }
-    if (exporting) {
-        ExportSheet(
-            title = stringResource(R.string.layer_export_title, project),
-            geometry = null,
-            wholeProject = true,
-            viewable = true,
-            filtered = data.layers.any { it.text("filter") != null },
-            onPick = { format, inView ->
-                exporting = false
-                if (format == ExportFormat.DXF) dxfInView = inView else export(format.id, inView)
-            },
-            onDismiss = { exporting = false },
-        )
-    }
-    dxfInView?.let { inView ->
-        DxfDialog(
-            graph,
-            layers = data.layers.mapNotNull { it.text("srs") },
-            near = mapCenter?.let { it.longitude to it.latitude },
-            onExport = { drawing ->
-                dxfInView = null
-                export(ExportFormat.DXF.id, inView, drawing)
-            },
-            onDismiss = { dxfInView = null },
-        )
-    }
-    exported?.let { file ->
-        val title = stringResource(R.string.share_title)
-        ExportedDialog(
-            listOfNotNull(exportedText(file.path, lostInGbk), leftOutText).joinToString("\n\n"),
-            onShare = {
-                exported = null
-                share(context, file, title)
-            },
-            onDismiss = { exported = null },
-        )
-    }
+    LeavingSheets(
+        open, draw,
+        onLeave = ::requestLeave,
+        onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
+        onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
+    )
+    AiSheets(graph, open, onRan = { edits.show(it) })
+    ExportSheets(graph, project, data, open, near = mapCenter?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
     data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }
 }
