@@ -88,7 +88,6 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
-import org.geocrew.storage.Crs
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -222,7 +221,6 @@ fun MapScreen(
     val keyChangedText = stringResource(R.string.sync_key_changed)
     val keyCheckText = stringResource(R.string.map_key_check)
     val viewText = stringResource(R.string.conflicts_view)
-    val missingFileText = stringResource(R.string.attachment_missing)
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
@@ -232,7 +230,6 @@ fun MapScreen(
     val movedOnlineText = stringResource(R.string.sync_moved_online)
     val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
-    val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
         failed = failures(),
@@ -1040,196 +1037,12 @@ fun MapScreen(
         stateOf = stateOf,
         onTool = ::runTool,
     )
-    if (adding.picking) {
-        LayerPicker(
-            title = stringResource(R.string.pick_layer_title),
-            layers = drawables.filter { it.visible },
-            onPick = { layer, remember ->
-                adding.picking = false
-                if (remember) data.id?.let { graph.settings.setPlacingLayer(it, layer.id) }
-                adds.startAdding(layer)
-            },
-            onNew = { remember ->
-                adding.picking = false
-                adding.rememberNew = remember
-                adding.naming = true
-            },
-            onDismiss = { adding.picking = false },
-            kind = graph.settings.addKind,
-            onKind = graph.settings::changeAddKind,
-            entries = adds.entries(graph.settings.addKind),
-            onPickEntry = { entry, remember ->
-                adding.picking = false
-                adds.pickEntry(entry, graph.settings.addKind, remember)
-            },
-        )
-    }
-    form.moving?.let { (layer, fid) ->
-        LayerPicker(
-            title = stringResource(R.string.move_title),
-            // Layers of the same kind (points, lines or areas) take the feature.
-            layers = drawables.filter { other -> other.visible && other.name != layer && sameKind(other.geometry, drawables.firstOrNull { it.name == layer }?.geometry) },
-            showRemember = false,
-            onPick = { to, _ ->
-                form.moving = null
-                edits.requestMove(layer, fid, to.name)
-            },
-            onNew = { _ ->
-                form.moving = null
-                form.movingNew = layer to fid
-            },
-            onDismiss = { form.moving = null },
-        )
-    }
-    form.movingNew?.let { (like, fid) ->
-        NewLayerDialog(
-            existing = data.layers.mapNotNull { it.name() },
-            suggested = like,
-            onDismiss = { form.movingNew = null },
-            onCreate = { name, _, _ ->
-                form.movingNew = null
-                edits.moveToNewLayer(name, like, fid)
-            },
-        )
-    }
-    form.dropping?.let { m ->
-        MoveDropsDialog(
-            m.to, m.lost,
-            onMove = {
-                form.dropping = null
-                edits.move(m)
-            },
-            onDismiss = { form.dropping = null },
-        )
-    }
-    if (adding.naming) {
-        NewLayerDialog(
-            existing = data.layers.mapNotNull { it.name() },
-            suggested = suggestedLayer,
-            onDismiss = { adding.naming = false },
-            onCreate = { name, srs, template ->
-                adding.naming = false
-                adds.createLayer(name, srs, template)
-            },
-            graph = graph,
-            near = mapCenter?.let { it.longitude to it.latitude },
-            kinds = true,
-            startKind = graph.settings.addKind,
-        )
-    }
-    draw.draft?.let { d ->
-        FeatureForm(
-            handOut = !team.online,
-            title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
-            fields = formFields(data.collections[d.layer]),
-            properties = JsonObject(emptyMap()),
-            coordinates = null,
-            isNew = true,
-            onDismiss = {
-                draw.draft = null
-                draw.drawing = d
-            },
-            onSave = { values, _, files ->
-                draw.draft = null
-                edits.addShape(d, values, files)
-            },
-            onDelete = null,
-            attachments = emptyList(),
-            importFile = { importAttachment(context, graph, it) },
-        )
-    }
-    adding.draft?.let { d ->
-        FeatureForm(
-            handOut = !team.online,
-            title = stringResource(R.string.place_new_point_in, d.layer),
-            fields = formFields(data.collections[d.layer]),
-            properties = d.values,
-            coordinates = d.longitude to d.latitude,
-            isNew = true,
-            onDismiss = { adding.draft = null },
-            onSave = { values, at, files ->
-                adding.draft = null
-                edits.add(d.layer, values, at ?: Position(d.longitude, d.latitude, Crs.LONGITUDE_LATITUDE), files)
-            },
-            onDelete = null,
-            crs = formCrs[d.layer],
-            locate = locate,
-            attachments = emptyList(),
-            importFile = { importAttachment(context, graph, it) },
-        )
-    }
-    form.selected?.let { (layer, fid) ->
-        // A feature that has gone (an undone addition, say) shows no form.
-        val collection = data.collections[layer]
-        val feature = featureOf(collection, fid)
-        if (feature != null) {
-            val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
-            val look = data.layers.firstOrNull { it.name() == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }
-            val name = featureName(properties, collection, look?.let { labelField(it, collection) })
-            // Without a name, what it is and its number: point, line or area.
-            val title = name ?: stringResource(
-                when (((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.orEmpty()) {
-                    "LineString", "MultiLineString" -> R.string.line_untitled
-                    "Polygon", "MultiPolygon" -> R.string.area_untitled
-                    else -> R.string.feature_untitled
-                },
-                fid,
-            )
-            FeatureForm(
-                handOut = !team.online,
-                title = title,
-                fields = formFields(collection),
-                properties = properties,
-                coordinates = coordinatesOf(feature),
-                isNew = false,
-                onDismiss = { form.selected = null },
-                onSave = { values, at, files ->
-                    form.selected = null
-                    if (values.isNotEmpty() || at != null || files != null) edits.change(layer, fid, values, at, files)
-                },
-                onDelete = {
-                    form.selected = null
-                    edits.delete(layer, fid)
-                },
-                onMove = {
-                    form.selected = null
-                    form.moving = layer to fid
-                },
-                onShare = if (team.linked) {
-                    {
-                        form.selected = null
-                        // Without a name its layer's: the number is this phone's own, and another's on a teammate's.
-                        form.sendingToChat = Triple(layer, fid, name ?: layer)
-                    }
-                } else {
-                    null
-                },
-                onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
-                    {
-                        form.selected = null
-                        adds.startDrawing(layer, area)
-                        draw.drawing = Drawing(layer, area, vertices, fid)
-                    }
-                },
-                crs = formCrs[layer],
-                locate = locate,
-                // A line or an area says so when deleted.
-                area = (feature["geometry"] as? JsonObject)?.let { g -> (g["type"] as? JsonPrimitive)?.contentOrNull }
-                    ?.takeUnless { it.endsWith("Point") }?.contains("Polygon"),
-                attachments = form.files,
-                importFile = { importAttachment(context, graph, it) },
-                fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
-            )
-        }
-    }
-    form.sendingToChat?.let { (layer, fid, title) ->
-        // Read here, not from the context in the callback, so a change of language shows (lint).
-        val sent = stringResource(R.string.chat_feature_sent)
-        SendToChatDialog(graph, layer, fid, title, onDismiss = { form.sendingToChat = null }) { channel ->
-            form.sendingToChat = null
-            scope.launch { snackbar.showSnackbar(sent.format(channel)) }
-        }
-    }
+    FeatureSheets(
+        graph, data, team, adding, draw, form, edits, adds, drawables, snackbar,
+        formCrs = formCrs,
+        near = mapCenter?.let { it.longitude to it.latitude },
+        locate = locate,
+    )
     MeterSheets(open)
     TrackSheets(
         saving, data, ownTrack, lines, handOut = !team.online,
