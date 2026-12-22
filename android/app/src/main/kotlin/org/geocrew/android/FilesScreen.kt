@@ -250,7 +250,11 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             return
         }
         snackbar.currentSnackbarData?.dismiss()
-        if (snackbar.showSnackbar(said.format(into), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
+        // From a KMZ: the photos that came with the points, and those that could not.
+        fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+        val photos = listOf(R.plurals.import_photos to count("photos"), R.plurals.import_photos_left_out to count("photos_left_out"))
+            .filter { it.second > 0 }.map { (text, n) -> context.resources.getQuantityString(text, n, n) }
+        if (snackbar.showSnackbar((listOf(said.format(into)) + photos).joinToString("\n"), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
     // Adds [entry] to project [into], open now: a raster goes under its layers, staying where it is; vector data (a zip

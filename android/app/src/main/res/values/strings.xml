@@ -458,6 +458,14 @@
     <string name="toolbar_more">Other</string>
     <string name="files_import_to">Import into “%1$s”</string>
     <string name="files_imported_to">Imported into “%1$s”</string>
+    <plurals name="import_photos">
+        <item quantity="one">%1$d photo came with it</item>
+        <item quantity="other">%1$d photos came with it</item>
+    </plurals>
+    <plurals name="import_photos_left_out">
+        <item quantity="one">%1$d photo was left out: not in the file, or not readable</item>
+        <item quantity="other">%1$d photos were left out: not in the file, or not readable</item>
+    </plurals>
     <string name="import_which">Import which layers</string>
     <string name="import_go">Import</string>
     <string name="import_not_vector">There is no vector data in it</string>
@@ -1186,7 +1194,7 @@
     <string name="tool_failed_nothing_outside">Everything lies within the areas, so nothing is left</string>
     <string name="tool_failed_not_heights">This raster holds colours, not heights</string>
     <string name="tool_failed_no_contours">No contour falls between the lowest and highest heights: take a smaller height between contours</string>
-    <string name="tool_failed_too_many">That would make too many points: clip it smaller first, or take a larger distance</string>
+    <string name="tool_failed_too_many">That is too much to work out at once: clip it smaller first, or take a larger distance or size</string>
     <string name="tool_failed_same_layer">Pick two different layers</string>
     <string name="tool_failed_not_same_kind">The two layers hold different shapes, points and lines, say</string>
     <string name="tool_failed_not_points">This layer holds no points</string>

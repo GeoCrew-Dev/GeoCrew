@@ -248,4 +248,49 @@ class ImportActionsTest {
         kotlin.test.assertFalse(folder.walk().any { it.isFile && it.readBytes().contentEquals(c) }, "nothing from outside the KML's folder")
         kotlin.test.assertTrue(File(System.getProperty("java.io.tmpdir")!!).listFiles().orEmpty().none { it.name.startsWith("geocrew-kmz") }, "the unpacked KML is cleared away")
     }
+
+    // Many points share the name 照片 and have no description; the layers are taken in another order than the file has
+    // them, and the zip's names are in GBK, as Chinese Windows writes them.
+    @Test
+    fun pointsOfOneNameEachGetTheirOwnPictureByWhereTheyAre() {
+        fun picture(color: Int): ByteArray {
+            val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+            return java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        }
+        fun mark(file: String?, at: String) =
+            "<Placemark><name>照片</name>" + (file?.let { """<ExtendedData><Data name="图"><value>$it</value></Data></ExtendedData>""" } ?: "") +
+                "<Point><coordinates>$at</coordinates></Point></Placemark>"
+        val kml = """<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+            <Folder><name>甲</name>${mark("图/一.jpg", "114.1,30.1")}${mark(null, "114.2,30.2")}</Folder>
+            <Folder><name>乙</name>${mark("图/二.jpg", "114.3,30.3,25")}</Folder></Document></kml>"""
+        val file = File(outside, "照片点.kmz")
+        ZipOutputStream(file.outputStream(), java.nio.charset.Charset.forName("GBK")).use { zip ->
+            for ((name, bytes) in listOf("doc.kml" to kml.toByteArray(), "图/一.jpg" to picture(android.graphics.Color.RED), "图/二.jpg" to picture(android.graphics.Color.BLUE))) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        // What the file page asks first: the layers of the KML inside.
+        assertEquals(
+            listOf("甲", "乙"),
+            Probe.summarize(file.path).getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content },
+        )
+        val done = run(ImportActions.IMPORT, """{"path": ${json(file)}, "layers": ["乙", "甲"]}""") as Outcome.Done
+        assertEquals("2", done.output.jsonObject.getValue("photos").jsonPrimitive.content)
+        assertEquals("0", done.output.jsonObject.getValue("photos_left_out").jsonPrimitive.content)
+        fun pictures(layer: String) = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { f ->
+            (run(AttachmentActions.LIST, """{"layer": "$layer", "fid": ${f.jsonObject.getValue("id").jsonPrimitive.content}}""") as Outcome.Done)
+                .output.jsonObject.getValue("attachments").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        }
+        assertEquals(listOf(listOf("一.jpg"), emptyList()), pictures("甲"))
+        assertEquals(listOf(listOf("二.jpg")), pictures("乙"))
+    }
+
+    @Test
+    fun aKmzWithNoKmlIsRefused() {
+        val file = File(outside, "空.kmz")
+        ZipOutputStream(file.outputStream()).use { it.putNextEntry(ZipEntry("a.txt")); it.closeEntry() }
+        assertEquals(ImportActions.NOT_VECTOR, failure(run(ImportActions.IMPORT, """{"path": ${json(file)}}""")))
+    }
 }

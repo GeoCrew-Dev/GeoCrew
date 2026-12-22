@@ -9,10 +9,17 @@ import java.nio.charset.Charset
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import kotlin.math.abs
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Attachment
+import org.geocrew.core.edit.Feature
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 /**
  * The photos a KMZ carries, brought in as attachments of the features that
@@ -29,21 +36,66 @@ internal object KmzPhotos {
     const val MAX_ENTRIES = 20_000
     const val RESERVE = 200L * 1024 * 1024
 
-    /** What a placemark shows: its name and description, as GDAL reads them, and the pictures it points to. */
-    data class Placemark(val name: String?, val description: String?, val pictures: List<String>)
+    /** What a placemark shows: its name and description, as GDAL reads them, the pictures it points to, and where it starts (longitude, latitude). */
+    data class Placemark(val name: String?, val description: String?, val pictures: List<String>, val at: Pair<Double, Double>? = null)
+
+    /** A KMZ with no KML in it. */
+    class NoKml(message: String) : IOException(message)
 
     fun isKmz(file: File) = file.extension.equals("kmz", ignoreCase = true)
 
     /** Opens [file] with its entries' names read as UTF-8, or as GBK where they are not (zips made on Chinese Windows). */
     fun open(file: File): ZipFile {
-        val utf8 = ZipFile(file, Charsets.UTF_8)
-        try {
-            utf8.entries().toList()
-            return utf8
-        } catch (e: IllegalArgumentException) {
-            utf8.close()
+        // Some readers throw on a name that is not in the charset, others put U+FFFD in its place.
+        for (charset in listOf(Charsets.UTF_8, Charset.forName("GBK"))) {
+            val zip = try {
+                ZipFile(file, charset)
+            } catch (e: IllegalArgumentException) {
+                continue
+            }
+            val readable = try {
+                zip.entries().asSequence().none { '\uFFFD' in it.name }
+            } catch (e: IllegalArgumentException) {
+                false
+            }
+            if (readable) return zip
+            zip.close()
         }
-        return ZipFile(file, Charset.forName("GBK"))
+        // In neither: the KML at least may have a name that reads.
+        return try {
+            ZipFile(file, Charsets.UTF_8)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("the names in ${file.name} cannot be read", e)
+        }
+    }
+
+    /**
+     * [block] with [file] open, its main KML's entry, that KML taken out to a
+     * folder of its own (named as the KMZ, as a layer named after its file is
+     * to be), and the folder, which is gone afterwards. Throws [NoKml], or an
+     * [IOException] when the KMZ cannot be read or there is no room.
+     */
+    inline fun <T> withKml(file: File, block: (ZipFile, ZipEntry, File, File) -> T): T {
+        val scratch = File.createTempFile("geocrew-kmz", "").also { it.delete(); it.mkdirs() }
+        try {
+            return open(file).use { zip ->
+                val kml = mainKml(zip) ?: throw NoKml("${file.name} holds no KML")
+                val out = File(scratch, file.nameWithoutExtension + ".kml")
+                if (!extract(zip, kml, out)) throw IOException("there is no room to unpack ${file.name}")
+                block(zip, kml, out, scratch)
+            }
+        } finally {
+            scratch.deleteRecursively()
+        }
+    }
+
+    /** The placemarks of [kml] in [zip]; none when it is not written as XML should be: the features come without pictures then. */
+    fun marksOf(zip: ZipFile, kml: ZipEntry): List<Placemark> = try {
+        zip.getInputStream(kml).use(::placemarks)
+    } catch (e: XmlPullParserException) {
+        emptyList()
+    } catch (e: IOException) {
+        emptyList()
     }
 
     /** The KMZ's KML: doc.kml at the top, as readers look for it, or else the first KML in it. */
@@ -95,6 +147,7 @@ internal object KmzPhotos {
         var depth = -1 // the Placemark's, while in one
         var name: String? = null
         var description: String? = null
+        var at: Pair<Double, Double>? = null
         val pictures = ArrayList<String>()
         while (true) {
             val event = parser.next()
@@ -106,19 +159,27 @@ internal object KmzPhotos {
                         depth = parser.depth
                         name = null
                         description = null
+                        at = null
                         pictures.clear()
                     }
                     depth < 0 -> {}
                     tag == "name" && parser.depth == depth + 1 -> name = text(parser)
                     tag == "description" && parser.depth == depth + 1 -> description = text(parser).also { pictures += picturesIn(it) }
+                    tag == "coordinates" && at == null -> at = firstPosition(text(parser))
                     tag == "value" || tag == "SimpleData" -> pictures += picturesIn(text(parser))
                 }
             } else if (event == XmlPullParser.END_TAG && depth >= 0 && parser.depth == depth && parser.name.substringAfter(':') == "Placemark") {
-                found += Placemark(name, description, pictures.distinct())
+                found += Placemark(name, description, pictures.distinct(), at)
                 depth = -1
             }
         }
         return found
+    }
+
+    // The first position of a coordinates element: "114.3,30.6,25 114.4,30.7,26".
+    private fun firstPosition(coordinates: String): Pair<Double, Double>? {
+        val n = coordinates.trim().split(Regex("\\s+"), 2).first().split(',')
+        return (n.getOrNull(0)?.toDoubleOrNull() ?: return null) to (n.getOrNull(1)?.toDoubleOrNull() ?: return null)
     }
 
     // An element's text; HTML written into it without CDATA reads as elements, and gives what its src and href say.
@@ -176,22 +237,15 @@ internal object KmzPhotos {
 
     /**
      * Gives the features of [layer], just imported from the KML at [kml] in
-     * [zip], the pictures their placemarks show. A feature is matched to the
-     * next placemark of the same name and description: GDAL reads placemarks
-     * in the order they come.
+     * [zip], the pictures their placemarks show, each feature matched to its
+     * placemark by [marks].
      */
-    fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: MutableList<Placemark>, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File): Counts {
+    fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File): Counts {
         val store = project.target(layer).store
         val byLowerCase = if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase() }
         var taken = 0
         var leftOut = 0
-        for (feature in store.features().sortedBy { it.fid }) {
-            val name = value(feature.properties, "name")
-            val description = value(feature.properties, "description")
-            val at = marks.indexOfFirst { same(it.name, name) && same(it.description, description) }
-                .takeIf { it >= 0 } ?: if (description.isNullOrBlank()) marks.indexOfFirst { same(it.name, name) } else -1
-            if (at < 0) continue
-            val mark = marks.removeAt(at)
+        for ((fid, mark) in marks.match(store.features().sortedBy { it.fid })) {
             val attachments = ArrayList<Attachment>()
             for (picture in mark.pictures) {
                 val path = resolve(kml, picture)
@@ -221,17 +275,82 @@ internal object KmzPhotos {
                 attachments += Attachment(UUID.randomUUID().toString(), stored.file, stored.type, stored.size, shown.substringAfterLast('/'), stored.thumb)
                 taken++
             }
-            if (attachments.isNotEmpty()) store.setAttachments(feature.fid, attachments)
+            if (attachments.isNotEmpty()) store.setAttachments(fid, attachments)
         }
         return Counts(taken, leftOut)
     }
 
-    private fun value(properties: kotlinx.serialization.json.JsonObject, key: String): String? =
+    private fun value(properties: JsonObject, key: String): String? =
         properties.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value?.let { (it as? JsonPrimitive)?.contentOrNull }
 
-    // GDAL may trim or fold the white space in a name or description: compare what is left.
-    private fun same(a: String?, b: String?): Boolean {
-        fun norm(s: String?) = s?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
-        return norm(a) == norm(b)
+    // GDAL may trim or fold the white space in a name or description: what is left is compared.
+    private fun folded(s: String?) = s?.trim()?.replace(SPACES, " ").orEmpty()
+
+    private val SPACES = Regex("\\s+")
+
+    // The first position in a geometry's coordinates, however deep the arrays.
+    private fun start(geometry: JsonElement?): Pair<Double, Double>? {
+        val o = geometry as? JsonObject ?: return null
+        var e: JsonElement? = o["coordinates"] ?: return start((o["geometries"] as? JsonArray)?.firstOrNull())
+        while (e is JsonArray && e.firstOrNull() is JsonArray) e = e.first()
+        val n = (e as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull } ?: return null
+        return (n.getOrNull(0) ?: return null) to (n.getOrNull(1) ?: return null)
     }
+
+    /**
+     * The placemarks no feature has been given yet. Many may share a name and
+     * even a description (every point named 照片), so a feature gets the one of
+     * its name that starts where it does, of several there one with its
+     * description too. One found nowhere so gets the only one left of its name
+     * and description, and none when several could be it: a photo on the wrong
+     * point is worse than one left out.
+     */
+    class Marks(all: List<Placemark>) {
+        private class Mark(val placemark: Placemark) {
+            val name = folded(placemark.name)
+            val description = folded(placemark.description)
+            var used = false
+        }
+
+        // In the file's order, those with pictures and those without: one without is still some feature's.
+        private val marks = all.map(::Mark)
+        private val byPlace = HashMap<Triple<String, Long, Long>, MutableList<Mark>>().apply {
+            for (m in marks) m.placemark.at?.let { (x, y) -> getOrPut(Triple(m.name, cell(x), cell(y))) { ArrayList() } += m }
+        }
+        private val byName = marks.groupBy { it.name }
+
+        private fun cell(degrees: Double) = Math.floor(degrees / NEAR).toLong()
+
+        /** Each of [features] that has a placemark with pictures, by fid, with it. */
+        fun match(features: List<Feature>): List<Pair<Long, Placemark>> {
+            val found = ArrayList<Pair<Long, Placemark>>()
+            val rest = ArrayList<Feature>()
+            for (f in features) {
+                val at = start(f.geometry)
+                val name = folded(value(f.properties, "name"))
+                val near = if (at == null) emptyList() else {
+                    val (x, y) = at
+                    (-1L..1L).flatMap { dx -> (-1L..1L).flatMap { dy -> byPlace[Triple(name, cell(x) + dx, cell(y) + dy)].orEmpty() } }
+                        .filter { m -> !m.used && m.placemark.at!!.let { abs(it.first - x) <= NEAR && abs(it.second - y) <= NEAR } }
+                }
+                val description = folded(value(f.properties, "description"))
+                val mark = near.firstOrNull { it.description == description } ?: near.firstOrNull()
+                if (mark == null) rest += f else take(f, mark, found)
+            }
+            for (f in rest) {
+                val description = folded(value(f.properties, "description"))
+                val left = byName[folded(value(f.properties, "name"))].orEmpty().filter { !it.used && (description.isEmpty() || it.description == description) }
+                left.singleOrNull()?.let { take(f, it, found) }
+            }
+            return found
+        }
+
+        private fun take(f: Feature, mark: Mark, found: MutableList<Pair<Long, Placemark>>) {
+            mark.used = true
+            if (mark.placemark.pictures.isNotEmpty()) found += f.fid to mark.placemark
+        }
+    }
+
+    // How far apart, in degrees, a feature and its placemark may start: about 0.1 m, for what writing and reading rounds.
+    private const val NEAR = 1e-6
 }

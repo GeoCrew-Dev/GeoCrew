@@ -394,16 +394,18 @@ class Projects(private val root: File, private val journals: File, online: File?
      * member may take away ([Project.keepExportable]); the copy is in the
      * app's own files and gone afterwards.
      */
-    fun <T> exportable(project: Project, block: (Project) -> T): T = copied(project, {}, block)
+    fun <T> exportable(project: Project, block: (Project) -> T): T = copied(project, {}, block = block)
 
     /**
      * [block] run on a copy of [project], its file and attachments but not
      * its snapshots, first cut by [prepare] (as [Project.keepOnly] does) and,
      * for an online project, to what this member may take away
-     * ([Project.keepExportable]). The copy is in the app's own files and gone
-     * afterwards; [project] itself is not changed.
+     * ([Project.keepExportable]). Of the attachments only those of the features
+     * left come along, and none without [files], for a format that carries
+     * none. The copy is in the app's own files and gone afterwards; [project]
+     * itself is not changed.
      */
-    fun <T> copied(project: Project, prepare: (Project) -> Unit, block: (Project) -> T): T {
+    fun <T> copied(project: Project, prepare: (Project) -> Unit, files: Boolean = true, block: (Project) -> T): T {
         project.checkpoint()
         val online = isOnline(project.name)
         val place = if (online) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root
@@ -411,13 +413,19 @@ class Projects(private val root: File, private val journals: File, online: File?
         try {
             val to = File(File(root, ProjectFormat.PROJECTS), project.name)
             for (part in project.folder.listFiles().orEmpty()) {
-                if (part.name != ProjectFormat.SNAPSHOTS) part.copyRecursively(File(to, part.name))
+                if (part.name != ProjectFormat.SNAPSHOTS && part.name != ProjectFormat.ATTACHMENTS) part.copyRecursively(File(to, part.name))
             }
             val copies = Projects(root, File(root, ".journals"))
             val copy = copies.open(project.name, snapshot = false)
             try {
                 if (online) copy.keepExportable()
                 prepare(copy)
+                if (files) {
+                    for ((hash, type) in copy.data(AttachmentTables::files)) {
+                        val file = AttachmentFiles.fileOf(project.attachments, hash, type)
+                        if (file.isFile) file.copyTo(AttachmentFiles.fileOf(copy.attachments, hash, type), overwrite = true)
+                    }
+                }
                 return block(copy)
             } finally {
                 copy.close()
@@ -2002,6 +2010,8 @@ class Project internal constructor(
         }
         dropUnheldAttachments(ds, ::has)
         fixFeatureCounts(ds, layers.map { it.name })
+        // SQLite leaves what is deleted in the file's free pages: an exported GeoPackage would still hold it.
+        ds.sql("VACUUM")
     }
 
     // Deletes the attachments no feature of any layer holds.

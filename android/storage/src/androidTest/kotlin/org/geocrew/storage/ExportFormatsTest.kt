@@ -225,6 +225,10 @@ class ExportFormatsTest {
         assertTrue(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ""}""") is Outcome.Done)
         assertTrue(run(Workspace.EXPORT, """{"format": "geojson", "layer": "野外点", "view": [114.319, 30.605, 114.36]}""") is Outcome.Failed, "a view needs four numbers")
 
+        // Nothing of the points left out stays in a GeoPackage given away, nor in its free pages.
+        val gpkg = String(export("""{"format": "gpkg", "view": [114.319, 30.605, 114.36, 30.66]}""").readBytes(), Charsets.UTF_8)
+        assertTrue(gpkg.contains("D002") && !gpkg.contains("花岗岩") && !gpkg.contains("跑偏"))
+
         // The project keeps all five, and no copy is left behind.
         assertEquals(fid, fids())
         assertTrue(root.walkTopDown().none { it.name.startsWith("export-copy-") }, root.walkTopDown().toList().toString())

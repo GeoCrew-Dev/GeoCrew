@@ -21,6 +21,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
 import org.geocrew.core.action.Outcome
@@ -85,16 +86,26 @@ fun AnalysisDialog(
         formLayers = vectors + rasters.filter { it.single && !it.missing }.map { FormLayer(it.name, FormLayer.Shape.DEM) }
     }
     val shown = formLayers ?: return
+    val title = stringResource(ToolNames.TOOLS.getValue(spec.id))
     ToolDialog(
         spec = spec,
-        title = stringResource(ToolNames.TOOLS.getValue(spec.id)),
+        title = title,
         layers = shown,
         run = { params ->
-            graph.invoke(spec.id, params).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
+            graph.invoke(spec.id, named(spec, params, title)).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
         },
         onDismiss = onDismiss,
         label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
         option = { name, value -> ToolNames.option(spec.id, name, value)?.let { stringResource(it) } ?: value },
         crsField = { label, srs, pick -> CrsField(graph, srs, pick, label = label) },
     )
+}
+
+// A new layer left without a name is called by its layer and the tool, in the user's language ("采样点_缓冲区"): the
+// action's own names are English.
+private fun named(spec: ActionSpec, params: JsonObject, title: String): JsonObject {
+    fun text(key: String) = (params[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    if ((spec.params["properties"] as? JsonObject)?.containsKey("name") != true || text("name") != null) return params
+    val of = text("layer") ?: text("raster") ?: return params
+    return JsonObject(params + ("name" to JsonPrimitive("${of}_$title".take(ProjectFormat.MAX_NAME))))
 }

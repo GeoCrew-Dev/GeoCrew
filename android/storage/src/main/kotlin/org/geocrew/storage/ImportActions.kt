@@ -1,6 +1,9 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -49,37 +52,19 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     return ActionResult.Failed(OUTSIDE, "${file.path} is outside ${geocrew.path}")
                 }
                 if (!file.exists()) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
-                // A KMZ is read through its KML, taken out of it to a folder of its own; its pictures come from the KMZ after.
-                val scratch = if (KmzPhotos.isKmz(file)) File.createTempFile("geocrew-kmz", "").also { it.delete(); it.mkdirs() } else null
-                try {
-                    return opened(file, params, scratch)
-                } finally {
-                    scratch?.deleteRecursively()
-                }
-            }
-
-            private suspend fun opened(file: File, params: JsonObject, scratch: File?): ActionResult {
                 val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
-                val zip = scratch?.let {
-                    try {
-                        KmzPhotos.open(file)
-                    } catch (e: Exception) {
-                        return ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
-                    }
+                if (!KmzPhotos.isKmz(file)) return importFrom(file, file, params, project, null, null, null)
+                // A KMZ is read through its KML; its pictures come from the KMZ after.
+                return try {
+                    KmzPhotos.withKml(file) { zip, kml, source, scratch -> importFrom(file, source, params, project, zip, kml, scratch) }
+                } catch (e: KmzPhotos.NoKml) {
+                    ActionResult.Failed(NOT_VECTOR, e.message ?: "the file holds no KML")
+                } catch (e: IOException) {
+                    ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
                 }
-                zip.use { return importFrom(file, params, project, zip, scratch) }
             }
 
-            private suspend fun importFrom(file: File, params: JsonObject, project: Project, zip: java.util.zip.ZipFile?, scratch: File?): ActionResult {
-                // The KML is named as the KMZ, so a layer named after its file is named after the KMZ.
-                val kml = zip?.let { KmzPhotos.mainKml(it) ?: return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no KML") }
-                val source = if (zip != null && kml != null && scratch != null) {
-                    File(scratch, file.nameWithoutExtension + ".kml").also { out ->
-                        if (!KmzPhotos.extract(zip, kml, out)) return ActionResult.Failed(UNREADABLE, "there is no room to unpack ${file.name}")
-                    }
-                } else {
-                    file
-                }
+            private suspend fun importFrom(file: File, source: File, params: JsonObject, project: Project, zip: ZipFile?, kml: ZipEntry?, scratch: File?): ActionResult {
                 val read = try {
                     probe(source)
                 } catch (e: Exception) {
@@ -103,7 +88,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                         GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=CP936", "--output-format", "GPKG", gdalPath(source), tmp.path))
                     }
                 }
-                val marks = if (zip != null && kml != null) zip.getInputStream(kml).use { KmzPhotos.placemarks(it) }.toMutableList() else null
+                val marks = if (zip != null && kml != null) KmzPhotos.Marks(KmzPhotos.marksOf(zip, kml)) else null
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0

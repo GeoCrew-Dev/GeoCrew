@@ -123,7 +123,7 @@ When it is done, you see **Synced: n of your changes sent, m from the team recei
 
 **When you have unsaved changes**, only saved ones go up, and you see **Changes sent: n. Save your edits to receive the team's**. Go back to the map, tap **Save**, and sync once more.
 
-**You can keep working while it syncs**: with a poor signal or a slow server, placing points, saving and looking at layers do not wait for it. If you start changing a point while it syncs, your teammates' changes are not taken in this time (the message is as above), so what you change is not overwritten; save and sync again. Closing the project while it syncs is fine too: changes not yet sent are still there and go on the next time. When the server cannot be reached, it says **Cannot reach the server** after about 10 seconds.
+**You can keep working while it syncs**: meanwhile **Syncing** shows beside the project's name at the top left of the map. With a poor signal or a slow server, placing points, saving and looking at layers do not wait for it. If you start changing a point while it syncs, your teammates' changes are not taken in this time (the message is as above), so what you change is not overwritten; save and sync again. Closing the project while it syncs is fine too: changes not yet sent are still there and go on the next time. When the server cannot be reached, it says **Cannot reach the server** after about 10 seconds.
 
 ### Photos and files
 
