@@ -1461,6 +1461,13 @@ class AnalysisActionsTest {
             ends[1].first().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-12) }
             ends[1].last().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 50.0)).forEach { (got, want) -> assertEquals(want, got, 1e-7) }
             assertEquals(AnalysisActions.NOT_GIVEN, failure(run(AnalysisActions.PUSH, """{"layer": "测站", "distance": 50}""")))
+            // Said outright which of the two counts, the other is as if it were not given.
+            val both = """"bearing": 0, "bearing_field": "方位", "distance": 50, "distance_field": "距""""
+            val byField = output(run(AnalysisActions.PUSH, """{"layer": "测站", $both, "bearing_by": "field", "distance_by": "field"}"""))
+            assertEquals(pushed.map { it["geometry"] }, features(byField.getValue(ToolResult.LAYER).jsonPrimitive.content).map { it["geometry"] })
+            val byValue = output(run(AnalysisActions.PUSH, """{"layer": "测站", $both, "bearing_by": "value", "distance_by": "value", "as_line": true}"""))
+            assertEquals(lines.map { it["geometry"] }, features(byValue.getValue(ToolResult.LAYER).jsonPrimitive.content).map { it["geometry"] })
+            assertEquals(AnalysisActions.NOT_GIVEN, failure(run(AnalysisActions.PUSH, """{"layer": "测站", "bearing": 0, "bearing_by": "field", "distance": 50}""")))
             assertEquals(4, features("测站").size)
         } finally {
             java.util.Locale.setDefault(before)

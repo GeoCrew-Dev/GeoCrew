@@ -145,7 +145,7 @@ fun ToolDialog(
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    for (slot in form.slots) {
+                    for (slot in form.shown(values)) {
                         ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { values = form.put(values, slot.name, it) }
                     }
                 }

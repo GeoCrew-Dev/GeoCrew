@@ -76,7 +76,7 @@ class ActionManual private constructor(private val all: () -> List<ActionSpec>, 
         if (spec.aliases.isNotEmpty()) append("Also called: ").append(spec.aliases.joinToString(", ") { "`$it`" }).append(".\n")
         if (spec.inputs.isNotEmpty()) append("Reads: ").append(spec.inputs.joinToString(", ")).append(".\n")
         if (spec.outputs.isNotEmpty()) append("Writes: ").append(spec.outputs.joinToString(", ")).append(".\n")
-        append("\nParameters (JSON Schema):\n\n```json\n").append(pretty(spec.params)).append("\n```\n")
+        append("\nParameters (JSON Schema):\n\n```json\n").append(pretty(ToolForm.told(spec.params))).append("\n```\n")
         for (example in spec.examples) append("\nExample:\n\n```json\n").append(compact(example)).append("\n```\n")
     }
 
