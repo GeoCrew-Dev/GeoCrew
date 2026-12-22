@@ -54,7 +54,10 @@ class AnalysisActionsTest {
     private fun run(action: String, params: String = "{}"): Outcome =
         runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
 
-    private fun output(o: Outcome): JsonObject = (o as? Outcome.Done)?.output?.jsonObject ?: error("not done: $o")
+    // The map refreshes from what a tool gives, so besides its own words it describes the project as project.current does.
+    private fun output(o: Outcome): JsonObject = ((o as? Outcome.Done)?.output?.jsonObject ?: error("not done: $o")).also { out ->
+        assertTrue(out["layers"]?.jsonArray.orEmpty().all { it is JsonObject }, "not the project's layers: ${out["layers"]}")
+    }
 
     private fun failure(o: Outcome): String = (o as? Outcome.Failed)?.code ?: error("not failed: $o")
 

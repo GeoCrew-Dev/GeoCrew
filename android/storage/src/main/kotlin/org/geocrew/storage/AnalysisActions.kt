@@ -925,7 +925,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 SPLIT_BY_FIELD, "Split by field",
                 "Adds one layer for each value of field [field] among the saved features of [layer], named [name] (the layer's " +
                     "name unless given), an underscore and the value, holding the features of that value with all the layer's " +
-                    "fields; the result names them all in layers. Features with no value are left out (blank). Refused (no_field) " +
+                    "fields; the result names them all in new_layers. Features with no value are left out (blank). Refused (no_field) " +
                     "for a field the layer lacks and (too_many_layers) for more than $MAX_SPLIT_LAYERS values",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "field"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},

@@ -262,12 +262,12 @@ class ToolFormTest {
     fun aToolThatMakesSeveralLayersSaysHowManyMore() {
         val asked = Json.parseToJsonElement("""{"layer": "采样点", "field": "岩性"}""").jsonObject
         fun of(output: String) = ToolResult.of(Json.parseToJsonElement(output), asked)
-        assertEquals(ToolResult("采样点_砂岩", 0, null, more = 2), of("""{"layer": "采样点_砂岩", "layers": ["采样点_砂岩", "采样点_泥岩", "采样点_灰岩"], "left_out": 0}"""))
+        assertEquals(ToolResult("采样点_砂岩", 0, null, more = 2), of("""{"layer": "采样点_砂岩", "new_layers": ["采样点_砂岩", "采样点_泥岩", "采样点_灰岩"], "left_out": 0}"""))
         // One layer, none listed, or a list of no names: no more.
-        assertEquals(0, of("""{"layer": "a", "layers": ["a"]}""").more)
+        assertEquals(0, of("""{"layer": "a", "new_layers": ["a"]}""").more)
         assertEquals(0, of("""{"layer": "a"}""").more)
-        assertEquals(0, of("""{"layer": "a", "layers": [1, null, {}]}""").more)
-        assertEquals(1, of("""{"layer": "a", "layers": ["a", 7, "b"]}""").more)
+        assertEquals(0, of("""{"layer": "a", "new_layers": [1, null, {}]}""").more)
+        assertEquals(1, of("""{"layer": "a", "new_layers": ["a", 7, "b"]}""").more)
     }
 
     @Test
