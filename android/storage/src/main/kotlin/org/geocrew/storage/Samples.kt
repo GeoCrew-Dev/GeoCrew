@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Xy
@@ -36,8 +37,16 @@ internal fun pixelValues(output: String, noData: Double?): List<Double?> {
     }
 }
 
-/** What the file of a raster says of its pixels: its CRS, GDAL's geotransform, its size and the no-data value of its first band. */
-internal class RasterGrid(val wkt: String, val transform: List<Double>, val width: Int, val height: Int, val noData: Double?)
+/** What the file of a raster says of its pixels: its CRS, GDAL's geotransform, its size and, of its first band, the no-data value and the scale and offset from what is stored to the real values. */
+internal class RasterGrid(
+    val wkt: String,
+    val transform: List<Double>,
+    val width: Int,
+    val height: Int,
+    val noData: Double?,
+    val scale: Double = 1.0,
+    val offset: Double = 0.0,
+)
 
 /** The pixels of [raster] as its file says. Throws [NoCrs] when the raster does not say where it is. */
 internal fun rasterGrid(raster: Project.Raster): RasterGrid {
@@ -47,16 +56,28 @@ internal fun rasterGrid(raster: Project.Raster): RasterGrid {
     val transform = (info["geoTransform"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
     val size = (info["size"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.toInt() }.orEmpty()
     val band = (info["bands"] as? JsonArray)?.firstOrNull() as? JsonObject
-    val noData = (band?.get("noDataValue") as? JsonPrimitive)?.doubleOrNull
-    return RasterGrid(wkt, transform, size.getOrNull(0) ?: 0, size.getOrNull(1) ?: 0, noData)
+    fun number(key: String): Double? = (band?.get(key) as? JsonPrimitive)?.doubleOrNull
+    return RasterGrid(
+        wkt, transform, size.getOrNull(0) ?: 0, size.getOrNull(1) ?: 0,
+        number("noDataValue"), number("scale")?.takeIf { it.isFinite() } ?: 1.0, number("offset")?.takeIf { it.isFinite() } ?: 0.0,
+    )
 }
 
 /**
  * The value of the first band of [raster] in each of [pixels] (column to
- * line from the top left, all on the raster), in order, read a few hundred
- * at a time from their middles; null where it has no data.
+ * line from the top left, all on the raster), in order, null where it has no
+ * data: read in blocks where they lie close together, else one by one ([readRuns]).
  */
 internal fun pixelReads(raster: Project.Raster, grid: RasterGrid, pixels: List<Pair<Int, Int>>): List<Double?> {
+    val values = DoubleArray(pixels.size) { Double.NaN }
+    val runs = PixelRuns()
+    pixels.forEachIndexed { i, (column, line) -> runs.add(i, line, column, column) }
+    readRuns(raster, grid, runs) { i, _, _, value -> values[i] = value }
+    return values.map { v -> v.takeUnless { it.isNaN() } }
+}
+
+/** As [pixelReads], each pixel by itself from its middle, a few hundred a run of GDAL. */
+internal fun singleReads(raster: Project.Raster, grid: RasterGrid, pixels: List<Pair<Int, Int>>): List<Double?> {
     val values = arrayOfNulls<Double>(pixels.size)
     for (batch in pixels.indices.chunked(SAMPLES_AT_ONCE)) {
         val args = arrayOf("raster", "pixel-info") +
