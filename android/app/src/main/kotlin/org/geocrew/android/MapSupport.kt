@@ -42,6 +42,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.storage.Workspace
@@ -90,6 +91,7 @@ internal fun failures() = Failures(
         "outside" to stringResource(R.string.failure_outside),
         Workspace.GPX_SHAPES to stringResource(R.string.failure_gpx),
         Workspace.NOTHING_TO_EXPORT to stringResource(R.string.failure_nothing_to_export),
+        ActionRegistry.OUT_OF_MEMORY to stringResource(R.string.failure_out_of_memory),
         Workspace.BAD_FILTER to stringResource(R.string.failure_bad_filter),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),

@@ -900,6 +900,7 @@
     <string name="failure_gpx">GPX holds points and lines only</string>
     <string name="failure_nothing_to_export">There is nothing to export: the filter or the part chosen leaves out every feature</string>
     <string name="failure_bad_filter">This layer\'s filter cannot be used. Put it right or clear it first</string>
+    <string name="failure_out_of_memory">The phone doesn\'t have enough memory, so this step was not done</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
     <string name="failure_linked">This project is already shared with a team</string>

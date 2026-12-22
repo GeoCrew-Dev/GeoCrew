@@ -306,10 +306,11 @@ class EditActionsTest {
         val (a, b) = store.put("a") to store.put("b")
         val kept = MemoryJournal()
         var left = Int.MAX_VALUE
+        var why: Throwable = java.io.IOException("no space left")
         // The second line cannot be written, as with no space left; later ones can.
         val journal = object : Journal by kept {
             override fun append(entry: JournalEntry) {
-                if (--left == 0) throw java.io.IOException("no space left")
+                if (--left == 0) throw why
                 kept.append(entry)
             }
         }
@@ -317,8 +318,14 @@ class EditActionsTest {
         registry.invoke(Caller.USER, Editing.START, json("""{"layer": "points"}"""))
         left = 2
         assertIs<Outcome.Failed>(registry.invoke(Caller.USER, Editing.DELETE, json("""{"layer": "points", "fids": [$a, $b]}""")))
-        val restarted = EditBuffer(store, kept).apply { recover() }
-        assertEquals(2, restarted.features().size, "neither is gone")
+        fun restarted() = EditBuffer(store, MemoryJournal().apply { rewrite(kept.entries()) }).apply { recover() }
+        assertEquals(2, restarted().features().size, "neither is gone")
         assertFalse(registry.canUndo(Editing.scope("points")))
+        // Nor when it is memory that runs out half way.
+        left = 2
+        why = OutOfMemoryError("full")
+        val failed = registry.invoke(Caller.USER, Editing.DELETE, json("""{"layer": "points", "fids": [$a, $b]}"""))
+        assertEquals(ActionRegistry.OUT_OF_MEMORY, assertIs<Outcome.Failed>(failed).code)
+        assertEquals(2, restarted().features().size)
     }
 }
