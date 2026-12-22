@@ -163,13 +163,16 @@ abstract class AnalysisBench(private val name: String) {
         done(run(RasterActions.ADD, """{"path": ${JsonPrimitive(dem().path)}}"""))
     }
 
+    /** How many times round the Earth from the layers the DEM's longitudes are counted: with -1 it lies at -180.001 what the layers have at 179.999. */
+    protected var demTurns = 0
+
     // Heights 100 m and up, on no even slope, over the whole of the layers: 30 by 30 pixels of about 25 m.
     protected fun dem(): File {
-        val folder = File(outside, "$west").apply { mkdirs() }
+        val folder = File(outside, "$west $demTurns").apply { mkdirs() }
         val file = File(folder, "$DEM.asc")
         if (file.exists()) return file
         val rows = (0 until 30).joinToString("\n") { r -> (0 until 30).joinToString(" ") { c -> "${100 + 3 * c + 2 * (30 - r) + (c * 7 + r * 5) % 11}" } }
-        file.writeText("ncols 30\nnrows 30\nxllcorner ${Math.round((west - 0.001) * 1e6) / 1e6}\nyllcorner 30.599\ncellsize 0.00025\nNODATA_value -9999\n$rows\n")
+        file.writeText("ncols 30\nnrows 30\nxllcorner ${Math.round((west - 0.001 + 360 * demTurns) * 1e6) / 1e6}\nyllcorner 30.599\ncellsize 0.00025\nNODATA_value -9999\n$rows\n")
         File(folder, "$DEM.prj").writeText(
             """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]""",
         )

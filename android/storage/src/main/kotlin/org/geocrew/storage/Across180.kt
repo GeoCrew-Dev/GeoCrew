@@ -61,6 +61,12 @@ internal object Across180 {
     // To a trillionth of a degree, as it was before 360 was added: that costs its last digits.
     private fun back(x: Double) = if (x > 180) Math.round((x - 360) * 1e12) / 1e12 else x
 
+    /** The whole turns, in degrees, that bring longitude [x] nearest to [near]; 0 for one that is no number. */
+    fun turn(x: Double, near: Double): Double = if (x.isFinite()) 360 * Math.rint((near - x) / 360) else 0.0
+
+    /** [geometry] with [turn] ([turn]) added to its longitudes. */
+    fun turned(geometry: JsonObject, turn: Double): JsonObject = if (turn == 0.0) geometry else moved(geometry) { it + turn }
+
     /** Whether [srs] is one of longitude and latitude. */
     fun geographic(srs: String): Boolean =
         (runCatching { Crs.describe(srs) }.getOrNull()?.get("geographic") as? JsonPrimitive)?.booleanOrNull == true
