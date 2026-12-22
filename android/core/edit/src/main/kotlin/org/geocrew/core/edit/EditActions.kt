@@ -68,6 +68,9 @@ class Editing(
     /** Whether [layer] has edits to save. Inside an action only. */
     fun isModified(layer: String): Boolean = buffers[layer]?.isModified == true
 
+    /** What stands for [layer]'s unsaved edits as they are now ([EditBuffer.revision]); null with none. Inside an action only. */
+    fun revision(layer: String): Long? = buffers[layer]?.revision
+
     /** Feature [fid]'s attachments as edited, or null when [layer] is not being edited. Inside an action only. */
     fun attachments(layer: String, fid: Long): List<Attachment>? = buffers[layer]?.attachments(fid)
 

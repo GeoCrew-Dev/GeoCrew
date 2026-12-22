@@ -75,6 +75,17 @@ class FiltersTest {
     }
 
     @Test
+    fun aFilterThatAsksForTheTimeOrForChanceMayChangeByItself() {
+        for (sql in listOf(
+            "\"日期\" > date('now', '-7 days')", "\"日期\" >= CURRENT_DATE", "random() % 2", "Date ( \"日期\" ) > '2026'", "strftime('%Y') = '2026'",
+            "fid IN (SELECT base_id FROM t)", "total_changes() > 1",
+        )) assertEquals(true, Filters.changing(sql), sql)
+        for (sql in listOf("\"深度\" > 10", "\"日期\" = '2026-12-22'", "\"Update\" IS NULL", "\"known\" LIKE '%snow%'", "trim(\"Runtime\") = ''", "")) {
+            assertEquals(false, Filters.changing(sql), sql)
+        }
+    }
+
+    @Test
     fun aConditionWithNothingToCompareIsNotComplete() {
         fun complete(op: Filters.Op, value: String, numeric: Boolean = false) = Filters.complete(Filters.Condition("深度", op, value), numeric)
         for (op in Filters.Op.entries) assertEquals(op == Filters.Op.EMPTY, complete(op, " "), op.name)

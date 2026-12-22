@@ -1,5 +1,6 @@
 package org.geocrew.core.edit
 
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
@@ -166,6 +167,14 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
 
     /** Whether there is anything to save. */
     val isModified: Boolean get() = slots.isNotEmpty()
+
+    /**
+     * What stands for the unsaved edits as they are now: another number after
+     * each change, one no other buffer ever had; null with nothing unsaved.
+     */
+    var revision: Long? = null
+        get() = field.takeIf { isModified }
+        private set
 
     /** Feature [fid] as edited; null when there is none or it is deleted. */
     fun feature(fid: Long): Feature? {
@@ -361,6 +370,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             }
         }
         if (saving != null) settleInterruptedSave(saving.lastFid)
+        revision = REVISIONS.incrementAndGet()
         journal.rewrite(slots.map { (fid, slot) -> JournalEntry.Set(fid, slot) })
         lines = slots.size
         return when {
@@ -425,6 +435,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             lines = 0
         }
         journal.append(JournalEntry.Set(fid, slot))
+        revision = REVISIONS.incrementAndGet()
         if (slot.isEmpty) slots.remove(fid) else slots[fid] = slot
         lines++
         compact()
@@ -444,6 +455,9 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
     private companion object {
         // Lines the journal may hold before it is written again, whatever the number of edited features.
         const val COMPACT_AFTER = 256
+
+        // Shared by all buffers, so that a layer's next one never repeats a number.
+        val REVISIONS = AtomicLong()
     }
 }
 

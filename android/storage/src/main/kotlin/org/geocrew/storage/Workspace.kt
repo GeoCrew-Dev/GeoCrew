@@ -1,10 +1,12 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -32,6 +34,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.project.Filters
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
 import org.geocrew.core.sync.Workspace as Rules
@@ -177,21 +180,41 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
                 "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
-                "a layer too big for this phone's memory is not read (too_big)",
+                "a layer too big for this phone's memory is not read (too_big). revision stands for the features given: given back as revision with the " +
+                "same srs and filtered, the answer is unchanged and has no features nor hidden while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
             val project = checkNotNull(current) { "no project is open" }
             val store = project.target(layer).store
+            val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
+            val filtered = p.flag("filtered") == true
+            val revision = revision(project, layer, wanted, filtered)
+            // What is asked of a layer however its features stand.
+            fun JsonObjectBuilder.state() {
+                put("revision", revision)
+                putJsonArray("fields") { for (f in store.fields) add(fieldJson(f)) }
+                put("editing", layer in editing.layersBeingEdited)
+                put("modified", editing.isModified(layer))
+                put("projectModified", editing.layersBeingEdited.any(editing::isModified))
+            }
+            if ((p["revision"] as? JsonPrimitive)?.contentOrNull == revision) {
+                return@WorkspaceAction ActionResult.Done(
+                    buildJsonObject {
+                        put("unchanged", true)
+                        state()
+                    },
+                )
+            }
             // An import has no limit: a layer the phone cannot hold would end the app each time its project opens.
             if (project.size(layer).memory > room) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
-            val edited = editing.features(layer)
+            // With nothing unsaved, an edited layer is as it is saved.
+            val edited = if (editing.isModified(layer)) editing.features(layer) else null
             // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
             val all = edited ?: store.packed()
-            val shown = if (p.flag("filtered") == true) LayerFilters.shown(project, layer, all, saved = edited == null) else null
+            val shown = if (filtered) LayerFilters.shown(project, layer, all, saved = edited == null) else null
             val features = shown?.features ?: all
             val own = project.layers.firstOrNull { it.name == layer }?.srs
-            val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
             fun listed(features: List<Feature>) = buildJsonArray {
                 val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
                 for ((f, geometry) in features.zip(geometries)) {
@@ -211,10 +234,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (shown?.broken == true) put("filter_broken", true)
                     put("features", listed(features))
                     if (shown != null && shown.hidden.isNotEmpty()) put("hidden", listed(shown.hidden))
-                    putJsonArray("fields") { for (f in store.fields) add(fieldJson(f)) }
-                    put("editing", layer in editing.layersBeingEdited)
-                    put("modified", editing.isModified(layer))
-                    put("projectModified", editing.layersBeingEdited.any(editing::isModified))
+                    state()
                 },
             )
         },
@@ -859,6 +879,23 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         return current!! to (ended + gone.map(editing::scopeOf)).distinct()
     }
 
+    // What stands for the features layer.features gives of [layer] of [project] in [srs], [filtered] or not: the same text
+    // only while they are the same. Its saved features, its unsaved edits, and all that goes into how they are given.
+    private fun revision(project: Project, layer: String, srs: String?, filtered: Boolean): String {
+        val own = project.layers.first { it.name == layer }
+        val filter = if (filtered) LayerFilters.of(project, layer) else null
+        return buildJsonArray {
+            add(own.id)
+            add(project.changes.of(own.id))
+            add(editing.revision(layer))
+            add(own.srs)
+            add(srs)
+            // A filter that asks what day it is, or for chance, may let others through each time.
+            if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter")
+            for (f in project.target(layer).store.fields) add("${f.name}:${f.type}")
+        }.toString()
+    }
+
     // Unsaved edits are saved or discarded before the project's file closes, as QGIS asks.
     private fun unsaved(): ActionResult.Failed? {
         val layers = editing.layersBeingEdited.filter(editing::isModified)
@@ -978,6 +1015,15 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     }
 
     companion object {
+        /**
+         * A layer as layer.features gave it now ([given]), to one who held it as
+         * [held] and said so by its revision: whole again when it is unchanged.
+         */
+        fun current(held: JsonObject?, given: JsonObject): JsonObject =
+            if (held != null && given["unchanged"] == JsonPrimitive(true)) JsonObject(held + (given - "unchanged")) else given
+
+        private val CALLS = AtomicLong()
+
         const val LIST = "project.list"
         const val CREATE = "project.create"
         const val OPEN = "project.open"
@@ -1098,7 +1144,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
         )
         private val FEATURES_PARAMS = schema(
-            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"}}}""",
+            """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"},
+                "revision": {"type": "string"}}}""",
         )
         private val FILTER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "filter"],
