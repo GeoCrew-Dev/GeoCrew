@@ -193,8 +193,8 @@ class Editing(
                         return refused
                     }
                 }
-            } catch (e: Exception) {
-                // A journal that cannot be written (no space left) ends it half way too.
+            } catch (e: Throwable) {
+                // A journal that cannot be written (no space left) ends it half way too, and so does running out of memory.
                 runCatching { takeBack() }.exceptionOrNull()?.let(e::addSuppressed)
                 throw e
             }
@@ -278,7 +278,7 @@ class Editing(
             val edits = ArrayList<Edit>()
             try {
                 for (fid in fids) edits += buffer.delete(fid)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runCatching { edits.asReversed().forEach(buffer::revert) }.exceptionOrNull()?.let(e::addSuppressed)
                 if (e is ReadOnlyLayer) return ActionResult.Failed("read-only", e.message.orEmpty())
                 throw e
