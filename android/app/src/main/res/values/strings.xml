@@ -466,9 +466,18 @@
         <item quantity="one">%1$d photo was left out: not in the file, or not readable</item>
         <item quantity="other">%1$d photos were left out: not in the file, or not readable</item>
     </plurals>
+    <plurals name="import_links_on_web">
+        <item quantity="one">%1$d link goes to the web and was not downloaded</item>
+        <item quantity="other">%1$d links go to the web and were not downloaded</item>
+    </plurals>
+    <plurals name="import_links_left_out">
+        <item quantity="one">%1$d linked KML was left out: not in the file, not readable, or too many links to follow</item>
+        <item quantity="other">%1$d linked KMLs were left out: not in the file, not readable, or too many links to follow</item>
+    </plurals>
     <string name="import_which">Import which layers</string>
     <string name="import_go">Import</string>
     <string name="import_not_vector">There is no vector data in it</string>
+    <string name="import_only_links">This KMZ holds only links, and what they lead to is not in it. In the app it came from, save the points and lines into the KMZ, then import it again</string>
     <string name="draw_vertex">Vertex %1$d</string>
     <string name="draw_moving_vertex">Moving vertex %1$d</string>
     <string name="draw_move">Move</string>

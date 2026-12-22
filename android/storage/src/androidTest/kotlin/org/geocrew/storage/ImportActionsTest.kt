@@ -287,6 +287,101 @@ class ImportActionsTest {
         assertEquals(listOf(listOf("二.jpg")), pictures("乙"))
     }
 
+    private fun picture(color: Int): ByteArray {
+        val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        return java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    private fun kmz(name: String, vararg entries: Pair<String, Any>): File = File(outside, name).also { file ->
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((path, content) in entries) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(content as? ByteArray ?: content.toString().toByteArray())
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun kml(inside: String) = """<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>$inside</Document></kml>"""
+
+    private fun link(href: String) = "<NetworkLink><name>链接</name><Link><href>$href</href></Link></NetworkLink>"
+
+    private fun point(name: String, at: String, more: String = "") = "<Placemark><name>$name</name>$more<Point><coordinates>$at</coordinates></Point></Placemark>"
+
+    private fun names(layer: String) = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
+        .map { it.jsonObject.getValue("properties").jsonObject.entries.first { (k, _) -> k.equals("name", ignoreCase = true) }.value.jsonPrimitive.content }
+
+    private fun number(o: Outcome, key: String) = (o as Outcome.Done).output.jsonObject.getValue(key).jsonPrimitive.content.toInt()
+
+    @Test
+    fun aKmzWhoseKmlOnlyLinksToOthersIsReadThroughThem() {
+        val red = picture(android.graphics.Color.RED)
+        val file = kmz(
+            "项目.kmz",
+            // Six links: two to the web (one twice), one up out of the folder, one to nothing, one to a KML that is broken off.
+            "doc.kml" to kml(
+                link("子/一队.kml") + link("子/二%20队.kml?v=1#x") + "<NetworkLink><Url><href> 子/三队.KML </href></Url></NetworkLink>" +
+                    link("https://example.com/a.kml") + link("https://example.com/a.kml") + link("http://example.com/b.kml") +
+                    link("../外面.kml") + link("没有.kml") + link("子/坏.kml") +
+                    // An icon's href is no link to follow.
+                    """<NetworkLink><Style><IconStyle><Icon><href>图标.kml</href></Icon></IconStyle></Style><Link><href>子/一队.kml</href></Link></NetworkLink>""",
+            ),
+            // Its picture is next to it, not next to doc.kml; it links back, to itself, and on to a deeper one.
+            "子/一队.kml" to kml(
+                "<Folder><name>露头</name>" + point("A1", "114.1,30.1", """<description><![CDATA[<img src="图/a.jpg">]]></description>""") + point("A2", "114.2,30.2") + "</Folder>" +
+                    "<Folder><name>路线</name><Placemark><name>L1</name><LineString><coordinates>114.1,30.1 114.2,30.2 114.15,30.3</coordinates></LineString></Placemark></Folder>" +
+                    link("../doc.kml") + link("一队.kml") + link("深/样品.kml"),
+            ),
+            "子/图/a.jpg" to red,
+            "图/a.jpg" to picture(android.graphics.Color.BLUE),
+            "子/深/样品.kml" to kml("<name>样品</name>" + point("S1", "114.5,30.5") + point("S2", "0,0")),
+            // The same folder name as in the first, and a folder without a name.
+            "子/二 队.kml" to kml("<Folder><name>露头</name>" + point("B1", "114.3,30.3") + "</Folder><Folder>" + point("B2", "114.4,30.4") + "</Folder>"),
+            "子/三队.kml" to kml(""),
+            "子/坏.kml" to "<kml><Document><Placemark><name>坏",
+            "图标.kml" to kml(point("不该进来", "1,1")),
+            "没人指的.kml" to kml(point("也不该进来", "2,2")),
+        )
+        val probed = Probe.summarize(file.path).getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(listOf("露头", "路线", "露头 2", "二 队", "样品"), probed, "the nearer KMLs first, no two alike, an unnamed folder after its file")
+        val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+        assertEquals(probed.toSet(), layers(done).keys)
+        assertEquals(listOf("A1", "A2"), names("露头"))
+        assertEquals(listOf("L1"), names("路线"))
+        assertEquals(listOf("B1"), names("露头 2"))
+        assertEquals(listOf("B2"), names("二 队"))
+        assertEquals(listOf("S1", "S2"), names("样品"))
+        assertEquals(1, number(done, "photos"))
+        assertEquals(0, number(done, "photos_left_out"))
+        assertEquals(2, number(done, "links_on_web"))
+        // ../外面.kml, 没有.kml and 坏.kml; and 一队.kml's way back to doc.kml, written with .. as well.
+        assertEquals(4, number(done, "links_left_out"))
+        val folder = File(root, "${org.geocrew.core.project.ProjectFormat.PROJECTS}/导入/${org.geocrew.core.project.ProjectFormat.ATTACHMENTS}")
+        kotlin.test.assertTrue(folder.walk().any { it.isFile && it.readBytes().contentEquals(red) }, "the picture next to the linked KML")
+        assertEquals("项目.kmz: 露头 2", source("露头 2"))
+        // Picked from the list by the names it shows.
+        val one = run(ImportActions.IMPORT, """{"path": ${json(file)}, "layers": ["露头 2"]}""")
+        assertEquals(listOf("B1"), names("露头 2 2"), "the second file's, not the first's 露头")
+        assertEquals(0, number(one, "photos"))
+        kotlin.test.assertTrue(File(System.getProperty("java.io.tmpdir")!!).listFiles().orEmpty().none { it.name.startsWith("geocrew-kmz") }, "the unpacked KMLs are cleared away")
+    }
+
+    @Test
+    fun aKmzOfOneLinkedLayerIsNamedAfterItsFileAndOneOfOnlyLinksElsewhereSaysSo() {
+        // doc.kml's own points come too, and a circle of links ends.
+        val one = kmz("野外.kmz", "doc.kml" to kml(link("a.kml")), "a.kml" to kml("<Folder><name>点</name>" + point("P", "114.1,30.1") + "</Folder>" + link("b.kml")), "b.kml" to kml(link("a.kml") + link("doc.kml")))
+        val done = run(ImportActions.IMPORT, """{"path": ${json(one)}}""")
+        assertEquals(setOf("野外"), layers(done).keys)
+        assertEquals(0, number(done, "links_left_out"))
+        val both = kmz("都有.kmz", "doc.kml" to kml("<name>总表</name>" + point("自己的", "114.1,30.1") + link("a.kml")), "a.kml" to kml("<name>分表</name>" + point("P", "114.2,30.2")))
+        assertEquals(setOf("野外", "总表", "分表"), layers(run(ImportActions.IMPORT, """{"path": ${json(both)}}""")).keys)
+        val web = kmz("只有网址.kmz", "doc.kml" to kml(link("https://example.com/a.kml")))
+        assertEquals(ImportActions.ONLY_LINKS, failure(run(ImportActions.IMPORT, """{"path": ${json(web)}}""")))
+        val empty = kmz("什么都没有.kmz", "doc.kml" to kml(""))
+        assertEquals(ImportActions.NOT_VECTOR, failure(run(ImportActions.IMPORT, """{"path": ${json(empty)}}""")), "no links either")
+        assertEquals(setOf("野外", "总表", "分表"), layers(run(Workspace.CURRENT)).keys)
+    }
+
     @Test
     fun aKmzWithNoKmlIsRefused() {
         val file = File(outside, "空.kmz")

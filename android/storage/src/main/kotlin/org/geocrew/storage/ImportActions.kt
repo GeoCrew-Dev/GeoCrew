@@ -2,7 +2,6 @@ package org.geocrew.storage
 
 import java.io.File
 import java.io.IOException
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,7 +37,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
                     "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused. A KMZ's pictures, shown in a placemark's " +
-                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched",
+                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. " +
+                    "The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
                 examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject),
             )
@@ -53,10 +53,16 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 }
                 if (!file.exists()) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
                 val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
-                if (!KmzPhotos.isKmz(file)) return importFrom(file, file, params, project, null, null, null)
-                // A KMZ is read through its KML; its pictures come from the KMZ after.
+                val read = try {
+                    if (KmzPhotos.isKmz(file) && !KmzPhotos.holdsKml(file)) return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no KML")
+                    probe(file)
+                } catch (e: Exception) {
+                    return ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
+                }
+                if (!KmzPhotos.isKmz(file)) return importFrom(file, read, params, project, null)
+                // A KMZ is read through its KMLs; its pictures come from the KMZ after.
                 return try {
-                    KmzPhotos.withKml(file) { zip, kml, source, scratch -> importFrom(file, source, params, project, zip, kml, scratch) }
+                    KmzPhotos.withKmls(file) { zip, kmls, scratch -> importFrom(file, read, params, project, Kmz(zip, kmls, scratch)) }
                 } catch (e: KmzPhotos.NoKml) {
                     ActionResult.Failed(NOT_VECTOR, e.message ?: "the file holds no KML")
                 } catch (e: IOException) {
@@ -64,14 +70,15 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 }
             }
 
-            private suspend fun importFrom(file: File, source: File, params: JsonObject, project: Project, zip: ZipFile?, kml: ZipEntry?, scratch: File?): ActionResult {
-                val read = try {
-                    probe(source)
-                } catch (e: Exception) {
-                    return ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
-                }
+            private fun importFrom(file: File, read: JsonObject, params: JsonObject, project: Project, kmz: Kmz?): ActionResult {
                 if ((read["kind"] as? JsonPrimitive)?.contentOrNull != "vector") return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no vector data")
-                val there = (read["layers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
+                fun text(o: JsonObject, key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
+                val found = (read["layers"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let { o -> text(o, "name")?.let { it to o } } }.toMap()
+                val there = found.keys.toList()
+                // How many links to other KMLs a KMZ has that were not followed.
+                val onWeb = text(read, "links_on_web")?.toIntOrNull() ?: 0
+                val linksLeftOut = text(read, "links_left_out")?.toIntOrNull() ?: 0
+                if (there.isEmpty() && onWeb + linksLeftOut > 0) return ActionResult.Failed(ONLY_LINKS, "${file.name} holds only links to KMLs that are not in it")
                 val wanted = (params["layers"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: there
                 val unknown = wanted - there.toSet()
                 if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no layer ${unknown.joinToString()}")
@@ -79,50 +86,65 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with GBK
                 // given, as GDAL would read its Chinese wrong; its layers keep their names. Of a zip, only the layers in
                 // GBK are taken from there: the others are read as they are.
-                val gbk = ShapefileText.gbkLayers(source, wanted)
+                val gbk = if (kmz == null) ShapefileText.gbkLayers(file, wanted) else emptySet()
                 val recoded = if (gbk.isEmpty()) {
                     null
                 } else {
                     File.createTempFile("geocrew-import", ".gpkg").also { tmp ->
                         tmp.delete()
-                        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=CP936", "--output-format", "GPKG", gdalPath(source), tmp.path))
+                        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=CP936", "--output-format", "GPKG", gdalPath(file), tmp.path))
                     }
                 }
-                val marks = if (zip != null && kml != null) KmzPhotos.Marks(KmzPhotos.marksOf(zip, kml)) else null
+                val marks = HashMap<File, KmzPhotos.Marks>()
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0
                 try {
-                    VectorDataset.open(gdalPath(source), update = false, wal = false).use { plain ->
-                        val inGbk = recoded?.let { VectorDataset.open(it.path, update = false, wal = false) }
-                        try {
-                            for (layer in wanted) {
-                                // One layer is named after its file (路线.kml gives 路线), several keep their own names.
-                                val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
-                                try {
-                                    project.importLayer(if (layer in gbk && inGbk != null) inGbk else plain, layer, name, if (there.size == 1) file.name else "${file.name}: $layer")
-                                } catch (e: NoCrs) {
-                                    return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
-                                }
-                                if (zip != null && kml != null && marks != null && scratch != null) {
-                                    val counts = KmzPhotos.attach(project, name, zip, kml.name, marks, kept, scratch)
-                                    taken += counts.taken
-                                    leftOut += counts.leftOut
-                                }
+                    val inGbk = recoded?.let { VectorDataset.open(it.path, update = false, wal = false) }
+                    // The file the layers come from, open: of a KMZ, one of its KMLs after the other.
+                    var open: Pair<File, VectorDataset>? = null
+                    fun opened(source: File): VectorDataset {
+                        open?.let { (from, ds) -> if (from == source) return ds else ds.close() }
+                        open = null
+                        return VectorDataset.open(gdalPath(source), update = false, wal = false).also { open = source to it }
+                    }
+                    try {
+                        for (layer in wanted) {
+                            val about = found.getValue(layer)
+                            val kml = if (kmz == null) null else {
+                                kmz.kmls.all.firstOrNull { it.entry.name == text(about, "kml") } ?: return ActionResult.Failed(UNREADABLE, "$layer's KML cannot be read")
                             }
-                        } finally {
-                            inGbk?.close()
+                            // One layer is named after its file (路线.kml gives 路线), several keep their own names.
+                            val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
+                            try {
+                                val source = if (layer in gbk && inGbk != null) inGbk else opened(kml?.file ?: file)
+                                project.importLayer(source, text(about, "in_kml") ?: layer, name, if (there.size == 1) file.name else "${file.name}: $layer")
+                            } catch (e: NoCrs) {
+                                return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
+                            }
+                            if (kmz != null && kml != null) {
+                                val counts = KmzPhotos.attach(project, name, kmz.zip, kml.entry.name, marks.getOrPut(kml.file) { KmzPhotos.Marks(KmzPhotos.marksOf(kmz.zip, kml.entry)) }, kept, kmz.scratch)
+                                taken += counts.taken
+                                leftOut += counts.leftOut
+                            }
                         }
+                    } finally {
+                        open?.second?.close()
+                        inGbk?.close()
                     }
                 } finally {
                     recoded?.delete()
                 }
-                if (zip == null) return ActionResult.Done(workspace.about())
-                // How many pictures came along, and how many the KMZ named but did not hold or could not give.
-                return ActionResult.Done(JsonObject(workspace.about() + mapOf("photos" to JsonPrimitive(taken), "photos_left_out" to JsonPrimitive(leftOut))))
+                if (kmz == null) return ActionResult.Done(workspace.about())
+                // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
+                val counts = mapOf("photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)
+                return ActionResult.Done(JsonObject(workspace.about() + counts.mapValues { JsonPrimitive(it.value) }))
             }
         },
     )
+
+    // A KMZ being imported: open, with its KMLs taken out, and the folder they and its pictures are unpacked in.
+    private class Kmz(val zip: ZipFile, val kmls: KmzPhotos.Kmls, val scratch: File)
 
     private fun within(file: File, folder: File) = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
 
@@ -136,6 +158,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
         const val UNREADABLE = "unreadable"
         const val NOT_VECTOR = "not_vector"
         const val NO_CRS = "no_crs"
+        const val ONLY_LINKS = "only_links"
 
         /** How GDAL is to open [file]: a zip from inside, as the Shapefile it holds. */
         fun gdalPath(file: File): String = if (file.extension.equals("zip", ignoreCase = true)) "/vsizip/${file.path}" else file.path

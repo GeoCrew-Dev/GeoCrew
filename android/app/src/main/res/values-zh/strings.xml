@@ -442,9 +442,16 @@
     <plurals name="import_photos_left_out">
         <item quantity="other">有 %1$d 张照片没带进来，文件里找不到或读不了</item>
     </plurals>
+    <plurals name="import_links_on_web">
+        <item quantity="other">有 %1$d 个链接指向网上，没有下载</item>
+    </plurals>
+    <plurals name="import_links_left_out">
+        <item quantity="other">有 %1$d 个链接的 KML 没带进来：文件里找不到、读不了，或者链接套得太多</item>
+    </plurals>
     <string name="import_which">导入哪些图层</string>
     <string name="import_go">导入</string>
     <string name="import_not_vector">里面没有矢量数据</string>
+    <string name="import_only_links">这个 KMZ 里只有链接，链接指向的内容不在文件里。在导出它的软件里把点和线都存进 KMZ，再导一次</string>
     <string name="draw_vertex">第 %1$d 个节点</string>
     <string name="draw_moving_vertex">移动第 %1$d 个节点</string>
     <string name="draw_move">移动</string>
