@@ -40,7 +40,7 @@
 
 - 任务 2 写到一半出错就整个退回，内存不够时说出来
   - [x] a) 公用的 `transaction { }`（`core:edit`）：不管抛出什么都先退回再抛，退回自己出错也不盖掉原来的错；`Projects.kt`、`ProjectSync.kt`、`Sending.kt` 和 `EditBuffer` 的保存都换上。原来 catch 里的收尾在内存不够时也做，另外把"移动要素""删除几个要素"做到一半的收回、建工程失败时删文件夹、打开失败时关文件也改成什么错都管
-  - [ ] b) 内存不够时返回失败码 `out_of_memory`
+  - [x] b) `ActionRegistry` 接住 `OutOfMemoryError`，失败码 `out_of_memory`，界面说"手机内存不够，这一步没有做"；别的 `Error` 照旧抛出去；ADR 0010 补了一段
   - [ ] c) 太大的图层不读
 
 ### 手机上要看什么（第一路）

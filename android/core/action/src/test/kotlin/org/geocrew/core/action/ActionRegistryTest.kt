@@ -256,6 +256,30 @@ class ActionRegistryTest {
     }
 
     @Test
+    fun runningOutOfMemoryIsAFailureOfTheActionAndTheNextOneRuns() = runTest {
+        val counter = Counter()
+        val log = mutableListOf<LogEntry>()
+        val registry = ActionRegistry(log = { log += it })
+        registry.apply {
+            register(Body("greedy") { throw OutOfMemoryError("Failed to allocate a 268435472 byte allocation") })
+            register(Body("greedier") { aside { throw OutOfMemoryError("while waiting") } })
+            register(counter)
+        }
+        registry.invoke(Caller.USER, "counter.add", json("""{"name": "one"}"""))
+        for (name in listOf("greedy", "greedier")) {
+            assertEquals(ActionRegistry.OUT_OF_MEMORY, assertIs<Outcome.Failed>(registry.invoke(Caller.USER, name)).code)
+        }
+        assertEquals(3, log.size, "said in the log like any failure")
+        // The lock is free, and what was done before can still be taken back.
+        assertIs<Outcome.Done>(registry.invoke(Caller.USER, ActionRegistry.UNDO))
+        assertEquals(0, counter.value)
+        assertIs<Outcome.Done>(registry.invoke(Caller.USER, "counter.add", json("""{"name": "again"}""")))
+        // Any other Error is a fault of the app's own: it still comes out.
+        val broken = ActionRegistry().apply { register(Body("broken") { throw NoSuchMethodError("gone") }) }
+        assertFailsWith<NoSuchMethodError> { broken.invoke(Caller.USER, "broken") }
+    }
+
+    @Test
     fun everyCallIsLogged() = runTest {
         val log = mutableListOf<LogEntry>()
         val registry = ActionRegistry(log = { log += it }).apply { register(Counter(Stability.PREVIEW)) }

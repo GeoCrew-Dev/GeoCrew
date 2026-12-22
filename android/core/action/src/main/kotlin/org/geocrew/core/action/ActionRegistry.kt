@@ -141,6 +141,9 @@ class ActionRegistry(
             throw e // a cancelled caller stops; it is not a failure of the action
         } catch (e: Exception) {
             ActionResult.Failed("error", e.message ?: e.javaClass.simpleName)
+        } catch (e: OutOfMemoryError) {
+            // What it was writing is rolled back by now (an open transaction is, whatever stops it), so the app goes on.
+            ActionResult.Failed(OUT_OF_MEMORY, "the phone has not enough memory for this")
         }
         return when (result) {
             is ActionResult.Done -> {
@@ -198,6 +201,9 @@ class ActionRegistry(
     companion object {
         /** How many runs back undo reaches in each scope; older ones are let go. */
         const val MAX_UNDO = 100
+
+        /** A failure: the phone's memory did not do for the action, which came to nothing. */
+        const val OUT_OF_MEMORY = "out_of_memory"
 
         /** Takes back the latest run in the scope given as `scope` (none for the general one). */
         const val UNDO = "app.undo"
