@@ -264,6 +264,43 @@ class SyncPullTest {
         assertTrue(run(SyncActions.NOW) is Outcome.Done)
     }
 
+    // A field added opens the project's file again: the same project, so the sync goes on with it.
+    @Test
+    fun aFieldAddedWhileAPullWaitsDoesNotStopTheSync() {
+        joined()
+        var added: Outcome? = null
+        server.whilePulling = { added = meanwhile(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "岩性", "type": "string"}""") }
+        assertEquals(2, output(run(SyncActions.NOW)).getValue("pulled").jsonPrimitive.int)
+        assertTrue(added is Outcome.Done, added.toString())
+        assertEquals("D001-改", feature("r1")?.first)
+        assertTrue("岩性" in workspace.current!!.fieldIds("野外点"))
+        assertEquals(9L, pulledTo())
+    }
+
+    // The team's new name for the layer ends the undo history when it is taken, not what the user does after it.
+    @Test
+    fun anEditMadeAfterAPageRenamedALayerCanStillBeUndone() {
+        joined()
+        val fid = workspace.current!!.data { Outbox.fidOf(it, "L1", "r1") }!!
+        server.pages[5] = """{"layers": [{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 8,
+            "name": ${field("露头点", 8)}, "deleted": null,
+            "fields": [{"id": "f1", "name": "点名", "type": "string"}, {"id": "f2", "name": "描述", "type": "string"}]}],
+            "rows": [], "conflicts": [], "seq": 8, "more": true}"""
+        val meantime = ArrayList<Outcome>()
+        server.whilePulling = {
+            server.whilePulling = {
+                meantime += meanwhile(Editing.START, """{"layer": "露头点"}""")
+                meantime += meanwhile(Editing.VALUES, """{"layer": "露头点", "fid": $fid, "values": {"描述": "改错了"}}""")
+            }
+        }
+        output(run(SyncActions.NOW))
+        assertEquals(2, meantime.size)
+        meantime.forEach { assertTrue(it is Outcome.Done, it.toString()) }
+        assertTrue(registry.canUndo(Workspace.PROJECT_SCOPE))
+        assertTrue(run(ActionRegistry.UNDO, """{"scope": "${Workspace.PROJECT_SCOPE}"}""") is Outcome.Done)
+        assertTrue(!workspace.editing.isModified("露头点"))
+    }
+
     @Test
     fun aLayerRenamedOrDeletedWhileAPullWaitsCrashesNothing() {
         joined()
@@ -271,7 +308,7 @@ class SyncPullTest {
         server.whilePulling = { renamed = meanwhile(Workspace.LAYER_RENAME, """{"layer": "野外点", "to": "露头点"}""") }
         val first = run(SyncActions.NOW)
         assertTrue(renamed != null)
-        assertTrue(first is Outcome.Done || (first as Outcome.Failed).code != "error", first.toString())
+        assertTrue(first is Outcome.Done, first.toString())
         assertTrue(workspace.current != null)
 
         var deleted: Outcome? = null

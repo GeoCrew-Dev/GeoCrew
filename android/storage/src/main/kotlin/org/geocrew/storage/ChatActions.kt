@@ -176,7 +176,20 @@ class ChatActions(
             val target = fileOf(c.project, sha)
             if (!target.exists()) {
                 target.parentFile?.mkdirs()
-                when (SyncClient(reach(c.account)).receiveFile(c.account.workspace, c.account.token, sha, target)) {
+                val name = workspace.current?.name
+                val online = name != null && workspace.isOnline(name)
+                val got = try {
+                    SyncClient(reach(c.account)).receiveFile(c.account.workspace, c.account.token, sha, target)
+                } finally {
+                    // Closed, or the team left, while the file came: what came since goes as the rest did (ADR 0022).
+                    if (accounts.of(c.project)?.token != c.account.token) {
+                        folderOf(c.project).deleteRecursively()
+                    } else if (online && workspace.current?.id != c.project) {
+                        putAway(c.project)
+                    }
+                }
+                if (got == Received.DONE && !target.exists()) return@ChatAction ActionResult.Failed(SyncActions.CLOSED, "the project was closed, or left its team, meanwhile")
+                when (got) {
                     Received.DONE -> Unit
                     Received.NOT_UPLOADED -> return@ChatAction ActionResult.Failed(NOT_UPLOADED_YET, "the sender's phone has not sent the file yet")
                     Received.BROKEN -> return@ChatAction ActionResult.Failed(BROKEN, "the file did not come whole; try again")

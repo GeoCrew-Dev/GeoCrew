@@ -428,8 +428,10 @@ fun ConversationScreen(
         val got = o["messages"]?.jsonArray.orEmpty().map { it.jsonObject }
         // No signal: what was shown stays, the waiting ones after it.
         val kept = if (waiting || o.text("offline") == "true") messages.filter { it.text("pending") == null } else emptyList()
+        // One the server has while its answer is still on the way is shown as sent already: not listed again as waiting.
+        val shown = kept.mapNotNull { it.text("id") }.toSet()
         messages.clear()
-        messages.addAll(kept + got)
+        messages.addAll(kept + got.filter { it.text("id") !in shown })
         if (waiting) {
             if (messages.isNotEmpty()) list.scrollToItem(messages.size - 1)
             return

@@ -125,6 +125,13 @@ class ActionRegistry(
         }
     }
 
+    override fun endUndo(scopes: Collection<String>) {
+        check(running.get() == true) { "endUndo is only for an action's run" }
+        if (scopes.isEmpty()) return
+        scopes.forEach { histories.remove(it) }
+        publish()
+    }
+
     private suspend fun run(caller: Caller, action: Action, params: JsonObject): Outcome {
         Schema.check(action.spec.params, params)?.let { return Outcome.Invalid(it) }
         gate.deny(caller, action.spec, params)?.let { return Outcome.Denied(it) }

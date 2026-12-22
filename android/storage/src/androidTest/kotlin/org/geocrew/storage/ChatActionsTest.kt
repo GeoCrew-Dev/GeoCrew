@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.security.MessageDigest
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -39,6 +40,13 @@ class ChatActionsTest {
         val files = mutableMapOf<String, ByteArray>()
         val events = mutableListOf<String>()
         private var upload: Pair<String, Long>? = null
+        var whileFile: (() -> Unit)? = null // done once, while the next file waits on this server
+
+        override fun fetch(path: String, token: String?, from: Long, open: (whole: Boolean) -> OutputStream): Reply {
+            whileFile?.let { whileFile = null; it() }
+            open(true).use { it.write(files.getValue(path.substringAfterLast("/"))) }
+            return Reply(200, "")
+        }
 
         override fun sendBytes(method: String, path: String, token: String?, body: ByteArray): Reply {
             if (offline) throw IOException("no signal")
@@ -228,6 +236,18 @@ class ChatActionsTest {
         run(ChatActions.FLUSH)
         assertEquals(listOf("一"), sentTexts(), "the first was on its way already; the second does not go")
         assertTrue(accountsDir.listFiles().orEmpty().none { it.name.endsWith(".chat.json") }, "the waiting messages are gone")
+    }
+
+    // An online project keeps none of the chat once closed (ADR 0022), a photo still on its way then neither.
+    @Test
+    fun aFileThatComesAfterItsOnlineProjectClosedIsNotKept() {
+        assertTrue(workspace.createAndOpen("在线", "zh", online = true) is ActionResult.Done)
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        val sha = MessageDigest.getInstance("SHA-256").digest(byteArrayOf(4, 5)).joinToString("") { "%02x".format(it) }
+        server.files[sha] = byteArrayOf(4, 5)
+        server.whileFile = { assertTrue(meanwhile(Workspace.CLOSE) is Outcome.Done) }
+        assertEquals(SyncActions.CLOSED, (run(ChatActions.FILE, """{"sha256": "$sha"}""") as Outcome.Failed).code)
+        assertTrue(chatFiles.walkTopDown().none { it.isFile }, chatFiles.walkTopDown().toList().toString())
     }
 
     @Test

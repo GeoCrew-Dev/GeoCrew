@@ -3,7 +3,7 @@ package org.geocrew.storage
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +73,7 @@ class SyncActions(
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
-    private val going = AtomicBoolean(false) // a sync.now going
+    private val going = ConcurrentHashMap.newKeySet<String>() // the projects a sync.now of is going
 
     init {
         // On a shared layer whose rows this member may not edit or delete at all (edit_rows, delete_rows none, protocol
@@ -249,7 +249,7 @@ class SyncActions(
             NOW, "Sync now",
             "Sends the open project's saved edits to the workspace it syncs with, then brings in the workspace's changes; a share cut " +
                 "short is finished first. Changes come in only while nothing is unsaved (pulled is null then, also when edits start while " +
-                "the phone waits on the server: the pull stops and goes on next time). One sync at a time (busy). A dissolved team " +
+                "the phone waits on the server: the pull stops and goes on next time). One sync of a project at a time (busy). A dissolved team " +
                 "(archived) takes nothing: its changes still come in. The project then moves where the team's settings for this member " +
                 "say (moved: online or local, ADR 0018, 0019); an online project is deleted once this phone is no longer in the team (removed) " +
                 "or the team is dissolved (dissolved)",
@@ -257,68 +257,19 @@ class SyncActions(
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
-            val online = workspace.isOnline(project.name)
-            // The lock is let go while it waits on the server: a second sync.now could start meanwhile.
-            if (!going.compareAndSet(false, true)) return@SyncAction ActionResult.Failed(BUSY, "a sync is going already")
+            // The lock is let go while it waits on the server: a second sync.now of the project could start meanwhile.
+            if (!going.add(project.id)) return@SyncAction ActionResult.Failed(BUSY, "a sync of the project is going already")
             try {
-                remote {
-                    // Each request waits with the lock let go; once it is back, the project must still be the one open (or
-                    // the one a change of fields reopened it as).
-                    var syncing: ProjectSync? = null
-                    val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillOurs(syncing?.project ?: project, account) })
-                    val info = client.info()
-                    newerProtocol(info)?.let { return@remote it }
-                    val ended = ArrayList<String>()
-                    val sync = ProjectSync(project, client, account, changing(ended), held = { unsaved() != null }).also { syncing = it }
-                    // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
-                    val team = keepTeam(project, client, account, info.version)
-                    team?.let { keepRules(project, it, account) }
-                    val archived = team?.archived == true
-                    // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
-                    if (archived && online) return@remote letGoOnline(project, DISSOLVED, "the team was dissolved")
-                    val out = try {
-                        if (!archived && !project.data(Outbox::linked)) sync.share()
-                        val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch, info.maxFileSize)
-                        // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
-                        val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
-                        keepNicknames(sync.project, client, account)
-                        buildJsonObject {
-                            put("sent", pushed.sent)
-                            put("rejected", pushed.rejected)
-                            put("conflicts", pushed.conflicts + (pulled?.conflicts ?: 0))
-                            put("open_conflicts", Conflicts.open(sync.project))
-                            put("structure", sync.project.data { SharedSchema.unsent(it, sync.project) }.size)
-                            renamed(sync)
-                            if (pulled == null || pulled.held) put("pulled", JsonNull) else put("pulled", pulled.rows)
-                            put("layers", pulled?.layers ?: 0)
-                            put("archived", archived)
-                        }
-                    } catch (e: ServerError) {
-                        // No longer in the team (taken out, signed out, the workspace gone): an online project goes. Asked once
-                        // more of the workspace itself first: a request within the sync may answer not_found for its own reasons.
-                        val gone = e.code in GONE && online &&
-                            try {
-                                client.workspace(account.workspace, account.token)
-                                false
-                            } catch (x: ProjectClosed) {
-                                throw x
-                            } catch (x: Exception) {
-                                x is ServerError && x.code in GONE
-                            }
-                        if (gone) return@remote letGoOnline(project, REMOVED, "this phone is no longer in the team")
-                        throw e
-                    }
-                    // Then where the team's settings for this member say: online when some shared layer is kept off the phone.
-                    val wanted = team?.online(account.member)
-                    // Not under edits unsaved, those started while the phone waited too: moveCurrent leaves it for the next sync.
-                    val moved = if (wanted != null && wanted != online) workspace.moveCurrent(wanted)?.also { ended += it } else null
-                    ActionResult.Done(
-                        if (moved == null) out else JsonObject(out + ("moved" to JsonPrimitive(if (wanted == true) MOVED_ONLINE else MOVED_LOCAL))),
-                        endsUndo = ended.distinct(),
-                    )
+                var done = syncNow(project, account)
+                // A field or a layer changed while it waited opens the project's file again: the sync starts anew on what it is now.
+                repeat(SYNC_TRIES - 1) {
+                    if ((done as? ActionResult.Failed)?.code != CLOSED) return@SyncAction done
+                    val again = workspace.current?.takeIf { it.id == project.id && accounts.of(it.id)?.token == account.token } ?: return@SyncAction done
+                    done = syncNow(again, account)
                 }
+                done
             } finally {
-                going.set(false)
+                going.remove(project.id)
             }
         },
         SyncAction(
@@ -510,7 +461,7 @@ class SyncActions(
             if (!HASH.matches(sha)) return@SyncAction ActionResult.Failed(BAD_REQUEST, "file is a SHA-256 in lower-case hex")
             val type = p.text("type")!!
             remote {
-                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillOurs(project, account) })
+                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillThere(project, account) })
                 when (ProjectSync(project, client, account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
                     Received.DONE -> ActionResult.Done(buildJsonObject { put("path", AttachmentFiles.fileOf(project.attachments, sha, type).path) })
                     Received.NOT_UPLOADED -> ActionResult.Failed(NOT_UPLOADED, "the file is not uploaded yet")
@@ -1047,10 +998,70 @@ class SyncActions(
         }
     }
 
-    // Fields changed for sync (protocol v1 7.4), the project opened again after; the undo histories that end go into [ended].
-    private fun changing(ended: MutableList<String>): (Project, () -> Unit) -> Project? = { p, change ->
+    // One sync of [project], the open one, with its team: sync.now's work.
+    private fun syncNow(project: Project, account: SyncAccount): ActionResult = remote {
+        val online = workspace.isOnline(project.name)
+        // Each request waits with the lock let go; once it is back, the project must still be the one open (or
+        // the one a change of fields reopened it as).
+        var syncing: ProjectSync? = null
+        val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillOurs(syncing?.project ?: project, account) })
+        val info = client.info()
+        newerProtocol(info)?.let { return@remote it }
+        val sync = ProjectSync(project, client, account, changing(null), held = { unsaved() != null }).also { syncing = it }
+        // The team dissolved: nothing goes, which the server would refuse change by change; the last of it still comes.
+        val team = keepTeam(project, client, account, info.version)
+        team?.let { keepRules(project, it, account) }
+        val archived = team?.archived == true
+        // An online project keeps of a team that ended only what may stay after it (ADR 0018, 0019).
+        if (archived && online) return@remote letGoOnline(project, DISSOLVED, "the team was dissolved")
+        val out = try {
+            if (!archived && !project.data(Outbox::linked)) sync.share()
+            val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch, info.maxFileSize)
+            // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
+            val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
+            keepNicknames(sync.project, client, account)
+            buildJsonObject {
+                put("sent", pushed.sent)
+                put("rejected", pushed.rejected)
+                put("conflicts", pushed.conflicts + (pulled?.conflicts ?: 0))
+                put("open_conflicts", Conflicts.open(sync.project))
+                put("structure", sync.project.data { SharedSchema.unsent(it, sync.project) }.size)
+                renamed(sync)
+                if (pulled == null || pulled.held) put("pulled", JsonNull) else put("pulled", pulled.rows)
+                put("layers", pulled?.layers ?: 0)
+                put("archived", archived)
+            }
+        } catch (e: ServerError) {
+            // No longer in the team (taken out, signed out, the workspace gone): an online project goes. Asked once
+            // more of the workspace itself first: a request within the sync may answer not_found for its own reasons.
+            val gone = e.code in GONE && online &&
+                try {
+                    client.workspace(account.workspace, account.token)
+                    false
+                } catch (x: ProjectClosed) {
+                    throw x
+                } catch (x: Exception) {
+                    x is ServerError && x.code in GONE
+                }
+            if (gone) return@remote letGoOnline(project, REMOVED, "this phone is no longer in the team")
+            throw e
+        }
+        // Then where the team's settings for this member say: online when some shared layer is kept off the phone.
+        val wanted = team?.online(account.member)
+        // Not under edits unsaved, those started while the phone waited too: moveCurrent leaves it for the next sync.
+        val ended = if (wanted != null && wanted != online) workspace.moveCurrent(wanted) else null
+        ActionResult.Done(
+            if (ended == null) out else JsonObject(out + ("moved" to JsonPrimitive(if (wanted == true) MOVED_ONLINE else MOVED_LOCAL))),
+            endsUndo = ended.orEmpty(),
+        )
+    }
+
+    // Fields changed for sync (protocol v1 7.4), the project opened again after; the undo histories that end go into
+    // [ended], for the action's result, or without one end at once: sync.now goes on waiting on the server, and what the
+    // user does meanwhile is to stay undoable.
+    private fun changing(ended: MutableList<String>?): (Project, () -> Unit) -> Project? = { p, change ->
         workspace.changeFieldsForSync(p, change)?.let { (again, closed) ->
-            ended += closed
+            if (ended == null) lock.endUndo(closed) else ended += closed
             again
         }
     }
@@ -1141,6 +1152,12 @@ class SyncActions(
     // of the team, and what a sync still under way wrote into it would be missed when it is shared again.
     private fun stillOurs(project: Project, account: SyncAccount) {
         if (workspace.current !== project || accounts.of(project.id)?.token != account.token) throw ProjectClosed()
+    }
+
+    // As stillOurs, for a file coming into the project's folder: its fields or layers changed meanwhile are no matter.
+    private fun stillThere(project: Project, account: SyncAccount) {
+        val now = workspace.current
+        if (now?.id != project.id || now.folder != project.folder || accounts.of(project.id)?.token != account.token) throw ProjectClosed()
     }
 
     // Unsaved edits in the open project, which a pull must not write under: those being made, and those left in a
@@ -1285,7 +1302,10 @@ class SyncActions(
         /** A failure: the project was closed while the phone waited on the server; nothing more of it was touched. */
         const val CLOSED = "closed"
 
-        /** A failure: another sync.now is going; it does the work, this one nothing. */
+        // How often a sync starts anew when the project's fields or layers change under it.
+        private const val SYNC_TRIES = 5
+
+        /** A failure: another sync.now of the project is going; what was saved since it started may need one more after it. */
         const val BUSY = "busy"
         const val BAD_REQUEST = "invalid"
         const val GONE_MEMBER = "not_found"

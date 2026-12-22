@@ -89,9 +89,8 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
     fun retry(change: String?) = scope.launch {
         busy = true
         val queued = graph.invoke(SyncActions.RETRY, buildJsonObject { change?.let { put("change", it) } })
-        val done = if (queued is Outcome.Done) graph.invoke(SyncActions.NOW) else queued
+        val done = if (queued is Outcome.Done) graph.sync() else queued
         busy = false
-        // A sync already under way (busy) sends them: nothing to say.
         if (done !is Outcome.Done && !overtaken(done)) failure = texts.of(done)
         load()
     }

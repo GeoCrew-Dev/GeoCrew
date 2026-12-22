@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -213,6 +214,19 @@ class AppGraph(private val app: Application) {
         }
 
     /**
+     * Syncs the open project now (sync.now). While another sync of it is under
+     * way it waits, then syncs: that one may have sent what there was already,
+     * without what was just saved.
+     */
+    suspend fun sync(): Outcome {
+        while (true) {
+            val done = invoke(SyncActions.NOW)
+            if ((done as? Outcome.Failed)?.code != SyncActions.BUSY) return done
+            delay(SYNC_AGAIN_MS)
+        }
+    }
+
+    /**
      * Opens [project] unless it is open already: just made, back from another
      * screen, or still open when the app comes back. Done gives the project as
      * project.current describes it.
@@ -255,5 +269,8 @@ class AppGraph(private val app: Application) {
     companion object {
         /** The code of an action that could not run because GeoCrew did not start. */
         const val START_FAILED = "start"
+
+        // How often a sync waiting for the one under way looks whether it is done.
+        private const val SYNC_AGAIN_MS = 500L
     }
 }
