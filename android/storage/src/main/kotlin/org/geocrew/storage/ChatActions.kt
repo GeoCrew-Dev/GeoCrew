@@ -6,6 +6,7 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -51,7 +52,9 @@ import org.geocrew.core.sync.sendFile
  * channels and direct messages, their messages, and sending. A message
  * written without signal waits on the phone, in order, and goes with
  * [FLUSH] (the app runs it when the realtime channel says hello); its id is
- * made here, so sending it twice is one message. Files of messages, voice
+ * made here, so sending it twice is one message. Every message is kept on the
+ * phone until the server has it, as other actions run while it is on its way
+ * (ADR 0010): what waits is read again after each wait. Files of messages, voice
  * among them, are kept in [files], in a folder per project, by their hash:
  * a team's all go when the phone leaves it ([forget]), and an online
  * project's received ones when it is closed ([putAway], ADR 0022).
@@ -67,12 +70,16 @@ class ChatActions(
     private val accounts = SyncAccounts(accountsDir)
     private val queues = accountsDir
 
+    // The projects whose waiting messages are being sent: one pass over them at a time.
+    private val flushing = ConcurrentHashMap.newKeySet<String>()
+
     val actions: List<Action> = listOf(
         ChatAction(CHANNELS, "Chat channels", "The channels and direct messages of the open team project's chat, the lobby first, with how many are unread", Risk.VIEW, NONE) { _, c ->
             val names = accounts.nicknames(c.project)
+            val channels = c.chat.channels(c.account.workspace, c.account.token)
             val queued = queue(c.project)
             ActionResult.Done(buildJsonArray {
-                for (ch in c.chat.channels(c.account.workspace, c.account.token)) add(channelJson(ch, names, queued.count { it.text("channel") == ch.id }))
+                for (ch in channels) add(channelJson(ch, names, queued.count { it.text("channel") == ch.id }))
             })
         },
         ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending; without signal only those, and offline", Risk.VIEW, PAGE) { p, c ->
@@ -93,8 +100,10 @@ class ChatActions(
             ActionResult.Done(buildJsonObject {
                 putJsonArray("messages") {
                     page.messages.forEach { add(messageJson(it, names, c.account.member, ::here)) }
-                    // Waiting ones are the newest there are: only with the newest page.
-                    if (p.long("before") == null) queue(c.project).filter { it.text("channel") == channel }.forEach { add(pendingJson(it, c.account.member, names)) }
+                    // Waiting ones are the newest there are: only with the newest page. One the server has already, its
+                    // answer still on the way, is in the page.
+                    val there = page.messages.map { it.id }.toSet()
+                    if (p.long("before") == null) queue(c.project).filter { it.text("channel") == channel && it.text("id") !in there }.forEach { add(pendingJson(it, c.account.member, names)) }
                 }
                 put("more", page.more)
                 put("me", c.account.member)
@@ -120,25 +129,21 @@ class ChatActions(
                 replyTo = p.text("reply_to"),
             )
             if (out.text.isEmpty() && out.files.isEmpty() && out.ref == null) return@ChatAction ActionResult.Failed(EMPTY, "a message says something")
-            val queued = queue(c.project)
-            // Behind others still waiting: in order, or the conversation reads wrong.
-            if (queued.isNotEmpty()) {
-                putQueue(c.project, queued + outgoingJson(channel, out))
-                flush(c)
-                val waits = queue(c.project).any { it.text("id") == out.id }
-                return@ChatAction ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", waits) })
+            // Kept on the phone first, behind others still waiting: in order, or the conversation reads wrong.
+            val before = queue(c.project)
+            putQueue(c.project, before + outgoingJson(channel, out))
+            val f = flush(c)
+            f.sent[out.id]?.let { m -> return@ChatAction ActionResult.Done(buildJsonObject { put("id", m.id); put("queued", false); put("seq", m.seq) }) }
+            // Refused, with none before it: said at once, so the words go back into the box, and not kept.
+            f.refused[out.id]?.takeIf { before.isEmpty() }?.let { e ->
+                putQueue(c.project, queue(c.project).filter { it.text("id") != out.id })
+                throw e
             }
-            try {
-                val m = deliver(c, channel, out)
-                ActionResult.Done(buildJsonObject { put("id", m.id); put("queued", false); put("seq", m.seq) })
-            } catch (e: IOException) {
-                putQueue(c.project, listOf(outgoingJson(channel, out)))
-                ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", true) })
-            }
+            ActionResult.Done(buildJsonObject { put("id", out.id); put("queued", queue(c.project).any { it.text("id") == out.id }) })
         },
         ChatAction(FLUSH, "Send waiting messages", "Sends the messages that waited on this phone for signal, in order; one the team refuses stays, marked failed, until discarded", Risk.SEND, NONE) { _, c ->
             val f = flush(c)
-            ActionResult.Done(buildJsonObject { put("sent", f.sent); put("left", f.left) })
+            ActionResult.Done(buildJsonObject { put("sent", f.sent.size); put("left", f.left) })
         },
         ChatAction(DISCARD, "Discard waiting message", "Drops message [id] that waits on this phone, unsent", Risk.DELETE, ID_PARAMS) { p, c ->
             putQueue(c.project, queue(c.project).filter { it.text("id") != p.text("id") })
@@ -242,30 +247,36 @@ class ChatActions(
         }
     }
 
-    private data class Flushed(val sent: Int, val left: Int)
+    // What one pass did: the messages that went, as the server has them, and the refusals, by message id; and how many still wait.
+    private class Flushed(val sent: Map<String, Message>, val refused: Map<String, ServerError>, val left: Int)
 
-    // Sends what waits, oldest first, stopping where signal fails; a refusal stays, marked, and the rest go on.
+    // Sends what waits, oldest first, stopping where signal fails; a refusal stays, marked, and the rest go on. While it
+    // waits on the server the user may write another message, discard one or leave the team: so what waits is read again
+    // for each message, and only the one that went is taken out. One pass at a time, which sends what is written
+    // meanwhile too: a second would send the same messages again.
     private fun flush(c: Context): Flushed {
-        var sent = 0
-        val left = ArrayList<JsonObject>()
-        var offline = false
-        for (q in queue(c.project)) {
-            if (offline || q.text("failed") != null) {
-                left += q
-                continue
-            }
+        val sent = LinkedHashMap<String, Message>()
+        val refused = LinkedHashMap<String, ServerError>()
+        if (flushing.add(c.project)) {
             try {
-                deliver(c, q.text("channel")!!, outgoingOf(q))
-                sent++
-            } catch (e: IOException) {
-                offline = true
-                left += q
-            } catch (e: ServerError) {
-                left += JsonObject(q + ("failed" to JsonPrimitive(e.code)))
+                while (accounts.of(c.project)?.token == c.account.token) {
+                    val q = queue(c.project).firstOrNull { it.text("failed") == null } ?: break
+                    val id = q.text("id")!!
+                    try {
+                        sent[id] = deliver(c, q.text("channel")!!, outgoingOf(q))
+                        putQueue(c.project, queue(c.project).filter { it.text("id") != id })
+                    } catch (e: IOException) {
+                        break
+                    } catch (e: ServerError) {
+                        refused[id] = e
+                        putQueue(c.project, queue(c.project).map { if (it.text("id") == id) JsonObject(it + ("failed" to JsonPrimitive(e.code))) else it })
+                    }
+                }
+            } finally {
+                flushing.remove(c.project)
             }
         }
-        putQueue(c.project, left)
-        return Flushed(sent, left.size)
+        return Flushed(sent, refused, queue(c.project).size)
     }
 
     private fun queueFile(project: String) = File(queues, safe(project) + ".chat.json")
