@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -184,10 +185,10 @@ fun VisibilityButton(visible: Boolean, onToggle: () -> Unit) {
 /**
  * A layer's look in small: a dot, a stroke or a patch in [colors], by what
  * the layer holds; a style by values or ranges gives its first colours, side
- * by side. Faded while the layer is hidden.
+ * by side. Faded while the layer is hidden. Points show their [shape].
  */
 @Composable
-fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean) {
+fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, shape: PointShape = PointShape.CIRCLE) {
     // Several colours side by side, each a band of its own: classes are not blended.
     val brush = if (colors.size > 1) {
         Brush.horizontalGradient(*colors.flatMapIndexed { i, c -> listOf(i.toFloat() / colors.size to c, (i + 1f) / colors.size to c) }.toTypedArray())
@@ -200,11 +201,17 @@ fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean) {
             LayerKind.POLYGON -> Box(
                 Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)),
             )
-            else -> {
-                Box(Modifier.size(16.dp).clip(CircleShape).background(Color.White))
-                Box(Modifier.size(12.dp).clip(CircleShape).background(brush))
-            }
+            else -> PointSymbol(shape, brush)
         }
+    }
+}
+
+/** A point of [shape] as the map draws it, 6 dp big, filled with [brush] from its left to its right. */
+@Composable
+fun PointSymbol(shape: PointShape, brush: Brush) {
+    // Drawn within its own width: colours side by side are shared out over the point, not over what is round it.
+    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(12.dp)) { drawPoint(shape, center, 6.dp.toPx(), POINT_RIM.dp.toPx(), brush) }
     }
 }
 

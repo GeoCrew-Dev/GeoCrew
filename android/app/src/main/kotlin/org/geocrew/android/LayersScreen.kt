@@ -527,7 +527,7 @@ fun LayersScreen(
                     ).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
-                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown) },
+                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.shape) },
                     onClick = { open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
                     indent = indent,

@@ -173,6 +173,7 @@ At the top, pick how to colour it:
 
 Further down:
 
+- Point layers have **Shape of points**: **Circle** (to start with), **Square**, **Triangle**, **Diamond** or **Cross**. The map, the legend in the layer list and the preview at the top all draw it. Colouring by value or by ranges only changes the colour; the shape stays the same for the whole layer.
 - **Point size**, **Line width**, **Fill** (how see-through an area's fill is).
 - **Label**: open the list and pick which field to write on the map, or **None**. The name field is labelled to start with.
 - Once a field is picked for labels, you can choose the text size underneath (small, medium or large; medium to start with) and colour (white, black, yellow, red or blue; white to start with). Dark text gets a white outline and light text a black one, so both can be read on the basemap.
