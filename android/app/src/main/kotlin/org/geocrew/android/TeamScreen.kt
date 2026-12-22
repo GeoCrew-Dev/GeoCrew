@@ -153,9 +153,9 @@ fun TeamScreen(
     // Sends the project's saved edits and brings in the team's; the counts come again after.
     fun syncNow() = scope.launch {
         busy = true
-        val done = graph.invoke(SyncActions.NOW)
+        val done = graph.sync()
         busy = false
-        // Another sync under way (the map's), which says what came of it; or the team left meanwhile.
+        // The project was closed, or left its team, meanwhile.
         if (overtaken(done)) return@launch
         // The team let this phone go, and the online project went with it (ADR 0018).
         if (done is Outcome.Failed && done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT)) {

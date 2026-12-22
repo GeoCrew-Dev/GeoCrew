@@ -416,6 +416,7 @@ fun MapScreen(
     // double tap cannot add two points or save twice.
     val busy = remember { Mutex() }
     val syncing = remember { Mutex() } // a sync under way: one at a time, on a lock of its own
+    var syncAsked by remember { mutableStateOf(false) } // one the user asked for, waiting for the one under way
     var syncShown by remember { mutableStateOf(false) } // one under way that the user asked for, said beside the project's name
     fun once(block: suspend () -> Unit) = scope.launch {
         if (!busy.tryLock()) return@launch
@@ -1640,10 +1641,17 @@ fun MapScreen(
     // [quiet]: a sync the realtime channel asked for, which says only what is worth saying and no failure but losing the team.
     fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = scope.launch {
         // Not under once's lock: while the phone waits on the server, adding points, saving and the rest go on (ADR 0010).
-        if (!syncing.tryLock()) return@launch
-        syncShown = !quiet
+        // One asked for while another is under way goes after it: that one may have sent what there was already, without
+        // what was just saved. More than one waiting would do the same again.
+        if (!quiet) {
+            if (syncAsked) return@launch
+            syncAsked = true
+            syncShown = true
+        }
+        syncing.lock()
         try {
-            val done = graph.invoke(SyncActions.NOW)
+            if (!quiet) syncAsked = false
+            val done = graph.sync()
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
             busy.withLock {
                 when (done) {
@@ -1687,7 +1695,7 @@ fun MapScreen(
                         }
                     }
                     is Outcome.Failed -> when {
-                        // Another sync is under way, or the project was closed while it waited: that one says what came of it.
+                        // The project was closed, or left its team, while it waited.
                         overtaken(done) -> {}
                         done.code in setOf(SyncActions.REMOVED, SyncActions.DISSOLVED, SyncActions.REMOVED_KEPT, SyncActions.DISSOLVED_KEPT) -> gone = syncFailures.of(done)
                         // Said even after a quiet sync: nothing goes to the team until the new key is checked (ADR 0014).
@@ -1704,7 +1712,7 @@ fun MapScreen(
                 }
             }
         } finally {
-            syncShown = false
+            syncShown = syncAsked
             syncing.unlock()
         }
     }
