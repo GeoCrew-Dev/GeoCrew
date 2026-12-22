@@ -336,6 +336,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onFiles = { push(Screen.Files()) },
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
+                onTable = { push(Screen.Table(screen.name, it)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -369,7 +370,13 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onPlace = { lon, lat -> backToMap(Zoom("", bounds = listOf(lon, lat, lon, lat))) },
                 onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) },
             )
-            is Screen.Table -> AttributeTableScreen(graph, screen.name, screen.layer, onBack = ::pop, onFeature = { backToMap(Zoom(screen.layer, it)) })
+            is Screen.Table -> AttributeTableScreen(
+                graph, screen.name, screen.layer, onBack = ::pop,
+                onFeature = { backToMap(Zoom(screen.layer, it)) },
+                // A layer made from this one's rows.
+                onTable = { push(Screen.Table(screen.name, it)) },
+                onZoom = { backToMap(Zoom(it)) },
+            )
         }
     }
 }

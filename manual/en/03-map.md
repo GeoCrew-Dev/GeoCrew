@@ -243,7 +243,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 They all work the same way:
 
 1. Tap a tool and its form comes up. Layers and fields are picked from lists, choices are tapped, and numbers have their units beside them. Some boxes follow a choice: **Split lines** by length only asks how long each piece is, and by points only asks which point layer to use.
-2. Fill it in and tap **Run**. The dialog can't be closed while it works, and says how far it is when it can count. If you don't want to wait, tap **Cancel**: it says **Stopping…**, then goes back to the form as you filled it in, and no layer is made (some tools take a moment to stop). When it's done it gives the new layer's name. **Field statistics** makes no layer and lists the numbers in the dialog.
+2. Fill it in and tap **Run**. The dialog can't be closed while it works, and says how far it is when it can count. If you don't want to wait, tap **Cancel**: it says **Stopping…**, then goes back to the form as you filled it in, and no layer is made (some tools take a moment to stop). When it's done it gives the new layer's name; tap **Open attribute table** to see its table, or **Zoom to layer** to show it on the map. **Field statistics** makes no layer and lists the numbers in the dialog.
 3. If some features weren't used (for example ones with no shape), it says how many and why. When it can't be done (for example the layer has no areas, or too many points), it says why too.
 
 Notes:

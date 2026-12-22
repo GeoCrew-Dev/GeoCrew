@@ -186,6 +186,7 @@ fun MapScreen(
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
+    onTable: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1973,7 +1974,11 @@ fun MapScreen(
         )
     }
     analysis?.let { spec ->
-        AnalysisDialog(graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null }, onProfile = { profile = it })
+        AnalysisDialog(
+            graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null }, onTable = onTable,
+            onZoom = { layer -> scope.launch { (collections[layer]?.get("features") as? JsonArray)?.let { fit(mapView.awaitMap(), it, density) } } },
+            onProfile = { profile = it },
+        )
     }
     if (editingToolbar) {
         ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { editingToolbar = false })

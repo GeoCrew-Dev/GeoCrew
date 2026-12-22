@@ -1124,7 +1124,7 @@ fun LayersScreen(
         }
     }
     extracting?.let { layer ->
-        ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null })
+        ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
     }
     styling?.let { layer ->
         // What [action] says of the layer; nothing, once said why, when it fails.
