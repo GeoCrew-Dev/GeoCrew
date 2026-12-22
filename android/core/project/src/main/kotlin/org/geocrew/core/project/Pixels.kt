@@ -88,79 +88,99 @@ object Pixels {
         return Xy((transform[5] * dx - transform[2] * dy) / det, (transform[1] * dy - transform[4] * dx) / det)
     }
 
-    /**
-     * How many pixels of a raster of [width] by [height] laid out by
-     * [transform] lie in the box on the raster that [areas] (each an area's
-     * rings, outer first, in the raster's CRS) reach: the most [within] looks at.
-     */
-    fun boxCells(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): Long =
-        window(transform, width, height, areas)?.let { (c0, c1, l0, l1) -> (c1 - c0 + 1).toLong() * (l1 - l0 + 1) } ?: 0L
-
-    // The first and last column and line of the pixels the outer rings of [areas] reach, kept on the raster; null when they miss it.
-    private fun window(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): List<Int>? {
-        val corners = areas.flatMap { it.firstOrNull().orEmpty() }.mapNotNull { space(transform, it.x, it.y) }
-        if (corners.isEmpty() || width <= 0 || height <= 0) return null
-        val c0 = maxOf(0, floor(corners.minOf { it.x }).toInt())
-        val c1 = minOf(width - 1, ceil(corners.maxOf { it.x }).toInt())
-        val l0 = maxOf(0, floor(corners.minOf { it.y }).toInt())
-        val l1 = minOf(height - 1, ceil(corners.maxOf { it.y }).toInt())
-        return if (c0 > c1 || l0 > l1) null else listOf(c0, c1, l0, l1)
+    /** Takes columns [from] to [to] of line [line]. */
+    fun interface Run {
+        fun take(line: Int, from: Int, to: Int)
     }
 
     /**
-     * The pixels (column to line) of a raster of [width] by [height] laid out
-     * by [transform] whose middles lie within one of [areas] (each an area's
-     * rings, outer first then holes, in the raster's CRS; inside by crossings,
-     * so a hole's middle is out), each once, row by row. A middle exactly on
-     * an edge may fall either side.
+     * The pixels of a raster of [width] by [height] laid out by [transform]
+     * whose middles lie within one of [areas] (each an area's rings, outer
+     * first then holes, in the raster's CRS; inside by crossings, so a hole's
+     * middle is out), as runs along the lines given to [run]: each pixel
+     * once, line by line, left to right. A middle exactly on an edge may fall
+     * either side.
      */
-    fun within(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>): List<Pair<Int, Int>> {
-        val (c0, c1, l0, l1) = window(transform, width, height, areas) ?: return emptyList()
-        val found = ArrayList<Pair<Int, Int>>()
-        for (line in l0..l1) for (column in c0..c1) {
-            val p = centre(transform, column, line)
-            if (areas.any { inRings(p, it) }) found += column to line
+    fun within(transform: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>, run: Run) {
+        if (width <= 0 || height <= 0) return
+        // Worked out on the raster, where a pixel is one by one: the edges each area's lines of middles cross, and where.
+        val crossings = areas.map { rings -> crossings(transform, height, rings) }
+        val lines = crossings.flatMap { it.keys }.toSortedSet()
+        for (line in lines) {
+            val runs = ArrayList<IntRange>()
+            for (area in crossings) {
+                val xs = area[line]?.sorted() ?: continue
+                for (k in 0 until xs.size - 1 step 2) {
+                    // The columns c with xs[k] <= c + 0.5 < xs[k + 1].
+                    val from = maxOf(0.0, ceil(xs[k] - 0.5))
+                    val to = minOf(width - 1.0, ceil(xs[k + 1] - 0.5) - 1)
+                    if (from <= to) runs += from.toInt()..to.toInt()
+                }
+            }
+            // Areas that overlap give a pixel once.
+            runs.sortBy { it.first }
+            var from = -1
+            var to = -2
+            for (r in runs) {
+                if (r.first > to + 1) {
+                    if (from <= to) run.take(line, from, to)
+                    from = r.first
+                    to = r.last
+                } else {
+                    to = maxOf(to, r.last)
+                }
+            }
+            if (from <= to) run.take(line, from, to)
         }
-        return found
     }
 
-    // Whether [p] lies within [rings], counted by crossings over all of them.
-    private fun inRings(p: Xy, rings: List<List<Xy>>): Boolean {
-        var inside = false
+    // Where the edges of [rings] cross the middle of each line of a raster [height] high laid out by [transform], in columns, by line.
+    private fun crossings(transform: List<Double>, height: Int, rings: List<List<Xy>>): Map<Int, List<Double>> {
+        val found = HashMap<Int, MutableList<Double>>()
         for (ring in rings) {
             if (ring.size < 3) continue
-            var j = ring.size - 1
-            for (i in ring.indices) {
-                val a = ring[i]
-                val b = ring[j]
-                if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
-                j = i
-            }
-        }
-        return inside
-    }
-
-    /**
-     * The pixels (column to line) of a raster of [width] by [height] whose
-     * middles lie within [metres] of the place at [column], [line] (from the
-     * top left, with fractions), its pixels [dx] metres wide and [dy] high on
-     * the ground: the pixel the place lies in first, whatever [metres], then
-     * the rest row by row; those off the raster are left out. Empty for a
-     * place off the raster.
-     */
-    fun near(column: Double, line: Double, metres: Double, dx: Double, dy: Double, width: Int, height: Int): List<Pair<Int, Int>> {
-        if (!(column >= 0 && line >= 0 && column < width && line < height)) return emptyList()
-        val own = floor(column).toInt() to floor(line).toInt()
-        val across = ceil(metres / dx).toInt() + 1
-        val down = ceil(metres / dy).toInt() + 1
-        val found = mutableListOf(own)
-        for (l in maxOf(0, own.second - down)..minOf(height - 1, own.second + down)) {
-            for (c in maxOf(0, own.first - across)..minOf(width - 1, own.first + across)) {
-                if (c to l == own) continue
-                if (hypot((c + 0.5 - column) * dx, (l + 0.5 - line) * dy) <= metres) found += c to l
+            val on = ring.map { space(transform, it.x, it.y) ?: return emptyMap() }
+            var a = on.last()
+            for (b in on) {
+                // The lines whose middles the edge passes: one end above or on the middle, the other below it.
+                val low = minOf(a.y, b.y)
+                val high = maxOf(a.y, b.y)
+                val first = maxOf(0.0, ceil(low - 0.5))
+                val last = minOf(height - 1.0, ceil(high - 0.5) - 1)
+                if (first <= last) for (line in first.toInt()..last.toInt()) {
+                    found.getOrPut(line) { ArrayList() } += (b.x - a.x) * (line + 0.5 - a.y) / (b.y - a.y) + a.x
+                }
+                a = b
             }
         }
         return found
+    }
+
+    /**
+     * The pixels of a raster of [width] by [height] whose middles lie within
+     * [metres] of the place at [column], [line] (from the top left, with
+     * fractions), its pixels [dx] metres wide and [dy] high on the ground, and
+     * the pixel the place lies in whatever [metres], as runs along the lines
+     * given to [run], each pixel once; those off the raster are left out. None
+     * for a place off the raster.
+     */
+    fun near(column: Double, line: Double, metres: Double, dx: Double, dy: Double, width: Int, height: Int, run: Run) {
+        if (!(column >= 0 && line >= 0 && column < width && line < height)) return
+        val own = floor(column).toInt()
+        val ownLine = floor(line).toInt()
+        val across = ceil(metres / dx).toInt() + 1
+        val down = ceil(metres / dy).toInt() + 1
+        for (l in maxOf(0, ownLine - down)..minOf(height - 1, ownLine + down)) {
+            var from = -1
+            var to = -2
+            for (c in maxOf(0, own - across)..minOf(width - 1, own + across)) {
+                if ((c == own && l == ownLine) || hypot((c + 0.5 - column) * dx, (l + 0.5 - line) * dy) <= metres) {
+                    if (from < 0) from = c
+                    to = c
+                }
+            }
+            if (from in 0..to) run.take(l, from, to)
+        }
     }
 
     /** How many pixels [near] looks at round a place, at most: the box round the circle. */

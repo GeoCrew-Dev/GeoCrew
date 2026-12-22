@@ -3,15 +3,12 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.project.PixelRuns
-import org.geocrew.nativelib.GeoCrewNative
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,32 +26,14 @@ class RasterBlocksTest {
         dir.mkdirs()
     }
 
-    private val up = "400000, 30, 0, 4400000, 0, -30"
+    private val up = TestRasters.UP
     private val turned = "400000, 24, 7.5, 4400000, 7.5, -24"
     private val southUp = "400000, 30, 0, 4300000, 0, 30"
 
-    /**
-     * A GeoTIFF [width] by [height] of [type] laid out by [transform], each pixel's number as [stored] gives it (the
-     * number of no data is -9999), with a scale and offset when given.
-     */
     private fun raster(
         name: String, type: String, width: Int, height: Int, transform: String, scale: Double? = null, offset: Double? = null, stored: (Int, Int) -> Double,
     ): Project.Raster {
-        val size = if (type == "Int16") 2 else 4
-        val bytes = ByteBuffer.allocate(size * width * height).order(ByteOrder.LITTLE_ENDIAN)
-        for (l in 0 until height) for (c in 0 until width) stored(c, l).let { if (type == "Int16") bytes.putShort(it.toInt().toShort()) else bytes.putFloat(it.toFloat()) }
-        File(dir, "$name.raw").writeBytes(bytes.array())
-        val vrt = File(dir, "$name.vrt").apply {
-            writeText(
-                """<VRTDataset rasterXSize="$width" rasterYSize="$height"><SRS>EPSG:32650</SRS><GeoTransform>$transform</GeoTransform>""" +
-                    """<VRTRasterBand dataType="$type" band="1" subClass="VRTRawRasterBand"><NoDataValue>-9999</NoDataValue>""" +
-                    (offset?.let { "<Offset>$it</Offset>" } ?: "") + (scale?.let { "<Scale>$it</Scale>" } ?: "") +
-                    """<SourceFilename relativeToVRT="1">$name.raw</SourceFilename><ImageOffset>0</ImageOffset><PixelOffset>$size</PixelOffset>""" +
-                    """<LineOffset>${size * width}</LineOffset><ByteOrder>LSB</ByteOrder></VRTRasterBand></VRTDataset>""",
-            )
-        }
-        val tif = File(dir, "$name & \"co\".tif") // a name XML has to spell out
-        GeoCrewNative.run(arrayOf("raster", "convert", "--of", "GTiff", vrt.path, tif.path))
+        val tif = TestRasters.make(File(dir, "$name & \"co\".tif"), type, width, height, transform, scale, offset, stored) // a name XML has to spell out
         return Project.Raster(name, name, tif, JsonObject(emptyMap()), Project.Display(), "")
     }
 
