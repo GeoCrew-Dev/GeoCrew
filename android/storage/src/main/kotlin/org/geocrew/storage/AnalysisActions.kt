@@ -683,6 +683,9 @@ class AnalysisActions(private val workspace: Workspace) {
         /** No feature has a value that will do in the fields picked. */
         const val NO_VALUES = "no_values"
 
+        /** The lines are all of one spot, the areas of no width: nothing can be made of them. */
+        const val NO_SIZE = "no_size"
+
         /** Fewer points than a line takes. */
         const val TOO_FEW = "too_few"
 
@@ -742,7 +745,7 @@ class AnalysisActions(private val workspace: Workspace) {
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
-            ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
+            ALL_VALID, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
             NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
         )
 

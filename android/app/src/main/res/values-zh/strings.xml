@@ -1272,6 +1272,7 @@
     <string name="tool_failed_not_given">方位角和距离都要有：各填一个数，或者各选一个字段</string>
     <string name="tool_failed_not_picked">还有一个图层或字段没选</string>
     <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
+    <string name="tool_failed_no_size">这些线和面都缩成了一个点或一条线，修不好，要重新画</string>
     <string name="tool_failed_no_holes">没有要填的洞</string>
     <string name="tool_failed_no_small">没有比这小的面</string>
     <string name="tool_failed_no_duplicates">没有重复的要素</string>
@@ -1302,6 +1303,7 @@
     <string name="tool_left_out_off_raster">在栅格的范围外</string>
     <string name="tool_left_out_no_data">栅格在那里没有数值</string>
     <string name="tool_left_out_one_limb">只有一翼，定不出枢纽</string>
+    <string name="tool_left_out_no_size">缩成了一个点或一条线，修不好</string>
     <string name="tool_left_out_duplicate">和前面的一个要素重复</string>
     <string name="tool_estimate">北京 54、西安 80 和别的坐标系之间的换算只是估算，位置可能差几十米；要准确，需用当地的转换参数。</string>
     <string name="analysis_extract">提取要素</string>

@@ -212,6 +212,7 @@ object ToolNames {
         AnalysisActions.NOT_GIVEN to R.string.tool_failed_not_given,
         AnalysisActions.NOT_PICKED to R.string.tool_failed_not_picked,
         AnalysisActions.ALL_VALID to R.string.tool_failed_all_valid,
+        AnalysisActions.NO_SIZE to R.string.tool_failed_no_size,
         AnalysisActions.NO_HOLES to R.string.tool_failed_no_holes,
         AnalysisActions.NO_SMALL to R.string.tool_failed_no_small,
         AnalysisActions.NO_DUPLICATES to R.string.tool_failed_no_duplicates,
