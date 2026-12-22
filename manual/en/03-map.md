@@ -251,6 +251,7 @@ Notes:
 - The result is a new layer, saved at once and not undoable; if you don't want it, delete that layer. The original layer doesn't change.
 - Buffers are measured in metres, in a projection centred on the median of the features' positions. If a feature in the layer is more than 500 km from that centre, it isn't done and you're told which layer, for example when a point was typed in as 0, 0 by mistake.
 - Contours first turn the raster's values into real heights with the raster's own scale and offset.
+- **Elevation in areas**, **Relief round points** and **Quickest way on foot** look at up to 4 million pixels of a DEM at once: about 3,600 km² with 30 m pixels, about 100 km² with 5 m pixels. Beyond that nothing is made: split the area and run it in parts.
 - A tool makes a layer of at most 20,000 features and 500,000 vertices (for contours estimated first, from the size of the DEM and the interval). When there would be more, it makes nothing: clip the area smaller, or use a larger interval, distance or cell size.
 
 ## Bookmarks
