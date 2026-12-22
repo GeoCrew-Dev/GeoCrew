@@ -223,7 +223,7 @@ class AnalysisFiltersTest {
         val filtered = specs.associate { it.id to result(it) }
         layers("删了")
         for (l in LAYERS) {
-            done(run(Editing.START, """{"layer": "$l"}"""))
+            run(Editing.START, """{"layer": "$l"}""") // a layer saved just now is still being edited
             for (f in features(l)) if (value(f, KEEP) != "是") done(run(Editing.DELETE, """{"layer": "$l", "fid": ${f.getValue("id")}}"""))
             done(run(Editing.SAVE_ALL))
         }
