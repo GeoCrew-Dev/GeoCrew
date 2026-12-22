@@ -36,6 +36,9 @@ object NativeData {
         // GDAL would index the first layer of a new GeoPackage after the commit, each row a write of its own to the disk: half
         // a minute for 5000 points, and an index with rows missing when the app is stopped in between. It reads this from here.
         Os.setenv("OGR_GPKG_ALLOW_THREADED_RTREE", "NO", true)
+        // SQLite puts what a big write may have to take back in a file of its own, and before Android 13 finds no folder for it:
+        // dropping a layer of more than some 64 KB failed. The cache is there on every phone.
+        Os.setenv("SQLITE_TMPDIR", context.cacheDir.path, true)
         GeoCrewNative.setup(dir.path)
         this.dir = dir
         ready = true
