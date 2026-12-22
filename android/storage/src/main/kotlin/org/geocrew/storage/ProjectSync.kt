@@ -80,8 +80,7 @@ internal class ProjectSync(
     /** What a push did: changes the server has, changes it refused (all so far), conflicts it recorded, and files still to upload. */
     data class Pushed(val sent: Int, val rejected: Int, val conflicts: Int, val files: Int = 0)
 
-    /** What a pull did: rows written, layers made, conflict records kept. */
-    /** What a pull brought; [held] when it stopped short for edits not saved yet, to go on at the next sync. */
+    /** What a pull did: rows written, layers made, conflict records kept; [held] when it stopped short for edits not saved yet, to go on at the next sync. */
     data class Pulled(val rows: Int, val layers: Int, val conflicts: Int, val held: Boolean = false) {
         operator fun plus(o: Pulled) = Pulled(rows + o.rows, layers + o.layers, conflicts + o.conflicts, held || o.held)
     }
