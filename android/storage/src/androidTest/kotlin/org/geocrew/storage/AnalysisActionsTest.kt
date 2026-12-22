@@ -641,7 +641,7 @@ class AnalysisActionsTest {
         assertEquals(listOf("直", "折", "折"), features("每段").map { value(it, "名称") }, "the repeated point is no segment")
 
         assertEquals(AnalysisActions.TOO_MANY, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "长线", "how": "length", "metres": 0.01}""")), "48 km by the centimetre")
-        assertEquals(AnalysisActions.NO_LAYER, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "points"}""")))
+        assertEquals(AnalysisActions.NOT_PICKED, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "剖面", "how": "points"}""")))
         assertEquals(AnalysisActions.NO_LINES, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "分层点", "how": "segments"}""")))
         assertEquals(3, features("剖面").size, "the layer stays as it is")
     }
@@ -1460,7 +1460,7 @@ class AnalysisActionsTest {
             val ends = lines.map { it.getValue("geometry").jsonObject.getValue("coordinates").jsonArray }
             ends[1].first().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-12) }
             ends[1].last().jsonArray.map { it.jsonPrimitive.double }.zip(expected(300.0, 50.0)).forEach { (got, want) -> assertEquals(want, got, 1e-7) }
-            assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.PUSH, """{"layer": "测站", "distance": 50}""")))
+            assertEquals(AnalysisActions.NOT_GIVEN, failure(run(AnalysisActions.PUSH, """{"layer": "测站", "distance": 50}""")))
             assertEquals(4, features("测站").size)
         } finally {
             java.util.Locale.setDefault(before)
