@@ -12,6 +12,9 @@ import org.geocrew.core.project.Shapes.Xy
  * several kinds goes by its areas, else its lines.
  */
 object Centres {
+    // Four times what one rounding to a double may be off, of the number rounded.
+    private const val ROUNDING = 4.5e-16
+
     // Twice the signed area of a closed ring, by the shoelace formula: about its first point, as centimetres are lost
     // among coordinates of millions of metres, or of a hundred degrees.
     private fun twiceArea(ring: List<Xy>): Double {
@@ -21,9 +24,11 @@ object Centres {
         return sum
     }
 
-    // The centre of [areas] and their size, holes taken out; null for areas of no size.
+    // The centre of [areas] and their size, holes taken out; null for areas of no size. One drawn all on one line has none
+    // but for the rounding of its sums, and a centre worked out by dividing by that would lie anywhere.
     private fun centreOf(areas: List<List<List<Xy>>>): Pair<Xy, Double>? {
         var a = 0.0
+        var noise = 0.0
         var cx = 0.0
         var cy = 0.0
         for (rings in areas) {
@@ -41,12 +46,14 @@ object Centres {
                     val y1 = r[k + 1].y - o.y
                     val cross = x0 * y1 - x1 * y0
                     a += sign * cross
+                    // What rounding may make of nothing: of the products, and of the coordinates, whose last digits are coarser the larger they are.
+                    noise += (abs(x0 * y1) + abs(x1 * y0) + (abs(x0) + abs(y0) + abs(x1) + abs(y1)) * (abs(o.x) + abs(o.y))) * ROUNDING
                     cx += sign * (x0 + x1 + 3 * o.x) * cross
                     cy += sign * (y0 + y1 + 3 * o.y) * cross
                 }
             }
         }
-        return if (abs(a) > 0) Xy(cx / (3 * a), cy / (3 * a)) to abs(a) / 2 else null
+        return if (abs(a) > noise) Xy(cx / (3 * a), cy / (3 * a)) to abs(a) / 2 else null
     }
 
     /** The middle of [geometry]; null for one with no position, or areas of no area and lines of no length with no point. */

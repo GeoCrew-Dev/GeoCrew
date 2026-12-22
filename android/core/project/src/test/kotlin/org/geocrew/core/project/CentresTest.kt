@@ -96,4 +96,19 @@ class CentresTest {
             assertTrue(Shapes.inAreas(on, Shapes.areas(shape)), "$on")
         }
     }
+
+    // An area flattened onto the line y = 0.37 x: its sums come to a few parts in 10¹⁶ of its size, not to nothing. Its
+    // edges run 3 along, 4 on, 2 back and 5 back, each going twice over, so the middle of their length is worked out by hand.
+    @Test
+    fun anAreaFlattenedToALineHasTheMiddleOfThatLine() {
+        val stops = listOf(0.1, 3.1, 7.1, 5.1, 0.1)
+        for ((x, y) in listOf(0.0 to 0.0, 500_123.3 to 3_390_456.7)) {
+            val shape = g("""{"type": "Polygon", "coordinates": [[${stops.joinToString { "[${x + it}, ${y + it * 0.37}]" }}]]}""")
+            // (3·1.6 + 4·5.1 + 2·6.1 + 5·2.6) / 14
+            val along = 50.4 / 14
+            val c = Centres.centre(shape)!!
+            assertEquals(x + along, c.x, 1e-6)
+            assertEquals(y + along * 0.37, c.y, 1e-6)
+        }
+    }
 }
