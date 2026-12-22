@@ -68,6 +68,8 @@ A vector layer's ⋮ has:
 | **Read only** | Only for the team lead in a team project; see "Read-only layers" below |
 | **Delete** | Deletes the layer and all its features |
 
+When a layer is too big for the phone's memory (mostly imported ones, with tens or hundreds of thousands of features, or lines and areas with very many vertices), its row says **Too big, not shown** in red. The map doesn't draw it, and its attribute table says the same. The project opens as usual and the other layers are not affected, and you can still use **Export**, **Rename** and **Delete** on this one. To see it on the phone, cut it into smaller pieces or simplify it on a computer first, then import that.
+
 ### Deleting a layer
 
 1. Tap **Delete** in the ⋮ menu.

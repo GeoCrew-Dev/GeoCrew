@@ -39,8 +39,11 @@ import org.geocrew.core.sync.Workspace as Rules
  * The project the app has open, with the actions that list, create, open and
  * close projects and make their layers (ADR 0010). The open project's layers are edited through
  * [editing]; a project closes only when none of its layers is being edited.
+ * A layer that would take more than [room] bytes of memory to read is not
+ * read ([TOO_BIG]): a third of what the app may use, for the map takes as
+ * much again to draw it.
  */
-class Workspace(private val projects: Projects) {
+class Workspace(private val projects: Projects, private val room: Long = Runtime.getRuntime().maxMemory() / 3) {
     /** The picture of online project [name]'s map for its card, as JPEG bytes; null when it keeps none (ADR 0018). */
     fun cardPicture(name: String): ByteArray? = projects.cardPicture(name)
 
@@ -172,12 +175,15 @@ class Workspace(private val projects: Projects) {
             FEATURES, "Layer features",
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
-                "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given",
+                "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
+                "a layer too big for this phone's memory is not read (too_big)",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
             val project = checkNotNull(current) { "no project is open" }
             val store = project.target(layer).store
+            // An import has no limit: a layer the phone cannot hold would end the app each time its project opens.
+            if (project.size(layer).memory > room) return@WorkspaceAction ActionResult.Failed(TOO_BIG, "$layer is too big for this phone's memory")
             val edited = editing.features(layer)
             // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
             val all = edited ?: store.packed()
@@ -361,6 +367,7 @@ class Workspace(private val projects: Projects) {
             LAYER_INFO, "Layer info",
             "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited (count), and " +
                 "with a filter on how many of them it lets through (filtered; filter_broken when it cannot be used); " +
+                "too_big when it is too big for this phone's memory, and so not on the map (count and filtered are then of the saved features); " +
                 "whether it has edits not saved yet (modified); with extent true also the box around its features as edited " +
                 "(west, south, east, north in the layer's CRS; null with no position); source, the file it was imported from, when known. In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
@@ -382,7 +389,9 @@ class Workspace(private val projects: Projects) {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
                     // The rows are counted by the query; only edits not saved take reading the layer.
-                    val edited = if (editing.isModified(layer)) editing.features(layer) else null
+                    val big = project.size(layer).memory > room
+                    if (big) put("too_big", true)
+                    val edited = if (editing.isModified(layer) && !big) editing.features(layer) else null
                     put("count", edited?.size?.toLong() ?: project.count(layer))
                     try {
                         val shown = if (edited == null) LayerFilters.count(project, layer) else LayerFilters.shown(project, layer, edited, saved = false).let { s ->
@@ -396,7 +405,7 @@ class Workspace(private val projects: Projects) {
                     put("modified", editing.isModified(layer))
                     project.source(layer)?.let { put("source", it) }
                     // Only when asked: it reads every feature.
-                    if (p.flag("extent") == true) {
+                    if (p.flag("extent") == true && !big) {
                         val box = boxOf((editing.features(layer) ?: store.packed()).map { it.geometry })
                         if (box == null) put("extent", JsonNull) else putJsonArray("extent") { box.forEach { add(it) } }
                     }
@@ -970,6 +979,9 @@ class Workspace(private val projects: Projects) {
 
         /** A layer's filter cannot be used, so there is no telling which of its features are meant ([BadFilter]). */
         const val BAD_FILTER = "bad_filter"
+
+        /** A failure: the layer is too big for this phone's memory, so it is not read; it can still be exported, renamed and deleted. */
+        const val TOO_BIG = "too_big"
 
         /** A failure: an online project's data does not leave the app (ADR 0018). */
         const val ONLINE_PROJECT = "online_project"

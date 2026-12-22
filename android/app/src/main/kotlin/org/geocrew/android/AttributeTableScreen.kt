@@ -213,6 +213,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     val scope = rememberCoroutineScope()
     val yes = stringResource(R.string.yes)
     val no = stringResource(R.string.no)
+    val tooBig = stringResource(R.string.layer_too_big)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
         failed = failures(),
@@ -224,7 +225,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         val opened = graph.open(project)
         val listed = if (opened is Outcome.Done) graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", layer); put("filtered", true) }) else opened
         if (listed !is Outcome.Done) {
-            failure = texts.of(listed)
+            failure = if ((listed as? Outcome.Failed)?.code == Workspace.TOO_BIG) tooBig else texts.of(listed)
             rows = emptyList()
             return@LaunchedEffect
         }

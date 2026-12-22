@@ -198,6 +198,8 @@ fun MapScreen(
     var groups by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     // Each layer as layer.features gives it, by name.
     var collections by remember { mutableStateOf<Map<String, JsonObject>>(emptyMap()) }
+    // The layers too big for this phone's memory: not drawn, and so nothing is added to them either.
+    var tooBig by remember { mutableStateOf<Set<String>>(emptySet()) }
     // A team's project: who last edited each feature, by layer and fid, while the map labels them with it.
     var linked by remember { mutableStateOf(false) }
     // A team's online project (ADR 0018), and whether its rows are still to come in from the server once it opened.
@@ -396,8 +398,9 @@ fun MapScreen(
     var exporting by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val modified = collections.values.any { it.flag("projectModified") }
-    val points = pointLayers(layers) { name -> allFeatures(collections[name]).size }
-    val drawables = drawLayers(layers) { name -> allFeatures(collections[name]).size }
+    val readable = layers.filter { it.name() !in tooBig }
+    val points = pointLayers(readable) { name -> allFeatures(collections[name]).size }
+    val drawables = drawLayers(readable) { name -> allFeatures(collections[name]).size }
     val savedText = stringResource(R.string.saved)
     val savedOfflineText = stringResource(R.string.saved_offline)
     val openedOfflineText = stringResource(R.string.online_opened_offline)
@@ -463,16 +466,22 @@ fun MapScreen(
 
     suspend fun reload() {
         val loaded = LinkedHashMap<String, JsonObject>()
+        val big = HashSet<String>()
         for (name in layers.mapNotNull { it.name() }) {
             // In longitude and latitude, as the map wants, whatever CRS the layer is in.
             when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE); put("filtered", true) })) {
                 is Outcome.Done -> loaded[name] = read.output.jsonObject
+                // Said on its row in the layer list, not at every step.
+                is Outcome.Failed -> {
+                    if (read.code == Workspace.TOO_BIG) big.add(name) else failure = texts.of(read)
+                }
                 else -> failure = texts.of(read)
             }
         }
         editors = if (editorsShown && linked) loadEditors(loaded.keys) else emptyMap()
         conflicts = if (linked) loadConflicts() else emptyMap()
         collections = loaded
+        tooBig = big
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
     }
 
