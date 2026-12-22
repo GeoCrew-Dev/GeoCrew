@@ -45,14 +45,12 @@ import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Stop
@@ -138,15 +136,14 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
-import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Crs
+import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
-import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Workspace
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
@@ -154,13 +151,8 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.FillLayer
-import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 
 /**
@@ -249,8 +241,6 @@ fun MapScreen(
         val skipped = layers.filter { it.text("id") in unsnapped }.map { mapId(mapKey(it), "") }
         return if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
     }
-    // Where the crosshair snaps to while drawing, when it is near a vertex or an edge.
-    var snapped by remember { mutableStateOf<LatLng?>(null) }
 
     // The map id of the feature a drawing reshapes, which it does not snap to; null for a new one.
     fun reshapedId(d: Drawing): String? = d.fid?.let { fid -> layers.firstOrNull { it.name() == d.layer }?.let { mapId(mapKey(it), "$fid") } }
@@ -266,17 +256,11 @@ fun MapScreen(
     var moving by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var movingNew by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var dropping by remember { mutableStateOf<Move?>(null) }
-    var center by remember { mutableStateOf<LatLng?>(null) }
     var drawn by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<Draft?>(null) }
-    // A line or an area being drawn, and one drawn, waiting for its form.
-    var drawing by remember { mutableStateOf<Drawing?>(null) }
-    // The shapes it was before each change, to go back on one at a time.
-    var drawingHistory by remember { mutableStateOf(emptyList<Drawing>()) }
-    var shapeDraft by remember { mutableStateOf<Drawing?>(null) }
-    var droppingDrawing by remember { mutableStateOf(false) }
-    // Cancelling a drawing that has changes asks first.
-    var cancellingDrawing by remember { mutableStateOf(false) }
+    // The line or area being drawn, and the measuring tool.
+    val draw = remember { DrawingState() }
+    val measuring = remember { MeasuringState() }
     var selected by remember { mutableStateOf<Pair<String, Long>?>(null) }
     // A team project's feature on its way into the chat: its layer, fid and what it is called.
     var sendingToChat by remember { mutableStateOf<Triple<String, Long, String>?>(null) }
@@ -350,9 +334,6 @@ fun MapScreen(
     var placingAccuracy by remember { mutableStateOf<Float?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    // The measuring tool: what it measures and the points tapped so far.
-    var measuring by remember { mutableStateOf<MeasureMode?>(null) }
-    var measured by remember { mutableStateOf(emptyList<LatLng>()) }
     var goingTo by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var webLogin by remember { mutableStateOf(false) }
@@ -601,7 +582,7 @@ fun MapScreen(
             if (placing) return@addOnMapClickListener false
             // While drawing, a tap on a vertex picks it (or puts it down), a tap on the middle of a side puts a vertex
             // in there, picked; elsewhere a tap puts the pick down, or with none picked adds a vertex at the end.
-            drawing?.let { d ->
+            draw.drawing?.let { d ->
                 if (d.moving) return@addOnMapClickListener true
                 val at = map.projection.toScreenLocation(point)
                 fun away(p: LatLng) = map.projection.toScreenLocation(p).let { s -> hypot(s.x - at.x, s.y - at.y) }
@@ -610,24 +591,14 @@ fun MapScreen(
                 val middle = d.middles().minByOrNull { away(it.second) }?.takeIf { away(it.second) <= reach }
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
-                when {
-                    vertex != null && toVertex <= toMiddle -> drawing = d.copy(picked = if (d.picked == vertex) null else vertex)
-                    middle != null -> {
-                        drawingHistory = drawingHistory + d.copy(picked = null)
-                        drawing = d.copy(vertices = d.vertices.toMutableList().apply { add(middle.first, middle.second) }, picked = middle.first)
-                    }
-                    d.picked != null -> drawing = d.copy(picked = null)
-                    else -> {
-                        drawingHistory = drawingHistory + d
-                        val to = if (graph.settings.snapping) snap(map, at, d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null
-                        drawing = d.copy(vertices = d.vertices + (to ?: point.wrap()))
-                    }
+                draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
                 }
                 return@addOnMapClickListener true
             }
             // While measuring, a tap adds a point to the measurement.
-            if (measuring != null) {
-                measured = withPoint(measuring ?: return@addOnMapClickListener true, measured, point.wrap())
+            if (measuring.mode != null) {
+                measuring.tap(point.wrap())
                 return@addOnMapClickListener true
             }
             val at = map.projection.toScreenLocation(point)
@@ -655,7 +626,7 @@ fun MapScreen(
         // A picture for the home screen only once the map has been drawn in full.
         mapView.addOnDidBecomeIdleListener { drawn = true }
         // While a point is being placed, where the crosshair is.
-        map.addOnCameraMoveListener { if (placing || drawing != null) center = map.cameraPosition.target?.wrap() }
+        map.addOnCameraMoveListener { if (placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
         map.setStyle(Style.Builder().fromJson(key?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
             addMapLayers(style, map.cameraPosition.bearing)
             styleLoads++
@@ -684,25 +655,26 @@ fun MapScreen(
     }
 
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
-    LaunchedEffect(drawing, center, featuresById, graph.settings.snapping) {
-        val d = drawing
-        val c = center
+    LaunchedEffect(draw.drawing, draw.center, featuresById, graph.settings.snapping) {
+        val d = draw.drawing
+        val c = draw.center
         if (d == null || c == null || !graph.settings.snapping) {
-            snapped = null
+            draw.snapped = null
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
-    LaunchedEffect(styleLoads, measuring, measured, drawing, center, snapped) {
+    LaunchedEffect(styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        val mode = measuring
-        val d = drawing
+        val mode = measuring.mode
+        val d = draw.drawing
+        val snapped = draw.snapped
         val shown = when {
-            d != null -> drawingGeoJson(d, snapped ?: center, snapped = snapped != null)
+            d != null -> drawingGeoJson(d, snapped ?: draw.center, snapped = snapped != null)
             mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
-            else -> measureGeoJson(mode, measured)
+            else -> measureGeoJson(mode, measuring.points)
         }
         style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(shown.toString())
     }
@@ -828,70 +800,29 @@ fun MapScreen(
 
     fun startDrawing(layer: String, area: Boolean) {
         placing = false
-        measuring = null // one tool at a time
-        measured = emptyList()
-        drawingHistory = emptyList()
-        drawing = Drawing(layer, area)
-        scope.launch { center = mapView.awaitMap().cameraPosition.target?.wrap() }
-    }
-
-    // A change to the shape being drawn, kept so it can be gone back on.
-    fun editDrawing(next: Drawing) {
-        drawing?.let { drawingHistory = drawingHistory + it.copy(picked = null, moving = false) }
-        drawing = next
-    }
-
-    fun undoDrawing() {
-        val last = drawingHistory.lastOrNull() ?: return
-        drawingHistory = drawingHistory.dropLast(1)
-        drawing = last
-    }
-
-    // A vertex at the crosshair: after the picked one (then picked itself), else at the end.
-    fun addVertex(at: LatLng) {
-        val d = drawing ?: return
-        val i = d.picked
-        editDrawing(if (i == null) d.copy(vertices = d.vertices + at) else d.copy(vertices = d.vertices.toMutableList().apply { add(i + 1, at) }, picked = i + 1))
+        measuring.stop() // one tool at a time
+        draw.start(layer, area)
+        scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
     }
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
     fun moveVertex() {
-        val d = drawing ?: return
+        val d = draw.drawing ?: return
         val at = d.picked?.let { d.vertices.getOrNull(it) } ?: return
         scope.launch {
             mapView.awaitMap().moveCamera(CameraUpdateFactory.newLatLng(at))
-            center = at
-            drawing = drawing?.copy(moving = true)
+            draw.center = at
+            draw.drawing = draw.drawing?.copy(moving = true)
         }
     }
 
-    fun putVertex() {
-        val d = drawing ?: return
-        val i = d.picked ?: return
-        val at = snapped ?: center ?: return
-        // Put down where it was, it is no change to go back on.
-        if (at == d.vertices.getOrNull(i)) drawing = d.copy(moving = false) else editDrawing(d.copy(vertices = d.vertices.toMutableList().apply { set(i, at) }, moving = false))
-    }
-
-    // Cancelling ends the drawing at once while nothing was changed; otherwise it asks first.
-    fun cancelDrawing() {
-        if (drawingHistory.isEmpty()) drawing = null else cancellingDrawing = true
-    }
-
-    fun deleteVertex() {
-        val d = drawing ?: return
-        val i = d.picked ?: return
-        editDrawing(d.copy(vertices = d.vertices.filterIndexed { j, _ -> j != i }, picked = null))
-    }
-
     fun startPlacing(layer: String) {
-        drawing = null
+        draw.drawing = null
         target = layer
         placingAccuracy = null // a fix from before is not where the crosshair is now
-        measuring = null // one tool at a time: placing ends a measurement
-        measured = emptyList()
+        measuring.stop() // one tool at a time: placing ends a measurement
         placing = true
-        scope.launch { center = mapView.awaitMap().cameraPosition.target?.wrap() }
+        scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
     }
 
     // A feature of the layer's own kind; one of mixed geometry takes the kind chosen in the add sheet.
@@ -1194,7 +1125,7 @@ fun MapScreen(
 
     fun requestLeave() {
         when {
-            drawing?.vertices?.isNotEmpty() == true -> droppingDrawing = true // a shape half drawn is asked about first
+            draw.drawing?.vertices?.isNotEmpty() == true -> draw.dropping = true // a shape half drawn is asked about first
             modified -> leaving = true
             else -> once { close() }
         }
@@ -1334,7 +1265,7 @@ fun MapScreen(
     // The notification's "end": once the map shows the track's project, and is not in the middle of something else,
     // it asks where the track goes.
     val finishing by graph.tracks.finishing.collectAsStateWithLifecycle()
-    val free = !placing && drawing == null && measuring == null
+    val free = !placing && draw.drawing == null && measuring.mode == null
     LaunchedEffect(finishing, ownTrack != null, free) {
         if (finishing && ownTrack != null && free) {
             graph.tracks.finishTaken()
@@ -1367,19 +1298,17 @@ fun MapScreen(
         }
     }
 
-    fun measure(mode: MeasureMode) {
+    fun measure(mode: MeasureMode, points: List<LatLng> = emptyList()) {
         placing = false
-        drawing = null // one tool at a time
-        measuring = mode
-        measured = emptyList()
+        draw.drawing = null // one tool at a time
+        measuring.start(mode, points)
     }
 
     // A measurement asked for as an action: shown with the measuring tool, as if tapped point by point; its length (m),
     // area (m²) or azimuth (°), or null while a point is being placed or a shape drawn, which it would throw away.
     fun measureShown(mode: MeasureMode, points: List<LatLng>): Double? {
-        if (placing || drawing != null) return null
-        measure(mode)
-        measured = points
+        if (placing || draw.drawing != null) return null
+        measure(mode, points)
         return when (mode) {
             MeasureMode.DISTANCE -> lengthOf(points)
             MeasureMode.AREA -> areaOf(points)
@@ -1581,9 +1510,8 @@ fun MapScreen(
 
     // A measuring tool, or the same one again to stop it, as from the toolbar.
     fun measureOrStop(mode: MeasureMode) {
-        if (measuring == mode) {
-            measuring = null
-            measured = emptyList()
+        if (measuring.mode == mode) {
+            measuring.stop()
         } else {
             measure(mode)
         }
@@ -1672,26 +1600,18 @@ fun MapScreen(
             // An online project's data does not leave the app (ADR 0018).
             MapTool.EXPORT -> plain.copy(enabled = exportable)
             MapTool.SCREENSHOT -> plain.copy(enabled = !online)
-            MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring == MeasureMode.DISTANCE)
-            MapTool.MEASURE_AREA -> plain.copy(on = measuring == MeasureMode.AREA)
-            MapTool.AZIMUTH -> plain.copy(on = measuring == MeasureMode.AZIMUTH)
-            MapTool.PICK -> plain.copy(on = measuring == MeasureMode.PICK)
+            MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring.mode == MeasureMode.DISTANCE)
+            MapTool.MEASURE_AREA -> plain.copy(on = measuring.mode == MeasureMode.AREA)
+            MapTool.AZIMUTH -> plain.copy(on = measuring.mode == MeasureMode.AZIMUTH)
+            MapTool.PICK -> plain.copy(on = measuring.mode == MeasureMode.PICK)
             MapTool.TRACK -> if (ownTrack != null) ToolState(stringResource(R.string.tool_track_finish), Icons.Rounded.Stop, on = ownTrack.recording) else plain
             else -> plain
         }
     }
 
-    BackHandler(enabled = !placing && drawing == null) { requestLeave() }
+    BackHandler(enabled = !placing && draw.drawing == null) { requestLeave() }
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
-    BackHandler(enabled = drawing != null) {
-        val d = drawing ?: return@BackHandler
-        when {
-            d.moving -> drawing = d.copy(moving = false)
-            d.picked != null -> drawing = d.copy(picked = null)
-            drawingHistory.isNotEmpty() -> undoDrawing()
-            else -> drawing = null
-        }
-    }
+    BackHandler(enabled = draw.drawing != null) { draw.back() }
     BackHandler(enabled = placing) { placing = false }
 
     // The map runs under the status bar, and imagery is mostly dark: light icons there,
@@ -1713,7 +1633,7 @@ fun MapScreen(
                 .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp)
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent))),
         )
-        if (placing || drawing != null) Crosshair(Modifier.align(Alignment.Center))
+        if (placing || draw.drawing != null) Crosshair(Modifier.align(Alignment.Center))
 
         // The buttons keep clear of the system bars and the camera, in either orientation.
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -1746,7 +1666,7 @@ fun MapScreen(
                     Spacer(Modifier.height(8.dp))
                     PlacingHint(
                         layer = target.orEmpty(),
-                        center = { center },
+                        center = { draw.center },
                         onChangeLayer = { picking = true },
                         locating = locating,
                         accuracy = placingAccuracy,
@@ -1766,34 +1686,31 @@ fun MapScreen(
                             }
                         },
                     )
-                } else if (drawing != null) {
+                } else if (draw.drawing != null) {
                     Spacer(Modifier.height(8.dp))
                     DrawPanel(
-                        drawing = drawing ?: return@Column,
-                        canUndo = drawingHistory.isNotEmpty(),
-                        onUndo = ::undoDrawing,
-                        onClose = ::cancelDrawing,
+                        drawing = draw.drawing ?: return@Column,
+                        canUndo = draw.history.isNotEmpty(),
+                        onUndo = draw::undo,
+                        onClose = draw::cancel,
                         onMove = ::moveVertex,
-                        onDelete = ::deleteVertex,
-                        onUnpick = { drawing = drawing?.copy(picked = null, moving = false) },
+                        onDelete = draw::deleteVertex,
+                        onUnpick = draw::unpick,
                     )
-                } else if (measuring != null) {
+                } else if (measuring.mode != null) {
                     Spacer(Modifier.height(8.dp))
                     MeasurePanel(
-                        mode = measuring ?: MeasureMode.DISTANCE,
-                        points = measured,
-                        onUndo = { measured = measured.dropLast(1) },
-                        onClear = { measured = emptyList() },
-                        onClose = {
-                            measuring = null
-                            measured = emptyList()
-                        },
+                        mode = measuring.mode ?: MeasureMode.DISTANCE,
+                        points = measuring.points,
+                        onUndo = measuring::undo,
+                        onClear = measuring::clear,
+                        onClose = measuring::stop,
                     )
                 } else if (key == null) {
                     Spacer(Modifier.height(8.dp))
                     NoKey(onSettings)
                 }
-                ownTrack?.takeIf { !placing && drawing == null && measuring == null }?.let { t ->
+                ownTrack?.takeIf { !placing && draw.drawing == null && measuring.mode == null }?.let { t ->
                     Spacer(Modifier.height(8.dp))
                     TrackPanel(
                         t,
@@ -1845,11 +1762,11 @@ fun MapScreen(
                         Text(stringResource(R.string.place_here))
                     }
                     Spacer(Modifier.size(56.dp)) // keeps the confirm button in the middle
-                } else if (drawing?.moving == true) {
+                } else if (draw.drawing?.moving == true) {
                     // Moving a vertex: put it at the crosshair, or leave it where it was.
-                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = { drawing = drawing?.copy(moving = false) }, size = 56.dp, solid = true)
+                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = draw::stopMoving, size = 56.dp, solid = true)
                     ExtendedFloatingActionButton(
-                        onClick = ::putVertex,
+                        onClick = draw::putVertex,
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1859,14 +1776,14 @@ fun MapScreen(
                         Text(stringResource(R.string.draw_put_here))
                     }
                     Spacer(Modifier.size(56.dp)) // keeps the button in the middle
-                } else if (drawing != null) {
-                    val d = drawing
-                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = ::cancelDrawing, size = 56.dp, solid = true)
+                } else if (draw.drawing != null) {
+                    val d = draw.drawing
+                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = draw::cancel, size = 56.dp, solid = true)
                     ExtendedFloatingActionButton(
                         onClick = {
                             scope.launch {
-                                val at = snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
-                                addVertex(at)
+                                val at = draw.snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+                                draw.addVertex(at)
                             }
                         },
                         shape = CircleShape,
@@ -1880,9 +1797,9 @@ fun MapScreen(
                     RoundButton(
                         Icons.Rounded.Check, stringResource(R.string.draw_finish),
                         onClick = {
-                            val done = drawing
-                            drawing = null
-                            if (done?.fid != null) reshape(done) else shapeDraft = done
+                            val done = draw.drawing
+                            draw.drawing = null
+                            if (done?.fid != null) reshape(done) else draw.draft = done
                         },
                         size = 56.dp, solid = true, enabled = d?.complete == true,
                         container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1917,7 +1834,7 @@ fun MapScreen(
     }
 
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
-    profile?.takeIf { !placing && drawing == null }?.let { layer ->
+    profile?.takeIf { !placing && draw.drawing == null }?.let { layer ->
         ProfilePanel(
             mapView, layer, collections[layer],
             folder = File(graph.root, Projects.EXPORTS).takeUnless { online },
@@ -2101,7 +2018,7 @@ fun MapScreen(
             startKind = graph.settings.addKind,
         )
     }
-    shapeDraft?.let { d ->
+    draw.draft?.let { d ->
         FeatureForm(
             handOut = !online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
@@ -2110,11 +2027,11 @@ fun MapScreen(
             coordinates = null,
             isNew = true,
             onDismiss = {
-                shapeDraft = null
-                drawing = d
+                draw.draft = null
+                draw.drawing = d
             },
             onSave = { values, _, files ->
-                shapeDraft = null
+                draw.draft = null
                 addShape(d, values, files)
             },
             onDelete = null,
@@ -2192,7 +2109,7 @@ fun MapScreen(
                     {
                         selected = null
                         startDrawing(layer, area)
-                        drawing = Drawing(layer, area, vertices, fid)
+                        draw.drawing = Drawing(layer, area, vertices, fid)
                     }
                 },
                 crs = formCrs[layer],
@@ -2297,23 +2214,23 @@ fun MapScreen(
             onDismiss = { discardingTrack = false },
         )
     }
-    if (cancellingDrawing) {
+    if (draw.cancelling) {
         DropDrawingDialog(
             onDrop = {
-                cancellingDrawing = false
-                drawing = null
+                draw.cancelling = false
+                draw.drawing = null
             },
-            onDismiss = { cancellingDrawing = false },
+            onDismiss = { draw.cancelling = false },
         )
     }
-    if (droppingDrawing) {
+    if (draw.dropping) {
         DropDrawingDialog(
             onDrop = {
-                droppingDrawing = false
-                drawing = null
+                draw.dropping = false
+                draw.drawing = null
                 requestLeave()
             },
-            onDismiss = { droppingDrawing = false },
+            onDismiss = { draw.dropping = false },
         )
     }
     if (leaving) {
