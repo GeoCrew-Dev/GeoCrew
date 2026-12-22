@@ -39,7 +39,7 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     if (features.none { Shapes.kind(it.geometry) == Shapes.AREA }) throw NotAreas("$layer holds no areas")
     var empty = 0
     var notArea = 0

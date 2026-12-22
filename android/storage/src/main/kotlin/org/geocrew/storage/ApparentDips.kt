@@ -40,7 +40,7 @@ fun apparentDipLayer(project: Project, layer: String, dipDirection: String, dip:
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
     needFields(store, layer, dipDirection, dip)
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val planes = planesOf(features, dipDirection, dip)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()

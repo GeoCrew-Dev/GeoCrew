@@ -44,7 +44,7 @@ fun smoothLayer(project: Project, layer: String, times: Int, name: String): Made
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val kept = features.filter { Places.positions(it.geometry).isNotEmpty() }
     requireLines(own, kept)
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")

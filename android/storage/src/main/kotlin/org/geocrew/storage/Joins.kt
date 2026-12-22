@@ -82,8 +82,8 @@ fun mergeLayers(project: Project, layer: String, other: String, name: String): M
     val second = project.layerNamed(other)
     val srs = first.srs ?: throw NoCrs("$layer does not say its CRS")
     val otherSrs = second.srs ?: throw NoCrs("$other does not say its CRS")
-    val ones = project.target(layer).store.features()
-    val twos = project.target(other).store.features()
+    val ones = savedFeatures(project, layer)
+    val twos = savedFeatures(project, other)
     val moved = Crs.transform(twos.map { it.geometry }, otherSrs, srs)
     // A shape PROJ could not move comes back as nothing: that feature is left out, not kept without its shape.
     val lost = twos.indices.filter { twos[it].geometry != null && Places.positions(twos[it].geometry).isNotEmpty() && Places.positions(moved[it]).isEmpty() }.toSet()
@@ -138,13 +138,13 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
     val by = project.layerNamed(areas)
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val areaSrs = by.srs ?: throw NoCrs("$areas does not say its CRS")
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val at = Crs.transform(features.map { it.geometry }, srs, areaSrs).map { Shapes.points(it).firstOrNull() }
     if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) {
         val declared = own.geometry?.uppercase().orEmpty()
         throw if ("POINT" in declared || "GEOMETRY" in declared) NothingToMeasure("$layer has no point with a position") else NotPoints("$layer holds no points")
     }
-    val areaFeatures = project.target(areas).store.features().filter { isArea(it.geometry) && Places.positions(it.geometry).isNotEmpty() }
+    val areaFeatures = savedFeatures(project, areas).filter { isArea(it.geometry) && Places.positions(it.geometry).isNotEmpty() }
     if (areaFeatures.isEmpty()) {
         val declared = by.geometry?.uppercase().orEmpty()
         throw if ("POLYGON" in declared || "GEOMETRY" in declared) NothingToMeasure("$areas has no area with a position") else NotAreas("$areas holds no areas")
@@ -200,12 +200,12 @@ fun fieldJoinLayer(project: Project, layer: String, field: String, other: String
     if (fields.none { it.name == field }) throw MissingField("$layer has no field $field")
     val otherFields = project.editableFields(other)
     if (otherFields.none { it.name == otherField }) throw MissingField("$other has no field $otherField")
-    val others = project.target(other).store.features()
+    val others = savedFeatures(project, other)
     val index = JoinIndex(others.map { it.properties[otherField] })
     val joined = otherFields.filter { it.name != otherField }
     val kept = fields.map { it.name }.toSet()
     val prefix = Shapes.prefixFor(other, joined.map { it.name }, kept)
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val rows = features.mapNotNull { f ->
         val match = index.first(f.properties[field])?.let { others[it].properties }
         if (match == null && matchedOnly) return@mapNotNull null

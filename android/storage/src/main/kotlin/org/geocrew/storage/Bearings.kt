@@ -43,7 +43,7 @@ fun pushPointsLayer(
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
     for (f in listOfNotNull(bearingField, distanceField)) if (store.fields.none { it.name == f }) throw MissingField("$layer has no field $f")
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
     val lonLat = Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
 

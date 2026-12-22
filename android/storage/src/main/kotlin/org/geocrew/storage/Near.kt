@@ -28,7 +28,7 @@ fun nearestLayer(project: Project, layer: String, other: String, name: String): 
     val otherSrs = by.srs ?: throw NoCrs("$other does not say its CRS")
     if (frame.features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
     val otherStore = project.target(other).store
-    val others = otherStore.features()
+    val others = savedFeatures(project, other)
     val shapes = Crs.transform(others.map { it.geometry }, otherSrs, frame.metric)
     val near = Nearest(shapes)
     if (shapes.none { Shapes.box(it) != null }) throw NothingToMeasure("$other has no feature with a position")

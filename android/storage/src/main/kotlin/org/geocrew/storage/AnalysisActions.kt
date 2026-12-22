@@ -31,7 +31,8 @@ import org.geocrew.core.project.Voronoi
 
 /**
  * The analysis tools (ADR 0017): each makes a new layer of the open project
- * from saved features (or a raster), saved at once and not undone, as an
+ * from the saved features its layers' filters let through ([savedFeatures])
+ * or a raster, saved at once and not undone, as an
  * imported layer is. Each is only an algorithm and its [ActionSpec]; its form
  * is drawn from the spec's parameters (with the x- keys [ToolForm] reads)
  * and its menu group is in [GROUPS]. Each gives the project as
@@ -634,7 +635,7 @@ class AnalysisActions(private val workspace: Workspace) {
         )
 
         // The parameters that name a layer, checked before any tool runs.
-        private val LAYER_KEYS = listOf("layer", "area", "other", "points")
+        private val LAYER_KEYS = listOf("layer", "area", "other", "points", "samples")
 
         // The usual names of the attitude's fields, for x-field-names.
         private val DIP_DIRECTION = JsonArray(Attitudes.DIP_DIRECTION_NAMES.map(::JsonPrimitive))
@@ -642,8 +643,12 @@ class AnalysisActions(private val workspace: Workspace) {
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 
+        // A tool that takes a layer says what of it, as each does (savedFeatures).
         private fun spec(id: String, name: String, description: String, params: String, example: String, risk: Risk = Risk.EDIT) =
-            ActionSpec(id, name, description, schema(params), risk, Stability.PREVIEW, examples = listOf(schema(example)))
+            ActionSpec(
+                id, name, if ("\"layer\": {" in params) "$description. Takes only what each layer's filter lets through" else description,
+                schema(params), risk, Stability.PREVIEW, examples = listOf(schema(example)),
+            )
 
         // A layer and the areas to lay over it.
         private const val OVERLAY_PARAMS = """{"type": "object", "additionalProperties": false, "required": ["layer", "area"], "properties": {

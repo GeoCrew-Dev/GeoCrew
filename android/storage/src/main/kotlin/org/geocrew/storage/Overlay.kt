@@ -50,13 +50,13 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
     val by = project.layers.firstOrNull { it.name == area } ?: throw IllegalArgumentException("there is no layer $area")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val areaSrs = by.srs ?: throw NoCrs("$area does not say its CRS")
-    val areas = project.target(area).store.features().filter { isArea(it.geometry) && Places.positions(it.geometry).isNotEmpty() }
+    val areas = savedFeatures(project, area).filter { isArea(it.geometry) && Places.positions(it.geometry).isNotEmpty() }
     if (areas.isEmpty()) {
         val declared = by.geometry?.uppercase().orEmpty()
         if ("POLYGON" !in declared && "GEOMETRY" !in declared) throw NotAreas("$area holds no areas")
         throw NothingToMeasure("$area has no area with a position")
     }
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val kept = features.filter { Places.positions(it.geometry).isNotEmpty() }
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")
     val leftOut = features.size - kept.size
@@ -130,12 +130,12 @@ internal fun byAreas(
         val declared = l.geometry?.uppercase().orEmpty()
         return if ("POLYGON" !in declared && "GEOMETRY" !in declared) NotAreas("$what holds no areas") else NothingToMeasure("$what has no area with a position")
     }
-    val areaFeatures = project.target(area).store.features().filter { isArea(it.geometry) }
+    val areaFeatures = savedFeatures(project, area).filter { isArea(it.geometry) }
     val moved = Crs.transform(areaFeatures.map { it.geometry }, areaSrs, srs)
     val areas = areaFeatures.zip(moved).filter { (_, g) -> Places.positions(g).isNotEmpty() }.map { (f, g) -> g to f.properties }
     if (areas.isEmpty()) throw noAreas(by, area)
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val kept = features.filter { Places.positions(it.geometry).isNotEmpty() && (!areasOnly || isArea(it.geometry)) }
     if (kept.isEmpty()) throw if (areasOnly) noAreas(own, layer) else NothingToMeasure("$layer has no feature with a position")
     // Left out: features with no shape, and in a union a point or line among the areas of a layer of mixed shapes.

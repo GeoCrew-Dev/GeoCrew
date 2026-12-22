@@ -20,7 +20,7 @@ fun dedupeLayer(project: Project, layer: String, sameValues: Boolean, name: Stri
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     val seen = HashSet<Any?>()
