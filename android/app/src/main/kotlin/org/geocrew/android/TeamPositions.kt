@@ -77,8 +77,8 @@ internal fun addTeamLayers(style: Style) {
     )
 }
 
-/** [positions] as the team source's features at [now] ([elapsed] in elapsed realtime, ms), their names drawn into [style]. */
-internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, elapsed: Long, style: Style, density: Float): JsonObject {
+/** [positions] as the team source's features at [now] ([elapsed] in elapsed realtime, ms), the pictures of their names put in [pictures]. */
+internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, elapsed: Long, pictures: Pictures, density: Float): JsonObject {
     val features = buildJsonArray {
         for (p in positions) {
             if (p.expired(elapsed)) continue
@@ -95,9 +95,10 @@ internal fun teamGeoJson(positions: Collection<TeamPosition>, now: Instant, elap
             }
         }
     }
+    MapLabels.pictures(features, NAME, pictures, density)
     return buildJsonObject {
         put("type", "FeatureCollection")
-        put("features", JsonArray(MapLabels.label(features, NAME, style, density)))
+        put("features", JsonArray(MapLabels.label(features, NAME)))
     }
 }
 

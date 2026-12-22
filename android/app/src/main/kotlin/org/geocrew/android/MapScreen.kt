@@ -139,7 +139,6 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.FieldType
-import org.geocrew.core.edit.toGeoJson
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
@@ -227,15 +226,16 @@ fun MapScreen(
     // each with the other places conflicts of its geometry have.
     var conflicts by remember { mutableStateOf<Map<String, Map<Long, List<JsonObject>>>>(emptyMap()) }
     val meText = stringResource(R.string.conflict_me)
-    // The features by their ids on the map ("layer index/fid"), with their exact coordinates, for snapping to.
+    // The features by their ids on the map ([mapId]), with their exact coordinates, for snapping to.
     val featuresById by remember {
         derivedStateOf {
             val found = HashMap<String, JsonObject>()
-            layers.forEachIndexed { index, l ->
+            for (l in layers) {
+                val key = mapKey(l)
                 for (f in (collections[l.name()]?.get("features") as? JsonArray).orEmpty()) {
                     val o = f as? JsonObject ?: continue
                     val fid = (o["id"] as? JsonPrimitive)?.contentOrNull ?: continue
-                    found["$index/$fid"] = o
+                    found[mapId(key, fid)] = o
                 }
             }
             Held(found)
@@ -245,14 +245,14 @@ fun MapScreen(
     // Read at each use, as that choice is kept in the settings, not in a state the map sees change.
     fun snapFeatures(): Map<String, JsonObject> {
         val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
-        val skipped = layers.withIndex().filter { (_, l) -> l.text("id") in unsnapped }.map { "${it.index}/" }
+        val skipped = layers.filter { it.text("id") in unsnapped }.map { mapId(mapKey(it), "") }
         return if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
     }
     // Where the crosshair snaps to while drawing, when it is near a vertex or an edge.
     var snapped by remember { mutableStateOf<LatLng?>(null) }
 
     // The map id of the feature a drawing reshapes, which it does not snap to; null for a new one.
-    fun reshapedId(d: Drawing): String? = d.fid?.let { fid -> layers.indexOfFirst { it.name() == d.layer }.takeIf { it >= 0 }?.let { "$it/$fid" } }
+    fun reshapedId(d: Drawing): String? = d.fid?.let { fid -> layers.firstOrNull { it.name() == d.layer }?.let { mapId(mapKey(it), "$fid") } }
     var styleLoads by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(false to false) }
     var placing by remember { mutableStateOf(false) }
@@ -635,10 +635,9 @@ fun MapScreen(
             val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
                 ?: map.queryRenderedFeatures(near, FEATURE_LINE).firstOrNull()
                 ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
-            // Ids are "layer index/fid": points of every layer share the source.
-            val (index, fid) = hit?.id()?.split("/")?.takeIf { it.size == 2 } ?: return@addOnMapClickListener false
-            val name = layers.getOrNull(index.toIntOrNull() ?: -1)?.name()
-            if (name != null) fid.toLongOrNull()?.let { selected = name to it }
+            // Ids name the layer and the feature: points of every layer share the source.
+            val id = hit?.id() ?: return@addOnMapClickListener false
+            namedOnMap(id, layers)?.let { (layer, fid) -> layer.name()?.let { selected = it to fid } }
             true
         }
         map.addOnCameraIdleListener { mapCenter = map.cameraPosition.target?.wrap() }
@@ -796,6 +795,7 @@ fun MapScreen(
     fun shownFeatures(): List<JsonElement> =
         layers.filter { it.text("visible") != "false" }.mapNotNull { it.name() }.flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
 
+    val pictures = remember { StylePictures() }
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     LaunchedEffect(styleLoads, collections, editors, conflicts) {
         val map = mapView.awaitMap()
@@ -807,41 +807,17 @@ fun MapScreen(
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
-        val drawn = mapFeatures(layers, collections, editors, style, density).toGeoJson()
-        style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(drawn)
-        // The names of lines and areas, as points of their own: in the middle of a line, turned with it; in an area's centre.
-        val shapeLabels = shapeLabels(layers, collections, editors, style, density)
-        // The attitude symbols of point layers whose style asks for them.
-        val attitudes = attitudeMarks(layers, collections, style, density)
-        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(
-            buildJsonObject {
-                put("type", "FeatureCollection")
-                put("features", JsonArray(attitudes))
-            }.toString(),
-        )
-        // A mark above each feature with a conflict to settle: over a point, over a line's or an area's label place.
-        val marks = conflictMarks(layers, collections, conflicts)
-        // The other place of each feature whose geometry is in conflict, and from a point a line to it.
-        val places = conflictPlaces(layers, collections, conflicts)
-        style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(
-            buildJsonObject {
-                put("type", "FeatureCollection")
-                put("features", JsonArray(places))
-            }.toString(),
-        )
-        if (style.getImage(CONFLICT_MARK) == null) style.addImage(CONFLICT_MARK, MapLabels.conflictMark(density))
-        style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(
-            buildJsonObject {
-                put("type", "FeatureCollection")
-                put("features", JsonArray(shapeLabels))
-            }.toString(),
-        )
-        style.getSourceAs<GeoJsonSource>(CONFLICT_MARKS)?.setGeoJson(
-            buildJsonObject {
-                put("type", "FeatureCollection")
-                put("features", JsonArray(marks))
-            }.toString(),
-        )
+        // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
+        // starts this effect anew, and what was being worked out goes nowhere.
+        mapPictures(layers, collections, editors, pictures.on(style), density)
+        pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
+        val texts = mapTexts(layers, collections, editors, conflicts)
+        if (map.style !== style) return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
+        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
+        style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(texts.conflictPlaces)
+        style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(texts.shapeLabels)
+        style.getSourceAs<GeoJsonSource>(CONFLICT_MARKS)?.setGeoJson(texts.conflictMarks)
         // The first visit shows the points there are.
         if (!fitted && styleLoads > 0) {
             fitted = true
@@ -1568,7 +1544,7 @@ fun MapScreen(
     LaunchedEffect(styleLoads, teammates.toMap()) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         while (true) {
-            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), SystemClock.elapsedRealtime(), style, density).toString())
+            style.getSourceAs<GeoJsonSource>(TEAM_SOURCE)?.setGeoJson(teamGeoJson(teammates.values, Instant.now(), SystemClock.elapsedRealtime(), pictures.on(style), density).toString())
             delay(60_000)
         }
     }
