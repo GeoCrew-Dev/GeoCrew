@@ -183,7 +183,15 @@ private fun ToolSlot(
     when (slot) {
         is ToolForm.LayerSlot -> {
             val offered = form.layersFor(slot)
-            PickList(name, offered, text, required = slot.required, empty = stringResource(R.string.tool_no_layer), onPick = change)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PickList(name, offered, text, required = slot.required, empty = stringResource(R.string.tool_no_layer), onPick = change)
+                // With a filter on, what the tool will work on: the map shows no more than that either.
+                form.picked(slot, values)?.let { layer ->
+                    val small = MaterialTheme.typography.bodySmall
+                    layer.filtered?.let { Text(pluralStringResource(R.plurals.tool_filtered, it, it), style = small) }
+                    if (layer.badFilter) Text(stringResource(R.string.failure_bad_filter), color = MaterialTheme.colorScheme.error, style = small)
+                }
+            }
         }
         is ToolForm.FieldSlot -> {
             val offered = form.fieldsFor(slot, values)

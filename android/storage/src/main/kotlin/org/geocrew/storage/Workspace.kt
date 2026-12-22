@@ -218,7 +218,7 @@ class Workspace(private val projects: Projects) {
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
                 "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
-                "nothing left fails with nothing_to_export",
+                "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter",
             Risk.SEND, EXPORT_PARAMS, """{"format": "kml"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -246,7 +246,11 @@ class Workspace(private val projects: Projects) {
                 f.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
             }
             // Cut down to what goes: through a copy, so every format gets the same; null when all of it goes.
-            val keep = ExportParts.of(project, layers, view, picked)
+            val keep = try {
+                ExportParts.of(project, layers, view, picked)
+            } catch (e: BadFilter) {
+                return@WorkspaceAction ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
+            }
             if (keep != null && keep.values.all(Set<Long>::isEmpty)) return@WorkspaceAction ActionResult.Failed(NOTHING_TO_EXPORT, "no feature is left to export")
             // GDAL makes nothing of a GeoPackage without layers, as a new project is.
             if (format != ExportFormat.GPKG && project.layers.isEmpty()) return@WorkspaceAction ActionResult.Failed("empty", "the project has no layers")
@@ -355,7 +359,8 @@ class Workspace(private val projects: Projects) {
         },
         WorkspaceAction(
             LAYER_INFO, "Layer info",
-            "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited, and " +
+            "A layer of the open project: its fields with their types, ranges and options, how many features it has, as edited (count), and " +
+                "with a filter on how many of them it lets through (filtered; filter_broken when it cannot be used); " +
                 "whether it has edits not saved yet (modified); with extent true also the box around its features as edited " +
                 "(west, south, east, north in the layer's CRS; null with no position); source, the file it was imported from, when known. In a " +
                 "project shared with a team, unsent marks a layer or field the team's workspace has not taken yet (protocol v1 7.4)",
@@ -376,7 +381,18 @@ class Workspace(private val projects: Projects) {
                     putJsonArray("fields") {
                         for (f in store.fields) add(fieldJson(f).let { o -> if (ids[f.name] in waiting) JsonObject(o + ("unsent" to JsonPrimitive(true))) else o })
                     }
-                    put("count", editing.features(layer)?.size?.toLong() ?: project.count(layer))
+                    // The rows are counted by the query; only edits not saved take reading the layer.
+                    val edited = if (editing.isModified(layer)) editing.features(layer) else null
+                    put("count", edited?.size?.toLong() ?: project.count(layer))
+                    try {
+                        val shown = if (edited == null) LayerFilters.count(project, layer) else LayerFilters.shown(project, layer, edited, saved = false).let { s ->
+                            if (s.broken) throw BadFilter(layer)
+                            s.features.size.toLong().takeIf { LayerFilters.of(project, layer) != null }
+                        }
+                        shown?.let { put("filtered", it) }
+                    } catch (e: BadFilter) {
+                        put("filter_broken", true)
+                    }
                     put("modified", editing.isModified(layer))
                     project.source(layer)?.let { put("source", it) }
                     // Only when asked: it reads every feature.
