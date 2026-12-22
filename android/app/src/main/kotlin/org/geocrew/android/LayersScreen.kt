@@ -1055,7 +1055,7 @@ fun LayersScreen(
                 // Back in the team: the sync brings it back here.
                 if (done is Outcome.Done) done = graph.invoke(SyncActions.NOW)
                 // A sync already under way (busy) brings it back too: nothing to say.
-                if (done is Outcome.Done || (done as? Outcome.Failed)?.code == SyncActions.BUSY) loads++ else failure = sync.of(done)
+                if (done is Outcome.Done || overtaken(done)) loads++ else failure = sync.of(done)
             }
         })
     }
