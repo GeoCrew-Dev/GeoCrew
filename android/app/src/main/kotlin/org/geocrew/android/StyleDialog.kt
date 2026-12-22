@@ -67,8 +67,6 @@ import java.math.MathContext
 import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,6 +76,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.files.NaturalOrder
@@ -255,10 +254,13 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
 }
 
 /** The field that labels a layer's features on the map, by its [style]: null for none. */
-fun labelField(style: LayerStyle, collection: JsonObject?): String? = when (val label = style.label) {
-    null -> nameField(collection)
+fun labelField(style: LayerStyle, collection: JsonObject?): String? = labelField(style, fieldNames(collection))
+
+/** The field of a layer's [fields] that labels its features, by its [style]: null for none. */
+fun labelField(style: LayerStyle, fields: List<String>): String? = when (val label = style.label) {
+    null -> nameField(fields)
     "" -> null
-    else -> label.takeIf { it in fieldNames(collection) }
+    else -> label.takeIf { it in fields }
 }
 
 private fun colorOf(hex: String): Color? = if (hex.startsWith("#")) colorOfCode(hex.substring(1)) else null
@@ -277,29 +279,36 @@ fun mapColor(color: Color): String {
 /** The most values a categorized style lists; features with others keep the layer's colour. */
 const val MAX_CLASSES = 100
 
-/**
- * The values of [field] in [features], each once and in natural order; blank
- * ones are left out. A big layer takes a while: call it off the main thread.
- */
-fun fieldValues(features: JsonArray, field: String): List<String> = features.mapNotNull { f ->
-    (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-}.distinct().sortedWith(NaturalOrder)
+/** The values of a field as layer.field.values gives them: each once, the [commonest] first, not all when there are many; and how many there are in all. */
+data class ValuesFound(val commonest: List<String>, val distinct: Int)
+
+/** What layer.field.values answered ([out]). */
+fun valuesFound(out: JsonObject): ValuesFound {
+    val values = (out["values"] as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("value") as? JsonPrimitive)?.contentOrNull }
+    return ValuesFound(values, (out["distinct"] as? JsonPrimitive)?.intOrNull ?: values.size)
+}
 
 /**
- * The classes for a field's [values] (as [fieldValues] gives them): those in
- * [kept] first, as they were, then each other value, in the next colours of
- * the palette.
+ * The classes for a field's [values], the commonest first: those in [kept]
+ * first, as they were, then the others in natural order, in the next colours
+ * of the palette. Past [MAX_CLASSES], the values fewest features have go
+ * without.
  */
 fun classesFor(values: List<String>, kept: List<StyleClass>): List<StyleClass> {
     val known = kept.map { it.value }.toSet()
-    val added = values.filter { it !in known }.mapIndexed { i, v -> StyleClass(v, CLASS_COLORS[(kept.size + i) % CLASS_COLORS.size]) }
-    return (kept + added).take(MAX_CLASSES)
+    val added = values.filter { it !in known }.take((MAX_CLASSES - kept.size).coerceAtLeast(0)).sortedWith(NaturalOrder)
+    return (kept + added.mapIndexed { i, v -> StyleClass(v, CLASS_COLORS[(kept.size + i) % CLASS_COLORS.size]) }).take(MAX_CLASSES)
 }
 
-/** How many of a field's [values] have no class of their own, past [MAX_CLASSES], and so take the layer's colour. */
-fun valuesLeftOut(values: List<String>, classes: List<StyleClass>): Int {
+/**
+ * How many of a field's values ([found]) have no class of their own, past
+ * [MAX_CLASSES], and so take the layer's colour. When not every value is
+ * listed, a class whose value is not among them is taken to have features.
+ */
+fun valuesLeftOut(found: ValuesFound, classes: List<StyleClass>): Int {
     val listed = classes.map { it.value }.toSet()
-    return values.count { it !in listed }
+    val seen = found.commonest.count { it !in listed }
+    return if (found.distinct <= found.commonest.size) seen else maxOf(seen, found.distinct - listed.size)
 }
 
 /** The number field types: a graduated style ranges over them, and they can have a value range. */
@@ -485,9 +494,10 @@ private val CLASS_COLORS = listOf(5, 0, 9, 14, 2, 7, 12, 16, 3, 10, 1, 13, 6, 18
 
 /**
  * A layer's style to change: one colour from the palette; a colour for each
- * value of a field of [collection] (the layer's features as layer.features
- * gives them, null while they load); or colours for ranges of a number field,
- * made from a colour ramp; with the layer's colour for the rest. By what the
+ * value of a field of [fields], the layer's, as [valuesOf] gives them; or
+ * colours for ranges of a number field, made from a colour ramp over the
+ * layer's features, read by [read] once they are needed; with the layer's
+ * colour for the rest. By what the
  * layer holds ([geometry], an OGC name), a point's size, a line's width, an
  * area's fill, with a preview; and which field labels the features, if any.
  * [onSave] gets the style; [onReset] goes back to the default.
@@ -498,7 +508,9 @@ fun StyleDialog(
     layer: String,
     geometry: String?,
     style: LayerStyle,
-    collection: JsonObject?,
+    fields: List<FormField>,
+    valuesOf: suspend (field: String) -> ValuesFound,
+    read: suspend () -> JsonArray,
     onDismiss: () -> Unit,
     onSave: (LayerStyle) -> Unit,
     onReset: () -> Unit,
@@ -528,14 +540,14 @@ fun StyleDialog(
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
-    val features = collection?.get("features") as? JsonArray ?: JsonArray(emptyList())
-    val formFields = formFields(collection)
-    val fields = formFields.map { it.name }
-    val numbers = formFields.filter { it.type in NUMBER_TYPES }.map { it.name }
+    // The layer's features, read only for ranges.
+    var features by remember { mutableStateOf<JsonArray?>(null) }
+    val names = fields.map { it.name }
+    val numbers = fields.filter { it.type in NUMBER_TYPES }.map { it.name }
     // The attitude symbol: for points whose layer has dip direction and dip fields.
-    val attitudes = point && attitudeFields(formFields) != null
-    // The categorized field's values, once read off the main thread: a big layer's take a while to sort.
-    var values by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    val attitudes = point && attitudeFields(fields) != null
+    // The categorized field and its values, once read.
+    var values by remember { mutableStateOf<Pair<String, ValuesFound>?>(null) }
     fun categorize(f: String) {
         field = f
         // The saved classes of this field at once; its other values follow when they are read.
@@ -543,25 +555,26 @@ fun StyleDialog(
     }
     fun grade() {
         val f = number ?: return
-        ranges = rangesFor(features, f, count, method, ramp)
+        ranges = rangesFor(features ?: return, f, count, method, ramp)
     }
     // A new ramp colours the ranges anew: bounds typed by hand stay as they are.
     fun recolor(colors: List<Color>) {
         ramp = colors
         if (method == BreakMethod.MANUAL) ranges = recolored(ranges, colors) else grade()
     }
-    // Once the features are read: ranges are made.
-    LaunchedEffect(collection) {
-        if (collection == null) return@LaunchedEffect
-        if (mode == StyleMode.GRADUATED && ranges.isEmpty()) grade()
+    // The features are read the first time ranges are asked for, and ranges are made of them.
+    LaunchedEffect(mode) {
+        if (mode != StyleMode.GRADUATED || features != null) return@LaunchedEffect
+        features = read()
+        if (ranges.isEmpty()) grade()
     }
-    // Once the features are read, and for each field chosen: values added since the style was saved get colours of their own.
-    LaunchedEffect(collection, field, mode) {
+    // For each field chosen: values added since the style was saved get colours of their own.
+    LaunchedEffect(field, mode) {
         val f = field ?: return@LaunchedEffect
-        if (collection == null || mode != StyleMode.CATEGORIZED) return@LaunchedEffect
-        val read = withContext(Dispatchers.Default) { fieldValues(features, f) }
-        values = f to read
-        classes = classesFor(read, classes)
+        if (mode != StyleMode.CATEGORIZED || values?.first == f) return@LaunchedEffect
+        val found = valuesOf(f)
+        values = f to found
+        classes = classesFor(found.commonest, classes)
     }
     // The symbol as the map will draw it: in the first class's or range's colour when there are some.
     val shown = when (mode) {
@@ -582,10 +595,10 @@ fun StyleDialog(
                     }
                     SegmentedButton(
                         selected = mode == StyleMode.CATEGORIZED,
-                        enabled = fields.isNotEmpty(),
+                        enabled = names.isNotEmpty(),
                         onClick = {
                             mode = StyleMode.CATEGORIZED
-                            if (field == null) categorize(style.field?.takeIf { it in fields && style.mode == StyleMode.CATEGORIZED } ?: fields.first())
+                            if (field == null) categorize(style.field?.takeIf { it in names && style.mode == StyleMode.CATEGORIZED } ?: names.first())
                         },
                         shape = SegmentedButtonDefaults.itemShape(1, 3),
                     ) { Text(stringResource(R.string.style_categorized), maxLines = 1) }
@@ -607,8 +620,12 @@ fun StyleDialog(
         },
         confirmButton = {
             TextButton(
-                // A categorized style waits for its field's values, so that none is saved without its class.
-                enabled = mode != StyleMode.CATEGORIZED || values?.first == field,
+                // A categorized style waits for its field's values, so that none is saved without its class; ranges wait for the features.
+                enabled = when (mode) {
+                    StyleMode.SINGLE -> true
+                    StyleMode.CATEGORIZED -> values?.first == field
+                    StyleMode.GRADUATED -> features != null
+                },
                 onClick = {
                     onSave(
                         LayerStyle(
@@ -642,7 +659,7 @@ fun StyleDialog(
             when (mode) {
                 StyleMode.CATEGORIZED -> {
                     val chosen = field
-                    StyleField(fields, chosen) { if (it != chosen) categorize(it) }
+                    StyleField(names, chosen) { if (it != chosen) categorize(it) }
                     classes.forEachIndexed { i, c ->
                         // A point's or a line's class can be drawn bigger or smaller than the rest; an area's keeps its outline.
                         val resize: (() -> Unit)? = if (point || !area) {
@@ -758,13 +775,13 @@ fun StyleDialog(
             }
             if (!point) StyleSlider(stringResource(R.string.style_width), width, 1f..10f) { width = it }
             if (area) StyleSlider(stringResource(R.string.style_fill), fill, 0f..1f, percent = true) { fill = it }
-            if (collection != null) {
+            if (names.isNotEmpty()) {
                 // Which field labels the features: the name field until another is chosen, or none.
-                val labelled = labelField(LayerStyle(color, label = label), collection)
+                val labelled = labelField(LayerStyle(color, label = label), names)
                 // "None": no field labels them.
                 Spacer(Modifier.height(12.dp))
                 PickList(
-                    stringResource(R.string.style_label), fields, labelled ?: "", required = false,
+                    stringResource(R.string.style_label), names, labelled ?: "", required = false,
                     empty = stringResource(R.string.filter_no_fields), none = stringResource(R.string.style_label_none),
                 ) { label = it }
                 if (labelled != null) {
