@@ -1142,6 +1142,9 @@
     <!-- 分析工具的对话框，照动作的参数画出来（ADR 0017）。 -->
     <string name="tool_run">运行</string>
     <string name="tool_running">正在计算…</string>
+    <string name="tool_progress">第 %1$d 个，共 %2$d 个</string>
+    <string name="tool_stopping">正在停下…</string>
+    <string name="tool_too_late">结果已经在存了，停不下来，马上就好</string>
     <string name="tool_made">新图层：%1$s</string>
     <string name="tool_done">完成</string>
     <plurals name="tool_left_out">

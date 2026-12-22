@@ -1201,6 +1201,9 @@
     <!-- An analysis tool's dialog, drawn from its action's parameters (ADR 0017). -->
     <string name="tool_run">Run</string>
     <string name="tool_running">Working it out…</string>
+    <string name="tool_progress">%1$d of %2$d</string>
+    <string name="tool_stopping">Stopping…</string>
+    <string name="tool_too_late">The result is already being saved, so it can\'t be stopped. It will be done in a moment.</string>
     <string name="tool_made">New layer: %1$s</string>
     <string name="tool_done">Done</string>
     <plurals name="tool_left_out">

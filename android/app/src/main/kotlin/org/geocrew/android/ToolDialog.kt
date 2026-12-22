@@ -37,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
@@ -45,6 +47,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolForm
 import org.geocrew.core.action.ToolForm.Problem
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 
 /**
@@ -53,7 +56,9 @@ import org.geocrew.storage.AnalysisActions
  * those [layers] that the tool takes, choices are options that wrap, numbers
  * have their unit beside them and yes-or-no is a switch. [label] names a
  * parameter, [option] one of a choice's options. While [run] runs, the dialog
- * says so and cannot be closed; afterwards it says what the new layer is
+ * says how far it is and can stop it, back to the form as it was filled in
+ * ([LongWork], which [run] is given as its thread's), but not be closed;
+ * afterwards it says what the new layer is
  * called and, when features were left out, how many and why, with what can be
  * done with it [next].
  */
@@ -72,7 +77,10 @@ fun ToolDialog(
 ) {
     val form = remember(spec, layers) { ToolForm(spec, layers) }
     var values by remember(form) { mutableStateOf(form.start()) }
-    var running by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf<LongWork?>(null) }
+    var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // What asking the run to stop came to: it will, or it is too late; null when not asked.
+    var stopping by remember { mutableStateOf<Boolean?>(null) }
     var result by remember { mutableStateOf<ToolResult?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val failures = failures()
@@ -83,15 +91,27 @@ fun ToolDialog(
     val params = form.params(values)
     val done = result
     AppDialog(
-        onDismissRequest = { if (!running) onDismiss() },
+        onDismissRequest = { if (running == null) onDismiss() },
         twoPane = true,
-        properties = DialogProperties(dismissOnBackPress = !running, dismissOnClickOutside = false),
+        properties = DialogProperties(dismissOnBackPress = running == null, dismissOnClickOutside = false),
         title = { Text(title) },
         text = {
             when {
-                running -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                running != null -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator()
-                    Text(stringResource(R.string.tool_running))
+                    Column {
+                        Text(
+                            stringResource(
+                                when (stopping) {
+                                    null -> R.string.tool_running
+                                    true -> R.string.tool_stopping
+                                    false -> R.string.tool_too_late
+                                },
+                            ),
+                        )
+                        // One of one says nothing.
+                        progress?.takeIf { (_, of) -> stopping == null && of > 1 }?.let { (at, of) -> Text(stringResource(R.string.tool_progress, at, of)) }
+                    }
                 }
                 done != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (done.layer != null || done.figures.isEmpty()) {
@@ -126,24 +146,41 @@ fun ToolDialog(
         },
         confirmButton = {
             when {
-                running -> {}
+                running != null -> {}
                 done != null -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
                 else -> TextButton(
                     enabled = params != null,
                     onClick = {
                         val asked = params ?: return@TextButton
-                        running = true
+                        val work = LongWork { at, of -> progress = at to of }
+                        running = work
+                        progress = null
+                        stopping = null
                         failure = null
                         scope.launch {
-                            val outcome = run(asked)
-                            running = false
+                            // Stopped, it is back at the form; the coroutine itself is not cancelled, so what was made whole is always shown.
+                            val outcome = try {
+                                withContext(LongWork.current.asContextElement(work)) { run(asked) }
+                            } catch (_: LongWork.Stopped) {
+                                null
+                            }
+                            running = null
+                            if (outcome == null) return@launch
                             if (outcome is Outcome.Done) result = ToolResult.of(outcome.output, asked) else failure = (outcome as? Outcome.Failed)?.code?.let(failureWords::get) ?: failures.of(outcome)
                         }
                     },
                 ) { Text(stringResource(R.string.tool_run)) }
             }
         },
-        dismissButton = if (running || done != null) null else ({ TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }),
+        dismissButton = when {
+            done != null -> null
+            else -> ({
+                val work = running
+                TextButton(enabled = work == null || stopping == null, onClick = { if (work == null) onDismiss() else stopping = work.stop() }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            })
+        },
     )
 }
 
