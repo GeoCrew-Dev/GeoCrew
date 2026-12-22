@@ -37,25 +37,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DashboardCustomize
-import androidx.compose.material.icons.rounded.EditLocationAlt
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.ShareLocation
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -1547,33 +1536,8 @@ fun MapScreen(
         }
     }
 
-    // How a tool shows now: some change name and icon, some cannot be used, and a measuring tool in use is on.
-    @Composable
-    fun stateOf(tool: MapTool): ToolState {
-        val plain = ToolState(stringResource(tool.label), tool.icon)
-        return when (tool) {
-            MapTool.UNDO -> plain.copy(enabled = history.first)
-            MapTool.REDO -> plain.copy(enabled = history.second)
-            MapTool.ADD_FEATURE -> plain.copy(enabled = projectId != null)
-            MapTool.SNAP -> plain.copy(on = graph.settings.snapping)
-            // A locked map is always north up.
-            MapTool.NORTH_UP -> plain.copy(enabled = !graph.settings.rotationLocked)
-            MapTool.LOCK_ROTATION -> if (graph.settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain
-            MapTool.EDITORS -> plain.copy(on = team.editorsShown, enabled = team.linked)
-            MapTool.CHAT -> plain.copy(enabled = team.linked)
-            MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
-            MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
-            // An online project's data does not leave the app (ADR 0018).
-            MapTool.EXPORT -> plain.copy(enabled = team.exportable)
-            MapTool.SCREENSHOT -> plain.copy(enabled = !team.online)
-            MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring.mode == MeasureMode.DISTANCE)
-            MapTool.MEASURE_AREA -> plain.copy(on = measuring.mode == MeasureMode.AREA)
-            MapTool.AZIMUTH -> plain.copy(on = measuring.mode == MeasureMode.AZIMUTH)
-            MapTool.PICK -> plain.copy(on = measuring.mode == MeasureMode.PICK)
-            MapTool.TRACK -> if (ownTrack != null) ToolState(stringResource(R.string.tool_track_finish), Icons.Rounded.Stop, on = ownTrack.recording) else plain
-            else -> plain
-        }
-    }
+    // How a tool shows now.
+    val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, history, opened = projectId != null, track = ownTrack) }
 
     BackHandler(enabled = !placing && draw.drawing == null) { requestLeave() }
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
@@ -1689,23 +1653,8 @@ fun MapScreen(
                 }
             }
 
-            // The toolbar: the tools the user put there (MapTool), translucent, the first column at the right edge.
-            // A tool in use is shown on.
             Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
-                Row(horizontalArrangement = Arrangement.spacedBy(TOOL_GAP), verticalAlignment = Alignment.Top) {
-                    for (column in toolColumns.reversed()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
-                            for (tool in column) {
-                                val shown = stateOf(tool)
-                                RoundButton(
-                                    shown.icon, shown.label, onClick = { runTool(tool) }, enabled = shown.enabled,
-                                    container = if (shown.on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    content = if (shown.on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
-                }
+                MapToolbar(toolColumns, stateOf, ::runTool)
             }
 
             // As tall in every mode as the place button, so the buttons beside it stay where they are when it changes.
@@ -1822,37 +1771,10 @@ fun MapScreen(
     }
 
     if (menu) {
-        // The menu in levels (backlog: tiered menus of GIS and map tools); groups fill up tool by tool.
-        @Composable
-        fun entry(tool: MapTool): MenuTool = stateOf(tool).let { MenuTool(it.label, it.icon) { runTool(tool) } }
-        val groupIcons = mapOf(
-            R.string.menu_edit to Icons.Rounded.EditLocationAlt,
-            R.string.menu_map to Icons.Rounded.Map,
-            R.string.menu_measure to Icons.Rounded.Straighten,
-            R.string.menu_location to Icons.Rounded.GpsFixed,
-            R.string.menu_analysis to Icons.Rounded.Calculate,
-            R.string.menu_data to Icons.Rounded.Storage,
-            R.string.project_section to Icons.Rounded.Folder,
-        )
-        MenuSheet(
-            title = project,
-            entries = MapTool.entries.filter { it.group == null }.map { entry(it) } + MapTool.GROUPS.map { group ->
-                val tools = MapTool.entries.filter { it.group == group }
-                    // A locked map is always north up.
-                    .filterNot { it == MapTool.NORTH_UP && graph.settings.rotationLocked }
-                    // Who edited what is a team's project's.
-                    .filterNot { it == MapTool.EDITORS && !team.linked }
-                    // An online project's data does not leave the app (ADR 0018).
-                    .filterNot { (it == MapTool.EXPORT && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
-                    .map { entry(it) }
-                val extra: List<MenuEntry> = when (group) {
-                    R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize) { editingToolbar = true })
-                    // The analysis tools in their six groups, each drawn from its action (ADR 0017).
-                    R.string.menu_analysis -> analysisGroups { spec -> menu = false; analysis = spec }
-                    else -> emptyList()
-                }
-                MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
-            },
+        MapMenu(
+            project, graph.settings, team, stateOf, ::runTool,
+            onToolbar = { editingToolbar = true },
+            onAnalysis = { spec -> menu = false; analysis = spec },
             onDismiss = { menu = false },
         )
     }
@@ -2368,11 +2290,9 @@ private fun NoKey(onSettings: () -> Unit) {
 
 private val NONE = JsonObject(emptyMap())
 
-// The toolbar's place: below the title row, above the bottom buttons; its buttons and the gaps between them.
+// The toolbar's place: below the title row, above the bottom buttons.
 private val TOOLBAR_TOP = 76.dp
 private val TOOLBAR_BOTTOM = 100.dp
-private val TOOL_SIZE = 48.dp
-private val TOOL_GAP = 12.dp
 
 private const val DEGREES = "%.7f"
 
