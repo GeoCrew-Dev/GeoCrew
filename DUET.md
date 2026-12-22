@@ -54,6 +54,7 @@
     - 自己写一个 VRT（`SrcRect` 开窗、类型定成 Float64）再 `raster convert` 也能用，出来的类型统一，不用管原来是 Int16 还是 Float32。
     - 输出格式：ENVI 就是一串数，按原文件的行列排，最好读。AAIGrid 会把南在上的栅格上下翻过来，小数也会丢位。GTiff 要自己解析文件头，没有必要。
     - 定用：VRT 开窗 + ENVI。
+  - [ ] b) `readWindow` 和按块分着读（`Blocks.kt`、`PixelRuns`）：采样、坡度坡向、剖面、爬升已经用上；像元离得远、又少的照旧一个个读
 
 ### 手机上要看什么（第二路）
 
