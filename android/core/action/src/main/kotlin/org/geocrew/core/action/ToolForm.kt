@@ -56,8 +56,9 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
  * codes here or another a tool gives); [more] further layers made besides
  * it; [estimate] when its positions are only estimated (a conversion PROJ
  * can only estimate). Tools give it as {"layer", "left_out", "why"} besides
- * anything else they say, a tool that makes several layers names them all in
- * "layers", and "estimate": true says the last.
+ * the project as project.current describes it, whose words these must not
+ * take ("layers" is the project's list), a tool that makes several layers
+ * names them all in "new_layers", and "estimate": true says the last.
  */
 data class ToolResult(
     val layer: String?,
@@ -76,7 +77,7 @@ data class ToolResult(
         const val COMMON = "common"
 
         const val LAYER = "layer"
-        const val LAYERS = "layers"
+        const val LAYERS = "new_layers"
         const val ESTIMATE = "estimate"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
