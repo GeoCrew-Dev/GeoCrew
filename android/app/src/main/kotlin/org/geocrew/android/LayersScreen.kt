@@ -1015,6 +1015,7 @@ fun LayersScreen(
             geometry = layer.geometry,
             wholeProject = false,
             viewable = graph.views[project] != null,
+            filtered = layer.filter != null,
             onPick = { format, inView ->
                 exporting = null
                 scope.launch {

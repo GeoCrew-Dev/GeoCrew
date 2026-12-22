@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Feature
+import org.geocrew.core.edit.Field
+import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.identifier
@@ -19,8 +21,8 @@ import org.geocrew.nativelib.VectorDataset
  * a sync sends every feature.
  */
 object LayerFilters {
-    /** What a filter let through, and whether it could not be used (a field it names has gone, say): then everything shows. */
-    data class Shown(val features: List<Feature>, val broken: Boolean = false)
+    /** What a filter let through and what it [hidden], and whether it could not be used (a field it names has gone, say): then everything shows. */
+    data class Shown(val features: List<Feature>, val hidden: List<Feature> = emptyList(), val broken: Boolean = false)
 
     /** The filters of [project]'s layers, by layer id. */
     fun of(project: Project): Map<String, String> = project.data { ds ->
@@ -81,17 +83,18 @@ object LayerFilters {
                     // As (fid + 0): GDAL takes a column that is the table's fid for the feature id, under any name.
                     rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression)").mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
                 } else {
-                    picked(ds, project.target(layer).store.fields.map { it.name }, features, expression)
+                    picked(ds, project.target(layer).store.fields, features, expression)
                 }
             }
         } catch (e: Exception) {
             return Shown(features, broken = true)
         }
-        return Shown(features.filter { it.fid in kept })
+        val (shown, hidden) = features.partition { it.fid in kept }
+        return Shown(shown, hidden)
     }
 
     // The fids of [features] that [expression] picks, a batch at a time: each batch a table of literal rows, a column a field.
-    private fun picked(ds: VectorDataset, fields: List<String>, features: List<Feature>, expression: String): Set<Long> {
+    private fun picked(ds: VectorDataset, fields: List<Field>, features: List<Feature>, expression: String): Set<Long> {
         val kept = HashSet<Long>()
         var batch = StringBuilder()
         var rows = 0
@@ -104,7 +107,7 @@ object LayerFilters {
         for (f in features) {
             if (rows > 0) batch.append(" UNION ALL ")
             batch.append("SELECT ").append(f.fid).append(" AS fid")
-            for (name in fields) batch.append(", ").append(literal(f.properties[name])).append(" AS ").append(identifier(name))
+            for (field in fields) batch.append(", ").append(typed(literal(f.properties[field.name]), field.type)).append(" AS ").append(identifier(field.name))
             rows++
             if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) run()
         }
@@ -119,6 +122,16 @@ object LayerFilters {
         if (p.isString) return quote(p.content)
         p.booleanOrNull?.let { return if (it) "1" else "0" }
         return p.doubleOrNull?.takeIf { it.isFinite() }?.let { p.content } ?: quote(p.content)
+    }
+
+    // [literal] as the layer's own column of [type] would give it to a comparison: SQLite compares a value read from a
+    // text column with a number as text, and one written in the query as it is, so "样号" > 5 picked otherwise from edits
+    // than from the saved layer. Dates stay as they are, text either way.
+    private fun typed(literal: String, type: FieldType): String = when (type) {
+        FieldType.INTEGER, FieldType.INTEGER64, FieldType.BOOLEAN -> "CAST($literal AS INTEGER)"
+        FieldType.REAL -> "CAST($literal AS REAL)"
+        FieldType.STRING -> "CAST($literal AS TEXT)"
+        FieldType.DATE, FieldType.DATETIME, FieldType.OTHER -> literal
     }
 
     // The column a query's fids come back in: named so that GDAL keeps it a value, not the result's own feature id.

@@ -394,8 +394,8 @@ fun MapScreen(
     var exporting by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val modified = collections.values.any { it.flag("projectModified") }
-    val points = pointLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
-    val drawables = drawLayers(layers) { name -> (collections[name]?.get("features") as? JsonArray)?.size ?: 0 }
+    val points = pointLayers(layers) { name -> allFeatures(collections[name]).size }
+    val drawables = drawLayers(layers) { name -> allFeatures(collections[name]).size }
     val savedText = stringResource(R.string.saved)
     val savedOfflineText = stringResource(R.string.saved_offline)
     val openedOfflineText = stringResource(R.string.online_opened_offline)
@@ -403,6 +403,8 @@ fun MapScreen(
     val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val addedText = stringResource(R.string.place_added)
+    val addedHiddenText = stringResource(R.string.place_added_hidden)
+    val changedHiddenText = stringResource(R.string.changed_hidden)
     val outsideText = stringResource(R.string.position_outside)
     val movedText = stringResource(R.string.moved)
     val changeLayerText = stringResource(R.string.change_layer)
@@ -545,8 +547,12 @@ fun MapScreen(
                         mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
                     } else {
                         // A layer's features, or those of a group's layers together.
-                        val features = (listOf(zoom.layer) + zoom.layers).flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
-                        val shown = if (zoom.fid == null) features else features.filter { (it as? JsonObject)?.get("id")?.jsonPrimitive?.longOrNull == zoom.fid }
+                        val shown = if (zoom.fid == null) {
+                            (listOf(zoom.layer) + zoom.layers).flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
+                        } else {
+                            // Also one its layer's filter leaves off the map: it was asked for by name.
+                            listOfNotNull(featureOf(collections[zoom.layer], zoom.fid))
+                        }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) selected = zoom.layer to zoom.fid
                     }
@@ -1002,9 +1008,8 @@ fun MapScreen(
         placing = false
         val collection = collections[layer]
         val field = nameField(collection)
-        val names = collection?.get("features")?.jsonArray.orEmpty().map { f ->
-            field?.let { (((f as? JsonObject)?.get("properties") as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull }
-        }
+        // Also those the layer's filter leaves out, or the new point would take a number one of them has.
+        val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
         draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
@@ -1030,7 +1035,9 @@ fun MapScreen(
         val fid = (added.output.jsonObject["fid"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@once
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(addedText.format(layer), actionLabel = changeLayerText, duration = SnackbarDuration.Long)
+            // One the layer's filter leaves out does not show: said, or it would seem lost.
+            val said = if (isFilteredOut(collections[layer], fid)) addedHiddenText else addedText
+            val answer = snackbar.showSnackbar(said.format(layer), actionLabel = changeLayerText, duration = SnackbarDuration.Long)
             if (answer == SnackbarResult.ActionPerformed) moving = layer to fid
         }
     }
@@ -1060,9 +1067,7 @@ fun MapScreen(
     fun reshape(d: Drawing) = once {
         val fid = d.fid ?: return@once
         // The feature may have gone while it was reshaped (an undone addition, say): then there is nothing to change.
-        val there = (collections[d.layer]?.get("features") as? JsonArray).orEmpty()
-            .any { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid }
-        if (!there) return@once
+        if (featureOf(collections[d.layer], fid) == null) return@once
         if (!startEditing(d.layer)) return@once
         val geometry = shapeInLayer(d) ?: return@once
         act(Editing.GEOMETRY, buildJsonObject { put("layer", d.layer); put("fid", fid); put("geometry", geometry) })
@@ -1078,9 +1083,11 @@ fun MapScreen(
             return@once
         }
         onAdded()
+        val fid = (added.output.jsonObject["fid"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        val hidden = fid != null && isFilteredOut(collections[d.layer], fid)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(addedText.format(d.layer))
+            snackbar.showSnackbar((if (hidden) addedHiddenText else addedText).format(d.layer), duration = if (hidden) SnackbarDuration.Long else SnackbarDuration.Short)
         }
     }
 
@@ -1093,8 +1100,7 @@ fun MapScreen(
 
     // A move that would drop values asks first; one that keeps them all goes ahead.
     fun requestMove(layer: String, fid: Long, to: String) {
-        val feature = collections[layer]?.get("features")?.jsonArray?.map { it.jsonObject }
-            ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid } ?: return
+        val feature = featureOf(collections[layer], fid) ?: return
         // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
         val takes = formFields(collections[to]).associate { it.name to it.field() }
         val lost = (feature["properties"] as? JsonObject).orEmpty()
@@ -1113,8 +1119,7 @@ fun MapScreen(
             }
         }
         // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
-        val feature = collections[like]?.get("features")?.jsonArray?.map { it.jsonObject }
-            ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid }
+        val feature = featureOf(collections[like], fid)
         val takes = formFields(collections[like]).associate { it.name to it.field() }
         val lost = (feature?.get("properties") as? JsonObject).orEmpty()
             .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
@@ -1130,11 +1135,15 @@ fun MapScreen(
 
     fun change(layer: String, fid: Long, values: JsonObject, at: Position?, attachments: List<JsonObject>?) = once {
         if (!startEditing(layer)) return@once
+        val shownBefore = !isFilteredOut(collections[layer], fid)
         if (at != null) {
             val geometry = inLayer(layer, at) ?: return@once
             if (!act(Editing.GEOMETRY, buildJsonObject { put("layer", layer); put("fid", fid); put("geometry", geometry) })) return@once
         }
         if (values.isNotEmpty() && !act(Editing.VALUES, buildJsonObject { put("layer", layer); put("fid", fid); put("values", values) })) return@once
+        if (shownBefore && isFilteredOut(collections[layer], fid)) {
+            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changedHiddenText.format(layer), duration = SnackbarDuration.Long) }
+        }
         if (attachments != null) act(Editing.ATTACHMENTS, buildJsonObject { put("layer", layer); put("fid", fid); put("attachments", JsonArray(attachments)) })
     }
 
@@ -2115,8 +2124,7 @@ fun MapScreen(
     selected?.let { (layer, fid) ->
         // A feature that has gone (an undone addition, say) shows no form.
         val collection = collections[layer]
-        val feature = collection?.get("features")?.jsonArray?.map { it.jsonObject }
-            ?.firstOrNull { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == fid }
+        val feature = featureOf(collection, fid)
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
             val look = layers.firstOrNull { it.name() == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }
@@ -2315,6 +2323,7 @@ fun MapScreen(
             geometry = null,
             wholeProject = true,
             viewable = true,
+            filtered = layers.any { it.text("filter") != null },
             onPick = { format, inView ->
                 exporting = false
                 export(format.id, inView)

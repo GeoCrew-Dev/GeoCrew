@@ -247,6 +247,8 @@
     <string name="move_anyway">Move anyway</string>
     <string name="moved">Moved to “%1$s”</string>
     <string name="place_added">Added to “%1$s”</string>
+    <string name="place_added_hidden">Added to “%1$s”. It does not match the layer\'s filter, so the map does not show it</string>
+    <string name="changed_hidden">Changed. It no longer matches the filter of “%1$s”, so the map does not show it</string>
     <string name="pick_layer_title">Add to which layer</string>
     <string name="pick_layer_remember">Remember this choice and don\'t ask again</string>
     <string name="layer_new">New layer</string>
@@ -664,6 +666,7 @@
     <string name="layer_export">Export</string>
     <string name="layer_export_title">Export %1$s</string>
     <string name="export_all">All of it</string>
+    <string name="export_filtered">Of a layer with a filter, only the features the filter shows are exported.</string>
     <string name="export_in_view">What the map shows</string>
     <plurals name="export_picked_title">
         <item quantity="one">Export the %d feature picked</item>

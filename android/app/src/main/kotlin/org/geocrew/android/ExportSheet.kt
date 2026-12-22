@@ -73,7 +73,9 @@ private fun iconOf(format: ExportFormat): ImageVector = when (format) {
  * [geometry] decides whether GPX can hold it, or for the whole project
  * ([geometry] null), where a format of one layer comes as a zip. When
  * [viewable], a choice above them of all or only what the map shows; the
- * format is picked with it, true for the map's part.
+ * format is picked with it, true for the map's part. When [filtered], it says
+ * that only what a layer's filter shows goes, or a copy kept as a backup
+ * would lack features unseen.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,6 +86,7 @@ fun ExportSheet(
     onPick: (ExportFormat, Boolean) -> Unit,
     onDismiss: () -> Unit,
     viewable: Boolean = false,
+    filtered: Boolean = false,
 ) {
     val kind = geometry?.uppercase().orEmpty()
     val formats = ExportFormat.entries.filter { it != ExportFormat.GPX || wholeProject || "POINT" in kind || "LINE" in kind || kind == "GEOMETRY" }
@@ -96,6 +99,14 @@ fun ExportSheet(
                     FilterChip(selected = !inView, onClick = { inView = false }, label = { Text(stringResource(R.string.export_all)) })
                     FilterChip(selected = inView, onClick = { inView = true }, label = { Text(stringResource(R.string.export_in_view)) })
                 }
+            }
+            if (filtered) {
+                Text(
+                    stringResource(R.string.export_filtered),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
             }
             for (format in formats) {
                 Surface(

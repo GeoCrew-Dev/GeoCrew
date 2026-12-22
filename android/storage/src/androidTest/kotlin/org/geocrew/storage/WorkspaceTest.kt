@@ -621,6 +621,9 @@ class WorkspaceTest {
         run(Editing.VALUES, """{"layer": "野外点", "fid": $d002, "values": {"深度": 0.5}}""")
         run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "D006", "深度": 7}}""")
         assertEquals(listOf("D001", "D006"), shown())
+        // What it leaves out comes apart, so that the map can number a new point after all of them.
+        val left = output(run(Workspace.FEATURES, """{"layer": "野外点", "filtered": true}""")).getValue("hidden").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }
+        assertEquals(listOf("D002", "D003", "D004", "D005"), left.sorted())
 
         assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"深度\" > 1; DELETE FROM 野外点"}"""), "one expression")
         assertIs<Outcome.Failed>(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": "\"没有这个字段\" > 1"}"""), "a field the layer has not")
@@ -634,6 +637,37 @@ class WorkspaceTest {
         assertEquals("\"深度\" > 1", again.getValue("layers").jsonArray.single().jsonObject.getValue("filter").jsonPrimitive.content, "trimmed, and kept in the project")
         run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ""}""")
         assertEquals(6, shown().size, "an empty filter takes it off")
+    }
+
+    // One written by hand may compare a text with a number, a number with a text: SQLite then goes by the column's type,
+    // and must do so alike for edits not saved yet, or features come and go as the layer is saved.
+    @Test
+    fun aFilterPicksAlikeFromEditsAndFromTheSavedLayer() {
+        run(Workspace.CREATE, """{"name": "筛选类型", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        for ((name, type) in listOf("样号" to "string", "深度" to "real", "层数" to "integer", "取样" to "boolean", "日期" to "date")) {
+            run(Workspace.FIELD_ADD, """{"layer": "野外点", "name": "$name", "type": "$type"}""")
+        }
+        run(Editing.START, """{"layer": "野外点"}""")
+        val rows = listOf(
+            """"点名": "D001", "样号": "12", "深度": 9, "层数": 3, "取样": true, "日期": "2026-12-01"""", """"点名": "D002", "样号": "7a", "深度": 10.5, "层数": 12, "取样": false, "日期": "2025-06-30"""",
+            """"点名": "D003", "样号": "", "深度": null, "层数": null, "取样": null, "日期": null""", """"点名": "D004", "样号": "<0.05", "深度": 0, "层数": 0""",
+        )
+        for (row in rows) run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {$row}}""")
+        fun shown() = output(run(Workspace.FEATURES, """{"layer": "野外点", "filtered": true}""")).getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }.sorted()
+        val filters = listOf(
+            """"样号" > 5""", """"样号" < 5""", """"样号" = 12""", """"深度" > '9'""", """"深度" = '9'""", """"层数" > '2'""", """"层数" = 3.0""", """"取样" = 1""", """"取样"""", """"样号" || '' = '12'""",
+            """"日期" > '2026-01-01'""", """"日期" IS NULL""", """"样号" IN (12, '7a')""", """typeof("深度") = 'real'""", """typeof("样号") = 'text'""", """length("样号") = 0""",
+        )
+        fun each() = filters.map { filter ->
+            output(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ${JsonPrimitive(filter)}}"""))
+            filter to shown()
+        }
+        val edited = each()
+        run(Editing.SAVE_ALL)
+        run(Editing.STOP, """{"layer": "野外点"}""")
+        assertEquals(edited, each())
+        assertEquals(listOf("D002", "D004"), edited.first { it.first == """"样号" > 5""" }.second, "a text field compares as text")
     }
 
     // GeoPackage's own tables must follow, or QGIS sees a broken file.

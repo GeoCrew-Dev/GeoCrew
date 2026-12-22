@@ -160,4 +160,15 @@ internal fun tagged(feature: JsonObject, layer: Int, style: LayerStyle, opacity:
 // A feature's fid, as layer.features gives it (before it is tagged for the map).
 internal fun fidOf(feature: JsonObject): Long? = (feature["id"] as? JsonPrimitive)?.longOrNull
 
+/** Every feature of [collection]: those the map shows, then those the layer's filter leaves out. */
+internal fun allFeatures(collection: JsonObject?): List<JsonObject> = featuresIn(collection, "features") + featuresIn(collection, "hidden")
+
+/** Feature [fid] of [collection], also one the layer's filter leaves out; null when it has gone. */
+internal fun featureOf(collection: JsonObject?, fid: Long): JsonObject? = allFeatures(collection).firstOrNull { fidOf(it) == fid }
+
+/** Whether the layer's filter leaves feature [fid] of [collection] off the map. */
+internal fun isFilteredOut(collection: JsonObject?, fid: Long): Boolean = featuresIn(collection, "hidden").any { fidOf(it) == fid }
+
+private fun featuresIn(collection: JsonObject?, key: String) = (collection?.get(key) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+
 private fun JsonObject.name(): String? = (this["name"] as? JsonPrimitive)?.contentOrNull
