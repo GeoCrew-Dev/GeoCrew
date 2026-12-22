@@ -636,6 +636,9 @@
     <string name="attachment_camera">Take a photo</string>
     <string name="camera_failed">The photo was not taken. Try again.</string>
     <string name="camera_denied">The camera is not allowed. Allow it in the system settings.</string>
+    <string name="camera_flash_off">Flash off</string>
+    <string name="camera_flash_auto">Flash auto</string>
+    <string name="camera_flash_on">Flash on</string>
     <string name="permission_camera">Camera</string>
     <string name="permission_camera_body">Take photos for points, lines and areas.</string>
     <string name="clino_title">Measure attitude</string>
