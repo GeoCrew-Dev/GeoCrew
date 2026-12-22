@@ -20,8 +20,8 @@ import org.geocrew.nativelib.VectorDataset
 /** The widest buffer, in metres: beyond it a local projection bends too far to measure by. */
 const val MAX_BUFFER_METRES = 100_000.0
 
-/** A failure: the layer has no saved feature with a position. */
-class NothingToMeasure(message: String) : Exception(message)
+/** A failure: the layer has no saved feature with a position, or none that will do, for the reason [code] gives ([AnalysisActions.FAILURES]). */
+class NothingToMeasure(message: String, val code: String = AnalysisActions.NOTHING) : Exception(message)
 
 /** A failure: [layer] reaches more than [Places.MAX_FROM_CENTRE] from its centre, too wide to measure in one local projection. */
 class TooWide(val layer: String) : Exception("$layer reaches more than ${(Places.MAX_FROM_CENTRE / 1000).toInt()} km from its middle")

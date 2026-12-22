@@ -44,7 +44,7 @@ fun reprojectLayer(project: Project, layer: String, srs: String, name: String): 
     val names = fields.map { it.name }.toSet()
     val moved = Crs.transform(features.map { it.geometry }, from, to)
     val kept = features.indices.filter { moved[it] != null || Places.positions(features[it].geometry).isEmpty() }
-    if (kept.isEmpty()) throw NothingToMeasure("no feature of $layer can be taken to $to")
+    if (kept.isEmpty()) throw NothingToMeasure("no feature of $layer can be taken to $to", AnalysisActions.NOT_CONVERTED)
     val rows = kept.map { i -> moved[i] to features[i].properties.filterKeys { it in names } }
     val added = importRows(project, own.geometry?.uppercase() ?: "GEOMETRY", to, fields, rows, name)
     val leftOut = features.size - kept.size

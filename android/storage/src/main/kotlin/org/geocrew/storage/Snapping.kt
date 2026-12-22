@@ -150,7 +150,7 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
             }
         }
     }
-    if (rows.isEmpty()) throw NothingToMeasure("no line of $layer meets a line of $second")
+    if (rows.isEmpty()) throw NothingToMeasure("no line of $layer meets a line of $second", AnalysisActions.NOT_MEETING)
     val added = joined.map { Field(prefix + it.name, it.type) }
     val counts = mapOf(ToolResult.NOT_LINE to notLine, ToolResult.EMPTY to empty, ToolResult.NOT_TRANSFORMED to lost)
     return Made(importRows(project, "POINT", srs, fields + added, rows, name), counts.values.sum(), counts.filterValues { it > 0 }.keys.firstOrNull())

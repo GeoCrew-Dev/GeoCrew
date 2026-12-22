@@ -529,6 +529,29 @@ class AnalysisActionsTest {
         assertEquals(3, features("地块").size, "the layer stays as it is")
     }
 
+    // It says what is really missing, not just that the layer has nothing to work on.
+    @Test
+    fun aRefusalGivesTheReasonThereIs() {
+        run(Workspace.CREATE, """{"name": "说清", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "一个点", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "一个点", "name": "品位", "type": "string"}""")
+        run(Editing.START, """{"layer": "一个点"}""")
+        run(Editing.ADD, """{"layer": "一个点", "geometry": {"type": "Point", "coordinates": [114.1, 30.1]}, "properties": {"品位": "<0.05"}}""")
+        run(Workspace.LAYER_CREATE, """{"name": "开口线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "开口线"}""")
+        run(Editing.ADD, """{"layer": "开口线", "geometry": {"type": "LineString", "coordinates": [[114.1, 30.1], [114.2, 30.15], [114.3, 30.1]]}}""")
+        run(Editing.SAVE_ALL)
+        val before = layerNames()
+        assertEquals(AnalysisActions.NOT_CLOSED, failure(run(AnalysisActions.LINE_TO_AREA, """{"layer": "开口线"}""")))
+        assertEquals(AnalysisActions.TOO_FEW, failure(run(AnalysisActions.POINTS_TO_LINE, """{"layer": "一个点"}""")))
+        assertEquals(AnalysisActions.NO_VALUES, failure(run(AnalysisActions.IDW, """{"layer": "一个点", "samples": "一个点", "field": "品位"}""")))
+        assertEquals(AnalysisActions.NOT_GIVEN, failure(run(AnalysisActions.PUSH, """{"layer": "一个点", "distance": 10}""")))
+        assertEquals(AnalysisActions.NOT_GIVEN, failure(run(AnalysisActions.PUSH, """{"layer": "一个点", "bearing": 10}""")))
+        assertEquals(AnalysisActions.NOT_PICKED, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "一个点"}""")))
+        assertEquals(AnalysisActions.NOT_PICKED, failure(run(AnalysisActions.SPLIT_LINES, """{"layer": "开口线", "how": "points"}""")))
+        assertEquals(before, layerNames(), "and no layer is made")
+    }
+
     @Test
     fun pointsJoinInOrderOfNumbersEvenWrittenAsTextAndVerticesComeOutNumbered() {
         run(Workspace.CREATE, """{"name": "连线", "language": "zh"}""")
@@ -642,7 +665,7 @@ class AnalysisActionsTest {
         run(Editing.ADD, """{"layer": "界线", "geometry": {"type": "LineString", "coordinates": [[114.0, 30.0], [114.001, 30.0]]}, "properties": {"名称": "东西"}}""")
         run(Editing.SAVE_ALL)
 
-        assertEquals(AnalysisActions.FLAT, failure(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "hull"}""")), "a point alone has no area round it")
+        assertEquals(AnalysisActions.FLAT_EACH, failure(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "hull"}""")), "a point alone has no area round it")
         output(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "hull", "whole": true, "name": "范围"}"""))
         assertEquals(5, positions(features("范围").single()).size, "four corners, closed; the middle point inside")
         output(run(AnalysisActions.BOUNDS, """{"layer": "采样点", "how": "circle", "whole": true, "name": "圆"}"""))
@@ -1133,7 +1156,7 @@ class AnalysisActionsTest {
             assertEquals(listOf("砂岩" to 4, "页岩" to 1, "灰岩" to 1), common, "most first, ties in the order they come; the feature with no shape counts too")
             assertEquals(setOf("features", "empty", "distinct"), classes.getValue(ToolResult.FIGURES).jsonObject.keys)
 
-            assertEquals(AnalysisActions.NO_FIELD, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "采样点", "how": "field"}""")))
+            assertEquals(AnalysisActions.NOT_PICKED, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "采样点", "how": "field"}""")))
             assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.SUMMARIZE, """{"layer": "图斑", "area": "图斑"}""")))
             assertEquals(6, features("采样点").size, "the layers stay as they were")
             assertEquals(3, features("图斑").size)
@@ -1335,7 +1358,7 @@ class AnalysisActionsTest {
             val placed = features(at.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(listOf("长"), placed.map { value(it, "名称") })
             xy(placed[0]).zip(expected(250.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 1e-6) }
-            assertEquals(AnalysisActions.NOTHING, failure(run(AnalysisActions.CHAINAGE, """{"layer": "剖面线", "metres": 5000}""")))
+            assertEquals(AnalysisActions.TOO_SHORT, failure(run(AnalysisActions.CHAINAGE, """{"layer": "剖面线", "metres": 5000}""")))
             assertEquals(3, features("剖面线").size)
         } finally {
             java.util.Locale.setDefault(before)
@@ -1392,7 +1415,7 @@ class AnalysisActionsTest {
             xy(withOther[0]).zip(expected(0.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 0.0) }
             xy(withOther[1]).zip(expected(100.0, 0.0)).forEach { (got, want) -> assertEquals(want, got, 0.0) }
             // 甲 and 乙 run side by side and never meet.
-            assertEquals(AnalysisActions.NOTHING, failure(run(AnalysisActions.CROSSINGS, """{"layer": "剖面线"}""")))
+            assertEquals(AnalysisActions.NOT_MEETING, failure(run(AnalysisActions.CROSSINGS, """{"layer": "剖面线"}""")))
             assertEquals(4, features("断层").size)
             assertEquals(4, features("采样点").size)
         } finally {

@@ -84,7 +84,7 @@ fun pushPointsLayer(
         }
         made += geometry to (f.properties.filterKeys { it in kept } + mapOf(bearingName to JsonPrimitive(b), distanceName to JsonPrimitive(d)))
     }
-    if (made.isEmpty()) throw NothingToMeasure("no point of $layer has a bearing and distance to go")
+    if (made.isEmpty()) throw NothingToMeasure("no point of $layer has a bearing and distance to go", AnalysisActions.NO_VALUES)
     // Back to the layer's own CRS.
     val back = Crs.transform(made.map { it.first }, Crs.LONGITUDE_LATITUDE, srs)
     var lost = 0

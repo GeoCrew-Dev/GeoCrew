@@ -88,7 +88,7 @@ fun pointAtChainageLayer(project: Project, layer: String, metres: Double, name: 
         val p = Along.at(own, metric, metres) ?: run { short++; null } ?: continue
         rows += pointAt(p) to (frame.kept[i].properties.filterKeys { it in names } + (chainage to JsonPrimitive(metres)))
     }
-    if (rows.isEmpty()) throw NothingToMeasure("every line of $layer is shorter than $metres m")
+    if (rows.isEmpty()) throw NothingToMeasure("every line of $layer is shorter than $metres m", AnalysisActions.TOO_SHORT)
     val added = importRows(project, "POINT", frame.srs, fields + Field(chainage, FieldType.REAL), rows, name)
     val counts = mapOf(ToolResult.SHORT to short, ToolResult.EMPTY to frame.leftOut, ToolResult.NOT_LINE to isLine.count { !it })
     return Made(added, counts.values.sum(), counts.filterValues { it > 0 }.keys.firstOrNull())

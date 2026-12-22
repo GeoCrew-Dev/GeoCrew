@@ -59,7 +59,7 @@ fun splitByFieldLayers(project: Project, layer: String, field: String, prefix: S
     // In the order the values first come.
     val groups = LinkedHashMap<String, MutableList<Feature>>()
     for (f in features) valueOf(f)?.let { groups.getOrPut(it) { ArrayList() } += f }
-    if (groups.isEmpty()) throw NothingToMeasure("$layer has no feature with a value in $field")
+    if (groups.isEmpty()) throw NothingToMeasure("$layer has no feature with a value in $field", AnalysisActions.NO_VALUES)
     if (groups.size > MAX_SPLIT_LAYERS) throw TooManyLayers(groups.size)
     val made = groups.map { (value, members) ->
         importRows(project, own.geometry?.uppercase() ?: "GEOMETRY", srs, fields, members.map { it.geometry to it.properties.filterKeys { k -> k in names } }, "${prefix}_$value")
