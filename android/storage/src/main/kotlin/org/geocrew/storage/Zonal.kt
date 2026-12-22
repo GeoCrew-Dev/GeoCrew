@@ -9,6 +9,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
+import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 
 /** The most pixels a run of statistics in areas reads, over all the areas of a layer: read a block at a time, never held all at once. */
@@ -55,7 +56,7 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     val runs = PixelRuns()
     Crs.transform(areas.map { it.geometry }, srs, grid.wkt).forEachIndexed { i, moved ->
         LongWork.check()
-        Pixels.within(grid.transform, grid.width, grid.height, Shapes.areas(moved)) { line, from, to ->
+        Pixels.within(grid.transform, grid.width, grid.height, Shapes.areas(moved?.let { g -> Places.middle(g)?.let { (x, _) -> Across180.turned(g, grid.turn(x)) } })) { line, from, to ->
             runs.add(i, line, from, to)
             if (runs.size > MAX_ZONE_PIXELS) throw TooManyPixels(runs.size)
         }

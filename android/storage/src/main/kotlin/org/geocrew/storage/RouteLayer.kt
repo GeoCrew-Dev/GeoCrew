@@ -104,6 +104,7 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
         val dx = Geodesic.distance(at(0), at(1))
         val dy = Geodesic.distance(at(0), at(2))
 
+        val degrees = Across180.geographic(srs)
         val routes = Routes(heights, width, dx, dy)
         for (k in legs) {
             LongWork.at(k - 1, legs.size)
@@ -118,12 +119,13 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
             val inner = path.drop(1).dropLast(1)
             val xy = DoubleArray(inner.size * 2)
             inner.forEachIndexed { i, p -> Pixels.centre(t, p % width + left, p / width + topLine).let { xy[2 * i] = it.x; xy[2 * i + 1] = it.y } }
+            // Written on the side of the 180th meridian the points are on, whichever the raster counts from.
             val back = Crs.transform(grid.wkt, srs, xy)
             val line = buildJsonObject {
                 put("type", "LineString")
                 put("coordinates", buildJsonArray {
                     add(buildJsonArray { add(places[k - 1].x); add(places[k - 1].y) })
-                    for (i in inner.indices) add(buildJsonArray { add(back[2 * i]); add(back[2 * i + 1]) })
+                    for (i in inner.indices) add(buildJsonArray { add(back[2 * i] + if (degrees) Across180.turn(back[2 * i], places[k].x) else 0.0); add(back[2 * i + 1]) })
                     add(buildJsonArray { add(places[k].x); add(places[k].y) })
                 })
             }

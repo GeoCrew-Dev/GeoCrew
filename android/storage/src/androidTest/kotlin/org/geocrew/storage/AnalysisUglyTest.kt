@@ -71,6 +71,29 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         assertEquals(emptyList(), expected.filterValues { it.startsWith("failed") }.toList(), "every tool comes to something")
     }
 
+    /**
+     * A raster across the 180th meridian counts on past it, or from before it: up to 180.005, or from -180.0035. The layers lie
+     * across it too, or all on one side of it, which the raster counts the other way.
+     */
+    @Test
+    fun aRasterMayCountLongitudesPast180OrFromBeforeIt() {
+        val tools = AnalysisActions.SPECS.filter { "raster" in it.params.getValue("properties").jsonObject && "layer" in it.params.getValue("properties").jsonObject }
+        assertEquals(7, tools.size)
+        for ((at, turns) in listOf(179.9975 to -1, 179.99 to -1, -179.999 to 1)) {
+            west = at
+            demTurns = 0
+            layers("同边 $at")
+            for (l in LAYERS) filter(l, FILTER)
+            val expected = tools.associate { it.id to made(it) }
+            assertEquals(emptyList(), expected.filterValues { it.startsWith("failed") }.toList(), "every tool comes to something")
+            demTurns = turns
+            layers("另一边 $at")
+            for (l in LAYERS) filter(l, FILTER)
+            val wrong = tools.filter { !alike(expected.getValue(it.id), made(it)) }
+            assertEquals(emptyList(), wrong.map { "$at ${it.id}\n  ${expected[it.id]?.take(700)}\n  ${made(it).take(700)}" })
+        }
+    }
+
     /** The same with the second layer in metres, by a projection centred on the place, and the first in longitude and latitude; and the other way round. */
     @Test
     fun acrossThe180thMeridianLayersInMetresGoWithThoseInDegrees() {
