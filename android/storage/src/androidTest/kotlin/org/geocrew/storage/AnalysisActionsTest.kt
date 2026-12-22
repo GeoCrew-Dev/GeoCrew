@@ -1272,7 +1272,7 @@ class AnalysisActionsTest {
             assertEquals(21.213, value(got[0], "长半轴_米")!!.toDouble(), 0.05)
             assertEquals(7.071, value(got[0], "短半轴_米")!!.toDouble(), 0.05)
             assertEquals(90.0, value(got[0], "长轴方向_度")!!.toDouble(), 0.5)
-            val centres = features("采样点_ellipse_centre")
+            val centres = features("采样点_标准差椭圆_中心")
             assertEquals(listOf("砂岩"), centres.map { value(it, "描述") })
             assertEquals(8, features("采样点").size)
             // All on one line (one meridian) with no group: refused.
@@ -1516,10 +1516,10 @@ class AnalysisActionsTest {
             assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.SAMPLE, """{"layer": "测线", "raster": "取值"}""")))
 
             val about = output(run(AnalysisActions.SAMPLE, """{"layer": "采样点", "raster": "取值", "field": "高程"}"""))
-            assertEquals("采样点_取值", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("采样点_栅格取值到点", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "off the raster, no data, no shape")
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("采样点_取值").associateBy { value(it, "点名") }
+            val made = features("采样点_栅格取值到点").associateBy { value(it, "点名") }
             assertEquals(setOf("甲", "乙", "丙", "丁", "远", "角"), made.keys, "the one with no shape left out")
             val expected = mapOf("甲" to 109.25, "乙" to 123.6, "丙" to 141.0, "角" to 104.5)
             for ((name, height) in expected) assertEquals(height, value(made.getValue(name), "高程2")!!.toDouble(), 1e-6, name)
@@ -1574,10 +1574,10 @@ class AnalysisActionsTest {
             }
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.SLOPE, """{"layer": "测点", "raster": "坡度"}"""))
-            assertEquals("测点_slope", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("测点_坡度坡向", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("测点_slope").associateBy { value(it, "点名") }
+            val made = features("测点_坡度坡向").associateBy { value(it, "点名") }
             assertEquals(slope, value(made.getValue("中"), "坡度_度")!!.toDouble(), 1e-4, "slope")
             assertEquals(aspect, value(made.getValue("中"), "坡向_度")!!.toDouble(), 1e-4, "aspect")
             for (name in listOf("缺", "边", "远")) {
@@ -1615,8 +1615,8 @@ class AnalysisActionsTest {
             run(Editing.SAVE_ALL)
             assertEquals(AnalysisActions.OUT_OF_RANGE, failure(run(AnalysisActions.PROFILE, """{"layer": "剖面线", "raster": "剖面", "metres": 0}""")))
             val about = output(run(AnalysisActions.PROFILE, """{"layer": "剖面线", "raster": "剖面", "metres": 100, "field": "高程"}"""))
-            assertEquals("剖面线_profile", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
-            val made = features("剖面线_profile")
+            assertEquals("剖面线_高程剖面", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            val made = features("剖面线_高程剖面")
             val first = made.filter { value(it, "名称") == "甲" }.sortedBy { value(it, "里程_米")!!.toDouble() }
             val length = value(first.last(), "里程_米")!!.toDouble()
             assertEquals(listOf(0.0, 100.0, 200.0, 300.0), first.dropLast(1).map { value(it, "里程_米")!!.toDouble() })
@@ -1671,10 +1671,10 @@ class AnalysisActionsTest {
             run(Editing.ADD, """{"layer": "图斑", "properties": {"名称": "无形"}}""")
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.ZONAL, """{"layer": "图斑", "raster": "图斑高程"}"""))
-            assertEquals("图斑_heights", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("图斑_按面统计高程", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "too small, far off and no shape")
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("图斑_heights").associateBy { value(it, "名称") }
+            val made = features("图斑_按面统计高程").associateBy { value(it, "名称") }
             fun figures(name: String) = listOf("像元数", "最小值", "最大值", "高差", "平均值").map { value(made.getValue(name), it)?.toDouble() }
             assertEquals(listOf(4.0, 110.0, 220.0, 110.0, 165.0), figures("四格"))
             val h = figures("带洞")
@@ -1726,10 +1726,10 @@ class AnalysisActionsTest {
             run(Editing.ADD, """{"layer": "路线", "geometry": {"type": "LineString", "coordinates": [[300000.0, 4400000.0], [300100.0, 4400000.0]]}, "properties": {"名称": "图外"}}""")
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.CLIMB, """{"layer": "路线", "raster": "坡面", "metres": 10}"""))
-            assertEquals("路线_climb", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("路线_爬升、坡度和步行时间", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("路线_climb").associateBy { value(it, "名称") }
+            val made = features("路线_爬升、坡度和步行时间").associateBy { value(it, "名称") }
             fun number(line: String, field: String) = value(made.getValue(line), field)!!.toDouble()
             assertTrue(number("等高", "累计爬升_米") < 0.01, "along the contour: ${number("等高", "累计爬升_米")} m")
             assertTrue(number("等高", "累计下降_米") < 0.01, "along the contour: ${number("等高", "累计下降_米")} m")
@@ -1785,10 +1785,10 @@ class AnalysisActionsTest {
             run(Editing.ADD, """{"layer": "测点", "properties": {"点名": "无形"}}""")
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.RELIEF, """{"layer": "测点", "raster": "起伏", "metres": 40}"""))
-            assertEquals("测点_relief", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("测点_点周围的起伏度", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "far off, no data round it and no shape")
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("测点_relief").associateBy { value(it, "点名") }
+            val made = features("测点_点周围的起伏度").associateBy { value(it, "点名") }
             fun figures(name: String) = listOf("最低高程", "最高高程", "起伏度").map { value(made.getValue(name), it)?.toDouble() }
             assertEquals(listOf(20.0, 210.0, 190.0), figures("甲"))
             assertEquals(listOf(0.0, 100.0, 100.0), figures("角"))
@@ -1828,10 +1828,10 @@ class AnalysisActionsTest {
             run(Editing.ADD, """{"layer": "格点", "properties": {"点名": "无形"}}""")
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.IDW, """{"layer": "格点", "samples": "化验点", "field": "品位"}"""))
-            assertEquals("格点_idw", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("格点_反距离插值到点", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(3, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "丙 and 丁 with no number, and the point with no place")
             assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("格点_idw").associateBy { value(it, "点名") }
+            val made = features("格点_反距离插值到点").associateBy { value(it, "点名") }
             assertEquals(setOf("中", "上"), made.keys)
             assertEquals(15.0, value(made.getValue("中"), "插值_品位")!!.toDouble(), 1e-3)
             assertEquals(10.0, value(made.getValue("上"), "插值_品位")!!.toDouble(), 1e-9)
@@ -1871,10 +1871,10 @@ class AnalysisActionsTest {
             }
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.ROUTE, """{"layer": "计划点", "raster": "山脊"}"""))
-            assertEquals("计划点_route", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("计划点_最省时的步行路线", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int, "the leg to 丁, off the raster")
             assertEquals(ToolResult.OFF_RASTER, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("计划点_route").associateBy { value(it, "段")!!.toDouble().toInt() }
+            val made = features("计划点_最省时的步行路线").associateBy { value(it, "段")!!.toDouble().toInt() }
             assertEquals(setOf(1, 2), made.keys)
             val perPixel = 0.030 / (6 * Math.exp(-0.175)) * 60
             val length = value(made.getValue(1), "长度_米")!!.toDouble()
@@ -1885,7 +1885,7 @@ class AnalysisActionsTest {
             val round = positions(made.getValue(2))
             assertTrue(round.any { Math.abs(it.first - (x0 + 315)) < 1e-6 && Math.abs(it.second - (top - 315)) < 1e-6 }, round.toString())
             assertTrue(value(made.getValue(2), "分钟")!!.toDouble() > 1.5 * 9 * perPixel, "slower than nine pixels straight")
-            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.ROUTE, """{"layer": "计划点_route", "raster": "山脊"}""")))
+            assertEquals(AnalysisActions.NOT_POINTS, failure(run(AnalysisActions.ROUTE, """{"layer": "计划点_最省时的步行路线", "raster": "山脊"}""")))
         } finally {
             java.util.Locale.setDefault(locale)
         }
@@ -1908,10 +1908,10 @@ class AnalysisActionsTest {
             run(Editing.ADD, """{"layer": "产状", "geometry": {"type": "Point", "coordinates": [114.002, 30.0]}, "properties": {"点名": "丙", "倾角": 30}}""")
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.APPARENT_DIP, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "azimuth": 45}"""))
-            assertEquals("产状_apparent", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("产状_视倾角", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
             assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("产状_apparent").associateBy { value(it, "点名") }
+            val made = features("产状_视倾角").associateBy { value(it, "点名") }
             assertEquals(Math.toDegrees(Math.atan(Math.tan(Math.toRadians(30.0)) * Math.cos(Math.toRadians(45.0)))), value(made.getValue("甲"), "视倾角")!!.toDouble(), 1e-9)
             assertEquals(45.0, value(made.getValue("甲"), "视倾向")!!.toDouble(), 1e-9)
             assertEquals(0.0, value(made.getValue("乙"), "视倾角")!!.toDouble(), 1e-12)
@@ -1953,10 +1953,10 @@ class AnalysisActionsTest {
             add("坏", null, 30.0)
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.ATTITUDE_MEAN, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "组"}"""))
-            assertEquals("产状_mean", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("产状_平均产状", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(1, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
             assertEquals(ToolResult.NO_VALUE, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("产状_mean").associateBy { value(it, "组") }
+            val made = features("产状_平均产状").associateBy { value(it, "组") }
             assertEquals(setOf("陡", "缓", "平"), made.keys)
             fun number(group: String, field: String) = value(made.getValue(group), field)?.toDouble()
             assertEquals(10.0, number("陡", "个数"))
@@ -2006,10 +2006,10 @@ class AnalysisActionsTest {
             }
             run(Editing.SAVE_ALL)
             val about = output(run(AnalysisActions.FOLD_AXIS, """{"layer": "产状", "dip_direction": "倾向", "dip": "倾角", "by": "褶皱"}"""))
-            assertEquals("产状_hinge", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+            assertEquals("产状_褶皱枢纽", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
             assertEquals(10, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int)
             assertEquals(ToolResult.ONE_LIMB, about.getValue(ToolResult.WHY).jsonPrimitive.content)
-            val made = features("产状_hinge").associateBy { value(it, "褶皱") }
+            val made = features("产状_褶皱枢纽").associateBy { value(it, "褶皱") }
             assertEquals(setOf("背斜"), made.keys)
             assertEquals(6.0, value(made.getValue("背斜"), "个数")!!.toDouble())
             assertEquals(90.0, value(made.getValue("背斜"), "枢纽倾伏向")!!.toDouble(), 1e-6)

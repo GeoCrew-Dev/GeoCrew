@@ -97,7 +97,7 @@ fun ellipseLayers(project: Project, layer: String, groupBy: String?, name: Strin
         project, "POLYGON", frame.srs,
         groupFields + Field(count, FieldType.INTEGER) + listOf(major, minor, bearing).map { Field(it, FieldType.REAL) }, rows, name,
     )
-    val centreLayer = importRows(project, "POINT", frame.srs, groupFields + Field(count, FieldType.INTEGER), centreRows, "${ellipseLayer.name}_centre")
+    val centreLayer = importRows(project, "POINT", frame.srs, groupFields + Field(count, FieldType.INTEGER), centreRows, "${ellipseLayer.name}_${if (chinese()) "中心" else "centre"}")
     val why = when {
         flat > 0 -> ToolResult.FLAT
         notPoint > 0 -> ToolResult.NOT_POINT

@@ -194,7 +194,7 @@ fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: Stri
     if (total > Limits.FEATURES) throw TooManyVertices(total)
     if (total == 0L) throw NothingToMeasure("$layer has no feature with a position")
     val ownFields = carried(project, layer)
-    val number = Shapes.freeName("vertex", ownFields.map { it.name })
+    val number = Shapes.freeName(if (chinese()) "折点号" else "vertex", ownFields.map { it.name })
     val fields = ownFields + Field(number, FieldType.INTEGER)
     val names = ownFields.map { it.name }.toSet()
     val rows = features.indices.flatMap { i ->
@@ -242,7 +242,7 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
         emptyList()
     }
     val ownFields = carried(project, layer)
-    val number = Shapes.freeName("piece", ownFields.map { it.name })
+    val number = Shapes.freeName(if (chinese()) "段号" else "piece", ownFields.map { it.name })
     val names = ownFields.map { it.name }.toSet()
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
     for (i in frame.kept.indices) {

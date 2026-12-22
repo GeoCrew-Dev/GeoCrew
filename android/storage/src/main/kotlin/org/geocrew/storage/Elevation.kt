@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
 
 /** A failure: the raster is not a single band of heights. */
@@ -82,6 +83,8 @@ fun contourLayer(project: Project, raster: String, interval: Double, field: Stri
             // The stored values back to heights, each the exact multiple of the interval it stands for (Contours.height).
             val f = sqlName(field)
             ds.sql("UPDATE contour SET $f = ROUND(($f * ${plainArg(scale)} + ${plainArg(offset)}) / ${plainArg(interval)}) * ${plainArg(interval)}")
+            // GDAL numbers the lines in a field of its own.
+            if (chinese()) ds.sql("ALTER TABLE contour RENAME COLUMN \"ID\" TO ${sqlName(Shapes.freeName("编号", setOf(field)))}")
             if (rowCount(ds, "contour") == 0L) throw NoContours("no contour of $raster every $interval")
             Made(takeMade(project, ds, "contour", name))
         }
