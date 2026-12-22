@@ -140,6 +140,8 @@ data class LayerInfo(
     val point: Boolean,
     val color: Color,
     val count: Int = 0,
+    /** With a filter on: how many of them it lets through; null with none, or one that cannot be used. */
+    val filtered: Int? = null,
     val fields: List<FormField> = emptyList(),
     /** In a project shared with a team: one the team's workspace has not taken yet (protocol v1 7.4). */
     val unsent: Boolean = false,
@@ -218,6 +220,13 @@ fun countOf(geometry: String?): Int = when {
     geometry?.contains("POLYGON") == true -> R.plurals.areas_count
     else -> R.plurals.points_count
 }
+
+/** A layer's features as the layer page and the attribute table say them: "340 points", or with a filter on "12 / 340 points". */
+@Composable
+fun countText(geometry: String?, count: Int, filtered: Int?): String = ofAll(filtered, pluralStringResource(countOf(geometry), count, count))
+
+/** [filtered] of [all], when a filter is on; else [all] alone. */
+fun ofAll(filtered: Int?, all: String): String = if (filtered == null) all else "$filtered / $all"
 
 // Where a hillshade can be lit from, in the order the chips show them.
 private val LIGHT_LABELS = listOf(
@@ -427,6 +436,7 @@ fun LayersScreen(
                     val described = info.output.jsonObject
                     layer.copy(
                         count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
+                        filtered = described["filtered"]?.jsonPrimitive?.intOrNull,
                         fields = formFields(described),
                         unsent = described["unsent"] == JsonPrimitive(true),
                         modified = described["modified"] == JsonPrimitive(true),
@@ -511,7 +521,7 @@ fun LayersScreen(
                     detailError = layer.tooBig,
                     detail = listOfNotNull(
                         stringResource(R.string.layer_too_big).takeIf { layer.tooBig },
-                        pluralStringResource(countOf(layer.geometry), layer.count, layer.count),
+                        countText(layer.geometry, layer.count, layer.filtered),
                         unsentText.takeIf { layer.unsent },
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
                     ).joinToString(" · "),
@@ -1082,7 +1092,7 @@ fun LayersScreen(
                 ?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
             source = layerSource(info)
         }
-        LayerPropertiesDialog(layer.name, layer.geometry, layer.count, layer.fields.size, layer.srs, extent, source, onDismiss = { describing = null })
+        LayerPropertiesDialog(layer.name, layer.geometry, ofAll(layer.filtered, layer.count.toString()), layer.fields.size, layer.srs, extent, source, onDismiss = { describing = null })
     }
     lockingOf?.let { layer -> ReadOnlyLayerDialog(graph, layer.name, onDismiss = { lockingOf = null }, onFailed = { failure = it }) }
     if (showDeleted) {

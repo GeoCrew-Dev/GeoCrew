@@ -328,7 +328,7 @@ fun GroupNameDialog(title: String, current: String, existing: List<String>, onDi
 fun LayerPropertiesDialog(
     name: String,
     geometry: String?,
-    count: Int,
+    count: String,
     fields: Int,
     srs: String?,
     extent: List<Double>? = null,
@@ -346,7 +346,7 @@ fun LayerPropertiesDialog(
                     else -> LayerKind.of(geometry)?.let { stringResource(it.label) } ?: stringResource(R.string.layer_kind_mixed)
                 }
                 Property(stringResource(R.string.layer_property_kind), kind)
-                Property(stringResource(R.string.layer_property_count), count.toString())
+                Property(stringResource(R.string.layer_property_count), count)
                 Property(stringResource(R.string.layer_property_fields), fields.toString())
                 srs?.let { Property(stringResource(R.string.layer_crs), crsShort(it)) }
                 // The box around its features, in its own coordinates, by two corners.

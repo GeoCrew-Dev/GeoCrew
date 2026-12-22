@@ -119,6 +119,11 @@ class LayerFiltersTest {
         assertEquals(Triple("4", "2", null), said())
         filter("\"深度\" > 1000")
         assertEquals(Triple("4", "0", null), said())
+        // What the attribute table counts, shown and hidden, is the same; a project's card has all of them.
+        val table = done(run(Workspace.FEATURES, """{"layer": "$LAYER", "filtered": true}"""))
+        assertEquals(0 to 4, table.getValue("features").jsonArray.size to table.getValue("hidden").jsonArray.size)
+        val card = done(run(Workspace.LIST)).getValue("projects").jsonArray.map { it.jsonObject }.single { it.getValue("name").jsonPrimitive.content == "筛选后几个" }
+        assertEquals("4", card.getValue("features").jsonPrimitive.content)
 
         project(workspace.current!!, "\"原来的字段\" > 1")
         assertEquals(Triple("4", null, "true"), said())

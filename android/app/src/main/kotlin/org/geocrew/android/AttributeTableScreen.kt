@@ -194,6 +194,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // The layer's filter, when it shows only what that lets through, and whether it could not be used.
     var filter by remember { mutableStateOf<String?>(null) }
     var filterBroken by remember { mutableStateOf(false) }
+    // How many features the layer has, those the filter hides among them.
+    var total by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(false to false) }
     // A change that failed, said over the table.
     var problem by remember { mutableStateOf<String?>(null) }
@@ -240,6 +242,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
         filter = (collection["filter"] as? JsonPrimitive)?.contentOrNull
         filterBroken = collection["filter_broken"] == JsonPrimitive(true)
+        total = collection["features"]?.jsonArray.orEmpty().size + collection["hidden"]?.jsonArray.orEmpty().size
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
         val read = formFields(collection)
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
@@ -398,9 +401,12 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            filter?.let { f ->
+            if (rows != null && failure == null) {
                 Text(
-                    if (filterBroken) stringResource(R.string.layer_filter_broken) else stringResource(R.string.layer_filter_shown, filterSummary(f)),
+                    listOfNotNull(
+                        countText(geometry, total, rows.orEmpty().size.takeIf { filter != null && !filterBroken }),
+                        filter?.let { if (filterBroken) stringResource(R.string.layer_filter_broken) else stringResource(R.string.layer_filter_shown, filterSummary(it)) },
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (filterBroken) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

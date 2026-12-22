@@ -25,7 +25,7 @@ Each row, from left to right:
 
 - **Drag handle** (≡): hold it and drag up or down to change the layers' order.
 - **Legend swatch**: the layer's colour, shaped for points, lines or areas; a layer coloured by value shows its first few colours.
-- **Name and count**: for example **Field points**, "12 points". In a team project, a layer not yet on the server shows **Not on the server yet**.
+- **Name and count**: for example **Field points**, "12 points". With a filter on it reads "12 / 340 points": 12 of the 340 match. In a team project, a layer not yet on the server shows **Not on the server yet**.
 - **Eye**: shows or hides the layer.
 - **⋮** (**More**): everything you can do with the layer; see below.
 
@@ -143,7 +143,7 @@ To see only one kind of feature, such as points where the lithology is limestone
 3. To use several conditions together, tap **Add a condition**, then pick **Meet all** or **Meet any one**.
 4. Tap **Filter**.
 
-Once set, the layer's row shows something like **Filter: Lithology is limestone** after the count. To take it off, tap ⋮ → **Clear filter**.
+Once set, the count in the layer's row reads "12 / 340 points" (12 of the 340 match), with something like **Filter: Lithology is limestone** after it. The project card on the home screen only gives the total. To take it off, tap ⋮ → **Clear filter**.
 
 To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered as layer**, give it a name (left empty, it is the layer's name and "_Extract features") and tap **Run**. The new layer has the same fields, coordinate system and style, and the photos go along; the first layer stays as it is, and from then on each is edited by itself. It also works while the layer has unsaved edits: what was last saved goes, and it says so. With no filter set, use **Analysis** → **Shapes** → **Extract features** and fill in the condition there; for just a few features, pick them in the attribute table (chapter 7). In a team's online project where you may keep only your own features, teammates' do not go along, and it says how many.
 
