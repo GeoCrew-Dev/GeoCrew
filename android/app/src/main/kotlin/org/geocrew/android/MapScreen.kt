@@ -37,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,13 +70,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -85,11 +81,9 @@ import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -146,44 +140,19 @@ fun MapScreen(
     val density = LocalDensity.current.density
     val mapView = rememberMapView(graph.settings.mapCacheMb)
     val key = remember { TiandituKey.read(context) }
-    var projectId by remember { mutableStateOf<String?>(null) }
-    var layers by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-    // The layer list's groups (ADR 0017): which are vector layers, whose parts are tables of their own.
-    var groups by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-    // Each layer as layer.features gives it, by name.
-    var collections by remember { mutableStateOf<Map<String, JsonObject>>(emptyMap()) }
-    // The layers too big for this phone's memory: not drawn, and so nothing is added to them either.
-    var tooBig by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // The project as it stands: its layers and what is in them.
+    val data = remember { MapProject() }
     // A team's project: how it stands with the team, the sync, the teammates.
     val team = remember { TeamState() }
-    val meText = stringResource(R.string.conflict_me)
-    // The features by their ids on the map ([mapId]), with their exact coordinates, for snapping to.
-    val featuresById by remember {
-        derivedStateOf {
-            val found = HashMap<String, JsonObject>()
-            for (l in layers) {
-                val key = mapKey(l)
-                for (f in (collections[l.name()]?.get("features") as? JsonArray).orEmpty()) {
-                    val o = f as? JsonObject ?: continue
-                    val fid = (o["id"] as? JsonPrimitive)?.contentOrNull ?: continue
-                    found[mapId(key, fid)] = o
-                }
-            }
-            Held(found)
-        }
-    }
     // The features to snap to: those of the layers the user took out of snapping are left out.
     // Read at each use, as that choice is kept in the settings, not in a state the map sees change.
     fun snapFeatures(): Map<String, JsonObject> {
-        val unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
-        val skipped = layers.filter { it.text("id") in unsnapped }.map { mapId(mapKey(it), "") }
-        return if (skipped.isEmpty()) featuresById else featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
+        val unsnapped = data.id?.let(graph.settings::unsnapped).orEmpty()
+        val skipped = data.layers.filter { it.text("id") in unsnapped }.map { mapId(mapKey(it), "") }
+        return if (skipped.isEmpty()) data.featuresById else data.featuresById.filterKeys { id -> skipped.none { id.startsWith(it) } }
     }
 
-    // The map id of the feature a drawing reshapes, which it does not snap to; null for a new one.
-    fun reshapedId(d: Drawing): String? = d.fid?.let { fid -> layers.firstOrNull { it.name() == d.layer }?.let { mapId(mapKey(it), "$fid") } }
     var styleLoads by remember { mutableIntStateOf(0) }
-    var history by remember { mutableStateOf(false to false) }
     // Adding to the map: the layer it goes into, and a point being placed.
     val adding = remember { PlacingState() }
     var drawn by remember { mutableStateOf(false) }
@@ -198,11 +167,6 @@ fun MapScreen(
         val listed = graph.invoke(AttachmentActions.LIST, buildJsonObject { put("layer", layer); put("fid", fid) })
         form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
-    // Layers in a projected CRS, by name: their points can be entered as X and Y.
-    var projected by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
-    // The project's rasters, under its layers.
-    var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     // The analysis tool whose form is open.
     var analysis by remember { mutableStateOf<ActionSpec?>(null) }
     // The layer whose profile's chart shows over the map.
@@ -210,14 +174,6 @@ fun MapScreen(
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
-    val convert: suspend (String, String, Double, Double) -> Pair<Double, Double>? = { from, to, x, y ->
-        val moved = graph.invoke(Workspace.CRS_TRANSFORM, buildJsonObject { put("from", from); put("to", to); putJsonArray("xy") { add(x); add(y) } })
-        val xy = ((moved as? Outcome.Done)?.output?.jsonObject?.get("xy") as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull }
-        if (xy != null && xy.size == 2 && xy[0] != null && xy[1] != null) xy[0]!! to xy[1]!! else null
-    }
-    // One per layer, kept while the layers stay: the form keys its state on it.
-    val formCrs = remember(projected) { projected.mapValues { (_, srs) -> FormCrs(srs, convert) } }
-    var failure by remember { mutableStateOf<String?>(null) }
     // The phone's position: the system asks for permission the first time; no fix is said plainly.
     val noFixText = stringResource(R.string.no_fix)
     val goToOutsideText = stringResource(R.string.go_to_outside)
@@ -235,10 +191,10 @@ fun MapScreen(
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
         if (granted) located = true
-        if (!granted && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) failure = preciseText
+        if (!granted && result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) data.failure = preciseText
         if (granted && team.wantsSharing) {
             team.sharing = true
-            projectId?.let { graph.settings.sharePosition(it, true) }
+            data.id?.let { graph.settings.sharePosition(it, true) }
         }
         team.wantsSharing = false
     }
@@ -253,7 +209,7 @@ fun MapScreen(
             askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             null
         } else {
-            currentFix(context).also { if (it == null) failure = noFixText }
+            currentFix(context).also { if (it == null) data.failure = noFixText }
         }
     }
     var leaving by remember { mutableStateOf(false) }
@@ -278,12 +234,12 @@ fun MapScreen(
     // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
     // Null until the project says which: no basemap shows (or loads) before then.
     var basemapKind by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(projectId) { projectId?.let { basemapKind = graph.settings.basemapKind(it) } }
+    LaunchedEffect(data.id) { data.id?.let { basemapKind = graph.settings.basemapKind(it) } }
     // The bookmarks sheet: shown with the project's saved views once read.
     var bookmarks by remember { mutableStateOf<List<MapBookmark>?>(null) }
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
-    val ownTrack = track?.takeIf { it.projectId == projectId }
+    val ownTrack = track?.takeIf { it.projectId == data.id }
     // Saving a finished track: which layer it goes into (or a new track layer), then its form.
     var trackPicking by remember { mutableStateOf(false) }
     var clinometer by remember { mutableStateOf(false) }
@@ -310,22 +266,14 @@ fun MapScreen(
     var dxfInView by remember { mutableStateOf<Boolean?>(null) }
     var leftOutText by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val modified = collections.values.any { it.flag("projectModified") }
-    val readable = layers.filter { it.name() !in tooBig }
-    val points = pointLayers(readable) { name -> allFeatures(collections[name]).size }
-    val drawables = drawLayers(readable) { name -> allFeatures(collections[name]).size }
-    val savedText = stringResource(R.string.saved)
+    val modified = data.collections.values.any { it.flag("projectModified") }
+    val readable = data.layers.filter { it.name() !in data.tooBig }
+    val drawables = drawLayers(readable) { name -> allFeatures(data.collections[name]).size }
     val savedOfflineText = stringResource(R.string.saved_offline)
     val openedOfflineText = stringResource(R.string.online_opened_offline)
     val movedOnlineText = stringResource(R.string.sync_moved_online)
     val movedLocalText = stringResource(R.string.sync_moved_local)
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
-    val addedText = stringResource(R.string.place_added)
-    val addedHiddenText = stringResource(R.string.place_added_hidden)
-    val changedHiddenText = stringResource(R.string.changed_hidden)
-    val outsideText = stringResource(R.string.position_outside)
-    val movedText = stringResource(R.string.moved)
-    val changeLayerText = stringResource(R.string.change_layer)
     val suggestedLayer = stringResource(R.string.layer_default_name)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
@@ -335,136 +283,32 @@ fun MapScreen(
         crs = stringResource(R.string.failure_crs),
     )
 
-    // One operation at a time: a tap while one runs is ignored, so a quick
-    // double tap cannot add two points or save twice.
-    val busy = remember { Mutex() }
-    fun once(block: suspend () -> Unit) = scope.launch {
-        if (!busy.tryLock()) return@launch
-        try {
-            block()
-        } finally {
-            busy.unlock()
-        }
-    }
-
-    // The layers as they are now, and what the project's undo history holds.
-    // Who last edited each feature of layers [names] (protocol v1 6.1): their nicknames, "me" for this phone's own.
-    suspend fun loadEditors(names: Collection<String>): Map<String, Map<Long, String>> = names.associateWith { name ->
-        val done = graph.invoke(SyncActions.EDITORS, buildJsonObject { put("layer", name) }) as? Outcome.Done ?: return@associateWith emptyMap()
-        done.output.jsonObject["editors"]?.jsonArray.orEmpty().mapNotNull { e ->
-            val o = e.jsonObject
-            val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
-            val who = if (o["mine"] == JsonPrimitive(true)) meText else (o["nickname"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            fid to who
-        }.toMap()
-    }
-
-    // The features of each layer with a conflict to settle, as the conflict list has them, each with the other place of a
-    // conflict of its geometry (the one that lost, which the list offers to put back), in longitude and latitude.
-    suspend fun loadConflicts(): Map<String, Map<Long, List<JsonObject>>> {
-        val done = graph.invoke(SyncActions.CONFLICTS, buildJsonObject { put("srs", Crs.LONGITUDE_LATITUDE) }) as? Outcome.Done ?: return emptyMap()
-        val found = LinkedHashMap<String, MutableMap<Long, MutableList<JsonObject>>>()
-        for (c in done.output.jsonObject["conflicts"]?.jsonArray.orEmpty()) {
-            val o = c as? JsonObject ?: continue
-            val layer = (o["layer"] as? JsonPrimitive)?.contentOrNull ?: continue
-            val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: continue
-            val places = found.getOrPut(layer) { LinkedHashMap() }.getOrPut(fid) { ArrayList() }
-            if (o["geometry"] == JsonPrimitive(true)) ((o["lost"] as? JsonObject)?.get("value") as? JsonObject)?.let(places::add)
-        }
-        return found
-    }
-
-    // The layers read again after a step: one that did not change since it was read (its revision) only says so, and what
-    // is held of it stays.
-    suspend fun reload() {
-        val before = collections
-        val loaded = LinkedHashMap<String, JsonObject>()
-        val big = HashSet<String>()
-        for (name in layers.mapNotNull { it.name() }) {
-            // In longitude and latitude, as the map wants, whatever CRS the layer is in.
-            val params = buildJsonObject {
-                put("layer", name)
-                put("srs", Crs.LONGITUDE_LATITUDE)
-                put("filtered", true)
-                before[name]?.text("revision")?.let { put("revision", it) }
-            }
-            when (val read = graph.invoke(Workspace.FEATURES, params)) {
-                is Outcome.Done -> loaded[name] = Workspace.current(before[name], read.output.jsonObject)
-                // Said on its row in the layer list, not at every step.
-                is Outcome.Failed -> {
-                    if (read.code == Workspace.TOO_BIG) big.add(name) else failure = texts.of(read)
-                }
-                else -> failure = texts.of(read)
-            }
-        }
-        team.editors = if (team.editorsShown && team.linked) loadEditors(loaded.keys) else emptyMap()
-        team.conflicts = if (team.linked) loadConflicts() else emptyMap()
-        collections = heldNow(collections, loaded)
-        tooBig = big
-        history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
-    }
-
-    // The project as project.current describes it: its id, layers and basemaps, and which layers are in a projected CRS.
-    suspend fun show(about: JsonObject) {
-        projectId = (about["id"] as? JsonPrimitive)?.contentOrNull
-        team.linked = about["linked"] == JsonPrimitive(true)
-        team.online = about["online"] == JsonPrimitive(true)
-        team.exportable = !team.online || about["exportable"] == JsonPrimitive(true)
-        team.editorsShown = projectId?.let(graph.settings::editorsShown) ?: false
-        team.sharing = team.linked && projectId?.let(graph.settings::sharingPosition) == true
-        layers = about["layers"]?.jsonArray.orEmpty().map { it.jsonObject }
-        groups = about["groups"]?.jsonArray.orEmpty().map { it.jsonObject }
-        basemaps = listedBasemaps(about)
-        rasters = listedRasters(about)
-        val kinds = HashMap<String, String>()
-        for (l in layers) {
-            val name = l.name() ?: continue
-            val srs = l.text("srs") ?: continue
-            if (Crs.same(srs, Crs.LONGITUDE_LATITUDE)) continue
-            val described = graph.invoke(Workspace.CRS_DESCRIBE, buildJsonObject { put("srs", srs) }) as? Outcome.Done
-            if (described?.output?.jsonObject?.text("projected") == "true") kinds[name] = srs
-        }
-        projected = kinds
-        reload()
-    }
-
-    // A position as a point in [layer]'s own CRS, converted when it is in another; null with the failure said.
-    suspend fun inLayer(layer: String, position: Position): JsonObject? {
-        val own = layers.firstOrNull { it.name() == layer }?.text("srs")
-        if (own == null || Crs.same(own, position.srs)) return point(position.x to position.y)
-        val moved = convert(position.srs, own, position.x, position.y)
-        if (moved == null) failure = outsideText
-        return moved?.let(::point)
-    }
-
-    // Runs an action, then shows what it did; a failure is said in a dialog.
-    suspend fun act(action: String, params: JsonObject): Boolean {
-        val outcome = graph.invoke(action, params)
-        if (outcome !is Outcome.Done) failure = texts.of(outcome)
-        reload()
-        return outcome is Outcome.Done
-    }
-
-    // A change starts editing its layer first, the QGIS way.
-    suspend fun startEditing(name: String): Boolean =
-        collections[name].flag("editing") || act(Editing.START, buildJsonObject { put("layer", name) })
+    val edits = MapEdits(
+        invoke = graph::invoke,
+        history = { graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE) },
+        editorsShown = graph.settings::editorsShown,
+        sharingPosition = graph.settings::sharingPosition,
+        data, team, form, scope, snackbar, texts, mapEditTexts(),
+    )
+    // One per layer, kept while the layers stay: the form keys its state on it.
+    val formCrs = remember(data.projected) { data.projected.mapValues { (_, srs) -> FormCrs(srs, edits::convert) } }
 
     LaunchedEffect(project) {
         when (val opened = graph.open(project)) {
             is Outcome.Done -> {
-                show(opened.output.jsonObject)
+                edits.show(opened.output.jsonObject)
                 // The day's snapshot could not be made (ADR 0004): said once, the project opens all the same.
                 if (opened.output.jsonObject["snapshotFailure"] != null) {
                     scope.launch { snackbar.showSnackbar(snapshotFailedText, duration = SnackbarDuration.Long) }
                 }
                 // Every layer opens for editing, so edits left unsaved when the app was
                 // stopped come back at once: they show, and new points are named after them.
-                val closed = layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }
+                val closed = data.layers.mapNotNull { it.name() }.filterNot { data.collections[it].flag("editing") }
                 for (name in closed) {
                     val started = graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
-                    if (started !is Outcome.Done) failure = texts.of(started)
+                    if (started !is Outcome.Done) data.failure = texts.of(started)
                 }
-                if (closed.isNotEmpty()) reload()
+                if (closed.isNotEmpty()) edits.reload()
                 // An online project keeps only what it had to send while closed: the team's rows come in now.
                 if (team.online) team.comingIn = true
                 // Back from the layers page with a layer to show in full, or from a table with a feature to open.
@@ -478,10 +322,10 @@ fun MapScreen(
                     } else {
                         // A layer's features, or those of a group's layers together.
                         val shown = if (zoom.fid == null) {
-                            (listOf(zoom.layer) + zoom.layers).flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
+                            (listOf(zoom.layer) + zoom.layers).flatMap { (data.collections[it]?.get("features") as? JsonArray).orEmpty() }
                         } else {
                             // Also one its layer's filter leaves off the map: it was asked for by name.
-                            listOfNotNull(featureOf(collections[zoom.layer], zoom.fid))
+                            listOfNotNull(featureOf(data.collections[zoom.layer], zoom.fid))
                         }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) form.selected = zoom.layer to zoom.fid
@@ -489,7 +333,7 @@ fun MapScreen(
                     }
                 }
             }
-            else -> failure = texts.of(opened)
+            else -> data.failure = texts.of(opened)
         }
     }
 
@@ -513,7 +357,7 @@ fun MapScreen(
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
                 draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
                 }
                 return@addOnMapClickListener true
             }
@@ -530,7 +374,7 @@ fun MapScreen(
                 ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false
-            namedOnMap(id, layers)?.let { (layer, fid) -> layer.name()?.let { form.selected = it to fid } }
+            namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { form.selected = it to fid } }
             true
         }
         map.addOnCameraIdleListener { mapCenter = map.cameraPosition.target?.wrap() }
@@ -576,7 +420,7 @@ fun MapScreen(
     }
 
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
-    LaunchedEffect(draw.drawing, draw.center, featuresById, graph.settings.snapping) {
+    LaunchedEffect(draw.drawing, draw.center, data.featuresById, graph.settings.snapping) {
         val d = draw.drawing
         val c = draw.center
         if (d == null || c == null || !graph.settings.snapping) {
@@ -584,7 +428,7 @@ fun MapScreen(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
     LaunchedEffect(styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
@@ -601,11 +445,11 @@ fun MapScreen(
     }
 
     // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
-    LaunchedEffect(styleLoads, rasters) {
+    LaunchedEffect(styleLoads, data.rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
         // again. One that cannot be read is tried once per version of the file, and drawn as it was known.
-        val replaced = withContext(Dispatchers.IO) { rasters.filter { it.id + "@" + fileVersion(it.file) !in reprobed && probedAnother(it) } }
+        val replaced = withContext(Dispatchers.IO) { data.rasters.filter { it.id + "@" + fileVersion(it.file) !in reprobed && probedAnother(it) } }
         if (replaced.isNotEmpty()) {
             var about: JsonObject? = null
             for (r in replaced) {
@@ -615,16 +459,16 @@ fun MapScreen(
                 reprobed += r.id + "@" + fileVersion(r.file)
             }
             about?.let {
-                show(it)
+                edits.show(it)
                 return@LaunchedEffect
             }
         }
         val files = withContext(Dispatchers.IO) {
             if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
-            rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
+            data.rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
         }
         // The style may have been replaced meanwhile; the next run shows them there.
-        if (mapView.awaitMap().style === style) showRasters(style, rasters, files, below = FEATURE_FILL)
+        if (mapView.awaitMap().style === style) showRasters(style, data.rasters, files, below = FEATURE_FILL)
     }
 
     // The track as it grows; it goes when it is saved or thrown away.
@@ -652,9 +496,9 @@ fun MapScreen(
     // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
     // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
-    LaunchedEffect(styleLoads, basemaps, basemapKind, basemapOff) {
+    LaunchedEffect(styleLoads, data.basemaps, basemapKind, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        val display = basemaps.associateBy { it.id }
+        val display = data.basemaps.associateBy { it.id }
         for (t in MapStyles.Tianditu.entries) {
             for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
                 val layer = style.getLayer(layerId) ?: continue
@@ -685,17 +529,13 @@ fun MapScreen(
         }
     }
 
-    // The features of the layers that show.
-    fun shownFeatures(): List<JsonElement> =
-        layers.filter { it.text("visible") != "false" }.mapNotNull { it.name() }.flatMap { (collections[it]?.get("features") as? JsonArray).orEmpty() }
-
     val pictures = remember { StylePictures() }
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
-    LaunchedEffect(styleLoads, collections, team.editors, team.conflicts) {
+    LaunchedEffect(styleLoads, data.collections, team.editors, team.conflicts) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
-        if (collections.isEmpty()) {
+        if (data.collections.isEmpty()) {
             for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
             return@LaunchedEffect
         }
@@ -703,9 +543,9 @@ fun MapScreen(
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
         // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
         // starts this effect anew, and what was being worked out goes nowhere.
-        mapPictures(layers, collections, team.editors, pictures.on(style), density)
+        mapPictures(data.layers, data.collections, team.editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(layers, collections, team.editors, team.conflicts)
+        val texts = mapTexts(data.layers, data.collections, team.editors, team.conflicts)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
@@ -715,7 +555,7 @@ fun MapScreen(
         // The first visit shows the points there are.
         if (!fitted && styleLoads > 0) {
             fitted = true
-            fit(map, shownFeatures(), density)
+            fit(map, data.shownFeatures(), density)
         }
     }
 
@@ -758,8 +598,8 @@ fun MapScreen(
     // What a new feature of [kind] can go into (ADR 0017), in the layer list's order: every vector layer that shows, a vector
     // layer's group as one. One with no part for the kind yet gets one when picked; one whose part is hidden is left out.
     fun addEntries(kind: LayerKind): List<AddEntry> {
-        val vectors = groups.filter { it.text("vector") == "true" }.associateBy { it.text("id") }
-        val groupOf = layers.mapNotNull { l -> l.name()?.let { n -> l.text("group")?.let { n to it } } }.toMap()
+        val vectors = data.groups.filter { it.text("vector") == "true" }.associateBy { it.text("id") }
+        val groupOf = data.layers.mapNotNull { l -> l.name()?.let { n -> l.text("group")?.let { n to it } } }.toMap()
         val seen = HashSet<String>()
         return drawables.mapNotNull { layer ->
             val group = groupOf[layer.name]?.let { vectors[it] }
@@ -784,11 +624,11 @@ fun MapScreen(
     fun pickEntry(entry: AddEntry, kind: LayerKind, remember: Boolean) {
         val layer = drawables.firstOrNull { it.name == entry.layer } ?: return
         if (entry.count != null) {
-            if (remember) projectId?.let { graph.settings.setPlacingLayer(it, layer.id) }
+            if (remember) data.id?.let { graph.settings.setPlacingLayer(it, layer.id) }
             startAdding(layer)
             return
         }
-        once {
+        edits.once {
             val params = buildJsonObject {
                 put("layer", layer.name)
                 put("geometry", kind.geometry)
@@ -798,11 +638,11 @@ fun MapScreen(
             when (val made = graph.invoke(Workspace.LAYER_PART, params)) {
                 is Outcome.Done -> {
                     val about = made.output.jsonObject
-                    show(about)
+                    edits.show(about)
                     val part = about.text("part") ?: return@once
                     if (remember) {
                         val id = about["layers"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.name() == part }?.text("id")
-                        if (id != null) projectId?.let { graph.settings.setPlacingLayer(it, id) }
+                        if (id != null) data.id?.let { graph.settings.setPlacingLayer(it, id) }
                     }
                     when (kind) {
                         LayerKind.POINT -> startPlacing(part)
@@ -810,7 +650,7 @@ fun MapScreen(
                         LayerKind.POLYGON -> startDrawing(part, area = true)
                     }
                 }
-                else -> failure = texts.of(made)
+                else -> data.failure = texts.of(made)
             }
         }
     }
@@ -818,7 +658,7 @@ fun MapScreen(
     // Placing asks which layer the point goes into: not when the user chose to
     // remember one that is still there; and a project with no point layer makes one first.
     fun requestPlace() {
-        val id = projectId ?: return
+        val id = data.id ?: return
         val remembered = graph.settings.placingLayer(id)
         // A hidden layer takes no new points (they would not show); a remembered one that is hidden asks, and is kept.
         val kept = drawables.firstOrNull { it.id == remembered && it.visible }
@@ -833,7 +673,7 @@ fun MapScreen(
         }
     }
 
-    fun createLayer(name: String, srs: String?, template: String? = null) = once {
+    fun createLayer(name: String, srs: String?, template: String? = null) = edits.once {
         val params = buildJsonObject {
             put("name", name)
             put("language", AppLanguage.speaking(context))
@@ -842,10 +682,10 @@ fun MapScreen(
         }
         when (val made = graph.invoke(Workspace.LAYER_CREATE, params)) {
             is Outcome.Done -> {
-                show(made.output.jsonObject)
+                edits.show(made.output.jsonObject)
                 val id = made.output.jsonObject["layers"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.name() == name }
                     ?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
-                if (adding.rememberNew && id != null) projectId?.let { graph.settings.setPlacingLayer(it, id) }
+                if (adding.rememberNew && id != null) data.id?.let { graph.settings.setPlacingLayer(it, id) }
                 when (template) {
                     "field-line" -> startDrawing(name, area = false)
                     "field-polygon" -> startDrawing(name, area = true)
@@ -853,7 +693,7 @@ fun MapScreen(
                     else -> startPlacing(name)
                 }
             }
-            else -> failure = texts.of(made)
+            else -> data.failure = texts.of(made)
         }
     }
 
@@ -863,160 +703,12 @@ fun MapScreen(
         val layer = adding.target ?: return@launch
         val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
         adding.placing = false
-        val collection = collections[layer]
+        val collection = data.collections[layer]
         val field = nameField(collection)
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
-    }
-
-    // After adding, the snackbar names the layer and offers to change it: the quick way back from the wrong one.
-    // What feature.add takes: the layer, the geometry in its CRS, the values and, if any, the attachments.
-    fun featureParams(layer: String, geometry: JsonObject, values: JsonObject, attachments: List<JsonObject>?) = buildJsonObject {
-        put("layer", layer)
-        put("geometry", geometry)
-        put("properties", values)
-        if (!attachments.isNullOrEmpty()) put("attachments", JsonArray(attachments))
-    }
-
-    fun add(layer: String, values: JsonObject, at: Position, attachments: List<JsonObject>? = null) = once {
-        if (!startEditing(layer)) return@once
-        val geometry = inLayer(layer, at) ?: return@once
-        val added = graph.invoke(Editing.ADD, featureParams(layer, geometry, values, attachments))
-        reload()
-        if (added !is Outcome.Done) {
-            failure = texts.of(added)
-            return@once
-        }
-        val fid = (added.output.jsonObject["fid"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@once
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            // One the layer's filter leaves out does not show: said, or it would seem lost.
-            val said = if (isFilteredOut(collections[layer], fid)) addedHiddenText else addedText
-            val answer = snackbar.showSnackbar(said.format(layer), actionLabel = changeLayerText, duration = SnackbarDuration.Long)
-            if (answer == SnackbarResult.ActionPerformed) form.moving = layer to fid
-        }
-    }
-
-    // The drawn vertices in the layer's CRS, as GeoJSON; null (and said) when they don't convert.
-    suspend fun shapeInLayer(d: Drawing): JsonObject? {
-        val own = layers.firstOrNull { it.name() == d.layer }?.text("srs") ?: Crs.LONGITUDE_LATITUDE
-        // Degrees are kept to the seventh decimal; converted ones keep full precision, so a projected layer's vertices come back as they were.
-        if (Crs.same(own, Crs.LONGITUDE_LATITUDE)) return shapeGeoJson(d.vertices.map { round7(it.longitude) to round7(it.latitude) }, d.area)
-        val degrees = d.vertices.map { it.longitude to it.latitude }
-        val moved = graph.invoke(
-            Workspace.CRS_TRANSFORM,
-            buildJsonObject {
-                put("from", Crs.LONGITUDE_LATITUDE)
-                put("to", own)
-                putJsonArray("xy") { for ((x, y) in degrees) { add(x); add(y) } }
-            },
-        )
-        val xy = ((moved as? Outcome.Done)?.output?.jsonObject?.get("xy") as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull }
-        if (xy == null || xy.size != degrees.size * 2 || xy.any { it == null || !it.isFinite() }) {
-            failure = outsideText
-            return null
-        }
-        return shapeGeoJson(xy.chunked(2).map { it[0]!! to it[1]!! }, d.area)
-    }
-
-    fun reshape(d: Drawing) = once {
-        val fid = d.fid ?: return@once
-        // The feature may have gone while it was reshaped (an undone addition, say): then there is nothing to change.
-        if (featureOf(collections[d.layer], fid) == null) return@once
-        if (!startEditing(d.layer)) return@once
-        val geometry = shapeInLayer(d) ?: return@once
-        act(Editing.GEOMETRY, buildJsonObject { put("layer", d.layer); put("fid", fid); put("geometry", geometry) })
-    }
-
-    fun addShape(d: Drawing, values: JsonObject, attachments: List<JsonObject>? = null, onAdded: () -> Unit = {}) = once {
-        if (!startEditing(d.layer)) return@once
-        val geometry = shapeInLayer(d) ?: return@once
-        val added = graph.invoke(Editing.ADD, featureParams(d.layer, geometry, values, attachments))
-        reload()
-        if (added !is Outcome.Done) {
-            failure = texts.of(added)
-            return@once
-        }
-        onAdded()
-        val fid = (added.output.jsonObject["fid"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-        val hidden = fid != null && isFilteredOut(collections[d.layer], fid)
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar((if (hidden) addedHiddenText else addedText).format(d.layer), duration = if (hidden) SnackbarDuration.Long else SnackbarDuration.Short)
-        }
-    }
-
-    fun move(m: Move) = once {
-        if (!startEditing(m.layer) || !startEditing(m.to)) return@once
-        if (act(Editing.MOVE, buildJsonObject { put("layer", m.layer); put("fid", m.fid); put("to", m.to) })) {
-            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(movedText.format(m.to)) }
-        }
-    }
-
-    // A move that would drop values asks first; one that keeps them all goes ahead.
-    fun requestMove(layer: String, fid: Long, to: String) {
-        val feature = featureOf(collections[layer], fid) ?: return
-        // A value goes along when the other layer has a field of that name that takes it (its type, its range, its options), as the move itself decides.
-        val takes = formFields(collections[to]).associate { it.name to it.field() }
-        val lost = (feature["properties"] as? JsonObject).orEmpty()
-            .filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys.toList()
-        val m = Move(layer, fid, to, lost)
-        if (lost.isEmpty()) move(m) else form.dropping = m
-    }
-
-    // A new layer like the point's own, so the point keeps every value, then the move into it.
-    fun moveToNewLayer(name: String, like: String, fid: Long) = once {
-        when (val made = graph.invoke(Workspace.LAYER_CREATE, buildJsonObject { put("name", name); put("like", like) })) {
-            is Outcome.Done -> show(made.output.jsonObject)
-            else -> {
-                failure = texts.of(made)
-                return@once
-            }
-        }
-        // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
-        val feature = featureOf(collections[like], fid)
-        val takes = formFields(collections[like]).associate { it.name to it.field() }
-        val lost = (feature?.get("properties") as? JsonObject).orEmpty()
-            .filter { (field, value) -> value !is JsonNull && takes[field]?.accepts(value) != true }.keys.toList()
-        if (lost.isNotEmpty()) {
-            form.dropping = Move(like, fid, name, lost)
-            return@once
-        }
-        if (!startEditing(like) || !startEditing(name)) return@once
-        if (act(Editing.MOVE, buildJsonObject { put("layer", like); put("fid", fid); put("to", name) })) {
-            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(movedText.format(name)) }
-        }
-    }
-
-    fun change(layer: String, fid: Long, values: JsonObject, at: Position?, attachments: List<JsonObject>?) = once {
-        if (!startEditing(layer)) return@once
-        val shownBefore = !isFilteredOut(collections[layer], fid)
-        if (at != null) {
-            val geometry = inLayer(layer, at) ?: return@once
-            if (!act(Editing.GEOMETRY, buildJsonObject { put("layer", layer); put("fid", fid); put("geometry", geometry) })) return@once
-        }
-        if (values.isNotEmpty() && !act(Editing.VALUES, buildJsonObject { put("layer", layer); put("fid", fid); put("values", values) })) return@once
-        if (shownBefore && isFilteredOut(collections[layer], fid)) {
-            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(changedHiddenText.format(layer), duration = SnackbarDuration.Long) }
-        }
-        if (attachments != null) act(Editing.ATTACHMENTS, buildJsonObject { put("layer", layer); put("fid", fid); put("attachments", JsonArray(attachments)) })
-    }
-
-    fun delete(layer: String, fid: Long) = once {
-        if (startEditing(layer)) act(Editing.DELETE, buildJsonObject { put("layer", layer); put("fid", fid) })
-    }
-
-    fun save() = once {
-        if (!act(Editing.SAVE_ALL, NONE)) return@once
-        // An online project's edits go to the team at once (ADR 0018): what reaches it no longer stays on the phone.
-        if (team.online) {
-            team.afterSave = true
-            team.comingIn = true
-        } else {
-            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(savedText) }
-        }
     }
 
     // Leaves the map. A picture of it goes to the project's card at home first, if
@@ -1040,7 +732,7 @@ fun MapScreen(
         }
         when (val closed = graph.invoke(Workspace.CLOSE)) {
             is Outcome.Done -> onBack()
-            else -> failure = texts.of(closed)
+            else -> data.failure = texts.of(closed)
         }
     }
 
@@ -1048,14 +740,14 @@ fun MapScreen(
         when {
             draw.drawing?.vertices?.isNotEmpty() == true -> draw.dropping = true // a shape half drawn is asked about first
             modified -> leaving = true
-            else -> once { close() }
+            else -> edits.once { close() }
         }
     }
 
     // Every point of every layer in view.
     // Every feature of every layer in view, and the rasters shown, by their extents.
     fun showAll() = scope.launch {
-        val boxes = rasters.filter { it.visible && !it.missing }.mapNotNull { it.extent }.map { (west, south, east, north) ->
+        val boxes = data.rasters.filter { it.visible && !it.missing }.mapNotNull { it.extent }.map { (west, south, east, north) ->
             buildJsonObject {
                 put("type", "Feature")
                 putJsonObject("geometry") {
@@ -1067,7 +759,7 @@ fun MapScreen(
                 }
             }
         }
-        fit(mapView.awaitMap(), shownFeatures() + boxes, density)
+        fit(mapView.awaitMap(), data.shownFeatures() + boxes, density)
     }
 
     fun northUp() = scope.launch { mapView.awaitMap().resetNorth() }
@@ -1091,10 +783,10 @@ fun MapScreen(
     }
 
     // A bookmark action; its output is the bookmarks as they now are.
-    fun bookmarkAction(action: String, params: JsonObject = JsonObject(emptyMap())) = once {
+    fun bookmarkAction(action: String, params: JsonObject = JsonObject(emptyMap())) = edits.once {
         when (val outcome = graph.invoke(action, params)) {
             is Outcome.Done -> bookmarks = listedBookmarks(outcome.output.jsonObject)
-            else -> failure = texts.of(outcome)
+            else -> data.failure = texts.of(outcome)
         }
     }
 
@@ -1126,19 +818,19 @@ fun MapScreen(
             return false
         }
         if (context.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
-            failure = locationOffText
+            data.failure = locationOffText
             return false
         }
         return true
     }
 
     fun startTrack() {
-        val id = projectId ?: return
-        if (mayRecord() && !graph.tracks.start(id, project)) failure = trackFailedText
+        val id = data.id ?: return
+        if (mayRecord() && !graph.tracks.start(id, project)) data.failure = trackFailedText
     }
 
     fun resumeTrack() {
-        if (mayRecord() && !graph.tracks.resume()) failure = trackFailedText
+        if (mayRecord() && !graph.tracks.resume()) data.failure = trackFailedText
     }
 
     // The track starts; then, the first time and unless it was answered on the permission screen, the phone asks
@@ -1158,7 +850,7 @@ fun MapScreen(
     fun requestTrack() {
         val other = track
         when {
-            other != null && other.projectId != projectId -> failure = trackOtherText.format(other.projectName)
+            other != null && other.projectId != data.id -> data.failure = trackOtherText.format(other.projectName)
             other != null -> Unit
             mayLocate(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
@@ -1168,7 +860,7 @@ fun MapScreen(
     }
 
     // Line layers a track can go into, track layers first.
-    val trackIds = layers.filter { it.text("template") == Templates.TRACK.id }.mapNotNull { it.text("id") }.toSet()
+    val trackIds = data.layers.filter { it.text("template") == Templates.TRACK.id }.mapNotNull { it.text("id") }.toSet()
     val trackLines = drawables.filter { it.visible && sameKind(it.geometry, "LINESTRING") }.sortedBy { it.id !in trackIds }
 
     // Ends the recording and asks where the track goes; until it is saved it stays, paused.
@@ -1197,15 +889,15 @@ fun MapScreen(
     // The track as a line of [layer], like one drawn; once it is in, the recording is gone.
     fun saveTrack(layer: String, values: JsonObject) {
         val t = ownTrack ?: return
-        addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { graph.tracks.discard() }
+        edits.addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { graph.tracks.discard() }
     }
 
     // A step of the track asked for as an action: as its buttons do it; null when done, else why not.
     fun trackStep(step: TrackStep): String? {
         val now = graph.tracks.track.value
-        val own = now?.takeIf { it.projectId == projectId }
+        val own = now?.takeIf { it.projectId == data.id }
         return when {
-            projectId == null -> MapActions.NO_MAP
+            data.id == null -> MapActions.NO_MAP
             now != null && own == null -> MapActions.TRACK_ELSEWHERE
             // One paused goes on; one being recorded is what was asked for.
             step == TrackStep.START -> {
@@ -1280,14 +972,14 @@ fun MapScreen(
             if (!quiet) team.syncAsked = false
             val done = graph.sync()
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
-            busy.withLock {
+            data.busy.withLock {
                 when (done) {
                     is Outcome.Done -> {
-                        (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) }
-                        for (name in layers.mapNotNull { it.name() }.filterNot { collections[it].flag("editing") }) {
+                        (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { edits.show(it.output.jsonObject) }
+                        for (name in data.layers.mapNotNull { it.name() }.filterNot { data.collections[it].flag("editing") }) {
                             graph.invoke(Editing.START, buildJsonObject { put("layer", name) })
                         }
-                        reload()
+                        edits.reload()
                         val out = done.output.jsonObject
                         val sent = (out["sent"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
                         // Nothing comes in while edits are unsaved (pulled is null then): said so, not as nothing received.
@@ -1333,9 +1025,9 @@ fun MapScreen(
                         quiet -> {}
                         offlineSaid != null && done.code == SyncActions.OFFLINE ->
                             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(offlineSaid, duration = SnackbarDuration.Long) }
-                        else -> failure = syncFailures.of(done)
+                        else -> data.failure = syncFailures.of(done)
                     }
-                    else -> if (!quiet) failure = syncFailures.of(done)
+                    else -> if (!quiet) data.failure = syncFailures.of(done)
                 }
             }
         } finally {
@@ -1346,15 +1038,15 @@ fun MapScreen(
 
     // The team's realtime channel while the map is in front (protocol v1 10): when the team changed something, or this
     // phone's access did, it comes in quietly; reminders close together make one sync.
-    LaunchedEffect(projectId, team.linked, inFront) {
-        val id = projectId
+    LaunchedEffect(data.id, team.linked, inFront) {
+        val id = data.id
         if (!team.linked || !inFront || id == null) return@LaunchedEffect
         val reminders = Channel<Unit>(Channel.CONFLATED)
         launch {
             for (r in reminders) {
                 delay(LIVE_SETTLE_MS)
                 // Another action or a sync under way would make this one give way, and the team's change would not come in: it waits.
-                while (busy.isLocked || team.syncing.isLocked) delay(LIVE_SETTLE_MS)
+                while (data.busy.isLocked || team.syncing.isLocked) delay(LIVE_SETTLE_MS)
                 syncNow(quiet = true).join()
             }
         }
@@ -1411,7 +1103,7 @@ fun MapScreen(
 
     // The whole project, in a format chosen from the list.
     // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
-    fun export(format: String, inView: Boolean, drawing: String? = null) = once {
+    fun export(format: String, inView: Boolean, drawing: String? = null) = edits.once {
         val view = if (inView) viewOf(mapView.awaitMap(), mapView.width, mapView.height) else null
         val params = buildJsonObject {
             put("format", format)
@@ -1425,7 +1117,7 @@ fun MapScreen(
                 lostInGbk = unencodableOf(outcome.output.jsonObject)
                 exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
             }
-            else -> failure = texts.of(outcome)
+            else -> data.failure = texts.of(outcome)
         }
     }
 
@@ -1443,8 +1135,8 @@ fun MapScreen(
         val projectScope = buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) }
         when (tool) {
             MapTool.LAYERS -> onLayers()
-            MapTool.UNDO -> once { act(ActionRegistry.UNDO, projectScope) }
-            MapTool.REDO -> once { act(ActionRegistry.REDO, projectScope) }
+            MapTool.UNDO -> edits.once { edits.act(ActionRegistry.UNDO, projectScope) }
+            MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> if (drawables.isEmpty()) {
                 adding.rememberNew = false
                 adding.naming = true
@@ -1459,7 +1151,7 @@ fun MapScreen(
                 // The map alone, without the buttons; saved with the exports, then offered to share.
                 val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, attributionText.takeIf { key != null }, density)
                 lostInGbk = null
-                if (file != null) exported = file else failure = screenshotFailedText
+                if (file != null) exported = file else data.failure = screenshotFailedText
             }
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
             MapTool.LOCK_ROTATION -> graph.settings.lockRotation(!graph.settings.rotationLocked)
@@ -1479,7 +1171,7 @@ fun MapScreen(
                     askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 } else {
                     team.sharing = !team.sharing
-                    projectId?.let { graph.settings.sharePosition(it, team.sharing) }
+                    data.id?.let { graph.settings.sharePosition(it, team.sharing) }
                     if (!team.sharing) team.outgoing.trySend(STOP_SHARING)
                 }
             }
@@ -1487,9 +1179,9 @@ fun MapScreen(
             MapTool.SYNC -> syncNow()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown
-                projectId?.let { graph.settings.showEditors(it, team.editorsShown) }
+                data.id?.let { graph.settings.showEditors(it, team.editorsShown) }
                 // Only the labels change: not held up by another map action.
-                scope.launch { team.editors = if (team.editorsShown && team.linked) loadEditors(collections.keys) else emptyMap() }
+                scope.launch { team.editors = if (team.editorsShown && team.linked) edits.loadEditors(data.collections.keys) else emptyMap() }
             }
             MapTool.EXPORT -> exporting = true
             MapTool.FILES -> onFiles()
@@ -1519,7 +1211,7 @@ fun MapScreen(
     }
 
     // How a tool shows now.
-    val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, history, opened = projectId != null, track = ownTrack) }
+    val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, data.history, opened = data.id != null, track = ownTrack) }
 
     BackHandler(enabled = !adding.placing && draw.drawing == null) { requestLeave() }
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
@@ -1556,7 +1248,7 @@ fun MapScreen(
             // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
             val toolColumns = toolbar.chunked(perColumn).take(2)
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
-                MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { save() })
+                MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { edits.save() })
                 // Clear of the toolbar on the right.
                 MapToolPanels(
                     adding, draw, measuring, ownTrack,
@@ -1577,7 +1269,7 @@ fun MapScreen(
             }
 
             MapBottomButtons(
-                adding, draw, opened = projectId != null, modifier = Modifier.align(Alignment.BottomCenter),
+                adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter),
                 onPlace = { place() },
                 onAddVertex = {
                     scope.launch {
@@ -1585,7 +1277,7 @@ fun MapScreen(
                         draw.addVertex(at)
                     }
                 },
-                onReshaped = { reshape(it) },
+                onReshaped = { edits.reshape(it) },
                 onMenu = { menu = true },
                 onAdd = ::requestPlace,
                 onAi = { ai = true },
@@ -1605,11 +1297,11 @@ fun MapScreen(
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
     profile?.takeIf { !adding.placing && draw.drawing == null }?.let { layer ->
         ProfilePanel(
-            mapView, layer, collections[layer],
+            mapView, layer, data.collections[layer],
             folder = File(graph.root, Projects.EXPORTS).takeUnless { team.online },
             onSaved = { file ->
                 lostInGbk = null
-                if (file != null) exported = file else failure = pictureFailedText
+                if (file != null) exported = file else data.failure = pictureFailedText
             },
             onDismiss = { profile = null },
         )
@@ -1634,8 +1326,8 @@ fun MapScreen(
     }
     analysis?.let { spec ->
         AnalysisDialog(
-            graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null }, onTable = onTable,
-            onZoom = { layer -> scope.launch { (collections[layer]?.get("features") as? JsonArray)?.let { fit(mapView.awaitMap(), it, density) } } },
+            graph, spec, data.layers, data.rasters, onRan = { about -> edits.show(about) }, onDismiss = { analysis = null }, onTable = onTable,
+            onZoom = { layer -> scope.launch { (data.collections[layer]?.get("features") as? JsonArray)?.let { fit(mapView.awaitMap(), it, density) } } },
             onProfile = { profile = it },
         )
     }
@@ -1648,7 +1340,7 @@ fun MapScreen(
             onPick = { kind ->
                 choosingBasemap = false
                 basemapKind = kind
-                projectId?.let { graph.settings.setBasemapKind(it, kind) }
+                data.id?.let { graph.settings.setBasemapKind(it, kind) }
             },
             onDismiss = { choosingBasemap = false },
         )
@@ -1677,8 +1369,8 @@ fun MapScreen(
             onGo = { at ->
                 goingTo = false
                 scope.launch {
-                    val degrees = if (Crs.same(at.srs, Crs.LONGITUDE_LATITUDE)) at.x to at.y else convert(at.srs, Crs.LONGITUDE_LATITUDE, at.x, at.y)
-                    if (degrees == null) failure = goToOutsideText else goTo(degrees.first, degrees.second)
+                    val degrees = if (Crs.same(at.srs, Crs.LONGITUDE_LATITUDE)) at.x to at.y else edits.convert(at.srs, Crs.LONGITUDE_LATITUDE, at.x, at.y)
+                    if (degrees == null) data.failure = goToOutsideText else goTo(degrees.first, degrees.second)
                 }
             },
         )
@@ -1689,7 +1381,7 @@ fun MapScreen(
             layers = drawables.filter { it.visible },
             onPick = { layer, remember ->
                 adding.picking = false
-                if (remember) projectId?.let { graph.settings.setPlacingLayer(it, layer.id) }
+                if (remember) data.id?.let { graph.settings.setPlacingLayer(it, layer.id) }
                 startAdding(layer)
             },
             onNew = { remember ->
@@ -1715,7 +1407,7 @@ fun MapScreen(
             showRemember = false,
             onPick = { to, _ ->
                 form.moving = null
-                requestMove(layer, fid, to.name)
+                edits.requestMove(layer, fid, to.name)
             },
             onNew = { _ ->
                 form.moving = null
@@ -1726,12 +1418,12 @@ fun MapScreen(
     }
     form.movingNew?.let { (like, fid) ->
         NewLayerDialog(
-            existing = layers.mapNotNull { it.name() },
+            existing = data.layers.mapNotNull { it.name() },
             suggested = like,
             onDismiss = { form.movingNew = null },
             onCreate = { name, _, _ ->
                 form.movingNew = null
-                moveToNewLayer(name, like, fid)
+                edits.moveToNewLayer(name, like, fid)
             },
         )
     }
@@ -1740,14 +1432,14 @@ fun MapScreen(
             m.to, m.lost,
             onMove = {
                 form.dropping = null
-                move(m)
+                edits.move(m)
             },
             onDismiss = { form.dropping = null },
         )
     }
     if (adding.naming) {
         NewLayerDialog(
-            existing = layers.mapNotNull { it.name() },
+            existing = data.layers.mapNotNull { it.name() },
             suggested = suggestedLayer,
             onDismiss = { adding.naming = false },
             onCreate = { name, srs, template ->
@@ -1764,7 +1456,7 @@ fun MapScreen(
         FeatureForm(
             handOut = !team.online,
             title = stringResource(if (d.area) R.string.draw_new_area_in else R.string.draw_new_line_in, d.layer),
-            fields = formFields(collections[d.layer]),
+            fields = formFields(data.collections[d.layer]),
             properties = JsonObject(emptyMap()),
             coordinates = null,
             isNew = true,
@@ -1774,7 +1466,7 @@ fun MapScreen(
             },
             onSave = { values, _, files ->
                 draw.draft = null
-                addShape(d, values, files)
+                edits.addShape(d, values, files)
             },
             onDelete = null,
             attachments = emptyList(),
@@ -1785,14 +1477,14 @@ fun MapScreen(
         FeatureForm(
             handOut = !team.online,
             title = stringResource(R.string.place_new_point_in, d.layer),
-            fields = formFields(collections[d.layer]),
+            fields = formFields(data.collections[d.layer]),
             properties = d.values,
             coordinates = d.longitude to d.latitude,
             isNew = true,
             onDismiss = { adding.draft = null },
             onSave = { values, at, files ->
                 adding.draft = null
-                add(d.layer, values, at ?: Position(d.longitude, d.latitude, Crs.LONGITUDE_LATITUDE), files)
+                edits.add(d.layer, values, at ?: Position(d.longitude, d.latitude, Crs.LONGITUDE_LATITUDE), files)
             },
             onDelete = null,
             crs = formCrs[d.layer],
@@ -1803,11 +1495,11 @@ fun MapScreen(
     }
     form.selected?.let { (layer, fid) ->
         // A feature that has gone (an undone addition, say) shows no form.
-        val collection = collections[layer]
+        val collection = data.collections[layer]
         val feature = featureOf(collection, fid)
         if (feature != null) {
             val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
-            val look = layers.firstOrNull { it.name() == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }
+            val look = data.layers.firstOrNull { it.name() == layer }?.let { styleOf(it, layerColor(madeIndex(it))) }
             val name = featureName(properties, collection, look?.let { labelField(it, collection) })
             // Without a name, what it is and its number: point, line or area.
             val title = name ?: stringResource(
@@ -1828,11 +1520,11 @@ fun MapScreen(
                 onDismiss = { form.selected = null },
                 onSave = { values, at, files ->
                     form.selected = null
-                    if (values.isNotEmpty() || at != null || files != null) change(layer, fid, values, at, files)
+                    if (values.isNotEmpty() || at != null || files != null) edits.change(layer, fid, values, at, files)
                 },
                 onDelete = {
                     form.selected = null
-                    delete(layer, fid)
+                    edits.delete(layer, fid)
                 },
                 onMove = {
                     form.selected = null
@@ -1914,7 +1606,7 @@ fun MapScreen(
     }
     if (trackNaming) {
         NewLayerDialog(
-            existing = layers.mapNotNull { it.name() },
+            existing = data.layers.mapNotNull { it.name() },
             suggested = stringResource(R.string.layer_default_track),
             onDismiss = { trackNaming = false },
             onCreate = { name, _, _ ->
@@ -1927,8 +1619,8 @@ fun MapScreen(
     trackLayer?.let { layer ->
         val t = ownTrack
         if (t != null) {
-            val fields = formFields(collections[layer])
-            val values = trackValues(layers.firstOrNull { it.name() == layer }, collections[layer], t)
+            val fields = formFields(data.collections[layer])
+            val values = trackValues(data.layers.firstOrNull { it.name() == layer }, data.collections[layer], t)
             FeatureForm(
                 handOut = !team.online,
                 title = stringResource(R.string.track_new_in, layer),
@@ -1979,11 +1671,11 @@ fun MapScreen(
         UnsavedDialog(
             onSave = {
                 leaving = false
-                once { if (act(Editing.SAVE_ALL, NONE)) close() }
+                edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() }
             },
             onDiscard = {
                 leaving = false
-                once { if (act(Editing.DISCARD_ALL, NONE)) close() }
+                edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() }
             },
             onDismiss = { leaving = false },
         )
@@ -1992,7 +1684,7 @@ fun MapScreen(
         AiSheet(
             graph,
             onSettings = { aiModel = true },
-            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { show(it.output.jsonObject) } },
+            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { edits.show(it.output.jsonObject) } },
             onDismiss = { ai = false },
         )
     }
@@ -2003,7 +1695,7 @@ fun MapScreen(
             geometry = null,
             wholeProject = true,
             viewable = true,
-            filtered = layers.any { it.text("filter") != null },
+            filtered = data.layers.any { it.text("filter") != null },
             onPick = { format, inView ->
                 exporting = false
                 if (format == ExportFormat.DXF) dxfInView = inView else export(format.id, inView)
@@ -2014,7 +1706,7 @@ fun MapScreen(
     dxfInView?.let { inView ->
         DxfDialog(
             graph,
-            layers = layers.mapNotNull { it.text("srs") },
+            layers = data.layers.mapNotNull { it.text("srs") },
             near = mapCenter?.let { it.longitude to it.latitude },
             onExport = { drawing ->
                 dxfInView = null
@@ -2034,7 +1726,7 @@ fun MapScreen(
             onDismiss = { exported = null },
         )
     }
-    failure?.let { message -> MessageDialog(message) { failure = null } }
+    data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }
 }
 
@@ -2063,9 +1755,3 @@ private fun JsonObject?.flag(name: String): Boolean = (this?.get(name) as? JsonP
 private fun JsonObject.name(): String? = (this["name"] as? JsonPrimitive)?.contentOrNull
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-
-// GNSS and the map are WGS84, taken as CGCS2000 (ADR 0015).
-private fun point(at: Pair<Double, Double>): JsonObject = buildJsonObject {
-    put("type", "Point")
-    putJsonArray("coordinates") { add(at.first); add(at.second) }
-}
