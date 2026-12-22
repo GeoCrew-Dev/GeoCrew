@@ -1152,6 +1152,7 @@
     <string name="tool_stopping">正在停下…</string>
     <string name="tool_too_late">结果已经在存了，停不下来，马上就好</string>
     <string name="tool_made">新图层：%1$s</string>
+    <string name="tool_open_table">打开属性表</string>
     <string name="tool_done">完成</string>
     <plurals name="tool_left_out">
         <item quantity="other">有 %1$d 个要素没算进去：%2$s</item>

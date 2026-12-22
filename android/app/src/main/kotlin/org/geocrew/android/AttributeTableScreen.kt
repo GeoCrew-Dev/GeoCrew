@@ -178,7 +178,7 @@ private data class Sorting(val column: Int, val ascending: Boolean)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack: () -> Unit, onFeature: (Long) -> Unit) {
+fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack: () -> Unit, onFeature: (Long) -> Unit, onTable: (String) -> Unit, onZoom: (String) -> Unit) {
     var fields by remember { mutableStateOf<List<FormField>>(emptyList()) }
     var rows by remember { mutableStateOf<List<TableRow>?>(null) }
     var sorting by remember { mutableStateOf<Sorting?>(null) }
@@ -564,6 +564,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 loads++
             },
             onDismiss = { extracting = null },
+            onTable = onTable,
+            onZoom = onZoom,
         )
     }
     exportingRows?.let { fids ->
