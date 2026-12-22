@@ -153,6 +153,7 @@ class MapTracksTest {
     fun aTrackGoesIntoTheLinesThatShowTrackLayersFirst() {
         val layers = Json.parseToJsonElement("""{"l": [{"name": "路线", "id": "id-路线"}, {"name": "轨迹", "id": "id-轨迹", "template": "track"}]}""").jsonObject.getValue("l").jsonArray
         val drawables = listOf(layer("野外点", "POINT"), layer("路线", "LINESTRING"), layer("旧轨迹", "LINESTRING", visible = false), layer("轨迹", "LINESTRING"), layer("断层", "MULTILINESTRING"), layer("地块", "POLYGON"))
-        assertEquals(listOf("轨迹", "路线", "断层"), trackLines(layers.map { it.jsonObject }, drawables).map { it.name })
+        // One of multi-part lines takes no single one, as GDAL does not put it there.
+        assertEquals(listOf("轨迹", "路线"), trackLines(layers.map { it.jsonObject }, drawables).map { it.name })
     }
 }
