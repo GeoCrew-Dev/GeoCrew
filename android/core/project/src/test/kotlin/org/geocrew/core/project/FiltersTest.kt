@@ -73,4 +73,16 @@ class FiltersTest {
         assertEquals(emptyList<String>(), Filters.quotedNames("深度 > 1 AND 'x' = 'x'"))
         assertEquals(emptyList<String>(), Filters.quotedNames(""))
     }
+
+    @Test
+    fun aConditionWithNothingToCompareIsNotComplete() {
+        fun complete(op: Filters.Op, value: String, numeric: Boolean = false) = Filters.complete(Filters.Condition("深度", op, value), numeric)
+        for (op in Filters.Op.entries) assertEquals(op == Filters.Op.EMPTY, complete(op, " "), op.name)
+        assertEquals(false, Filters.complete(Filters.Condition("", Filters.Op.EMPTY), false), "no field")
+        assertEquals(true, complete(Filters.Op.GREATER, "D005"))
+        assertEquals(false, complete(Filters.Op.GREATER, "深", numeric = true))
+        assertEquals(false, complete(Filters.Op.EQUALS, "<0.05", numeric = true))
+        assertEquals(true, complete(Filters.Op.LESS, "-1.5", numeric = true))
+        assertEquals(true, complete(Filters.Op.CONTAINS, "2", numeric = true))
+    }
 }

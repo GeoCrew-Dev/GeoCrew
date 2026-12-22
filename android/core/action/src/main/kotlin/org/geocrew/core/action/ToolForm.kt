@@ -140,8 +140,9 @@ data class ToolResult(
 
         /**
          * The result of a tool run with [params] that gave [output]: the
-         * layer it names, or else the name it was asked to make; no count
-         * below one, and no reason with none left out.
+         * layer it names, or else the name it was asked to make, unless it
+         * gave figures and so made none; no count below one, and no reason
+         * with none left out.
          */
         fun of(output: JsonElement?, params: JsonObject): ToolResult {
             val o = output as? JsonObject
@@ -158,7 +159,7 @@ data class ToolResult(
                 value to n
             }
             return ToolResult(
-                text(o, LAYER) ?: text(params, "name"), leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate,
+                text(o, LAYER) ?: text(params, "name").takeIf { figures.isEmpty() }, leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), estimate,
                 figures, common,
             )
         }

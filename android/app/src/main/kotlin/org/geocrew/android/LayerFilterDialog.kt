@@ -70,11 +70,12 @@ fun LayerFilterDialog(layer: LayerInfo, onDismiss: () -> Unit, onSet: (String) -
     fun simpleSql(): String? = conditions.takeIf { c -> c.isNotEmpty() && c.all { it.field.isNotEmpty() } }
         ?.let { Filters.sql(Filters.Simple(it.toList(), all), numbers::contains) }
     val result = if (asText) text.trim() else simpleSql()
+    val ready = asText || conditions.all { Filters.complete(it, it.field in numbers) }
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layer_filter_title, layer.name)) },
         confirmButton = {
-            TextButton(enabled = !result.isNullOrEmpty() && ';' !in result, onClick = { onSet(result.orEmpty()) }) { Text(stringResource(R.string.layer_filter_set)) }
+            TextButton(enabled = ready && !result.isNullOrEmpty() && ';' !in result, onClick = { onSet(result.orEmpty()) }) { Text(stringResource(R.string.layer_filter_set)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         text = {
@@ -111,6 +112,8 @@ fun LayerFilterDialog(layer: LayerInfo, onDismiss: () -> Unit, onSet: (String) -
                                 value = c.value,
                                 onValueChange = { conditions[i] = c.copy(value = it) },
                                 label = { Text(stringResource(R.string.filter_value)) },
+                                // Text where the field holds numbers.
+                                isError = c.value.isNotBlank() && !Filters.complete(c, c.field in numbers),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )

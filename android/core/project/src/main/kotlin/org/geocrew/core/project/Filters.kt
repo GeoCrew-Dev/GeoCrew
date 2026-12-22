@@ -33,6 +33,18 @@ object Filters {
         return simple.conditions.joinToString(if (simple.all) " AND " else " OR ") { c -> condition(c, numeric(c.field)) }
     }
 
+    /**
+     * Whether condition [c] says enough to filter by: a field and, but for
+     * [Op.EMPTY], a value, which has to be a number where the field holds
+     * numbers ([numeric]) and is compared as one. Without, it would let
+     * nothing through and the layer would seem gone.
+     */
+    fun complete(c: Condition, numeric: Boolean): Boolean = c.field.isNotEmpty() && when (c.op) {
+        Op.EMPTY -> true
+        Op.CONTAINS -> c.value.isNotBlank()
+        else -> c.value.isNotBlank() && (!numeric || Numbers.double(c.value) != null)
+    }
+
     private fun condition(c: Condition, numeric: Boolean): String {
         require(c.field.isNotEmpty()) { "a condition needs a field" }
         val f = name(c.field)

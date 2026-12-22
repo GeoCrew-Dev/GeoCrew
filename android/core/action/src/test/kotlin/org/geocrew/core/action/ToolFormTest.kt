@@ -253,6 +253,9 @@ class ToolFormTest {
         // A blank value, a count that is text, a count below one and an entry that is no object are dropped.
         assertEquals(listOf("砂岩" to 2, "泥岩" to 1), r.common)
         assertEquals(emptyList<Pair<String, String>>(), ToolResult.of(null, asked).figures)
+        // A name typed for figures alone names no layer: none was made.
+        val named = Json.parseToJsonElement("""{"layer": "采样点", "name": "岩性数"}""").jsonObject
+        assertNull(ToolResult.of(Json.parseToJsonElement("""{"figures": {"features": "4"}}"""), named).layer)
     }
 
     @Test

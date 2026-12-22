@@ -1787,8 +1787,13 @@ class Project internal constructor(
             ProjectFormat.ROWS_TABLE, ProjectFormat.OUTBOX_TABLE, ProjectFormat.SENDING_TABLE, ProjectFormat.CONFLICTS_TABLE,
             ProjectFormat.SYSTEM_ROWS_TABLE, ProjectFormat.LAYER_SCHEMA_TABLE, ProjectFormat.UPLOADS_TABLE, ProjectFormat.PENDING_ATTACHMENTS_TABLE,
         )) {
-            dataset.sql("DROP TABLE IF EXISTS $table")
+            dropTable(table)
         }
+    }
+
+    // GDAL runs a DROP TABLE itself and fails for a table that is not there, IF EXISTS or not: looked for first.
+    private fun dropTable(table: String) {
+        if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()) dataset.sql("DROP TABLE $table")
     }
 
     /** What the project has to send its workspace, oldest edit first: row id, layer id, field id, value (JSON) and edit time. */
@@ -1989,8 +1994,8 @@ class Project internal constructor(
     /**
      * Deletes from this project's layers every feature but those [keep] names,
      * fids by layer id, with their ties to attachments and the attachments
-     * then held by none; a layer not in [keep] stays whole. For a copy to
-     * export ([Projects.copied]), never the project itself.
+     * then held by none; a layer not in [keep] stays whole. What it kept for
+     * syncing with a team goes too ([unlink]). For a copy to export ([Projects.copied]), never the project itself.
      */
     internal fun keepOnly(keep: Map<String, Set<Long>>) {
         val ds = dataset
@@ -2009,6 +2014,10 @@ class Project internal constructor(
             }
         }
         dropUnheldAttachments(ds, ::has)
+        // The sync's own tables hold values of features left out, those not sent yet and other members'; and part of a
+        // project must never sync as the whole.
+        unlink()
+        dropTable(Keeping.TABLE)
         fixFeatureCounts(ds, layers.map { it.name })
         // SQLite leaves what is deleted in the file's free pages: an exported GeoPackage would still hold it.
         ds.sql("VACUUM")
