@@ -87,7 +87,7 @@ private fun linesAndAreas(project: Project, layer: String): Triple<Project.Layer
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     if ("POINT" in own.geometry?.uppercase().orEmpty()) throw NotLines("$layer holds points")
     own.srs ?: throw NoCrs("$layer does not say its CRS")
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val kept = features.filter { it.geometry != null }
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a geometry")
     return Triple(own, kept, features.size - kept.size)

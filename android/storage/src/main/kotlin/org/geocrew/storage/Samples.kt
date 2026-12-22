@@ -111,7 +111,7 @@ fun sampleLayer(project: Project, layer: String, raster: String, field: String, 
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
     val grid = rasterGrid(found)
     val fields = store.fields.filter { it.type != FieldType.OTHER }

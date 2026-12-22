@@ -151,6 +151,20 @@ internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: S
 private const val VERTEX_BYTES = 16
 
 /**
+ * The features of [layer] a tool works on: the saved ones that its filter
+ * lets through, as the map and an export show it ([LayerFilters.saved]).
+ * Every tool reads each layer it is given by this. Refused when the filter
+ * cannot be used ([BadFilter]) and when it lets none of the layer's features
+ * through ([AnalysisActions.FILTERED_OUT]); a layer with no feature at all
+ * gives none.
+ */
+internal fun savedFeatures(project: Project, layer: String): List<Feature> {
+    val features = LayerFilters.saved(project, layer)
+    if (features.isEmpty() && project.count(layer) > 0) throw NothingToMeasure("the filter of $layer lets no feature through", AnalysisActions.FILTERED_OUT)
+    return features
+}
+
+/**
  * The saved features of layer [own] (in CRS [srs]), those of them with a
  * position ([kept], the others are [leftOut]), and [metric]: a projection in
  * metres centred on the median of their places ([localMetres]).
@@ -168,7 +182,7 @@ internal class Frame(val own: Project.Layer, val srs: String, val features: List
 internal fun frameOf(project: Project, layer: String): Frame {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val places = Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
     // A feature PROJ cannot take to longitude and latitude counts as one with no position.
     val kept = features.zip(places).filter { (_, p) -> Places.positions(p).isNotEmpty() }

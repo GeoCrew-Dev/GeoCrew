@@ -38,7 +38,7 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
     val by = project.layers.firstOrNull { it.name == lines } ?: throw IllegalArgumentException("there is no layer $lines")
     val lineSrs = by.srs ?: throw NoCrs("$lines does not say its CRS")
     val lineStore = project.target(lines).store
-    val lineFeatures = lineStore.features()
+    val lineFeatures = savedFeatures(project, lines)
     val own = lineFeatures.map { f -> f.geometry.takeIf { Shapes.kind(it) == Shapes.LINE } }
     if (own.all { it == null }) throw NoLines("$lines holds no lines")
     val metric = Crs.transform(own, lineSrs, frame.metric)
@@ -101,12 +101,12 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val second = other ?: layer
     val by = project.layers.firstOrNull { it.name == second } ?: throw IllegalArgumentException("there is no layer $second")
     val otherSrs = by.srs ?: throw NoCrs("$second does not say its CRS")
     val otherStore = project.target(second).store
-    val others = if (other == null) features else otherStore.features()
+    val others = if (other == null) features else savedFeatures(project, second)
 
     var notLine = 0
     var empty = 0

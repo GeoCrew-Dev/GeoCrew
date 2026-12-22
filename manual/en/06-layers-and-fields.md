@@ -148,7 +148,7 @@ Once set, the layer's row shows something like **Filter: Lithology is limestone*
 - If you know SQL, tap **Write it as SQL** and write one SQLite condition, such as `"深度" > 10 AND "岩性" <> '灰岩'`. Only one condition, with no semicolons. If it's wrong or uses a field the layer doesn't have, you are told and it isn't saved. Written this way, a text field is compared as text; to compare it as a number, write `CAST("样号" AS REAL) > 5`. A condition not made with the choices above can only be changed as text when you open it again.
 - If a field is renamed or deleted, the old filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
 - You can add and change points while a filter is on. One that doesn't match isn't shown on the map, and a line at the bottom of the screen says so; it has been added, it isn't lost. Point numbers go on from all the layer's features.
-- **The tools under Analysis ignore the filter**: they work on all the saved features of the layer. To work on only some, export what the filter shows as a GeoPackage, then import it.
+- **The tools under Analysis work only on what the filter shows** (saved features). For a tool that takes two layers, both layers' filters count. While a filter can't be used the tool won't run: put it right or clear it first.
 
 ## Style
 
