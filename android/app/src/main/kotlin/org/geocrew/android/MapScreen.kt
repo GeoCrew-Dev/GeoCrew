@@ -13,12 +13,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,35 +26,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddLocationAlt
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.ShareLocation
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,8 +55,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -91,7 +65,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import java.io.File
 import java.io.IOException
 import java.time.Instant
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
@@ -211,14 +184,9 @@ fun MapScreen(
     fun reshapedId(d: Drawing): String? = d.fid?.let { fid -> layers.firstOrNull { it.name() == d.layer }?.let { mapId(mapKey(it), "$fid") } }
     var styleLoads by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(false to false) }
-    var placing by remember { mutableStateOf(false) }
-    // The layer the point being placed goes into.
-    var target by remember { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf(false) }
-    var rememberNew by remember { mutableStateOf(false) }
+    // Adding to the map: the layer it goes into, and a point being placed.
+    val adding = remember { PlacingState() }
     var drawn by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf<Draft?>(null) }
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
@@ -288,8 +256,6 @@ fun MapScreen(
             currentFix(context).also { if (it == null) failure = noFixText }
         }
     }
-    var locating by remember { mutableStateOf(false) }
-    var placingAccuracy by remember { mutableStateOf<Float?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var goingTo by remember { mutableStateOf(false) }
@@ -534,7 +500,7 @@ fun MapScreen(
         map.uiSettings.isAttributionEnabled = false
         map.cameraPosition = graph.cameras[project] ?: CameraPosition.Builder().target(LatLng(35.0, 105.0)).zoom(3.5).build()
         map.addOnMapClickListener { point ->
-            if (placing) return@addOnMapClickListener false
+            if (adding.placing) return@addOnMapClickListener false
             // While drawing, a tap on a vertex picks it (or puts it down), a tap on the middle of a side puts a vertex
             // in there, picked; elsewhere a tap puts the pick down, or with none picked adds a vertex at the end.
             draw.drawing?.let { d ->
@@ -581,7 +547,7 @@ fun MapScreen(
         // A picture for the home screen only once the map has been drawn in full.
         mapView.addOnDidBecomeIdleListener { drawn = true }
         // While a point is being placed, where the crosshair is.
-        map.addOnCameraMoveListener { if (placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
+        map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
         map.setStyle(Style.Builder().fromJson(key?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
             addMapLayers(style, map.cameraPosition.bearing)
             styleLoads++
@@ -754,7 +720,7 @@ fun MapScreen(
     }
 
     fun startDrawing(layer: String, area: Boolean) {
-        placing = false
+        adding.placing = false
         measuring.stop() // one tool at a time
         draw.start(layer, area)
         scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
@@ -773,10 +739,10 @@ fun MapScreen(
 
     fun startPlacing(layer: String) {
         draw.drawing = null
-        target = layer
-        placingAccuracy = null // a fix from before is not where the crosshair is now
+        adding.target = layer
+        adding.accuracy = null // a fix from before is not where the crosshair is now
         measuring.stop() // one tool at a time: placing ends a measurement
-        placing = true
+        adding.placing = true
         scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
     }
 
@@ -860,10 +826,10 @@ fun MapScreen(
         when {
             kept != null -> startAdding(kept)
             drawables.isEmpty() -> {
-                rememberNew = false
-                naming = true
+                adding.rememberNew = false
+                adding.naming = true
             }
-            else -> picking = true
+            else -> adding.picking = true
         }
     }
 
@@ -879,7 +845,7 @@ fun MapScreen(
                 show(made.output.jsonObject)
                 val id = made.output.jsonObject["layers"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.name() == name }
                     ?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
-                if (rememberNew && id != null) projectId?.let { graph.settings.setPlacingLayer(it, id) }
+                if (adding.rememberNew && id != null) projectId?.let { graph.settings.setPlacingLayer(it, id) }
                 when (template) {
                     "field-line" -> startDrawing(name, area = false)
                     "field-polygon" -> startDrawing(name, area = true)
@@ -894,15 +860,15 @@ fun MapScreen(
     // The new point's form comes first: its save adds the point, its cancel leaves
     // none, the QGIS way. The point is named after the last in its layer, D001 and on.
     fun place() = scope.launch {
-        val layer = target ?: return@launch
+        val layer = adding.target ?: return@launch
         val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
-        placing = false
+        adding.placing = false
         val collection = collections[layer]
         val field = nameField(collection)
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
-        draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
+        adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 
     // After adding, the snackbar names the layer and offers to change it: the quick way back from the wrong one.
@@ -1220,7 +1186,7 @@ fun MapScreen(
     // The notification's "end": once the map shows the track's project, and is not in the middle of something else,
     // it asks where the track goes.
     val finishing by graph.tracks.finishing.collectAsStateWithLifecycle()
-    val free = !placing && draw.drawing == null && measuring.mode == null
+    val free = !adding.placing && draw.drawing == null && measuring.mode == null
     LaunchedEffect(finishing, ownTrack != null, free) {
         if (finishing && ownTrack != null && free) {
             graph.tracks.finishTaken()
@@ -1254,7 +1220,7 @@ fun MapScreen(
     }
 
     fun measure(mode: MeasureMode, points: List<LatLng> = emptyList()) {
-        placing = false
+        adding.placing = false
         draw.drawing = null // one tool at a time
         measuring.start(mode, points)
     }
@@ -1262,7 +1228,7 @@ fun MapScreen(
     // A measurement asked for as an action: shown with the measuring tool, as if tapped point by point; its length (m),
     // area (m²) or azimuth (°), or null while a point is being placed or a shape drawn, which it would throw away.
     fun measureShown(mode: MeasureMode, points: List<LatLng>): Double? {
-        if (placing || draw.drawing != null) return null
+        if (adding.placing || draw.drawing != null) return null
         measure(mode, points)
         return when (mode) {
             MeasureMode.DISTANCE -> lengthOf(points)
@@ -1480,10 +1446,10 @@ fun MapScreen(
             MapTool.UNDO -> once { act(ActionRegistry.UNDO, projectScope) }
             MapTool.REDO -> once { act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> if (drawables.isEmpty()) {
-                rememberNew = false
-                naming = true
+                adding.rememberNew = false
+                adding.naming = true
             } else {
-                picking = true
+                adding.picking = true
             }
             MapTool.SHOW_ALL -> showAll()
             MapTool.GO_TO -> goingTo = true
@@ -1536,13 +1502,29 @@ fun MapScreen(
         }
     }
 
+    // The crosshair goes to where the phone is.
+    fun placeAtMe() {
+        if (!adding.locating) {
+            adding.locating = true
+            scope.launch {
+                val fix = locate()
+                adding.locating = false
+                if (fix != null) {
+                    adding.accuracy = fix.accuracy
+                    val map = mapView.awaitMap()
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
+                }
+            }
+        }
+    }
+
     // How a tool shows now.
     val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, history, opened = projectId != null, track = ownTrack) }
 
-    BackHandler(enabled = !placing && draw.drawing == null) { requestLeave() }
+    BackHandler(enabled = !adding.placing && draw.drawing == null) { requestLeave() }
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
     BackHandler(enabled = draw.drawing != null) { draw.back() }
-    BackHandler(enabled = placing) { placing = false }
+    BackHandler(enabled = adding.placing) { adding.placing = false }
 
     // The map runs under the status bar, and imagery is mostly dark: light icons there,
     // whatever the theme; the theme's own come back when the map goes.
@@ -1563,7 +1545,7 @@ fun MapScreen(
                 .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp)
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent))),
         )
-        if (placing || draw.drawing != null) Crosshair(Modifier.align(Alignment.Center))
+        if (adding.placing || draw.drawing != null) Crosshair(Modifier.align(Alignment.Center))
 
         // The buttons keep clear of the system bars and the camera, in either orientation.
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -1574,168 +1556,40 @@ fun MapScreen(
             // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
             val toolColumns = toolbar.chunked(perColumn).take(2)
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.map_leave), onClick = ::requestLeave, solid = true)
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) { Title(project, modified, team.syncShown) }
-                    // Said all the while this phone's position goes to the team.
-                    if (team.sharing) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Rounded.ShareLocation, stringResource(R.string.sharing_position_on), tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RoundButton(
-                        Icons.Rounded.Save, stringResource(R.string.save), onClick = { save() }, solid = true, enabled = modified,
-                        container = if (modified) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        content = if (modified) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { save() })
                 // Clear of the toolbar on the right.
-                Column(Modifier.padding(end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size)) {
-                if (placing) {
-                    Spacer(Modifier.height(8.dp))
-                    PlacingHint(
-                        layer = target.orEmpty(),
-                        center = { draw.center },
-                        onChangeLayer = { picking = true },
-                        locating = locating,
-                        accuracy = placingAccuracy,
-                        onLocate = {
-                            // The crosshair goes to where the phone is.
-                            if (!locating) {
-                                locating = true
-                                scope.launch {
-                                    val fix = locate()
-                                    locating = false
-                                    if (fix != null) {
-                                        placingAccuracy = fix.accuracy
-                                        val map = mapView.awaitMap()
-                                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
-                                    }
-                                }
-                            }
-                        },
-                    )
-                } else if (draw.drawing != null) {
-                    Spacer(Modifier.height(8.dp))
-                    DrawPanel(
-                        drawing = draw.drawing ?: return@Column,
-                        canUndo = draw.history.isNotEmpty(),
-                        onUndo = draw::undo,
-                        onClose = draw::cancel,
-                        onMove = ::moveVertex,
-                        onDelete = draw::deleteVertex,
-                        onUnpick = draw::unpick,
-                    )
-                } else if (measuring.mode != null) {
-                    Spacer(Modifier.height(8.dp))
-                    MeasurePanel(
-                        mode = measuring.mode ?: MeasureMode.DISTANCE,
-                        points = measuring.points,
-                        onUndo = measuring::undo,
-                        onClear = measuring::clear,
-                        onClose = measuring::stop,
-                    )
-                } else if (key == null) {
-                    Spacer(Modifier.height(8.dp))
-                    NoKey(onSettings)
-                }
-                ownTrack?.takeIf { !placing && draw.drawing == null && measuring.mode == null }?.let { t ->
-                    Spacer(Modifier.height(8.dp))
-                    TrackPanel(
-                        t,
-                        onPause = { graph.tracks.pause() },
-                        onResume = ::resumeTrack,
-                        onFinish = ::finishTrack,
-                        onDiscard = { discardingTrack = true },
-                    )
-                }
-                }
+                MapToolPanels(
+                    adding, draw, measuring, ownTrack,
+                    keyed = key != null,
+                    modifier = Modifier.padding(end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
+                    onLocate = ::placeAtMe,
+                    onMoveVertex = ::moveVertex,
+                    onSettings = onSettings,
+                    onPauseTrack = { graph.tracks.pause() },
+                    onResumeTrack = ::resumeTrack,
+                    onFinishTrack = ::finishTrack,
+                    onDiscardTrack = { discardingTrack = true },
+                )
             }
 
             Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
                 MapToolbar(toolColumns, stateOf, ::runTool)
             }
 
-            // As tall in every mode as the place button, so the buttons beside it stay where they are when it changes.
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).height(72.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (placing) {
-                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = { placing = false }, size = 56.dp, solid = true)
-                    // The content form: the icon-and-text form hides its text from screen readers.
-                    ExtendedFloatingActionButton(
-                        onClick = { place() },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(Icons.Rounded.Check, null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.place_here))
+            MapBottomButtons(
+                adding, draw, opened = projectId != null, modifier = Modifier.align(Alignment.BottomCenter),
+                onPlace = { place() },
+                onAddVertex = {
+                    scope.launch {
+                        val at = draw.snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+                        draw.addVertex(at)
                     }
-                    Spacer(Modifier.size(56.dp)) // keeps the confirm button in the middle
-                } else if (draw.drawing?.moving == true) {
-                    // Moving a vertex: put it at the crosshair, or leave it where it was.
-                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = draw::stopMoving, size = 56.dp, solid = true)
-                    ExtendedFloatingActionButton(
-                        onClick = draw::putVertex,
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(Icons.Rounded.Check, null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.draw_put_here))
-                    }
-                    Spacer(Modifier.size(56.dp)) // keeps the button in the middle
-                } else if (draw.drawing != null) {
-                    val d = draw.drawing
-                    RoundButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = draw::cancel, size = 56.dp, solid = true)
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            scope.launch {
-                                val at = draw.snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
-                                draw.addVertex(at)
-                            }
-                        },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(Icons.Rounded.Add, null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(stringResource(R.string.draw_add_vertex))
-                    }
-                    RoundButton(
-                        Icons.Rounded.Check, stringResource(R.string.draw_finish),
-                        onClick = {
-                            val done = draw.drawing
-                            draw.drawing = null
-                            if (done?.fid != null) reshape(done) else draw.draft = done
-                        },
-                        size = 56.dp, solid = true, enabled = d?.complete == true,
-                        container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                } else {
-                    RoundButton(
-                        Icons.Rounded.Menu, stringResource(R.string.map_menu), onClick = { menu = true },
-                        size = 56.dp, solid = true, container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    )
-                    RoundButton(
-                        Icons.Rounded.AddLocationAlt, stringResource(R.string.map_place), onClick = ::requestPlace,
-                        size = 72.dp, solid = true, container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary,
-                        enabled = projectId != null,
-                    )
-                    RoundButton(
-                        Icons.Rounded.AutoAwesome, stringResource(R.string.map_ai), onClick = { ai = true },
-                        size = 56.dp, solid = true, container = MaterialTheme.colorScheme.tertiaryContainer,
-                        content = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                }
-            }
+                },
+                onReshaped = { reshape(it) },
+                onMenu = { menu = true },
+                onAdd = ::requestPlace,
+                onAi = { ai = true },
+            )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
             if (key != null) {
                 Text(
@@ -1749,7 +1603,7 @@ fun MapScreen(
     }
 
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
-    profile?.takeIf { !placing && draw.drawing == null }?.let { layer ->
+    profile?.takeIf { !adding.placing && draw.drawing == null }?.let { layer ->
         ProfilePanel(
             mapView, layer, collections[layer],
             folder = File(graph.root, Projects.EXPORTS).takeUnless { team.online },
@@ -1829,26 +1683,26 @@ fun MapScreen(
             },
         )
     }
-    if (picking) {
+    if (adding.picking) {
         LayerPicker(
             title = stringResource(R.string.pick_layer_title),
             layers = drawables.filter { it.visible },
             onPick = { layer, remember ->
-                picking = false
+                adding.picking = false
                 if (remember) projectId?.let { graph.settings.setPlacingLayer(it, layer.id) }
                 startAdding(layer)
             },
             onNew = { remember ->
-                picking = false
-                rememberNew = remember
-                naming = true
+                adding.picking = false
+                adding.rememberNew = remember
+                adding.naming = true
             },
-            onDismiss = { picking = false },
+            onDismiss = { adding.picking = false },
             kind = graph.settings.addKind,
             onKind = graph.settings::changeAddKind,
             entries = addEntries(graph.settings.addKind),
             onPickEntry = { entry, remember ->
-                picking = false
+                adding.picking = false
                 pickEntry(entry, graph.settings.addKind, remember)
             },
         )
@@ -1891,13 +1745,13 @@ fun MapScreen(
             onDismiss = { form.dropping = null },
         )
     }
-    if (naming) {
+    if (adding.naming) {
         NewLayerDialog(
             existing = layers.mapNotNull { it.name() },
             suggested = suggestedLayer,
-            onDismiss = { naming = false },
+            onDismiss = { adding.naming = false },
             onCreate = { name, srs, template ->
-                naming = false
+                adding.naming = false
                 createLayer(name, srs, template)
             },
             graph = graph,
@@ -1927,7 +1781,7 @@ fun MapScreen(
             importFile = { importAttachment(context, graph, it) },
         )
     }
-    draft?.let { d ->
+    adding.draft?.let { d ->
         FeatureForm(
             handOut = !team.online,
             title = stringResource(R.string.place_new_point_in, d.layer),
@@ -1935,9 +1789,9 @@ fun MapScreen(
             properties = d.values,
             coordinates = d.longitude to d.latitude,
             isNew = true,
-            onDismiss = { draft = null },
+            onDismiss = { adding.draft = null },
             onSave = { values, at, files ->
-                draft = null
+                adding.draft = null
                 add(d.layer, values, at ?: Position(d.longitude, d.latitude, Crs.LONGITUDE_LATITUDE), files)
             },
             onDelete = null,
@@ -2065,7 +1919,7 @@ fun MapScreen(
             onDismiss = { trackNaming = false },
             onCreate = { name, _, _ ->
                 trackNaming = false
-                rememberNew = false // a track layer never becomes the layer points go into
+                adding.rememberNew = false // a track layer never becomes the layer points go into
                 createLayer(name, null, Templates.TRACK.id)
             },
         )
@@ -2184,9 +2038,6 @@ fun MapScreen(
     team.gone?.let { message -> MessageDialog(message, onBack) }
 }
 
-/** A point about to be added: its layer, where it goes and its first values. The form's save adds it. */
-private data class Draft(val layer: String, val longitude: Double, val latitude: Double, val values: JsonObject)
-
 // What turns this phone's shared position off for the team (protocol v1 10.3).
 private const val STOP_SHARING = """{"type":"position_stop"}"""
 
@@ -2198,103 +2049,11 @@ private const val BASEMAP_BLINK_MS = 120L
 
 private const val EMPTY_COLLECTION = """{"type":"FeatureCollection","features":[]}"""
 
-/** The project's name, and whether it has edits to save or is being synced; fixed and opaque. */
-@Composable
-private fun Title(project: String, modified: Boolean, syncing: Boolean) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
-        Row(Modifier.height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                project,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (modified || syncing) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(if (modified) R.string.map_unsaved_short else R.string.map_syncing_short),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (modified) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-/** What to do while placing a point, and where the crosshair is. */
-@Composable
-private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () -> Unit, locating: Boolean, accuracy: Float?, onLocate: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 3.dp,
-        modifier = Modifier.widthIn(max = 560.dp),
-    ) {
-        // Each control beside what it is about: the change of layer by the layer's name, "my position" by the
-        // coordinates, which go one to a line, label and value together.
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
-            Icon(Icons.Rounded.OpenWith, null, modifier = Modifier.padding(top = 12.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Which layer the point goes into, so it does not land in the wrong one.
-                    Text(stringResource(R.string.place_into, layer), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onChangeLayer) { Text(stringResource(R.string.place_change_layer)) }
-                }
-                Text(stringResource(R.string.place_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        center()?.let {
-                            for (line in listOf(
-                                stringResource(R.string.place_longitude, DEGREES.format(Locale.ROOT, it.longitude)),
-                                stringResource(R.string.place_latitude, DEGREES.format(Locale.ROOT, it.latitude)),
-                            )) {
-                                Text(line, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(onClick = onLocate, enabled = !locating) {
-                            if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.MyLocation, stringResource(R.string.my_position))
-                        }
-                        accuracy?.let { Text(String.format(Locale.ROOT, "±%.0f m", it), style = MaterialTheme.typography.labelSmall) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** No basemap without the user's Tianditu key: where to set it. */
-@Composable
-private fun NoKey(onSettings: () -> Unit) {
-    // A colour with alpha matches no theme colour, so the text colour is given: it would be black on dark.
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = TRANSLUCENT),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 1.dp,
-        modifier = Modifier.widthIn(max = 560.dp),
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Key, null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.map_no_key), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onSettings) { Text(stringResource(R.string.map_set_key)) }
-        }
-    }
-}
-
 private val NONE = JsonObject(emptyMap())
 
 // The toolbar's place: below the title row, above the bottom buttons.
 private val TOOLBAR_TOP = 76.dp
 private val TOOLBAR_BOTTOM = 100.dp
-
-private const val DEGREES = "%.7f"
 
 // How long leaving waits for the map's picture.
 private const val THUMBNAIL_WAIT_MS = 2_000L
