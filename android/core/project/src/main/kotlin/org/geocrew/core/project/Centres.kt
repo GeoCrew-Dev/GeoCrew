@@ -12,10 +12,12 @@ import org.geocrew.core.project.Shapes.Xy
  * several kinds goes by its areas, else its lines.
  */
 object Centres {
-    // Twice the signed area of a ring, by the shoelace formula.
+    // Twice the signed area of a closed ring, by the shoelace formula: about its first point, as centimetres are lost
+    // among coordinates of millions of metres, or of a hundred degrees.
     private fun twiceArea(ring: List<Xy>): Double {
+        val o = ring.first()
         var sum = 0.0
-        for (i in 0 until ring.size - 1) sum += ring[i].x * ring[i + 1].y - ring[i + 1].x * ring[i].y
+        for (i in 0 until ring.size - 1) sum += (ring[i].x - o.x) * (ring[i + 1].y - o.y) - (ring[i + 1].x - o.x) * (ring[i].y - o.y)
         return sum
     }
 
