@@ -67,7 +67,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -79,6 +81,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.project.LongWork
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
@@ -128,6 +131,9 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         project = ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
     }
     val snackbar = remember { SnackbarHostState() }
+    // The zip being made or taken out, by which action, and which of how many files it is at.
+    var packing by remember { mutableStateOf<Pair<LongWork, String>?>(null) }
+    var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val texts = FileTexts(
         taken = stringResource(R.string.files_name_taken),
         busy = stringResource(R.string.files_busy),
@@ -141,6 +147,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         noCrs = stringResource(R.string.raster_no_crs),
         unreadable = stringResource(R.string.files_cannot_read),
         tooLarge = stringResource(R.string.files_unzip_too_large),
+        packing = stringResource(R.string.files_packing),
+        changed = stringResource(R.string.files_changed),
     )
     val addedText = stringResource(R.string.files_added_to)
     val importedText = stringResource(R.string.files_imported_to)
@@ -211,9 +219,21 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     fun act(action: String, params: JsonObject, then: () -> Unit = {}) = actOn(action, listOf(params), then)
 
     // Zips [entries] into one zip beside them, or unzips [entries]' one zip into a folder beside it, then says what came of it.
+    // While it runs, a dialog says how far it is and can stop it; stopped, nothing of it is left and nothing is said.
     fun pack(action: String, params: JsonObject, said: String) = scope.launch {
-        val outcome = graph.invoke(action, params)
+        if (packing != null) return@launch
+        progress = null
+        val work = LongWork { at, of -> progress = at to of }
+        packing = work to action
+        val outcome = try {
+            withContext(LongWork.current.asContextElement(work)) { graph.invoke(action, params) }
+        } catch (_: LongWork.Stopped) {
+            null
+        } finally {
+            packing = null
+        }
         loads++
+        if (outcome == null) return@launch
         if (outcome !is Outcome.Done) {
             failure = texts.of(outcome)
             return@launch
@@ -475,6 +495,9 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         }
     }
 
+    packing?.let { (work, action) ->
+        PackingDialog(stringResource(if (action == FileActions.ZIP) R.string.files_zipping else R.string.files_unzipping), work, progress)
+    }
     chosen?.let { entry ->
         FileSheet(
             entry = entry,

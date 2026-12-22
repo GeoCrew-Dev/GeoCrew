@@ -63,6 +63,8 @@ A zip is unpacked into a new folder of the same name next to it. If a folder of 
 - Files whose names would put them outside that folder are not unpacked. Afterwards you see **n files have names that aren't safe and weren't unzipped**.
 - If what comes out is too big (less than 200 MB would be left on the phone) or holds more than 20,000 files, nothing is unpacked and you see **Too large or too many files to unzip on this phone**. If this only shows partway through, the part already unpacked is deleted.
 
+With many or large files, zipping and unzipping take a while: the screen says **Zipping** or **Unzipping** and which file it is at. Tap **Cancel** to stop; nothing half done is left behind. Syncing and track recording go on meanwhile. If files change while they are being zipped, no zip is made and you see **Files changed while they were being zipped, so no zip was made. Zip them again**.
+
 ### Picking several
 
 1. Long-press a file to start picking.

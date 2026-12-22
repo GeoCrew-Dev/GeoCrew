@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.Calendar
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -107,6 +108,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.project.LongWork
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
@@ -139,11 +141,15 @@ internal class FileTexts(
     val noCrs: String,
     val unreadable: String,
     val tooLarge: String,
+    val packing: String,
+    val changed: String,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
         is Outcome.Failed -> when (outcome.code) {
             FileActions.EXISTS -> taken
             FileActions.TOO_LARGE -> tooLarge
+            FileActions.PACKING -> packing
+            FileActions.CHANGED -> changed
             FileActions.BUSY -> busy
             FileActions.PROTECTED -> protected
             FileActions.INSIDE -> inside
@@ -157,6 +163,42 @@ internal class FileTexts(
         }
         else -> failed.of(outcome)
     }
+}
+
+/**
+ * While [work] zips or unzips: [title] says which, with which of how many
+ * files it is at ([progress]), and a button that stops it. Not shown for one
+ * done at once.
+ */
+@Composable
+internal fun PackingDialog(title: String, work: LongWork, progress: Pair<Int, Int>?) {
+    var slow by remember(work) { mutableStateOf(false) }
+    // What asking it to stop came to: it will, or it is too late; null when not asked.
+    var stopping by remember(work) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(work) {
+        delay(400)
+        slow = true
+    }
+    if (!slow) return
+    AppDialog(
+        onDismissRequest = {},
+        title = { Text(title) },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator()
+                Text(
+                    when (stopping) {
+                        true -> stringResource(R.string.tool_stopping)
+                        false -> stringResource(R.string.tool_too_late)
+                        null -> progress?.let { (at, of) -> stringResource(R.string.tool_progress, at, of) } ?: stringResource(R.string.files_packing_begins)
+                    },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = stopping == null, onClick = { stopping = work.stop() }) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 internal fun listingOf(o: JsonObject): Listing = Listing(

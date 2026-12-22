@@ -383,6 +383,11 @@
     <string name="files_unzip">Unzip</string>
     <string name="files_zipped">Zipped as “%1$s”</string>
     <string name="files_unzipped">Unzipped into “%1$s”</string>
+    <string name="files_zipping">Zipping</string>
+    <string name="files_unzipping">Unzipping</string>
+    <string name="files_packing_begins">Getting ready…</string>
+    <string name="files_packing">These files are being zipped or unzipped. Wait until that is done</string>
+    <string name="files_changed">Files changed while they were being zipped, so no zip was made. Zip them again</string>
     <string name="files_unzip_too_large">Too large or too many files to unzip on this phone</string>
     <plurals name="files_unzip_skipped">
         <item quantity="one">%d file has a name that isn\'t safe and wasn\'t unzipped</item>

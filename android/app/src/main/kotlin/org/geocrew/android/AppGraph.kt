@@ -26,6 +26,8 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.files.PackWatch
+import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.ChatActions
@@ -164,7 +166,13 @@ class AppGraph(private val app: Application) {
         @Suppress("DEPRECATION") // with all-files access the shared storage is read by path
         val storage = { if (hasAllFilesAccess) Environment.getExternalStorageDirectory() else folder }
         // Files are probed in a process of their own (ADR 0003).
-        FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }).actions.forEach(registry::register)
+        val watch = object : PackWatch {
+            override fun at(index: Int, of: Int) = LongWork.at(index, of)
+
+            override fun last() = LongWork.last()
+        }
+        FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
+            .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first.
         RasterActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
