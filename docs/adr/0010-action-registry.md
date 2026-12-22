@@ -46,6 +46,8 @@
 
 2026-12-22 补充：内存不够（`OutOfMemoryError`）也算动作自己的失败，失败码 `out_of_memory`，应用接着用；别的 `Error` 是程序的毛病，照旧抛出去，取消（`CancellationException`）也照旧。写工程文件都走公用的 `transaction { }`，不管抛出什么都先退回再抛，所以失败的动作不会留下没提交的事务。
 
+2026-12-22 再补充：分析工具跑到一半能停。叫它停的人不取消协程，而是给这次运行一个 `LongWork`（`core:project`，跟着线程走），工具在循环里看一眼，要停就抛 `LongWork.Stopped`（一种 `CancellationException`），注册表照旧往外抛、放开锁。结果开始存进工程之前看最后一次（`LongWork.last()`，在 `takeMade` 里），过了这一步就停不了，所以要么有完整的图层，要么什么都没有。不直接取消协程，是因为动作刚做完时取消，协程照样报"取消了"，图层却已经在了。
+
 ## 相关
 
 - [ADR 0003](0003-gis-engine.md)

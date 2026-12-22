@@ -14,6 +14,7 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Planes
 import org.geocrew.core.project.Shapes
 
@@ -42,6 +43,7 @@ fun foldAxisLayer(project: Project, layer: String, dipDirection: String, dip: St
     val names = listOf(field("count", "个数"), field("trend", "枢纽倾伏向"), field("plunge", "枢纽倾伏角"))
     var oneLimb = 0
     val rows = g.groups.mapNotNull { (key, members) ->
+        LongWork.check()
         val axis = Planes.foldAxis(members.map { it.second }).first
         if (axis == null) { oneLimb += members.size; return@mapNotNull null }
         val values: List<JsonElement> = listOf(JsonPrimitive(members.size), JsonPrimitive(axis.trend), JsonPrimitive(axis.plunge))

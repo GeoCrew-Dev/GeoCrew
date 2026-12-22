@@ -8,6 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Shapes
 
 /** The most points a profile reads at once: each reads up to four pixels. */
@@ -47,6 +48,7 @@ fun profileLayer(project: Project, layer: String, raster: String, metres: Double
     val added = Shapes.freeName(field.ifBlank { raster }, taken)
     val places = ArrayList<Triple<Int, DoubleArray, Double>>()
     parts.forEachIndexed { k, (i, own, metric) ->
+        LongWork.check()
         val marks = Along.every(totals[k], metres, MAX_PROFILE_POINTS.toLong()) ?: throw TooManyPoints(MAX_PROFILE_POINTS + 1, MAX_PROFILE_POINTS)
         for (d in marks) Along.at(own, metric, d)?.let { places += Triple(i, it, d) }
     }

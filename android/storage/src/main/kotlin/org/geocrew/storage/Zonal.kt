@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
@@ -53,6 +54,7 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     // The pixels whose middles each area holds, on the raster's grid, and their figures as they are read.
     val runs = PixelRuns()
     Crs.transform(areas.map { it.geometry }, srs, grid.wkt).forEachIndexed { i, moved ->
+        LongWork.check()
         Pixels.within(grid.transform, grid.width, grid.height, Shapes.areas(moved)) { line, from, to ->
             runs.add(i, line, from, to)
             if (runs.size > MAX_ZONE_PIXELS) throw TooManyPixels(runs.size)

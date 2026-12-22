@@ -16,10 +16,11 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.project.Planes
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapChecked
 
 /** The planes of fields [dipDirection] and [dip] of [features] (numbers, or text that reads as one), null where they make none ([Planes.of]: a level bed needs no direction). */
 internal fun planesOf(features: List<Feature>, dipDirection: String, dip: String): List<Planes.Plane?> =
-    features.map { Planes.of(numberOf(it.properties[dipDirection]), numberOf(it.properties[dip])) }
+    features.mapChecked { Planes.of(numberOf(it.properties[dipDirection]), numberOf(it.properties[dip])) }
 
 internal fun needFields(store: LayerStore, layer: String, vararg names: String?) {
     for (n in names) if (n != null && store.fields.none { it.name == n }) throw MissingField("$layer has no field $n")

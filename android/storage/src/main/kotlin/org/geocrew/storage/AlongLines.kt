@@ -9,6 +9,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
 
@@ -52,7 +53,10 @@ fun pointsAlongLayer(project: Project, layer: String, metres: Double, name: Stri
     val names = fields.map { it.name }.toSet()
     val chainage = chainageField(fields)
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
-    for ((i, own, metric) in lineParts(frame)) {
+    val parts = lineParts(frame)
+    for ((k, part) in parts.withIndex()) {
+        LongWork.at(k, parts.size)
+        val (i, own, metric) = part
         val total = Along.cumulative(metric).last()
         val marks = Along.every(total, metres, Limits.FEATURES - rows.size) ?: throw TooManyVertices(rows.size + (total / metres).toLong())
         val values = frame.kept[i].properties.filterKeys { it in names }
@@ -84,7 +88,10 @@ fun pointAtChainageLayer(project: Project, layer: String, metres: Double, name: 
     val chainage = chainageField(fields)
     var short = 0
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
-    for ((i, own, metric) in lineParts(frame)) {
+    val parts = lineParts(frame)
+    for ((k, part) in parts.withIndex()) {
+        LongWork.at(k, parts.size)
+        val (i, own, metric) = part
         val p = Along.at(own, metric, metres) ?: run { short++; null } ?: continue
         rows += pointAt(p) to (frame.kept[i].properties.filterKeys { it in names } + (chainage to JsonPrimitive(metres)))
     }

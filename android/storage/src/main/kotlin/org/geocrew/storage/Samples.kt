@@ -16,7 +16,6 @@ import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Xy
-import org.geocrew.nativelib.GeoCrewNative
 
 /** How many places one run of GDAL reads: a long list goes in several runs. */
 private const val SAMPLES_AT_ONCE = 500
@@ -50,7 +49,7 @@ internal class RasterGrid(
 
 /** The pixels of [raster] as its file says. Throws [NoCrs] when the raster does not say where it is. */
 internal fun rasterGrid(raster: Project.Raster): RasterGrid {
-    val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("raster", "info", "--format", "json", raster.file.path))).jsonObject
+    val info = Json.parseToJsonElement(gdal(arrayOf("raster", "info", "--format", "json", raster.file.path))).jsonObject
     val wkt = ((info["coordinateSystem"] as? JsonObject)?.get("wkt") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         ?: throw NoCrs("${raster.name} does not say its CRS")
     val transform = (info["geoTransform"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
@@ -83,7 +82,7 @@ internal fun singleReads(raster: Project.Raster, grid: RasterGrid, pixels: List<
         val args = arrayOf("raster", "pixel-info") +
             batch.map { i -> pixels[i].let { (column, line) -> "--position=${column + 0.5},${line + 0.5}" } } +
             arrayOf(raster.file.path)
-        val read = pixelValues(GeoCrewNative.run(args), grid.noData)
+        val read = pixelValues(gdal(args), grid.noData)
         batch.forEachIndexed { k, i -> values[i] = read.getOrNull(k) }
     }
     return values.toList()

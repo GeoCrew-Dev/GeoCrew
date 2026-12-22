@@ -8,6 +8,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Idw
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /** The most samples times points an interpolation weighs at once. */
 const val MAX_IDW_PAIRS = 5_000_000L
@@ -68,7 +69,7 @@ fun idwLayer(project: Project, layer: String, samples: String, field: String, po
         sampleAt[i]?.let { Triple(it.x, it.y, numberOf(sampled[i].properties[field])!!) }
     }
     val pointAt = metres(points.map { Shapes.points(it.geometry).firstOrNull() }, srs)
-    val values = pointAt.map { p -> p?.let { Idw.at(weighed, it.x, it.y, power) } }
+    val values = pointAt.mapCounted { _, p -> p?.let { Idw.at(weighed, it.x, it.y, power) } }
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()

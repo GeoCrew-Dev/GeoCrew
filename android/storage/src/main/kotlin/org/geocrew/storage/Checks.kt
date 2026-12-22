@@ -12,7 +12,6 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Shapes
-import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
 /** A failure: every checked line and area of a layer is valid, so there is no problem to mark. */
@@ -112,7 +111,7 @@ fun checkGeometryLayer(project: Project, layer: String, name: String): Made {
     val made = File.createTempFile("geocrew-check", ".gpkg").also { it.delete() }
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
-        GeoCrewNative.run(checkArgs(work, fields.map { it.name }, made, "made"))
+        gdal(checkArgs(work, fields.map { it.name }, made, "made"))
         val problems = if (!made.exists()) emptyList() else VectorDataset.open(made.path, update = false, wal = false).use { ds ->
             Json.decodeFromString(ListSerializer(Feature.serializer()), ds.features("made"))
         }
@@ -144,7 +143,7 @@ fun repairGeometryLayer(project: Project, layer: String, name: String): Made {
     val made = File.createTempFile("geocrew-valid", ".gpkg").also { it.delete() }
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
-        GeoCrewNative.run(makeValidArgs(work, made, "made"))
+        gdal(makeValidArgs(work, made, "made"))
         val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
         return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
     } finally {

@@ -5,8 +5,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.PixelRuns
-import org.geocrew.nativelib.GeoCrewNative
 
 /** The most pixels [readWindow] reads at once: eight megabytes of numbers. */
 const val MAX_BLOCK_PIXELS = 1_000_000
@@ -41,13 +41,14 @@ internal fun readWindow(raster: Project.Raster, grid: RasterGrid, column: Int, l
                 """<DstRect xOff="0" yOff="0" xSize="$width" ySize="$height"/></SimpleSource></VRTRasterBand></VRTDataset>""",
         )
         val out = File(folder, "block.img")
-        GeoCrewNative.run(arrayOf("raster", "convert", "--of", "ENVI", vrt.path, out.path))
+        gdal(arrayOf("raster", "convert", "--of", "ENVI", vrt.path, out.path))
         if (out.length() != 8L * width * height) throw IOException("${raster.name}: ${out.length()} bytes for $width by $height pixels")
         val values = DoubleArray(width * height)
         val row = ByteArray(8 * width)
         val numbers = ByteBuffer.wrap(row).order(ByteOrder.LITTLE_ENDIAN).asDoubleBuffer()
         out.inputStream().use { file ->
             for (l in 0 until height) {
+                LongWork.check()
                 var read = 0
                 while (read < row.size) {
                     val n = file.read(row, read, row.size - read)
@@ -91,7 +92,9 @@ internal fun readRuns(raster: Project.Raster, grid: RasterGrid, runs: PixelRuns,
         }
         singles.clear()
     }
-    for (square in runs.squares) {
+    val squares = runs.squares
+    for ((k, square) in squares.withIndex()) {
+        LongWork.at(k, squares.size)
         if (!square.asBlock) {
             singles += square
             if (singles.sumOf { it.size } >= SINGLES_AT_ONCE) readSingles()

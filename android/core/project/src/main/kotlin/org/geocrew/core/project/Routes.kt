@@ -39,7 +39,9 @@ class Routes(private val heights: DoubleArray, private val width: Int, private v
         queued = 0
         best[start] = 0.0
         push(start)
+        var steps = 0
         while (queued > 0) {
+            if (steps++ % LOOK_EVERY == 0) LongWork.check()
             val at = pop()
             if (at == end) break
             val time = best[at]
@@ -119,6 +121,9 @@ class Routes(private val heights: DoubleArray, private val width: Int, private v
     companion object {
         /** The memory a pixel takes: its height, its minutes, its two places in the queue and where it is come to from. */
         const val BYTES_A_PIXEL = 8 + 8 + 4 + 4 + 1
+
+        // How many pixels to go on from between two looks at whether to stop.
+        private const val LOOK_EVERY = 1024
 
         private val ACROSS = intArrayOf(-1, 0, 1, -1, 1, -1, 0, 1)
         private val DOWN = intArrayOf(-1, -1, -1, 0, 0, 1, 1, 1)
