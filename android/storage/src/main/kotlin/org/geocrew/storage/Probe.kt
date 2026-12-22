@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -97,10 +98,16 @@ object Probe {
      * (as crs.describe gives it, or null), "pixel": [x, y] in the CRS's unit,
      * "extent": [west, south, east, north] in WGS84}. Vector data: {"kind":
      * "vector", "driver", "format", "layers": [{"name", "geometry", "features",
-     * "crs"}]}. Runs in the probe's process; throws when GDAL cannot read it.
+     * "crs"}]}. A KMZ is read through the KML in it, as this GDAL opens no KMZ.
+     * Runs in the probe's process; throws when GDAL cannot read it.
      */
     internal fun summarize(path: String): JsonObject {
-        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("info", "--format", "json", ImportActions.gdalPath(java.io.File(path))))).jsonObject
+        val file = File(path)
+        return if (KmzPhotos.isKmz(file)) KmzPhotos.withKml(file) { _, _, kml, _ -> read(kml) } else read(file)
+    }
+
+    private fun read(file: File): JsonObject {
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("info", "--format", "json", ImportActions.gdalPath(file)))).jsonObject
         val bands = info["bands"] as? JsonArray
         return buildJsonObject {
             put("driver", info.text("driverShortName"))

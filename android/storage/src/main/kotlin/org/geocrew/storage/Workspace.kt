@@ -260,7 +260,7 @@ class Workspace(private val projects: Projects) {
                 exports.export(p, format, layer, language)
             }
             val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
-            val file = if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, write)
+            val file = if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ, block = write)
             ActionResult.Done(
                 buildJsonObject {
                     put("path", file.path)
