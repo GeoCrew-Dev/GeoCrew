@@ -80,10 +80,11 @@ object Rings {
      * The closed lines of [geometry] (last position its first, at least four
      * positions, some area) as areas: a ring that lies inside another is a
      * hole in it, and one inside that hole an area of its own again, so the
-     * [edges] of an area come back as that area. Where a ring lies inside, it
-     * is told by the middle of its first piece, which is inside or outside a
-     * ring it does not cross. Lines that are not closed are counted in
-     * [Made.open]; a closed line of no area is left out without counting.
+     * [edges] of an area come back as that area. Whether a ring lies inside
+     * another is told by a place inside it ([Centres.inside]), not by one on
+     * it, which two rings side by side may share. Lines that are not closed
+     * are counted in [Made.open]; a closed line of no area is left out
+     * without counting.
      */
     fun areas(geometry: JsonObject?): Made {
         val lines = linesOf(geometry)
@@ -106,7 +107,7 @@ object Rings {
         val parent = IntArray(order.size) { -1 }
         for (i in order.indices) {
             val ring = order[i].second
-            val probe = (ring[0].first + ring[1].first) / 2 to (ring[0].second + ring[1].second) / 2
+            val probe = Centres.inside(listOf(listOf(ring.map { (x, y) -> Shapes.Xy(x, y) })))?.let { it.x to it.y } ?: ring[0]
             for (k in 0 until i) {
                 if (inside(probe, order[k].second) && (parent[i] == -1 || depth[k] >= depth[parent[i]])) parent[i] = k
             }

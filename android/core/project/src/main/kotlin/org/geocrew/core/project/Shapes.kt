@@ -65,7 +65,7 @@ object Shapes {
             "MultiPolygon" -> (geometry!!["coordinates"] as? JsonArray).orEmpty().map { rings(it) }
             "GeometryCollection" -> members(geometry!!).flatMap { areas(it) }
             else -> emptyList()
-        }.filter { it.isNotEmpty() && it[0].isNotEmpty() }
+        }.filter { it.isNotEmpty() && it[0].isNotEmpty() }.map { rings -> rings.filter { it.isNotEmpty() } }
     }
 
     /** What [geometry] is, single or multi-part: [POINT], [LINE] or [AREA]; null for none, a collection or anything else. */
@@ -98,9 +98,16 @@ object Shapes {
      * edge may fall either way. [box], when given, is the areas' box, looked
      * at first, so a point far off is not counted round every ring.
      */
-    fun inArea(p: Xy, geometry: JsonObject?, box: Box? = null): Boolean {
+    fun inArea(p: Xy, geometry: JsonObject?, box: Box? = null): Boolean =
+        (box == null || box.contains(p)) && inAreas(p, areas(geometry))
+
+    /**
+     * [inArea] for areas already read from their geometry ([areas]), so that
+     * asking it of many places reads the geometry once.
+     */
+    fun inAreas(p: Xy, areas: List<List<List<Xy>>>, box: Box? = null): Boolean {
         if (box != null && !box.contains(p)) return false
-        return areas(geometry).any { rings ->
+        return areas.any { rings ->
             var inside = false
             for (ring in rings) {
                 if (ring.size < 3) continue
