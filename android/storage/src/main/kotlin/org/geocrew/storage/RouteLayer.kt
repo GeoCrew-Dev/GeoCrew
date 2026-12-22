@@ -13,6 +13,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Routes
@@ -105,6 +106,7 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
 
         val routes = Routes(heights, width, dx, dy)
         for (k in legs) {
+            LongWork.at(k - 1, legs.size)
             val a = cells[k - 1]
             val b = cells[k]
             if (a == null || b == null) { off++; continue }

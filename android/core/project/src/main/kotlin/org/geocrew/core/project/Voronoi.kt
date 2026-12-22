@@ -55,8 +55,8 @@ object Voronoi {
         val firstAt = HashMap<Xy, Int>()
         points.forEachIndexed { i, p -> firstAt.putIfAbsent(p, i) }
         val distinct = firstAt.keys.toList()
-        return points.mapIndexed { i, p ->
-            if (firstAt[p] != i) return@mapIndexed null
+        return points.mapCounted { i, p ->
+            if (firstAt[p] != i) return@mapCounted null
             var ring = listOf(Xy(box.minX, box.minY), Xy(box.maxX, box.minY), Xy(box.maxX, box.maxY), Xy(box.minX, box.maxY))
             // Nearest others first, so the cell shrinks fast and later cuts are short.
             val order = distinct.sortedBy { (it.x - p.x) * (it.x - p.x) + (it.y - p.y) * (it.y - p.y) }

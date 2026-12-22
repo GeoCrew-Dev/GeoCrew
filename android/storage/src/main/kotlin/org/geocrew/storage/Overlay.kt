@@ -8,7 +8,6 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
-import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
 /** A failure: the layer to clip by holds no areas. */
@@ -67,7 +66,7 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
         copyOut(project, by, areas.map { it.geometry to it.properties }, by2, geometry = "GEOMETRY")
-        GeoCrewNative.run(clipArgs(work, srs, by2, areaSrs, points, made, "made"))
+        gdal(clipArgs(work, srs, by2, areaSrs, points, made, "made"))
         if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
         val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
             if (rowCount(ds, "made") == 0L) throw NothingInside("no feature of $layer lies within $area")
@@ -156,7 +155,7 @@ internal fun byAreas(
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
         copyOut(project, by, areas, method, geometry = "GEOMETRY", srs = srs)
-        GeoCrewNative.run(algebraArgs(operation, work, method, prefix, made, "made"))
+        gdal(algebraArgs(operation, work, method, prefix, made, "made"))
         if (!made.exists()) throw empty()
         val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
             if (rowCount(ds, "made") == 0L) throw empty()

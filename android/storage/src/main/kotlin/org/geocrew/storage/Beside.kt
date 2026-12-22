@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Offsets
 import org.geocrew.core.project.Shapes
 
@@ -44,6 +45,7 @@ fun parallelLayer(project: Project, layer: String, metres: Double, side: String,
     val drawn = ArrayList<Pair<Int, String>>()
     val shapes = ArrayList<JsonObject?>()
     for (i in frame.kept.indices) {
+        LongWork.at(i, frame.kept.size)
         if (!lines[i]) continue
         for ((which, d) in sides) {
             val parts = Shapes.lines(metric[i]).mapNotNull { Offsets.beside(it, d) }

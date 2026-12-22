@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Parts
 import org.geocrew.core.project.Places
 
@@ -28,6 +29,7 @@ fun singlePartsLayer(project: Project, layer: String, name: String): Made {
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     val rows = features.flatMap { f ->
+        LongWork.check()
         val values = f.properties.filterKeys { it in names }
         Parts.single(f.geometry).filter { Places.positions(it).isNotEmpty() }.map { it to values }
     }

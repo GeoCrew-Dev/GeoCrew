@@ -12,6 +12,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.JoinIndex
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
@@ -48,6 +49,7 @@ internal fun importRows(
             ds.createLayer("made", geometry, srs, described)
             ds.begin()
             for ((g, properties) in rows) {
+                LongWork.check()
                 ds.add("made", buildJsonObject { put("geometry", g ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
             }
             ds.commit()
@@ -159,6 +161,7 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
     var noPosition = 0
     var outside = 0
     val rows = features.indices.mapNotNull { i ->
+        LongWork.at(i, features.size)
         val p = at[i]
         val match = p?.let { point -> areaFeatures.indices.firstOrNull { k -> Shapes.inAreas(point, rings[k], boxes[k]) } }
         if (Places.positions(features[i].geometry).isEmpty()) noPosition++ else if (match == null) outside++
@@ -207,6 +210,7 @@ fun fieldJoinLayer(project: Project, layer: String, field: String, other: String
     val prefix = Shapes.prefixFor(other, joined.map { it.name }, kept)
     val features = savedFeatures(project, layer)
     val rows = features.mapNotNull { f ->
+        LongWork.check()
         val match = index.first(f.properties[field])?.let { others[it].properties }
         if (match == null && matchedOnly) return@mapNotNull null
         f.geometry to (f.properties.filterKeys { it in kept } + joined.associate { j -> prefix + j.name to (match?.get(j.name) ?: JsonNull) })

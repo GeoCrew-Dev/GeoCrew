@@ -16,6 +16,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.project.Planes
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /** The points of [layer] with a plane, grouped by the value of [by] (all in one without it; no value one group more), each with its place. */
 internal class Grouped(val srs: String, val by: Field?, val groups: List<Pair<String?, List<Pair<Shapes.Xy, Planes.Plane>>>>, val noValue: Int, val notPoint: Int, val empty: Int)
@@ -82,7 +83,7 @@ fun attitudeMeanLayer(project: Project, layer: String, dipDirection: String, dip
     val taken = listOfNotNull(by).toMutableSet()
     fun field(english: String, chinese: String) = Shapes.freeName(if (zh) chinese else english, taken).also { taken += it }
     val names = listOf(field("count", "个数"), field("dip_direction", "平均倾向"), field("dip", "平均倾角"), field("k", "K值"), field("alpha95", "置信角_度"))
-    val rows = g.groups.map { (key, members) ->
+    val rows = g.groups.mapCounted { _, (key, members) ->
         val m = Planes.mean(members.map { it.second })
         val values: List<JsonElement> = listOf(
             JsonPrimitive(members.size),

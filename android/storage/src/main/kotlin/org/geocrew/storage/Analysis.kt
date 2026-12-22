@@ -12,6 +12,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.nativelib.GeoCrewNative
@@ -44,6 +45,12 @@ fun localMetres(longitude: Double, latitude: Double): String =
 /** A distance in metres as GDAL takes it: to the millimetre. */
 fun metresArg(metres: Double): String = String.format(Locale.ROOT, "%.3f", metres)
 
+/** Runs GDAL with [args] for a tool, which cannot stop it: when the user has asked it to stop, it does as soon as GDAL is done. */
+internal fun gdal(args: Array<String>): String {
+    LongWork.check()
+    return GeoCrewNative.run(args).also { LongWork.check() }
+}
+
 /** The layer [copyOut] writes the features to work on into: a name GDAL reads as one layer, whatever the layer's own name (a comma in it, say). */
 const val WORK_LAYER = "work"
 
@@ -64,6 +71,7 @@ internal fun copyOut(project: Project, layer: Project.Layer, features: List<Pair
         ds.createLayer(WORK_LAYER, geometry ?: layer.geometry ?: "GEOMETRY", srs ?: layer.srs, described)
         ds.begin()
         for ((geometry, properties) in features) {
+            LongWork.check()
             ds.add(WORK_LAYER, buildJsonObject {
                 put("geometry", geometry ?: JsonNull)
                 put("properties", JsonObject(properties.filterKeys { it in kept }))
@@ -121,7 +129,7 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
     val made = File.createTempFile("geocrew-${step.first()}", ".gpkg").also { it.delete() }
     try {
         copyOut(project, frame.own, frame.kept.map { f -> f.geometry to f.properties }, work)
-        GeoCrewNative.run(inMetresArgs(work, frame.metric, step, frame.srs, made, "made"))
+        gdal(inMetresArgs(work, frame.metric, step, frame.srs, made, "made"))
         val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
         return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
     } finally {
@@ -133,12 +141,15 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
 /**
  * Takes [made], the layer of [ds] a tool made, into [project] as new layer
  * [name] (numbered when taken), as an import does. Refused ([TooManyVertices])
- * when it holds more than one layer may ([Limits]).
+ * when it holds more than one layer may ([Limits]). From here on the tool
+ * cannot be stopped ([LongWork.last]): its layer comes to be whole, and any
+ * others it makes with it.
  */
 internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: String): Project.Layer {
     val size = sizeOf(ds, made)
     if (size.features > Limits.FEATURES) throw TooManyVertices(size.features)
     if (size.vertices > Limits.VERTICES) throw TooManyVertices(size.vertices)
+    LongWork.last()
     return project.importLayer(ds, made, project.freeLayerName(name))
 }
 
@@ -151,7 +162,9 @@ internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: S
  * gives none.
  */
 internal fun savedFeatures(project: Project, layer: String): List<Feature> {
+    LongWork.check()
     val features = LayerFilters.saved(project, layer)
+    LongWork.check()
     if (features.isEmpty() && project.count(layer) > 0) throw NothingToMeasure("the filter of $layer lets no feature through", AnalysisActions.FILTERED_OUT)
     return features
 }

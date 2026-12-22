@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.edit.Positions
+import org.geocrew.core.project.LongWork
 import org.geocrew.nativelib.Coordinates
 
 /**
@@ -58,7 +59,10 @@ object Crs {
             collect(g?.get("coordinates"))
             (g?.get("geometries") as? JsonArray)?.forEach { collectGeometry(it as? JsonObject) }
         }
-        geometries.forEach(::collectGeometry)
+        for (g in geometries) {
+            LongWork.check()
+            collectGeometry(g)
+        }
         val moved = Coordinates.transform(from, to, xy.copyOf(n))
         var next = 0
         var lost = false
@@ -84,6 +88,7 @@ object Crs {
         }
         return geometries.map { g ->
             if (g == null) return@map null
+            LongWork.check()
             lost = false
             val rebuilt = rebuildGeometry(g)
             if (lost) null else rebuilt

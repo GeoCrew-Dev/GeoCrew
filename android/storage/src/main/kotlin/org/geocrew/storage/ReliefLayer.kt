@@ -8,6 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
@@ -65,6 +66,7 @@ fun reliefLayer(project: Project, layer: String, raster: String, metres: Double,
     if (looked > MAX_ZONE_PIXELS) throw TooManyPixels(looked)
     val runs = PixelRuns()
     places.forEachIndexed { i, p ->
+        LongWork.check()
         val (dx, dy) = size[cells[i] ?: return@forEachIndexed]!!
         if (dx > 0 && dy > 0) Pixels.near(p!!.x, p.y, metres, dx, dy, grid.width, grid.height) { line, from, to -> runs.add(i, line, from, to) }
     }

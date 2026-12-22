@@ -9,6 +9,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Shapes
 
 /** The farthest, in metres, a point may be pushed. */
@@ -59,6 +60,7 @@ fun pushPointsLayer(
     var noValue = 0
     val made = ArrayList<Pair<JsonObject, Map<String, JsonElement>>>()
     features.forEachIndexed { i, f ->
+        LongWork.at(i, features.size)
         val from = when {
             Shapes.box(f.geometry) == null -> { empty++; null }
             Shapes.kind(f.geometry) != Shapes.POINT -> { notPoint++; null }

@@ -10,6 +10,7 @@ import org.geocrew.core.project.Areas
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Geodesic
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /**
  * What field [field] of the saved features of [layer] comes to
@@ -56,7 +57,7 @@ fun measureLayer(project: Project, layer: String, name: String): Made {
     var empty = 0
     var lost = 0
     val names = fields.map { it.name }.toSet()
-    val rows = features.mapIndexed { i, f ->
+    val rows = features.mapCounted { i, f ->
         val values = LinkedHashMap<String, JsonElement>(f.properties.filterKeys { it in names })
         val g = lonLat[i]
         when {

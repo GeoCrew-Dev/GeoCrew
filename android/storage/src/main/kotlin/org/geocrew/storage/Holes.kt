@@ -11,6 +11,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Areas
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapChecked
 
 /** The largest area a tool takes as a limit, in square metres: 100 km². */
 const val MAX_AREA_SQUARE_METRES = 100_000_000.0
@@ -62,7 +63,7 @@ fun fillHolesLayer(project: Project, layer: String, below: Double?, name: String
     val own = areasLayer(project, layer)
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
-    val holes = features.map { f -> polygonsOf(f.geometry).orEmpty().flatMap { rings -> rings.drop(1).mapNotNull { it as? JsonArray } } }
+    val holes = features.mapChecked { f -> polygonsOf(f.geometry).orEmpty().flatMap { rings -> rings.drop(1).mapNotNull { it as? JsonArray } } }
     val fill: List<Boolean> = if (below == null) holes.flatten().map { true } else ringAreas(holes.flatten(), own.srs!!).map { it != null && it < below }
     if (fill.none { it }) throw NoHoles("no hole of $layer is to be filled")
     val fields = store.fields.filter { it.type != FieldType.OTHER }
@@ -97,7 +98,7 @@ fun dropSmallAreasLayer(project: Project, layer: String, below: Double, name: St
     val own = areasLayer(project, layer)
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
-    val parts = features.map { polygonsOf(it.geometry).orEmpty() }
+    val parts = features.mapChecked { polygonsOf(it.geometry).orEmpty() }
     val all = parts.flatten()
     val rings = all.map { p -> p.mapNotNull { it as? JsonArray } }
     val ringArea = ringAreas(rings.flatten(), own.srs!!)

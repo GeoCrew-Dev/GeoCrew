@@ -6,6 +6,7 @@ import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Lines
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /** A failure: the layer holds no lines or areas, only points. */
 class NotLines(message: String) : Exception(message)
@@ -50,7 +51,7 @@ fun smoothLayer(project: Project, layer: String, times: Int, name: String): Made
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
-    val rows = kept.map { f -> Lines.smooth(f.geometry, times) to f.properties.filterKeys { it in names } }
+    val rows = kept.mapCounted { _, f -> Lines.smooth(f.geometry, times) to f.properties.filterKeys { it in names } }
     val added = importRows(project, own.geometry ?: "GEOMETRY", srs, fields, rows, name)
     val leftOut = features.size - kept.size
     return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
@@ -74,7 +75,7 @@ fun densifyLayer(project: Project, layer: String, metres: Double, name: String):
     val store = project.target(layer).store
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
-    val rows = frame.kept.mapIndexed { i, f -> Lines.densify(f.geometry, metric[i], metres) to f.properties.filterKeys { it in names } }
+    val rows = frame.kept.mapCounted { i, f -> Lines.densify(f.geometry, metric[i], metres) to f.properties.filterKeys { it in names } }
     val added = importRows(project, frame.own.geometry ?: "GEOMETRY", frame.srs, fields, rows, name)
     return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
 }

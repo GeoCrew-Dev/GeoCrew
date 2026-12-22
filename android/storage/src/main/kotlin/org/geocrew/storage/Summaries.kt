@@ -10,6 +10,7 @@ import org.geocrew.core.project.Areas
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /** The most classes counting by class gives. */
 const val MAX_COUNTED_CLASSES = 100
@@ -72,7 +73,7 @@ fun countInAreasLayer(project: Project, layer: String, areas: String, sum: Strin
     val countField = field("count", "个数")
     val sumField = sum?.let { field("sum_$it", "合计_$it") }
     val densityField = field("per_km2", "每平方公里个数")
-    val rows = areaFeatures.mapIndexed { k, a ->
+    val rows = areaFeatures.mapCounted { k, a ->
         val values = LinkedHashMap<String, JsonElement>(a.properties.filterKeys { it in names })
         if (isArea(a.geometry)) {
             val rings = Shapes.areas(a.geometry)

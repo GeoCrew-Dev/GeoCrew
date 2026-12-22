@@ -8,8 +8,10 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
 import org.geocrew.core.project.LineClip
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /**
  * Adds to [project] a new layer [name]: the features of [areas] with their
@@ -50,15 +52,15 @@ fun lineLengthInAreasLayer(project: Project, layer: String, areas: String, name:
         }
     }
     val lineBoxes = lines.map { Shapes.box(it) }
-    val lengths = areaFeatures.map { a ->
-        if (!isArea(a.geometry)) return@map null
-        val box = Shapes.box(a.geometry) ?: return@map null
+    val lengths = areaFeatures.mapCounted { _, a ->
+        if (!isArea(a.geometry)) return@mapCounted null
+        val box = Shapes.box(a.geometry) ?: return@mapCounted null
         val pieces = Shapes.areas(a.geometry).flatMap { rings ->
             val ringBox = Shapes.box(rings.flatten())
             lines.indices.filter { k -> ringBox != null && lineBoxes[k]?.meets(ringBox) == true && lineBoxes[k]!!.meets(box) }
-                .flatMap { k -> LineClip.inside(lines[k], rings) }
+                .flatMap { k -> LongWork.check(); LineClip.inside(lines[k], rings) }
         }
-        if (pieces.isEmpty()) return@map 0.0
+        if (pieces.isEmpty()) return@mapCounted 0.0
         val lineStrings = pieces.map { (p, q) ->
             kotlinx.serialization.json.buildJsonObject {
                 put("type", JsonPrimitive("LineString"))
