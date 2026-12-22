@@ -8,6 +8,7 @@ import android.location.Location
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ZoomState
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -15,33 +16,43 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FlashAuto
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
 import java.time.Instant
@@ -89,9 +100,28 @@ fun photoMeta(
         put("taken", taken.toString())
     }
 
+/** When the camera's flash fires. */
+enum class Flash(val mode: Int, val label: Int, val icon: ImageVector) {
+    OFF(ImageCapture.FLASH_MODE_OFF, R.string.camera_flash_off, Icons.Rounded.FlashOff),
+    AUTO(ImageCapture.FLASH_MODE_AUTO, R.string.camera_flash_auto, Icons.Rounded.FlashAuto),
+    ON(ImageCapture.FLASH_MODE_ON, R.string.camera_flash_on, Icons.Rounded.FlashOn);
+
+    /** What a tap on the button turns it to. */
+    val next: Flash get() = entries[(ordinal + 1) % entries.size]
+}
+
+/** How far the camera is zoomed in, as shown over the picture: "2.5×"; null when it is not. */
+fun zoomText(ratio: Float?): String? {
+    if (ratio == null || !ratio.isFinite() || ratio <= 0) return null
+    val tenths = Math.round(ratio * 10)
+    if (tenths == 10) return null
+    return (if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}") + "×"
+}
+
 /**
  * The app's own camera (ADR 0011, CameraX): the back camera's picture over the
- * whole screen, a shutter and a close button. A photo is written to the app's
+ * whole screen, zoomed with two fingers, a shutter, a close button and, on a
+ * camera that has one, the flash: off, by itself in the dark, or on. A photo is written to the app's
  * cache, with the phone's position in its EXIF too, and handed to [onTaken];
  * the heading and position are read while the camera is open, the position
  * falling back to the phone's last one of the past two minutes. The caller
@@ -111,8 +141,13 @@ fun CameraScreen(onTaken: (Shot) -> Unit, onDismiss: () -> Unit) {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_CAPTURE)
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+            isPinchToZoomEnabled = true
         }
     }
+    var flash by rememberSaveable { mutableStateOf(Flash.OFF) }
+    var hasFlash by remember { mutableStateOf(false) }
+    var zoom by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(flash) { controller.imageCaptureFlashMode = flash.mode }
     DisposableEffect(lifecycle) {
         controller.bindToLifecycle(lifecycle)
         // A phone or tablet with only a front camera uses that one.
@@ -121,7 +156,16 @@ fun CameraScreen(onTaken: (Shot) -> Unit, onDismiss: () -> Unit) {
                 controller.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
             }
         }, context.mainExecutor)
-        onDispose { controller.unbind() }
+        // Told once a camera is on, the first time and after a change of camera, and at every step of a pinch.
+        val zoomed = Observer<ZoomState> {
+            zoom = it.zoomRatio
+            hasFlash = controller.cameraInfo?.hasFlashUnit() == true
+        }
+        controller.zoomState.observe(lifecycle, zoomed)
+        onDispose {
+            controller.zoomState.removeObserver(zoomed)
+            controller.unbind()
+        }
     }
 
     fun shoot() {
@@ -176,6 +220,20 @@ fun CameraScreen(onTaken: (Shot) -> Unit, onDismiss: () -> Unit) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 IconButton(onClick = ::close, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.close), tint = Color.White)
+                }
+                if (hasFlash) {
+                    TextButton(onClick = { flash = flash.next }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        Icon(flash.icon, null, tint = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(flash.label), color = Color.White)
+                    }
+                }
+                zoomText(zoom)?.let {
+                    Text(
+                        it,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 124.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
                 }
                 if (failed) {
                     Text(
