@@ -24,7 +24,7 @@ fun singlePartsLayer(project: Project, layer: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     val rows = features.flatMap { f ->
@@ -52,7 +52,7 @@ fun splitByFieldLayers(project: Project, layer: String, field: String, prefix: S
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
     if (store.fields.none { it.name == field }) throw MissingField("$layer has no field $field")
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     fun valueOf(f: Feature): String? = (f.properties[field] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }

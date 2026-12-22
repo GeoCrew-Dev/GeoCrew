@@ -19,7 +19,7 @@ fun fieldStatsOf(project: Project, layer: String, field: String, top: Int = Fiel
     project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val store = project.target(layer).store
     if (store.fields.none { it.name == field }) throw MissingField("$layer has no field $field")
-    return FieldStats.of(store.features().map { it.properties[field] }, top)
+    return FieldStats.of(savedFeatures(project, layer).map { it.properties[field] }, top)
 }
 
 /**
@@ -37,7 +37,7 @@ fun measureLayer(project: Project, layer: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val declared = own.geometry?.uppercase().orEmpty()
     val any = "POINT" !in declared && "LINE" !in declared && "POLYGON" !in declared

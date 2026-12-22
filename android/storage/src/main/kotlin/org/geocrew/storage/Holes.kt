@@ -61,7 +61,7 @@ fun fillHolesLayer(project: Project, layer: String, below: Double?, name: String
     require(below == null || below > 0 && below <= MAX_AREA_SQUARE_METRES) { "the area is more than 0, at most $MAX_AREA_SQUARE_METRES m²" }
     val own = areasLayer(project, layer)
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val holes = features.map { f -> polygonsOf(f.geometry).orEmpty().flatMap { rings -> rings.drop(1).mapNotNull { it as? JsonArray } } }
     val fill: List<Boolean> = if (below == null) holes.flatten().map { true } else ringAreas(holes.flatten(), own.srs!!).map { it != null && it < below }
     if (fill.none { it }) throw NoHoles("no hole of $layer is to be filled")
@@ -96,7 +96,7 @@ fun dropSmallAreasLayer(project: Project, layer: String, below: Double, name: St
     require(below > 0 && below <= MAX_AREA_SQUARE_METRES) { "the area is more than 0, at most $MAX_AREA_SQUARE_METRES m²" }
     val own = areasLayer(project, layer)
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val parts = features.map { polygonsOf(it.geometry).orEmpty() }
     val all = parts.flatten()
     val rings = all.map { p -> p.mapNotNull { it as? JsonArray } }

@@ -39,7 +39,7 @@ fun reprojectLayer(project: Project, layer: String, srs: String, name: String): 
     }
     val fromName = runCatching { nameOf(from) }.getOrNull()
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val names = fields.map { it.name }.toSet()
     val moved = Crs.transform(features.map { it.geometry }, from, to)

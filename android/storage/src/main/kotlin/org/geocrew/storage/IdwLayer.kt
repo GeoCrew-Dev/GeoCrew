@@ -37,7 +37,7 @@ fun idwLayer(project: Project, layer: String, samples: String, field: String, po
     val sampleIsPoint = frame.kept.map { Shapes.kind(it.geometry) == Shapes.POINT }
     if (sampleIsPoint.none { it }) throw NotPoints("$samples holds no points")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
 
     var noValue = 0

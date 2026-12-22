@@ -56,7 +56,7 @@ fun centresLayer(project: Project, layer: String, onFeature: Boolean, name: Stri
 fun edgesLayer(project: Project, layer: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val made = features.map { Rings.edges(it.geometry) }
     if (made.all { it == null }) {
         val declared = own.geometry?.uppercase().orEmpty()
@@ -90,7 +90,7 @@ fun edgesLayer(project: Project, layer: String, name: String): Made {
 fun ringsLayer(project: Project, layer: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
-    val features = project.target(layer).store.features()
+    val features = savedFeatures(project, layer)
     val hasLine = features.any { Shapes.lines(it.geometry).isNotEmpty() }
     if (!hasLine) {
         val declared = own.geometry?.uppercase().orEmpty()
@@ -133,7 +133,7 @@ fun pointsToLineLayer(project: Project, layer: String, orderBy: String?, groupBy
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
     for (f in listOfNotNull(orderBy, groupBy)) if (store.fields.none { it.name == f }) throw MissingField("$layer has no field $f")
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val points = features.filter { Shapes.kind(it.geometry) == Shapes.POINT && Places.positions(it.geometry).isNotEmpty() }
     if (points.isEmpty()) {
         val declared = own.geometry?.uppercase().orEmpty()
@@ -184,7 +184,7 @@ fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: Stri
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
-    val features = store.features()
+    val features = savedFeatures(project, layer)
     val each = features.map { Vertices.vertices(it.geometry, endsOnly) }
     val total = each.sumOf { it.size.toLong() }
     if (total > Limits.FEATURES) throw TooManyVertices(total)
@@ -231,7 +231,7 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
     val marks: List<Pair<Double, Double>> = if (how == SPLIT_POINTS) {
         val by = project.layers.firstOrNull { it.name == points } ?: throw IllegalArgumentException("there is no layer $points")
         val bySrs = by.srs ?: throw NoCrs("$points does not say its CRS")
-        val found = project.target(by.name).store.features().filter { Shapes.kind(it.geometry) == Shapes.POINT }
+        val found = savedFeatures(project, by.name).filter { Shapes.kind(it.geometry) == Shapes.POINT }
         if (found.isEmpty()) throw NotPoints("$points holds no points")
         Crs.transform(found.map { it.geometry }, bySrs, frame.metric).flatMap { Places.positions(it) }
     } else {
