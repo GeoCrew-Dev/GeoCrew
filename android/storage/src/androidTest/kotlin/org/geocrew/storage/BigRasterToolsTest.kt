@@ -18,6 +18,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Routes
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -140,6 +141,27 @@ class BigRasterToolsTest {
         }
         assertEquals(3000.0, figures.getValue("块角").number("最高高程")!!, 1e-9, "the spike")
     }
+
+    @Test
+    fun aWayAcrossWhereBlocksMeetIsTheQuickestOverTheWholeWindowAndTooWideAWindowIsRefused() {
+        layer("起止", "field-point", linkedMapOf("起" to point(980.5, 980.5), "止" to point(1150.5, 1120.5)))
+        done(AnalysisActions.ROUTE, """{"layer": "起止", "raster": "大图", "name": "路线"}""")
+        val row = done(Workspace.FEATURES, """{"layer": "路线"}""").getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject
+        // The window by hand: 171 by 141 pixels round the two, widened by 85 and 70 each way. The heights straight from the
+        // numbers the DEM was made of; a pixel is 30 m over the grid's scale here, 0.99973 by the distance from 117° E.
+        val left = 980 - 85
+        val top = 980 - 70
+        val width = 171 + 2 * 85
+        val heights = DoubleArray(width * (141 + 2 * 70)) { i -> height(left + i % width, top + i / width) ?: Double.NaN }
+        assertTrue(heights.size > 50_000, "more than were read one by one")
+        val (_, minutes) = Routes(heights, width, 30 / 0.99973, 30 / 0.99973).quickest(70 * width + 85, (70 + 140) * width + 85 + 170)!!
+        assertEquals(minutes, row.number("分钟")!!, minutes * 1e-3)
+
+        layer("对角", "field-point", linkedMapOf("起" to point(10.5, 10.5), "止" to point(2090.5, 1990.5)))
+        assertEquals(AnalysisActions.TOO_MANY, (run(AnalysisActions.ROUTE, """{"layer": "对角", "raster": "大图"}""") as Outcome.Failed).code)
+    }
+
+    private fun point(column: Double, line: Double) = """{"type": "Point", "coordinates": ${at(column, line)}}"""
 
     private companion object {
         const val WIDTH = 2100
