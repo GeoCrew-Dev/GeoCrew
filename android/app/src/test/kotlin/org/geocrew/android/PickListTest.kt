@@ -41,4 +41,14 @@ class PickListTest {
         assertEquals(emptyList(), pickEntries(emptyList(), "", required = false, none = true))
         assertEquals(emptyList(), pickEntries(emptyList(), "旧的", required = false))
     }
+
+    @Test
+    fun whatIsPickedIsTheOneOfThatNameAndNothingOnceItHasGone() {
+        val layers = listOf("a1" to "野外点", "b2" to "钻孔", "c3" to " 钻孔")
+        assertEquals("b2", layers.pickedBy("钻孔") { it.second }?.first)
+        assertEquals("c3", layers.pickedBy(" 钻孔") { it.second }?.first, "a space before it makes it another")
+        assertEquals(null, layers.pickedBy("") { it.second }, "ask each time")
+        assertEquals(null, layers.pickedBy("删掉的") { it.second })
+        assertEquals(null, emptyList<Pair<String, String>>().pickedBy("钻孔") { it.second })
+    }
 }

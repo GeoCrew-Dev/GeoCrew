@@ -62,6 +62,8 @@
     <string name="project_folder">Location</string>
     <string name="placing_section">Placing points</string>
     <string name="placing_layer">Layer for new points</string>
+    <string name="placing_pick">Layer</string>
+    <string name="placing_none">The project has no point layer yet</string>
     <string name="placing_ask">Ask each time</string>
     <string name="save_first_title">Save changes first</string>
     <string name="save_first_body">Adding a field saves your changes first. They can\'t be undone after that.</string>

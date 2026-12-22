@@ -1,13 +1,8 @@
 package org.geocrew.android
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -23,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,12 +29,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -231,29 +223,25 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
 
     if (choosingPlacing) {
         // Ask each time, or one of the point layers, as "remember" on the map chose.
-        val choices = listOf<LayerInfo?>(null) + layers
+        var picked by remember { mutableStateOf(layers.firstOrNull { it.id == placing }?.name.orEmpty()) }
         AppDialog(
             onDismissRequest = { choosingPlacing = false },
             title = { Text(stringResource(R.string.placing_layer)) },
             text = {
-                Column {
-                    for (choice in choices) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                choosingPlacing = false
-                                placing = choice?.id
-                                projectId?.let { graph.settings.setPlacingLayer(it, choice?.id) }
-                            }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = placing == choice?.id, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(choice?.name ?: stringResource(R.string.placing_ask))
-                        }
-                    }
-                }
+                PickList(
+                    stringResource(R.string.placing_pick), layers.map { it.name }, picked, required = false,
+                    empty = stringResource(R.string.placing_none), none = stringResource(R.string.placing_ask),
+                ) { picked = it }
             },
-            confirmButton = { TextButton(onClick = { choosingPlacing = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    choosingPlacing = false
+                    val layer = layers.pickedBy(picked) { it.name }?.id
+                    placing = layer
+                    projectId?.let { graph.settings.setPlacingLayer(it, layer) }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { choosingPlacing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     failure?.let { message ->

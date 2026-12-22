@@ -56,6 +56,8 @@
     <string name="project_folder">位置</string>
     <string name="placing_section">定点</string>
     <string name="placing_layer">定点图层</string>
+    <string name="placing_pick">加到哪个图层</string>
+    <string name="placing_none">工程里还没有点图层</string>
     <string name="placing_ask">每次询问</string>
     <string name="save_first_title">先保存修改</string>
     <string name="save_first_body">添加字段要先保存修改，保存后不能撤销。</string>
