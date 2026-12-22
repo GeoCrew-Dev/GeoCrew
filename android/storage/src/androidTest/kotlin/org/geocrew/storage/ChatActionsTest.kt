@@ -8,6 +8,7 @@ import java.security.MessageDigest
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +34,7 @@ class ChatActionsTest {
     private class FakeServer : Transport {
         var offline = false
         var refuse: String? = null // text of a message to refuse
+        var whileMessage: (() -> Unit)? = null // done once, while the next message waits on this server
         val messages = mutableListOf<JsonObject>()
         val files = mutableMapOf<String, ByteArray>()
         val events = mutableListOf<String>()
@@ -58,6 +60,7 @@ class ChatActionsTest {
                     Reply(200, """{"upload": "u1", "offset": 0, "chunk_size": 1048576}""")
                 }
                 method == "POST" && path.endsWith("/messages") -> {
+                    whileMessage?.let { whileMessage = null; it() }
                     if (refuse != null && o!!["text"]?.jsonPrimitive?.content == refuse) return Reply(403, """{"error": "forbidden", "message": "send_messages is required"}""")
                     val sha = o!!["files"]?.jsonArray?.firstOrNull()?.jsonObject?.getValue("sha256")?.jsonPrimitive?.content
                     if (sha != null && sha !in files) return Reply(409, """{"error": "not_uploaded", "message": "", "sha256": "$sha"}""")
@@ -94,7 +97,7 @@ class ChatActionsTest {
         workspace = Workspace(projects)
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
-            chat = ChatActions(workspace, accountsDir, chatFiles.apply { deleteRecursively() }) { _, _ -> server }
+            chat = ChatActions(workspace, accountsDir, chatFiles.apply { deleteRecursively() }, lock = this) { _, _ -> server }
             chat.actions.forEach(::register)
             projects.onPutAway = chat::putAway
             SyncActions(workspace, accountsDir, transport = { _, _ -> server }, forgetTeam = chat::forget).actions.forEach(::register)
@@ -103,6 +106,11 @@ class ChatActionsTest {
 
     private fun run(action: String, params: String = "{}"): Outcome =
         runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+
+    // Another action, run while a message waits on the server: it may not wait on the message, which waits on it.
+    private fun meanwhile(action: String, params: String = "{}"): Outcome = runBlocking {
+        withTimeout(10_000) { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
+    }
 
     private fun output(outcome: Outcome): JsonObject {
         assertTrue(outcome is Outcome.Done, outcome.toString())
@@ -160,6 +168,72 @@ class ChatActionsTest {
         assertTrue(ai !is Outcome.Done, ai.toString())
         assertTrue(run(ChatActions.DISCARD, """{"id": "${waiting.getValue("id").jsonPrimitive.content}"}""") is Outcome.Done)
         assertEquals(listOf("到了" to false, "" to false, "好" to false), texts())
+    }
+
+    private fun queued(outcome: Outcome) = output(outcome).getValue("queued").jsonPrimitive.content.toBoolean()
+
+    private fun sentTexts() = server.messages.map { it.getValue("text").jsonPrimitive.content }
+
+    // A weak signal: a message is on its way for half a minute, and the next is written before the phone gives up on it.
+    @Test
+    fun messagesWrittenWhileOneIsOnItsWayAreAllKeptAndGoInOrder() {
+        run(Workspace.CREATE, """{"name": "弱信号", "language": "zh"}""")
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        var second: Outcome? = null
+        server.whileMessage = {
+            second = meanwhile(ChatActions.SEND, """{"channel": "lobby", "text": "二"}""")
+            throw IOException("timed out")
+        }
+        assertTrue(queued(run(ChatActions.SEND, """{"channel": "lobby", "text": "一"}""")))
+        assertTrue(queued(second!!))
+        assertEquals(listOf("一" to true, "二" to true), texts(), "neither is lost, and they stay in order")
+
+        // The signal is back: while the first goes a third is written, which the same pass sends.
+        var third: Outcome? = null
+        server.whileMessage = { third = meanwhile(ChatActions.SEND, """{"channel": "lobby", "text": "三"}""") }
+        val flushed = output(run(ChatActions.FLUSH))
+        assertTrue(queued(third!!), "behind the others")
+        assertEquals(3 to 0, flushed.getValue("sent").jsonPrimitive.content.toInt() to flushed.getValue("left").jsonPrimitive.content.toInt())
+        assertEquals(listOf("一", "二", "三"), sentTexts())
+        assertEquals(listOf("一" to false, "二" to false, "三" to false), texts())
+    }
+
+    @Test
+    fun whatIsDiscardedWhileTheRestGoStaysDiscarded() {
+        run(Workspace.CREATE, """{"name": "丢弃", "language": "zh"}""")
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        server.offline = true
+        run(ChatActions.SEND, """{"channel": "lobby", "text": "一"}""")
+        val two = output(run(ChatActions.SEND, """{"channel": "lobby", "text": "二"}""")).getValue("id").jsonPrimitive.content
+        run(ChatActions.SEND, """{"channel": "lobby", "text": "三"}""")
+        server.offline = false
+        server.whileMessage = { assertTrue(meanwhile(ChatActions.DISCARD, """{"id": "$two"}""") is Outcome.Done) }
+        output(run(ChatActions.FLUSH))
+        assertEquals(listOf("一", "三"), sentTexts())
+        assertEquals(listOf("一" to false, "三" to false), texts())
+    }
+
+    @Test
+    fun aTeamLeftWhileAMessageWaitsGetsNoMoreOfThem() {
+        run(Workspace.CREATE, """{"name": "走了", "language": "zh"}""")
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        server.offline = true
+        run(ChatActions.SEND, """{"channel": "lobby", "text": "一"}""")
+        run(ChatActions.SEND, """{"channel": "lobby", "text": "二"}""")
+        server.offline = false
+        server.whileMessage = { assertTrue(meanwhile(SyncActions.LEAVE, """{"here_only": true}""") is Outcome.Done) }
+        run(ChatActions.FLUSH)
+        assertEquals(listOf("一"), sentTexts(), "the first was on its way already; the second does not go")
+        assertTrue(accountsDir.listFiles().orEmpty().none { it.name.endsWith(".chat.json") }, "the waiting messages are gone")
+    }
+
+    @Test
+    fun aMessageRefusedAtOnceIsSaidSoAndNotKept() {
+        run(Workspace.CREATE, """{"name": "拒收", "language": "zh"}""")
+        SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
+        server.refuse = "不许说"
+        assertEquals("forbidden", (run(ChatActions.SEND, """{"channel": "lobby", "text": "不许说"}""") as Outcome.Failed).code)
+        assertEquals(emptyList(), texts(), "the words go back into the box, so none waits here")
     }
 
     // A team's chat goes from the phone with the team (ADR 0022); an online project's received files go when it is put away.
