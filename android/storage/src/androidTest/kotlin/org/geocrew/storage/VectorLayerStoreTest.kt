@@ -117,4 +117,15 @@ class VectorLayerStoreTest {
         assertFalse(store.capabilities.add || store.capabilities.update || store.capabilities.delete)
         assertFailsWith<IllegalArgumentException> { EditBuffer(store, FileJournal(journalFile)).add(point(0.0, 0.0)) }
     }
+
+    // Left to itself, GDAL indexes a new file's first layer after the commit: slowly, and not at all when the app is stopped before that.
+    @Test
+    fun manyFeaturesAreIndexedByTheCommitThatAddsThem() {
+        ds.begin()
+        repeat(500) { ds.add(layer, """{"geometry": {"type": "Point", "coordinates": [${500000 + it}, 3320000]}, "properties": {}}""") }
+        ds.commit()
+        // As the file stands, seen from outside.
+        val counted = VectorDataset.open(gpkg.path).use { it.sql("SELECT COUNT(*) AS n FROM \"rtree_${layer}_geom\"") }
+        assertEquals("500", Json.parseToJsonElement(counted).jsonArray.single().jsonObject.getValue("properties").jsonObject.getValue("n").jsonPrimitive.content)
+    }
 }
