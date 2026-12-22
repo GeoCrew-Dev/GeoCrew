@@ -6,17 +6,18 @@ import org.geocrew.core.sync.Reply
 import org.geocrew.core.sync.Transport
 
 /**
- * The project an action started with was closed, or another opened, while it
- * waited on the server: the action stops, and touches nothing of it any more.
+ * The project an action started with was closed, or another opened, or it left
+ * its team, while the action waited on the server: the action stops, and
+ * touches nothing of it any more.
  */
-class ProjectClosed : RuntimeException("the project was closed while the phone waited for the server")
+class ProjectClosed : RuntimeException("the project was closed, or left its team, while the phone waited for the server")
 
 /**
  * [inner] with each request sent aside of the action registry's lock
  * ([Aside]), so other actions run while the phone waits on the server. Once
  * the answer is in and the lock is back, [back] is called: it throws
- * [ProjectClosed] when the project is no longer the one open, also when the
- * request itself failed. For sync.now, sync.file and the chat; joining,
+ * [ProjectClosed] when the project is no longer the one open or no longer the
+ * team's, also when the request itself failed. For sync.now, sync.file and the chat; joining,
  * sharing, leaving and the like keep the lock.
  */
 internal class AsideTransport(private val inner: Transport, private val lock: Aside, private val back: () -> Unit = {}) : Transport {

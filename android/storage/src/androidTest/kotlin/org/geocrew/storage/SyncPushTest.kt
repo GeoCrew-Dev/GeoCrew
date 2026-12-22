@@ -598,6 +598,30 @@ class SyncPushTest {
     }
 
     @Test
+    fun aProjectThatLeavesItsTeamWhileAPushWaitsKeepsNothingOfTheTeam() {
+        run(Workspace.CREATE, """{"name": "边发边退", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        add("D001", 114.3)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        add("D002", 114.4)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+
+        var left: Outcome? = null
+        server.whileRows = { left = meanwhile(SyncActions.LEAVE, """{"here_only": true}""") }
+        assertEquals(SyncActions.CLOSED, (run(SyncActions.NOW) as Outcome.Failed).code)
+        assertTrue(left is Outcome.Done, left.toString())
+        assertEquals(false, output(run(SyncActions.STATUS)).getValue("linked").jsonPrimitive.content.toBoolean())
+
+        // Shared again, with a new team: every point goes there, as if there had been no other.
+        server.pushes.clear()
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        assertEquals(2, server.pushes.flatten().map { it.getValue("row").jsonPrimitive.content }.distinct().size)
+        assertEquals(0, output(run(SyncActions.STATUS)).getValue("waiting").jsonPrimitive.int)
+    }
+
+    @Test
     fun aServerGoneIsLetGoOfOnThisPhoneOnly() {
         var down = false
         registry = ActionRegistry().apply {
