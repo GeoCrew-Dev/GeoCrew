@@ -124,9 +124,9 @@ If no points were recorded, you see **No track recorded**.
 
 ### How points are recorded
 
-- The position is taken every 2 seconds.
+- The position is taken every 2 seconds to start with. **Settings** → **Record track** → **Position interval** changes that to 1, 5 or 10 seconds: a shorter interval gives a finer track and uses more battery. It takes effect the next time you start recording.
 - Positions that may be more than 50 m off are dropped.
-- A position less than 5 m from the last point (or less than half its accuracy) is not recorded, so standing still does not pile up points.
+- A position less than 5 m from the last point (or less than half its accuracy) is not recorded, so standing still does not pile up points. **Settings** → **Record track** → **Minimum distance** changes the 5 m to 2, 10 or 20 m.
 - Each point is written to the phone at once, so nothing is lost if the system closes the app.
 
 ### Notes
@@ -137,7 +137,7 @@ If no points were recorded, you see **No track recorded**.
 - **GeoCrew does not ask for "Allow all the time" location**: it records with a foreground service, with an entry in the notification bar all the time, so "Allow only while using the app" is enough to record with the screen locked.
 - **Phones from Chinese brands**: some brands are strict about apps running in the background, and a long time with the screen off may still stop the recording. For each brand's background settings, see the last section of that brand's page in the install guide on the website. (To be checked: each brand's settings. For now this is not handled specially; see the to-do list.)
 - **Recording for a very long time**: while recording, GeoCrew keeps the phone from going fully to sleep, but for 16 hours at most, so that a track you forget to finish does not drain the battery. Whether a recording longer than 16 hours in one go stops with the screen off after that is still to be checked. Tapping **Pause** and then **Continue** starts the 16 hours again.
-- Tracks are only saved as lines for now, without the time and height of each point. (Coming later: tracks with times, and a recording interval you can set.)
+- Tracks are only saved as lines for now, without the time and height of each point. (Coming later: tracks with times.)
 
 ## Common situations
 
