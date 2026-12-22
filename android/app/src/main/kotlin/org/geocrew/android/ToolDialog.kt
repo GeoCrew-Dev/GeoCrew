@@ -379,6 +379,9 @@ fun PickList(name: String, options: List<String>, picked: String, required: Bool
     }
 }
 
+/** The one of these called [picked] by [name], as a [PickList] of their names picks it; null for none, and for one that has gone since. */
+internal fun <T> List<T>.pickedBy(picked: String, name: (T) -> String): T? = if (picked.isEmpty()) null else firstOrNull { name(it) == picked }
+
 /** A line of a [PickList]'s menu: one of its options, [picked] or not, or (with no option) the one that clears it. */
 data class PickEntry(val option: String?, val picked: Boolean = false)
 
