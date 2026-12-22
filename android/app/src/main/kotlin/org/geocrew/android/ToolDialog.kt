@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +19,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,7 +54,8 @@ import org.geocrew.storage.AnalysisActions
  * have their unit beside them and yes-or-no is a switch. [label] names a
  * parameter, [option] one of a choice's options. While [run] runs, the dialog
  * says so and cannot be closed; afterwards it says what the new layer is
- * called and, when features were left out, how many and why.
+ * called and, when features were left out, how many and why, with what can be
+ * done with it [next].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,6 +68,7 @@ fun ToolDialog(
     label: @Composable (String) -> String = { it },
     option: @Composable (slot: String, option: String) -> String = { _, o -> o },
     crsField: @Composable (label: String, srs: String, onPick: (String) -> Unit) -> Unit = { l, s, pick -> PlainCrsField(l, s, pick) },
+    next: (ToolResult) -> List<ToolStep> = { emptyList() },
 ) {
     val form = remember(spec, layers) { ToolForm(spec, layers) }
     var values by remember(form) { mutableStateOf(form.start()) }
@@ -108,6 +112,9 @@ fun ToolDialog(
                         Text(pluralStringResource(R.plurals.tool_left_out, done.leftOut, done.leftOut, leftOutWhy(done.why)))
                     }
                     if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (step in next(done)) OutlinedButton(onClick = step.run) { Text(stringResource(step.label)) }
+                    }
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -139,6 +146,9 @@ fun ToolDialog(
         dismissButton = if (running || done != null) null else ({ TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }),
     )
 }
+
+/** Something to do with what a tool made, offered once it has run. */
+class ToolStep(@StringRes val label: Int, val run: () -> Unit)
 
 /** Why features were left out of a tool's layer, in words; a reason it does not know, in general words. */
 @Composable

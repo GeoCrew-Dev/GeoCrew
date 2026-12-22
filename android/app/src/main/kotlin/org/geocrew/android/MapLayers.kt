@@ -155,6 +155,16 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.circleStrokeWidth(Expression.match(Expression.get("role"), Expression.literal(2f), Expression.stop("snap", 3f))),
         ).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))),
     )
+    // The place on the map under the finger on a profile's chart.
+    style.addSource(GeoJsonSource(PROFILE_MARK))
+    style.addLayer(
+        CircleLayer(PROFILE_MARK, PROFILE_MARK).withProperties(
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleColor(MEASURE_COLOR),
+            PropertyFactory.circleStrokeColor("#ffffff"),
+            PropertyFactory.circleStrokeWidth(3f),
+        ),
+    )
     addTrackLayers(style)
     addTeamLayers(style)
     addMyLocationLayers(style)
@@ -193,6 +203,9 @@ internal const val MARK_OFFSET = "_mark_offset"
 // The measuring tool's source on the map, and its colour.
 internal const val MEASURE_SOURCE = "geocrew-measure"
 internal const val MEASURE_COLOR = "#ff6d00"
+
+// The place a profile's chart points at.
+internal const val PROFILE_MARK = "geocrew-profile"
 
 // A drawing's picked vertex.
 internal const val PICKED_COLOR = "#1565c0"
