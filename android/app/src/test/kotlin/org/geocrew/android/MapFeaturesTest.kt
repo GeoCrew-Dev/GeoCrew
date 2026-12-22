@@ -47,6 +47,18 @@ class MapFeaturesTest {
         assertEquals(listOf(0.0, -(size + 2.0)), properties[MARK_OFFSET]!!.jsonArray.map { it.jsonPrimitive.content.toDouble() })
     }
 
+    // A layer's filter leaves features off the map, not out of the layer: a new point is numbered after them too.
+    @Test
+    fun aFeatureTheFilterLeavesOutIsStillFound() {
+        val layer = json("""{"features": [{"id": 1, "properties": {"点名": "D001"}}], "hidden": [{"id": 7, "properties": {"点名": "D002"}}, "不是要素"]}""")
+        assertEquals(listOf(1L, 7L), allFeatures(layer).map { fidOf(it) })
+        assertEquals("D002", featureOf(layer, 7)!!["properties"]!!.jsonObject["点名"]!!.jsonPrimitive.content)
+        assertEquals(null, featureOf(layer, 2))
+        assertEquals(listOf(false, true, false), listOf(1L, 7L, 2L).map { isFilteredOut(layer, it) })
+        assertEquals(emptyList<JsonObject>(), allFeatures(null))
+        assertEquals(false, isFilteredOut(json("""{"features": []}"""), 1))
+    }
+
     @Test
     fun theOtherPlaceOfAConflictIsDrawnWithALineToItFromAPointThatHasOne() {
         val places = conflictPlaces(layers, collections, conflicts)

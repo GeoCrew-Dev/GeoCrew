@@ -236,6 +236,8 @@
     <string name="move_anyway">仍然移过去</string>
     <string name="moved">已移到「%1$s」</string>
     <string name="place_added">已加到「%1$s」</string>
+    <string name="place_added_hidden">已加到「%1$s」。它不符合这个图层的筛选条件，所以地图上不显示</string>
+    <string name="changed_hidden">改好了。它不再符合「%1$s」的筛选条件，所以地图上不显示了</string>
     <string name="pick_layer_title">加到哪个图层</string>
     <string name="pick_layer_remember">记住此选项并不再提示</string>
     <string name="layer_new">新建图层</string>
@@ -638,6 +640,7 @@
     <string name="layer_export">导出</string>
     <string name="layer_export_title">导出「%1$s」</string>
     <string name="export_all">全部</string>
+    <string name="export_filtered">设了筛选的图层，只导出筛选出来的要素。</string>
     <string name="export_in_view">地图上看得到的范围</string>
     <plurals name="export_picked_title">
         <item quantity="other">导出选中的 %d 个要素</item>

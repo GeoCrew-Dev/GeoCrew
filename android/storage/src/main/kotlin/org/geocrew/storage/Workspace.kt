@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
@@ -24,6 +25,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.Capabilities
@@ -170,7 +172,7 @@ class Workspace(private val projects: Projects) {
             FEATURES, "Layer features",
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
-                "lets through, with filter, and filter_broken when the layer cannot use it and everything is given",
+                "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
             val layer = p.getValue("layer").jsonPrimitive.content
@@ -182,23 +184,25 @@ class Workspace(private val projects: Projects) {
             val features = shown?.features ?: edited ?: store.features()
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
-            val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
+            fun listed(features: List<Feature>) = buildJsonArray {
+                val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
+                for ((f, geometry) in features.zip(geometries)) {
+                    addJsonObject {
+                        put("type", "Feature")
+                        put("id", f.fid)
+                        put("geometry", geometry ?: JsonNull)
+                        put("properties", f.properties)
+                    }
+                }
+            }
             ActionResult.Done(
                 buildJsonObject {
                     put("type", "FeatureCollection")
                     put("srs", if (wanted != null && own != null) wanted else own)
                     if (shown != null) LayerFilters.of(project, layer)?.let { put("filter", it) }
                     if (shown?.broken == true) put("filter_broken", true)
-                    putJsonArray("features") {
-                        for ((f, geometry) in features.zip(geometries)) {
-                            addJsonObject {
-                                put("type", "Feature")
-                                put("id", f.fid)
-                                put("geometry", geometry ?: JsonNull)
-                                put("properties", f.properties)
-                            }
-                        }
-                    }
+                    put("features", listed(features))
+                    if (shown != null && shown.hidden.isNotEmpty()) put("hidden", listed(shown.hidden))
                     putJsonArray("fields") { for (f in store.fields) add(fieldJson(f)) }
                     put("editing", layer in editing.layersBeingEdited)
                     put("modified", editing.isModified(layer))
