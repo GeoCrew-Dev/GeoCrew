@@ -136,6 +136,7 @@ A photo taken with GeoCrew's camera records the true-north bearing the phone was
 A few notes:
 
 - The bearing is where the **back** of the phone faces, which is where the lens points. Hold the phone upright, facing what you are photographing, for the bearing to be right.
+- Spread two fingers to zoom in and pinch to zoom out; how far you are zoomed is written above the shutter. The flash is at the top right, and each tap changes it: **Flash off**, **Flash auto**, **Flash on**. Phones without a flash don't show it. It is off each time the camera opens.
 - If you take a photo right after opening the camera, satellite positioning may not have come in yet. Then the phone's last position from the past 2 minutes is used, and the time recorded is the time of that position. With no position in the past 2 minutes, the photo has no position.
 - With no position, the local magnetic declination cannot be worked out, so the bearing is from magnetic north, not true north.
 - Iron and vehicles nearby throw the bearing off. As when measuring attitudes, move away from them first.
@@ -150,7 +151,7 @@ Photos and files are kept in `附件/` in the project folder, named by a hash of
 - **This file cannot be added.**
 - **Not on this phone**: a teammate's file in a team project has not been downloaded yet; see chapter 9.
 
-(Coming later: recording sound and video; the camera's flash and zoom.)
+(Coming later: recording sound and video.)
 
 ## Attitudes
 
