@@ -252,6 +252,7 @@
     <string name="map_undo">撤销</string>
     <string name="map_redo">重做</string>
     <string name="map_unsaved_short">未保存</string>
+    <string name="map_syncing_short">正在同步</string>
     <string name="map_no_key">还没有填天地图 Key，底图不显示。</string>
     <string name="map_set_key">去填写</string>
     <string name="attribution_tianditu">© 天地图</string>

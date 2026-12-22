@@ -263,6 +263,7 @@
     <string name="map_undo">Undo</string>
     <string name="map_redo">Redo</string>
     <string name="map_unsaved_short">Unsaved</string>
+    <string name="map_syncing_short">Syncing</string>
     <string name="map_no_key">No Tianditu key: the basemap is empty.</string>
     <string name="map_set_key">Set key</string>
     <string name="attribution_tianditu">© Tianditu</string>

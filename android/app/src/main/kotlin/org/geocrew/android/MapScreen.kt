@@ -416,6 +416,7 @@ fun MapScreen(
     // double tap cannot add two points or save twice.
     val busy = remember { Mutex() }
     val syncing = remember { Mutex() } // a sync under way: one at a time, on a lock of its own
+    var syncShown by remember { mutableStateOf(false) } // one under way that the user asked for, said beside the project's name
     fun once(block: suspend () -> Unit) = scope.launch {
         if (!busy.tryLock()) return@launch
         try {
@@ -1640,6 +1641,7 @@ fun MapScreen(
     fun syncNow(offlineSaid: String? = null, quiet: Boolean = false) = scope.launch {
         // Not under once's lock: while the phone waits on the server, adding points, saving and the rest go on (ADR 0010).
         if (!syncing.tryLock()) return@launch
+        syncShown = !quiet
         try {
             val done = graph.invoke(SyncActions.NOW)
             // The map is shown anew only once no other operation is under way: one started while the sync waited finishes first.
@@ -1702,6 +1704,7 @@ fun MapScreen(
                 }
             }
         } finally {
+            syncShown = false
             syncing.unlock()
         }
     }
@@ -1930,7 +1933,7 @@ fun MapScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.map_leave), onClick = ::requestLeave, solid = true)
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) { Title(project, modified) }
+                    Box(Modifier.weight(1f)) { Title(project, modified, syncShown) }
                     // Said all the while this phone's position goes to the team.
                     if (sharing) {
                         Spacer(Modifier.width(8.dp))
@@ -2677,9 +2680,9 @@ private const val WIDTH = "_width"
 private const val FILL = "_fill"
 private const val LABEL_OFFSET = "_label_offset"
 
-/** The project's name, and whether it has edits to save; fixed and opaque. */
+/** The project's name, and whether it has edits to save or is being synced; fixed and opaque. */
 @Composable
-private fun Title(project: String, modified: Boolean) {
+private fun Title(project: String, modified: Boolean, syncing: Boolean) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
         Row(Modifier.height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -2689,12 +2692,12 @@ private fun Title(project: String, modified: Boolean) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (modified) {
+            if (modified || syncing) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    stringResource(R.string.map_unsaved_short),
+                    stringResource(if (modified) R.string.map_unsaved_short else R.string.map_syncing_short),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = if (modified) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
