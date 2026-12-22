@@ -173,6 +173,12 @@ internal class MapEdits(
         reload()
     }
 
+    /** Makes a layer by [action], then shows the project with it: the project as it is now, or null, said why. */
+    suspend fun make(action: String, params: JsonObject): JsonObject? = when (val made = invoke(action, params)) {
+        is Outcome.Done -> made.output.jsonObject.also { show(it) }
+        else -> null.also { data.failure = texts.of(made) }
+    }
+
     /** A position as a point in [layer]'s own CRS, converted when it is in another; null with the failure said. */
     private suspend fun inLayer(layer: String, position: Position): JsonObject? {
         val own = data.layers.firstOrNull { it.name() == layer }?.text("srs")
@@ -291,13 +297,7 @@ internal class MapEdits(
 
     /** A new layer like the point's own, so the point keeps every value, then the move into it. */
     fun moveToNewLayer(name: String, like: String, fid: Long) = once {
-        when (val made = invoke(Workspace.LAYER_CREATE, buildJsonObject { put("name", name); put("like", like) })) {
-            is Outcome.Done -> show(made.output.jsonObject)
-            else -> {
-                data.failure = texts.of(made)
-                return@once
-            }
-        }
+        if (make(Workspace.LAYER_CREATE, buildJsonObject { put("name", name); put("like", like) }) == null) return@once
         // Its fields are the point's own, but a value from before that is not in a field's options does not go: ask first.
         val feature = featureOf(data.collections[like], fid)
         val takes = formFields(data.collections[like]).associate { it.name to it.field() }

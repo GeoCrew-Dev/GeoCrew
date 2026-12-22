@@ -48,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,7 +90,6 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
-import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Crs
@@ -559,12 +557,15 @@ fun MapScreen(
         }
     }
 
-    fun startDrawing(layer: String, area: Boolean) {
-        adding.placing = false
-        measuring.stop() // one tool at a time
-        draw.start(layer, area)
-        scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
-    }
+    val adds = MapAdding(
+        edits, data, adding, draw, measuring, scope, drawables,
+        addKind = { graph.settings.addKind },
+        rememberedLayer = graph.settings::placingLayer,
+        rememberLayer = graph.settings::setPlacingLayer,
+        language = { AppLanguage.speaking(context) },
+        crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
+        onTrackLayer = { trackLayer = it },
+    )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
     fun moveVertex() {
@@ -575,140 +576,6 @@ fun MapScreen(
             draw.center = at
             draw.drawing = draw.drawing?.copy(moving = true)
         }
-    }
-
-    fun startPlacing(layer: String) {
-        draw.drawing = null
-        adding.target = layer
-        adding.accuracy = null // a fix from before is not where the crosshair is now
-        measuring.stop() // one tool at a time: placing ends a measurement
-        adding.placing = true
-        scope.launch { draw.center = mapView.awaitMap().cameraPosition.target?.wrap() }
-    }
-
-    // A feature of the layer's own kind; one of mixed geometry takes the kind chosen in the add sheet.
-    fun startAdding(layer: MapLayer) {
-        when (LayerKind.of(layer.geometry) ?: graph.settings.addKind) {
-            LayerKind.POINT -> startPlacing(layer.name)
-            LayerKind.LINE -> startDrawing(layer.name, area = false)
-            LayerKind.POLYGON -> startDrawing(layer.name, area = true)
-        }
-    }
-
-    // What a new feature of [kind] can go into (ADR 0017), in the layer list's order: every vector layer that shows, a vector
-    // layer's group as one. One with no part for the kind yet gets one when picked; one whose part is hidden is left out.
-    fun addEntries(kind: LayerKind): List<AddEntry> {
-        val vectors = data.groups.filter { it.text("vector") == "true" }.associateBy { it.text("id") }
-        val groupOf = data.layers.mapNotNull { l -> l.name()?.let { n -> l.text("group")?.let { n to it } } }.toMap()
-        val seen = HashSet<String>()
-        return drawables.mapNotNull { layer ->
-            val group = groupOf[layer.name]?.let { vectors[it] }
-            if (group == null) {
-                if (!layer.visible) return@mapNotNull null
-                return@mapNotNull AddEntry(layer.name, layer.color, layer.count.takeIf { kind.takenBy(layer.geometry) }, layer.name)
-            }
-            val id = group.text("id") ?: return@mapNotNull null
-            if (!seen.add(id)) return@mapNotNull null
-            val parts = drawables.filter { groupOf[it.name] == id }
-            val part = parts.firstOrNull { kind.takenBy(it.geometry) }
-            val shown = parts.firstOrNull { it.visible } ?: return@mapNotNull null
-            when {
-                part == null -> AddEntry(group.text("name").orEmpty(), shown.color, null, shown.name)
-                part.visible -> AddEntry(group.text("name").orEmpty(), part.color, part.count, part.name)
-                else -> null
-            }
-        }
-    }
-
-    // A feature of [kind] goes into the layer [entry] names, or into the part made for it (ADR 0017), which [remember] keeps.
-    fun pickEntry(entry: AddEntry, kind: LayerKind, remember: Boolean) {
-        val layer = drawables.firstOrNull { it.name == entry.layer } ?: return
-        if (entry.count != null) {
-            if (remember) data.id?.let { graph.settings.setPlacingLayer(it, layer.id) }
-            startAdding(layer)
-            return
-        }
-        edits.once {
-            val params = buildJsonObject {
-                put("layer", layer.name)
-                put("geometry", kind.geometry)
-                put("language", AppLanguage.speaking(context))
-                put("color", "#%06x".format(layer.color.toArgb() and 0xffffff))
-            }
-            when (val made = graph.invoke(Workspace.LAYER_PART, params)) {
-                is Outcome.Done -> {
-                    val about = made.output.jsonObject
-                    edits.show(about)
-                    val part = about.text("part") ?: return@once
-                    if (remember) {
-                        val id = about["layers"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.name() == part }?.text("id")
-                        if (id != null) data.id?.let { graph.settings.setPlacingLayer(it, id) }
-                    }
-                    when (kind) {
-                        LayerKind.POINT -> startPlacing(part)
-                        LayerKind.LINE -> startDrawing(part, area = false)
-                        LayerKind.POLYGON -> startDrawing(part, area = true)
-                    }
-                }
-                else -> data.failure = texts.of(made)
-            }
-        }
-    }
-
-    // Placing asks which layer the point goes into: not when the user chose to
-    // remember one that is still there; and a project with no point layer makes one first.
-    fun requestPlace() {
-        val id = data.id ?: return
-        val remembered = graph.settings.placingLayer(id)
-        // A hidden layer takes no new points (they would not show); a remembered one that is hidden asks, and is kept.
-        val kept = drawables.firstOrNull { it.id == remembered && it.visible }
-        if (remembered != null && drawables.none { it.id == remembered }) graph.settings.setPlacingLayer(id, null) // the layer has gone: ask again
-        when {
-            kept != null -> startAdding(kept)
-            drawables.isEmpty() -> {
-                adding.rememberNew = false
-                adding.naming = true
-            }
-            else -> adding.picking = true
-        }
-    }
-
-    fun createLayer(name: String, srs: String?, template: String? = null) = edits.once {
-        val params = buildJsonObject {
-            put("name", name)
-            put("language", AppLanguage.speaking(context))
-            if (srs != null) put("srs", srs)
-            if (template != null) put("template", template)
-        }
-        when (val made = graph.invoke(Workspace.LAYER_CREATE, params)) {
-            is Outcome.Done -> {
-                edits.show(made.output.jsonObject)
-                val id = made.output.jsonObject["layers"]?.jsonArray?.map { it.jsonObject }?.firstOrNull { it.name() == name }
-                    ?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
-                if (adding.rememberNew && id != null) data.id?.let { graph.settings.setPlacingLayer(it, id) }
-                when (template) {
-                    "field-line" -> startDrawing(name, area = false)
-                    "field-polygon" -> startDrawing(name, area = true)
-                    Templates.TRACK.id -> trackLayer = name
-                    else -> startPlacing(name)
-                }
-            }
-            else -> data.failure = texts.of(made)
-        }
-    }
-
-    // The new point's form comes first: its save adds the point, its cancel leaves
-    // none, the QGIS way. The point is named after the last in its layer, D001 and on.
-    fun place() = scope.launch {
-        val layer = adding.target ?: return@launch
-        val at = mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
-        adding.placing = false
-        val collection = data.collections[layer]
-        val field = nameField(collection)
-        // Also those the layer's filter leaves out, or the new point would take a number one of them has.
-        val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
-        adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 
     // Leaves the map. A picture of it goes to the project's card at home first, if
@@ -1137,12 +1004,7 @@ fun MapScreen(
             MapTool.LAYERS -> onLayers()
             MapTool.UNDO -> edits.once { edits.act(ActionRegistry.UNDO, projectScope) }
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
-            MapTool.ADD_FEATURE -> if (drawables.isEmpty()) {
-                adding.rememberNew = false
-                adding.naming = true
-            } else {
-                adding.picking = true
-            }
+            MapTool.ADD_FEATURE -> adds.pickLayer()
             MapTool.SHOW_ALL -> showAll()
             MapTool.GO_TO -> goingTo = true
             MapTool.NORTH_UP -> northUp()
@@ -1270,7 +1132,7 @@ fun MapScreen(
 
             MapBottomButtons(
                 adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter),
-                onPlace = { place() },
+                onPlace = { adds.place() },
                 onAddVertex = {
                     scope.launch {
                         val at = draw.snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
@@ -1279,7 +1141,7 @@ fun MapScreen(
                 },
                 onReshaped = { edits.reshape(it) },
                 onMenu = { menu = true },
-                onAdd = ::requestPlace,
+                onAdd = adds::requestPlace,
                 onAi = { ai = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
@@ -1382,7 +1244,7 @@ fun MapScreen(
             onPick = { layer, remember ->
                 adding.picking = false
                 if (remember) data.id?.let { graph.settings.setPlacingLayer(it, layer.id) }
-                startAdding(layer)
+                adds.startAdding(layer)
             },
             onNew = { remember ->
                 adding.picking = false
@@ -1392,10 +1254,10 @@ fun MapScreen(
             onDismiss = { adding.picking = false },
             kind = graph.settings.addKind,
             onKind = graph.settings::changeAddKind,
-            entries = addEntries(graph.settings.addKind),
+            entries = adds.entries(graph.settings.addKind),
             onPickEntry = { entry, remember ->
                 adding.picking = false
-                pickEntry(entry, graph.settings.addKind, remember)
+                adds.pickEntry(entry, graph.settings.addKind, remember)
             },
         )
     }
@@ -1444,7 +1306,7 @@ fun MapScreen(
             onDismiss = { adding.naming = false },
             onCreate = { name, srs, template ->
                 adding.naming = false
-                createLayer(name, srs, template)
+                adds.createLayer(name, srs, template)
             },
             graph = graph,
             near = mapCenter?.let { it.longitude to it.latitude },
@@ -1542,7 +1404,7 @@ fun MapScreen(
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {
                         form.selected = null
-                        startDrawing(layer, area)
+                        adds.startDrawing(layer, area)
                         draw.drawing = Drawing(layer, area, vertices, fid)
                     }
                 },
@@ -1612,7 +1474,7 @@ fun MapScreen(
             onCreate = { name, _, _ ->
                 trackNaming = false
                 adding.rememberNew = false // a track layer never becomes the layer points go into
-                createLayer(name, null, Templates.TRACK.id)
+                adds.createLayer(name, null, Templates.TRACK.id)
             },
         )
     }
