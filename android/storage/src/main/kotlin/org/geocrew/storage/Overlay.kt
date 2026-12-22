@@ -3,10 +3,17 @@ package org.geocrew.storage
 import java.io.File
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.Parts
 import org.geocrew.core.project.Places
+import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
 
@@ -21,19 +28,28 @@ fun isArea(geometry: JsonObject?): Boolean =
     (geometry?.get("type") as? JsonPrimitive)?.contentOrNull in setOf("Polygon", "MultiPolygon")
 
 /**
- * GDAL's pipeline that clips layer [WORK_LAYER] of [source] (in [srs]) by
- * the areas in layer [WORK_LAYER] of [areas] (in [areaSrs]) into layer [out]
- * of [made]. When the two CRSs differ the features are clipped in the areas'
- * CRS and taken back. Points stay single points, as clipping makes them multi.
+ * Takes away from layer [made] of [ds], which GDAL cut out of [features], what
+ * is of a lesser kind than they are: where an area only shares an edge or a
+ * corner with one of those it is cut by, as areas of a map do with their
+ * neighbours, GDAL makes a line or a point of it. Features of several kinds
+ * do not tell what each was, and stay as they come.
  */
-fun clipArgs(source: File, srs: String, areas: File, areaSrs: String, points: Boolean, made: File, out: String): Array<String> {
-    val moved = srs != areaSrs
-    return arrayOf("vector", "pipeline", "read", "--input-layer", WORK_LAYER, source.path) +
-        (if (moved) arrayOf("!", "reproject", "--dst-crs", areaSrs) else emptyArray()) +
-        arrayOf("!", "clip", "--like", areas.path, "--like-layer", WORK_LAYER) +
-        (if (moved) arrayOf("!", "reproject", "--dst-crs", srs) else emptyArray()) +
-        (if (points) arrayOf("!", "set-geom-type", "--single") else emptyArray()) +
-        arrayOf("!", "write", "--output-format", "GPKG", "--output-layer", out, made.path)
+private fun dropTouches(ds: VectorDataset, made: String, features: List<Feature>) {
+    val kind = features.mapNotNull { Shapes.kind(it.geometry) }.distinct().singleOrNull() ?: return
+    val column = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${quote(made)}").firstNotNullOfOrNull { it["column_name"] } ?: return
+    val types = rows(ds, "SELECT DISTINCT ST_GeometryType(${ProjectFormat.identifier(column)}) AS t FROM ${ProjectFormat.identifier(made)}").map { it["t"]?.uppercase()?.removePrefix("MULTI") }
+    if (types.all { it == GDAL_KINDS[kind] }) return
+    val all = packedFeatures(ds.features(made))
+    ds.transaction {
+        for (f in all) {
+            LongWork.check()
+            val g = Parts.only(kind, f.geometry)
+            when {
+                g == null -> ds.delete(made, f.fid)
+                g !== f.geometry -> ds.update(made, f.fid, buildJsonObject { put("geometry", g); put("properties", JsonObject(emptyMap())) }.toString())
+            }
+        }
+    }
 }
 
 /**
@@ -59,21 +75,21 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
     val kept = features.filter { Places.positions(it.geometry).isNotEmpty() }
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")
     val leftOut = features.size - kept.size
-    val points = "POINT" in own.geometry?.uppercase().orEmpty()
     val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
     val by2 = File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() }
     val made = File.createTempFile("geocrew-clip", ".gpkg").also { it.delete() }
     try {
-        // GDAL cuts in two what it takes to another CRS across the 180th meridian: there it is given in the areas' CRS.
-        val across = Across180.isOn && srs != areaSrs
-        val shapes = if (across) Crs.transform(kept.map { it.geometry }, srs, areaSrs) else kept.map { it.geometry }
-        copyOut(project, own, kept.mapIndexed { i, f -> shapes[i] to f.properties }, work, srs = if (across) areaSrs else null)
+        // Clipped in the areas' CRS, where their edges are straight, and taken back.
+        val moved = srs != areaSrs
+        val shapes = Crs.transform(kept.map { it.geometry }, srs, areaSrs)
+        copyOut(project, own, kept.mapIndexed { i, f -> shapes[i] to f.properties }, work, srs = areaSrs)
         copyOut(project, by, areas.map { it.geometry to it.properties }, by2, geometry = "GEOMETRY")
-        gdal(clipArgs(work, if (across) areaSrs else srs, by2, areaSrs, points, made, "made"))
+        gdal(algebraArgs("clip", work, by2, null, made, "made"))
         if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+        val added = VectorDataset.open(made.path, update = true, wal = false).use { ds ->
+            dropTouches(ds, "made", kept)
             if (rowCount(ds, "made") == 0L) throw NothingInside("no feature of $layer lies within $area")
-            if (across) takeBack(project, ds, "made", layer, areaSrs, srs, name) else takeMade(project, ds, "made", name)
+            if (moved) takeBack(project, ds, "made", layer, areaSrs, srs, name) else takeMade(project, ds, "made", name)
         }
         return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
     } finally {
@@ -87,7 +103,7 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
 class NothingOutside(message: String) : Exception(message)
 
 /**
- * GDAL's layer algebra [operation] (erase, intersection, union) of layer
+ * GDAL's layer algebra [operation] (clip, erase, intersection, union) of layer
  * [WORK_LAYER] of [input] with the areas in layer [WORK_LAYER] of [method]
  * (in the same CRS) into layer [out] of [made]: the input's fields under
  * their own names, then, unless [prefix] is null, the areas' fields with
@@ -160,7 +176,8 @@ internal fun byAreas(
         copyOut(project, by, areas, method, geometry = "GEOMETRY", srs = srs)
         gdal(algebraArgs(operation, work, method, prefix, made, "made"))
         if (!made.exists()) throw empty()
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+        val added = VectorDataset.open(made.path, update = true, wal = false).use { ds ->
+            dropTouches(ds, "made", kept)
             if (rowCount(ds, "made") == 0L) throw empty()
             takeMade(project, ds, "made", name)
         }

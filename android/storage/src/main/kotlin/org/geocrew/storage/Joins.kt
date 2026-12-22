@@ -65,7 +65,7 @@ private fun Project.layerNamed(name: String): Project.Layer =
 
 private fun Project.editableFields(layer: String): List<Field> = target(layer).store.fields.filter { it.type != FieldType.OTHER }
 
-private val GDAL_KINDS = mapOf(Shapes.POINT to "POINT", Shapes.LINE to "LINESTRING", Shapes.AREA to "POLYGON")
+internal val GDAL_KINDS = mapOf(Shapes.POINT to "POINT", Shapes.LINE to "LINESTRING", Shapes.AREA to "POLYGON")
 
 /**
  * Adds to [project] a new layer [name]: the saved features of [layer] and
