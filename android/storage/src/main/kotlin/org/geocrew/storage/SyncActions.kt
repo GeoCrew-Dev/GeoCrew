@@ -265,7 +265,7 @@ class SyncActions(
                     // Each request waits with the lock let go; once it is back, the project must still be the one open (or
                     // the one a change of fields reopened it as).
                     var syncing: ProjectSync? = null
-                    val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { if (workspace.current !== (syncing?.project ?: project)) throw ProjectClosed() })
+                    val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillOurs(syncing?.project ?: project, account) })
                     val info = client.info()
                     newerProtocol(info)?.let { return@remote it }
                     val ended = ArrayList<String>()
@@ -510,7 +510,7 @@ class SyncActions(
             if (!HASH.matches(sha)) return@SyncAction ActionResult.Failed(BAD_REQUEST, "file is a SHA-256 in lower-case hex")
             val type = p.text("type")!!
             remote {
-                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { if (workspace.current !== project) throw ProjectClosed() })
+                val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock) { stillOurs(project, account) })
                 when (ProjectSync(project, client, account).fetch(sha, type, until = System.currentTimeMillis() + FETCH_MS)) {
                     Received.DONE -> ActionResult.Done(buildJsonObject { put("path", AttachmentFiles.fileOf(project.attachments, sha, type).path) })
                     Received.NOT_UPLOADED -> ActionResult.Failed(NOT_UPLOADED, "the file is not uploaded yet")
@@ -1135,6 +1135,12 @@ class SyncActions(
     private fun keepNicknames(project: Project, client: SyncClient, account: SyncAccount) {
         val members = unlessClosed { client.members(account.workspace, account.token) } ?: return
         accounts.putNicknames(project.id, members.associate { it.id to it.nickname })
+    }
+
+    // After each wait on the server: [project] must still be the one open, and [account]'s. Left meanwhile, it keeps nothing
+    // of the team, and what a sync still under way wrote into it would be missed when it is shared again.
+    private fun stillOurs(project: Project, account: SyncAccount) {
+        if (workspace.current !== project || accounts.of(project.id)?.token != account.token) throw ProjectClosed()
     }
 
     // Unsaved edits in the open project, which a pull must not write under: those being made, and those left in a
