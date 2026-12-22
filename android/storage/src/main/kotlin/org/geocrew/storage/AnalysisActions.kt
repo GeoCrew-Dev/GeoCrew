@@ -393,6 +393,8 @@ class AnalysisActions(private val workspace: Workspace) {
                 }
                 else -> return ActionResult.Failed(NO_TOOL, "there is no tool $id")
             }
+        } catch (e: BadFilter) {
+            return ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
@@ -617,12 +619,18 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The planes all dip about alike: one limb, no hinge. */
         const val ONE_LIMB = "one_limb"
 
+        /** A layer's filter cannot be used (a field it names has gone, say), so there is no telling which features to work on. */
+        const val BAD_FILTER = Workspace.BAD_FILTER
+
+        /** A layer's filter lets none of its saved features through. */
+        const val FILTERED_OUT = "filtered_out"
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
-            ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB,
+            ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
         )
 
         // The parameters that name a layer, checked before any tool runs.

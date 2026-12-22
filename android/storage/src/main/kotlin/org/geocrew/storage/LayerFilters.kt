@@ -14,6 +14,9 @@ import org.geocrew.core.project.ProjectFormat.identifier
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.nativelib.VectorDataset
 
+/** A failure: [layer]'s filter cannot be used (a field it names was renamed or deleted, say), so there is no telling which of its features are meant. */
+class BadFilter(val layer: String) : Exception("the filter of $layer cannot be used: put it right or clear it")
+
 /**
  * Each layer's filter (ADR 0007): one SQLite expression, true for the
  * features the map, the attribute table and an export show. It is how the
@@ -53,10 +56,7 @@ object LayerFilters {
             }
             require(';' !in text) { "a filter is one expression, with no semicolon" }
             // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
-            val fields = project.target(layer).store.fields.map { it.name } + "fid"
-            Filters.quotedNames(text).firstOrNull { name -> fields.none { it.equals(name, ignoreCase = true) } }?.let {
-                throw IllegalArgumentException("the layer has no field $it")
-            }
+            missing(project, layer, text)?.let { throw IllegalArgumentException("the layer has no field $it") }
             try {
                 rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
             } catch (e: IllegalArgumentException) {
@@ -68,6 +68,24 @@ object LayerFilters {
         }
     }
 
+    // The first name in double quotes in [expression] that is no field of [layer]; null when each is one.
+    private fun missing(project: Project, layer: String, expression: String): String? {
+        val fields = project.target(layer).store.fields.map { it.name } + "fid"
+        return Filters.quotedNames(expression).firstOrNull { name -> fields.none { it.equals(name, ignoreCase = true) } }
+    }
+
+    /**
+     * The saved features of layer [layer] that its filter lets through, all of
+     * them when it has none: what an analysis works on and an export holds, as
+     * the map shows it. Refused ([BadFilter]) when the filter cannot be used,
+     * where the map shows everything and says so.
+     */
+    fun saved(project: Project, layer: String): List<Feature> {
+        val shown = shown(project, layer, project.target(layer).store.features(), saved = true)
+        if (shown.broken) throw BadFilter(layer)
+        return shown.features
+    }
+
     /**
      * The features of [features] that layer [layer]'s filter lets through.
      * [saved] says they are the layer's saved features, read from its table
@@ -77,6 +95,8 @@ object LayerFilters {
      */
     fun shown(project: Project, layer: String, features: List<Feature>, saved: Boolean): Shown {
         val expression = of(project, layer) ?: return Shown(features)
+        // A field renamed since would be read as a piece of text, and the filter quietly hide everything, or nothing.
+        if (missing(project, layer, expression) != null) return Shown(features, broken = true)
         val kept = try {
             project.data { ds ->
                 if (saved) {

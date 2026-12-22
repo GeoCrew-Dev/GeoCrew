@@ -952,6 +952,9 @@ class Workspace(private val projects: Projects) {
         /** A failure: the filter, the view or the fids picked leave no feature to export. */
         const val NOTHING_TO_EXPORT = "nothing_to_export"
 
+        /** A layer's filter cannot be used, so there is no telling which of its features are meant ([BadFilter]). */
+        const val BAD_FILTER = "bad_filter"
+
         /** A failure: an online project's data does not leave the app (ADR 0018). */
         const val ONLINE_PROJECT = "online_project"
 

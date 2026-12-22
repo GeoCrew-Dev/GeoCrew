@@ -835,6 +835,7 @@
     <string name="failure_outside">同勘读不到这个位置的文件</string>
     <string name="failure_gpx">GPX 只能存点和线</string>
     <string name="failure_nothing_to_export">没有要导出的要素：筛选条件或者选的范围把它们都去掉了</string>
+    <string name="failure_bad_filter">这个图层的筛选条件用不了，先改好或者清掉</string>
     <string name="failure_online_project">这个团队的数据不能带出应用</string>
     <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
     <string name="failure_linked">这个工程已经共享给团队了</string>
@@ -1225,6 +1226,7 @@
     <string name="tool_failed_no_small">没有比这小的面</string>
     <string name="tool_failed_no_duplicates">没有重复的要素</string>
     <string name="tool_failed_one_limb">只有一翼，定不出枢纽：这些产状差不多都朝一个方向倾，要有两翼的产状才行</string>
+    <string name="tool_failed_filtered_out">选的图层里，有一个的筛选条件把要素全筛掉了，先改一改或者清掉</string>
     <string name="tool_left_out_flat">排成一条线或只有一个点，围不出面</string>
     <string name="analysis_thiessen">泰森多边形</string>
     <string name="analysis_grid">生成网格</string>
