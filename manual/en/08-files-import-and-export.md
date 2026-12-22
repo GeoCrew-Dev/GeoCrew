@@ -215,7 +215,7 @@ GeoCrew draws rasters itself. If the file is damaged in the middle (for example 
 
 All exported files go in `导出/` inside the GeoCrew folder. Their names carry the project name (and layer name) and the time. Every export is a new file; earlier ones are never overwritten.
 
-The file name is "project name-layer name-date-time", for example `北山填图-采样点-20261201-143005.xlsx`; a whole-project export has no layer name. Characters file names can't use, such as `\ / : * ? " < > |`, are replaced by underscores. A whole project exported as GeoJSON, CSV or DXF gets a name ending like `.geojson.zip`, with one file per layer in the zip, named after the layer; of two layer names that differ only in capitals, the second file gets " 2" added to its name.
+The file name is "project name-layer name-date-time", for example `北山填图-采样点-20261201-143005.xlsx`; a whole-project export has no layer name. Characters file names can't use, such as `\ / : * ? " < > |`, are replaced by underscores. A whole project exported as GeoJSON, CSV or DXF gets a name ending like `.geojson.zip`, with one file per layer in the zip, named after the layer; of two layer names that differ only in capitals, the second file gets " 2" added to its name. DXF with **All in one file** gives one `.dxf`.
 
 ### The formats
 
@@ -230,7 +230,7 @@ The file name is "project name-layer name-date-time", for example `北山填图-
 | CSV (`.csv`) | Looking at the table in Excel | A point's coordinates in the first two columns; lines and areas written as WKT text |
 | Excel (`.xlsx`) | Opening straight in Excel | One sheet per layer; points get two coordinate columns, lines and areas only their values |
 | GPX (`.gpx`) | Loading into a GPS, Ovital and similar | Only points (waypoints) and lines (tracks); areas are not exported |
-| DXF (`.dxf`) | CAD | In the layer's own coordinate system; only the shapes, no values |
+| DXF (`.dxf`) | CAD | Only the shapes, no values. One layer is in its own coordinate system; a whole project can go into one file, see below |
 
 Some things to know:
 
@@ -241,6 +241,22 @@ Some things to know:
 - When an area layer is exported on its own, GPX is not in the list of formats. A GPX export with only areas says **GPX holds points and lines only**.
 - Only KMZ carries photos. (Later: GeoPackage will be able to pack photos into the file if you choose.)
 - A few rare characters and emoji can't be held in GBK and are dropped when you pick the GBK Shapefile. The message after the export says **n values have characters GBK can't hold, and they'll be missing from the exported file, for example: …**; use the examples to check.
+
+### The whole project as one DXF
+
+1. On the map, tap **Menu** → **Data** → **Export**, then **DXF**.
+2. Choose **A file for each layer** (packed into a zip) or **All in one file**.
+3. For one file, choose the coordinate system of the drawing. When the layers use different ones, tap one of them and the others are converted to it; to use none of them, tap **Another…**. Longitude and latitude brings up a warning: CAD takes degrees for metres, and lengths and areas come out wrong, so a projected one is better.
+4. Tap **Export**.
+
+In the drawing:
+
+- Each layer is a layer in CAD, with the same name. Characters CAD layer names can't have (`< > / \ " : ; ? * | = ,`) are dropped, and names that then come out alike get a number.
+- The color is the one in the layer's style. It is set on the CAD layer, so changing the layer's color in CAD changes its features. A layer colored by category goes out in one color too.
+- Next to each point is its name (from fields such as the point's name), with letters sized to suit the drawing. Areas are see-through fills at the bottom, with lines above them and points on top.
+- Chinese is in GBK, which older CAD software reads too.
+- Filters and **What the map shows** work here as well.
+- Features that can't be converted to the coordinate system you chose (mostly because their position is wrong) and features with no position are left out; when it is done you are told how many of each.
 
 ### A Shapefile's Chinese is garbled in older software
 

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -222,6 +223,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
+                "With one_file, a project's DXF is one drawing instead, a layer in it for each of the project's, in the CRS srs: that is needed when " +
+                "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs) or have no position (no_position). " +
                 "language (zh or en) names the coordinate columns of CSV and Excel. Only what each layer's filter lets through goes; " +
                 "with view (west, south, east, north in EPSG:4490) only what shows in that part of the map, with fids (of layer) only those; " +
                 "nothing left fails with nothing_to_export, and a filter that cannot be used with bad_filter",
@@ -263,18 +266,33 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             if (format == ExportFormat.GPX && layers.none(Gpx(project)::holds)) {
                 return@WorkspaceAction ActionResult.Failed(GPX_SHAPES, "GPX holds points and lines only")
             }
+            val oneFile = (p["one_file"] as? JsonPrimitive)?.booleanOrNull == true
+            require(!oneFile || format == ExportFormat.DXF && layer == null) { "one_file is for a whole project as DXF" }
+            val srs = (p["srs"] as? JsonPrimitive)?.contentOrNull ?: layers.mapNotNull { it.srs }.distinctBy { it.lowercase() }.let { all ->
+                if (oneFile && all.size > 1) return@WorkspaceAction ActionResult.Failed(SEVERAL_CRS, "the layers are in ${all.joinToString()}: give srs")
+                all.firstOrNull() ?: Crs.LONGITUDE_LATITUDE
+            }
             val exports = Exports(projects.exports)
+            var drawing: Exports.OneDxf? = null
             // In GBK, the text it cannot hold is left out of the file: said, so the user knows.
             var lost: Exports.Unencodable? = null
             val write = { p: Project ->
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
-                exports.export(p, format, layer, language)
+                if (oneFile) exports.oneDxf(p, srs).also { drawing = it }.file else exports.export(p, format, layer, language)
             }
             val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
-            val file = if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ, block = write)
+            val file = try {
+                if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ, block = write)
+            } catch (e: Exports.NothingDrawn) {
+                return@WorkspaceAction ActionResult.Failed(if (e.lost > 0) NONE_IN_CRS else NOTHING_TO_EXPORT, e.message ?: "nothing to draw")
+            }
             ActionResult.Done(
                 buildJsonObject {
                     put("path", file.path)
+                    drawing?.let { d ->
+                        put("not_in_crs", d.lost)
+                        put("no_position", d.placeless)
+                    }
                     lost?.let { l ->
                         put("unencodable", l.count)
                         putJsonArray("unencodable_examples") { l.examples.forEach { add(it) } }
@@ -974,6 +992,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         /** A failure: GPX holds points and lines only. */
         const val GPX_SHAPES = "gpx_shapes"
 
+        /** A failure: one drawing of layers in different CRSs, with none given for it. */
+        const val SEVERAL_CRS = "several_crs"
+
+        /** A failure: no feature can be brought into the CRS the drawing is to be in. */
+        const val NONE_IN_CRS = "none_in_crs"
+
         /** A failure: the filter, the view or the fids picked leave no feature to export. */
         const val NOTHING_TO_EXPORT = "nothing_to_export"
 
@@ -1060,7 +1084,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         private val EXPORT_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["format"], "properties": {"format": {"enum": ${ExportFormat.entries.joinToString(prefix = "[", postfix = "]") { "\"${it.id}\"" }}}, """ +
                 """"layer": {"type": "string"}, "language": {"enum": ["zh", "en"]}, "view": {"type": "array", "items": {"type": "number"}}, """ +
-                """"fids": {"type": "array", "items": {"type": "integer"}}}}""",
+                """"fids": {"type": "array", "items": {"type": "integer"}}, "one_file": {"type": "boolean"}, "srs": {"type": "string"}}}""",
         )
         private val LAYER_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],

@@ -1,6 +1,8 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.math.BigDecimal
+import java.math.MathContext
 import java.nio.charset.Charset
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -13,8 +15,12 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.Dxf
+import org.geocrew.core.project.LayerColors
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -123,6 +129,100 @@ internal class Exports(private val dir: File) {
             work.deleteRecursively()
         }
         return out
+    }
+
+    /** A failure: a drawing with nothing in it, [lost] features of which its CRS cannot take. */
+    class NothingDrawn(val lost: Int) : Exception("no feature is left to draw; $lost cannot be brought into the CRS")
+
+    /** The project's layers in one DXF: its [file], and the features left out of it as PROJ cannot bring them into its CRS ([lost]) or as they have no place ([placeless]). */
+    data class OneDxf(val file: File, val lost: Int, val placeless: Int)
+
+    /**
+     * The project's layers as one DXF in [srs]: a layer of the drawing for
+     * each, named and coloured as it is ([Dxf]), and at each point its name.
+     * Areas come first, then lines, then points, so nothing lies under a fill.
+     * Refused ([NothingDrawn]) when no feature is left to draw.
+     */
+    fun oneDxf(project: Project, srs: String): OneDxf {
+        val layers = project.layers
+        val styles = project.styles
+        val described = layers.zip(Dxf.layerNames(layers.map { it.name })).map { (l, name) ->
+            Dxf.Layer(name, (styles[l.id]?.get("color") as? JsonPrimitive)?.contentOrNull ?: LayerColors.of(l.made))
+        }
+        val out = next(project, "dxf")
+        val work = File(dir, ".export-${System.nanoTime()}")
+        work.deleteRecursively()
+        work.mkdirs()
+        val part = File(dir, ".${out.name}.part")
+        part.delete()
+        var lost = 0
+        var placeless = 0
+        var drawn = 0
+        val names = ArrayList<Name>()
+        try {
+            val copy = File(work, "drawing.gpkg")
+            VectorDataset.create(copy.path, "GPKG").use { ds ->
+                // GDAL's DXF takes a feature's layer, and how it looks, from fields so called.
+                ds.createLayer("entities", "GEOMETRY Z", srs, """[{"name": "Layer", "type": "string"}, {"name": "OGR_STYLE", "type": "string"}]""")
+                fun draw(geometry: JsonObject, layer: Int, style: String) = ds.add("entities", buildJsonObject {
+                    put("geometry", geometry)
+                    put("properties", buildJsonObject { put("Layer", Dxf.layerMark(layer)); put("OGR_STYLE", style) })
+                }.toString())
+                ds.begin()
+                for (i in layers.indices.sortedBy { rank(layers[it]) }) {
+                    val layer = layers[i]
+                    val store = project.target(layer.name).store
+                    val nameField = Kml.nameField(layer, store.fields.map { it.name })
+                    val features = store.features()
+                    val rgb = "#" + described[i].color.removePrefix("#").take(6)
+                    val moved = Crs.transform(features.map { it.geometry }, layer.srs ?: srs, srs)
+                    for ((feature, geometry) in features.zip(moved)) {
+                        if (Shapes.box(feature.geometry) == null) {
+                            placeless++
+                            continue
+                        }
+                        if (geometry == null) {
+                            lost++
+                            continue
+                        }
+                        drawn++
+                        draw(geometry, i, "PEN(c:$rgb);BRUSH(fc:${rgb}66)")
+                        val at = Shapes.points(geometry).firstOrNull() ?: continue
+                        val name = (feature.properties[nameField ?: continue] as? JsonPrimitive)?.contentOrNull?.let(Dxf::text).orEmpty()
+                        if (name.isNotEmpty()) names += Name(i, at, name)
+                    }
+                }
+                if (drawn == 0) throw NothingDrawn(lost)
+                val height = Dxf.textHeight(names.map { it.at })
+                for ((n, name) in names.withIndex()) {
+                    val point = buildJsonObject {
+                        put("type", "Point")
+                        put("coordinates", buildJsonArray { add(name.at.x); add(name.at.y) })
+                    }
+                    // Lower left at the point, half a letter to its right. SimSun is on every Windows, and has Chinese.
+                    val size = BigDecimal(height).round(MathContext(3)).stripTrailingZeros()
+                    draw(point, name.layer, "LABEL(f:\"SimSun\",t:\"${Dxf.textMark(n)}\",s:${size.toPlainString()}g,p:1,dx:${(size / BigDecimal(2)).toPlainString()}g)")
+                }
+                ds.commit()
+            }
+            val written = File(work, "drawing.dxf")
+            convert(copy, listOf("entities"), "DXF", written)
+            part.outputStream().buffered().use { to -> Dxf.finish({ written.bufferedReader(Charsets.ISO_8859_1) }, to, described, names.map { it.text }) }
+            check(part.renameTo(out)) { "cannot name the export $out" }
+        } finally {
+            part.delete()
+            work.deleteRecursively()
+        }
+        return OneDxf(out, lost, placeless)
+    }
+
+    // A point's name in the drawing: of layer [layer], next to [at].
+    private class Name(val layer: Int, val at: Shapes.Xy, val text: String)
+
+    // Areas under lines under points; a layer of mixed geometry with the areas.
+    private fun rank(layer: Project.Layer): Int {
+        val kind = layer.geometry?.uppercase().orEmpty()
+        return if ("POINT" in kind) 2 else if ("LINE" in kind) 1 else 0
     }
 
     /** Text values GBK cannot hold, as an export in GBK finds them: how many, and up to three of them. */

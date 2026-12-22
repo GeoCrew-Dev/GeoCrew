@@ -658,6 +658,20 @@
     <string name="export_all">全部</string>
     <string name="export_filtered">设了筛选的图层，只导出筛选出来的要素。</string>
     <string name="export_in_view">地图上看得到的范围</string>
+    <string name="dxf_title">导出 DXF</string>
+    <string name="dxf_file_each">一个图层一个文件</string>
+    <string name="dxf_one_file">合成一个文件</string>
+    <string name="dxf_crs">图纸用的坐标系</string>
+    <string name="dxf_crs_differ">图层的坐标系不一样，选一个，其余的转过去</string>
+    <string name="dxf_crs_other">别的…</string>
+    <string name="dxf_degrees">这是经纬度。CAD 会把度当成米，量出来的长度和面积都不对，请选投影坐标系</string>
+    <string name="dxf_go">导出</string>
+    <plurals name="dxf_not_in_crs">
+        <item quantity="other">有 %1$d 个要素转不到这个坐标系，没有导出，看一下它们的位置对不对</item>
+    </plurals>
+    <plurals name="dxf_no_position">
+        <item quantity="other">有 %1$d 个要素没有位置，没有导出</item>
+    </plurals>
     <plurals name="export_picked_title">
         <item quantity="other">导出选中的 %d 个要素</item>
     </plurals>
@@ -849,6 +863,8 @@
     <string name="failure_bad_filter">这个图层的筛选条件用不了，先改好或者清掉</string>
     <string name="failure_out_of_memory">手机内存不够，这一步没有做</string>
     <string name="failure_too_big">这个图层太大，手机装不下，没有显示。还能导出、改名、删除</string>
+    <string name="failure_several_crs">图层的坐标系不一样，先选好图纸用哪一个</string>
+    <string name="failure_none_in_crs">这些要素都转不到选的坐标系，换一个再导</string>
     <string name="failure_online_project">这个团队的数据不能带出应用</string>
     <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
     <string name="failure_linked">这个工程已经共享给团队了</string>

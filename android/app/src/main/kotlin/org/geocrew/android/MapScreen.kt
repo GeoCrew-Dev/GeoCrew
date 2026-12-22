@@ -147,6 +147,7 @@ import org.geocrew.storage.Crs
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.ExportFormat
 import org.geocrew.storage.Workspace
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
@@ -396,6 +397,9 @@ fun MapScreen(
     val viewText = stringResource(R.string.conflicts_view)
     val missingFileText = stringResource(R.string.attachment_missing)
     var exporting by remember { mutableStateOf(false) }
+    // DXF was picked for the whole project, and only what the map shows or not: how it goes out is asked next.
+    var dxfInView by remember { mutableStateOf<Boolean?>(null) }
+    var leftOutText by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val modified = collections.values.any { it.flag("projectModified") }
     val readable = layers.filter { it.name() !in tooBig }
@@ -1566,16 +1570,18 @@ fun MapScreen(
     }
 
     // The whole project, in a format chosen from the list.
-    // [inView]: only what shows on the screen now.
-    fun export(format: String, inView: Boolean) = once {
+    // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
+    fun export(format: String, inView: Boolean, drawing: String? = null) = once {
         val view = if (inView) viewOf(mapView.awaitMap(), mapView.width, mapView.height) else null
         val params = buildJsonObject {
             put("format", format)
             put("language", AppLanguage.speaking(context))
             view?.let { v -> putJsonArray("view") { v.forEach { add(it) } } }
+            drawing?.let { put("one_file", true); put("srs", it) }
         }
         when (val outcome = graph.invoke(Workspace.EXPORT, params)) {
             is Outcome.Done -> {
+                leftOutText = leftOutOfDrawing(context, outcome.output.jsonObject)
                 lostInGbk = unencodableOf(outcome.output.jsonObject)
                 exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
             }
@@ -2335,15 +2341,27 @@ fun MapScreen(
             filtered = layers.any { it.text("filter") != null },
             onPick = { format, inView ->
                 exporting = false
-                export(format.id, inView)
+                if (format == ExportFormat.DXF) dxfInView = inView else export(format.id, inView)
             },
             onDismiss = { exporting = false },
+        )
+    }
+    dxfInView?.let { inView ->
+        DxfDialog(
+            graph,
+            layers = layers.mapNotNull { it.text("srs") },
+            near = mapCenter?.let { it.longitude to it.latitude },
+            onExport = { drawing ->
+                dxfInView = null
+                export(ExportFormat.DXF.id, inView, drawing)
+            },
+            onDismiss = { dxfInView = null },
         )
     }
     exported?.let { file ->
         val title = stringResource(R.string.share_title)
         ExportedDialog(
-            exportedText(file.path, lostInGbk),
+            listOfNotNull(exportedText(file.path, lostInGbk), leftOutText).joinToString("\n\n"),
             onShare = {
                 exported = null
                 share(context, file, title)
