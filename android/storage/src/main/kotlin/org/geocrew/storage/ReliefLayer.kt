@@ -8,6 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
 
@@ -62,14 +63,20 @@ fun reliefLayer(project: Project, layer: String, raster: String, metres: Double,
     }
     val looked = cells.sumOf { cell -> cell?.let { size.getValue(it).let { (dx, dy) -> Pixels.nearBox(metres, dx, dy) } } ?: 0L }
     if (looked > MAX_ZONE_PIXELS) throw TooManyPixels(looked)
-    val windows = places.indices.map { i ->
-        val p = places[i] ?: return@map emptyList()
-        val (dx, dy) = size.getValue(cells[i]!!)
-        if (!(dx > 0 && dy > 0)) emptyList() else Pixels.near(p.x, p.y, metres, dx, dy, grid.width, grid.height)
+    val runs = PixelRuns()
+    places.forEachIndexed { i, p ->
+        val (dx, dy) = size[cells[i] ?: return@forEachIndexed]!!
+        if (dx > 0 && dy > 0) Pixels.near(p!!.x, p.y, metres, dx, dy, grid.width, grid.height) { line, from, to -> runs.add(i, line, from, to) }
     }
-    val needed = windows.flatten().distinct()
-    val read = needed.zip(pixelReads(found, grid, needed)).toMap()
-    val ranges = windows.map { w -> w.mapNotNull { read[it] }.takeIf { it.isNotEmpty() }?.let { it.min() to it.max() } }
+    val lowest = DoubleArray(points.size) { Double.POSITIVE_INFINITY }
+    val highest = DoubleArray(points.size) { Double.NEGATIVE_INFINITY }
+    readRuns(found, grid, runs) { i, _, _, value ->
+        if (!value.isNaN()) {
+            lowest[i] = minOf(lowest[i], value)
+            highest[i] = maxOf(highest[i], value)
+        }
+    }
+    val ranges = points.indices.map { i -> if (lowest[i] <= highest[i]) lowest[i] to highest[i] else null }
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()

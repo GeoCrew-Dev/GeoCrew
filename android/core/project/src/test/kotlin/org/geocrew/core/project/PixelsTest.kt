@@ -1,12 +1,24 @@
 package org.geocrew.core.project
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.geocrew.core.project.Shapes.Xy
 
 class PixelsTest {
+    private fun pixels(runs: (Pixels.Run) -> Unit): List<Pair<Int, Int>> =
+        buildList { runs(Pixels.Run { line, from, to -> for (c in from..to) add(c to line) }) }
+
+    private fun within(t: List<Double>, width: Int, height: Int, areas: List<List<List<Xy>>>) = pixels { Pixels.within(t, width, height, areas, it) }
+
+    private fun near(column: Double, line: Double, metres: Double, dx: Double, dy: Double, width: Int, height: Int) =
+        pixels { Pixels.near(column, line, metres, dx, dy, width, height, it) }
+
     @Test
     fun aPlaceFallsOnTheColumnAndLineTheGeotransformSaysEvenTurnedAndTiny() {
         // North up, 0.001° pixels from 116, 40.005 down: 116.00175, 40.0037 is 1.75 across and 1.3 down.
@@ -82,20 +94,17 @@ class PixelsTest {
         val t = listOf(0.0, 1.0, 0.0, 10.0, 0.0, -1.0)
         fun ring(x0: Double, y0: Double, x1: Double, y1: Double) = listOf(Xy(x0, y0), Xy(x1, y0), Xy(x1, y1), Xy(x0, y1), Xy(x0, y0))
         val square = listOf(ring(2.0, 2.0, 6.0, 6.0))
-        val inside = Pixels.within(t, 10, 10, listOf(square))
+        val inside = within(t, 10, 10, listOf(square))
         assertEquals(16, inside.size)
         assertEquals((4..7).flatMap { l -> (2..5).map { c -> c to l } }, inside)
-        val holed = Pixels.within(t, 10, 10, listOf(square + listOf(ring(3.0, 3.0, 4.0, 4.0))))
+        val holed = within(t, 10, 10, listOf(square + listOf(ring(3.0, 3.0, 4.0, 4.0))))
         assertEquals(inside - (3 to 6), holed)
         // Off to the west by 1000 m: only column 0 of lines 8 and 9 (middles 0.5, 1.5 and 0.5, 0.5).
-        assertEquals(listOf(0 to 8, 0 to 9), Pixels.within(t, 10, 10, listOf(listOf(ring(-1000.0, 0.2, 1.0, 1.9)))))
+        assertEquals(listOf(0 to 8, 0 to 9), within(t, 10, 10, listOf(listOf(ring(-1000.0, 0.2, 1.0, 1.9)))))
         // An area smaller than a pixel between middles holds none; one far off and one with no rings hold none.
-        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(listOf(ring(4.6, 4.6, 4.9, 4.9)))))
-        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(listOf(ring(500.0, 500.0, 600.0, 600.0)))))
-        assertEquals(emptyList(), Pixels.within(t, 10, 10, listOf(emptyList())))
-        assertEquals(0L, Pixels.boxCells(t, 10, 10, listOf(emptyList())))
-        // The box looked at for the first square: columns 2..6, lines 4..8.
-        assertEquals(25L, Pixels.boxCells(t, 10, 10, listOf(square)))
+        assertEquals(emptyList(), within(t, 10, 10, listOf(listOf(ring(4.6, 4.6, 4.9, 4.9)))))
+        assertEquals(emptyList(), within(t, 10, 10, listOf(listOf(ring(500.0, 500.0, 600.0, 600.0)))))
+        assertEquals(emptyList(), within(t, 10, 10, listOf(emptyList())))
     }
 
     @Test
@@ -103,18 +112,46 @@ class PixelsTest {
         // Pixels 30 m wide and 20 m high, a place at column 2.3, line 1.8 (in pixel 2, 1), 35 m. Worked out by hand from
         // the gaps to the middles: across -54, -24, 6, 36 m for columns 0 to 3, down -26, -6, 14, 34 m for lines 0 to 3.
         // Column 1 reaches 25.5 m up or down (lines 1, 2), column 2 34.5 m (lines 0 to 3), columns 0 and 3 nothing.
-        val all = Pixels.near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 10)
-        assertEquals(2 to 1, all.first())
+        val all = near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 10)
         assertEquals(setOf(1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2, 2 to 3), all.toSet())
         assertEquals(6, all.size)
         // Three lines high: line 3 is off the raster.
-        assertEquals(setOf(1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2), Pixels.near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 3).toSet())
+        assertEquals(setOf(1 to 1, 1 to 2, 2 to 0, 2 to 1, 2 to 2), near(2.3, 1.8, 35.0, 30.0, 20.0, 10, 3).toSet())
         // Nearer than any middle: the pixel the place lies in alone.
-        assertEquals(listOf(2 to 1), Pixels.near(2.3, 1.8, 1.0, 30.0, 20.0, 10, 10))
+        assertEquals(listOf(2 to 1), near(2.3, 1.8, 1.0, 30.0, 20.0, 10, 10))
         // Off the raster, and on its right edge (off too).
-        assertEquals(emptyList(), Pixels.near(-0.1, 1.0, 100.0, 30.0, 20.0, 10, 10))
-        assertEquals(emptyList(), Pixels.near(10.0, 1.0, 100.0, 30.0, 20.0, 10, 10))
+        assertEquals(emptyList(), near(-0.1, 1.0, 100.0, 30.0, 20.0, 10, 10))
+        assertEquals(emptyList(), near(10.0, 1.0, 100.0, 30.0, 20.0, 10, 10))
         // The box looked in: 2 (ceil(35/30) + 1) + 1 = 7 across, 2 (ceil(35/20) + 1) + 1 = 7 down.
         assertEquals(49L, Pixels.nearBox(35.0, 30.0, 20.0))
+    }
+
+    @Test
+    fun theMiddlesWithinUntidyAreasAreThoseASlowCountFinds() {
+        // Turned pixels, an area with a hole, one in two parts that overlap, a spike far off the raster and corners on
+        // the middles' own lines, against asking for each pixel whether a line to the right of its middle, drawn in the
+        // raster's CRS, meets the rings an odd number of times.
+        val t = listOf(500_000.3, 6.0621778, 1.5, 4_400_000.7, 3.5, -2.5980762)
+        fun at(c: Double, l: Double) = Xy(t[0] + c * t[1] + l * t[2], t[3] + c * t[4] + l * t[5])
+        val holed = listOf(
+            listOf(at(1.2, 1.1), at(17.9, 3.3), at(5000.0, 9.7), at(14.4, 15.2), at(3.1, 12.6), at(1.2, 1.1)),
+            listOf(at(5.3, 5.2), at(9.8, 5.9), at(7.7, 10.4), at(5.3, 5.2)),
+        )
+        val over = listOf(listOf(at(8.0, 8.05), at(25.0, 8.05), at(25.0, 19.3), at(8.0, 19.3), at(8.0, 8.05)))
+        fun inside(p: Xy, rings: List<List<Xy>>) = rings.sumOf { ring ->
+            ring.zipWithNext().count { (a, b) -> (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x }
+        } % 2 == 1
+        val slow = (0 until 18).flatMap { l -> (0 until 20).map { c -> c to l } }.filter { (c, l) ->
+            listOf(holed, over).any { inside(Pixels.centre(t, c, l), it) }
+        }
+        assertEquals(slow, within(t, 20, 18, listOf(holed, over)))
+        assertTrue(slow.size > 100, "${slow.size}")
+        // A corner of an area on the line of a row's middles is met once, not twice or never: columns 2 and 3 of line 2.
+        val up = listOf(0.0, 1.0, 0.0, 10.0, 0.0, -1.0)
+        val kite = listOf(listOf(Xy(1.7, 7.5), Xy(3.2, 9.4), Xy(4.3, 7.5), Xy(3.2, 5.4), Xy(1.7, 7.5)))
+        assertEquals(listOf(2 to 2, 3 to 2), within(up, 10, 10, listOf(kite)).filter { it.second == 2 })
+        // A ring of thousands of corners round a circle holds about its area in pixels.
+        val round = listOf((0..6000).map { k -> Xy(50 + 40.3 * cos(k * PI / 3000), 50 + 40.3 * sin(k * PI / 3000)) })
+        assertEquals(PI * 40.3 * 40.3, within(listOf(0.0, 1.0, 0.0, 100.0, 0.0, -1.0), 100, 100, listOf(round)).size.toDouble(), 30.0)
     }
 }
