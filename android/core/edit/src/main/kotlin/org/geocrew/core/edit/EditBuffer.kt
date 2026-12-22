@@ -281,8 +281,7 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         val written = mutableListOf<Long>()
         val ids = LinkedHashMap<Long, Long>()
         val saved = mutableListOf<Saved>()
-        try {
-            if (transaction) store.begin()
+        fun write() {
             for ((fid, slot) in slots) {
                 if (fid < 0 || slot.deleted) continue
                 if (slot.values.isNotEmpty() || slot.geometryChanged) store.update(fid, slot.values, slot.geometryChanged, slot.geometry)
@@ -315,11 +314,11 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             }
             // With the features, in the same transaction: what sync is to send never misses a save (ADR 0008).
             store.saved(saved)
-            if (transaction) store.commit()
-        } catch (e: Exception) {
-            runCatching {
-                if (transaction) store.rollback() else for (fid in written) set(fid, Slot.EMPTY)
-            }.exceptionOrNull()?.let(e::addSuppressed)
+        }
+        try {
+            if (transaction) store.transaction(::write) else write()
+        } catch (e: Throwable) {
+            if (!transaction) runCatching { for (fid in written) set(fid, Slot.EMPTY) }.exceptionOrNull()?.let(e::addSuppressed)
             runCatching { journal.append(JournalEntry.Failed) }.exceptionOrNull()?.let(e::addSuppressed)
             throw e
         } finally {

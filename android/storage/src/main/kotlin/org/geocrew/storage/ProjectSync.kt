@@ -21,6 +21,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.transaction
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.sync.FieldDef
@@ -103,16 +104,11 @@ internal class ProjectSync(
         }
         project.link(account.workspace)
         project.data { ds ->
-            ds.begin()
-            try {
+            ds.transaction {
                 for (layer in project.layers) {
                     val store = project.target(layer.name).store
                     Outbox.enqueueNew(ds, layer.name, layer.id, store.features(), attachmentsOf = { store.attachments(it) })
                 }
-                ds.commit()
-            } catch (e: Exception) {
-                runCatching { ds.rollback() }
-                throw e
             }
         }
     }
@@ -257,8 +253,7 @@ internal class ProjectSync(
             val kept = HashSet<String>()
             val left = ArrayList<String>()
             val dropped = HashSet<String>()
-            store.begin()
-            try {
+            store.transaction {
                 for ((fid, uuid) in theirs) {
                     val attachments = store.attachments(fid).map { it.id }
                     val changes = (attachments + uuid).filter { it in waiting }
@@ -273,10 +268,6 @@ internal class ProjectSync(
                     left += uuid
                     dropped += attachments
                 }
-                store.commit()
-            } catch (e: Exception) {
-                runCatching { store.rollback() }
-                throw e
             }
             gone += left
             project.data { ds ->
@@ -365,8 +356,7 @@ internal class ProjectSync(
             ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
             val pending = if (rowsCame) rows(ds, "SELECT uuid, row, seq FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}") else emptyList()
             if (rows.isEmpty() && pending.isEmpty()) return@data
-            ds.begin()
-            try {
+            ds.transaction {
                 for (p in pending) {
                     val o = Json.parseToJsonElement(p.getValue("row")!!).jsonObject
                     val values = (o["fields"] as? JsonObject).orEmpty()
@@ -385,10 +375,6 @@ internal class ProjectSync(
                         ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PENDING_ATTACHMENTS_TABLE} (uuid, row, seq) VALUES (${quote(r.id)}, ${quote(row.toString())}, $seq)")
                     }
                 }
-                ds.commit()
-            } catch (e: Exception) {
-                runCatching { ds.rollback() }
-                throw e
             }
         }
     }
@@ -696,15 +682,10 @@ internal class ProjectSync(
             // the layer) are not queued yet; ones that are stay as they are.
             val store = project.target(layer.name).store
             project.data { ds ->
-                ds.begin()
-                try {
+                ds.transaction {
                     Outbox.seenSystemRow(ds, made.id, made.seq)
                     SharedSchema.put(ds, made.id, made.schemaVersion, made.fields)
                     Outbox.enqueueNew(ds, layer.name, layer.id, store.features(), attachmentsOf = { store.attachments(it) })
-                    ds.commit()
-                } catch (e: Exception) {
-                    runCatching { ds.rollback() }
-                    throw e
                 }
             }
         }
@@ -758,15 +739,10 @@ internal class ProjectSync(
             }
             val names = project.fieldIds(layer.name).entries.associate { (name, id) -> id to name }
             val store = project.target(layer.name).store
-            store.begin()
-            try {
+            store.transaction {
                 for (row in layerRows) {
                     if (write(store, layerId, names, row, waiting[row.id].orEmpty(), seq)) written++
                 }
-                store.commit()
-            } catch (e: Exception) {
-                runCatching { store.rollback() }
-                throw e
             }
         }
         return written

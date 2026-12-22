@@ -31,6 +31,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FileJournal
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.edit.transaction
 import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
@@ -230,7 +231,7 @@ class Projects(private val root: File, private val journals: File, online: File?
                 for ((key, value) in about) ds.sql("INSERT INTO ${ProjectFormat.PROJECT_TABLE} VALUES (${quote(key)}, ${quote(value)})")
                 for (template in templates) addLayer(ds, template.name(language), template.geometryType, template.crs, template.id, template.fields(language))
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             folder.deleteRecursively() // nothing half-made stays behind
             throw e
         }
@@ -265,7 +266,7 @@ class Projects(private val root: File, private val journals: File, online: File?
             if (online && Keeping.policy(ds)?.leaseOver(System.currentTimeMillis()) == true) project.prune()
             if (snapshot && !online) project.snapshotFailure = runCatching { project.snapshot() }.exceptionOrNull()?.let { it.message ?: it.toString() }
             return project
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             ds.close()
             throw e
         }
@@ -629,6 +630,9 @@ private val STYLE_COLOR = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
 // The rows of a query, as column name to text.
 // The field types a range can be set on.
 private val NUMBERS = setOf(FieldType.INTEGER, FieldType.INTEGER64, FieldType.REAL)
+
+/** [block] in one transaction of the file: all of it is written, or, whatever stops it, none ([transaction]). */
+internal fun <T> VectorDataset.transaction(block: () -> T): T = transaction(this::begin, this::commit, this::rollback, block)
 
 internal fun rows(ds: VectorDataset, sql: String): List<Map<String, String?>> =
     Json.parseToJsonElement(ds.sql(sql)).jsonArray.map { row ->
@@ -1091,27 +1095,24 @@ class Project internal constructor(
         require(groups.none { it.name.equals(trimmed, ignoreCase = true) }) { "there is a group $trimmed already" }
         val ids = inside.map { n -> layers.firstOrNull { it.name == n }?.id ?: throw IllegalArgumentException("there is no layer $n") }
         val id = UUID.randomUUID().toString()
-        dataset.begin()
         try {
-            dataset.sql(ProjectFormat.GROUPS_SCHEMA)
-            dataset.sql("INSERT INTO ${ProjectFormat.GROUPS_TABLE} (id, name, vector) VALUES (${quote(id)}, ${quote(trimmed)}, ${if (vector) 1 else 0})")
-            // Where the first layer is at the top (or the group it is in), before it goes in.
-            val at = ids.firstOrNull()?.let { first ->
-                val tree = LayerTree.tree(treeNodes(layers, groups))
-                tree.indexOfFirst { (node, children) -> node.id == first || children.any { it.id == first } }.takeIf { it >= 0 }
-            } ?: 0
+            dataset.transaction {
+                dataset.sql(ProjectFormat.GROUPS_SCHEMA)
+                dataset.sql("INSERT INTO ${ProjectFormat.GROUPS_TABLE} (id, name, vector) VALUES (${quote(id)}, ${quote(trimmed)}, ${if (vector) 1 else 0})")
+                // Where the first layer is at the top (or the group it is in), before it goes in.
+                val at = ids.firstOrNull()?.let { first ->
+                    val tree = LayerTree.tree(treeNodes(layers, groups))
+                    tree.indexOfFirst { (node, children) -> node.id == first || children.any { it.id == first } }.takeIf { it >= 0 }
+                } ?: 0
+                reload()
+                var nodes = treeNodes(layers, groups)
+                nodes = placed(nodes, LayerTree.move(nodes, groupKey(id), null, at))
+                for ((i, layer) in ids.withIndex()) nodes = placed(nodes, LayerTree.move(nodes, layer, groupKey(id), i))
+                writePlaces(nodes)
+            }
+        } finally {
             reload()
-            var nodes = treeNodes(layers, groups)
-            nodes = placed(nodes, LayerTree.move(nodes, groupKey(id), null, at))
-            for ((i, layer) in ids.withIndex()) nodes = placed(nodes, LayerTree.move(nodes, layer, groupKey(id), i))
-            writePlaces(nodes)
-            dataset.commit()
-        } catch (e: Exception) {
-            dataset.rollback()
-            reload()
-            throw e
         }
-        reload()
         return groups.single { it.id == id }
     }
 
@@ -1172,15 +1173,12 @@ class Project internal constructor(
     fun removeGroup(id: String) {
         require(groups.any { it.id == id }) { "there is no group $id" }
         val places = LayerTree.ungroup(treeNodes(layers, groups), groupKey(id))
-        dataset.begin()
         try {
-            writePlaces(places)
-            dataset.sql("DELETE FROM ${ProjectFormat.GROUPS_TABLE} WHERE id = ${quote(id)}")
-            dataset.sql("DELETE FROM ${ProjectFormat.DISPLAY_TABLE} WHERE layer_id = ${quote(groupKey(id))}")
-            dataset.commit()
-        } catch (e: Exception) {
-            dataset.rollback()
-            throw e
+            dataset.transaction {
+                writePlaces(places)
+                dataset.sql("DELETE FROM ${ProjectFormat.GROUPS_TABLE} WHERE id = ${quote(id)}")
+                dataset.sql("DELETE FROM ${ProjectFormat.DISPLAY_TABLE} WHERE layer_id = ${quote(groupKey(id))}")
+            }
         } finally {
             reload()
         }
@@ -1210,13 +1208,8 @@ class Project internal constructor(
         val parent = into?.let { g -> g.takeIf { groups.any { it.id == g } }?.let(::groupKey) ?: throw IllegalArgumentException("there is no group $g") }
         require(index >= 0) { "a place is 0 or more" }
         val places = LayerTree.move(treeNodes(layers, groups), key, parent, index)
-        dataset.begin()
         try {
-            writePlaces(places)
-            dataset.commit()
-        } catch (e: Exception) {
-            dataset.rollback()
-            throw e
+            dataset.transaction { writePlaces(places) }
         } finally {
             reload()
         }
@@ -1290,13 +1283,8 @@ class Project internal constructor(
             places[node.id] = Place(null, i)
             children.sortedBy { at.getValue(it.id) }.forEachIndexed { j, c -> places[c.id] = Place(node.id, j) }
         }
-        dataset.begin()
         try {
-            writePlaces(places)
-            dataset.commit()
-        } catch (e: Exception) {
-            dataset.rollback()
-            throw e
+            dataset.transaction { writePlaces(places) }
         } finally {
             reload()
         }
@@ -1513,16 +1501,7 @@ class Project internal constructor(
     }
 
     // [change] all or nothing: a column renamed or dropped without GeoCrew's rows would leave them pointing nowhere.
-    private fun changing(change: () -> Unit) {
-        dataset.begin()
-        try {
-            change()
-            dataset.commit()
-        } catch (e: Exception) {
-            runCatching { dataset.rollback() }
-            throw e
-        }
-    }
+    private fun changing(change: () -> Unit) = dataset.transaction(change)
 
     // Layer [id]'s style with field [from] called [to] instead; with [to] null, no longer drawn by it (one colour, as
     // before it was) nor labelled with it (as by default). A style that uses another field is left as it is.
@@ -1596,21 +1575,27 @@ class Project internal constructor(
         try {
             // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
-            dataset.begin()
-            for (f in features) {
-                val properties = f.properties.filterKeys { it in kept }
-                dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
+            dataset.transaction {
+                for (f in features) {
+                    val properties = f.properties.filterKeys { it in kept }
+                    dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
+                }
             }
-            dataset.commit()
-        } catch (e: Exception) {
-            runCatching { dataset.rollback() }
-            layers = readLayers(dataset)
-            runCatching { deleteLayer(name) }
+        } catch (e: Throwable) {
+            dropHalfMade(name)
             throw e
         }
         layers = readLayers(dataset)
         putOnTop(name)
         return layers.single { it.name == name }
+    }
+
+    // Takes new layer [name] away again, what filled it having failed; that failure is what the caller throws, not one of this.
+    private fun dropHalfMade(name: String) {
+        runCatching {
+            layers = readLayers(dataset)
+            deleteLayer(name)
+        }
     }
 
     /** Where layer [layer] came from (the file it was imported from), when that was noted; null otherwise. */
@@ -1652,15 +1637,13 @@ class Project internal constructor(
         try {
             val features = VectorLayerStore(dataset, layer).features()
             val kept = VectorLayerStore(dataset, name).fields.map { it.name }.toSet()
-            dataset.begin()
-            for (f in features) {
-                dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(f.properties.filterKeys { it in kept })) }.toString())
+            dataset.transaction {
+                for (f in features) {
+                    dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(f.properties.filterKeys { it in kept })) }.toString())
+                }
             }
-            dataset.commit()
-        } catch (e: Exception) {
-            runCatching { dataset.rollback() }
-            layers = readLayers(dataset)
-            runCatching { deleteLayer(name) }
+        } catch (e: Throwable) {
+            dropHalfMade(name)
             throw e
         }
         layers = readLayers(dataset)
@@ -1676,8 +1659,7 @@ class Project internal constructor(
         require(layers.any { it.name == layer }) { "there is no layer $layer" }
         checkNewName(to, besides = layer)
         // All or nothing: a table renamed without GeoCrew's rows would drop out of the project.
-        dataset.begin()
-        try {
+        dataset.transaction {
             FieldConstraints.renamingTable(dataset, layer, to) {
                 // SQLite takes table names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(layer, ignoreCase = true)) "geocrew_renaming" else layer
@@ -1687,10 +1669,6 @@ class Project internal constructor(
             dataset.sql("UPDATE ${ProjectFormat.LAYERS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             AttachmentTables.tableRenamed(dataset, layers.single { it.name == layer }.id, to)
-            dataset.commit()
-        } catch (e: Exception) {
-            dataset.rollback()
-            throw e
         }
     }
 
@@ -1832,13 +1810,8 @@ class Project internal constructor(
     private fun fieldsPerLayer() {
         val made = rows(dataset, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ${quote(ProjectFormat.FIELDS_TABLE)}").firstOrNull()?.get("sql").orEmpty()
         if (made.contains("UNIQUE (table_name, id)")) return
-        dataset.begin()
-        try {
+        dataset.transaction {
             ProjectFormat.FIELDS_PER_LAYER.forEach(dataset::sql)
-            dataset.commit()
-        } catch (e: Exception) {
-            runCatching { dataset.rollback() }
-            throw e
         }
     }
 
