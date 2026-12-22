@@ -20,4 +20,12 @@ class AnalysisMenuTest {
         assertEquals(AnalysisActions.OVERLAY, listed.toMap()[AnalysisActions.CLIP])
         assertEquals(AnalysisActions.ELEVATION, listed.toMap()[AnalysisActions.CONTOUR])
     }
+
+    /** Every tool has an icon, and no two the same: with one for a whole group, only the names told them apart. */
+    @Test
+    fun eachToolHasAnIconOfItsOwn() {
+        assertEquals(AnalysisActions.SPECS.map { it.id }.toSet(), TOOL_ICONS.keys)
+        val shared = TOOL_ICONS.entries.groupBy({ it.value.name }, { it.key }).filterValues { it.size > 1 }
+        assertEquals(emptyMap<String, List<String>>(), shared)
+    }
 }
