@@ -887,6 +887,7 @@
     <string name="failure_outside">GeoCrew can\'t read files in this place</string>
     <string name="failure_gpx">GPX holds points and lines only</string>
     <string name="failure_nothing_to_export">There is nothing to export: the filter or the part chosen leaves out every feature</string>
+    <string name="failure_bad_filter">This layer\'s filter cannot be used. Put it right or clear it first</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
     <string name="failure_linked">This project is already shared with a team</string>
@@ -1281,6 +1282,7 @@
     <string name="tool_failed_no_small">No area is smaller than this</string>
     <string name="tool_failed_no_duplicates">No feature is the same as another</string>
     <string name="tool_failed_one_limb">Only one limb, so no hinge can be found: these beds all dip about the same way, and both limbs are needed</string>
+    <string name="tool_failed_filtered_out">The filter of a layer you picked leaves out every feature. Change it or clear it first</string>
     <string name="tool_left_out_flat">they lie on one line or one spot, so no area goes round them</string>
     <string name="analysis_thiessen">Thiessen polygons</string>
     <string name="analysis_grid">Grid</string>
