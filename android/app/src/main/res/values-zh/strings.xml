@@ -705,6 +705,7 @@
     <string name="team_fingerprint">服务器身份码</string>
     <string name="unsent">还没传到服务器</string>
     <string name="layer_unsaved">有没保存的修改</string>
+    <string name="layer_too_big">太大，没有显示</string>
     <string name="rejected_title">服务器没收下的修改</string>
     <string name="rejected_none">没有被拒收的修改</string>
     <string name="rejected_retry">再发一次</string>
@@ -847,6 +848,7 @@
     <string name="failure_nothing_to_export">没有要导出的要素：筛选条件或者选的范围把它们都去掉了</string>
     <string name="failure_bad_filter">这个图层的筛选条件用不了，先改好或者清掉</string>
     <string name="failure_out_of_memory">手机内存不够，这一步没有做</string>
+    <string name="failure_too_big">这个图层太大，手机装不下，没有显示。还能导出、改名、删除</string>
     <string name="failure_online_project">这个团队的数据不能带出应用</string>
     <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
     <string name="failure_linked">这个工程已经共享给团队了</string>

@@ -93,6 +93,7 @@ internal fun failures() = Failures(
         Workspace.NOTHING_TO_EXPORT to stringResource(R.string.failure_nothing_to_export),
         ActionRegistry.OUT_OF_MEMORY to stringResource(R.string.failure_out_of_memory),
         Workspace.BAD_FILTER to stringResource(R.string.failure_bad_filter),
+        Workspace.TOO_BIG to stringResource(R.string.failure_too_big),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),

@@ -746,6 +746,7 @@
     <string name="team_fingerprint">Server ID code</string>
     <string name="unsent">Not on the server yet</string>
     <string name="layer_unsaved">Has unsaved edits</string>
+    <string name="layer_too_big">Too big, not shown</string>
     <string name="rejected_title">Changes the server refused</string>
     <string name="rejected_none">No refused changes</string>
     <string name="rejected_retry">Send again</string>
@@ -901,6 +902,7 @@
     <string name="failure_nothing_to_export">There is nothing to export: the filter or the part chosen leaves out every feature</string>
     <string name="failure_bad_filter">This layer\'s filter cannot be used. Put it right or clear it first</string>
     <string name="failure_out_of_memory">The phone doesn\'t have enough memory, so this step was not done</string>
+    <string name="failure_too_big">This layer is too big for the phone\'s memory, so it is not shown. It can still be exported, renamed and deleted</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
     <string name="failure_linked">This project is already shared with a team</string>

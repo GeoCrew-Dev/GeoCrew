@@ -24,15 +24,17 @@ internal object ExportParts {
         if (view == null && picked == null && layers.none { it.id in filters }) return null
         var cut = false
         val keep = layers.associate { layer ->
-            var kept = LayerFilters.saved(project, layer.name)
-            if (picked != null) kept = kept.filter { it.fid in picked }
-            if (view != null) {
+            // Only a view takes reading the features: without one, a layer too big to read is exported too.
+            val kept = if (view == null) {
+                LayerFilters.savedFids(project, layer.name).filterTo(HashSet()) { picked == null || it in picked }
+            } else {
                 val own = layer.srs
-                val geometries = kept.map { it.geometry }.let { if (own == null) it else Crs.transform(it, own, Crs.LONGITUDE_LATITUDE) }
-                kept = kept.zip(geometries).filter { (_, g) -> Views.shows(g, view) }.map { it.first }
+                val features = LayerFilters.saved(project, layer.name).filter { picked == null || it.fid in picked }
+                val geometries = features.map { it.geometry }.let { if (own == null) it else Crs.transform(it, own, Crs.LONGITUDE_LATITUDE) }
+                features.zip(geometries).filter { (_, g) -> Views.shows(g, view) }.mapTo(HashSet()) { it.first.fid }
             }
             if (kept.size.toLong() != project.count(layer.name)) cut = true
-            layer.id to kept.mapTo(HashSet()) { it.fid }
+            layer.id to kept
         }
         return keep.takeIf { cut }
     }
