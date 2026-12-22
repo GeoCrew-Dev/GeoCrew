@@ -47,7 +47,7 @@ class ProfilePanelTest {
     fun aLayerThatIsNoProfileHasNoChart() {
         // Chainages alone, as "points along a line" gives them; heights typed as text; no layer yet.
         assertNull(profileOf(layer("""{"name": "里程_米", "type": "real"}""", point(""""里程_米": 0"""))))
-        assertNull(profileOf(layer("""{"name": "里程_米", "type": "real"}, {"name": "高程", "type": "string"}""", point(""""里程_米": 0, "高程": "12"""))))
+        assertNull(profileOf(layer("""{"name": "里程_米", "type": "real"}, {"name": "高程", "type": "string"}""", point(""""里程_米": 0, "高程": "12""""))))
         assertNull(profileOf(null))
         assertNull(profileFields(listOf(FormField("孔深", "real"), FormField("高程", "real"))))
         assertEquals("chainage_m2" to "elevation", profileFields(listOf(FormField("chainage_m2", "real"), FormField("elevation", "integer"))))
