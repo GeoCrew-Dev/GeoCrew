@@ -27,7 +27,7 @@ class ContoursTest {
         assertEquals(80, Contours.vertices(5, 5, 4))
         // 1500 by 500 pixels, 600 levels: 600 × 2 × 2000 = 2 400 000, over the limit.
         assertEquals(2_400_000, Contours.vertices(1500, 500, 600))
-        assertEquals(true, Contours.vertices(1500, 500, 600) > Contours.MAX_VERTICES)
+        assertEquals(true, Contours.vertices(1500, 500, 600) > Limits.VERTICES)
         assertEquals(Long.MAX_VALUE, Contours.vertices(100_000, 100_000, Long.MAX_VALUE / 2))
         assertEquals(0, Contours.vertices(5, 5, 0))
     }

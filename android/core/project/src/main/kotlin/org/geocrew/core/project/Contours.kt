@@ -11,9 +11,6 @@ import kotlin.math.roundToLong
  * stored values to contour at and back.
  */
 object Contours {
-    /** The most vertices one run may make, about: more is too slow and too big for a phone. */
-    const val MAX_VERTICES = 2_000_000L
-
     /**
      * How many levels at whole multiples of [interval] lie above [lowest] and
      * at or below [highest]. Heights below 0 count the same way, 0 among them.

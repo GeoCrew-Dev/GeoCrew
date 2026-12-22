@@ -145,7 +145,7 @@ fun repairGeometryLayer(project: Project, layer: String, name: String): Made {
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
         GeoCrewNative.run(makeValidArgs(work, made, "made"))
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { project.importLayer(it, "made", project.freeLayerName(name)) }
+        val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
         return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
     } finally {
         work.delete()

@@ -8,10 +8,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
-import org.geocrew.core.action.ToolResult
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Places
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -120,13 +122,33 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
     try {
         copyOut(project, frame.own, frame.kept.map { f -> f.geometry to f.properties }, work)
         GeoCrewNative.run(inMetresArgs(work, frame.metric, step, frame.srs, made, "made"))
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { project.importLayer(it, "made", project.freeLayerName(name)) }
+        val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
         return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
     } finally {
         work.delete()
         made.delete()
     }
 }
+
+/**
+ * Takes [made], the layer of [ds] a tool made, into [project] as new layer
+ * [name] (numbered when taken), as an import does. Refused ([TooManyVertices])
+ * when it holds more than one layer may ([Limits]).
+ */
+internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: String): Project.Layer {
+    val count = rowCount(ds, made)
+    if (count > Limits.FEATURES) throw TooManyVertices(count)
+    val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${ProjectFormat.quote(made)}").firstNotNullOfOrNull { it["column_name"] }
+    if (geometry != null) {
+        // A vertex takes 16 bytes or more, and what comes before a line's or an area's vertices some of them.
+        val bytes = rows(ds, "SELECT SUM(LENGTH(${ProjectFormat.identifier(geometry)})) AS n FROM ${ProjectFormat.identifier(made)}").firstNotNullOfOrNull { it["n"]?.toDoubleOrNull() }?.toLong() ?: 0L
+        if (bytes / VERTEX_BYTES > Limits.VERTICES) throw TooManyVertices(bytes / VERTEX_BYTES)
+    }
+    return project.importLayer(ds, made, project.freeLayerName(name))
+}
+
+// What a vertex with no height takes in a GeoPackage: an x and a y.
+private const val VERTEX_BYTES = 16
 
 /**
  * The saved features of layer [own] (in CRS [srs]), those of them with a

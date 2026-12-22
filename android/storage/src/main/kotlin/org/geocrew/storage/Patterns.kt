@@ -8,6 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Grid
+import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Xy
@@ -57,14 +58,14 @@ fun thiessenLayer(project: Project, layer: String, name: String): Made {
  * the box round the saved features of [layer], from its lower left corner,
  * in a projection in metres centred on the layer, each with its row (from 1
  * at the top) and column (from 1 at the left) in fields row and column.
- * Refused ([TooManyVertices]) for more than [Grid.MAX_CELLS] cells.
+ * Refused ([TooManyVertices]) for more than [Limits.FEATURES] cells.
  */
 fun gridLayer(project: Project, layer: String, metres: Double, name: String): Made {
     val frame = frameOf(project, layer)
     val metric = Crs.transform(frame.kept.map { it.geometry }, frame.srs, frame.metric)
     val box = Shapes.box(metric.flatMap { g -> Places.positions(g).map { Xy(it.first, it.second) } })
         ?: throw NothingToMeasure("$layer has no feature with a position")
-    if (Grid.count(box, metres) > Grid.MAX_CELLS) throw TooManyVertices(Grid.count(box, metres))
+    if (Grid.count(box, metres) > Limits.FEATURES) throw TooManyVertices(Grid.count(box, metres))
     val cells = Grid.cells(box, metres)!!
     val back = Crs.transform(cells.map { ring(it.ring) }, frame.metric, frame.srs)
     val fields = listOf(Field("row", FieldType.INTEGER), Field("column", FieldType.INTEGER))

@@ -6,6 +6,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -25,6 +26,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.edit.Positions
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.GaussCrs
 import org.geocrew.nativelib.GeoCrewNative
@@ -520,6 +522,23 @@ class WorkspaceTest {
         assertEquals(expected[1], point[1], 0.01)
         val start = parts[1].getValue("coordinates").jsonArray[0].jsonArray.map { it.jsonPrimitive.double }
         assertEquals(expected[0], start[0], 0.01, "the line's too")
+    }
+
+    @Test
+    fun packedLinesAndAreasMoveAsTheSameUnpacked() {
+        val hole = "[[114.31, 30.61], [114.32, 30.61], [114.32, 30.62], [114.31, 30.61]]"
+        val geometries = listOf(
+            """{"type": "LineString", "coordinates": [[114.3, 30.6, 12.5], [114.4, 30.7, -3.0], [114.5, 30.65, 0.0]]}""",
+            """{"type": "Polygon", "coordinates": [[[114.3, 30.6], [114.4, 30.6], [114.4, 30.7], [114.3, 30.6]], $hole]}""",
+            """{"type": "LineString", "coordinates": [[114.3, 30.6], [1e9, 1e9]]}""", // no place on earth
+            """{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [114.3, 30.6]}, {"type": "LineString", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}]}""",
+            """{"type": "Point", "coordinates": [114.35, 30.65]}""",
+        ).map { Json.parseToJsonElement(it).jsonObject } + null
+        val moved = Crs.transform(geometries, "EPSG:4490", "EPSG:4547")
+        assertEquals(listOf(true, true, false, true, true, false), moved.map { it != null })
+        val packed = Crs.transform(geometries.map { g -> g?.let(Positions::pack) }, "EPSG:4490", "EPSG:4547")
+        assertEquals(moved.map { it.toString() }, packed.map { it.toString() })
+        assertNotNull(Positions.of(packed[0]!!.getValue("coordinates").jsonArray), "still packed")
     }
 
     // Gauss-Kruger is stored as such; the map gets longitude and latitude.

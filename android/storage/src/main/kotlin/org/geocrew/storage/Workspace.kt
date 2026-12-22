@@ -180,8 +180,9 @@ class Workspace(private val projects: Projects) {
             val store = project.target(layer).store
             val edited = editing.features(layer)
             // What the map and the attribute table show: the filter picks from the saved table, or from the edits as they stand.
-            val shown = if (p.flag("filtered") == true) LayerFilters.shown(project, layer, edited ?: store.features(), saved = edited == null) else null
-            val features = shown?.features ?: edited ?: store.features()
+            val all = edited ?: store.packed()
+            val shown = if (p.flag("filtered") == true) LayerFilters.shown(project, layer, all, saved = edited == null) else null
+            val features = shown?.features ?: all
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
             fun listed(features: List<Feature>) = buildJsonArray {
@@ -380,7 +381,7 @@ class Workspace(private val projects: Projects) {
                     project.source(layer)?.let { put("source", it) }
                     // Only when asked: it reads every feature.
                     if (p.flag("extent") == true) {
-                        val box = boxOf((editing.features(layer) ?: store.features()).map { it.geometry })
+                        val box = boxOf((editing.features(layer) ?: store.packed()).map { it.geometry })
                         if (box == null) put("extent", JsonNull) else putJsonArray("extent") { box.forEach { add(it) } }
                     }
                 },
