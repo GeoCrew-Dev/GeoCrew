@@ -78,4 +78,22 @@ class CentresTest {
         assertEquals(Shapes.Xy(2.0, 2.0), Centres.centre(area))
         assertEquals(1, Shapes.areas(area).single().size)
     }
+
+    // A 2 cm square with a 1 cm hole in its lower left quarter, drawn the other way round, in a 3° zone's metres: the area
+    // less the hole is 4 − 1 = 3 cm²; the centre by hand (4·(1, 1) − 1·(0.5, 0.5)) / 3 = 7/6 cm from the corner each way.
+    // Where which way a ring runs is told from its large coordinates alone, that is a guess at this size.
+    @Test
+    fun anAreaOfCentimetresFarFromZeroStillHasItsCentre() {
+        val cm = 0.0078125 // a 128th of a metre, near enough one, that a double adds to millions without rounding
+        for ((x, y) in listOf(38_500_000.0 to 3_390_000.0, 38_500_123.5 to 3_391_007.25, 12_724_000.25 to -2_100_000.5)) {
+            fun p(i: Double, j: Double) = "[${x + i * cm}, ${y + j * cm}]"
+            val shape = g("""{"type": "Polygon", "coordinates": [[${p(0.0, 0.0)}, ${p(0.0, 2.0)}, ${p(2.0, 2.0)}, ${p(2.0, 0.0)}, ${p(0.0, 0.0)}],
+                [${p(0.0, 0.0)}, ${p(1.0, 0.0)}, ${p(1.0, 1.0)}, ${p(0.0, 1.0)}, ${p(0.0, 0.0)}]]}""")
+            val c = Centres.centre(shape)!!
+            assertEquals(7 / 6.0, (c.x - x) / cm, 1e-5)
+            assertEquals(7 / 6.0, (c.y - y) / cm, 1e-5)
+            val on = Centres.on(shape)!!
+            assertTrue(Shapes.inAreas(on, Shapes.areas(shape)), "$on")
+        }
+    }
 }
