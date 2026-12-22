@@ -137,6 +137,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         failed = failures(),
         notRaster = stringResource(R.string.raster_not_raster),
         notVector = stringResource(R.string.import_not_vector),
+        onlyLinks = stringResource(R.string.import_only_links),
         noCrs = stringResource(R.string.raster_no_crs),
         unreadable = stringResource(R.string.files_cannot_read),
         tooLarge = stringResource(R.string.files_unzip_too_large),
@@ -250,11 +251,16 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             return
         }
         snackbar.currentSnackbarData?.dismiss()
-        // From a KMZ: the photos that came with the points, and those that could not.
+        // From a KMZ: the photos that came with the points and those that could not, and its links to other KMLs not followed.
         fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-        val photos = listOf(R.plurals.import_photos to count("photos"), R.plurals.import_photos_left_out to count("photos_left_out"))
+        val more = listOf(
+            R.plurals.import_photos to count("photos"),
+            R.plurals.import_photos_left_out to count("photos_left_out"),
+            R.plurals.import_links_on_web to count("links_on_web"),
+            R.plurals.import_links_left_out to count("links_left_out"),
+        )
             .filter { it.second > 0 }.map { (text, n) -> context.resources.getQuantityString(text, n, n) }
-        if (snackbar.showSnackbar((listOf(said.format(into)) + photos).joinToString("\n"), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
+        if (snackbar.showSnackbar((listOf(said.format(into)) + more).joinToString("\n"), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
     // Adds [entry] to project [into], open now: a raster goes under its layers, staying where it is; vector data (a zip

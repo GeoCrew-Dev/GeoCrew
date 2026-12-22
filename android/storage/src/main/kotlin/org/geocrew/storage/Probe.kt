@@ -32,6 +32,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import org.geocrew.core.project.KmlLinks
 import org.geocrew.nativelib.GeoCrewNative
 
 /** A file the probe could not read: GDAL does not know it, it is broken, or it stopped the reader. */
@@ -98,12 +99,37 @@ object Probe {
      * (as crs.describe gives it, or null), "pixel": [x, y] in the CRS's unit,
      * "extent": [west, south, east, north] in WGS84}. Vector data: {"kind":
      * "vector", "driver", "format", "layers": [{"name", "geometry", "features",
-     * "crs"}]}. A KMZ is read through the KML in it, as this GDAL opens no KMZ.
+     * "crs"}]}. A KMZ is read through the KMLs in it, as this GDAL opens no KMZ:
+     * its layers say which one they are from ("kml", its path in the KMZ) and what
+     * they are called there ("in_kml"), and it adds "links_on_web" and
+     * "links_left_out", the links to other KMLs not followed ([KmzPhotos.Kmls]).
      * Runs in the probe's process; throws when GDAL cannot read it.
      */
     internal fun summarize(path: String): JsonObject {
         val file = File(path)
-        return if (KmzPhotos.isKmz(file)) KmzPhotos.withKml(file) { _, _, kml, _ -> read(kml) } else read(file)
+        return if (KmzPhotos.isKmz(file)) KmzPhotos.withKmls(file) { _, kmls, _ -> ofKmls(file, kmls) } else read(file)
+    }
+
+    // The layers of a KMZ's KMLs together. A linked KML GDAL cannot read is left out, as one that is not there.
+    private fun ofKmls(file: File, kmls: KmzPhotos.Kmls): JsonObject {
+        val main = read(kmls.all.first().file)
+        val linked = kmls.all.drop(1).map { kml -> kml to runCatching { read(kml.file) }.getOrNull() }
+        val parts = (listOf(kmls.all.first() to main) + linked).mapNotNull { (kml, read) -> read?.let { r -> kml to (r["layers"] as? JsonArray).orEmpty().map { it.jsonObject } } }
+        // A KML alone keeps its layers' names as GDAL gives them; of several, no two may be alike.
+        val names = if (parts.size == 1) null else KmlLinks.names(parts.mapIndexed { i, (kml, layers) -> (if (i == 0) file.nameWithoutExtension else File(kml.entry.name).nameWithoutExtension) to layers.map { it.text("name").orEmpty() } })
+        return buildJsonObject {
+            for ((key, value) in main) if (key != "layers") put(key, value)
+            putJsonArray("layers") {
+                parts.forEachIndexed { i, (kml, layers) ->
+                    layers.forEachIndexed { j, layer ->
+                        val own = layer.text("name").orEmpty()
+                        add(JsonObject(layer + mapOf("name" to JsonPrimitive(names?.get(i)?.get(j) ?: own), "kml" to JsonPrimitive(kml.entry.name), "in_kml" to JsonPrimitive(own))))
+                    }
+                }
+            }
+            put("links_on_web", kmls.onWeb)
+            put("links_left_out", kmls.leftOut + linked.count { it.second == null })
+        }
     }
 
     private fun read(file: File): JsonObject {
