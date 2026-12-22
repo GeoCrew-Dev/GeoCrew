@@ -339,7 +339,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         },
         WorkspaceAction(
             FIELD_RENAME, "Rename field",
-            "Renames a field of a layer of the open project; its values stay, and the layer's style and label follow it. No layer may have unsaved edits",
+            "Renames a field of a layer of the open project; its values stay, and the layer's style, label and filter follow it; " +
+                "filters_unsure names the layer when its filter may use the field without double quotes, left as it was. No layer may have unsaved edits",
             Risk.EDIT, FIELD_RENAME_PARAMS, """{"layer": "野外点", "field": "描述", "to": "备注"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -349,12 +350,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             unsaved()?.let { return@WorkspaceAction it }
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldRename(layer, field, to)
-            val ended = changeFields(project, layer) { project.renameField(layer, field, to) }
-            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", to) }, endsUndo = ended)
+            var unsure = false
+            val ended = changeFields(project, layer) { unsure = project.renameField(layer, field, to) }
+            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", to); filters(if (unsure) listOf(layer) else emptyList(), emptyList()) }, endsUndo = ended)
         },
         WorkspaceAction(
             FIELD_DELETE, "Delete field",
-            "Deletes a field of a layer of the open project with every value in it; it cannot be undone. No layer may have unsaved edits",
+            "Deletes a field of a layer of the open project with every value in it; it cannot be undone. A filter of the layer that uses " +
+                "the field is cleared, and filters_cleared then names the layer. No layer may have unsaved edits",
             Risk.DELETE, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "备注"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -363,8 +366,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             unsaved()?.let { return@WorkspaceAction it }
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldDelete(layer, field)
-            val ended = changeFields(project, layer) { project.deleteField(layer, field) }
-            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field) }, endsUndo = ended)
+            var cleared = false
+            val ended = changeFields(project, layer) { cleared = project.deleteField(layer, field) }
+            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field); filters(emptyList(), if (cleared) listOf(layer) else emptyList()) }, endsUndo = ended)
         },
         WorkspaceAction(
             FIELD_RANGE, "Set field range",

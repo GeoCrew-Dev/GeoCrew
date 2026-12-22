@@ -130,6 +130,80 @@ class LayerFiltersTest {
         done(run(Workspace.EXPORT, """{"format": "geojson", "layer": "没有筛选"}"""))
     }
 
+    // A project of one layer with points of 深度 12.5 (灰岩), 0.0001 (a word that is the field's name) and none, saved.
+    private fun rocks(name: String) {
+        run(Workspace.CREATE, """{"name": "$name", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "$LAYER", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "$LAYER", "name": "深度", "type": "real"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "$LAYER", "name": "岩性", "type": "string"}""")
+        edit(""""点名": "D001", "深度": 12.5, "岩性": "灰岩"""", """"点名": "D002", "深度": 0.0001, "岩性": "\"深度\""""", """"点名": "D003", "岩性": "灰岩"""")
+        done(run(Editing.SAVE_ALL))
+    }
+
+    private fun now() = LayerFilters.of(workspace.current!!, LAYER)
+
+    private fun rename(from: String, to: String) = run(Workspace.FIELD_RENAME, """{"layer": "$LAYER", "field": ${JsonPrimitive(from)}, "to": ${JsonPrimitive(to)}}""")
+
+    @Test
+    fun aRenamedFieldIsRenamedInTheFilterAndBack() {
+        rocks("改名带筛选")
+        filter("\"深度\" > 1 OR \"岩性\" = '\"深度\"'")
+        assertEquals(listOf("D001", "D002"), saved())
+        // A name to quote; the text that looks like the name stays, and nothing is left to look at.
+        assertEquals(null, done(rename("深度", "埋\"深"))["filters_unsure"])
+        assertEquals("\"埋\"\"深\" > 1 OR \"岩性\" = '\"深度\"'", now())
+        assertEquals(listOf("D001", "D002"), saved())
+        done(rename("埋\"深", "深度"))
+        assertEquals("\"深度\" > 1 OR \"岩性\" = '\"深度\"'", now(), "called what it was, the filter is what it was")
+        // One without quotes is said, and left as it is.
+        filter("深度 > 1 AND \"深度\" < 100")
+        assertEquals(listOf("D001"), saved())
+        assertEquals(LAYER, done(rename("深度", "埋深")).getValue("filters_unsure").jsonArray.single().jsonPrimitive.content)
+        assertEquals("深度 > 1 AND \"埋深\" < 100", now())
+        assertFailsWith<BadFilter> { saved() }
+        // A field the filter does not use.
+        filter("\"埋深\" > 1")
+        assertEquals(null, done(rename("岩性", "岩石"))["filters_unsure"])
+        assertEquals("\"埋深\" > 1", now())
+        // Refused: the layer has a field of that name.
+        assertIs<Outcome.Failed>(rename("埋深", "岩石"))
+        assertEquals("\"埋深\" > 1", now())
+        assertEquals(listOf("D001"), saved())
+    }
+
+    @Test
+    fun aRenameThatFailsLeavesTheFilterAsItWas() {
+        rocks("改名失败")
+        filter("\"深度\" > 1")
+        // The last thing a rename writes is the filter: made to fail once it is written.
+        val table = org.geocrew.core.project.ProjectFormat.FILTER_TABLE
+        workspace.current!!.data { ds -> ds.sql("CREATE TRIGGER no_more AFTER UPDATE ON $table BEGIN SELECT RAISE(ABORT, 'stop'); END") }
+        assertIs<Outcome.Failed>(rename("深度", "埋深"))
+        workspace.current!!.data { ds -> ds.sql("DROP TRIGGER no_more") }
+        assertEquals("\"深度\" > 1", now())
+        assertEquals(true, "深度" in workspace.current!!.fieldNames(LAYER))
+        assertEquals(listOf("D001"), saved())
+        done(rename("深度", "埋深"))
+        assertEquals("\"埋深\" > 1", now())
+        assertEquals(listOf("D001"), saved())
+    }
+
+    @Test
+    fun aDeletedFieldTakesTheFilterThatUsedItWithItAndNoOther() {
+        rocks("删字段带筛选")
+        run(Workspace.LAYER_CREATE, """{"name": "另一层", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "另一层", "name": "深度", "type": "real"}""")
+        done(run(Workspace.LAYER_FILTER, """{"layer": "另一层", "filter": "\"深度\" > 5"}"""))
+        fun delete(field: String) = done(run(Workspace.FIELD_DELETE, """{"layer": "$LAYER", "field": "$field"}"""))
+        filter("\"岩性\" = '\"深度\"'") // the name in a text only
+        assertEquals(null, delete("深度")["filters_cleared"])
+        assertEquals(listOf("D002"), saved())
+        assertEquals(LAYER, delete("岩性").getValue("filters_cleared").jsonArray.single().jsonPrimitive.content)
+        assertEquals(null, now())
+        assertEquals(listOf("D001", "D002", "D003"), saved(), "no feature goes with it")
+        assertEquals("\"深度\" > 5", LayerFilters.of(workspace.current!!, "另一层"), "another layer's filter stays")
+    }
+
     // Puts [expression] in [project] as the filter of the layer, with nothing checked.
     private fun project(project: Project, expression: String) {
         val id = project.layers.single { it.name == LAYER }.id

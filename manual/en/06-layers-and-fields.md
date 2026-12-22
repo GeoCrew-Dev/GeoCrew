@@ -152,7 +152,8 @@ To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered
 - Number fields are compared as numbers. Numbers written in a text field are compared as numbers too; an empty value is neither more nor less.
 - Unsaved changes go through the same filter: a feature whose value you changed shows or hides by its new value at once.
 - If you know SQL, tap **Write it as SQL** and write one SQLite condition, such as `"深度" > 10 AND "岩性" <> '灰岩'`. Only one condition, with no semicolons. If it's wrong or uses a field the layer doesn't have, you are told and it isn't saved. Written this way, a text field is compared as text; to compare it as a number, write `CAST("样号" AS REAL) > 5`. A condition not made with the choices above can only be changed as text when you open it again.
-- If a field is renamed or deleted, the old filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
+- When a field is renamed, the filter follows; when a field is deleted, a filter that uses it is cleared. The same goes for changes your teammates make.
+- When a field in the filter can't be found, the filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
 - You can add and change points while a filter is on. One that doesn't match isn't shown on the map, and a line at the bottom of the screen says so; it has been added, it isn't lost. Point numbers go on from all the layer's features.
 - **The tools under Analysis work only on what the filter shows** (saved features). For a tool that takes two layers, both layers' filters count. While a filter can't be used the tool won't run: put it right or clear it first.
 
@@ -222,14 +223,16 @@ Adding, renaming and deleting fields change the file at once and **can't be undo
 1. Tap the menu on the right of the field, then **Rename**.
 2. Fill in the new name and tap **Save**.
 
-After a rename, the field's values stay the same, and styles and labels that use it follow the new name.
+After a rename, the field's values stay the same, and styles, labels and the filter that use it follow the new name.
+
+In a filter you wrote as SQL, a field name without double quotes can't be told for sure, so it isn't changed, and you see **The filter of “layer name” may use the renamed field. Check it**. Put the new name in under the layer's ⋮ → **Filter**.
 
 ### Deleting a field
 
 1. Tap the menu on the right of the field, then **Delete**.
 2. Confirm **Delete field “field name”?**. This field's value in every feature is deleted, and this can't be undone.
 
-A deleted field is no longer used for colouring by value, ranges or labels; a style that used it goes back to a single colour.
+A deleted field is no longer used for colouring by value, ranges or labels; a style that used it goes back to a single colour. If the layer's filter uses the field, the question says so, and the filter is cleared with it: every feature shows.
 
 ### Value range
 
@@ -354,6 +357,7 @@ Messages you may see:
 - **A teammate just changed this layer. It's updated now, so try again**: a teammate was changing it at the same time as you. GeoCrew has already fetched the newest structure; just do it again.
 - **A teammate already uses this field name in this layer**: pick another name.
 - **A teammate has a field "x" in this layer, so yours is now "x 2"**: you and a teammate each added a field of the same name but a different type while offline, and at sync yours was renamed. Fields of the same type are merged into one.
+- **The filter of “layer name” used a field that was deleted, so the filter was cleared**: a teammate deleted the field your filter used. The layer now shows everything; set a new filter if you need one.
 
 ## Common situations
 

@@ -74,6 +74,42 @@ class FiltersTest {
         assertEquals(emptyList<String>(), Filters.quotedNames(""))
     }
 
+    // Each result written out by hand, from SQLite's quoting.
+    @Test
+    fun aRenamedFieldIsRenamedInTheFilterWhereItIsQuoted() {
+        fun check(expected: String, sql: String, from: String = "深度", to: String = "埋深") = assertEquals(expected, Filters.renamed(sql, from, to), sql)
+        check("\"埋深\" > 1 AND \"埋深\" < 9", "\"深度\" > 1 AND \"深度\" < 9")
+        check("\"备注\" = '\"深度\"' OR \"埋深\" > 1", "\"备注\" = '\"深度\"' OR \"深度\" > 1") // in a text: a piece of it
+        check("\"备注\" = 'it''s \"深度\"'", "\"备注\" = 'it''s \"深度\"'")
+        check("\"深度2\" > 1 AND \"孔 深度\" > 1", "\"深度2\" > 1 AND \"孔 深度\" > 1") // names that only hold it
+        check("深度 > 1 AND [深度] > 1 AND \"埋深\" > 1", "深度 > 1 AND [深度] > 1 AND \"深度\" > 1") // not in double quotes: left
+        check("\"Gold \"\"g/t\"\"\" > 1", "\"Au \"\"ppm\"\"\" > 1", "Au \"ppm\"", "Gold \"g/t\"")
+        check("\"Gold\" > 1 AND \"Gold\" < 5", "\"AU\" > 1 AND \"au\" < 5", "Au", "Gold")
+        check("\"au\" > 1", "\"Au\" > 1", "Au", "au") // a change of case alone
+        check("\"深度", "\"深度") // left open: no expression, left as it is
+        check("", "")
+        // Back again, it is the filter it was; what the editor wrote, the editor reads, with the new name.
+        val made = Filters.sql(Simple(listOf(Condition("深度", Op.GREATER, "10"), Condition("描述", Op.EQUALS, "\"深度\""))))
+        val now = Filters.renamed(made, "深度", "a\"b")
+        assertEquals(Simple(listOf(Condition("a\"b", Op.GREATER, "10"), Condition("描述", Op.EQUALS, "\"深度\""))), Filters.parse(now))
+        assertEquals(made, Filters.renamed(now, "a\"b", "深度"))
+    }
+
+    @Test
+    fun aFieldNamedWithoutDoubleQuotesIsNoticed() {
+        for (sql in listOf("深度 > 1", "\"描述\" = 'x' AND (深度>1)", "[深度] > 1", "`深度` > 1", "abs(深度) > 1", "t.深度 IN (1, 2)")) {
+            assertEquals(true, Filters.bareName(sql, "深度"), sql)
+            assertEquals(true, Filters.uses(sql, "深度"), sql)
+        }
+        for (sql in listOf("\"深度\" > 1", "\"描述\" = '深度'", "孔深度 > 1", "深度_米 > 1", "深度2 > 1", "'[深度]' = \"描述\"", "")) assertEquals(false, Filters.bareName(sql, "深度"), sql)
+        assertEquals(true, Filters.bareName("AU > 1", "Au"))
+        assertEquals(false, Filters.bareName("length(\"描述\") > 3 AND lower (\"描述\") = 'a'", "length"), "a function")
+        assertEquals(false, Filters.bareName("\"描述\" IS NULL OR \"描述\" > 12", "or"), "a word of SQL's")
+        assertEquals(false, Filters.bareName("\"描述\" > 12", "12"), "a number")
+        assertEquals(true, Filters.uses("\"深度\" > 1", "深度"))
+        assertEquals(false, Filters.uses("\"描述\" = '\"深度\"' AND \"深度2\" > 1", "深度"))
+    }
+
     @Test
     fun aFilterThatAsksForTheTimeOrForChanceMayChangeByItself() {
         for (sql in listOf(

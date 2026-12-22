@@ -463,6 +463,67 @@ class SyncStructureTest {
         assertEquals(describe, ids()["产状"])
     }
 
+    private fun filter(expression: String) =
+        output(run(Workspace.LAYER_FILTER, """{"layer": "野外点", "filter": ${JsonPrimitive(expression)}}"""))
+
+    private fun filter() = LayerFilters.of(workspace.current!!, "野外点")
+
+    // A filter is this phone's own, and follows the fields all the same when the team changes them.
+    @Test
+    fun aFilterFollowsTheFieldsTheTeamChanges() {
+        shared("筛选跟着走", "产状")
+        val describe = ids().getValue("描述")
+        val dip = ids().getValue("产状")
+        fun rename(vararg to: Pair<String, String>) = server.change(layerId) {
+            replaceAll { f -> to.firstOrNull { it.first == f.text("id") }?.let { field(it.first, it.second, "string") } ?: f }
+        }
+        filter("\"描述\" = 'a' OR \"产状\" = '\"描述\"'")
+        rename(describe to "产状", dip to "描述") // swapped
+        val out = output(run(SyncActions.NOW))
+        assertEquals("\"产状\" = 'a' OR \"描述\" = '\"描述\"'", filter())
+        assertNull(out["filters_unsure"])
+        filter("描述 IS NULL")
+        rename(dip to "备注")
+        assertEquals(listOf("野外点"), output(run(SyncActions.NOW)).getValue("filters_unsure").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals("描述 IS NULL", filter())
+        // Deleted there: a filter that does not use it stays, one that does goes.
+        filter("\"备注\" IS NULL")
+        server.change(layerId) { removeAll { it.text("id") == describe } }
+        assertNull(output(run(SyncActions.NOW))["filters_cleared"])
+        assertEquals("\"备注\" IS NULL", filter())
+        server.change(layerId) { removeAll { it.text("id") == dip } }
+        assertEquals(listOf("野外点"), output(run(SyncActions.NOW)).getValue("filters_cleared").jsonArray.map { it.jsonPrimitive.content })
+        assertNull(filter())
+        assertEquals(1, workspace.current!!.target("野外点").store.features().size)
+    }
+
+    @Test
+    fun aFilterFollowsAChangeMadeWithTheTeamAndStaysWhenTheTeamRefusesIt() {
+        shared("一起改名", "产状")
+        filter("\"产状\" IS NULL")
+        val rename = """{"layer": "野外点", "field": "产状", "to": "倾向"}"""
+        server.refuse = true
+        assertTrue(run(SyncActions.FIELD_RENAME, rename) is Outcome.Failed)
+        assertTrue(run(SyncActions.FIELD_DELETE, """{"layer": "野外点", "field": "产状"}""") is Outcome.Failed)
+        assertEquals("\"产状\" IS NULL", filter())
+        server.refuse = false
+        assertNull(output(run(SyncActions.FIELD_RENAME, rename))["filters_unsure"])
+        assertEquals("\"倾向\" IS NULL", filter())
+        assertEquals("野外点", output(run(SyncActions.FIELD_DELETE, """{"layer": "野外点", "field": "倾向"}""")).getValue("filters_cleared").jsonArray.single().jsonPrimitive.content)
+        assertNull(filter())
+    }
+
+    // A field of this phone's that gives its name up to one of the team's takes the filter with it: it meant this phone's.
+    @Test
+    fun aFilterFollowsAFieldThatGaveItsNameUp() {
+        shared("让出名字")
+        addField("岩性")
+        filter("\"岩性\" = '灰岩'")
+        server.change(layerId) { add(field("fA", "岩性", "real")) }
+        output(run(SyncActions.NOW))
+        assertEquals("\"岩性 2\" = '灰岩'", filter())
+    }
+
     @Test
     fun aSharedFieldIsRenamedAndDeletedWithTheTeamOnline() {
         shared("在线改", "产状")
