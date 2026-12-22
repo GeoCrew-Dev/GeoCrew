@@ -715,7 +715,7 @@ fun StyleDialog(
                                 onClick = {
                                     if (m == BreakMethod.MANUAL) {
                                         // From the ranges there are, or ones of equal width to begin with.
-                                        val from = ranges.ifEmpty { number?.let { f -> rangesFor(features, f, count, BreakMethod.EQUAL, ramp) }.orEmpty() }
+                                        val from = ranges.ifEmpty { features?.let { read -> number?.let { f -> rangesFor(read, f, count, BreakMethod.EQUAL, ramp) } }.orEmpty() }
                                         bounding = boundsOf(from).ifEmpty { listOf("0", "1", "2") }
                                     } else {
                                         method = m
