@@ -144,7 +144,7 @@ class AnalysisActions(private val workspace: Workspace) {
                         return ActionResult.Failed(OUT_OF_RANGE, "within is 0 to ${MAX_BUFFER_METRES.toInt()}")
                     }
                     val points = p.text("points")
-                    if (how == SPLIT_POINTS && points == null) return ActionResult.Failed(NO_LAYER, "points names the layer of points to cut at")
+                    if (how == SPLIT_POINTS && points == null) return ActionResult.Failed(NOT_PICKED, "points names the layer of points to cut at")
                     splitLinesLayer(project, layer, how, metres, points, within, p.text("name") ?: "${layer}_split")
                 }
                 BOUNDS -> {
@@ -223,10 +223,10 @@ class AnalysisActions(private val workspace: Workspace) {
                     val how = p.text("how") ?: BY_AREA
                     if (how !in listOf(BY_AREA, BY_FIELD)) return ActionResult.Failed(OUT_OF_RANGE, "how is area or field")
                     if (how == BY_FIELD) {
-                        val field = p.text("group_by") ?: return ActionResult.Failed(NO_FIELD, "group_by names the field to count by")
+                        val field = p.text("group_by") ?: return ActionResult.Failed(NOT_PICKED, "group_by names the field to count by")
                         return ActionResult.Done(JsonObject(workspace.about() + classes(fieldStatsOf(project, layer, field, MAX_COUNTED_CLASSES))))
                     }
-                    val area = p.text("area") ?: return ActionResult.Failed(NO_LAYER, "area names the layer of areas to count in")
+                    val area = p.text("area") ?: return ActionResult.Failed(NOT_PICKED, "area names the layer of areas to count in")
                     countInAreasLayer(project, layer, area, p.text("sum"), p.text("name") ?: "${area}_counts")
                 }
                 NEAREST -> {
@@ -274,8 +274,8 @@ class AnalysisActions(private val workspace: Workspace) {
                     val bearingField = p.text("bearing_field")
                     val distance = (p["distance"] as? JsonPrimitive)?.doubleOrNull
                     val distanceField = p.text("distance_field")
-                    if (bearing == null && bearingField == null) return ActionResult.Failed(OUT_OF_RANGE, "bearing or bearing_field says which way")
-                    if (distance == null && distanceField == null) return ActionResult.Failed(OUT_OF_RANGE, "distance or distance_field says how far")
+                    if (bearing == null && bearingField == null) return ActionResult.Failed(NOT_GIVEN, "bearing or bearing_field says which way")
+                    if (distance == null && distanceField == null) return ActionResult.Failed(NOT_GIVEN, "distance or distance_field says how far")
                     if (distance != null && !(distance >= 0 && distance <= MAX_PUSH_METRES)) {
                         return ActionResult.Failed(OUT_OF_RANGE, "distance is 0 to ${MAX_PUSH_METRES.toInt()}")
                     }
@@ -396,7 +396,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
-            return ActionResult.Failed(NOTHING, e.message ?: "nothing to work on")
+            return ActionResult.Failed(e.code, e.message ?: "nothing to work on")
         } catch (e: NotAreas) {
             return ActionResult.Failed(NOT_AREAS, e.message ?: "no areas")
         } catch (e: NothingOutside) {
@@ -438,7 +438,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: MissingField) {
             return ActionResult.Failed(NO_FIELD, e.message ?: "no such field")
         } catch (e: Flat) {
-            return ActionResult.Failed(FLAT, e.message ?: "flat")
+            return ActionResult.Failed(e.code, e.message ?: "flat")
         } catch (e: NoLines) {
             return ActionResult.Failed(NO_LINES, e.message ?: "no lines")
         } catch (e: NotLines) {
@@ -575,6 +575,33 @@ class AnalysisActions(private val workspace: Workspace) {
         const val NO_LINES = "no_lines"
         const val FLAT = "flat"
 
+        /** No area goes round any feature by itself: the layer's points taken one by one, say. */
+        const val FLAT_EACH = "flat_each"
+
+        /** No line ends where it starts. */
+        const val NOT_CLOSED = "not_closed"
+
+        /** Every line is shorter than the distance asked for. */
+        const val TOO_SHORT = "too_short"
+
+        /** No feature has a value that will do in the fields picked. */
+        const val NO_VALUES = "no_values"
+
+        /** Fewer points than a line takes. */
+        const val TOO_FEW = "too_few"
+
+        /** The lines meet nowhere. */
+        const val NOT_MEETING = "not_meeting"
+
+        /** No position can be converted to the CRS asked for. */
+        const val NOT_CONVERTED = "not_converted"
+
+        /** Neither a number nor a field says which way or how far. */
+        const val NOT_GIVEN = "not_given"
+
+        /** The layer or field that this way of doing it takes is not named. */
+        const val NOT_PICKED = "not_picked"
+
         /** Every checked line and area is valid. */
         const val ALL_VALID = "all_valid"
 
@@ -594,7 +621,8 @@ class AnalysisActions(private val workspace: Workspace) {
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
-            NO_LINES, FLAT, ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB,
+            NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
+            ALL_VALID, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB,
         )
 
         // The parameters that name a layer, checked before any tool runs.
@@ -835,7 +863,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "and east, rotated the smallest rectangle at any angle, hull the convex hull, circle the smallest circle as " +
                     "$CIRCLE_SIDES sides; each keeping its values, or with [whole] one round them all, worked out in metres around " +
                     "the middle of the layer, named [name] (the layer's name, _ and [how] unless given). A feature on one line or " +
-                    "one spot is left out; refused (flat) when nothing is left",
+                    "one spot is left out; refused (flat, or flat_each without [whole]) when nothing is left",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
                     "how": {"type": "string", "enum": ["box", "rotated", "hull", "circle"], "default": "box"},
@@ -942,7 +970,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "geometry are not checked and are left out. Refused (not_lines) for a layer of points and (all_valid) when " +
                     "nothing is wrong",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
-                    "layer": {"type": "string", "x-layer": "vector"},
+                    "layer": {"type": "string", "x-layer": "line_or_area"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "地块", "name": "地块_问题"}""",
             ),
@@ -952,7 +980,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "bounds, a repeated vertex goes), valid ones as they are, with their values, named [name] (the layer's name " +
                     "and _valid unless given). Features with no geometry are left out. Refused (not_lines) for a layer of points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
-                    "layer": {"type": "string", "x-layer": "vector"},
+                    "layer": {"type": "string", "x-layer": "line_or_area"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "地块", "name": "地块_修复"}""",
             ),
@@ -1075,7 +1103,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "place [metres] metres along it from its start, a horizontal distance measured flat on the map, not up and " +
                     "down the slope, with the line's values and the chainage in a field chainage_m or 里程_米. Named [name] (the " +
                     "layer's name and _chainage unless given). A line shorter than that is counted (short), as are points, areas " +
-                    "and features with no shape; refused (nothing_to_measure) when every line is shorter",
+                    "and features with no shape; refused (too_short) when every line is shorter",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "metres"], "properties": {
                     "layer": {"type": "string", "x-layer": "line"},
                     "metres": {"type": "number", "x-unit": "m", "minimum": 0},
@@ -1102,7 +1130,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "other; a line does not meet itself), each place once for a pair, a stretch two lines share giving its two " +
                     "ends, with the values of both lines, the second's fields named with its layer's name and _ before them. " +
                     "Named [name] (the layer's name and _crossings unless given). Worked out on the map in [layer]'s CRS; " +
-                    "points, areas and features with no shape are counted; refused (nothing) when no lines meet",
+                    "points, areas and features with no shape are counted; refused (not_meeting) when no lines meet",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "line"},
                     "other": {"type": "string", "x-layer": "line"},
@@ -1252,7 +1280,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "idw_ and the field (插值_ and the field in Chinese). Named [name] (the layer's name and _idw unless given). " +
                     "Samples whose field holds no number, such as \"<0.05\" below a detection limit, are passed over and counted " +
                     "(no_value); points with no place are left out (empty). Refused (not_points) when either layer holds no points, " +
-                    "(no_field) for a field [samples] lacks, (nothing) when no sample has a number and (too_many) past " +
+                    "(no_field) for a field [samples] lacks, (no_values) when no sample has a number and (too_many) past " +
                     "$MAX_IDW_PAIRS samples times points",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "samples", "field"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
@@ -1270,7 +1298,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "and its length in metres in fields leg, minutes and length_m (段, 分钟 and 长度_米 in Chinese). It looks only " +
                     "round the points (widened by half their spread and at least 10 pixels). Named [name] (the layer's name and " +
                     "_route unless given). A leg with an end off the raster (off_raster) or cut off by no data (no_data) is left " +
-                    "out and counted. Refused (not_points) for a layer with no points, (nothing) for fewer than two, " +
+                    "out and counted. Refused (not_points) for a layer with no points, (too_few) for fewer than two, " +
                     "(not_heights) for a raster of colours and (too_many) past $MAX_ZONE_PIXELS pixels to look at",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "raster"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
@@ -1305,7 +1333,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "bed with no dip direction counts. Named [name] (the layer's name and _mean unless given). Points whose fields " +
                     "make no plane (no_value), lines and areas (not_point) and features with no place (empty) are left out and " +
                     "counted. Refused (no_field) for a field the layer lacks, (not_points) for a layer with no points and " +
-                    "(nothing) when no point has a plane",
+                    "(no_values) when no point has a plane",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
                     "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},
@@ -1325,7 +1353,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "counted (one_limb). Named [name] (the layer's name and _hinge unless given). Points whose fields make no plane " +
                     "(no_value), lines and areas (not_point) and features with no place (empty) are left out and counted. Refused " +
                     "(one_limb) when no group gets a hinge, (no_field) for a field the layer lacks, (not_points) for a layer with no " +
-                    "points and (nothing) when no point has a plane",
+                    "points and (no_values) when no point has a plane",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "dip_direction", "dip"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
                     "dip_direction": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $DIP_DIRECTION},

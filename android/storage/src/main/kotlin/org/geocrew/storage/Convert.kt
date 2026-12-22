@@ -102,7 +102,7 @@ fun ringsLayer(project: Project, layer: String, name: String): Made {
     val fields = carried(project, layer)
     val names = fields.map { it.name }.toSet()
     val rows = features.indices.filter { made[it] != null }.map { i -> made[i] to features[i].properties.filterKeys { it in names } }
-    if (rows.isEmpty()) throw NothingToMeasure("$layer has no closed line")
+    if (rows.isEmpty()) throw NothingToMeasure("$layer has no closed line", AnalysisActions.NOT_CLOSED)
     val added = importRows(project, "MULTIPOLYGON", srs, fields, rows, name)
     val noPosition = features.count { Places.positions(it.geometry).isEmpty() }
     val leftOut = features.size - rows.size
@@ -157,7 +157,7 @@ fun pointsToLineLayer(project: Project, layer: String, orderBy: String?, groupBy
     val fields = if (groupBy != null) store.fields.filter { it.name == groupBy && it.type != FieldType.OTHER } else emptyList()
     val made = chains.filter { (_, line) -> line.size >= 2 }
     val alone = chains.filter { (_, line) -> line.size < 2 }.sumOf { (group, _) -> stops.count { it.group == group } }
-    if (made.isEmpty()) throw NothingToMeasure("$layer has no two points to join")
+    if (made.isEmpty()) throw NothingToMeasure("$layer has no two points to join", AnalysisActions.TOO_FEW)
     val rows = made.map { (group, line) ->
         val geometry = JsonObject(mapOf("type" to JsonPrimitive("LineString"), "coordinates" to JsonArray(line)))
         geometry to (if (group != null && fields.isNotEmpty()) mapOf(groupBy!! to firstValue.getValue(group)) else emptyMap())

@@ -1267,6 +1267,15 @@
     <string name="analysis_param_scale">Times as large</string>
     <string name="analysis_param_about_layer">Turn and scale about the middle of the whole layer</string>
     <string name="tool_failed_flat">The features lie on one line or one spot, so no area goes round them</string>
+    <string name="tool_failed_flat_each">No area goes round a single feature here, such as one point. Try again with “One round the whole layer” turned on</string>
+    <string name="tool_failed_not_closed">No line ends where it starts, so none goes round an area</string>
+    <string name="tool_failed_too_short">Every line is shorter than that</string>
+    <string name="tool_failed_no_values">The fields picked have no values to work with</string>
+    <string name="tool_failed_too_few">It takes at least two points with a position</string>
+    <string name="tool_failed_not_meeting">The lines do not meet anywhere</string>
+    <string name="tool_failed_not_converted">None of the positions can be converted to that coordinate system</string>
+    <string name="tool_failed_not_given">Both a bearing and a distance are needed: type a number or pick a field for each</string>
+    <string name="tool_failed_not_picked">A layer or a field still has to be picked</string>
     <string name="tool_failed_all_valid">The lines and areas that have a shape are all fine</string>
     <string name="tool_failed_no_holes">There\'s no hole to fill</string>
     <string name="tool_failed_no_small">No area is smaller than this</string>

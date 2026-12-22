@@ -13,8 +13,8 @@ import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Xy
 
-/** A failure: the features lie all on one line or one spot, and no area goes round them. */
-class Flat(message: String) : Exception(message)
+/** A failure: the features lie all on one line or one spot, and no area goes round them; or, with [AnalysisActions.FLAT_EACH], round none by itself. */
+class Flat(message: String, val code: String = AnalysisActions.FLAT) : Exception(message)
 
 /** How [boundsLayer] draws round: the box along north and east. */
 const val BOUNDS_BOX = "box"
@@ -65,7 +65,7 @@ fun boundsLayer(project: Project, layer: String, how: String, whole: Boolean, na
     }
     val back = Crs.transform(drawn.map { it.first }, frame.metric, frame.srs)
     val rows = drawn.indices.filter { back[it] != null }.map { back[it] to drawn[it].second }
-    if (rows.isEmpty()) throw Flat("$layer has no feature that an area goes round")
+    if (rows.isEmpty()) throw Flat("$layer has no feature that an area goes round", AnalysisActions.FLAT_EACH)
     val added = importRows(project, "POLYGON", frame.srs, fields, rows, name)
     if (whole) return Made(added, frame.leftOut, if (frame.leftOut > 0) ToolResult.EMPTY else null)
     val flat = frame.kept.size - rows.size

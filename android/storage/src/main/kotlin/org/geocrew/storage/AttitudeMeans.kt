@@ -44,7 +44,7 @@ internal fun grouped(project: Project, layer: String, dipDirection: String, dip:
             }
         }
     }
-    if (groups.isEmpty()) throw NothingToMeasure("no point of $layer has a plane in $dipDirection and $dip")
+    if (groups.isEmpty()) throw NothingToMeasure("no point of $layer has a plane in $dipDirection and $dip", AnalysisActions.NO_VALUES)
     val byField = by?.let { Field(it, FieldType.STRING) }
     return Grouped(srs, byField, groups.map { (k, v) -> k to v.toList() }, noValue, notPoint, empty)
 }

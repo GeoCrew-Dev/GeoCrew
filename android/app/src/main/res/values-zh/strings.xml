@@ -1211,6 +1211,15 @@
     <string name="analysis_param_scale">放大几倍</string>
     <string name="analysis_param_about_layer">绕整个图层的中间转和放大</string>
     <string name="tool_failed_flat">要素排成一条线或叠在一点上，围不出面</string>
+    <string name="tool_failed_flat_each">单个要素围不出面，比如一个点。打开「整个图层画一个」再试</string>
+    <string name="tool_failed_not_closed">没有首尾相接的线，围不出面</string>
+    <string name="tool_failed_too_short">每条线都没有这么长</string>
+    <string name="tool_failed_no_values">选的字段里没有能用的值</string>
+    <string name="tool_failed_too_few">至少要有两个有位置的点</string>
+    <string name="tool_failed_not_meeting">这些线没有相交的地方</string>
+    <string name="tool_failed_not_converted">这些位置换不到选的坐标系</string>
+    <string name="tool_failed_not_given">方位角和距离都要有：各填一个数，或者各选一个字段</string>
+    <string name="tool_failed_not_picked">还有一个图层或字段没选</string>
     <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
     <string name="tool_failed_no_holes">没有要填的洞</string>
     <string name="tool_failed_no_small">没有比这小的面</string>

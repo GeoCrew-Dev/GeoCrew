@@ -53,7 +53,7 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
             else -> true
         }
     }
-    if (points.size < 2) throw NothingToMeasure("$layer has fewer than two points to go between")
+    if (points.size < 2) throw NothingToMeasure("$layer has fewer than two points to go between", AnalysisActions.TOO_FEW)
     val places = points.map { Shapes.points(it.geometry).first() }
     val grid = rasterGrid(found)
     val t = grid.transform

@@ -44,7 +44,7 @@ fun idwLayer(project: Project, layer: String, samples: String, field: String, po
     val sampled = frame.kept.filterIndexed { i, _ -> sampleIsPoint[i] }.filter { f ->
         (numberOf(f.properties[field]) != null).also { if (!it) noValue++ }
     }
-    if (sampled.isEmpty()) throw NothingToMeasure("no sample of $samples has a number in $field")
+    if (sampled.isEmpty()) throw NothingToMeasure("no sample of $samples has a number in $field", AnalysisActions.NO_VALUES)
     var empty = 0
     var notPoint = 0
     val points = features.filter { f ->
