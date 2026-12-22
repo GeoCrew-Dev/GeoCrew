@@ -1,6 +1,9 @@
 package org.geocrew.android
 
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.storage.Workspace
 import org.junit.Test
 
 class MapFeaturesTest {
@@ -57,6 +61,32 @@ class MapFeaturesTest {
         assertEquals(listOf(false, true, false), listOf(1L, 7L, 2L).map { isFilteredOut(layer, it) })
         assertEquals(emptyList<JsonObject>(), allFeatures(null))
         assertEquals(false, isFilteredOut(json("""{"features": []}"""), 1))
+    }
+
+    // Nothing changed: the very same is held, and the map is not drawn again.
+    @Test
+    fun whatIsHeldStaysWhileEachLayerIsTheSameOne() {
+        val held = heldNow(emptyMap(), collections)
+        assertEquals(collections.keys, held.keys)
+        assertSame(held, heldNow(held, LinkedHashMap(held)))
+        // Equal is not the same: comparing them would go through every vertex.
+        val copy = held.mapValues { (_, layer) -> JsonObject(layer.toMap()) }
+        assertNotSame(held, heldNow(held, copy))
+        assertNotEquals(held, heldNow(held, copy))
+        val point = "野外点" to held.getValue("野外点")
+        assertNotSame(held, heldNow(held, mapOf(point)), "a layer gone")
+        assertNotSame(held, heldNow(held, mapOf("藏起来的" to held.getValue("藏起来的"), point)), "in another order")
+        assertNotSame(held, heldNow(held, mapOf(point, "改了名" to held.getValue("藏起来的"))), "under another name")
+
+        // An answer of "unchanged" brings what an edit elsewhere changes, and leaves the features as they are.
+        val had = JsonObject(held.getValue("野外点") + ("projectModified" to JsonPrimitive(false)))
+        assertSame(had, Workspace.current(had, json("""{"unchanged": true, "projectModified": false}""")))
+        val now = Workspace.current(had, json("""{"unchanged": true, "projectModified": true}"""))
+        assertSame(had["features"], now["features"])
+        assertEquals(setOf("features", "projectModified"), now.keys)
+        assertEquals(JsonPrimitive(true), now["projectModified"])
+        val given = json("""{"features": []}""")
+        assertSame(given, Workspace.current(had, given))
     }
 
     @Test
