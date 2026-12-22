@@ -11,10 +11,13 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Centres
 import org.geocrew.core.project.Cuts
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Rings
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
+import org.geocrew.core.project.mapChecked
+import org.geocrew.core.project.mapCounted
 
 /** A failure: the layer holds no lines. */
 class NoLines(message: String) : Exception(message)
@@ -32,8 +35,8 @@ private fun carried(project: Project, layer: String) = project.target(layer).sto
 fun centresLayer(project: Project, layer: String, onFeature: Boolean, name: String): Made {
     val frame = frameOf(project, layer)
     val metric = Crs.transform(frame.kept.map { it.geometry }, frame.srs, frame.metric)
-    val points = metric.map { g ->
-        val c = (if (onFeature) Centres.on(g) else Centres.centre(g)) ?: return@map null
+    val points = metric.mapCounted { _, g ->
+        val c = (if (onFeature) Centres.on(g) else Centres.centre(g)) ?: return@mapCounted null
         JsonObject(mapOf("type" to JsonPrimitive("Point"), "coordinates" to JsonArray(listOf(JsonPrimitive(c.x), JsonPrimitive(c.y)))))
     }
     val back = Crs.transform(points, frame.metric, frame.srs)
@@ -57,7 +60,7 @@ fun edgesLayer(project: Project, layer: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val features = savedFeatures(project, layer)
-    val made = features.map { Rings.edges(it.geometry) }
+    val made = features.mapChecked { Rings.edges(it.geometry) }
     if (made.all { it == null }) {
         val declared = own.geometry?.uppercase().orEmpty()
         if ("POLYGON" !in declared && "GEOMETRY" !in declared) throw NotAreas("$layer holds no areas")
@@ -98,7 +101,7 @@ fun ringsLayer(project: Project, layer: String, name: String): Made {
         if (features.none { Places.positions(it.geometry).isNotEmpty() }) throw NothingToMeasure("$layer has no line with a position")
         throw NoLines("$layer holds no lines")
     }
-    val made = features.map { Shapes.multi(Rings.areas(it.geometry).geometry) }
+    val made = features.mapCounted { _, f -> Shapes.multi(Rings.areas(f.geometry).geometry) }
     val fields = carried(project, layer)
     val names = fields.map { it.name }.toSet()
     val rows = features.indices.filter { made[it] != null }.map { i -> made[i] to features[i].properties.filterKeys { it in names } }
@@ -144,6 +147,7 @@ fun pointsToLineLayer(project: Project, layer: String, orderBy: String?, groupBy
     val stops = ArrayList<Vertices.Stop>()
     val firstValue = HashMap<String, JsonElement>()
     points.forEachIndexed { i, f ->
+        LongWork.check()
         val group = groupBy?.let { text(f.properties[it]) }
         val order = orderBy?.let { f.properties[it] as? JsonPrimitive }?.takeIf { text(it) != null }
         if ((groupBy != null && group == null) || (orderBy != null && order == null)) {
@@ -185,7 +189,7 @@ fun verticesLayer(project: Project, layer: String, endsOnly: Boolean, name: Stri
     val srs = own.srs ?: throw NoCrs("$layer does not say its CRS")
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
-    val each = features.map { Vertices.vertices(it.geometry, endsOnly) }
+    val each = features.mapChecked { Vertices.vertices(it.geometry, endsOnly) }
     val total = each.sumOf { it.size.toLong() }
     if (total > Limits.FEATURES) throw TooManyVertices(total)
     if (total == 0L) throw NothingToMeasure("$layer has no feature with a position")
@@ -242,6 +246,7 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
     val names = ownFields.map { it.name }.toSet()
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
     for (i in frame.kept.indices) {
+        LongWork.at(i, frame.kept.size)
         if (!lines[i]) continue
         val values = frame.kept[i].properties.filterKeys { it in names }
         val own = Vertices.parts(frame.kept[i].geometry).map { part -> part.positions.map(::numbers) }

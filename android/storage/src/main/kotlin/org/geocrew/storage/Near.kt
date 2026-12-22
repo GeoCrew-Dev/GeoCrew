@@ -8,6 +8,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Nearest
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 
 /**
  * Adds to [project] a new layer [name]: the saved features of [layer] with
@@ -41,7 +42,7 @@ fun nearestLayer(project: Project, layer: String, other: String, name: String): 
     val distance = Shapes.freeName(if (chinese()) "距离_米" else "distance_m", kept + joined.map { prefix + it.name })
     var notPoint = 0
     var empty = 0
-    val rows = frame.features.mapIndexed { i, f ->
+    val rows = frame.features.mapCounted { i, f ->
         val values = LinkedHashMap<String, JsonElement>(f.properties.filterKeys { it in kept })
         val found = when {
             Shapes.box(f.geometry) == null -> { empty++; null }

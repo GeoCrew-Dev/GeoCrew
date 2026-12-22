@@ -9,6 +9,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
 import org.geocrew.core.project.Climbs
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Shapes
 
 /**
@@ -41,6 +42,7 @@ fun climbLayer(project: Project, layer: String, raster: String, metres: Double, 
 
     // The places along each part and the height at each.
     val places = parts.mapIndexed { k, (_, own, metric) ->
+        LongWork.check()
         val marks = Along.every(totals[k], metres, MAX_PROFILE_POINTS.toLong()) ?: throw TooManyPoints(MAX_PROFILE_POINTS + 1, MAX_PROFILE_POINTS)
         marks.mapNotNull { d -> Along.at(own, metric, d)?.let { d to it } }
     }

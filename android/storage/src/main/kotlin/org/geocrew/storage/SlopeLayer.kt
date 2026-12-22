@@ -8,6 +8,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Slopes
@@ -78,6 +79,7 @@ fun slopeLayer(project: Project, layer: String, raster: String, name: String): M
         return if (p.x.isFinite() && p.y.isFinite() && q.x.isFinite() && q.y.isFinite()) Geodesic.distance(p, q) / 2 else Double.NaN
     }
     val slopes = blocks.indices.map { i ->
+        LongWork.check()
         val block = blocks[i] ?: return@map null
         val (c, l) = inner[i]!!
         Slopes.horn(block.map { read[it] }, apart(c - 1 to l, c + 1 to l), apart(c to l - 1, c to l + 1))

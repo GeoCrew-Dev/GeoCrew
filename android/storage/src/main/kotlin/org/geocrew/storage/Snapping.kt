@@ -11,6 +11,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Along
 import org.geocrew.core.project.Crossings
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Nearest
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
@@ -59,6 +60,7 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
     var lost = 0
     val placed = ArrayList<Pair<JsonObject, Map<String, JsonElement>>>()
     frame.features.forEachIndexed { i, f ->
+        LongWork.at(i, frame.features.size)
         val p = when {
             Shapes.box(f.geometry) == null -> { empty++; null }
             Shapes.kind(f.geometry) != Shapes.POINT -> { notPoint++; null }
@@ -136,10 +138,12 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
     val prefix = Shapes.prefixFor(second, joined.map { it.name }, kept)
     val rows = ArrayList<Pair<JsonObject?, Map<String, JsonElement>>>()
     for (i in a.indices) {
+        LongWork.at(i, a.size)
         val boxI = aBoxes[i] ?: continue
         for (j in (if (other == null) i + 1 until b.size else b.indices)) {
             val boxJ = bBoxes[j] ?: continue
             if (!boxI.meets(boxJ)) continue
+            LongWork.check()
             val places = mutableListOf<Shapes.Xy>()
             for (p in a[i]!!) for (q in b[j]!!) for (xy in Crossings.of(p, q)) if (places.none { it == xy }) places += xy
             for (xy in places) {

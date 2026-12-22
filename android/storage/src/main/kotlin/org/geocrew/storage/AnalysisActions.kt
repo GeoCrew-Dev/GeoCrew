@@ -25,6 +25,7 @@ import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.Lines
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Offsets
 import org.geocrew.core.project.Voronoi
@@ -37,10 +38,14 @@ import org.geocrew.core.project.Voronoi
  * is drawn from the spec's parameters (with the x- keys [ToolForm] reads)
  * and its menu group is in [GROUPS]. Each gives the project as
  * project.current describes it, with the new layer's name, how many features
- * were left out of it and why ([ToolResult]).
+ * were left out of it and why ([ToolResult]). Each can be stopped part way
+ * ([LongWork]), which leaves the project as it was.
  */
 class AnalysisActions(private val workspace: Workspace) {
-    val actions: List<Action> = SPECS.map { spec -> Tool(spec) { p -> run(spec.id, p) } }
+    val actions: List<Action> = SPECS.map { spec ->
+        // One that makes no layer is past stopping once it has its figures.
+        Tool(spec) { p -> run(spec.id, p).also { if (it is ActionResult.Done) LongWork.last() } }
+    }
 
     private fun run(id: String, p: JsonObject): ActionResult {
         val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")

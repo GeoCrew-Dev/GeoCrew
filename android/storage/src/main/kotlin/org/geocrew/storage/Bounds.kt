@@ -8,10 +8,12 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Centres
 import org.geocrew.core.project.Hulls
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Move
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Xy
+import org.geocrew.core.project.mapCounted
 
 /** A failure: the features lie all on one line or one spot, and no area goes round them; or, with [AnalysisActions.FLAT_EACH], round none by itself. */
 class Flat(message: String, val code: String = AnalysisActions.FLAT) : Exception(message)
@@ -61,7 +63,7 @@ fun boundsLayer(project: Project, layer: String, how: String, whole: Boolean, na
         val ring = around(points.flatten(), how) ?: throw Flat("$layer lies on one line or one spot")
         listOf(polygon(ring) to emptyMap())
     } else {
-        frame.kept.indices.mapNotNull { i -> around(points[i], how)?.let { polygon(it) to frame.kept[i].properties.filterKeys { k -> k in names } } }
+        frame.kept.indices.mapNotNull { i -> LongWork.at(i, points.size); around(points[i], how)?.let { polygon(it) to frame.kept[i].properties.filterKeys { k -> k in names } } }
     }
     val back = Crs.transform(drawn.map { it.first }, frame.metric, frame.srs)
     val rows = drawn.indices.filter { back[it] != null }.map { back[it] to drawn[it].second }
@@ -86,7 +88,7 @@ fun moveLayer(project: Project, layer: String, east: Double, north: Double, degr
     val metric = Crs.transform(frame.kept.map { it.geometry }, frame.srs, frame.metric)
     val box = Shapes.box(metric.flatMap { g -> Places.positions(g).map { Xy(it.first, it.second) } })
     val middle = box?.let { Xy((it.minX + it.maxX) / 2, (it.minY + it.maxY) / 2) } ?: Xy(0.0, 0.0)
-    val moved = metric.map { g ->
+    val moved = metric.mapCounted { _, g ->
         val about = if (aboutLayer) middle else Centres.centre(g) ?: middle
         Move(east, north, degrees, scale, about).of(g)
     }

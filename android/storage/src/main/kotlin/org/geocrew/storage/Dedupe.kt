@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonElement
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Duplicates
+import org.geocrew.core.project.LongWork
 
 /** A failure: no feature of a layer repeats one before it. */
 class NoDuplicates(message: String) : Exception(message)
@@ -25,6 +26,7 @@ fun dedupeLayer(project: Project, layer: String, sameValues: Boolean, name: Stri
     val names = fields.map { it.name }.toSet()
     val seen = HashSet<Any?>()
     val rows = features.mapNotNull { f ->
+        LongWork.check()
         val values: Map<String, JsonElement> = f.properties.filterKeys { it in names }
         val shape = Duplicates.shape(f.geometry)
         val key = if (sameValues) listOf(shape, Duplicates.values(values)) else shape

@@ -47,6 +47,7 @@ object Clusters {
         val inQueue = BooleanArray(places.size)
         var next = 0
         for (i in places.indices) {
+            LongWork.at(i, places.size)
             if (visited[i] || places[i] == null) continue
             visited[i] = true
             val around = near(i)
@@ -60,6 +61,7 @@ object Clusters {
             }
             enqueue(around)
             while (queue.isNotEmpty()) {
+                LongWork.check()
                 val j = queue.removeFirst()
                 if (cluster[j] == null) cluster[j] = next
                 if (visited[j]) continue
