@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDownCircle
@@ -305,6 +306,7 @@ fun LayersScreen(
     onBack: () -> Unit,
     onZoom: (String) -> Unit = {},
     onTable: (String) -> Unit = {},
+    onProfile: (String) -> Unit = {},
     onZoomTo: (List<Double>) -> Unit = {},
     onZoomLayers: (List<String>) -> Unit = {},
     onAddFile: () -> Unit = {},
@@ -526,6 +528,11 @@ fun LayersScreen(
                             listOf(
                                 MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) },
                                 MoreItem(R.string.attribute_table, Icons.Rounded.TableChart) { onTable(layer.name) },
+                            ) + listOfNotNull(
+                                // Points along a line with their heights, as the profile tool makes them.
+                                MoreItem(R.string.profile_show, Icons.AutoMirrored.Rounded.ShowChart) { onProfile(layer.name) }
+                                    .takeIf { layer.point && profileFields(layer.fields) != null },
+                            ) + listOf(
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },

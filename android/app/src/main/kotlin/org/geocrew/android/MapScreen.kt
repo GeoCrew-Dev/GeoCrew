@@ -294,6 +294,8 @@ fun MapScreen(
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     // The analysis tool whose form is open.
     var analysis by remember { mutableStateOf<ActionSpec?>(null) }
+    // The layer whose profile's chart shows over the map.
+    var profile by remember { mutableStateOf<String?>(null) }
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
     // Where the map looks, as it settles: the Gauss-Kruger zone of a new layer follows it.
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
@@ -309,6 +311,7 @@ fun MapScreen(
     val noFixText = stringResource(R.string.no_fix)
     val goToOutsideText = stringResource(R.string.go_to_outside)
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
+    val pictureFailedText = stringResource(R.string.profile_save_failed)
     val attributionText = stringResource(R.string.attribution_tianditu)
     val trackFailedText = stringResource(R.string.track_failed)
     val trackEmptyText = stringResource(R.string.track_empty)
@@ -570,6 +573,7 @@ fun MapScreen(
                         }
                         fit(mapView.awaitMap(), JsonArray(shown), density)
                         if (zoom.fid != null && shown.isNotEmpty()) selected = zoom.layer to zoom.fid
+                        if (zoom.profile) profile = zoom.layer
                     }
                 }
             }
@@ -1926,6 +1930,18 @@ fun MapScreen(
         }
     }
 
+    // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
+    profile?.takeIf { !placing && drawing == null }?.let { layer ->
+        ProfilePanel(
+            mapView, layer, collections[layer],
+            folder = File(graph.root, Projects.EXPORTS).takeUnless { online },
+            onSaved = { file ->
+                lostInGbk = null
+                if (file != null) exported = file else failure = pictureFailedText
+            },
+            onDismiss = { profile = null },
+        )
+    }
     bookmarks?.let { list ->
         BookmarksSheet(
             bookmarks = list,
@@ -1972,7 +1988,7 @@ fun MapScreen(
         )
     }
     analysis?.let { spec ->
-        AnalysisDialog(graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null })
+        AnalysisDialog(graph, spec, layers, rasters, onRan = { about -> show(about) }, onDismiss = { analysis = null }, onProfile = { profile = it })
     }
     if (editingToolbar) {
         ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { editingToolbar = false })

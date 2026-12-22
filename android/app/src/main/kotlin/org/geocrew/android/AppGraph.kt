@@ -41,9 +41,15 @@ import org.maplibre.android.camera.CameraPosition
 /**
  * A layer to show in full, or one feature of it ([fid]), which the map then
  * opens; or with [bounds] (west, south, east, north) a place to show, as a
- * raster's extent.
+ * raster's extent. With [profile] the chart of the profile it holds opens too.
  */
-data class Zoom(val layer: String, val fid: Long? = null, val bounds: List<Double>? = null, val layers: List<String> = emptyList())
+data class Zoom(
+    val layer: String,
+    val fid: Long? = null,
+    val bounds: List<Double>? = null,
+    val layers: List<String> = emptyList(),
+    val profile: Boolean = false,
+)
 
 /** A web console login asked for by its QR code (protocol v1 12.1): the server's address and the code. */
 data class WebLink(val server: String, val code: String)
