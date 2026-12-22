@@ -108,8 +108,11 @@ import androidx.compose.ui.unit.dp
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -413,9 +416,10 @@ fun ConversationScreen(
         }
     }
 
-    // The newest page, as the server and this phone have it; read up to its last message.
-    suspend fun load() {
-        val done = graph.invoke(ChatActions.MESSAGES, buildJsonObject { put("channel", channel) })
+    // The newest page, as the server and this phone have it; read up to its last message. With [waiting], what was
+    // shown stays, and only the ones still on this phone are read again: the server is not asked.
+    suspend fun load(waiting: Boolean = false) {
+        val done = graph.invoke(ChatActions.MESSAGES, buildJsonObject { put("channel", channel); if (waiting) put("waiting", true) })
         if (done !is Outcome.Done) {
             failure = failed(done)
             return
@@ -423,9 +427,13 @@ fun ConversationScreen(
         val o = done.output.jsonObject
         val got = o["messages"]?.jsonArray.orEmpty().map { it.jsonObject }
         // No signal: what was shown stays, the waiting ones after it.
-        val kept = if (o.text("offline") == "true") messages.filter { it.text("pending") == null } else emptyList()
+        val kept = if (waiting || o.text("offline") == "true") messages.filter { it.text("pending") == null } else emptyList()
         messages.clear()
         messages.addAll(kept + got)
+        if (waiting) {
+            if (messages.isNotEmpty()) list.scrollToItem(messages.size - 1)
+            return
+        }
         if (o.text("offline") == "true") return
         more = o.text("more") == "true"
         me = o.text("me")
@@ -450,6 +458,15 @@ fun ConversationScreen(
     fun act(action: String, params: JsonObject) = scope.launch {
         val done = graph.invoke(action, params)
         if (done is Outcome.Done) load() else failure = failed(done)
+    }
+
+    // Sends a message. In a weak signal it is on its way for half a minute: one not gone within a moment is shown
+    // as waiting, or the words just written would seem lost.
+    suspend fun post(params: JsonObject): Outcome = coroutineScope {
+        val sending = async { graph.invoke(ChatActions.SEND, params) }
+        if (withTimeoutOrNull(SENT_SOON_MS) { sending.join() } == null) load(waiting = true)
+        // Put behind others on their way, or refused after all: the waiting ones as they now are.
+        sending.await().also { if (it !is Outcome.Done || it.output.jsonObject.text("queued") == "true") load(waiting = true) }
     }
 
     fun send(extra: JsonObject = JsonObject(emptyMap())) = scope.launch {
@@ -479,7 +496,7 @@ fun ConversationScreen(
         text = ""
         picked = emptyMap()
         replyTo = null
-        val done = graph.invoke(ChatActions.SEND, params)
+        val done = post(params)
         if (done is Outcome.Done) load() else {
             // No signal queues the message (Done); a refusal from the server lands here, so put the words back.
             if (text.isEmpty() && replyTo == null) { text = typed; replyTo = to; picked = chosen }
@@ -491,7 +508,7 @@ fun ConversationScreen(
     // copies by hash, so these go after.
     fun sendFile(file: File, type: String, name: String, durationMs: Long? = null) = scope.launch {
         val thumb = withContext(Dispatchers.IO) { thumbnailOf(file, type) }
-        val done = graph.invoke(ChatActions.SEND, buildJsonObject {
+        val done = post(buildJsonObject {
             put("channel", channel)
             putJsonArray("files") {
                 add(buildJsonObject {
@@ -1016,6 +1033,9 @@ private const val THUMB_PX = 640
 // How often, and how far apart, a small picture that could not be had is asked for again.
 private const val THUMB_TRIES = 30
 private const val THUMB_RETRY_MS = 10_000L
+
+// A message sent within this is not shown as waiting first.
+private const val SENT_SOON_MS = 500L
 
 /**
  * Sends feature [fid] of layer [layer] of the open team project into a

@@ -82,20 +82,22 @@ class ChatActions(
                 for (ch in channels) add(channelJson(ch, names, queued.count { it.text("channel") == ch.id }))
             })
         },
-        ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending; without signal only those, and offline", Risk.VIEW, PAGE) { p, c ->
+        ChatAction(MESSAGES, "Chat messages", "A page of messages of [channel], oldest first: the newest, or before seq [before], or after seq [after]; ones still waiting on this phone come last, as pending; without signal only those, and offline; with [waiting] only those, without asking the server", Risk.VIEW, PAGE) { p, c ->
             val channel = p.text("channel")!!
             val names = accounts.nicknames(c.project)
+            // Those waiting on this phone, all there is to show without the server.
+            fun waiting(offline: Boolean) = ActionResult.Done(buildJsonObject {
+                putJsonArray("messages") { queue(c.project).filter { it.text("channel") == channel }.forEach { add(pendingJson(it, c.account.member, names)) } }
+                put("more", false)
+                put("me", c.account.member)
+                if (offline) put("offline", true)
+            })
+            if ((p["waiting"] as? JsonPrimitive)?.booleanOrNull == true) return@ChatAction waiting(offline = false)
             val page = try {
                 c.chat.messages(c.account.workspace, c.account.token, channel, p.long("before"), p.long("after"), (p.long("limit") ?: 50).toInt())
             } catch (e: IOException) {
-                // No signal: the ones waiting on this phone are all there is to show, said to be offline.
                 if (p.long("before") != null) throw e
-                return@ChatAction ActionResult.Done(buildJsonObject {
-                    putJsonArray("messages") { queue(c.project).filter { it.text("channel") == channel }.forEach { add(pendingJson(it, c.account.member, names)) } }
-                    put("more", false)
-                    put("me", c.account.member)
-                    put("offline", true)
-                })
+                return@ChatAction waiting(offline = true)
             }
             ActionResult.Done(buildJsonObject {
                 putJsonArray("messages") {
@@ -429,7 +431,7 @@ class ChatActions(
         private const val CH = """"channel": {"type": "string"}"""
         private const val MSG = """"message": {"type": "string"}"""
         private val CHANNEL_PARAMS = obj("\"channel\"", CH)
-        private val PAGE = obj("\"channel\"", """$CH, "before": {"type": "integer"}, "after": {"type": "integer"}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}""")
+        private val PAGE = obj("\"channel\"", """$CH, "before": {"type": "integer"}, "after": {"type": "integer"}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}, "waiting": {"type": "boolean"}""")
         private val SEND_PARAMS = obj(
             "\"channel\"",
             """$CH, "text": {"type": "string", "maxLength": 2000}, "mentions": {"type": "array", "items": {"type": "string"}},

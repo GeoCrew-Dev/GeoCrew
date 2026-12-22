@@ -180,12 +180,15 @@ class ChatActionsTest {
         run(Workspace.CREATE, """{"name": "弱信号", "language": "zh"}""")
         SyncAccounts(accountsDir).put(workspace.current!!.id, SyncAccount("https://fake", "w1", "m1", "t1"))
         var second: Outcome? = null
+        var shown: Outcome? = null
         server.whileMessage = {
+            shown = meanwhile(ChatActions.MESSAGES, """{"channel": "lobby", "waiting": true}""")
             second = meanwhile(ChatActions.SEND, """{"channel": "lobby", "text": "二"}""")
             throw IOException("timed out")
         }
         assertTrue(queued(run(ChatActions.SEND, """{"channel": "lobby", "text": "一"}""")))
         assertTrue(queued(second!!))
+        assertEquals(listOf("一"), output(shown!!).getValue("messages").jsonArray.map { it.jsonObject.getValue("text").jsonPrimitive.content }, "shown while it is on its way")
         assertEquals(listOf("一" to true, "二" to true), texts(), "neither is lost, and they stay in order")
 
         // The signal is back: while the first goes a third is written, which the same pass sends.
