@@ -96,6 +96,40 @@ class LayerFiltersTest {
         assertEquals(5, saved().size, "cleared, it works again")
     }
 
+    // How many features the filter lets through, for the tools' forms; and an export refused while there is no telling.
+    @Test
+    fun aLayerSaysHowManyItsFilterLetsThroughAndABrokenFilterExportsNothing() {
+        run(Workspace.CREATE, """{"name": "筛选后几个", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "$LAYER", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "没有筛选", "language": "zh"}""")
+        run(Workspace.FIELD_ADD, """{"layer": "$LAYER", "name": "深度", "type": "real"}""")
+        edit(""""点名": "D001", "深度": 12.5""", """"点名": "D002", "深度": 0.0001""", """"点名": "D003"""")
+        run(Editing.SAVE_ALL)
+        fun said(): Triple<String?, String?, String?> = done(run(Workspace.LAYER_INFO, """{"layer": "$LAYER"}""")).let { o ->
+            fun text(key: String) = (o[key] as? JsonPrimitive)?.content
+            Triple(text("count"), text("filtered"), text("filter_broken"))
+        }
+        assertEquals(Triple("3", null, null), said(), "no filter")
+        filter("\"深度\" > 1")
+        assertEquals(Triple("3", "1", null), said())
+        // As edited: one more over 1, not saved yet.
+        edit(""""点名": "D004", "深度": 2""")
+        assertEquals(Triple("4", "2", null), said())
+        run(Editing.SAVE_ALL)
+        assertEquals(Triple("4", "2", null), said())
+        filter("\"深度\" > 1000")
+        assertEquals(Triple("4", "0", null), said())
+
+        project(workspace.current!!, "\"原来的字段\" > 1")
+        assertEquals(Triple("4", null, "true"), said())
+        val before = File(root, "导出").list().orEmpty().toList()
+        for (params in listOf("""{"format": "geojson", "layer": "$LAYER"}""", """{"format": "gpkg"}""", """{"format": "kml", "view": [114, 30, 115, 31]}""", """{"format": "csv", "layer": "$LAYER", "fids": [1]}""")) {
+            assertEquals(Workspace.BAD_FILTER, assertIs<Outcome.Failed>(run(Workspace.EXPORT, params), params).code)
+        }
+        assertEquals(before, File(root, "导出").list().orEmpty().toList(), "no file")
+        done(run(Workspace.EXPORT, """{"format": "geojson", "layer": "没有筛选"}"""))
+    }
+
     // Puts [expression] in [project] as the filter of the layer, with nothing checked.
     private fun project(project: Project, expression: String) {
         val id = project.layers.single { it.name == LAYER }.id

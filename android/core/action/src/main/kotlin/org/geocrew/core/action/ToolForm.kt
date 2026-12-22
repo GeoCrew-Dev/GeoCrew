@@ -11,9 +11,17 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * A layer of the open project as a tool's form offers it: its [name], what
- * its features are ([shape]) and its [fields].
+ * its features are ([shape]) and its [fields]; with a filter on, how many
+ * features it lets through ([filtered]), or that it cannot be used
+ * ([badFilter]): a tool works only on those it lets through.
  */
-data class FormLayer(val name: String, val shape: Shape, val fields: List<FormField> = emptyList()) {
+data class FormLayer(
+    val name: String,
+    val shape: Shape,
+    val fields: List<FormField> = emptyList(),
+    val filtered: Int? = null,
+    val badFilter: Boolean = false,
+) {
     /** What a layer holds: points, lines, areas, any of them (a GEOMETRY table), no geometry, or a raster of heights. */
     enum class Shape { POINT, LINE, AREA, MIXED, TABLE, DEM }
 
@@ -33,8 +41,8 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
         /**
          * A vector layer as project.current lists it ([layer]: name,
          * geometry) with its fields as layer.info gives them ([info]: fields,
-         * each with a name and a type); fields of integer, integer64 or real
-         * hold numbers. Null when [layer] has no name.
+         * each with a name and a type; filtered, with a filter on, or
+         * filter_broken); fields of integer, integer64 or real hold numbers. Null when [layer] has no name.
          */
         fun of(layer: JsonObject, info: JsonObject?): FormLayer? {
             val name = (layer["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
@@ -43,7 +51,11 @@ data class FormLayer(val name: String, val shape: Shape, val fields: List<FormFi
                 val field = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 FormField(field, (o["type"] as? JsonPrimitive)?.contentOrNull?.lowercase() in NUMBER_TYPES)
             }
-            return FormLayer(name, shapeOf((layer["geometry"] as? JsonPrimitive)?.contentOrNull), fields)
+            return FormLayer(
+                name, shapeOf((layer["geometry"] as? JsonPrimitive)?.contentOrNull), fields,
+                filtered = (info?.get("filtered") as? JsonPrimitive)?.intOrNull,
+                badFilter = (info?.get("filter_broken") as? JsonPrimitive)?.booleanOrNull == true,
+            )
         }
 
         private val NUMBER_TYPES = setOf("integer", "integer64", "real")
@@ -263,6 +275,9 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
 
     /** The layers [slot] may take: those of its kind, in the project's order. */
     fun layersFor(slot: LayerSlot): List<String> = layers.filter { fits(slot.kind, it.shape) }.map { it.name }
+
+    /** The layer picked in [slot], as [values] has it; null while none that it takes is. */
+    fun picked(slot: LayerSlot, values: Map<String, String>): FormLayer? = layers.firstOrNull { it.name == values[slot.name] && fits(slot.kind, it.shape) }
 
     /** The fields [slot] may take, of the layer [values] has for its layer slot; none while no layer is picked. */
     fun fieldsFor(slot: FieldSlot, values: Map<String, String>): List<String> {
