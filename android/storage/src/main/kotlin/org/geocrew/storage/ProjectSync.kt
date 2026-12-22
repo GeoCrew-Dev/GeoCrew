@@ -68,6 +68,12 @@ internal class ProjectSync(
     /** The fields renamed so, to tell the user. */
     val renamed = mutableListOf<Renamed>()
 
+    /** The layers whose filter may use a field renamed so or by the team, without double quotes: left as it was, to tell the user. */
+    val filtersUnsure = linkedSetOf<String>()
+
+    /** The layers whose filter used a field the team deleted, and went with it (ADR 0007), to tell the user. */
+    val filtersCleared = linkedSetOf<String>()
+
     // Layers whose rows came before the layer itself: a page carries a layer only when the layer's own seq falls in it
     // (protocol v1 8.2), so rows of one changed later come first. Once it is made here, it is pulled again from the start.
     private val unmade = mutableSetOf<String>()
@@ -615,7 +621,7 @@ internal class ProjectSync(
         val team = l.fields.associateBy { it.id }
         // The team had them and has them no more: deleted there, deleted here. Ones it never had are this phone's own.
         for (gone in project.records { SharedSchema.of(it, l.id) }?.fields.orEmpty().filter { it.id !in team }) {
-            project.fieldIds(layer).entries.firstOrNull { it.value == gone.id }?.let { project.deleteField(layer, it.key) }
+            project.fieldIds(layer).entries.firstOrNull { it.value == gone.id }?.let { if (project.deleteField(layer, it.key)) filtersCleared += layer }
         }
         val mineNow = project.target(layer).store.fields.associateBy { it.name }
         for (f in l.fields) {
@@ -632,7 +638,7 @@ internal class ProjectSync(
             val to = team[id]?.let { SharedSchema.localName(it.name) }
             if (to == null || to == name) null else Triple(name, "geocrew_" + UUID.randomUUID().toString().replace("-", ""), to)
         }
-        for ((from, via, _) in moving) project.renameField(layer, from, via)
+        for ((from, via, _) in moving) if (project.renameField(layer, from, via)) filtersUnsure += layer
         for ((_, via, to) in moving) project.renameField(layer, via, to)
         // New there: added with their ids.
         val have = project.fieldIds(layer).values.toSet()
@@ -658,7 +664,7 @@ internal class ProjectSync(
         val taken = project.fieldIds(layer).keys + team.map { SharedSchema.localName(it.name) }
         val base = field.take(ProjectFormat.MAX_NAME - 4).trimEnd()
         val to = generateSequence(2) { it + 1 }.map { "$base $it" }.first { n -> taken.none { SharedSchema.sameName(it, n) } }
-        project.renameField(layer, field, to)
+        if (project.renameField(layer, field, to)) filtersUnsure += layer
         renamed += Renamed(layer, field, to)
     }
 

@@ -36,6 +36,7 @@ import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.Filters
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
@@ -1453,14 +1454,16 @@ class Project internal constructor(
     /**
      * Renames field [field] of [layer] to [to] in the file (GDAL keeps
      * GeoPackage's own tables in step) and in GeoCrew's: its values and its
-     * stable id stay (ADR 0004), and the layer's style and label follow it
-     * (ADR 0006). Open the project again afterwards, see [Projects.reopen].
+     * stable id stay (ADR 0004), and the layer's style, label (ADR 0006) and
+     * filter (ADR 0007) follow it. Open the project again afterwards, see
+     * [Projects.reopen]. Whether the filter may name the field without double
+     * quotes too: there it is left as it was, for the user to look at.
      */
-    fun renameField(layer: String, field: String, to: String) {
+    fun renameField(layer: String, field: String, to: String): Boolean {
         checkFieldRename(layer, field, to)
         val id = layers.single { it.name == layer }.id
         val table = ProjectFormat.identifier(layer)
-        changing {
+        return changing {
             FieldConstraints.renamingColumn(dataset, layer, field, to) {
                 // SQLite takes column names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(field, ignoreCase = true)) "geocrew_" + UUID.randomUUID().toString().replace("-", "") else field
@@ -1469,6 +1472,10 @@ class Project internal constructor(
             }
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET column_name = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, to)
+            val filter = filter(id) ?: return@changing false
+            val now = Filters.renamed(filter, field, to)
+            if (now != filter) dataset.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
+            Filters.bareName(filter, field)
         }
     }
 
@@ -1481,19 +1488,29 @@ class Project internal constructor(
      * Deletes field [field] of [layer], every value in it with it, from the
      * file and from GeoCrew's tables; the layer's style no longer colours by
      * it nor labels with it (ADR 0006). It cannot be undone. Open the project
-     * again afterwards, see [Projects.reopen].
+     * again afterwards, see [Projects.reopen]. A filter that uses the field
+     * (ADR 0007) says nothing without it and goes: whether one did.
      */
-    fun deleteField(layer: String, field: String) {
+    fun deleteField(layer: String, field: String): Boolean {
         checkFieldDelete(layer, field)
         val id = layers.single { it.name == layer }.id
         val fieldId = Outbox.fieldIds(dataset, layer)[field]
-        changing {
+        return changing {
             fieldId?.let { Outbox.forgetField(dataset, id, it) }
             FieldConstraints.columnDropped(dataset, layer, field)
             dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} DROP COLUMN ${ProjectFormat.identifier(field)}")
             dataset.sql("DELETE FROM ${ProjectFormat.FIELDS_TABLE} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, null)
+            val filtered = filter(id)?.let { Filters.uses(it, field) } == true
+            if (filtered) dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(id)}")
+            filtered
         }
+    }
+
+    // Layer [id]'s filter as the file has it; null for none. A project has the table once a filter was set.
+    private fun filter(id: String): String? {
+        val made = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.FILTER_TABLE}'").isNotEmpty()
+        return if (made) rows(dataset, "SELECT expression FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(id)}").firstOrNull()?.get("expression") else null
     }
 
     /**
@@ -1526,7 +1543,7 @@ class Project internal constructor(
     }
 
     // [change] all or nothing: a column renamed or dropped without GeoCrew's rows would leave them pointing nowhere.
-    private fun changing(change: () -> Unit) = dataset.transaction(change)
+    private fun <T> changing(change: () -> T): T = dataset.transaction(change)
 
     // Layer [id]'s style with field [from] called [to] instead; with [to] null, no longer drawn by it (one colour, as
     // before it was) nor labelled with it (as by default). A style that uses another field is left as it is.

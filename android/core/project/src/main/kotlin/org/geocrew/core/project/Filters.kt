@@ -74,34 +74,80 @@ object Filters {
      * quietly compare a word; the caller checks these names against the
      * fields. A quote left open gives what follows it.
      */
-    fun quotedNames(sql: String): List<String> {
-        val names = ArrayList<String>()
+    fun quotedNames(sql: String): List<String> = names(sql).filter { it.quoted }.map { it.name }
+
+    /**
+     * [sql] with field [from], renamed, called [to]: each name in double
+     * quotes that is [from], in any case, as SQLite takes a column's name.
+     * Nothing else changes: not the same word in a piece of text, nor written
+     * without quotes, where there is no telling what it is ([bareName]).
+     */
+    fun renamed(sql: String, from: String, to: String): String {
+        val out = StringBuilder(sql)
+        for (n in names(sql).asReversed()) if (n.quoted && n.closed && n.name.equals(from, ignoreCase = true)) out.replace(n.start, n.end, name(to))
+        return out.toString()
+    }
+
+    /**
+     * Whether [sql], written by hand, seems to name field [field] without
+     * double quotes: as a word of its own, or in SQLite's other quotes, [..]
+     * and `..`. A word before a bracket is a function, and SQL's own words
+     * name no field.
+     */
+    fun bareName(sql: String, field: String): Boolean = names(sql).any { !it.quoted && it.name.equals(field, ignoreCase = true) }
+
+    /** Whether [sql] uses field [field], as far as can be told: its name in double quotes, or [bareName]. */
+    fun uses(sql: String, field: String): Boolean = names(sql).any { it.name.equals(field, ignoreCase = true) }
+
+    // A name in an expression, from [start] to before [end]: in double quotes ([quoted]), which may be left open
+    // (not [closed]), or otherwise.
+    private class Named(val name: String, val start: Int, val end: Int, val quoted: Boolean, val closed: Boolean = true)
+
+    // The names in [sql], as SQLite reads it, in order.
+    private fun names(sql: String): List<Named> {
+        val names = ArrayList<Named>()
         var i = 0
         while (i < sql.length) {
-            val quote = sql[i]
-            if (quote != '\'' && quote != '"') {
-                i++
-                continue
-            }
-            val inside = StringBuilder()
-            var j = i + 1
-            while (j < sql.length) {
-                if (sql[j] == quote) {
-                    if (j + 1 < sql.length && sql[j + 1] == quote) {
-                        inside.append(quote)
-                        j += 2
-                        continue
+            val c = sql[i]
+            when {
+                c == '\'' || c == '"' || c == '`' || c == '[' -> {
+                    val close = if (c == '[') ']' else c
+                    val inside = StringBuilder()
+                    var j = i + 1
+                    while (j < sql.length) {
+                        if (sql[j] == close) {
+                            if (close == ']' || sql.getOrNull(j + 1) != close) break
+                            j++ // doubled, it is one of the name's or the text's own
+                        }
+                        inside.append(sql[j])
+                        j++
                     }
-                    break
+                    val end = minOf(j + 1, sql.length)
+                    if (c != '\'') names += Named(inside.toString(), i, end, quoted = c == '"', closed = j < sql.length)
+                    i = end
                 }
-                inside.append(sql[j])
-                j++
+                letter(c) -> {
+                    var j = i + 1
+                    while (j < sql.length && letter(sql[j])) j++
+                    val word = sql.substring(i, j)
+                    val function = sql.substring(j).trimStart().startsWith("(")
+                    if (!c.isDigit() && !function && word.lowercase() !in RESERVED) names += Named(word, i, j, quoted = false)
+                    i = j
+                }
+                else -> i++
             }
-            if (quote == '"') names += inside.toString()
-            i = j + 1
         }
         return names
     }
+
+    // What SQLite takes in a word: letters, digits, _ and $, and every character beyond ASCII.
+    private fun letter(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '$' || c.code > 0x7F
+
+    // Words of SQL that cannot name a column without quotes.
+    private val RESERVED = setOf(
+        "and", "or", "not", "null", "is", "in", "isnull", "notnull", "between", "case", "when", "then", "else", "exists",
+        "select", "distinct", "from", "where", "as", "on", "join", "group", "order", "having", "limit", "union", "collate",
+    )
 
     /**
      * Whether [sql] may let other features through later with the layer as it

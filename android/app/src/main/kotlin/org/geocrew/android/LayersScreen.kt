@@ -124,6 +124,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.MAX_BREAKS
@@ -653,6 +654,8 @@ fun LayersScreen(
             when (val done = withTeam(action, params)) {
                 is Outcome.Done -> {
                     loads++
+                    // Deleting said beforehand that the filter goes.
+                    if (step is FieldChange.Rename) failure = filtersTouched(context, done.output.jsonObject)
                     // What the new field takes, set as the field menu sets it; the field stays if this fails.
                     if (step is FieldChange.Add) {
                         val limits = step.limits
@@ -1218,7 +1221,10 @@ fun LayersScreen(
             onDismissRequest = { deletingField = null },
             icon = { Icon(Icons.Rounded.DeleteOutline, null) },
             title = { Text(stringResource(R.string.field_delete_title, field.name)) },
-            text = { Text(stringResource(R.string.field_delete_body)) },
+            text = {
+                val filtered = layer.filter?.let { Filters.uses(it, field.name) } == true
+                Text(stringResource(R.string.field_delete_body) + if (filtered) "\n\n" + stringResource(R.string.field_delete_filter) else "")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     deletingField = null

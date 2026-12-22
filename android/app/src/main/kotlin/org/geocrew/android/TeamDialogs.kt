@@ -61,8 +61,19 @@ import org.geocrew.storage.SyncActions
 /** This phone as a team's member list shows it: its maker and model. */
 fun deviceName(): String = listOf(Build.MANUFACTURER, Build.MODEL).filter { it.isNotBlank() }.distinct().joinToString(" ").take(64)
 
-/** What sync.now says of fields of this phone's that took other names, the team having theirs (protocol v1 7.4); null for none. */
-internal fun renamedFields(context: Context, out: JsonObject): String? {
+/** What a change of fields says of the filters it touched (ADR 0007): one to look at, or one gone with its field; null for none. */
+internal fun filtersTouched(context: Context, out: JsonObject): String? {
+    fun layers(key: String) = (out[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    return (
+        layers("filters_unsure").map { context.getString(R.string.filter_field_unsure, it) } +
+            layers("filters_cleared").map { context.getString(R.string.filter_field_cleared, it) }
+        ).joinToString("\n").ifEmpty { null }
+}
+
+/** What sync.now says of fields of this phone's that took other names, the team having theirs (protocol v1 7.4), and of filters; null for none. */
+internal fun renamedFields(context: Context, out: JsonObject): String? = listOfNotNull(renamedOnly(context, out), filtersTouched(context, out)).joinToString("\n").ifEmpty { null }
+
+private fun renamedOnly(context: Context, out: JsonObject): String? {
     val renamed = (out["renamed"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
     fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
     return when (renamed.size) {

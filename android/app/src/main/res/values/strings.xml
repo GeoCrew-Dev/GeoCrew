@@ -593,6 +593,7 @@
     <string name="field_rename">Rename field</string>
     <string name="field_delete_title">Delete field “%1$s”?</string>
     <string name="field_delete_body">Its value in every feature is deleted. This can\'t be undone.</string>
+    <string name="field_delete_filter">The layer\'s filter uses this field, so the filter is cleared too and every feature shows.</string>
     <string name="save_first_rename_body">Renaming a field saves your changes first. They can\'t be undone after that.</string>
     <string name="save_first_delete_body">Deleting a field saves your changes first. They can\'t be undone after that.</string>
     <string name="save_and_rename">Save and rename</string>
@@ -1488,6 +1489,8 @@
     <string name="layer_filter_clear">Clear filter</string>
     <string name="layer_filter_shown">Filter: %1$s</string>
     <string name="layer_filter_broken">The filter cannot be used (a field may have been renamed or deleted), so everything shows.</string>
+    <string name="filter_field_unsure">The filter of “%1$s” may use the renamed field. Check it</string>
+    <string name="filter_field_cleared">The filter of “%1$s” used a field that was deleted, so the filter was cleared</string>
     <string name="filter_equals">is</string>
     <string name="filter_not_equals">is not</string>
     <string name="filter_contains">contains</string>
