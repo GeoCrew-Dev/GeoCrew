@@ -71,7 +71,7 @@ Notes:
 
 1. Long-press a row to start picking. The row changes colour, and the top bar says **1 selected**.
 2. Tap other rows to add them, and tap picked rows to take them off. Tap **Select all** in the top bar to pick every row now listed in the table, and tap it again to pick none.
-3. Tap **Delete** in the top bar, then **Delete** when asked **Delete n features?**. Or tap **Move to another layer** and choose one of the layers listed. Or tap **Export** and then a format, to export only these rows to a file (chapter 8).
+3. Tap **Delete** in the top bar, then **Delete** when asked **Delete n features?**. Or tap **Move to another layer** and choose one of the layers listed. Or tap ⋮ → **Save as layer**, give it a name and tap **Run**, to save these features with their photos as a new layer; the first layer stays as it is. Or tap ⋮ → **Export** and then a format, to export only these rows to a file (chapter 8).
 4. Tap the × in the top bar, or press back, to stop picking.
 
 Notes:

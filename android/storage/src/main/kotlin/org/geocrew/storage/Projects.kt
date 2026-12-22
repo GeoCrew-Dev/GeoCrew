@@ -37,6 +37,9 @@ import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.LayerTemplate
+import org.geocrew.core.project.Limits
+import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.Places
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
@@ -1673,6 +1676,78 @@ class Project internal constructor(
     }
 
     /**
+     * Copies the saved features [fids] of layer [layer] into new layer [name],
+     * made like it ([createLayerLike]), in their order, with their values and
+     * their attachments: each a new attachment of the same files, which are
+     * not stored twice. A fid that is not there is passed over. They are read
+     * one at a time, so a few of a layer too big to read can be taken, and it
+     * can be stopped ([LongWork]) until all are read; refused
+     * ([TooManyVertices]) for more than one layer may hold ([Limits]). Saved
+     * at once, in one transaction, and not undone; a copy that fails leaves no
+     * layer behind.
+     */
+    internal fun copyFeatures(layer: String, fids: Collection<Long>, name: String): Layer {
+        if (fids.size > Limits.FEATURES) throw TooManyVertices(fids.size.toLong())
+        val layerId = layers.single { it.name == layer }.id
+        val from = VectorLayerStore(dataset, layer, layerId)
+        val attached = AttachmentTables.holders(dataset, layerId)
+        var vertices = 0L
+        val features = fids.sorted().mapIndexedNotNull { i, fid ->
+            LongWork.at(i, fids.size)
+            val f = from.feature(fid) ?: return@mapIndexedNotNull null
+            vertices += Places.positions(f.geometry).size
+            if (vertices > Limits.VERTICES) throw TooManyVertices(vertices)
+            f to if (fid in attached) from.attachments(fid) else emptyList()
+        }
+        LongWork.last()
+        return changes.known {
+            val made = createLayerLike(name, layer)
+            try {
+                val to = VectorLayerStore(dataset, name, made.id)
+                val kept = to.fields.map { it.name }.toSet()
+                dataset.transaction {
+                    for ((f, attachments) in features) {
+                        val copy = to.add(f.geometry, JsonObject(f.properties.filterKeys { it in kept }))
+                        if (attachments.isNotEmpty()) to.setAttachments(copy, attachments.map { it.copy(id = UUID.randomUUID().toString()) })
+                    }
+                }
+            } catch (e: Throwable) {
+                dropHalfMade(name)
+                throw e
+            }
+            layers = readLayers(dataset)
+            layers.single { it.name == name }
+        }
+    }
+
+    /**
+     * Of online project's layer [layer], the fids of the rows this member may
+     * not keep a copy of (protocol v1 4.9), as [keepExportable] cuts an
+     * export: teammates' unless all may stay after the team, none then; null
+     * when nothing of the layer may.
+     */
+    internal fun notKept(layer: String, now: Long = System.currentTimeMillis()): Set<Long>? {
+        val policy = Keeping.policy(dataset) ?: return null
+        val id = layers.single { it.name == layer }.id
+        return when (policy.level(id, now, leaving = true)) {
+            Level.NONE -> null
+            Level.OWN, Level.TEAM -> teammates(id, policy.member)
+            Level.ALL -> emptySet()
+        }
+    }
+
+    // The fids of layer [layerId]'s rows that came from the team and are not [member]'s own; one made here and not sent yet is.
+    private fun teammates(layerId: String, member: String): Set<Long> {
+        val table = ProjectFormat.ROWS_TABLE
+        if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isEmpty()) return emptySet()
+        val owners = rows(dataset, "SELECT name FROM pragma_table_info(${quote(table)}) WHERE name = 'owner'").isNotEmpty()
+        val mine = if (owners) "owner = ${quote(member)} OR (owner IS NULL AND seq = 0)" else "seq = 0"
+        // As (fid + 0): GDAL takes a column named fid for the feature id.
+        return rows(dataset, "SELECT (fid + 0) AS row_fid FROM $table WHERE layer_id = ${quote(layerId)} AND NOT ($mine)")
+            .mapNotNullTo(HashSet()) { it["row_fid"]?.toDoubleOrNull()?.toLong() }
+    }
+
+    /**
      * Renames layer [layer] to [to] in the file (GDAL keeps GeoPackage's own tables
      * in step) and in GeoCrew's; its id, fields' ids and display stay. Open the
      * project again afterwards, see [Projects.reopen].
@@ -1955,9 +2030,6 @@ class Project internal constructor(
         val ds = dataset
         val policy = Keeping.policy(ds) ?: return
         fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
-        val owners = has(ProjectFormat.ROWS_TABLE) &&
-            rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
-        val mine = if (owners) "owner = ${quote(policy.member)} OR (owner IS NULL AND seq = 0)" else "seq = 0"
         for (r in rows(ds, "SELECT table_name, id FROM ${ProjectFormat.LAYERS_TABLE}")) {
             val layerId = r["id"] ?: continue
             val table = ProjectFormat.identifier(r["table_name"].orEmpty())
@@ -1967,15 +2039,10 @@ class Project internal constructor(
                     ds.sql("DELETE FROM $table")
                     if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)}")
                 }
-                Level.OWN, Level.TEAM -> if (has(ProjectFormat.ROWS_TABLE)) {
-                    // As (fid + 0): GDAL takes a column named fid for the feature id.
-                    val theirs = rows(ds, "SELECT (fid + 0) AS row_fid FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)} AND NOT ($mine)")
-                        .mapNotNull { it["row_fid"] }
-                    for (chunk in theirs.chunked(500)) {
-                        val fids = chunk.joinToString()
-                        ds.sql("DELETE FROM $table WHERE fid IN ($fids)")
-                        if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)} WHERE base_id IN ($fids)")
-                    }
+                Level.OWN, Level.TEAM -> for (chunk in teammates(layerId, policy.member).chunked(500)) {
+                    val fids = chunk.joinToString()
+                    ds.sql("DELETE FROM $table WHERE fid IN ($fids)")
+                    if (has(map)) ds.sql("DELETE FROM ${ProjectFormat.identifier(map)} WHERE base_id IN ($fids)")
                 }
                 Level.ALL -> {}
             }
