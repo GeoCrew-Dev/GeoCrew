@@ -43,10 +43,10 @@ fun countInAreasLayer(project: Project, layer: String, areas: String, sum: Strin
     val store = project.target(layer).store
     if (sum != null && store.fields.none { it.name == sum }) throw MissingField("$layer has no field $sum")
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points").orNoShapes(own, features, "POINT")
     val areaStore = project.target(areas).store
     val areaFeatures = savedFeatures(project, areas)
-    if (areaFeatures.none { isArea(it.geometry) }) throw NotAreas("$areas holds no areas")
+    if (areaFeatures.none { isArea(it.geometry) && Shapes.box(it.geometry) != null }) throw NotAreas("$areas holds no areas").orNoShapes(by, areaFeatures, "POLYGON")
 
     var notPoint = 0
     var empty = 0

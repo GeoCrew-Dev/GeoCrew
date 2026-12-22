@@ -40,7 +40,7 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.AREA }) throw NotAreas("$layer holds no areas")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.AREA && Shapes.box(it.geometry) != null }) throw NotAreas("$layer holds no areas").orNoShapes(own, features, "POLYGON")
     var empty = 0
     var notArea = 0
     val areas = features.filter { f ->

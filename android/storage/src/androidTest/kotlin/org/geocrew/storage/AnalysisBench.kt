@@ -63,6 +63,9 @@ abstract class AnalysisBench(private val name: String) {
 
     protected fun value(f: JsonObject, field: String): String? = (f.getValue("properties").jsonObject[field] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull
 
+    /** What [layers] puts in the layer named, of the rows it would. */
+    protected var rowsOf: (name: String, rows: List<Pair<String, String?>>) -> List<Pair<String, String?>> = { _, rows -> rows }
+
     // Makes layer [name] from [template] with text fields 类 and 留 and a number 深度, and saves [rows] in it, each its
     // properties and its shape (null for none).
     protected fun layer(name: String, template: String, rows: List<Pair<String, String?>>, numbers: List<String> = listOf("深度")) {
@@ -70,7 +73,7 @@ abstract class AnalysisBench(private val name: String) {
         for (field in listOf("类", KEEP)) done(run(Workspace.FIELD_ADD, """{"layer": "$name", "name": ${JsonPrimitive(field)}, "type": "string"}"""))
         for (field in numbers) done(run(Workspace.FIELD_ADD, """{"layer": "$name", "name": "$field", "type": "real"}"""))
         done(run(Editing.START, """{"layer": "$name"}"""))
-        for ((properties, shape) in rows) {
+        for ((properties, shape) in rowsOf(name, rows)) {
             done(run(Editing.ADD, """{"layer": "$name", ${shape?.let { "\"geometry\": $it, " }.orEmpty()}"properties": {$properties}}"""))
         }
         done(run(Editing.SAVE_ALL))

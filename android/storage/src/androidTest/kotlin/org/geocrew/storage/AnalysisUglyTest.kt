@@ -117,7 +117,70 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         assertEquals(emptyList(), wrong.map { "$it\n  ${expected[it]?.take(700)}\n  ${got[it]?.take(700)}" })
     }
 
+    // What tool [spec] fails with; "" when it comes to something.
+    private fun failure(spec: ActionSpec): String = (run(spec.id, params(spec)) as? Outcome.Failed)?.code.orEmpty()
+
+    /** The features are there and none has a shape: what is wrong is that, not that the layer is of another kind. Tools that only need values work. */
+    @Test
+    fun aLayerWithNoShapesIsSaidToHaveNone() {
+        val seconds = listOf(POINTS_2, LINES_2, AREAS_2)
+        val tools = AnalysisActions.SPECS.filter { it.id !in RESHAPING && "layer" in it.params.getValue("properties").jsonObject }
+        for (shape in listOf(null, "[]")) {
+            fun hollow(rows: List<Pair<String, String?>>) = rows.map { (values, g) -> values to if (shape == null || "Point" in g.orEmpty()) null else g?.replace(Regex(""""coordinates": .*"""), """"coordinates": []}""") }
+            rowsOf = { name, rows -> if (name in seconds) rows else hollow(rows) }
+            layers("第一个没有图形 $shape")
+            val first = tools.filter { "area" !in layerKeys(it) || it.id == AnalysisActions.UNION }
+            assertEquals(emptyList(), first.map { it.id to failure(it) }.filter { (id, code) -> code != if (id in BY_VALUES) "" else AnalysisActions.NOTHING }, "first: $shape")
+            rowsOf = { name, rows -> if (name in seconds || name == AREAS) hollow(rows) else rows }
+            layers("第二个没有图形 $shape")
+            val second = tools.filter { layerKeys(it).size == 2 }
+            assertEquals(emptyList(), second.map { it.id to failure(it) }.filter { (id, code) -> code != if (id in BY_VALUES) "" else AnalysisActions.NOTHING }, "second: $shape")
+        }
+    }
+
+    /** One feature at a time comes to what all of them come to together, where each feature is worked on by itself. */
+    @Test
+    fun oneFeatureComesToWhatItComesToAmongOthers() {
+        layers("一个一个")
+        // Those with no shape are kept among others and refused alone: they are left out of both.
+        val rows = { text: String -> text.substringBefore("\nfigures").lines().filter { it.isNotEmpty() && !it.endsWith("} null") } }
+        for (id in EACH_BY_ITSELF) {
+            val spec = AnalysisActions.SPECS.single { it.id == id }
+            val layer = (params(spec).getValue("layer") as JsonPrimitive).content
+            val all = rows(made(spec))
+            val single = (1..8).flatMap { fid ->
+                filter(layer, "fid = $fid")
+                val text = made(spec)
+                if (text.startsWith("failed")) emptyList<String>().also { assertEquals(true, text.substringAfter("failed: ").substringBefore(" ") in NOTHING_OF_IT, "$id $fid $text") } else rows(text)
+            }
+            done(run(Workspace.LAYER_FILTER, """{"layer": "$layer", "filter": ""}"""))
+            assertEquals(all.size, single.size, id)
+            assertEquals(emptyList(), all.zip(single).filter { (a, b) -> !alike(a, b) }.map { (a, b) -> "$id\n  $a\n  $b" })
+        }
+    }
+
     private companion object {
+        // Those that make shapes of a layer's shapes are tested on such layers by themselves.
+        val RESHAPING = with(AnalysisActions) {
+            setOf(
+                SIMPLIFY, SMOOTH, DENSIFY, CENTRES, AREA_TO_LINE, LINE_TO_AREA, POINTS_TO_LINE, VERTICES, SPLIT_LINES, BOUNDS, MOVE, THIESSEN, GRID,
+                SINGLE_PARTS, SPLIT_BY_FIELD, EXTRACT, REPROJECT, PARALLEL, CHECK_GEOMETRY, REPAIR_GEOMETRY, FILL_HOLES, DROP_SMALL, DEDUPE,
+            )
+        }
+
+        // Those that work with values alone, shape or no shape.
+        val BY_VALUES = with(AnalysisActions) { setOf(MERGE, FIELD_JOIN, FIELD_STATS, MEASURE, APPARENT_DIP) }
+
+        val EACH_BY_ITSELF = with(AnalysisActions) {
+            listOf(
+                BUFFER, CLIP, ERASE, INTERSECT, LOCATION_JOIN, FIELD_JOIN, NEAREST, POINTS_ALONG, CHAINAGE, SNAP, CROSSINGS, PUSH, MEASURE,
+                SAMPLE, SLOPE, PROFILE, ZONAL, IDW, APPARENT_DIP, RELIEF, CLIMB,
+            )
+        }
+
+        // Why nothing comes of a feature: it has no shape, there is no such row, no number to go by, or nothing of it is left.
+        val NOTHING_OF_IT = with(AnalysisActions) { setOf(NOTHING, FILTERED_OUT, NO_VALUES, "nothing_inside", "nothing_outside") }
+
         val NUMBER = Regex("""-?\d+(\.\d+)?([eE]-?\d+)?""")
     }
 }
