@@ -1,6 +1,7 @@
 package org.geocrew.storage
 
 import android.content.Context
+import android.system.Os
 import java.io.File
 import org.geocrew.nativelib.GeoCrewNative
 
@@ -32,6 +33,9 @@ object NativeData {
             }
             stamp.writeText(installed) // last, so a cut-short unpacking is done again
         }
+        // GDAL would index the first layer of a new GeoPackage after the commit, each row a write of its own to the disk: half
+        // a minute for 5000 points, and an index with rows missing when the app is stopped in between. It reads this from here.
+        Os.setenv("OGR_GPKG_ALLOW_THREADED_RTREE", "NO", true)
         GeoCrewNative.setup(dir.path)
         this.dir = dir
         ready = true
