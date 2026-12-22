@@ -116,6 +116,9 @@ Most likely the file was not copied completely. Move or rename it with **Files**
 **After copying a project to another phone, an image says File not found.**
 Images are not copied into the project; the project only records where they are. Copy the image file into the project folder first and add it from there; then it goes along when you copy the whole project folder. See chapter 8, "Keeping rasters with the project".
 
+**It says The phone doesn't have enough memory, so this step was not done.**
+The project is as it was before you tapped. Close other apps and try again. If that doesn't help, the layer is probably too big: save the part you need as a layer of its own with **Analysis** → **Shapes** → **Extract features** or **Overlay** → **Clip**, and work on that. See chapters 3 and 6.
+
 **There is no Export in the menu.**
 The team's settings do not allow data to be taken out of the app. Ask the leader. See chapter 9.
 
