@@ -85,7 +85,7 @@ class ReshapingUglyTest : AnalysisBench("reshaping-ugly") {
         assertEquals(AnalysisActions.NOT_CLOSED, code(AnalysisActions.LINE_TO_AREA, "线"))
         assertEquals(AnalysisActions.TOO_FEW, code(AnalysisActions.POINTS_TO_LINE, "点"))
         assertEquals(1, made(AnalysisActions.VERTICES, "点").size)
-        assertEquals(5 + 5 + 5, made(AnalysisActions.VERTICES, "面").size)
+        assertEquals(4 + 4 + 4, made(AnalysisActions.VERTICES, "面").size, "each corner once, not again where the ring closes")
         assertEquals(2, made(AnalysisActions.VERTICES, "线", """"ends_only": true""").size)
 
         assertEquals(2, made(AnalysisActions.SPLIT_LINES, "线", """"how": "segments"""").size)
@@ -173,7 +173,7 @@ class ReshapingUglyTest : AnalysisBench("reshaping-ugly") {
             "面", "POLYGON",
             listOf(
                 Triple("好的", 1.0, area(square(0.001, 0.001, 0.001))),
-                Triple("压扁的", 2.0, area(ring(0.003, 0.003, 0.004, 0.004, 0.005, 0.005, 0.003, 0.003))),
+                Triple("压扁的", 2.0, area(ring(0.003, 0.003, 0.004, 0.003, 0.005, 0.003, 0.003, 0.003))),
                 Triple("反着画", 1.0, area(ring(0.002, 0.002, 0.002, 0.001, 0.001, 0.001, 0.001, 0.002, 0.002, 0.002))),
                 Triple("没有", 3.0, null),
             ),
@@ -200,9 +200,9 @@ class ReshapingUglyTest : AnalysisBench("reshaping-ugly") {
         }
         val middles = made(AnalysisActions.CENTRES, "面").associate { value(it, "名称") to positions(it).single() }
         assertEquals(setOf("好的", "压扁的", "反着画"), middles.keys, "each has a middle but the one with no shape")
-        // The flat one goes from 0.003 by 0.004 to 0.005 and back: its middle is that of the line, 0.004.
+        // The flat one goes east along one parallel from 0.003 by 0.004 to 0.005 and back: its middle is that of the line, 0.004.
         assertEquals(114.304, middles.getValue("压扁的").first, 1e-6)
-        assertEquals(30.604, middles.getValue("压扁的").second, 1e-6)
+        assertEquals(30.603, middles.getValue("压扁的").second, 1e-6)
         assertEquals(3, made(AnalysisActions.AREA_TO_LINE, "面").size)
         val once = made(AnalysisActions.DEDUPE, "面", """"same_values": false""").map { value(it, "名称") }
         assertEquals(listOf("好的", "压扁的", "没有"), once, "the same area from another corner, the other way round")
@@ -266,7 +266,7 @@ class ReshapingUglyTest : AnalysisBench("reshaping-ugly") {
         // Squares of 200 m over some 4.8 by 5.5 km: 24 to 25 each way by 28, all told a few hundred.
         assertTrue(made(AnalysisActions.GRID, "点", """"metres": 200""").size in 600..750)
         assertEquals(AnalysisActions.TOO_MANY, code(AnalysisActions.GRID, "点", """"metres": 5"""))
-        assertEquals(AnalysisActions.TOO_MANY, code(AnalysisActions.VERTICES, "面"), "a hundred thousand vertices")
+        assertEquals(AnalysisActions.TOO_MANY, code(AnalysisActions.VERTICES, "面"), "eighty thousand vertices")
         assertEquals(AnalysisActions.TOO_MANY, code(AnalysisActions.THIESSEN, "点"))
         assertEquals(1, done(run(AnalysisActions.BOUNDS, """{"layer": "面", "how": "circle", "whole": true, "name": "总的"}""")).let { features("总的").size })
         // Small ones and large ones: the squares are 19.2 by 22.2 m, 425 m², less a hole of a quarter of it, 319 m².
