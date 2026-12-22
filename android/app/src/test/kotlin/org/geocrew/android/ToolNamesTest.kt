@@ -45,6 +45,22 @@ class ToolNamesTest {
         }
     }
 
+    /** What a parameter's "x-when" names is there: another parameter of the same tool, and choices it offers. */
+    @Test
+    fun aParameterThatCountsOnlyAtTimesHangsOnAChoiceThatIsThere() {
+        var found = 0
+        for (spec in AnalysisActions.SPECS) {
+            val properties = spec.params["properties"] as JsonObject
+            for ((param, schema) in properties) for ((other, wanted) in (schema as JsonObject)["x-when"] as? JsonObject ?: JsonObject(emptyMap())) {
+                val choice = assertNotNull(properties[other] as? JsonObject, "${spec.id}/$param hangs on $other")
+                assertTrue((choice["enum"] as JsonArray).containsAll(wanted as JsonArray), "${spec.id}/$param: $wanted of $other")
+                assertTrue("default" in choice, "${spec.id}/$other: left out by a model, it counts as its default")
+                found++
+            }
+        }
+        assertTrue(found >= 11, "split lines, summarize and point by bearing: $found")
+    }
+
     @Test
     fun everyFigureAToolGivesIsNamed() {
         assertEquals(AnalysisActions.FIGURES.toSet(), ToolNames.FIGURES.keys)

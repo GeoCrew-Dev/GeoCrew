@@ -206,7 +206,12 @@ data class FormField(val name: String, val number: Boolean)
  * - "x-filter-of": a condition on the features of the layer that the named
  *   parameter is, an SQLite expression as a layer's filter is; the form always
  *   wants one, where the action may be told in another way;
- * - "x-hidden": true for what no form asks (features picked by hand, say).
+ * - "x-hidden": true for what no form asks (features picked by hand, say);
+ * - "x-when": {"other parameter": ["value", ...], ...}: the parameter counts
+ *   only while each parameter named has one of its values (or, left empty, a
+ *   default among them). Then it shows and the tool cannot do without it,
+ *   unless "x-optional" is true; at other times it is not there at all,
+ *   whatever is typed in it ([shown]). [told] says this to a model.
  *
  * A form opened for something already chosen, a layer say, is [given] it by
  * name: it asks for none of those, and passes them on; one given as null is
@@ -225,13 +230,14 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
     /** A layer of one of [kind]'s shapes (x-layer). */
     data class LayerSlot(override val name: String, override val required: Boolean, val kind: String) : Slot
 
-    /** A field of the layer that slot [of] holds; only number or text fields with [type]; usually one of [names]. */
+    /** A field of the layer that slot [of] holds; only number or text fields with [type]; usually one of [names]. Without those, one [guessed] opens on the first. */
     data class FieldSlot(
         override val name: String,
         override val required: Boolean,
         val of: String,
         val type: String?,
         val names: List<String> = emptyList(),
+        val guessed: Boolean = true,
     ) : Slot
 
     /** One of [options] (enum), each as the action takes it. */
@@ -270,8 +276,9 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
         .mapNotNull { (k, v) -> (v as? JsonObject)?.let { k to it } }.toMap()
     private val needed: Set<String> = (spec.params["required"] as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.contentOrNull }
 
-    val slots: List<Slot> = properties.filter { (name, s) -> name !in given && (s["x-hidden"] as? JsonPrimitive)?.booleanOrNull != true }
-        .map { (name, s) -> slotOf(name, s, name in needed) }
+    /** Every parameter's slot, those that do not count just now among them ([shown]). */
+    val slots: List<Slot> = properties.filter { (name, s) -> name !in given && !s.flag("x-hidden") }
+        .map { (name, s) -> slotOf(name, s, name in needed || "x-when" in s && !s.flag("x-optional")) }
 
     private fun slotOf(name: String, s: JsonObject, required: Boolean): Slot {
         val type = s.text("type")
@@ -279,10 +286,11 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
         s.text("x-filter-of")?.let { return FilterSlot(name, it) }
         s.text("x-field-of")?.let {
             val names = (s["x-field-names"] as? JsonArray).orEmpty().mapNotNull { n -> (n as? JsonPrimitive)?.contentOrNull }
-            return FieldSlot(name, required, it, s.text("x-field-type"), names)
+            return FieldSlot(name, required, it, s.text("x-field-type"), names, guessed = "x-when" !in s)
         }
-        if ((s["x-crs"] as? JsonPrimitive)?.booleanOrNull == true) return CrsSlot(name, required)
-        (s["enum"] as? JsonArray)?.let { values -> return ChoiceSlot(name, required, values.mapNotNull { it as? JsonPrimitive }) }
+        if (s.flag("x-crs")) return CrsSlot(name, required)
+        // A choice that has a default always has a value: it is never cleared.
+        (s["enum"] as? JsonArray)?.let { values -> return ChoiceSlot(name, required || "default" in s, values.mapNotNull { it as? JsonPrimitive }) }
         return when (type) {
             "number", "integer" -> NumberSlot(
                 name, required, whole = type == "integer", unit = s.text("x-unit"),
@@ -293,6 +301,16 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
             else -> TextSlot(name, required)
         }
     }
+
+    /** The slots that count with what [values] has (x-when), in their order: those to show, and to take parameters from. */
+    fun shown(values: Map<String, String>): List<Slot> = slots.filter { shown(it.name, values, HashSet()) }
+
+    // One that hangs on a slot not shown is not shown either; [asked] keeps two that hang on each other from asking for ever.
+    private fun shown(name: String, values: Map<String, String>, asked: MutableSet<String>): Boolean =
+        !asked.add(name) || whenOf(properties[name]).all { (other, wanted) ->
+            val now = (given[other] as? JsonPrimitive)?.contentOrNull ?: values[other]?.trim()?.ifEmpty { null } ?: (properties[other]?.get("default") as? JsonPrimitive)?.contentOrNull
+            now in wanted && shown(other, values, asked)
+        }
 
     /** The layers [slot] may take: those of its kind, in the project's order. */
     fun layersFor(slot: LayerSlot): List<String> = layers.filter { fits(slot.kind, it.shape) }.map { it.name }
@@ -348,7 +366,8 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
     /**
      * [values] once its layers are as they are: a field no longer of its
      * layer's goes, and a required one takes the layer's first, or the first of
-     * its usual names and nothing without one.
+     * its usual names and nothing without one. One that counts only at times
+     * (x-when) and has no usual names is left for the user to pick.
      */
     fun change(values: Map<String, String>): Map<String, String> {
         val out = LinkedHashMap(values)
@@ -358,7 +377,7 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
             if (now == null || now !in offered) {
                 val first = when {
                     !slot.required -> null
-                    slot.names.isEmpty() -> offered.firstOrNull()
+                    slot.names.isEmpty() -> if (slot.guessed) offered.firstOrNull() else null
                     else -> offered.firstOrNull { it.trim().lowercase() in slot.names }
                 }
                 if (first == null) out.remove(slot.name) else out[slot.name] = first
@@ -391,12 +410,13 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
         }
     }
 
-    /** The action's parameters from [values], or null while any slot is wrong. A slot left empty is left out. */
+    /** The action's parameters from [values], or null while any slot shown is wrong. A slot left empty, or not [shown], is left out. */
     fun params(values: Map<String, String>): JsonObject? {
-        if (slots.any { problem(it, values) != null }) return null
+        val shown = shown(values)
+        if (shown.any { problem(it, values) != null }) return null
         val out = LinkedHashMap<String, JsonElement>()
         for ((name, value) in given) if (value != null) out[name] = value
-        for (slot in slots) {
+        for (slot in shown) {
             val text = values[slot.name]?.trim().orEmpty()
             if (text.isEmpty()) continue
             out[slot.name] = when (slot) {
@@ -435,6 +455,30 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
             DEM -> shape == FormLayer.Shape.DEM
             else -> false
         }
+
+        // The parameters another hangs on (x-when), each with the values it wants of it.
+        private fun whenOf(property: JsonObject?): Map<String, List<String>> = (property?.get("x-when") as? JsonObject).orEmpty()
+            .mapValues { (_, v) -> (v as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }
+
+        /**
+         * [params], an action's schema, as a model is given it: each parameter
+         * that counts only at times (x-when) says when in its description, in
+         * words, before any it has.
+         */
+        fun told(params: JsonObject): JsonObject {
+            val properties = params["properties"] as? JsonObject ?: return params
+            if (properties.values.none { (it as? JsonObject)?.contains("x-when") == true }) return params
+            return JsonObject(params + ("properties" to JsonObject(properties.mapValues { (_, v) -> (v as? JsonObject)?.let(::toldOne) ?: v })))
+        }
+
+        private fun toldOne(property: JsonObject): JsonObject {
+            val conditions = whenOf(property).ifEmpty { return property }
+            val says = "Only when " + conditions.entries.joinToString(" and ") { (other, wanted) -> "$other is ${wanted.joinToString(" or ")}" } +
+                (if (property.flag("x-optional")) "; may be left out then." else "; needed then.")
+            return JsonObject(property + ("description" to JsonPrimitive(listOfNotNull(says, property.text("description")).joinToString(" "))))
+        }
+
+        private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
 
         private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

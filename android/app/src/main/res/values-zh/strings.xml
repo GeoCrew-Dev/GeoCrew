@@ -1366,10 +1366,14 @@
     <string name="analysis_param_snap_other">投到哪个线图层</string>
     <string name="analysis_param_crossings_other">和哪个线图层求交点（不选就是图层里的线互相求）</string>
     <string name="analysis_push">按方位距离推点</string>
+    <string name="analysis_param_push_bearing_by">方位角怎么给</string>
+    <string name="analysis_param_push_distance_by">距离怎么给</string>
+    <string name="analysis_option_push_value">填一个数</string>
+    <string name="analysis_option_push_field">每个点用自己字段里的数</string>
     <string name="analysis_param_push_bearing">方位角（从真北顺时针）</string>
-    <string name="analysis_param_push_bearing_field">或者从这个字段取方位角</string>
+    <string name="analysis_param_push_bearing_field">从哪个字段取方位角</string>
     <string name="analysis_param_push_distance">距离</string>
-    <string name="analysis_param_push_distance_field">或者从这个字段取距离</string>
+    <string name="analysis_param_push_distance_field">从哪个字段取距离</string>
     <string name="analysis_param_push_as_line">画成从原来的点出发的线</string>
     <string name="analysis_contour">等高线</string>
     <string name="analysis_param_raster">高程栅格</string>

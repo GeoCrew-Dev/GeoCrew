@@ -278,10 +278,11 @@ class AnalysisActions(private val workspace: Workspace) {
                 }
                 PUSH -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
-                    val bearing = (p["bearing"] as? JsonPrimitive)?.doubleOrNull
-                    val bearingField = p.text("bearing_field")
-                    val distance = (p["distance"] as? JsonPrimitive)?.doubleOrNull
-                    val distanceField = p.text("distance_field")
+                    // What is given that does not count (bearing_by, distance_by) is as if it were not.
+                    val bearing = (p["bearing"] as? JsonPrimitive)?.doubleOrNull.takeIf { p.text("bearing_by") != BY_FIELD }
+                    val bearingField = p.text("bearing_field").takeIf { p.text("bearing_by") != BY_VALUE }
+                    val distance = (p["distance"] as? JsonPrimitive)?.doubleOrNull.takeIf { p.text("distance_by") != BY_FIELD }
+                    val distanceField = p.text("distance_field").takeIf { p.text("distance_by") != BY_VALUE }
                     if (bearing == null && bearingField == null) return ActionResult.Failed(NOT_GIVEN, "bearing or bearing_field says which way")
                     if (distance == null && distanceField == null) return ActionResult.Failed(NOT_GIVEN, "distance or distance_field says how far")
                     if (distance != null && !(distance >= 0 && distance <= MAX_PUSH_METRES)) {
@@ -537,6 +538,9 @@ class AnalysisActions(private val workspace: Workspace) {
         /** How summarize groups: by the areas of another layer, or by the values of a field. */
         const val BY_AREA = "area"
         const val BY_FIELD = "field"
+
+        /** Where a point's bearing or distance comes from: one number for all, or each its own from a field ([BY_FIELD]). */
+        const val BY_VALUE = "value"
 
         /** The most times larger a move may make a shape. */
         const val MAX_SCALE = 1000.0
@@ -900,9 +904,9 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "how"], "properties": {
                     "layer": {"type": "string", "x-layer": "line"},
                     "how": {"type": "string", "enum": ["length", "points", "segments"], "default": "length"},
-                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100},
-                    "points": {"type": "string", "x-layer": "point"},
-                    "within": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 5},
+                    "metres": {"type": "number", "x-unit": "m", "minimum": $MIN_METRES, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 100, "x-when": {"how": ["length"]}},
+                    "points": {"type": "string", "x-layer": "point", "x-when": {"how": ["points"]}},
+                    "within": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_BUFFER_METRES.toInt()}, "default": 5, "x-when": {"how": ["points"]}},
                     "name": {"type": "string"}}}""",
                 """{"layer": "剖面线", "how": "points", "points": "分层点", "within": 2, "name": "剖面线_分段"}""",
             ),
@@ -1113,10 +1117,10 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
                     "how": {"type": "string", "enum": ["$BY_AREA", "$BY_FIELD"], "default": "$BY_AREA"},
-                    "area": {"type": "string", "x-layer": "area"},
-                    "sum": {"type": "string", "x-field-of": "layer"},
-                    "group_by": {"type": "string", "x-field-of": "layer"},
-                    "name": {"type": "string"}}}""",
+                    "area": {"type": "string", "x-layer": "area", "x-when": {"how": ["$BY_AREA"]}},
+                    "sum": {"type": "string", "x-field-of": "layer", "x-when": {"how": ["$BY_AREA"]}, "x-optional": true},
+                    "group_by": {"type": "string", "x-field-of": "layer", "x-when": {"how": ["$BY_FIELD"]}},
+                    "name": {"type": "string", "x-when": {"how": ["$BY_AREA"]}, "x-optional": true}}}""",
                 """{"layer": "采样点", "how": "area", "area": "图斑", "sum": "品位", "name": "图斑_样品数"}""",
             ),
             spec(
@@ -1210,13 +1214,16 @@ class AnalysisActions(private val workspace: Workspace) {
                     "point's values and the bearing and distance used, in fields bearing_deg and distance_m or 方位_度 and 距离_米 " +
                     "by the phone's language. Named [name] (the layer's name and _pushed unless given). A point whose field has " +
                     "no number or a distance past ${MAX_PUSH_METRES.toInt()} m is counted, as are lines, areas and features with " +
-                    "no shape. A given bearing or distance is used before its field",
+                    "no shape. [bearing_by] and [distance_by] say which of the two counts, value or field; without them a given " +
+                    "bearing or distance is used before its field",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
                     "layer": {"type": "string", "x-layer": "point"},
-                    "bearing": {"type": "number", "x-unit": "deg", "minimum": 0, "maximum": 360},
-                    "bearing_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
-                    "distance": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_PUSH_METRES.toInt()}},
-                    "distance_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number"},
+                    "bearing_by": {"type": "string", "enum": ["$BY_VALUE", "$BY_FIELD"], "default": "$BY_VALUE"},
+                    "bearing": {"type": "number", "x-unit": "deg", "minimum": 0, "maximum": 360, "x-when": {"bearing_by": ["$BY_VALUE"]}},
+                    "bearing_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": ["方位", "方位角", "方位_度", "bearing", "bearing_deg", "azimuth"], "x-when": {"bearing_by": ["$BY_FIELD"]}},
+                    "distance_by": {"type": "string", "enum": ["$BY_VALUE", "$BY_FIELD"], "default": "$BY_VALUE"},
+                    "distance": {"type": "number", "x-unit": "m", "minimum": 0, "maximum": ${MAX_PUSH_METRES.toInt()}, "x-when": {"distance_by": ["$BY_VALUE"]}},
+                    "distance_field": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": ["距离", "距离_米", "distance", "distance_m"], "x-when": {"distance_by": ["$BY_FIELD"]}},
                     "as_line": {"type": "boolean", "default": false},
                     "name": {"type": "string"}}}""",
                 """{"layer": "测站", "bearing": 45, "distance": 120, "as_line": true, "name": "测站_视线"}""",

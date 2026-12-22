@@ -10,6 +10,7 @@ import org.geocrew.core.action.ActionManual
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.action.ToolForm
 
 /** One step the model asks for: an action of the registry with its parameters, and what the user is shown of it. */
 data class Step(val action: String, val params: JsonObject, val name: String, val risk: Risk)
@@ -46,7 +47,7 @@ class Planner(private val client: ModelClient, private val common: List<String> 
 
     /** The given actions the AI may call as tools: open to it, by names the API takes. */
     fun tools(specs: List<ActionSpec>): List<Tool> = open(specs).map { s ->
-        Tool(toolName(s.id), "${s.name}. ${s.description}".take(1024), s.params)
+        Tool(toolName(s.id), "${s.name}. ${s.description}".take(1024), ToolForm.told(s.params))
     }
 
     /**

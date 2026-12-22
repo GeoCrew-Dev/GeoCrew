@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.FormLayer.Shape
 import org.geocrew.core.action.ToolForm.Problem
 
@@ -363,5 +364,72 @@ class ToolFormTest {
         assertEquals(true, said.savedOnly)
         assertEquals(2 to ToolResult.TEAMMATE, said.leftOut to said.why)
         assertEquals(false, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "saved_only": "true"}"""), JsonObject(emptyMap())).savedOnly)
+    }
+
+    private val conditional = """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
+        "layer": {"type": "string", "x-layer": "point"},
+        "how": {"type": "string", "enum": ["length", "points", "field"], "default": "length"},
+        "metres": {"type": "number", "minimum": 1, "default": 100, "x-when": {"how": ["length"]}},
+        "points": {"type": "string", "x-layer": "point", "x-when": {"how": ["points"]}},
+        "within": {"type": "number", "description": "In metres.", "x-when": {"how": ["points", "field"]}, "x-optional": true},
+        "by": {"type": "string", "x-field-of": "layer", "x-when": {"how": ["field"]}},
+        "round": {"type": "boolean", "default": false, "x-when": {"how": ["length"]}},
+        "to": {"type": "integer", "x-when": {"round": ["true"]}}}}"""
+
+    @Test
+    fun aParameterThatDoesNotCountIsNotShownNeededOrGiven() {
+        val form = ToolForm(spec(conditional), layers)
+        val start = form.start()
+        fun names(values: Map<String, String>) = form.shown(values).map { it.name }
+        assertEquals(listOf("layer", "how", "metres", "round"), names(start))
+        // What was typed wrong and then hidden does not stand in the way, nor go to the action.
+        val wrong = start + mapOf("metres" to "abc", "within" to "x", "to" to "1.5")
+        assertNull(form.params(wrong))
+        val points = wrong + mapOf("how" to "points", "points" to "", "within" to "")
+        assertEquals(listOf("layer", "how", "points", "within"), names(points))
+        assertNull(form.params(points), "the points are needed now")
+        val given = form.params(points + ("points" to form.layersFor(form.slots.first() as ToolForm.LayerSlot).first()))!!
+        assertEquals(setOf("layer", "how", "points"), given.keys, "within may be left out")
+        assertNull(Schema.check(form.spec.params, given))
+        // Back again, the wrong number is still there and still wrong.
+        assertNull(form.params(points + ("how" to "length")))
+        // Left empty, a choice is its default.
+        assertEquals(names(start), names(start - "how"))
+        assertEquals(names(start), names(start + ("how" to "")))
+    }
+
+    @Test
+    fun aParameterThatHangsOnAHiddenOneIsHiddenToo() {
+        val form = ToolForm(spec(conditional), layers)
+        val round = form.start() + ("round" to "true")
+        assertEquals(listOf("layer", "how", "metres", "round", "to"), form.shown(round).map { it.name })
+        assertNull(form.params(round), "how many is needed")
+        assertEquals(false, form.shown(round + ("how" to "points")).any { it.name == "to" })
+        // Two that hang on each other are shown rather than asked for ever.
+        val each = """{"type": "object", "properties": {"a": {"type": "string", "default": "x", "x-when": {"b": ["y"]}}, "b": {"type": "string", "default": "y", "x-when": {"a": ["x"]}}}}"""
+        assertEquals(listOf("a", "b"), ToolForm(spec(each), layers).let { f -> f.shown(f.start()).map { it.name } })
+    }
+
+    @Test
+    fun aFieldThatCountsOnlyAtTimesIsLeftForTheUser() {
+        val form = ToolForm(spec(conditional), layers)
+        val values = form.change(form.start() + ("how" to "field"))
+        assertNull(values["by"])
+        assertNull(form.params(values))
+        val by = form.slots.single { it.name == "by" } as ToolForm.FieldSlot
+        val first = form.fieldsFor(by, values).first()
+        assertEquals(first, form.params(values + ("by" to first))!!["by"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aModelIsToldWhenEachParameterCounts() {
+        val told = ToolForm.told(Json.parseToJsonElement(conditional).jsonObject).getValue("properties").jsonObject
+        fun of(name: String) = told.getValue(name).jsonObject["description"]?.jsonPrimitive?.content
+        assertEquals("Only when how is length; needed then.", of("metres"))
+        assertEquals("Only when how is points or field; may be left out then. In metres.", of("within"))
+        assertNull(of("layer"))
+        val plain = Json.parseToJsonElement("""{"type": "object", "properties": {"a": {"type": "string"}}}""").jsonObject
+        assertEquals(plain, ToolForm.told(plain))
+        assertTrue("Only when how is length; needed then." in ActionManual(listOf(spec(conditional))).action(spec(conditional).id)!!)
     }
 }
