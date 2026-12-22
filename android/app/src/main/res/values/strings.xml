@@ -688,6 +688,22 @@
     <string name="export_all">All of it</string>
     <string name="export_filtered">Of a layer with a filter, only the features the filter shows are exported.</string>
     <string name="export_in_view">What the map shows</string>
+    <string name="dxf_title">Export as DXF</string>
+    <string name="dxf_file_each">A file for each layer</string>
+    <string name="dxf_one_file">All in one file</string>
+    <string name="dxf_crs">Coordinate system of the drawing</string>
+    <string name="dxf_crs_differ">The layers use different coordinate systems. Choose one: the others are converted to it</string>
+    <string name="dxf_crs_other">Another…</string>
+    <string name="dxf_degrees">This one is longitude and latitude. CAD takes degrees for metres, and lengths and areas come out wrong: choose a projected one</string>
+    <string name="dxf_go">Export</string>
+    <plurals name="dxf_not_in_crs">
+        <item quantity="one">%1$d feature was left out: it cannot be converted to this coordinate system. Check its position</item>
+        <item quantity="other">%1$d features were left out: they cannot be converted to this coordinate system. Check their positions</item>
+    </plurals>
+    <plurals name="dxf_no_position">
+        <item quantity="one">%1$d feature has no position and was left out</item>
+        <item quantity="other">%1$d features have no position and were left out</item>
+    </plurals>
     <plurals name="export_picked_title">
         <item quantity="one">Export the %d feature picked</item>
         <item quantity="other">Export the %d features picked</item>
@@ -903,6 +919,8 @@
     <string name="failure_bad_filter">This layer\'s filter cannot be used. Put it right or clear it first</string>
     <string name="failure_out_of_memory">The phone doesn\'t have enough memory, so this step was not done</string>
     <string name="failure_too_big">This layer is too big for the phone\'s memory, so it is not shown. It can still be exported, renamed and deleted</string>
+    <string name="failure_several_crs">The layers use different coordinate systems. Choose one for the drawing first</string>
+    <string name="failure_none_in_crs">None of the features can be converted to this coordinate system. Choose another one</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
     <string name="failure_linked">This project is already shared with a team</string>
