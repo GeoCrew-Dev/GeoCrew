@@ -13,6 +13,8 @@ The attribute table lists all of a layer's features as a table: one row per feat
 
 The table shows things as they are with unsaved changes: points you just added and values you just changed are already in it. A layer with no features at all says **No features**.
 
+Above the table is how many features there are, such as "340 points". With a filter on the layer it reads "12 / 340 points · Filter: …", and the table has the 12 that match.
+
 ## Reading the table
 
 - The first column is "fid", the feature's number; after it comes one column per field, with the field names as headers.
