@@ -432,4 +432,22 @@ class ToolFormTest {
         assertEquals(plain, ToolForm.told(plain))
         assertTrue("Only when how is length; needed then." in ActionManual(listOf(spec(conditional))).action(spec(conditional).id)!!)
     }
+
+    @Test
+    fun twoLayersOpenOnTwoDifferentOnesOrTheSecondIsLeftForTheUser() {
+        fun opens(first: String, second: String, among: List<FormLayer> = layers) = ToolForm(
+            spec("""{"type": "object", "required": ["layer", "other"], "properties": {"layer": {"type": "string", "x-layer": "$first"}, "other": {"type": "string", "x-layer": "$second"}}}"""), among,
+        ).start()
+        // As merge layers opened on the same one twice, and said so only once run.
+        assertEquals(mapOf("layer" to "断层", "other" to "野外点"), opens("vector", "vector"))
+        assertEquals(mapOf("layer" to "野外点", "other" to "样品, 第二批"), opens("point", "point"))
+        assertEquals(mapOf("layer" to "野外点", "other" to "断层"), opens("point", "vector"))
+        // A mixed layer would do for both, but there is only the one.
+        val one = layers.filter { it.name == "导入的" }
+        assertEquals(mapOf("layer" to "导入的"), opens("line", "area", one))
+        assertNull(ToolForm(spec("""{"type": "object", "required": ["a", "b"], "properties": {"a": {"type": "string", "x-layer": "line"}, "b": {"type": "string", "x-layer": "area"}}}"""), one).let { it.params(it.start()) })
+        // A raster is no layer of the other kind, whatever its name.
+        val named = listOf(FormLayer("一", Shape.POINT), FormLayer("一", Shape.DEM))
+        assertEquals(mapOf("layer" to "一", "other" to "一"), opens("point", "dem", named))
+    }
 }
