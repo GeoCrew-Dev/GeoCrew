@@ -82,6 +82,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.action.ToolResult
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.Workspace
 
@@ -180,7 +181,8 @@ fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
  * ([layers], as project.current lists them, each with its fields read from
  * layer.info) and its DEMs ([rasters] of a single band whose file is
  * there). When the tool has made its layer, [onRan] gets the project as the
- * tool describes it; [onProfile] the layer of a profile whose chart to show.
+ * tool describes it; then [onTable] and [onZoom] get the layer whose table to
+ * open or which to show in full, [onProfile] that of a profile whose chart to show.
  * Opened from elsewhere for something chosen there, that is [given], by the
  * tool's parameters, and [title] says what it does with it.
  */
@@ -192,6 +194,8 @@ fun AnalysisDialog(
     rasters: List<RasterInfo>,
     onRan: suspend (JsonObject) -> Unit,
     onDismiss: () -> Unit,
+    onTable: (String) -> Unit,
+    onZoom: (String) -> Unit,
     onProfile: (String) -> Unit = {},
     given: Map<String, JsonElement?> = emptyMap(),
     title: String? = null,
@@ -218,28 +222,38 @@ fun AnalysisDialog(
         option = { name, value -> ToolNames.option(spec.id, name, value)?.let { stringResource(it) } ?: value },
         crsField = { label, srs, pick -> CrsField(graph, srs, pick, label = label) },
         next = { result ->
-            val layer = result.layer
-            if (spec.id != AnalysisActions.PROFILE || layer == null) return@ToolDialog emptyList()
-            listOf(
-                ToolStep(R.string.profile_show) {
-                    onDismiss()
-                    onProfile(layer)
-                },
-            )
+            // Each closes the dialog first: the map or the table it goes to is under it.
+            fun closing(go: (String) -> Unit): (String) -> Unit = { layer -> onDismiss(); go(layer) }
+            nextSteps(spec.id, result, closing(onProfile), closing(onTable), closing(onZoom))
         },
         given = given,
     )
 }
 
 /**
+ * What to do with what tool [id] came to: a profile's chart, then the new
+ * layer's table and its place on the map; nothing for one that made no layer.
+ * Of several layers it is the first, the one the dialog names.
+ */
+internal fun nextSteps(id: String, result: ToolResult, profile: (String) -> Unit, table: (String) -> Unit, zoom: (String) -> Unit): List<ToolStep> {
+    val layer = result.layer ?: return emptyList()
+    return listOfNotNull(
+        ToolStep(R.string.profile_show) { profile(layer) }.takeIf { id == AnalysisActions.PROFILE },
+        ToolStep(R.string.tool_open_table) { table(layer) },
+        ToolStep(R.string.zoom_to_layer) { zoom(layer) },
+    )
+}
+
+/**
  * Features of layer [layer] saved as a new layer, those its [filter] shows or
  * those picked by hand ([fids]): the extract tool, which asks here only what
- * to call it. [onRan] gets the project as the tool describes it.
+ * to call it. [onRan], [onTable] and [onZoom] are as [AnalysisDialog]'s.
  */
 @Composable
-fun ExtractDialog(graph: AppGraph, layer: String, filter: String? = null, fids: List<Long>? = null, onRan: suspend (JsonObject) -> Unit, onDismiss: () -> Unit) {
+fun ExtractDialog(graph: AppGraph, layer: String, filter: String? = null, fids: List<Long>? = null, onRan: suspend (JsonObject) -> Unit, onDismiss: () -> Unit, onTable: (String) -> Unit, onZoom: (String) -> Unit) {
     AnalysisDialog(
         graph, AnalysisActions.SPECS.first { it.id == AnalysisActions.EXTRACT }, layers = emptyList(), rasters = emptyList(), onRan = onRan, onDismiss = onDismiss,
+        onTable = onTable, onZoom = onZoom,
         given = mapOf(
             "layer" to JsonPrimitive(layer),
             "filter" to filter?.let(::JsonPrimitive),

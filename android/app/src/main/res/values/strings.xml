@@ -1211,6 +1211,7 @@
     <string name="tool_stopping">Stopping…</string>
     <string name="tool_too_late">The result is already being saved, so it can\'t be stopped. It will be done in a moment.</string>
     <string name="tool_made">New layer: %1$s</string>
+    <string name="tool_open_table">Open attribute table</string>
     <string name="tool_done">Done</string>
     <plurals name="tool_left_out">
         <item quantity="one">%1$d feature was left out: %2$s</item>
