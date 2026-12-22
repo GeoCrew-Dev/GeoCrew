@@ -102,10 +102,12 @@ fun AnalysisDialog(
 }
 
 // A new layer left without a name is called by its layer and the tool, in the user's language ("采样点_缓冲区"): the
-// action's own names are English.
+// action's own names are English. Tools that copy the areas are called by those; splitting names each layer by its value.
 private fun named(spec: ActionSpec, params: JsonObject, title: String): JsonObject {
     fun text(key: String) = (params[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
     if ((spec.params["properties"] as? JsonObject)?.containsKey("name") != true || text("name") != null) return params
-    val of = text("layer") ?: text("raster") ?: return params
+    if (spec.id == AnalysisActions.SPLIT_BY_FIELD) return params
+    val areas = if (spec.id == AnalysisActions.SUMMARIZE || spec.id == AnalysisActions.LINE_LENGTH) text("area") else null
+    val of = areas ?: text("layer") ?: text("raster") ?: return params
     return JsonObject(params + ("name" to JsonPrimitive("${of}_$title".take(ProjectFormat.MAX_NAME))))
 }

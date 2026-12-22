@@ -229,6 +229,17 @@ class ExportFormatsTest {
         val gpkg = String(export("""{"format": "gpkg", "view": [114.319, 30.605, 114.36, 30.66]}""").readBytes(), Charsets.UTF_8)
         assertTrue(gpkg.contains("D002") && !gpkg.contains("花岗岩") && !gpkg.contains("跑偏"))
 
+        // In a team's project the edits not sent yet hold those values too: they do not go out with a part of it.
+        workspace.current!!.data { Outbox.ensureRows(it) }
+        workspace.current!!.link("team-ws-77")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.VALUES, """{"layer": "野外点", "fid": ${fid["D003"]}, "values": {"描述": "跑偏又改"}}""")
+        run(Editing.SAVE_ALL)
+        assertTrue(workspace.current!!.outbox.any { "跑偏又改" in it["value"].orEmpty() })
+        val team = export("""{"format": "gpkg", "view": [114.319, 30.605, 114.36, 30.66]}""")
+        assertTrue(String(team.readBytes(), Charsets.UTF_8).let { "D002" in it && "跑偏" !in it && "team-ws-77" !in it })
+        assertTrue(workspace.current!!.outbox.isNotEmpty(), "the project itself still has them to send")
+
         // The project keeps all five, and no copy is left behind.
         assertEquals(fid, fids())
         assertTrue(root.walkTopDown().none { it.name.startsWith("export-copy-") }, root.walkTopDown().toList().toString())
