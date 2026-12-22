@@ -40,8 +40,7 @@ internal object Sending {
         }
         // Attachment rows after the feature rows: the server takes an attachment only on a row it has (protocol v1 9.1).
         val changes = pending.groupBy { it.getValue("row")!! }.entries.sortedBy { it.value.first()["layer_id"] == Outbox.ATTACHMENTS }
-        ds.begin()
-        try {
+        ds.transaction {
             for ((row, all) in changes) {
                 if (row in waiting) continue
                 // What the workspace has not taken yet waits here (protocol v1 7.4): a layer made here, a field added here.
@@ -54,10 +53,6 @@ internal object Sending {
                 )
                 for (e in entries) ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(row)} AND field = ${quote(e.getValue("field")!!)}")
             }
-            ds.commit()
-        } catch (e: Exception) {
-            runCatching { ds.rollback() }
-            throw e
         }
     }
 
@@ -90,8 +85,7 @@ internal object Sending {
         for (table in listOf(ProjectFormat.ROWS_TABLE, ProjectFormat.SYSTEM_ROWS_TABLE)) {
             if (exists(ds, table)) rows(ds, "SELECT uuid, seq FROM $table WHERE uuid IN ($which)").forEach { seqs[it["uuid"]] = it["seq"]?.toLongOrNull() ?: 0L }
         }
-        ds.begin()
-        try {
+        ds.transaction {
             ds.sql("UPDATE ${ProjectFormat.SENDING_TABLE} SET rejected = ${quote(why)} WHERE rejected IS NULL AND row IN ($which)")
             for ((row, entries) in pending.groupBy { it.getValue("row")!! }) {
                 ds.sql(
@@ -101,10 +95,6 @@ internal object Sending {
                 )
                 ds.sql("DELETE FROM ${ProjectFormat.OUTBOX_TABLE} WHERE row = ${quote(row)}")
             }
-            ds.commit()
-        } catch (e: Exception) {
-            runCatching { ds.rollback() }
-            throw e
         }
     }
 
@@ -136,8 +126,7 @@ internal object Sending {
      * ones stay, with why. A row they made is [member]'s (protocol v1 4.4).
      */
     fun done(ds: VectorDataset, results: List<PushResult>, member: String? = null) {
-        ds.begin()
-        try {
+        ds.transaction {
             for (r in results) {
                 when (r.status) {
                     PushResult.APPLIED, PushResult.DUPLICATE -> {
@@ -150,10 +139,6 @@ internal object Sending {
                     }
                 }
             }
-            ds.commit()
-        } catch (e: Exception) {
-            runCatching { ds.rollback() }
-            throw e
         }
     }
 

@@ -25,11 +25,14 @@ internal class FakeStore(
     val attached = sortedMapOf<Long, List<Attachment>>()
     val writes = mutableListOf<String>()
     var failOn: String? = null
+
+    /** What it fails with: an exception, unless an Error is asked for. */
+    var failure: (String) -> Throwable = { IllegalStateException(it) }
     val recorded = mutableListOf<Saved>()
 
     // Not among [writes], whose order the tests check; it can fail like them.
     override fun saved(changes: List<Saved>) {
-        if (failOn == "saved") error("saved failed")
+        if (failOn == "saved") throw failure("saved failed")
         recorded += changes
     }
     private var sequence = 0L // like AUTOINCREMENT: fids are never reused
@@ -42,7 +45,7 @@ internal class FakeStore(
     }
 
     private fun write(what: String) {
-        if (failOn == what) error("$what failed")
+        if (failOn == what) throw failure("$what failed")
         writes += what
     }
 
