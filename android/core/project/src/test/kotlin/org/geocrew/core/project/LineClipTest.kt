@@ -38,4 +38,16 @@ class LineClipTest {
         assertEquals(0.0, length(LineClip.inside(listOf(Xy(11.0, 0.0), Xy(20.0, 9.0)), rings)))
         assertEquals(0.0, length(LineClip.inside(listOf(Xy(10.0, 10.0), Xy(20.0, 20.0)), rings)), 1e-12)
     }
+
+    @Test
+    fun aLineThatBendsIsMeasuredRoundItsBends() {
+        val rings = listOf(square(0.0, 0.0, 10.0, 10.0))
+        // Three sides of a square within the area, 2 + 3 + 2: end to end it is only 3.
+        val bent = listOf(Xy(2.0, 2.0), Xy(2.0, 4.0), Xy(5.0, 4.0), Xy(5.0, 2.0))
+        assertEquals(7.0, length(LineClip.inside(bent, rings)), 1e-12)
+        // A closed line, a pond's shore, comes back to where it starts and is still 10 long.
+        assertEquals(10.0, length(LineClip.inside(bent + bent.first(), rings)), 1e-12)
+        // In and out over the edge at x = 10, bending outside: 3 in and 3 back.
+        assertEquals(6.0, length(LineClip.inside(listOf(Xy(7.0, 1.0), Xy(12.0, 1.0), Xy(12.0, 6.0), Xy(7.0, 6.0)), rings)), 1e-12)
+    }
 }
