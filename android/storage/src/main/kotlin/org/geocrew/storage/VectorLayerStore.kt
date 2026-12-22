@@ -25,11 +25,19 @@ import org.geocrew.nativelib.VectorDataset
  * Layer [layer] of an open [dataset] as the store of an edit buffer
  * (ADR 0005). The fields and capabilities are read once, when this is made;
  * the fields' ranges and options each time, as they can change while the layer is edited.
- * With [layerId], a project layer's id, its features keep attachments (ADR 0004).
+ * With [layerId], a project layer's id, its features keep attachments (ADR 0004),
+ * and [changes] is told of what is written here.
  * VectorDataset does not report whether a layer takes new features, so that
  * follows random writes: both or neither for GeoPackage and Shapefile.
  */
-class VectorLayerStore(private val dataset: VectorDataset, private val layer: String, private val layerId: String? = null) : LayerStore {
+class VectorLayerStore internal constructor(
+    private val dataset: VectorDataset,
+    private val layer: String,
+    private val layerId: String?,
+    private val changes: Changes?,
+) : LayerStore {
+    constructor(dataset: VectorDataset, layer: String, layerId: String? = null) : this(dataset, layer, layerId, null)
+
     private val info = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject
 
     private val plain: List<Field> = info.getValue("fields").jsonArray.map {
@@ -68,18 +76,28 @@ class VectorLayerStore(private val dataset: VectorDataset, private val layer: St
         return features().maxOfOrNull { it.fid } ?: -1
     }
 
-    override fun add(geometry: JsonObject?, properties: JsonObject): Long =
-        dataset.add(layer, buildJsonObject { put("geometry", geometry ?: JsonNull); put("properties", properties) }.toString())
+    override fun add(geometry: JsonObject?, properties: JsonObject): Long {
+        wrote()
+        return dataset.add(layer, buildJsonObject { put("geometry", geometry ?: JsonNull); put("properties", properties) }.toString())
+    }
 
     override fun update(fid: Long, properties: JsonObject, setGeometry: Boolean, geometry: JsonObject?) {
         val feature = buildJsonObject {
             if (setGeometry) put("geometry", geometry ?: JsonNull)
             put("properties", properties)
         }
+        wrote()
         dataset.update(layer, fid, feature.toString())
     }
 
-    override fun delete(fid: Long) = dataset.delete(layer, fid)
+    override fun delete(fid: Long) {
+        wrote()
+        dataset.delete(layer, fid)
+    }
+
+    private fun wrote() {
+        if (layerId != null) changes?.wrote(layerId)
+    }
 
     override fun attachments(fid: Long): List<Attachment> = layerId?.let { AttachmentTables.of(dataset, it, fid) }.orEmpty()
 
@@ -94,13 +112,28 @@ class VectorLayerStore(private val dataset: VectorDataset, private val layer: St
         Outbox.record(dataset, layer, id, changes, whole = { feature(it) }, attachmentsOf = { attachments(it) })
     }
 
-    override fun begin() = dataset.begin()
+    override fun begin() {
+        changes?.begin()
+        try {
+            dataset.begin()
+        } catch (e: Throwable) {
+            changes?.end(false)
+            throw e
+        }
+    }
 
     // The layer's count of features in GeoPackage's own table, put right with every save (see fixFeatureCounts).
     override fun commit() {
         dataset.commit()
         fixFeatureCounts(dataset, listOf(layer))
+        changes?.end(true)
     }
 
-    override fun rollback() = dataset.rollback()
+    override fun rollback() {
+        try {
+            dataset.rollback()
+        } finally {
+            changes?.end(false)
+        }
+    }
 }

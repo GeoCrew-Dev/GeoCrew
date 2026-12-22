@@ -103,6 +103,19 @@ object Filters {
         return names
     }
 
+    /**
+     * Whether [sql] may let other features through later with the layer as it
+     * is: it asks for the time or for chance, or looks in another table. Said
+     * of some that would not (the word in a piece of text), never the other
+     * way round.
+     */
+    fun changing(sql: String): Boolean = CHANGING.containsMatchIn(sql)
+
+    private val CHANGING = Regex(
+        "\\b(now|current_\\w+|select|last_insert_rowid)\\b|\\b(random\\w*|date|time|datetime|julianday|strftime|unixepoch|timediff|\\w*changes)\\W*\\(",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** What [Filters.sql] wrote, read back; null for an expression it does not write, which is then edited as text. */
     fun parse(sql: String): Simple? {
         var rest = sql.trim()

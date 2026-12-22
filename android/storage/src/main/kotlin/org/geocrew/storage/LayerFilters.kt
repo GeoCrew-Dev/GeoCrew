@@ -48,11 +48,11 @@ object LayerFilters {
     fun set(project: Project, layer: String, expression: String?) {
         val found = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         val text = expression?.trim().orEmpty()
-        project.data { ds ->
+        project.records { ds ->
             ds.sql(ProjectFormat.FILTER_SCHEMA)
             if (text.isEmpty()) {
                 ds.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
-                return@data
+                return@records
             }
             require(';' !in text) { "a filter is one expression, with no semicolon" }
             // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.

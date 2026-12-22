@@ -704,6 +704,43 @@ class SyncPullTest {
         assertEquals("L1", project.layers.first().id)
     }
 
+    // The map reads again only the layers a sync wrote in; what it holds is then the same as reading them all.
+    @Test
+    fun aPullMovesTheRevisionOfTheLayersItWroteInOnly() {
+        joined()
+        output(run(Workspace.LAYER_CREATE, """{"name": "本机的", "language": "zh"}"""))
+        fun read(layer: String, revision: String? = null) = output(
+            run(Workspace.FEATURES, """{"layer": "$layer", "filtered": true${revision?.let { ", \"revision\": " + kotlinx.serialization.json.JsonPrimitive(it) }.orEmpty()}}"""),
+        )
+        var held = listOf("野外点", "本机的").associateWith { read(it) }
+        // The layers read again, by what is held; and that against reading them all.
+        fun again(): Set<String> {
+            val given = held.mapValues { (name, had) -> read(name, had.getValue("revision").jsonPrimitive.content) }
+            held = held.mapValues { (name, had) -> Workspace.current(had, given.getValue(name)) }
+            for ((name, had) in held) assertEquals(read(name), had, name)
+            return given.filterValues { it["unchanged"] == null }.keys
+        }
+        assertEquals(emptySet(), again())
+        assertEquals(2, output(run(SyncActions.NOW)).getValue("pulled").jsonPrimitive.int)
+        assertEquals(setOf("野外点"), again())
+        assertEquals(listOf("D001-改", "D002"), held.getValue("野外点").getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content })
+        // One that brings nothing, and one that sends an edit saved here.
+        output(run(SyncActions.NOW))
+        assertEquals(emptySet(), again())
+        output(run(Editing.START, """{"layer": "野外点"}"""))
+        output(run(Editing.VALUES, """{"layer": "野外点", "fid": 1, "values": {"描述": "花岗岩"}}"""))
+        output(run(Editing.SAVE_ALL))
+        assertEquals(setOf("野外点"), again())
+        output(run(SyncActions.NOW))
+        assertEquals(emptySet(), again())
+        // A row a teammate deleted.
+        server.pages[9] = """{"layers": [], "rows": [{"layer": "L1", "id": "r2", "conflicted": false, "deleted": {"value": true, "by": "m1", "at": "2026-11-28T10:00:00Z", "seq": 12},
+            "fields": {"f1": ${field("D002", 9)}}}], "conflicts": [], "seq": 12, "more": false}"""
+        output(run(SyncActions.NOW))
+        assertEquals(setOf("野外点"), again())
+        assertEquals(1, held.getValue("野外点").getValue("features").jsonArray.size)
+    }
+
     @Test
     fun joiningWaitsForUnsavedEdits() {
         run(Workspace.CREATE, """{"name": "本地", "language": "zh"}""")

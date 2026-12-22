@@ -79,6 +79,29 @@ class EditBufferTest {
     }
 
     @Test
+    fun theRevisionMovesWithEveryChangeAndIsNoneWithNothingUnsaved() {
+        val a = store.put("a")
+        assertNull(buffer.revision)
+        val seen = mutableListOf<Long?>()
+        val edit = buffer.changeValues(a, json("""{"rock": "x"}""")).also { seen += buffer.revision }
+        buffer.changeValues(a, json("""{"rock": "x"}""")).also { seen += buffer.revision }.let(buffer::revert)
+        seen += buffer.revision
+        // Another buffer that takes the edits up from the journal, as after the file was opened again.
+        val next = EditBuffer(store, journal).apply { recover() }
+        seen += next.revision
+        assertEquals(4, seen.filterNotNull().toSet().size, seen.toString())
+        buffer.revert(edit)
+        assertNull(buffer.revision, "as it was saved")
+        buffer.reapply(edit)
+        assertFalse(buffer.revision in seen)
+        buffer.save()
+        assertNull(buffer.revision)
+        buffer.add(point(1, 1))
+        buffer.discard()
+        assertNull(buffer.revision)
+    }
+
+    @Test
     fun deletingANewFeatureWritesNothing() {
         val e = buffer.add(point(0, 0))
         buffer.delete(e.fid)

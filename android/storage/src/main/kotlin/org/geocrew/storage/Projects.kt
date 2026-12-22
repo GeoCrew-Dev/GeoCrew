@@ -711,6 +711,9 @@ class Project internal constructor(
     layers: List<Layer>,
     internal val journals: File,
 ) : AutoCloseable {
+    /** Which layers' saved features changed, for those who hold them. */
+    internal val changes = Changes(dataset)
+
     /**
      * A layer of the project: its table [name], stable [id], the template it was
      * made from, its [geometry] type (such as POINT), its CRS (such as EPSG:4490),
@@ -1549,13 +1552,13 @@ class Project internal constructor(
      * [srs] (the template's when null), in the open file: layers being edited
      * carry on, unsaved edits and all.
      */
-    fun createLayer(name: String, template: LayerTemplate, language: String, srs: String? = null): Layer {
+    fun createLayer(name: String, template: LayerTemplate, language: String, srs: String? = null): Layer = changes.known {
         checkNewName(name)
         if (srs != null) Crs.describe(srs) // a CRS GDAL does not know is refused before anything is made
         addLayer(dataset, name, template.geometryType, srs ?: template.crs, template.id, template.fields(language))
         layers = readLayers(dataset)
         putOnTop(name)
-        return layers.single { it.name == name }
+        layers.single { it.name == name }
     }
 
     /**
@@ -1575,7 +1578,7 @@ class Project internal constructor(
      * layer it is saved at once and not undone; a copy that fails leaves no
      * layer behind. Refused for a layer that does not say its CRS.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null): Layer {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1606,7 +1609,7 @@ class Project internal constructor(
         }
         layers = readLayers(dataset)
         putOnTop(name)
-        return layers.single { it.name == name }
+        layers.single { it.name == name }
     }
 
     // Takes new layer [name] away again, what filled it having failed; that failure is what the caller throws, not one of this.
@@ -1625,7 +1628,7 @@ class Project internal constructor(
      * Makes layer [name] like layer [like]: its fields, geometry type, CRS and
      * template, and no features. A feature moved between the two keeps every value.
      */
-    fun createLayerLike(name: String, like: String): Layer {
+    fun createLayerLike(name: String, like: String): Layer = changes.known {
         checkNewName(name)
         val source = layers.firstOrNull { it.name == like } ?: throw IllegalArgumentException("there is no layer $like")
         val fields = VectorLayerStore(dataset, like).fields.filter { it.type != FieldType.OTHER } // fields GeoCrew cannot edit stay behind
@@ -1641,7 +1644,7 @@ class Project internal constructor(
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(made)}, ${quote(style.toString())})")
         }
         putOnTop(name)
-        return layers.single { it.name == name }
+        layers.single { it.name == name }
     }
 
     /**
@@ -1651,7 +1654,7 @@ class Project internal constructor(
      * attachments stay with the original features. Like a new layer it is saved
      * at once and not undone; a copy that fails leaves no layer behind.
      */
-    fun copyLayer(layer: String, name: String): Layer {
+    fun copyLayer(layer: String, name: String): Layer = changes.known {
         createLayerLike(name, layer)
         try {
             val features = VectorLayerStore(dataset, layer).features()
@@ -1666,7 +1669,7 @@ class Project internal constructor(
             throw e
         }
         layers = readLayers(dataset)
-        return layers.single { it.name == name }
+        layers.single { it.name == name }
     }
 
     /**
@@ -1762,7 +1765,7 @@ class Project internal constructor(
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()
-        return EditTarget(VectorLayerStore(dataset, found.name, found.id), FileJournal(journal(found.id)), found.srs)
+        return EditTarget(VectorLayerStore(dataset, found.name, found.id, changes), FileJournal(journal(found.id)), found.srs)
     }
 
     /**
@@ -1839,6 +1842,9 @@ class Project internal constructor(
 
     /** [block] with the project's file, for sync (ProjectSync), which writes GeoCrew's own tables in it. */
     internal fun <T> data(block: (VectorDataset) -> T): T = block(dataset)
+
+    /** [data] for writing GeoCrew's own tables: no layer's features change but through its store ([Changes]). */
+    internal fun <T> records(block: (VectorDataset) -> T): T = changes.known { block(dataset) }
 
     /** Layer [layer]'s fields by name, to the stable ids sync knows them by. */
     internal fun fieldIds(layer: String): Map<String, String> = Outbox.fieldIds(dataset, layer)
