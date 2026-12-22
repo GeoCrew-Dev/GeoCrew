@@ -43,7 +43,7 @@ fun slopeLayer(project: Project, layer: String, raster: String, name: String): M
     if (!heights(found.info)) throw NotHeights("$raster is not a single band of heights")
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points").orNoShapes(own, features, "POINT")
     var empty = 0
     var notPoint = 0
     val points = features.filter { f ->

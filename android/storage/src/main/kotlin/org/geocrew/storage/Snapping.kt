@@ -41,7 +41,7 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
     val lineStore = project.target(lines).store
     val lineFeatures = savedFeatures(project, lines)
     val own = lineFeatures.map { f -> f.geometry.takeIf { Shapes.kind(it) == Shapes.LINE } }
-    if (own.all { it == null }) throw NoLines("$lines holds no lines")
+    if (own.all { it == null }) throw NoLines("$lines holds no lines").orNoShapes(by, lineFeatures, "LINE")
     val metric = Crs.transform(own, lineSrs, frame.metric)
     val near = Nearest(metric)
     val at = Crs.transform(frame.features.map { it.geometry }, frame.srs, frame.metric)
@@ -127,8 +127,8 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
     }
     val a = linesOf(features, srs)
     val b = if (other == null) a else linesOf(others, otherSrs)
-    if (a.all { it.isNullOrEmpty() }) throw NoLines("$layer holds no lines")
-    if (b.all { it.isNullOrEmpty() }) throw NoLines("$second holds no lines")
+    if (a.all { it.isNullOrEmpty() }) throw NoLines("$layer holds no lines").orNoShapes(own, features, "LINE")
+    if (b.all { it.isNullOrEmpty() }) throw NoLines("$second holds no lines").orNoShapes(by, others, "LINE")
     val aBoxes = a.map { parts -> parts?.flatten()?.let { Shapes.box(it) } }
     val bBoxes = if (other == null) aBoxes else b.map { parts -> parts?.flatten()?.let { Shapes.box(it) } }
 

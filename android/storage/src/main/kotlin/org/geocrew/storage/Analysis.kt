@@ -190,6 +190,18 @@ internal fun savedFeatures(project: Project, layer: String): List<Feature> {
 }
 
 /**
+ * This failure, that [layer], of [features], holds none of the shapes a tool
+ * works on; but [NothingToMeasure] when it is a layer of them ([kind]: POINT,
+ * LINE or POLYGON), or of any, whose features have no shape at all: what is
+ * to be put right there is the features, not the choice of the layer.
+ */
+internal fun Exception.orNoShapes(layer: Project.Layer, features: List<Feature>, kind: String): Exception {
+    val declared = layer.geometry?.uppercase() ?: "GEOMETRY"
+    val hollow = (kind in declared || "GEOMETRY" in declared) && features.none { Places.positions(it.geometry).isNotEmpty() }
+    return if (hollow) NothingToMeasure("${layer.name} has no feature with a position") else this
+}
+
+/**
  * The saved features of layer [own] (in CRS [srs]), those of them with a
  * position ([kept], the others are [leftOut]), and [metric]: a projection in
  * metres centred on the median of their places ([localMetres]).

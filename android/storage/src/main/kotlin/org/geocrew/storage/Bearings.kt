@@ -45,7 +45,7 @@ fun pushPointsLayer(
     val store = project.target(layer).store
     for (f in listOfNotNull(bearingField, distanceField)) if (store.fields.none { it.name == f }) throw MissingField("$layer has no field $f")
     val features = savedFeatures(project, layer)
-    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points")
+    if (features.none { Shapes.kind(it.geometry) == Shapes.POINT }) throw NotPoints("$layer holds no points").orNoShapes(own, features, "POINT")
     val lonLat = Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
