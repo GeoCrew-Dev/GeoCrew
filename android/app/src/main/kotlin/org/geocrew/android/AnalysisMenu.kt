@@ -1,12 +1,67 @@
 package org.geocrew.android
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.AddLocation
+import androidx.compose.material.icons.rounded.Adjust
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BorderOuter
+import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.ChangeHistory
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.CompassCalibration
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.ControlPointDuplicate
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FormatColorFill
+import androidx.compose.material.icons.rounded.Functions
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Hexagon
+import androidx.compose.material.icons.rounded.Hiking
+import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Looks
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PanoramaFishEye
+import androidx.compose.material.icons.rounded.PinDrop
+import androidx.compose.material.icons.rounded.Polyline
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Rule
+import androidx.compose.material.icons.rounded.ScatterPlot
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.StackedBarChart
+import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.VerticalAlignCenter
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +79,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.FormLayer
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.Workspace
 
@@ -40,6 +95,65 @@ private val GROUP_ICONS: Map<String, ImageVector> = mapOf(
     AnalysisActions.GEOLOGY to Icons.Rounded.Explore,
 )
 
+/** Each tool's own icon, so that a tool is known by more than its name in the menu. */
+internal val TOOL_ICONS: Map<String, ImageVector> = mapOf(
+    AnalysisActions.BUFFER to Icons.Rounded.Adjust,
+    AnalysisActions.CLIP to Icons.Rounded.Crop,
+    AnalysisActions.ERASE to Icons.Rounded.RemoveCircleOutline,
+    AnalysisActions.INTERSECT to Icons.Rounded.Contrast,
+    AnalysisActions.UNION to Icons.Rounded.AllInclusive,
+    AnalysisActions.MERGE to Icons.Rounded.LibraryAdd,
+    AnalysisActions.LOCATION_JOIN to Icons.Rounded.AddLocation,
+    AnalysisActions.FIELD_JOIN to Icons.Rounded.Link,
+    AnalysisActions.SIMPLIFY to Icons.Rounded.Polyline,
+    AnalysisActions.SMOOTH to Icons.Rounded.Gesture,
+    AnalysisActions.DENSIFY to Icons.Rounded.LinearScale,
+    AnalysisActions.CENTRES to Icons.Rounded.FilterCenterFocus,
+    AnalysisActions.AREA_TO_LINE to Icons.Rounded.BorderOuter,
+    AnalysisActions.LINE_TO_AREA to Icons.Rounded.FormatColorFill,
+    AnalysisActions.POINTS_TO_LINE to Icons.Rounded.Timeline,
+    AnalysisActions.VERTICES to Icons.Rounded.ScatterPlot,
+    AnalysisActions.SPLIT_LINES to Icons.Rounded.ContentCut,
+    AnalysisActions.BOUNDS to Icons.Rounded.CropFree,
+    AnalysisActions.MOVE to Icons.Rounded.OpenWith,
+    AnalysisActions.THIESSEN to Icons.Rounded.Hexagon,
+    AnalysisActions.GRID to Icons.Rounded.GridOn,
+    AnalysisActions.SINGLE_PARTS to Icons.Rounded.Workspaces,
+    AnalysisActions.SPLIT_BY_FIELD to Icons.Rounded.AccountTree,
+    AnalysisActions.EXTRACT to Icons.Rounded.FilterAlt,
+    AnalysisActions.REPROJECT to Icons.Rounded.Public,
+    AnalysisActions.PARALLEL to Icons.Rounded.DragHandle,
+    AnalysisActions.POINTS_ALONG to Icons.Rounded.MoreHoriz,
+    AnalysisActions.CHAINAGE to Icons.Rounded.PinDrop,
+    AnalysisActions.SNAP to Icons.Rounded.VerticalAlignCenter,
+    AnalysisActions.CROSSINGS to Icons.Rounded.Shuffle,
+    AnalysisActions.PUSH to Icons.Rounded.NorthEast,
+    AnalysisActions.CHECK_GEOMETRY to Icons.Rounded.Spellcheck,
+    AnalysisActions.REPAIR_GEOMETRY to Icons.Rounded.Handyman,
+    AnalysisActions.FILL_HOLES to Icons.Rounded.RadioButtonChecked,
+    AnalysisActions.DROP_SMALL to Icons.Rounded.CleaningServices,
+    AnalysisActions.DEDUPE to Icons.Rounded.ControlPointDuplicate,
+    AnalysisActions.FIELD_STATS to Icons.Rounded.QueryStats,
+    AnalysisActions.SUMMARIZE to Icons.Rounded.Functions,
+    AnalysisActions.MEASURE to Icons.Rounded.SquareFoot,
+    AnalysisActions.NEAREST to Icons.Rounded.NearMe,
+    AnalysisActions.CLUSTER to Icons.Rounded.BubbleChart,
+    AnalysisActions.ELLIPSE to Icons.Rounded.PanoramaFishEye,
+    AnalysisActions.LINE_LENGTH to Icons.Rounded.Straighten,
+    AnalysisActions.CONTOUR to Icons.Rounded.Waves,
+    AnalysisActions.SAMPLE to Icons.Rounded.Colorize,
+    AnalysisActions.SLOPE to Icons.Rounded.ChangeHistory,
+    AnalysisActions.PROFILE to Icons.AutoMirrored.Rounded.ShowChart,
+    AnalysisActions.ZONAL to Icons.Rounded.StackedBarChart,
+    AnalysisActions.CLIMB to Icons.Rounded.Hiking,
+    AnalysisActions.RELIEF to Icons.Rounded.Landscape,
+    AnalysisActions.IDW to Icons.Rounded.Grain,
+    AnalysisActions.ROUTE to Icons.Rounded.Route,
+    AnalysisActions.APPARENT_DIP to Icons.Rounded.Architecture,
+    AnalysisActions.ATTITUDE_MEAN to Icons.Rounded.CompassCalibration,
+    AnalysisActions.FOLD_AXIS to Icons.Rounded.Looks,
+)
+
 /** The analysis tools by menu group, in the groups' order and the tools' own; a group with no tool is left out. */
 fun toolsByGroup(): List<Pair<String, List<ActionSpec>>> =
     AnalysisActions.GROUP_ORDER.mapNotNull { group ->
@@ -49,17 +163,16 @@ fun toolsByGroup(): List<Pair<String, List<ActionSpec>>> =
 /**
  * The analysis tools as the menu lists them: a group each of overlay,
  * shapes, checks, statistics, elevation and geology, in that order, each
- * tool under its group's icon; a group with no tool yet is left out. A tap
+ * tool under an icon of its own; a group with no tool yet is left out. A tap
  * on a tool [open]s it.
  */
 @Composable
 fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
     toolsByGroup().map { (group, specs) ->
-        val icon = GROUP_ICONS.getValue(group)
         MenuGroup(
             stringResource(ToolNames.GROUPS.getValue(group)),
-            icon,
-            specs.map { spec -> MenuTool(stringResource(ToolNames.TOOLS.getValue(spec.id)), icon) { open(spec) } },
+            GROUP_ICONS.getValue(group),
+            specs.map { spec -> MenuTool(stringResource(ToolNames.TOOLS.getValue(spec.id)), TOOL_ICONS.getValue(spec.id)) { open(spec) } },
         )
     }
 
