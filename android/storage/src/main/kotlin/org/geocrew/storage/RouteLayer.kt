@@ -13,13 +13,14 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Routes
 import org.geocrew.core.project.Shapes
 
 /**
  * Adds to [project] a new layer [name] of lines: the quickest way on foot
- * ([Routes.quickest]) over raster [raster] (a single band of heights in
+ * ([Routes]) over raster [raster] (a single band of heights in
  * metres, such as a DEM, its scale and offset applied) from each saved point
  * of [layer] (a multipoint by its first) to the next, in the layer's order,
  * through the middles of the pixels passed and ending on the points
@@ -34,7 +35,8 @@ import org.geocrew.core.project.Shapes
  * with no place (empty). Throws [NotPoints] for a layer with no points,
  * [NothingToMeasure] for fewer than two, [NotHeights] for a raster of
  * colours, [NoCrs] when either does not say where it is and [TooManyPixels]
- * past [MAX_ZONE_PIXELS] pixels to look at.
+ * past [MAX_ZONE_PIXELS] pixels to look at, or more than a third of the
+ * phone's memory for the app would hold.
  */
 fun routeLayer(project: Project, layer: String, raster: String, name: String): Made {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
@@ -82,9 +84,12 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
         val bottom = minOf(grid.height - 1, l1 + padL)
         val width = right - left + 1
         val count = width.toLong() * (bottom - topLine + 1)
-        if (count > MAX_ZONE_PIXELS) throw TooManyPixels(count)
-        val window = (topLine..bottom).flatMap { l -> (left..right).map { c -> c to l } }
-        val heights = pixelReads(found, grid, window)
+        // Looking for a way goes back and forth over all of the window, so it is all held, though read a block at a time.
+        if (count > MAX_ZONE_PIXELS || count * Routes.BYTES_A_PIXEL > Runtime.getRuntime().maxMemory() / 3) throw TooManyPixels(count)
+        val heights = DoubleArray(count.toInt()) { Double.NaN }
+        val runs = PixelRuns()
+        for (l in topLine..bottom) runs.add(0, l, left, right)
+        readRuns(found, grid, runs) { _, c, l, height -> heights[(l - topLine) * width + c - left] = height }
 
         // The pixels' size on the ground at the window's middle.
         val mc = (left + right) / 2
@@ -98,11 +103,12 @@ fun routeLayer(project: Project, layer: String, raster: String, name: String): M
         val dx = Geodesic.distance(at(0), at(1))
         val dy = Geodesic.distance(at(0), at(2))
 
+        val routes = Routes(heights, width, dx, dy)
         for (k in legs) {
             val a = cells[k - 1]
             val b = cells[k]
             if (a == null || b == null) { off++; continue }
-            val route = Routes.quickest(heights, width, dx, dy, (a.second - topLine) * width + a.first - left, (b.second - topLine) * width + b.first - left)
+            val route = routes.quickest((a.second - topLine) * width + a.first - left, (b.second - topLine) * width + b.first - left)
             if (route == null) { noData++; continue }
             val (path, minutes) = route
             var length = 0.0
