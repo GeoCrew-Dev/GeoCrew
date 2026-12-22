@@ -126,6 +126,24 @@ fun askUnrestricted(context: Context) {
     runCatching { context.startActivity(ask) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
 }
 
+/** Recording a GPS track, one at a time, as the map has it done ([TrackRecorder]). */
+interface TrackRecording {
+    /** The track there is, recording or paused; null when there is none. */
+    val track: StateFlow<Track?>
+
+    /** Starts recording a track that goes into project [projectId]; false when one is there already or it cannot start. */
+    fun start(projectId: String, projectName: String): Boolean
+
+    /** Stops recording; the track stays, to go on with or to save. */
+    fun pause()
+
+    /** Goes on recording a paused track; false when it cannot start. */
+    fun resume(): Boolean
+
+    /** Ends the track without keeping it: no more points, and its file is gone. */
+    fun discard()
+}
+
 /**
  * Records a GPS track, one at a time, through [TrackService]: a foreground
  * service of the location kind, so it goes on with the screen off and the app
@@ -134,7 +152,7 @@ fun askUnrestricted(context: Context) {
  * a phone turned off, keeps its points: the track comes back paused, and said
  * to be cut off ([Track.interrupted]).
  */
-class TrackRecorder(private val context: Context, private val minStep: () -> Double = { DEFAULT_TRACK_STEP.toDouble() }) {
+class TrackRecorder(private val context: Context, private val minStep: () -> Double = { DEFAULT_TRACK_STEP.toDouble() }) : TrackRecording {
     private val file = File(context.noBackupFilesDir, "track.csv")
 
     // There while the user means the track to record: one there when the app starts was cut off. Made before the track is read.
@@ -142,15 +160,13 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
     private val state = MutableStateFlow(read())
     private val finish = MutableStateFlow(false)
 
-    /** The track there is, recording or paused; null when there is none. */
-    val track: StateFlow<Track?> = state.asStateFlow()
+    override val track: StateFlow<Track?> = state.asStateFlow()
 
     /** The notification asked to end the track: the map asks where it goes, then takes the request ([finishTaken]). */
     val finishing: StateFlow<Boolean> = finish.asStateFlow()
 
-    /** Starts recording a track that goes into project [projectId]; false when one is there already or it cannot start. */
     @Synchronized
-    fun start(projectId: String, projectName: String): Boolean {
+    override fun start(projectId: String, projectName: String): Boolean {
         if (state.value != null) return false
         val now = System.currentTimeMillis()
         val written = runCatching {
@@ -167,17 +183,15 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         return true
     }
 
-    /** Stops recording; the track stays, to go on with or to save. */
     @Synchronized
-    fun pause() {
+    override fun pause() {
         context.stopService(Intent(context, TrackService::class.java))
         mark(false)
         state.value = state.value?.copy(recording = false, interrupted = false)
     }
 
-    /** Goes on recording a paused track; false when it cannot start. */
     @Synchronized
-    fun resume(): Boolean {
+    override fun resume(): Boolean {
         val track = state.value ?: return false
         if (track.recording) return true
         mark(true)
@@ -189,9 +203,8 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
         return false
     }
 
-    /** Ends the track without keeping it: no more points, and its file is gone. */
     @Synchronized
-    fun discard() {
+    override fun discard() {
         context.stopService(Intent(context, TrackService::class.java))
         file.delete()
         mark(false)
