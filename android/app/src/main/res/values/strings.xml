@@ -1333,6 +1333,7 @@
     <string name="tool_failed_not_given">Both a bearing and a distance are needed: type a number or pick a field for each</string>
     <string name="tool_failed_not_picked">A layer or a field still has to be picked</string>
     <string name="tool_failed_all_valid">The lines and areas that have a shape are all fine</string>
+    <string name="tool_failed_no_size">These lines and areas have all shrunk to a spot or a line, so they can\'t be repaired. Draw them again</string>
     <string name="tool_failed_no_holes">There\'s no hole to fill</string>
     <string name="tool_failed_no_small">No area is smaller than this</string>
     <string name="tool_failed_no_duplicates">No feature is the same as another</string>
@@ -1364,6 +1365,7 @@
     <string name="tool_left_out_off_raster">off the raster</string>
     <string name="tool_left_out_no_data">the raster has no value there</string>
     <string name="tool_left_out_one_limb">only one limb, so no hinge can be found</string>
+    <string name="tool_left_out_no_size">it had shrunk to a spot or a line and can\'t be repaired</string>
     <string name="tool_left_out_duplicate">it was the same as one before it</string>
     <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Use local conversion parameters where you need them exact.</string>
     <string name="analysis_extract">Extract features</string>

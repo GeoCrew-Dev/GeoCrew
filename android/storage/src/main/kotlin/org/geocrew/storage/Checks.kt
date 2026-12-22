@@ -11,6 +11,8 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
 
@@ -135,7 +137,9 @@ fun checkGeometryLayer(project: Project, layer: String, name: String): Made {
  * made valid (GDAL's make-valid: an area crossing itself becomes the areas
  * it bounds, a repeated vertex goes), valid ones as they are, with their
  * values, in the layer's CRS. Features with no geometry are left out and
- * counted. Refused ([NotLines]) for a layer of points.
+ * counted, and so is an area with no width or a line of one spot, which has
+ * nothing to be made of (why: no_size). Refused ([NotLines]) for a layer of
+ * points, and when all of it is of no size.
  */
 fun repairGeometryLayer(project: Project, layer: String, name: String): Made {
     val (own, kept, leftOut) = linesAndAreas(project, layer)
@@ -144,10 +148,28 @@ fun repairGeometryLayer(project: Project, layer: String, name: String): Made {
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
         gdal(makeValidArgs(work, made, "made"))
-        val added = VectorDataset.open(made.path, update = false, wal = false).use { takeMade(project, it, "made", name) }
-        return Made(added, leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
+        VectorDataset.open(made.path, update = false, wal = false).use { ds ->
+            val shrunk = shrunk(ds, "made", own.geometry)
+            if (shrunk == 0L) return Made(takeMade(project, ds, "made", name), leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
+            val area = "POLYGON" in own.geometry!!.uppercase()
+            val rows = packedFeatures(ds.features("made")).filter { f -> f.geometry == null || Shapes.kind(f.geometry) == if (area) Shapes.AREA else Shapes.LINE }
+            if (rows.isEmpty()) throw NothingToMeasure("nothing of $layer has any size", AnalysisActions.NO_SIZE)
+            val fields = project.target(layer).store.fields.filter { it.type != FieldType.OTHER }
+            val added = importRows(project, "MULTI" + own.geometry.uppercase().removePrefix("MULTI"), own.srs!!, fields, rows.map { Shapes.multi(it.geometry) to it.properties }, name)
+            return Made(added, leftOut + shrunk.toInt(), if (leftOut == 0) ToolResult.NO_SIZE else null)
+        }
     } finally {
         work.delete()
         made.delete()
     }
+}
+
+// How many geometries of layer [layer] of [ds] are no lines, or no areas, where [declared] says it is of those: an area with no
+// width made valid is a line, and a line of one spot a point, and neither goes in a layer of what it was.
+private fun shrunk(ds: VectorDataset, layer: String, declared: String?): Long {
+    val kind = listOf("POLYGON", "LINESTRING").firstOrNull { it in declared?.uppercase().orEmpty() } ?: return 0
+    val column = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${ProjectFormat.quote(layer)}").firstNotNullOfOrNull { it["column_name"] } ?: return 0
+    val g = ProjectFormat.identifier(column)
+    val sql = "SELECT COUNT(*) AS n FROM ${ProjectFormat.identifier(layer)} WHERE $g IS NOT NULL AND ST_GeometryType($g) NOT IN ('$kind', 'MULTI$kind')"
+    return rows(ds, sql).firstNotNullOfOrNull { it["n"]?.toDoubleOrNull() }?.toLong() ?: 0
 }

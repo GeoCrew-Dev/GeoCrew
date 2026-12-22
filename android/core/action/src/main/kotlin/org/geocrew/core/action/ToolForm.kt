@@ -157,6 +157,9 @@ data class ToolResult(
         /** Not copied: a teammate's, of whose features the team lets this member keep none. */
         const val TEAMMATE = "teammate"
 
+        /** Not repaired: a line of one spot or an area with no width. */
+        const val NO_SIZE = "no_size"
+
         /**
          * The result of a tool run with [params] that gave [output]: the
          * layer it names, or else the name it was asked to make, unless it
