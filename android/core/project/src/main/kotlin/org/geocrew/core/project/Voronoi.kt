@@ -1,5 +1,6 @@
 package org.geocrew.core.project
 
+import kotlin.math.hypot
 import kotlin.math.max
 import org.geocrew.core.project.Shapes.Xy
 
@@ -8,7 +9,7 @@ import org.geocrew.core.project.Shapes.Xy
  * point the area nearer to it than to any other, cut to a box round them all.
  */
 object Voronoi {
-    /** The most points the cells are worked out for: each is cut by every other. */
+    /** The most points the cells are worked out for: each has the others put in order of how far they are. */
     const val MAX_POINTS = 5000
 
     /**
@@ -58,10 +59,16 @@ object Voronoi {
             if (firstAt[p] != i) return@mapIndexed null
             var ring = listOf(Xy(box.minX, box.minY), Xy(box.maxX, box.minY), Xy(box.maxX, box.maxY), Xy(box.minX, box.maxY))
             // Nearest others first, so the cell shrinks fast and later cuts are short.
-            for (q in distinct.sortedBy { (it.x - p.x) * (it.x - p.x) + (it.y - p.y) * (it.y - p.y) }) {
+            val order = distinct.sortedBy { (it.x - p.x) * (it.x - p.x) + (it.y - p.y) * (it.y - p.y) }
+            var reach = Double.POSITIVE_INFINITY
+            for (q in order) {
                 if (q == p) continue
-                ring = nearer(ring, p, q)
-                if (ring.size < 3) break
+                // One more than twice as far off as the cell's farthest corner cuts nothing, nor do those after it.
+                if (hypot(q.x - p.x, q.y - p.y) > reach) break
+                val cut = nearer(ring, p, q)
+                if (cut.size < 3) { ring = cut; break }
+                reach = 2 * cut.maxOf { hypot(it.x - p.x, it.y - p.y) } * (1 + 1e-9)
+                ring = cut
             }
             if (ring.size < 3) null else ring + ring.first()
         }

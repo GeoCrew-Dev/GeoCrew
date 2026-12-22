@@ -14,12 +14,12 @@ import org.geocrew.core.project.Shapes.Xy
  * the best found so far is not measured at all.
  */
 class Nearest(geometries: List<JsonObject?>) {
-    private class Shape(val index: Int, val points: List<Xy>, val lines: List<List<Xy>>, val geometry: JsonObject?, val box: Box)
+    private class Shape(val index: Int, val points: List<Xy>, val lines: List<List<Xy>>, val areas: List<List<List<Xy>>>, val box: Box)
 
     private val shapes: List<Shape> = geometries.mapIndexedNotNull { i, g ->
         val box = Shapes.box(g) ?: return@mapIndexedNotNull null
         val areas = Shapes.areas(g)
-        Shape(i, Shapes.points(g), Shapes.lines(g) + areas.flatten(), if (areas.isEmpty()) null else g, box)
+        Shape(i, Shapes.points(g), Shapes.lines(g) + areas.flatten(), areas, box)
     }
 
     /** How many shapes were measured in full by the last [of]: for a test that the boxes spare the rest. */
@@ -31,8 +31,12 @@ class Nearest(geometries: List<JsonObject?>) {
         measured = 0
         var best: Shape? = null
         var bestDistance = Double.POSITIVE_INFINITY
-        for (s in shapes.sortedBy { boxDistance(p, it.box) }) {
-            if (boxDistance(p, s.box) > bestDistance) break
+        // The shape whose box is nearest goes first, so that most of the rest are seen to be farther by their box alone.
+        val far = DoubleArray(shapes.size) { boxDistance(p, shapes[it].box) }
+        val first = far.indices.minByOrNull { far[it] } ?: return null
+        for (k in sequenceOf(first) + far.indices.asSequence().filter { it != first }) {
+            if (far[k] > bestDistance) continue
+            val s = shapes[k]
             measured++
             val d = distance(p, s)
             if (d < bestDistance || d == bestDistance && best != null && s.index < best.index) {
@@ -44,7 +48,7 @@ class Nearest(geometries: List<JsonObject?>) {
     }
 
     private fun distance(p: Xy, s: Shape): Double {
-        if (s.geometry != null && Shapes.inArea(p, s.geometry, s.box)) return 0.0
+        if (Shapes.inAreas(p, s.areas, s.box)) return 0.0
         var d = Double.POSITIVE_INFINITY
         for (q in s.points) d = minOf(d, hypot(p.x - q.x, p.y - q.y))
         for (line in s.lines) {

@@ -17,11 +17,16 @@ object Crossings {
     /** The places [a] and [b] meet, in the order they come along [a]. */
     fun of(a: List<Xy>, b: List<Xy>): List<Xy> {
         val found = mutableListOf<Pair<Double, Xy>>()
-        val bBoxes = b.zipWithNext().map { (c, d) -> Box(min(c.x, d.x), min(c.y, d.y), max(c.x, d.x), max(c.y, d.y)) }
+        val whole = Shapes.box(b) ?: return emptyList()
+        val segments = b.zipWithNext()
+        val boxes = segments.map { (c, d) -> around(c, d) }
         a.zipWithNext().forEachIndexed { i, (p, q) ->
-            val box = Box(min(p.x, q.x), min(p.y, q.y), max(p.x, q.x), max(p.y, q.y))
-            b.zipWithNext().forEachIndexed { j, (c, d) ->
-                if (!box.meets(bBoxes[j])) return@forEachIndexed
+            val box = around(p, q)
+            // Most segments of a long line lie nowhere near the other line.
+            if (!box.meets(whole)) return@forEachIndexed
+            for (j in segments.indices) {
+                if (!box.meets(boxes[j])) continue
+                val (c, d) = segments[j]
                 for ((t, xy) in meet(p, q, c, d)) found += (i + t) to xy
             }
         }
@@ -30,6 +35,8 @@ object Crossings {
         for (xy in sorted) if (unique.none { close(it, xy) }) unique += xy
         return unique
     }
+
+    private fun around(a: Xy, b: Xy) = Box(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
 
     private fun close(a: Xy, b: Xy): Boolean {
         val tolerance = 1e-9 * max(1.0, max(max(abs(a.x), abs(a.y)), max(abs(b.x), abs(b.y))))
