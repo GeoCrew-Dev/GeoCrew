@@ -160,7 +160,8 @@ fun pointsToLineLayer(project: Project, layer: String, orderBy: String?, groupBy
     val chains = Vertices.chains(stops)
     val fields = if (groupBy != null) store.fields.filter { it.name == groupBy && it.type != FieldType.OTHER } else emptyList()
     val made = chains.filter { (_, line) -> line.size >= 2 }
-    val alone = chains.filter { (_, line) -> line.size < 2 }.sumOf { (group, _) -> stops.count { it.group == group } }
+    val inGroup = stops.groupingBy { it.group }.eachCount()
+    val alone = chains.filter { (_, line) -> line.size < 2 }.sumOf { (group, _) -> inGroup.getValue(group) }
     if (made.isEmpty()) throw NothingToMeasure("$layer has no two points to join", AnalysisActions.TOO_FEW)
     val rows = made.map { (group, line) ->
         val geometry = JsonObject(mapOf("type" to JsonPrimitive("LineString"), "coordinates" to JsonArray(line)))
@@ -256,7 +257,7 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
             val m = inMetres.getOrNull(j) ?: part
             val pieces = when (how) {
                 SPLIT_SEGMENTS -> Cuts.segments(part)
-                SPLIT_POINTS -> Cuts.at(part, m, marks.mapNotNull { (x, y) -> Cuts.nearest(m, x, y)?.takeIf { it.second <= within }?.first })
+                SPLIT_POINTS -> Cuts.at(part, m, Cuts.nearestOf(m, marks, within))
                 else -> Cuts.at(part, m, Cuts.every(m, metres, Limits.FEATURES) ?: throw TooManyVertices(Limits.FEATURES + 1))
             }
             for (piece in pieces) {
