@@ -130,6 +130,12 @@
     <string name="draw_add_vertex">加节点</string>
     <string name="style">样式</string>
     <string name="style_title">%1$s 的样式</string>
+    <string name="style_shape">点的形状</string>
+    <string name="shape_circle">圆</string>
+    <string name="shape_square">方块</string>
+    <string name="shape_triangle">三角</string>
+    <string name="shape_diamond">菱形</string>
+    <string name="shape_cross">十字</string>
     <string name="style_size">点大小</string>
     <string name="style_width">线宽</string>
     <string name="style_fill">填充</string>
