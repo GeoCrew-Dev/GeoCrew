@@ -87,6 +87,28 @@ object LayerFilters {
     }
 
     /**
+     * The fids of the saved features of layer [layer] that its filter lets
+     * through, all of them when it has none: as [saved], with no feature read,
+     * so that a layer too big to read gives them too.
+     */
+    fun savedFids(project: Project, layer: String): Set<Long> {
+        val expression = of(project, layer)
+        if (expression != null && missing(project, layer, expression) != null) throw BadFilter(layer)
+        return try {
+            project.data { ds -> fids(ds, layer, expression) }
+        } catch (e: Exception) {
+            if (expression == null) throw e
+            throw BadFilter(layer)
+        }
+    }
+
+    // The fids of [layer]'s rows that [expression] lets through. As (fid + 0): GDAL takes a column that is the table's fid
+    // for the feature id, under any name.
+    private fun fids(ds: VectorDataset, layer: String, expression: String?): Set<Long> =
+        rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)}" + if (expression == null) "" else " WHERE ($expression)")
+            .mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
+
+    /**
      * How many saved features of layer [layer] its filter lets through; null
      * when it has none. Counted by the query, with no feature read. Refused
      * ([BadFilter]) when the filter cannot be used.
@@ -115,12 +137,7 @@ object LayerFilters {
         if (missing(project, layer, expression) != null) return Shown(features, broken = true)
         val kept = try {
             project.data { ds ->
-                if (saved) {
-                    // As (fid + 0): GDAL takes a column that is the table's fid for the feature id, under any name.
-                    rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression)").mapNotNullTo(HashSet()) { it[FID]?.toDoubleOrNull()?.toLong() }
-                } else {
-                    picked(ds, project.target(layer).store.fields, features, expression)
-                }
+                if (saved) fids(ds, layer, expression) else picked(ds, project.target(layer).store.fields, features, expression)
             }
         } catch (e: Exception) {
             return Shown(features, broken = true)

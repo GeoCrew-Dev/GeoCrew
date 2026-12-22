@@ -150,6 +150,8 @@ data class LayerInfo(
     val shown: Boolean = visible,
     /** Its filter (ADR 0007), an SQLite expression; null for none. */
     val filter: String? = null,
+    /** Too big for this phone's memory: not on the map nor in a table. */
+    val tooBig: Boolean = false,
 )
 
 /** A group in the layer list (ADR 0017): its id, name, whether it is a vector layer, whether it shows, and its layers in order. */
@@ -422,6 +424,7 @@ fun LayersScreen(
                         fields = formFields(described),
                         unsent = described["unsent"] == JsonPrimitive(true),
                         modified = described["modified"] == JsonPrimitive(true),
+                        tooBig = described["too_big"] == JsonPrimitive(true),
                     )
                 }
                 else -> {
@@ -499,7 +502,9 @@ fun LayersScreen(
                 LayerRow(
                     title = layer.name,
                     marked = layer.modified,
+                    detailError = layer.tooBig,
                     detail = listOfNotNull(
+                        stringResource(R.string.layer_too_big).takeIf { layer.tooBig },
                         pluralStringResource(countOf(layer.geometry), layer.count, layer.count),
                         unsentText.takeIf { layer.unsent },
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
@@ -519,7 +524,7 @@ fun LayersScreen(
                         }
                         MoreMenu(
                             listOf(
-                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn) { onZoom(layer.name) },
+                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) },
                                 MoreItem(R.string.attribute_table, Icons.Rounded.TableChart) { onTable(layer.name) },
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },

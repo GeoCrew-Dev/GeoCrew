@@ -670,6 +670,25 @@ internal fun rowCount(ds: VectorDataset, layer: String): Long {
     return (row?.jsonObject?.get("properties")?.jsonObject?.get("n") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
 }
 
+/** How big a layer is: how many [features] it has and, of their geometries, about how many [vertices] (never fewer than there are). */
+internal data class Size(val features: Long, val vertices: Long) {
+    /** About what its features take in memory once read, in bytes: 1.5 KB a feature, its values and names, and 16 a vertex. */
+    val memory: Long get() = features * 1536 + vertices * 16
+}
+
+/** The [Size] of [layer] of [ds]: counted by the query, with no feature read. */
+internal fun sizeOf(ds: VectorDataset, layer: String): Size {
+    val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}").firstNotNullOfOrNull { it["column_name"] }
+    val bytes = if (geometry == null) {
+        0L
+    } else {
+        // SQLite takes the length from the row's header: the geometries themselves are not read.
+        rows(ds, "SELECT SUM(LENGTH(${ProjectFormat.identifier(geometry)})) AS n FROM ${ProjectFormat.identifier(layer)}").firstNotNullOfOrNull { it["n"]?.toDoubleOrNull() }?.toLong() ?: 0L
+    }
+    // A vertex takes 16 bytes or more (an x and a y), and what comes before a line's or an area's vertices some of them.
+    return Size(rowCount(ds, layer), bytes / 16)
+}
+
 /** How many daily snapshots a project keeps: a week of field days. */
 const val SNAPSHOTS_KEPT = 7
 
@@ -1713,6 +1732,9 @@ class Project internal constructor(
 
     /** How many features [layer] has in its file. */
     fun count(layer: String): Long = rowCount(dataset, layer)
+
+    /** How big layer [layer] is in its file. */
+    internal fun size(layer: String): Size = sizeOf(dataset, layer)
 
     /**
      * Whether layer [layer] (its id) has edits left in its journal: kept from a crash or a save cut short, they come back

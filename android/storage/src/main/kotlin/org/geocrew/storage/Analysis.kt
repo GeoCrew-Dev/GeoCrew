@@ -136,19 +136,11 @@ internal fun inMetres(project: Project, layer: String, name: String, step: Array
  * when it holds more than one layer may ([Limits]).
  */
 internal fun takeMade(project: Project, ds: VectorDataset, made: String, name: String): Project.Layer {
-    val count = rowCount(ds, made)
-    if (count > Limits.FEATURES) throw TooManyVertices(count)
-    val geometry = rows(ds, "SELECT column_name FROM gpkg_geometry_columns WHERE table_name = ${ProjectFormat.quote(made)}").firstNotNullOfOrNull { it["column_name"] }
-    if (geometry != null) {
-        // A vertex takes 16 bytes or more, and what comes before a line's or an area's vertices some of them.
-        val bytes = rows(ds, "SELECT SUM(LENGTH(${ProjectFormat.identifier(geometry)})) AS n FROM ${ProjectFormat.identifier(made)}").firstNotNullOfOrNull { it["n"]?.toDoubleOrNull() }?.toLong() ?: 0L
-        if (bytes / VERTEX_BYTES > Limits.VERTICES) throw TooManyVertices(bytes / VERTEX_BYTES)
-    }
+    val size = sizeOf(ds, made)
+    if (size.features > Limits.FEATURES) throw TooManyVertices(size.features)
+    if (size.vertices > Limits.VERTICES) throw TooManyVertices(size.vertices)
     return project.importLayer(ds, made, project.freeLayerName(name))
 }
-
-// What a vertex with no height takes in a GeoPackage: an x and a y.
-private const val VERTEX_BYTES = 16
 
 /**
  * The features of [layer] a tool works on: the saved ones that its filter
