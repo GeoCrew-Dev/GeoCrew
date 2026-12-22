@@ -18,6 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Feature
+import org.geocrew.core.project.KmlLinks
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
@@ -30,7 +31,8 @@ import org.xmlpull.v1.XmlPullParserException
  * path that is absolute or goes up with `..` is not followed. Unpacking keeps
  * file.unzip's rules: at most [MAX_ENTRIES] entries, [RESERVE] bytes of the
  * storage left free, counted as the bytes are written, and nothing written
- * under a name from the KMZ.
+ * under a name from the KMZ. A KMZ whose KML only links to others it holds
+ * is read through all of them.
  */
 internal object KmzPhotos {
     const val MAX_ENTRIES = 20_000
@@ -69,23 +71,98 @@ internal object KmzPhotos {
         }
     }
 
+    /** A KML taken out of a KMZ: its entry there, and the file it is in now. */
+    class Unpacked(val entry: ZipEntry, val file: File)
+
     /**
-     * [block] with [file] open, its main KML's entry, that KML taken out to a
-     * folder of its own (named as the KMZ, as a layer named after its file is
-     * to be), and the folder, which is gone afterwards. Throws [NoKml], or an
-     * [IOException] when the KMZ cannot be read or there is no room.
+     * The KMLs read from a KMZ, the main one first and then those its
+     * NetworkLinks lead to within the KMZ ([KmlLinks]); how many links lead to
+     * the web, which are not fetched, and how many to what could not be read.
      */
-    inline fun <T> withKml(file: File, block: (ZipFile, ZipEntry, File, File) -> T): T {
+    class Kmls(val all: List<Unpacked>, val onWeb: Int, val leftOut: Int)
+
+    /**
+     * [block] with [file] open, its KMLs taken out to a folder of their own,
+     * and that folder, which is gone afterwards. They are unpacked one after
+     * the other with all of them kept until the end, so [RESERVE] is left free
+     * by all of them together. Throws [NoKml], or an [IOException] when the KMZ
+     * cannot be read or there is no room for its main KML.
+     */
+    inline fun <T> withKmls(file: File, block: (ZipFile, Kmls, File) -> T): T {
         val scratch = File.createTempFile("geocrew-kmz", "").also { it.delete(); it.mkdirs() }
         try {
-            return open(file).use { zip ->
-                val kml = mainKml(zip) ?: throw NoKml("${file.name} holds no KML")
-                val out = File(scratch, file.nameWithoutExtension + ".kml")
-                if (!extract(zip, kml, out)) throw IOException("there is no room to unpack ${file.name}")
-                block(zip, kml, out, scratch)
-            }
+            return open(file).use { zip -> block(zip, takeOut(file, zip, scratch), scratch) }
         } finally {
             scratch.deleteRecursively()
+        }
+    }
+
+    fun takeOut(file: File, zip: ZipFile, scratch: File): Kmls {
+        val main = mainKml(zip) ?: throw NoKml("${file.name} holds no KML")
+        val byLowerCase = namesOf(zip)
+        val taken = LinkedHashMap<String, Unpacked>()
+        val found = KmlLinks.follow(
+            main.name,
+            target = { from, link ->
+                val written = link.trim()
+                val path = resolve(from, written)
+                when {
+                    path != null -> entry(zip, path, byLowerCase)?.takeIf { it.name.endsWith(".kml", ignoreCase = true) }
+                        ?.let { KmlLinks.Target.Inside(it.name) } ?: KmlLinks.Target.Nowhere(path)
+                    SCHEME.containsMatchIn(written) && !written.startsWith("file:", ignoreCase = true) -> KmlLinks.Target.Web(written)
+                    else -> KmlLinks.Target.Nowhere(written)
+                }
+            },
+            read = { path ->
+                val entry = if (path == main.name) main else zip.getEntry(path)
+                val out = File(scratch, "${taken.size}.kml")
+                // What a linked KML cannot give does not keep the others from coming; the main one's trouble is the KMZ's.
+                val fits = try {
+                    extract(zip, entry, out)
+                } catch (e: IOException) {
+                    if (entry === main) throw e
+                    false
+                }
+                if (!fits) {
+                    if (entry === main) throw IOException("there is no room to unpack ${file.name}")
+                    null
+                } else {
+                    taken[path] = Unpacked(entry, out)
+                    out.inputStream().use(::linksIn)
+                }
+            },
+        )
+        val files = found?.files.orEmpty()
+        return Kmls(files.map(taken::getValue), found?.onWeb ?: 0, found?.leftOut ?: 0)
+    }
+
+    /** Where the NetworkLinks of the KML in [input] lead, as written there; those before the place where it stops being XML, if it does. */
+    fun linksIn(input: InputStream): List<String> {
+        val found = ArrayList<String>()
+        try {
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(input, null)
+            var depth = -1 // the NetworkLink's, while in one
+            var link = -1 // its Link's (Url's, in KML 2.0): an icon of its style has an href too
+            while (true) {
+                when (parser.next()) {
+                    XmlPullParser.END_DOCUMENT -> return found
+                    XmlPullParser.START_TAG -> {
+                        val tag = parser.name.substringAfter(':')
+                        when {
+                            depth < 0 -> if (tag == "NetworkLink") depth = parser.depth
+                            parser.depth == depth + 1 -> link = if (tag == "Link" || tag == "Url") parser.depth else -1
+                            link >= 0 && tag == "href" -> text(parser).trim().takeIf { it.isNotEmpty() }?.let { found += it }
+                        }
+                    }
+                    XmlPullParser.END_TAG -> if (parser.depth == depth) depth = -1
+                }
+            }
+        } catch (e: XmlPullParserException) {
+            return found
+        } catch (e: IOException) {
+            return found // the end came before its time
         }
     }
 
@@ -97,6 +174,9 @@ internal object KmzPhotos {
     } catch (e: IOException) {
         emptyList()
     }
+
+    /** Whether the KMZ [file] has a KML in it. */
+    fun holdsKml(file: File): Boolean = open(file).use { mainKml(it) != null }
 
     /** The KMZ's KML: doc.kml at the top, as readers look for it, or else the first KML in it. */
     fun mainKml(zip: ZipFile): ZipEntry? =
@@ -225,6 +305,10 @@ internal object KmzPhotos {
 
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
+    /** The files in [zip] by their names in lower case; none of a zip with more than [MAX_ENTRIES]. */
+    fun namesOf(zip: ZipFile): Map<String, ZipEntry> =
+        if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase() }
+
     /** [path]'s entry in [zip]: as written, with %20 and the like decoded, or in another case. */
     fun entry(zip: ZipFile, path: String, byLowerCase: Map<String, ZipEntry>): ZipEntry? {
         val decoded = runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrNull()
@@ -242,7 +326,7 @@ internal object KmzPhotos {
      */
     fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File): Counts {
         val store = project.target(layer).store
-        val byLowerCase = if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase() }
+        val byLowerCase = namesOf(zip)
         var taken = 0
         var leftOut = 0
         for ((fid, mark) in marks.match(store.features().sortedBy { it.fid })) {
