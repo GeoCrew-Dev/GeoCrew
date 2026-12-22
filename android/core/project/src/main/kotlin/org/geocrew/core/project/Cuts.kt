@@ -85,6 +85,28 @@ object Cuts {
         return best
     }
 
+    /**
+     * How far along [metric] each of [points] comes nearest it, of those that
+     * lie within [within] metres of it. A point out of reach of the box round
+     * the line, as nearly all are of a layer's many lines, is passed over at
+     * once.
+     */
+    fun nearestOf(metric: List<DoubleArray>, points: List<Pair<Double, Double>>, within: Double): List<Double> {
+        if (metric.isEmpty()) return emptyList()
+        // A hair wider than it need be, for the rounding of a point just at the distance.
+        val reach = within * (1 + 1e-9) + EPSILON
+        val west = metric.minOf { it[0] } - reach
+        val east = metric.maxOf { it[0] } + reach
+        val south = metric.minOf { it[1] } - reach
+        val north = metric.maxOf { it[1] } + reach
+        val out = ArrayList<Double>()
+        for ((x, y) in points) {
+            if (x < west || x > east || y < south || y > north) continue
+            nearest(metric, x, y)?.takeIf { it.second <= within }?.let { out += it.first }
+        }
+        return out
+    }
+
     /** [own] as one piece for each segment, segments of no length left out. */
     fun segments(own: List<DoubleArray>): List<List<DoubleArray>> =
         (0 until own.size - 1).filter { !same(own[it], own[it + 1]) }.map { listOf(own[it], own[it + 1]) }
