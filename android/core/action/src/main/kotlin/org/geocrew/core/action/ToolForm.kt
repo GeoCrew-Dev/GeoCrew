@@ -177,7 +177,10 @@ data class FormField(val name: String, val number: Boolean)
  * - "x-layer": a layer of the project, one of point, line, area, vector (any
  *   of the three), line_or_area or dem;
  * - "x-field-of": a field of the layer that the named parameter is, with
- *   "x-field-type" number or text to take only those;
+ *   "x-field-type" number or text to take only those, and "x-field-names" the
+ *   names (in lower case) it usually has: a required one opens on a field of
+ *   such a name, and is left for the user when the layer has none, where any
+ *   other field would give a wrong answer that looks right;
  * - "x-unit": the unit of a number, m, m2 (square metres) or deg;
  * - "x-crs": true for a CRS, as GDAL reads one (EPSG:4547, WKT, a PROJ string).
  *
@@ -194,8 +197,14 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
     /** A layer of one of [kind]'s shapes (x-layer). */
     data class LayerSlot(override val name: String, override val required: Boolean, val kind: String) : Slot
 
-    /** A field of the layer that slot [of] holds; only number or text fields with [type]. */
-    data class FieldSlot(override val name: String, override val required: Boolean, val of: String, val type: String?) : Slot
+    /** A field of the layer that slot [of] holds; only number or text fields with [type]; usually one of [names]. */
+    data class FieldSlot(
+        override val name: String,
+        override val required: Boolean,
+        val of: String,
+        val type: String?,
+        val names: List<String> = emptyList(),
+    ) : Slot
 
     /** One of [options] (enum), each as the action takes it. */
     data class ChoiceSlot(override val name: String, override val required: Boolean, val options: List<JsonPrimitive>) : Slot
@@ -233,7 +242,10 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
     private fun slotOf(name: String, s: JsonObject, required: Boolean): Slot {
         val type = s.text("type")
         s.text("x-layer")?.let { return LayerSlot(name, required, it) }
-        s.text("x-field-of")?.let { return FieldSlot(name, required, it, s.text("x-field-type")) }
+        s.text("x-field-of")?.let { 
+            val names = (s["x-field-names"] as? JsonArray).orEmpty().mapNotNull { n -> (n as? JsonPrimitive)?.contentOrNull }
+            return FieldSlot(name, required, it, s.text("x-field-type"), names)
+        }
         if ((s["x-crs"] as? JsonPrimitive)?.booleanOrNull == true) return CrsSlot(name, required)
         (s["enum"] as? JsonArray)?.let { values -> return ChoiceSlot(name, required, values.mapNotNull { it as? JsonPrimitive }) }
         return when (type) {
@@ -264,8 +276,8 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
 
     /**
      * The form as it opens: each slot's default, a required layer the first
-     * that fits, a required field the first of its layer's, a required choice
-     * its first option, a switch off.
+     * that fits, a required field the first of its layer's (or of its usual
+     * names), a required choice its first option, a switch off.
      */
     fun start(): Map<String, String> {
         val values = LinkedHashMap<String, String>()
@@ -286,7 +298,8 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
 
     /**
      * [values] once its layers are as they are: a field no longer of its
-     * layer's goes, and a required one takes the layer's first.
+     * layer's goes, and a required one takes the layer's first, or the first of
+     * its usual names and nothing without one.
      */
     fun change(values: Map<String, String>): Map<String, String> {
         val out = LinkedHashMap(values)
@@ -294,7 +307,11 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>) {
             val offered = fieldsFor(slot, out)
             val now = out[slot.name]
             if (now == null || now !in offered) {
-                val first = if (slot.required) offered.firstOrNull() else null
+                val first = when {
+                    !slot.required -> null
+                    slot.names.isEmpty() -> offered.firstOrNull()
+                    else -> offered.firstOrNull { it.trim().lowercase() in slot.names }
+                }
                 if (first == null) out.remove(slot.name) else out[slot.name] = first
             }
         }

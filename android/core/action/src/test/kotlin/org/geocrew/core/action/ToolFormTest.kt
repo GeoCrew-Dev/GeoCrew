@@ -118,6 +118,22 @@ class ToolFormTest {
     }
 
     @Test
+    fun aFieldKnownByItsNameIsNeverAnotherOne() {
+        fun opens(names: String) = ToolForm(
+            spec(
+                """{"type": "object", "required": ["layer", "by"], "properties": {"layer": {"type": "string", "x-layer": "point"},
+                "by": {"type": "string", "x-field-of": "layer", "x-field-type": "number", "x-field-names": $names}}}""",
+            ),
+            layers,
+        ).let { it to it.start() }
+        assertEquals("深度", opens("""["depth", "深度"]""").second["by"], "not 高程, which comes first")
+        val (form, start) = opens("""["倾角", "点名"]""")
+        assertNull(start["by"], "no number field of that name: the user picks")
+        assertEquals(Problem.MISSING, form.problem(form.slots[1], start))
+        assertEquals("高程", form.change(start + ("by" to "高程"))["by"], "what the user picked stays")
+    }
+
+    @Test
     fun aNumberIsOnlyOneWrittenAsANumberAndWithinItsLimits() {
         val form = ToolForm(buffer, layers)
         val metres = form.slots[1]

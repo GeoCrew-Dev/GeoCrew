@@ -209,7 +209,14 @@ private fun ToolSlot(
             singleLine = true,
             isError = problem != null,
             supportingText = problem?.let { { Text(problemText(it, slot)) } },
-            keyboardOptions = KeyboardOptions(keyboardType = if (slot.whole) KeyboardType.Number else KeyboardType.Decimal),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = when {
+                    // The number pads of some phones have no minus sign.
+                    (slot.minimum ?: slot.above ?: -1.0) < 0 -> KeyboardType.Text
+                    slot.whole -> KeyboardType.Number
+                    else -> KeyboardType.Decimal
+                },
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         is ToolForm.SwitchSlot -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
