@@ -564,6 +564,7 @@
     <string name="field_rename">字段改名</string>
     <string name="field_delete_title">删除字段「%1$s」？</string>
     <string name="field_delete_body">所有要素的这个字段的值都会删掉，不能撤销。</string>
+    <string name="field_delete_filter">图层的筛选条件用到了这个字段，会一起清掉，要素全部显示。</string>
     <string name="save_first_rename_body">字段改名要先保存修改，保存后不能撤销。</string>
     <string name="save_first_delete_body">删除字段要先保存修改，保存后不能撤销。</string>
     <string name="save_and_rename">保存并改名</string>
@@ -1424,6 +1425,8 @@
     <string name="layer_filter_clear">清除筛选</string>
     <string name="layer_filter_shown">筛选：%1$s</string>
     <string name="layer_filter_broken">筛选条件用不了（可能是字段改了名或删了），现在全部显示。</string>
+    <string name="filter_field_unsure">“%1$s”的筛选条件里可能用到了改名的字段，看一下</string>
+    <string name="filter_field_cleared">“%1$s”的筛选条件用到的字段被删了，筛选已清掉</string>
     <string name="filter_equals">等于</string>
     <string name="filter_not_equals">不等于</string>
     <string name="filter_contains">包含</string>

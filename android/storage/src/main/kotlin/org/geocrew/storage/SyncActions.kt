@@ -871,15 +871,17 @@ class SyncActions(
         val done = remote {
             val sync = ProjectSync(project, SyncClient(transport(account.server, account.pin)), account, changing(ended))
             sync.changeField(layer, field, to)
-            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", to ?: field) }, endsUndo = ended.distinct())
+            ActionResult.Done(buildJsonObject { put("layer", layer); put("field", to ?: field); filters(sync.filtersUnsure, sync.filtersCleared) }, endsUndo = ended.distinct())
         }
         // Stale: the layer came in as the team has it now, editing having stopped for it.
         return if (done is ActionResult.Failed) done.copy(endsUndo = ended.distinct()) else done
     }
 
-    // The fields of this phone's that sync gave other names, the team having theirs (protocol v1 7.4), to tell the user.
-    private fun JsonObjectBuilder.renamed(sync: ProjectSync) = putJsonArray("renamed") {
-        for (r in sync.renamed) add(buildJsonObject { put("layer", r.layer); put("from", r.from); put("to", r.to) })
+    // The fields of this phone's that sync gave other names, the team having theirs (protocol v1 7.4), and the filters
+    // that a change of fields touched, to tell the user.
+    private fun JsonObjectBuilder.renamed(sync: ProjectSync) {
+        putJsonArray("renamed") { for (r in sync.renamed) add(buildJsonObject { put("layer", r.layer); put("from", r.from); put("to", r.to) }) }
+        filters(sync.filtersUnsure, sync.filtersCleared)
     }
 
     /**

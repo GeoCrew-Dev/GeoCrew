@@ -2,9 +2,12 @@ package org.geocrew.storage
 
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
@@ -211,4 +214,14 @@ object LayerFilters {
     // SQLite takes at most 500 terms in a compound SELECT, and a statement of at most a million bytes.
     private const val BATCH_ROWS = 400
     private const val BATCH_CHARS = 400_000
+}
+
+/**
+ * What a change of fields did to filters, in an action's result: the layers
+ * whose filter may use a renamed field without double quotes ([unsure], left
+ * as it was) and those whose filter used a deleted one ([cleared]).
+ */
+internal fun JsonObjectBuilder.filters(unsure: Collection<String>, cleared: Collection<String>) {
+    if (unsure.isNotEmpty()) putJsonArray("filters_unsure") { unsure.forEach { add(it) } }
+    if (cleared.isNotEmpty()) putJsonArray("filters_cleared") { cleared.forEach { add(it) } }
 }
