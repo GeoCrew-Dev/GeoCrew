@@ -230,15 +230,15 @@ fun MapScreen(
     // The features by their ids on the map ("layer index/fid"), with their exact coordinates, for snapping to.
     val featuresById by remember {
         derivedStateOf {
-            buildMap {
-                layers.forEachIndexed { index, l ->
-                    for (f in (collections[l.name()]?.get("features") as? JsonArray).orEmpty()) {
-                        val o = f as? JsonObject ?: continue
-                        val fid = (o["id"] as? JsonPrimitive)?.contentOrNull ?: continue
-                        put("$index/$fid", o)
-                    }
+            val found = HashMap<String, JsonObject>()
+            layers.forEachIndexed { index, l ->
+                for (f in (collections[l.name()]?.get("features") as? JsonArray).orEmpty()) {
+                    val o = f as? JsonObject ?: continue
+                    val fid = (o["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+                    found["$index/$fid"] = o
                 }
             }
+            Held(found)
         }
     }
     // The features to snap to: those of the layers the user took out of snapping are left out.
@@ -471,13 +471,22 @@ fun MapScreen(
         return found
     }
 
+    // The layers read again after a step: one that did not change since it was read (its revision) only says so, and what
+    // is held of it stays.
     suspend fun reload() {
+        val before = collections
         val loaded = LinkedHashMap<String, JsonObject>()
         val big = HashSet<String>()
         for (name in layers.mapNotNull { it.name() }) {
             // In longitude and latitude, as the map wants, whatever CRS the layer is in.
-            when (val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", Crs.LONGITUDE_LATITUDE); put("filtered", true) })) {
-                is Outcome.Done -> loaded[name] = read.output.jsonObject
+            val params = buildJsonObject {
+                put("layer", name)
+                put("srs", Crs.LONGITUDE_LATITUDE)
+                put("filtered", true)
+                before[name]?.text("revision")?.let { put("revision", it) }
+            }
+            when (val read = graph.invoke(Workspace.FEATURES, params)) {
+                is Outcome.Done -> loaded[name] = Workspace.current(before[name], read.output.jsonObject)
                 // Said on its row in the layer list, not at every step.
                 is Outcome.Failed -> {
                     if (read.code == Workspace.TOO_BIG) big.add(name) else failure = texts.of(read)
@@ -487,7 +496,7 @@ fun MapScreen(
         }
         editors = if (editorsShown && linked) loadEditors(loaded.keys) else emptyMap()
         conflicts = if (linked) loadConflicts() else emptyMap()
-        collections = loaded
+        collections = heldNow(collections, loaded)
         tooBig = big
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
     }

@@ -1017,10 +1017,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     companion object {
         /**
          * A layer as layer.features gave it now ([given]), to one who held it as
-         * [held] and said so by its revision: whole again when it is unchanged.
+         * [held] and said so by its revision: whole again when it is unchanged,
+         * and [held] itself when nothing else about it changed either.
          */
-        fun current(held: JsonObject?, given: JsonObject): JsonObject =
-            if (held != null && given["unchanged"] == JsonPrimitive(true)) JsonObject(held + (given - "unchanged")) else given
+        fun current(held: JsonObject?, given: JsonObject): JsonObject {
+            if (held == null || given["unchanged"] != JsonPrimitive(true)) return given
+            val state = given - "unchanged"
+            return if (state.all { (key, value) -> held[key] == value }) held else JsonObject(held + state)
+        }
 
         private val CALLS = AtomicLong()
 
