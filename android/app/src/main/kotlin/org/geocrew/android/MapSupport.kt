@@ -158,8 +158,10 @@ internal fun fieldNames(collection: JsonObject?): List<String> =
  * a template gave it in the project's language: 点名 for points, 名称 for lines,
  * areas and tracks, Name in English.
  */
-internal fun nameField(collection: JsonObject?): String? {
-    val names = fieldNames(collection)
+internal fun nameField(collection: JsonObject?): String? = nameField(fieldNames(collection))
+
+/** The field of [names] that names a layer's features. */
+internal fun nameField(names: List<String>): String? {
     return Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, names) } ?: names.firstOrNull { it in EARLIER_NAME_FIELDS }
 }
 

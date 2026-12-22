@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -33,42 +32,41 @@ class LayerStyleTest {
         assertEquals(11, styleOf(JsonObject(mapOf("style" to closer.json())), Color.Blue).labelZoom)
     }
 
-    private fun features(vararg rocks: String?): JsonArray = Json.parseToJsonElement(
-        rocks.joinToString(",", "[", "]") { r -> """{"type": "Feature", "properties": {"rock": ${r?.let { "\"$it\"" } ?: "null"}}}""" },
-    ).jsonArray
-
     private fun properties(rock: String): JsonObject = Json.parseToJsonElement("""{"rock": "$rock"}""").jsonObject
 
     @Test
     fun eachValueGetsAClassInNaturalOrder() {
-        val classes = classesFor(fieldValues(features("砂岩", "灰岩", "砂岩", null, " ", "层10", "层2"), "rock"), emptyList())
+        val classes = classesFor(listOf("砂岩", "灰岩", "层10", "层2"), emptyList())
         val values = classes.map { it.value }
-        assertEquals(setOf("层2", "层10", "灰岩", "砂岩"), values.toSet(), "blank and missing values are left to the layer's colour")
-        assertEquals(4, values.size, "each value once")
-        assert(values.indexOf("层2") < values.indexOf("层10")) { "numbers in natural order" }
+        assertEquals(listOf("层2", "层10", "灰岩", "砂岩"), values, "in natural order, whichever is commonest")
         assertEquals(4, classes.map { it.color }.toSet().size, "each its own colour")
     }
 
     @Test
-    fun aFieldsValuesAreReadOnceEachInNaturalOrder() {
-        assertEquals(listOf("层2", "层10", "灰岩", "砂岩"), fieldValues(features("砂岩", "层10", null, "灰岩", " ", "层2", "砂岩"), "rock"))
-        assertEquals(emptyList<String>(), fieldValues(features("砂岩"), "lithology"), "a field no feature has")
+    fun theValuesOfAFieldAreReadAsTheLayerGivesThem() {
+        val out = Json.parseToJsonElement("""{"layer": "点", "field": "rock", "values": [{"value": "砂岩", "count": 9}, {"value": "012", "count": 2}], "distinct": 250}""").jsonObject
+        assertEquals(ValuesFound(listOf("砂岩", "012"), 250), valuesFound(out))
+        assertEquals(ValuesFound(emptyList(), 0), valuesFound(JsonObject(emptyMap())), "nothing read")
     }
 
     @Test
     fun valuesPastTheMostGoToOtherAndAreCounted() {
-        val many = features(*Array(MAX_CLASSES + 3) { "层$it" }, null, " ")
-        val values = fieldValues(many, "rock")
-        val classes = classesFor(values, emptyList())
+        // The commonest first, one past the most, of 250 in all: the last goes without, though its name sorts first.
+        val found = ValuesFound(List(MAX_CLASSES) { "层$it" } + "层", 250)
+        val classes = classesFor(found.commonest, emptyList())
         assertEquals(MAX_CLASSES, classes.size)
-        assertEquals(3, valuesLeftOut(values, classes), "blank and missing values are not counted")
-        assertEquals(0, valuesLeftOut(fieldValues(features("砂岩", "砂岩"), "rock"), classesFor(fieldValues(features("砂岩"), "rock"), emptyList())))
+        assertEquals(false, classes.any { it.value == "层" })
+        assertEquals(150, valuesLeftOut(found, classes))
+        assertEquals(1, valuesLeftOut(found.copy(distinct = 101), classes))
+        assertEquals(0, valuesLeftOut(ValuesFound(listOf("砂岩"), 1), classesFor(listOf("砂岩"), emptyList())))
+        // A class kept for a value no feature has any more takes nothing off what is left out, as long as all are listed.
+        assertEquals(1, valuesLeftOut(ValuesFound(listOf("砂岩", "灰岩"), 2), listOf(StyleClass("没有了", Color.Black), StyleClass("砂岩", Color.Black))))
     }
 
     @Test
     fun keptClassesStayAsTheyWereAndNewValuesFollow() {
         val kept = listOf(StyleClass("灰岩", Color.Black))
-        val classes = classesFor(fieldValues(features("砂岩", "灰岩"), "rock"), kept)
+        val classes = classesFor(listOf("砂岩", "灰岩"), kept)
         assertEquals(listOf("灰岩", "砂岩"), classes.map { it.value })
         assertEquals(Color.Black, classes.first().color)
     }
