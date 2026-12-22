@@ -6,6 +6,8 @@ import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -24,6 +26,9 @@ enum class Received {
     LATER,
 }
 
+// The part files being written: a download of a file already on its way writes one of its own.
+private val writing = ConcurrentHashMap.newKeySet<String>()
+
 // Thrown into the download when its time is up, for receiveFile to tell from a network failure.
 private class TimeUp : IOException("time ran out")
 
@@ -31,7 +36,9 @@ private class TimeUp : IOException("time ran out")
  * Fetches file [sha256] of [workspace] into [target] (protocol v1 9.2), by way
  * of a part file next to it, so a download cut short goes on from where it
  * stopped the next time; the file takes its place only once its hash is
- * right. A file already there is not fetched again. Once the clock ([now])
+ * right. A file already there is not fetched again. Fetched twice at once
+ * (the list and the viewer ask for the same photo), the second comes apart
+ * from the first, whole. Once the clock ([now])
  * passes [until] it stops, keeping what came (a big file must not hold the
  * phone up for long). Network failures and other refusals are thrown.
  */
@@ -45,7 +52,16 @@ fun SyncClient.receiveFile(
 ): Received {
     if (target.isFile) return Received.DONE
     target.parentFile?.mkdirs()
-    val part = File(target.path + ".part")
+    val usual = File(target.path + ".part")
+    val part = if (writing.add(usual.path)) usual else File(target.absoluteFile.parentFile, ".part-" + UUID.randomUUID())
+    try {
+        return receive(workspace, token, sha256, target, part, until, now)
+    } finally {
+        if (part == usual) writing.remove(usual.path) else part.delete()
+    }
+}
+
+private fun SyncClient.receive(workspace: String, token: String, sha256: String, target: File, part: File, until: Long, now: () -> Long): Received {
     try {
         fetchFile(workspace, token, sha256, if (part.isFile) part.length() else 0) { whole ->
             object : FilterOutputStream(FileOutputStream(part, !whole)) {
@@ -76,7 +92,10 @@ fun SyncClient.receiveFile(
         part.delete()
         return Received.BROKEN
     }
-    if (!part.renameTo(target) && !target.isFile) throw IOException("cannot keep ${target.name}")
+    if (!part.renameTo(target)) {
+        if (!target.isFile) throw IOException("cannot keep ${target.name}")
+        part.delete() // the same file, put in place by another download of it meanwhile
+    }
     return Received.DONE
 }
 
