@@ -6,16 +6,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.PixelRuns
 import org.geocrew.core.project.Pixels
 import org.geocrew.core.project.Shapes
 
-/** The most pixels a run of statistics in areas reads, over all the areas of a layer. */
-const val MAX_ZONE_PIXELS = 50_000
+/** The most pixels a run of statistics in areas reads, over all the areas of a layer: read a block at a time, never held all at once. */
+const val MAX_ZONE_PIXELS = 4_000_000
 
-// The most pixels looked at to find those inside the areas: the boxes they reach on the raster.
-private const val MAX_ZONE_CELLS = 2_000_000L
-
-/** A failure: the areas cover more than [MAX_ZONE_PIXELS] pixels of the raster ([pixels], or the pixels of their boxes). */
+/** A failure: the tool would go through more than [MAX_ZONE_PIXELS] pixels of the raster ([pixels], or as many as it had counted). */
 class TooManyPixels(val pixels: Long) : Exception("$pixels pixels, more than $MAX_ZONE_PIXELS")
 
 /**
@@ -52,15 +50,26 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     }
     val grid = rasterGrid(found)
 
-    // The areas on the raster's grid: the pixels whose middles they hold, looked for in the boxes they reach.
-    val moved = Crs.transform(areas.map { it.geometry }, srs, grid.wkt).map { Shapes.areas(it) }
-    val cells = moved.sumOf { Pixels.boxCells(grid.transform, grid.width, grid.height, it) }
-    if (cells > MAX_ZONE_CELLS) throw TooManyPixels(cells)
-    val pixels = moved.map { Pixels.within(grid.transform, grid.width, grid.height, it) }
-    val total = pixels.sumOf { it.size.toLong() }
-    if (total > MAX_ZONE_PIXELS) throw TooManyPixels(total)
-    val needed = pixels.flatten().distinct()
-    val read = needed.zip(pixelReads(found, grid, needed)).toMap()
+    // The pixels whose middles each area holds, on the raster's grid, and their figures as they are read.
+    val runs = PixelRuns()
+    Crs.transform(areas.map { it.geometry }, srs, grid.wkt).forEachIndexed { i, moved ->
+        Pixels.within(grid.transform, grid.width, grid.height, Shapes.areas(moved)) { line, from, to ->
+            runs.add(i, line, from, to)
+            if (runs.size > MAX_ZONE_PIXELS) throw TooManyPixels(runs.size)
+        }
+    }
+    val counted = IntArray(areas.size)
+    val lowest = DoubleArray(areas.size) { Double.POSITIVE_INFINITY }
+    val highest = DoubleArray(areas.size) { Double.NEGATIVE_INFINITY }
+    val sums = DoubleArray(areas.size)
+    readRuns(found, grid, runs) { i, _, _, value ->
+        if (!value.isNaN()) {
+            counted[i]++
+            lowest[i] = minOf(lowest[i], value)
+            highest[i] = maxOf(highest[i], value)
+            sums[i] += value
+        }
+    }
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()
@@ -74,17 +83,16 @@ fun zonalLayer(project: Project, layer: String, raster: String, name: String): M
     val mean = field("mean", "平均值")
     var none = 0
     val rows = areas.mapIndexed { i, f ->
-        val values = pixels[i].mapNotNull { read[it] }
-        val figures: Map<String, JsonElement> = if (values.isEmpty()) {
+        val figures: Map<String, JsonElement> = if (counted[i] == 0) {
             none++
             mapOf(count to JsonPrimitive(0), least to JsonNull, most to JsonNull, range to JsonNull, mean to JsonNull)
         } else {
             mapOf(
-                count to JsonPrimitive(values.size),
-                least to JsonPrimitive(values.min()),
-                most to JsonPrimitive(values.max()),
-                range to JsonPrimitive(values.max() - values.min()),
-                mean to JsonPrimitive(values.sum() / values.size),
+                count to JsonPrimitive(counted[i]),
+                least to JsonPrimitive(lowest[i]),
+                most to JsonPrimitive(highest[i]),
+                range to JsonPrimitive(highest[i] - lowest[i]),
+                mean to JsonPrimitive(sums[i] / counted[i]),
             )
         }
         f.geometry to (f.properties.filterKeys { it in kept } + figures)
