@@ -2,11 +2,8 @@ package org.geocrew.android
 
 import android.Manifest
 import android.app.Activity
-import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.hardware.GeomagneticField
-import android.location.LocationManager
-import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import androidx.activity.compose.BackHandler
@@ -178,10 +175,6 @@ fun MapScreen(
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
     val pictureFailedText = stringResource(R.string.profile_save_failed)
     val attributionText = stringResource(R.string.attribution_tianditu)
-    val trackFailedText = stringResource(R.string.track_failed)
-    val trackEmptyText = stringResource(R.string.track_empty)
-    val trackOtherText = stringResource(R.string.track_other_project)
-    val locationOffText = stringResource(R.string.location_off)
     // Whether the map may show where the phone is; granted later, it shows from then on.
     var located by remember { mutableStateOf(mayLocate(context)) }
     val preciseText = stringResource(R.string.location_precise_needed)
@@ -196,6 +189,7 @@ fun MapScreen(
         }
         team.wantsSharing = false
     }
+    val askForLocation: () -> Unit = { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
     // Only while the app is in front: the map stays composed when the user goes elsewhere.
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val phone by rememberPhonePosition(located && inFront)
@@ -204,7 +198,7 @@ fun MapScreen(
     var coneZoom by remember { mutableStateOf(0.0) }
     val locate: suspend () -> Fix? = {
         if (!mayLocate(context)) {
-            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            askForLocation()
             null
         } else {
             currentFix(context).also { if (it == null) data.failure = noFixText }
@@ -238,14 +232,10 @@ fun MapScreen(
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
-    // Saving a finished track: which layer it goes into (or a new track layer), then its form.
-    var trackPicking by remember { mutableStateOf(false) }
+    val saving = remember { TrackSaving() }
     var clinometer by remember { mutableStateOf(false) }
     var lineationMeter by remember { mutableStateOf(false) }
     var satellites by remember { mutableStateOf(false) }
-    var trackNaming by remember { mutableStateOf(false) }
-    var trackLayer by remember { mutableStateOf<String?>(null) }
-    var discardingTrack by remember { mutableStateOf(false) }
     var ai by remember { mutableStateOf(false) }
     var aiModel by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<File?>(null) }
@@ -564,7 +554,7 @@ fun MapScreen(
         rememberLayer = graph.settings::setPlacingLayer,
         language = { AppLanguage.speaking(context) },
         crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
-        onTrackLayer = { trackLayer = it },
+        onTrackLayer = { saving.layer = it },
     )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
@@ -639,7 +629,7 @@ fun MapScreen(
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
         if (!mayLocate(context)) {
-            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            askForLocation()
             return
         }
         scope.launch {
@@ -678,105 +668,12 @@ fun MapScreen(
         mapView.awaitMap().animateCamera(CameraUpdateFactory.newCameraPosition(position))
     }
 
-    // A track records with location granted (asked for first) and on.
-    fun mayRecord(): Boolean {
-        if (!mayLocate(context)) {
-            askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            return false
-        }
-        if (context.getSystemService(LocationManager::class.java)?.isLocationEnabled != true) {
-            data.failure = locationOffText
-            return false
-        }
-        return true
-    }
-
-    fun startTrack() {
-        val id = data.id ?: return
-        if (mayRecord() && !graph.tracks.start(id, project)) data.failure = trackFailedText
-    }
-
-    fun resumeTrack() {
-        if (mayRecord() && !graph.tracks.resume()) data.failure = trackFailedText
-    }
-
-    // The track starts; then, the first time and unless it was answered on the permission screen, the phone asks
-    // whether the app may run in the background unrestricted, for long recordings with the screen off.
-    fun beginTrack() {
-        startTrack()
-        if (graph.tracks.track.value?.recording == true && !unrestricted(context) && !graph.settings.batteryPrompted) {
-            graph.settings.markBatteryPrompted()
-            askUnrestricted(context)
-        }
-    }
-
-    // The notification that a track records is asked for once; the track records either way.
-    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { beginTrack() }
-
-    // One track at a time: one going into another project is said, and stays.
-    fun requestTrack() {
-        val other = track
-        when {
-            other != null && other.projectId != data.id -> data.failure = trackOtherText.format(other.projectName)
-            other != null -> Unit
-            mayLocate(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
-                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> beginTrack()
-        }
-    }
-
-    // Line layers a track can go into, track layers first.
-    val trackIds = data.layers.filter { it.text("template") == Templates.TRACK.id }.mapNotNull { it.text("id") }.toSet()
-    val trackLines = drawables.filter { it.visible && sameKind(it.geometry, "LINESTRING") }.sortedBy { it.id !in trackIds }
-
-    // Ends the recording and asks where the track goes; until it is saved it stays, paused.
-    fun finishTrack() {
-        val t = ownTrack ?: return
-        graph.tracks.pause()
-        if (t.points.size < 2) {
-            graph.tracks.discard()
-            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(trackEmptyText) }
-            return
-        }
-        if (trackLines.isEmpty()) trackNaming = true else trackPicking = true
-    }
-
-    // The notification's "end": once the map shows the track's project, and is not in the middle of something else,
-    // it asks where the track goes.
-    val finishing by graph.tracks.finishing.collectAsStateWithLifecycle()
-    val free = !adding.placing && draw.drawing == null && measuring.mode == null
-    LaunchedEffect(finishing, ownTrack != null, free) {
-        if (finishing && ownTrack != null && free) {
-            graph.tracks.finishTaken()
-            finishTrack()
-        }
-    }
-
-    // The track as a line of [layer], like one drawn; once it is in, the recording is gone.
-    fun saveTrack(layer: String, values: JsonObject) {
-        val t = ownTrack ?: return
-        edits.addShape(Drawing(layer, area = false, vertices = t.points.map { LatLng(it.latitude, it.longitude) }), values) { graph.tracks.discard() }
-    }
-
-    // A step of the track asked for as an action: as its buttons do it; null when done, else why not.
-    fun trackStep(step: TrackStep): String? {
-        val now = graph.tracks.track.value
-        val own = now?.takeIf { it.projectId == data.id }
-        return when {
-            data.id == null -> MapActions.NO_MAP
-            now != null && own == null -> MapActions.TRACK_ELSEWHERE
-            // One paused goes on; one being recorded is what was asked for.
-            step == TrackStep.START -> {
-                if (own == null) requestTrack() else if (!own.recording) resumeTrack()
-                null
-            }
-            own == null -> MapActions.NO_TRACK
-            step == TrackStep.PAUSE -> null.also { graph.tracks.pause() }
-            step == TrackStep.RESUME -> null.also { resumeTrack() }
-            else -> null.also { finishTrack() }
-        }
-    }
+    val lines = trackLines(data.layers, drawables)
+    val tracks = mapTracks(
+        graph, project, data, edits, saving, scope, snackbar, ownTrack, lines,
+        free = !adding.placing && draw.drawing == null && measuring.mode == null,
+        askLocation = askForLocation,
+    )
 
     fun measure(mode: MeasureMode, points: List<LatLng> = emptyList()) {
         adding.placing = false
@@ -802,7 +699,7 @@ fun MapScreen(
     val showEverything by rememberUpdatedState({ showAll() })
     val moveTo by rememberUpdatedState({ longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) })
     val turnNorth by rememberUpdatedState({ northUp() })
-    val stepTrack by rememberUpdatedState(::trackStep)
+    val stepTrack by rememberUpdatedState(tracks::step)
     val measureOnMap by rememberUpdatedState(::measureShown)
     DisposableEffect(graph) {
         val control = object : MapControl {
@@ -1026,11 +923,11 @@ fun MapScreen(
             MapTool.LINEATION -> lineationMeter = true
             MapTool.GNSS -> satellites = true
             MapTool.MY_LOCATION -> showMe()
-            MapTool.TRACK -> if (ownTrack == null) requestTrack() else finishTrack()
+            MapTool.TRACK -> if (ownTrack == null) tracks.request() else tracks.finish()
             MapTool.SHARE_POSITION -> {
                 if (!team.sharing && !mayLocate(context)) {
                     team.wantsSharing = true
-                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    askForLocation()
                 } else {
                     team.sharing = !team.sharing
                     data.id?.let { graph.settings.sharePosition(it, team.sharing) }
@@ -1120,9 +1017,9 @@ fun MapScreen(
                     onMoveVertex = ::moveVertex,
                     onSettings = onSettings,
                     onPauseTrack = { graph.tracks.pause() },
-                    onResumeTrack = ::resumeTrack,
-                    onFinishTrack = ::finishTrack,
-                    onDiscardTrack = { discardingTrack = true },
+                    onResumeTrack = tracks::resume,
+                    onFinishTrack = tracks::finish,
+                    onDiscardTrack = { saving.discarding = true },
                 )
             }
 
@@ -1450,66 +1347,15 @@ fun MapScreen(
     }
     // What the satellite receiver hears, from the location tools.
     if (satellites) GnssScreen(onDismiss = { satellites = false })
-    if (trackPicking) {
-        LayerPicker(
-            title = stringResource(R.string.track_save_title),
-            layers = trackLines,
-            showRemember = false,
-            onPick = { layer, _ ->
-                trackPicking = false
-                trackLayer = layer.name
-            },
-            onNew = { _ ->
-                trackPicking = false
-                trackNaming = true
-            },
-            onDismiss = { trackPicking = false },
-        )
-    }
-    if (trackNaming) {
-        NewLayerDialog(
-            existing = data.layers.mapNotNull { it.name() },
-            suggested = stringResource(R.string.layer_default_track),
-            onDismiss = { trackNaming = false },
-            onCreate = { name, _, _ ->
-                trackNaming = false
-                adding.rememberNew = false // a track layer never becomes the layer points go into
-                adds.createLayer(name, null, Templates.TRACK.id)
-            },
-        )
-    }
-    trackLayer?.let { layer ->
-        val t = ownTrack
-        if (t != null) {
-            val fields = formFields(data.collections[layer])
-            val values = trackValues(data.layers.firstOrNull { it.name() == layer }, data.collections[layer], t)
-            FeatureForm(
-                handOut = !team.online,
-                title = stringResource(R.string.track_new_in, layer),
-                fields = fields,
-                properties = values,
-                coordinates = null,
-                isNew = true,
-                onDismiss = { trackLayer = null },
-                onSave = { entered, _, _ ->
-                    trackLayer = null
-                    // Its times are not entered in the form: they come with the track.
-                    val times = values.filterKeys { k -> fields.firstOrNull { it.name == k }?.type == "datetime" }
-                    saveTrack(layer, JsonObject(times + entered))
-                },
-                onDelete = null,
-            )
-        }
-    }
-    if (discardingTrack) {
-        DiscardTrackDialog(
-            onDiscard = {
-                discardingTrack = false
-                graph.tracks.discard()
-            },
-            onDismiss = { discardingTrack = false },
-        )
-    }
+    TrackSheets(
+        saving, data, ownTrack, lines, handOut = !team.online,
+        onCreate = { name ->
+            adding.rememberNew = false // a track layer never becomes the layer points go into
+            adds.createLayer(name, null, Templates.TRACK.id)
+        },
+        onSave = tracks::save,
+        onDiscard = { graph.tracks.discard() },
+    )
     if (draw.cancelling) {
         DropDrawingDialog(
             onDrop = {
