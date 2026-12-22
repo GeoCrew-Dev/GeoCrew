@@ -214,7 +214,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Shapes** | **Point at a chainage** | Puts one point on each line at a given number of metres from its start; the distance is measured flat on the map, not along the slope; lines that aren't that long get no point, and you are told |
 | **Shapes** | **Points onto lines** | Moves each point to the nearest place on the nearest line, recording its chainage along the line (`里程_米`) and how far off the line it was (`离线_米`), and gives it that line's fields; for example putting sample points onto a section line |
 | **Shapes** | **Line crossings** | Puts points where lines cross or touch, with both lines' fields; with no other layer picked, it finds where the layer's own lines cross each other |
-| **Shapes** | **Point by bearing and distance** | Works out a new point from each point by a bearing and a distance, such as fixing a target from a station by a compass reading and a paced distance; bearings are measured clockwise from true north, so add the declination to a magnetic bearing first; it can draw lines from the station too; the bearing and distance can be one number or taken from fields |
+| **Shapes** | **Point by bearing and distance** | Works out a new point from each point by a bearing and a distance, such as fixing a target from a station by a compass reading and a paced distance; bearings are measured clockwise from true north, so add the declination to a magnetic bearing first; it can draw lines from the station too; for the bearing and for the distance, pick **One number** (the same for all points) or **A field of each point** |
 | **Check** | **Check geometry** | Finds badly drawn lines and areas, such as ones crossing themselves or edges that don't close, and puts a point at each with what the problem is |
 | **Check** | **Repair geometry** | Saves a repaired copy of badly drawn lines and areas, such as splitting a bow-tie area into two; ones without problems stay as they are |
 | **Check** | **Fill holes** | Fills the holes in areas, optionally only those smaller than the area given, such as little gaps left by tracing |
@@ -242,7 +242,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 
 They all work the same way:
 
-1. Tap a tool and its form comes up. Layers and fields are picked from lists, choices are tapped, and numbers have their units beside them.
+1. Tap a tool and its form comes up. Layers and fields are picked from lists, choices are tapped, and numbers have their units beside them. Some boxes follow a choice: **Split lines** by length only asks how long each piece is, and by points only asks which point layer to use.
 2. Fill it in and tap **Run**. The dialog can't be closed while it works, and says how far it is when it can count. If you don't want to wait, tap **Cancel**: it says **Stopping…**, then goes back to the form as you filled it in, and no layer is made (some tools take a moment to stop). When it's done it gives the new layer's name. **Field statistics** makes no layer and lists the numbers in the dialog.
 3. If some features weren't used (for example ones with no shape), it says how many and why. When it can't be done (for example the layer has no areas, or too many points), it says why too.
 
