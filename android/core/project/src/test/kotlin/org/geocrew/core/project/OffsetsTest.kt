@@ -47,4 +47,28 @@ class OffsetsTest {
         // A straight run with a middle point changes nothing.
         assertNear(Xy(5.0, 2.0), Offsets.beside(listOf(Xy(0.0, 0.0), Xy(5.0, 0.0), Xy(10.0, 0.0)), 2.0)!![1])
     }
+
+    // Round a square of 100 each way, anticlockwise from its lower left, inside is on the left: 10 in from each side by hand.
+    @Test
+    fun aClosedLineGivesAClosedOneWithACornerWhereItBegins() {
+        val square = listOf(Xy(0.0, 0.0), Xy(100.0, 0.0), Xy(100.0, 100.0), Xy(0.0, 100.0), Xy(0.0, 0.0))
+        for ((d, near, far) in listOf(Triple(10.0, 10.0, 90.0), Triple(-10.0, -10.0, 110.0))) {
+            val beside = Offsets.beside(square, d)!!
+            assertEquals(5, beside.size)
+            listOf(Xy(near, near), Xy(far, near), Xy(far, far), Xy(near, far), Xy(near, near)).zip(beside).forEach { (e, a) -> assertNear(e, a) }
+            assertEquals(beside.first(), beside.last(), "closed, to the last digit")
+        }
+        // Begun at the point of a needle, 100 long and 5 wide at the back: outside, that corner is cut across, and still closed.
+        val needle = Offsets.beside(listOf(Xy(0.0, 0.0), Xy(100.0, -2.5), Xy(100.0, 2.5), Xy(0.0, 0.0)), -1.0)!!
+        assertEquals(5, needle.size)
+        assertEquals(needle.first(), needle.last())
+        // Off the point by the distance to either side: down and up by 100 and across by 2.5 of the side's length.
+        val l = hypot(100.0, 2.5)
+        assertNear(Xy(-2.5 / l, -100 / l), needle[0])
+        assertNear(Xy(-2.5 / l, 100 / l), needle[3])
+        // There and back again is no ring, only a line that turns round: 1 beside it going, 1 beside it coming back.
+        val back = Offsets.beside(listOf(Xy(0.0, 0.0), Xy(10.0, 0.0), Xy(0.0, 0.0)), 1.0)!!
+        listOf(Xy(0.0, 1.0), Xy(10.0, 1.0), Xy(10.0, -1.0), Xy(0.0, -1.0)).zip(back).forEach { (e, a) -> assertNear(e, a) }
+        assertEquals(4, back.size)
+    }
 }
