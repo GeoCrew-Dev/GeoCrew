@@ -40,7 +40,7 @@ Right after adding a point, the message at the bottom has **Change layer**; tap 
 
 ### Going back to being asked each time
 
-If you ticked **Remember this choice and don't ask again** and want to change it back: in the **Menu**, tap **Project** → **Project settings**, tap **Layer for new points**, and choose **Ask each time**.
+If you ticked **Remember this choice and don't ask again** and want to change it back: in the **Menu**, tap **Project** → **Project settings**, tap **Layer for new points**, choose **Ask each time** from the list, and tap **OK**.
 
 If the remembered layer is deleted or hidden, the next **Place point** asks again. Hidden layers are not in the **Add to which layer** list.
 
