@@ -600,8 +600,8 @@ class WorkspaceTest {
             assertEquals(lon, x, 5e-5, china)
             assertEquals(lat, y, 5e-5, china)
             val (east, north) = moved(china, "EPSG:2326", x, y)
-            assertEquals(836694.05, east, 0.01)
-            assertEquals(819069.80, north, 0.01)
+            assertEquals(836694.05, east, if (china == "EPSG:4490") 1e-5 else 0.01)
+            assertEquals(819069.80, north, if (china == "EPSG:4490") 1e-5 else 0.01)
         }
         // Into a zone on CGCS2000 as well, and one written by hand; both ways round the same place.
         val (e, n) = moved("EPSG:2326", "EPSG:4547", 836694.05, 819069.80)
@@ -665,8 +665,9 @@ class WorkspaceTest {
                 assertEquals(x0, x, 2e-8, "$datum at $lon")
                 assertEquals(y0, y, 2e-8, "$datum at $lat")
                 val (back, up) = moved(Crs.LONGITUDE_LATITUDE, degrees, x, y)
-                assertEquals(lon, back, 1e-7)
-                assertEquals(lat, up, 1e-7)
+                // To a hundredth of a millimetre, so that a line does not creep as its corners are moved.
+                assertEquals(lon, back, 1e-10)
+                assertEquals(lat, up, 1e-10)
             }
         }
 

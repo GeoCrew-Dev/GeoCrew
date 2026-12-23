@@ -43,6 +43,9 @@ object Datums {
         return !a.startsWith(b, ignoreCase = true) && !b.startsWith(a, ignoreCase = true) && listOf(a, b).none { it.startsWith("WGS 84", ignoreCase = true) }
     }
 
+    /** Whether a CRS named [name] is as good as on WGS 84: on it, on CGCS2000, or on no datum by name, as the tools' own projections are ("unknown"). */
+    fun asWgs84(name: String?): Boolean = name == null || name == "unknown" || datum(name).let { it == CGCS[0] || it.startsWith("WGS 84", ignoreCase = true) }
+
     /** What stands for the datum in a CRS's name: what is before the slash, and one name for CGCS2000. */
     private fun datum(name: String): String {
         val before = plain(name).substringBefore(" / ")
