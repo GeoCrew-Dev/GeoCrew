@@ -212,6 +212,7 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 - The set for the other way gives a result too, but one farther off. Check with a point whose coordinates you know in both: in **Convert coordinates**, from this system to CGCS2000.
 - Next time, tap **Fill in the parameters used last** instead of typing them again.
 - Seven parameters are usually good only for the area they were made for; elsewhere you need another set.
+- For a layer you already have in Xian 1980 or Beijing 1954 (an imported Shapefile, say): menu **Analysis** → **Shapes** → **Change coordinate system**, choose the entry with your seven parameters under **What it is really in** and CGCS2000 under **Into coordinate system**. The converted layer is saved as a new one. A layer whose file gives the wrong coordinate system is put right the same way: choose the right one under **What it is really in**.
 
 ## Analysis tools (experimental)
 
@@ -244,7 +245,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Shapes** | **Split by field** | Splits a layer into several by the values of a field, such as one layer per lithology; features with that field empty are left out |
 | **Shapes** | **Extract features** | Saves the features that meet a condition as a new layer, such as the points whose lithology is limestone; the condition is filled in as for a layer's filter, the fields, style and photos go along, and the layer itself stays as it is |
 | **Shapes** | **Parallel lines** | Draws parallel lines on one or both sides of lines at the distance given, such as the edges on both sides of a road |
-| **Shapes** | **Change coordinate system** | Puts the layer into another coordinate system and saves it as a new layer; with Beijing 54 or Xi'an 80 it warns that the conversion is only an estimate |
+| **Shapes** | **Change coordinate system** | Puts the layer into another coordinate system and saves it as a new layer; where the layer says a wrong one, or to use seven parameters, fill in **What it is really in**; with Beijing 54 or Xi'an 80 it warns that the conversion is only an estimate |
 | **Shapes** | **Points along lines** | Puts a point every so many metres along each line from its start, plus the start and the end, each with its distance from the start (`里程_米`); for example a sample point every 50 m along a section line |
 | **Shapes** | **Point at a chainage** | Puts one point on each line at a given number of metres from its start; the distance is measured flat on the map, not along the slope; lines that aren't that long get no point, and you are told |
 | **Shapes** | **Points onto lines** | Moves each point to the nearest place on the nearest line, recording its chainage along the line (`里程_米`) and how far off the line it was (`离线_米`), and gives it that line's fields; for example putting sample points onto a section line |

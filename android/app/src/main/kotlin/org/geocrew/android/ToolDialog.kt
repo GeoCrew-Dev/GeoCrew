@@ -290,7 +290,10 @@ private fun ToolSlot(
             Text(name, Modifier.weight(1f))
             Switch(checked = text == "true", onCheckedChange = { change(it.toString()) })
         }
-        is ToolForm.CrsSlot -> crsField(name, text, change)
+        is ToolForm.CrsSlot -> Column {
+            crsField(name, text, change)
+            if (!slot.required && text.isNotEmpty()) TextButton(onClick = { change("") }) { Text(stringResource(R.string.clear)) }
+        }
         is ToolForm.FilterSlot -> {
             // Another layer starts it anew, with no field picked for the user: any would give a layer that looks right.
             val layer = values[slot.of].orEmpty()

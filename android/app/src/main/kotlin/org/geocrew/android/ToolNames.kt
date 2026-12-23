@@ -110,6 +110,7 @@ object ToolNames {
         "scale" to R.string.analysis_param_scale,
         "about_layer" to R.string.analysis_param_about_layer,
         "${AnalysisActions.GRID}/metres" to R.string.analysis_param_grid_metres,
+        "really" to R.string.analysis_param_reproject_really,
         "${AnalysisActions.REPROJECT}/srs" to R.string.analysis_param_reproject_srs,
         "${AnalysisActions.PARALLEL}/metres" to R.string.analysis_param_parallel_metres,
         "${AnalysisActions.FILL_HOLES}/below" to R.string.analysis_param_fill_holes_below,

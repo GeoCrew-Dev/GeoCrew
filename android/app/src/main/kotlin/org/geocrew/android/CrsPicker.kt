@@ -142,6 +142,7 @@ suspend fun crsName(graph: AppGraph, srs: String): String? =
  * A CRS, shown like a drop-down field: its name, with its code under it. A
  * tap opens [CrsPickerDialog]; what is picked goes to [onPick] and to the
  * recently used. [near] is where the map is, for the zones that apply there.
+ * With no [srs] it stands empty but for a word that the layer's own is meant.
  */
 @Composable
 fun CrsField(
@@ -154,10 +155,14 @@ fun CrsField(
 ) {
     var picking by remember { mutableStateOf(false) }
     var name by remember(srs) { mutableStateOf<String?>(null) }
-    LaunchedEffect(srs) { name = crsName(graph, srs) }
+    LaunchedEffect(srs) { name = if (srs.isEmpty()) null else crsName(graph, srs) }
     Box(modifier.fillMaxWidth()) {
         // A definition (WKT, a PROJ string) is no code to show: its name stands above "custom".
-        val code = if (isCrsCode(srs)) srs else stringResource(R.string.crs_custom)
+        val code = when {
+            srs.isEmpty() -> stringResource(R.string.crs_as_the_layer_says)
+            isCrsCode(srs) -> srs
+            else -> stringResource(R.string.crs_custom)
+        }
         OutlinedTextField(
             value = name ?: code,
             onValueChange = {},

@@ -13,17 +13,22 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Geodesic
 import org.geocrew.core.project.Limits
+import org.geocrew.core.project.SevenParameters
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
 import org.junit.Test
@@ -825,6 +830,23 @@ class AnalysisActionsTest {
         val same = output(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "srs": "EPSG:4610"}"""))
         assertEquals(null, same[ToolResult.ESTIMATE])
         assertEquals(114.0, positions(features(same.getValue(ToolResult.LAYER).jsonPrimitive.content).single()).single().first, 1e-6)
+
+        // The old map again with a place's seven parameters: no estimate, and where they put it, 100-odd metres from the estimate.
+        val seven = SevenParameters(-15.3, 120.7, 48.9, 1.5, -2.25, 3.75, -6.5).wkt(SevenParameters.Datum.XIAN_1980, 114.0)
+        val exact = output(run(AnalysisActions.REPROJECT, buildJsonObject { put("layer", "旧图"); put("really", seven); put("srs", "EPSG:4490"); put("name", "旧图_准") }.toString()))
+        assertEquals(null, exact[ToolResult.ESTIMATE])
+        val (lon, lat) = positions(features("旧图_准").single()).single()
+        val (lon0, lat0) = positions(features("旧图_2000").single()).single()
+        val expected = Crs.transform(seven, "EPSG:4490", doubleArrayOf(500000.0, 3320000.0))
+        assertEquals(expected[0], lon, 1e-9)
+        assertEquals(expected[1], lat, 1e-9)
+        assertTrue(Geodesic.distance(Shapes.Xy(lon0, lat0), Shapes.Xy(lon, lat)) in 50.0..300.0, "$lon, $lat")
+        // A layer whose file says the wrong CRS: its numbers stay, and say what they are.
+        val put = output(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "really": "EPSG:4547", "srs": "EPSG:4547", "name": "改对的"}"""))
+        assertEquals("改对的", put.getValue(ToolResult.LAYER).jsonPrimitive.content)
+        assertEquals(500000.0 to 3320000.0, positions(features("改对的").single()).single())
+        assertEquals("EPSG:4547", workspace.current!!.layers.first { it.name == "改对的" }.srs)
+        assertEquals(AnalysisActions.UNKNOWN_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "really": "EPSG:99999999", "srs": "EPSG:4490"}""")))
 
         assertEquals(AnalysisActions.SAME_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:4490"}""")))
         assertEquals(AnalysisActions.UNKNOWN_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:99999999"}""")))
