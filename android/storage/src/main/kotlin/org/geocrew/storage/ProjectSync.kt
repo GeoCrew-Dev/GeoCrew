@@ -127,8 +127,10 @@ internal class ProjectSync(
      * [originalsFor], the rest going on from where it stopped the next time.
      * Files the server refused as over its limit are not sent again while its
      * limit stays [maxFileSize] (protocol v1 9.2); once it changes, they are.
+     * Without [originals] the original files wait, for a network that does not
+     * count the data (protocol v1 9.3).
      */
-    fun push(batch: Int, maxFileSize: Long, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
+    fun push(batch: Int, maxFileSize: Long, originals: Boolean = true, thumbsFor: Long = THUMBS_MS, originalsFor: Long = ORIGINALS_MS): Pushed {
         // The structure first (protocol v1 7.4): what the workspace has not taken waits, the rest goes.
         sendStructure()
         project.records { Sending.prepare(it, SharedSchema.unsent(it, project)) }
@@ -147,7 +149,7 @@ internal class ProjectSync(
             // A server that answers for none of them would be asked again and again.
             if (results.none { r -> changes.any { it.id == r.id } }) break
         }
-        sendFiles(thumbs = false, until = System.currentTimeMillis() + originalsFor)
+        if (originals) sendFiles(thumbs = false, until = System.currentTimeMillis() + originalsFor)
         return Pushed(sent, project.records(Sending::counts).second, conflicts, project.records(Outbox::filesWaiting))
     }
 
