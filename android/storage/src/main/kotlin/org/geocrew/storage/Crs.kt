@@ -57,7 +57,8 @@ object Crs {
     /** The names of the CRSs asked about so far ([describe]); "" for one GDAL does not know. A project has a few. */
     private val names = ConcurrentHashMap<String, String>()
 
-    private fun nameOf(srs: String): String? =
+    /** The name of [srs] ("CGCS2000 / 3-degree Gauss-Kruger CM 114E"); null for one GDAL does not know. */
+    fun nameOf(srs: String): String? =
         names.getOrPut(srs) { (runCatching { describe(srs)["name"] }.getOrNull() as? JsonPrimitive)?.contentOrNull.orEmpty() }.ifEmpty { null }
 
     /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a datum's shifts out ([OwnShifts], [Datums.byWgs84]). */

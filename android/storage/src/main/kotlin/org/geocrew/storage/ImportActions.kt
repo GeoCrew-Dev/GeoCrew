@@ -16,7 +16,9 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.OwnShifts
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -174,11 +176,14 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     saying.delete()
                     renaming.deleteRecursively()
                 }
-                if (packs) return ActionResult.Done(JsonObject(workspace.about() + mapOf(OFF_MAP to JsonPrimitive(offMap), "attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
-                if (kmz == null) return ActionResult.Done(JsonObject(workspace.about() + (OFF_MAP to JsonPrimitive(offMap))))
+                // Layers on a datum that comes onto the map by estimate only.
+                val rough = project.layers.count { it.name in made && it.srs?.let { s -> Datums.rough(Crs.nameOf(s)) != null && !OwnShifts.has(s) } == true }
+                val placed = mapOf(OFF_MAP to JsonPrimitive(offMap), ROUGH to JsonPrimitive(rough))
+                if (packs) return ActionResult.Done(JsonObject(workspace.about() + placed + mapOf("attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
+                if (kmz == null) return ActionResult.Done(JsonObject(workspace.about() + placed))
                 // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
-                val counts = mapOf(OFF_MAP to offMap, "photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)
-                return ActionResult.Done(JsonObject(workspace.about() + counts.mapValues { JsonPrimitive(it.value) }))
+                val counts = mapOf("photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)
+                return ActionResult.Done(JsonObject(workspace.about() + placed + counts.mapValues { JsonPrimitive(it.value) }))
             }
         },
     )
@@ -202,6 +207,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
 
         /** In the result: how many features have a place the map cannot show, as in a file that says the wrong CRS. */
         const val OFF_MAP = "off_map"
+
+        /** In the result: how many layers are on a datum PROJ takes onto the map only by estimate ([Datums.rough]), tens of metres off at worst. */
+        const val ROUGH = "rough_datum"
 
         /** How GDAL is to open [file]: a zip from inside, as the Shapefile it holds. */
         fun gdalPath(file: File): String = if (isZip(file)) "/vsizip/${file.path}" else file.path

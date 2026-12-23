@@ -22,6 +22,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.SevenParameters
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
@@ -547,6 +548,22 @@ class ImportActionsTest {
             assertEquals(listOf(true, true, true, false, true), geometries(""), "$srs: what the layer holds is as it was in the file")
         }
         assertEquals(0, number(run(ImportActions.IMPORT, """{"path": ${json(File(outside, "好的.geojson").apply { writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114, 30]}, "properties": {}}]}""") })}}"""), ImportActions.OFF_MAP))
+    }
+
+    /** A file on Beijing 1954 or Xian 1980 says so when it comes in: PROJ only guesses where it goes. One with its own seven parameters, or on another datum, does not. */
+    @Test
+    fun layersOnADatumThatComesOnlyByEstimateAreCounted() {
+        val seven = SevenParameters(-15.3, 120.7, 48.9, 1.5, -2.25, 3.75, -6.5).wkt(SevenParameters.Datum.XIAN_1980, 114.0)
+        val expected = listOf("EPSG:2383" to 1, "EPSG:4214" to 1, seven to 0, "EPSG:2326" to 0, "EPSG:4490" to 0)
+        for ((k, case) in expected.withIndex()) {
+            val (srs, rough) = case
+            val file = File(outside, "旧图$k.gpkg")
+            VectorDataset.create(file.path).use { ds ->
+                ds.createLayer("旧图$k", "POINT", srs, "[]")
+                ds.add("旧图$k", """{"geometry": {"type": "Point", "coordinates": ${if (srs in listOf("EPSG:4214", "EPSG:4490")) "[114, 30]" else "[500000, 3320000]"}}, "properties": {}}""")
+            }
+            assertEquals(rough, number(run(ImportActions.IMPORT, """{"path": ${json(file)}}"""), ImportActions.ROUGH), srs)
+        }
     }
 
     // Many points share the name 照片 and have no description; the layers are taken in another order than the file has
