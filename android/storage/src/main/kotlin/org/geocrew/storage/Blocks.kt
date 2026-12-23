@@ -58,7 +58,7 @@ internal fun readWindow(raster: Project.Raster, grid: RasterGrid, column: Int, l
                 for (c in 0 until width) {
                     val raw = numbers.get(c)
                     val value = raw * grid.scale + grid.offset
-                    values[l * width + c] = if (raw != grid.noData && value.isFinite()) value else Double.NaN
+                    values[l * width + c] = if (!grid.empty(raw) && value.isFinite()) value else Double.NaN
                 }
             }
         }

@@ -15,10 +15,12 @@ internal object TestRasters {
 
     /**
      * Writes a GeoTIFF into [file], [width] by [height] pixels of [type] (Int16 or Float32) in EPSG:32650 laid out by
-     * [transform], each pixel's number as [stored] gives it by column and line, with a scale and offset when given.
+     * [transform], each pixel's number as [stored] gives it by column and line, with a scale and offset when given;
+     * [noData] as the file is to write it.
      */
     fun make(
-        file: File, type: String, width: Int, height: Int, transform: String = UP, scale: Double? = null, offset: Double? = null, stored: (Int, Int) -> Double,
+        file: File, type: String, width: Int, height: Int, transform: String = UP, scale: Double? = null, offset: Double? = null, noData: String = "-9999",
+        stored: (Int, Int) -> Double,
     ): File {
         val size = if (type == "Int16") 2 else 4
         val bytes = ByteBuffer.allocate(size * width * height).order(ByteOrder.LITTLE_ENDIAN)
@@ -27,7 +29,7 @@ internal object TestRasters {
         val vrt = File(file.parentFile, "numbers.vrt").apply {
             writeText(
                 """<VRTDataset rasterXSize="$width" rasterYSize="$height"><SRS>EPSG:32650</SRS><GeoTransform>$transform</GeoTransform>""" +
-                    """<VRTRasterBand dataType="$type" band="1" subClass="VRTRawRasterBand"><NoDataValue>-9999</NoDataValue>""" +
+                    """<VRTRasterBand dataType="$type" band="1" subClass="VRTRawRasterBand"><NoDataValue>$noData</NoDataValue>""" +
                     (offset?.let { "<Offset>$it</Offset>" } ?: "") + (scale?.let { "<Scale>$it</Scale>" } ?: "") +
                     """<SourceFilename relativeToVRT="1">${raw.name}</SourceFilename><ImageOffset>0</ImageOffset><PixelOffset>$size</PixelOffset>""" +
                     """<LineOffset>${size * width}</LineOffset><ByteOrder>LSB</ByteOrder></VRTRasterBand></VRTDataset>""",

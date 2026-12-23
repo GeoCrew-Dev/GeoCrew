@@ -33,7 +33,7 @@ class RasterBlocksTest {
     private fun raster(
         name: String, type: String, width: Int, height: Int, transform: String, scale: Double? = null, offset: Double? = null, stored: (Int, Int) -> Double,
     ): Project.Raster {
-        val tif = TestRasters.make(File(dir, "$name & \"co\".tif"), type, width, height, transform, scale, offset, stored) // a name XML has to spell out
+        val tif = TestRasters.make(File(dir, "$name & \"co\".tif"), type, width, height, transform, scale, offset, stored = stored) // a name XML has to spell out
         return Project.Raster(name, name, tif, JsonObject(emptyMap()), Project.Display(), "")
     }
 
@@ -65,6 +65,18 @@ class RasterBlocksTest {
         assertEquals((10.0 * 9 - 3.0 * 2) * 0.1 + 100, block[9, 2], 1e-9)
         assertTrue(block[0, 0].isNaN(), "no data")
         assertEquals(emptyList(), leftovers())
+    }
+
+    @Test
+    fun noDataWrittenWithFewerDigitsThanTheNumbersHoldIsStillNoData() {
+        // As ArcGIS, Surfer and others write them: a float's lowest, 1.70141e38, a decimal no float holds exactly.
+        for ((k, said) in listOf("-3.4028234663852886e+38", "-3.402823466e+38", "1.70141e+38", "-9999.9", "1e20").withIndex()) {
+            val tif = TestRasters.make(File(dir, "空$k.tif"), "Float32", 4, 3, noData = said) { c, l -> if (c == l) said.toDouble() else c + 10.0 * l }
+            val r = Project.Raster("空$k", "空$k", tif, JsonObject(emptyMap()), Project.Display(), "")
+            val block = readWindow(r, rasterGrid(r), 0, 0, 4, 3)
+            val expected = (0 until 3).flatMap { l -> (0 until 4).map { c -> if (c == l) null else c + 10.0 * l } }
+            assertEquals(expected, (0 until 3).flatMap { l -> (0 until 4).map { c -> block[c, l].takeUnless { it.isNaN() } } }, said)
+        }
     }
 
     @Test
