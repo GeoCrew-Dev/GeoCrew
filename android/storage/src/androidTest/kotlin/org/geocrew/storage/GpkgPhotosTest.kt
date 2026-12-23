@@ -47,6 +47,7 @@ class GpkgPhotosTest {
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             AttachmentActions(workspace, root).actions.forEach(::register)
+            ImportActions(workspace, root) { Probe.inspect(context, it.path) }.actions.forEach(::register)
         }
         run(Workspace.CREATE, """{"name": "照片", "language": "zh"}""")
         run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
@@ -128,6 +129,76 @@ class GpkgPhotosTest {
         assertFalse("记录.pdf" in String(cut.readBytes(), Charsets.UTF_8))
         assertTrue(cut.length() < long.size)
         assertEquals(1, packed(cut, "泉点").size)
+    }
+
+    // What each feature of [layer] of the open project has, by point name and file name: the type and the hash of the file kept.
+    private fun held(layer: String): Map<String, String> {
+        val features = run(Workspace.FEATURES, """{"layer": "$layer"}""").getValue("features").jsonArray.map { it.jsonObject }
+        return features.flatMap { f ->
+            val fid = f["id"] ?: f.getValue("fid")
+            run(AttachmentActions.LIST, """{"layer": "$layer", "fid": $fid}""").getValue("attachments").jsonArray.map { it.jsonObject }.map { a ->
+                fun text(key: String) = a.getValue(key).jsonPrimitive.content
+                assertEquals(text("file"), sha(File(text("path")).readBytes()))
+                "${f.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content}/${text("name")}" to "${text("type")} ${text("file")}"
+            }
+        }.toMap()
+    }
+
+    @Test
+    fun broughtIntoAnotherProjectTheFilesComeAlong() {
+        // The features' own numbers are not those they get: the first point is deleted before.
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.DELETE, """{"layer": "野外点", "fids": [1]}""")
+        run(Editing.SAVE_ALL)
+        run(Editing.STOP, """{"layer": "野外点"}""")
+        val whole = out(run(Workspace.EXPORT, """{"format": "gpkg-photos"}"""))
+        val alone = out(run(Workspace.EXPORT, """{"format": "gpkg-photos", "layer": "野外点"}"""))
+        run(Workspace.CLOSE)
+        run(Workspace.CREATE, """{"name": "另一个", "language": "zh"}""")
+        val points = mapOf("D001/记录.pdf" to "application/pdf ${sha(long)}", "D001/说明.txt" to "text/plain ${sha(short)}")
+
+        val done = run(ImportActions.IMPORT, """{"path": "${whole.path}"}""")
+        assertEquals(listOf("3", "0"), listOf("attached", "attached_left_out").map { done.getValue(it).jsonPrimitive.content })
+        assertEquals(setOf("野外点", "泉点"), done.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }.toSet())
+        assertEquals(points, held("野外点"))
+        assertEquals(mapOf("Q001/泉.txt" to "text/plain ${sha(other)}"), held("泉点"))
+
+        // A layer alone: its attachments' table is no layer. Brought in twice, each has its own, and the files are kept once.
+        val again = run(ImportActions.IMPORT, """{"path": "${alone.path}"}""")
+        assertEquals("2", again.getValue("attached").jsonPrimitive.content)
+        val layers = again.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(3, layers.size, layers.toString())
+        assertEquals(points, held(layers.single { it !in listOf("野外点", "泉点") }))
+        assertEquals(3, File(root, "工程/另一个/附件").listFiles()!!.size)
+    }
+
+    @Test
+    fun anotherProgramsMediaComeInAndWhatIsBrokenIsLeftOut() {
+        val file = File(root, "别处的.gpkg")
+        VectorDataset.create(file.path, "GPKG").use { ds ->
+            ds.createLayer("Sites", "POINT", "EPSG:4326", """[{"name": "点名", "type": "string"}]""")
+            for (n in 1..3) ds.add("Sites", """{"geometry": {"type": "Point", "coordinates": [114.$n, 30.6]}, "properties": {"点名": "S$n"}}""")
+            // As the extension has it, with nothing of GeoCrew's: no name, a relationship written in another case, one file of two features.
+            ds.sql("CREATE TABLE pictures (id INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB NOT NULL, content_type TEXT NOT NULL)")
+            ds.sql("INSERT INTO pictures (data, content_type) VALUES (x'00FF27', 'Text/Plain'), (x'', 'image/png')")
+            ds.sql("CREATE TABLE sites_pictures (base_id INTEGER NOT NULL, related_id INTEGER NOT NULL)")
+            ds.sql("INSERT INTO sites_pictures VALUES (1, 1), (3, 1), (3, 2), (99, 1), (2, 77)")
+            ds.sql("CREATE TABLE visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT)")
+            ds.sql("CREATE TABLE sites_visits (base_id INTEGER NOT NULL, related_id INTEGER NOT NULL)")
+            ds.sql(
+                "CREATE TABLE gpkgext_relations (id INTEGER PRIMARY KEY AUTOINCREMENT, base_table_name TEXT NOT NULL, base_primary_column TEXT NOT NULL DEFAULT 'id', " +
+                    "related_table_name TEXT NOT NULL, related_primary_column TEXT NOT NULL DEFAULT 'id', relation_name TEXT NOT NULL, mapping_table_name TEXT NOT NULL UNIQUE)",
+            )
+            ds.sql(
+                "INSERT INTO gpkgext_relations (base_table_name, related_table_name, relation_name, mapping_table_name) VALUES " +
+                    "('sites', 'pictures', 'media', 'sites_pictures'), ('sites', 'visits', 'attributes', 'sites_visits'), ('sites', 'gone', 'media', 'gone_too')",
+            )
+        }
+        val done = run(ImportActions.IMPORT, """{"path": "${file.path}", "layers": ["Sites"]}""")
+        assertEquals(listOf("2", "1"), listOf("attached", "attached_left_out").map { done.getValue(it).jsonPrimitive.content })
+        val name = done.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }.single { it !in listOf("野外点", "泉点") }
+        val bytes = sha(byteArrayOf(0, -1, 39))
+        assertEquals(mapOf("S1/1.txt" to "text/plain $bytes", "S3/1.txt" to "text/plain $bytes"), held(name))
     }
 
     @Test

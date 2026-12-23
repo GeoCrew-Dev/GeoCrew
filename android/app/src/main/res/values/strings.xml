@@ -479,6 +479,14 @@
         <item quantity="one">%1$d photo was left out: not in the file, or not readable</item>
         <item quantity="other">%1$d photos were left out: not in the file, or not readable</item>
     </plurals>
+    <plurals name="import_attached">
+        <item quantity="one">%1$d attachment came with it</item>
+        <item quantity="other">%1$d attachments came with it</item>
+    </plurals>
+    <plurals name="import_attached_left_out">
+        <item quantity="one">%1$d attachment was left out: it is empty in the file, over 64 MB, or there is no room for it on the phone</item>
+        <item quantity="other">%1$d attachments were left out: they are empty in the file, over 64 MB, or there is no room for them on the phone</item>
+    </plurals>
     <plurals name="import_links_on_web">
         <item quantity="one">%1$d link goes to the web and was not downloaded</item>
         <item quantity="other">%1$d links go to the web and were not downloaded</item>
