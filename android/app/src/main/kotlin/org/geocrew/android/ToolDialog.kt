@@ -82,7 +82,9 @@ fun ToolDialog(
     given: Map<String, JsonElement?> = emptyMap(),
 ) {
     val form = remember(spec, layers) { ToolForm(spec, layers, given) }
-    var values by remember(form) { mutableStateOf(form.start()) }
+    // What the user filled in stays when the project's layers change under the dialog; null while the form is as it opened.
+    var filled by remember(spec) { mutableStateOf<Map<String, String>?>(null) }
+    val values = remember(form, filled) { filled?.let(form::keep) ?: form.start() }
     var running by remember { mutableStateOf<LongWork?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     // What asking the run to stop came to: it will, or it is too late; null when not asked.
@@ -146,7 +148,7 @@ fun ToolDialog(
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     for (slot in form.shown(values)) {
-                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { values = form.put(values, slot.name, it) }
+                        ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { filled = form.put(values, slot.name, it) }
                     }
                 }
             }
@@ -159,6 +161,7 @@ fun ToolDialog(
                     enabled = params != null,
                     onClick = {
                         val asked = params ?: return@TextButton
+                        filled = values
                         val work = LongWork { at, of -> progress = at to of }
                         running = work
                         progress = null
