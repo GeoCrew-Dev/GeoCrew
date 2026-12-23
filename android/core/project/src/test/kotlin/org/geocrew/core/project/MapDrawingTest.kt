@@ -1,0 +1,153 @@
+package org.geocrew.core.project
+
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.geocrew.core.project.Shapes.Box
+import org.geocrew.core.project.Shapes.Xy
+
+class MapDrawingTest {
+    /** Paper that keeps what is drawn on it; every character is as wide as half its height. */
+    private class Kept : Paper {
+        class Text(val text: String, val at: Xy, val size: Double, val turn: Double)
+
+        val areas = ArrayList<Pair<List<List<Xy>>, Int>>()
+        val lines = ArrayList<Triple<List<Xy>, Double, Int>>()
+        val texts = ArrayList<Text>()
+        val clips = ArrayList<Box>()
+
+        override fun area(rings: List<List<Xy>>, color: Int) { areas.add(rings to color) }
+        override fun line(points: List<Xy>, width: Double, color: Int) { lines.add(Triple(points, width, color)) }
+        override fun text(text: String, at: Xy, size: Double, color: Int, bold: Boolean, turn: Double, halo: Int?) { texts.add(Text(text, at, size, turn)) }
+        override fun width(text: String, size: Double, bold: Boolean): Double = text.length * size / 2
+        override fun within(box: Box, draw: () -> Unit) { clips.add(box); draw() }
+        fun said(text: String) = texts.filter { it.text == text }
+    }
+
+    private val red = 0xffcc0000.toInt()
+
+    // 1:10 000 round (500000, 3000000), upright: 1 mm is 10 m, the frame 180 mm by 225 mm.
+    private val sheet = MapSheet(false, 10_000, Xy(500_000.0, 3_000_000.0))
+    private fun g(text: String) = Json.parseToJsonElement(text).jsonObject
+    private fun look(kind: String, outline: List<Xy> = emptyList()) = PrintLook(kind, red, 1.0, 0.5, 0.5, outline)
+    private fun drawn(vararg features: PrintFeature, legend: List<Pair<String, PrintLook>> = emptyList(), title: String = "图", north: Double = 0.0) = Kept().also {
+        MapDrawing(it, sheet, PrintWords(title, listOf("CGCS2000"), legend) { n -> "另有 $n 项" }, north).draw(listOf(features.asSequence()))
+    }
+
+    @Test
+    fun whatIsOffTheSheetIsNotInTheFile() {
+        // A line that goes 100 km off to each side, bending in the middle of the sheet, and one that never comes near.
+        val on = PrintFeature(g("""{"type":"LineString","coordinates":[[400000,3000000],[500000,3000000],[500000,3100000]]}"""), look(Shapes.LINE))
+        val off = PrintFeature(g("""{"type":"LineString","coordinates":[[510000,3000000],[511000,3000500]]}"""), look(Shapes.LINE))
+        val point = PrintFeature(g("""{"type":"Point","coordinates":[520000,3000000]}"""), look(Shapes.POINT), "远处")
+        val paper = drawn(on, off, point)
+        val mine = paper.lines.filter { it.third == red }.map { it.first }
+        val c = sheet.place(sheet.centre)
+        assertEquals(listOf(listOf(Xy(sheet.frame.minX - 5, c.y), c, Xy(c.x, sheet.frame.minY - 5))), mine)
+        assertTrue(paper.said("远处").isEmpty())
+        assertEquals(listOf(sheet.frame), paper.clips)
+        // Whatever is drawn is by the sheet.
+        for (p in paper.lines.flatMap { it.first } + paper.areas.flatMap { it.first.flatten() }) assertTrue(p.x in 0.0..sheet.width && p.y in 0.0..sheet.height, "$p")
+    }
+
+    /** An area bigger than the sheet with a hole in its middle: filled all over but for the hole. */
+    @Test
+    fun anAreaPastTheSheetIsCutToItWithItsHoleKept() {
+        val f = PrintFeature(
+            g("""{"type":"Polygon","coordinates":[[[400000,2900000],[600000,2900000],[600000,3100000],[400000,3100000],[400000,2900000]],[[499900,2999900],[500100,2999900],[500100,3000100],[499900,3000100],[499900,2999900]]]}"""),
+            look(Shapes.AREA), "面",
+        )
+        val paper = drawn(f)
+        val (rings, color) = paper.areas.first()
+        assertEquals(0x80cc0000.toInt(), color)
+        val around = Box(sheet.frame.minX - 5, sheet.frame.minY - 5, sheet.frame.maxX + 5, sheet.frame.maxY + 5)
+        assertEquals(around, Shapes.box(rings[0]))
+        val c = sheet.place(sheet.centre)
+        assertEquals(Box(c.x - 10, c.y - 10, c.x + 10, c.y + 10), Shapes.box(rings[1])) // 200 m is 20 mm
+        // The name beside the hole, not in it.
+        val name = paper.said("面").single()
+        assertTrue(name.at.x + 2 < c.x - 10 || name.at.x > c.x + 10, "${name.at}")
+        // Its far edges do not run along the frame's inside.
+        assertEquals(1, paper.lines.count { it.third == red })
+    }
+
+    @Test
+    fun namesDoNotLieOnOneAnotherAndRunAlongTheirLines() {
+        fun point(x: Int, name: String) = PrintFeature(g("""{"type":"Point","coordinates":[$x,3000000]}"""), look(Shapes.POINT), name)
+        // Three points 5 m, half a millimetre, apart: one name to the right, one to the left, no room for the third.
+        val crowded = drawn(point(500_000, "D001"), point(500_005, "D002"), point(500_010, "D003"))
+        val names = listOf("D001", "D002", "D003").flatMap(crowded::said)
+        assertEquals(2, names.size)
+        assertTrue(abs(names[0].at.x - names[1].at.x) >= 4)
+        // A line drawn from right to left, up at 45 degrees: its name upright.
+        val line = drawn(PrintFeature(g("""{"type":"LineString","coordinates":[[500500,3000500],[499500,2999500]]}"""), look(Shapes.LINE), "断层"))
+        assertEquals(-45.0, line.said("断层").single().turn, 1e-9)
+        val down = drawn(PrintFeature(g("""{"type":"LineString","coordinates":[[500000,3000500],[500000,2999500]]}"""), look(Shapes.LINE), "断层"))
+        assertEquals(90.0, abs(down.said("断层").single().turn), 1e-9)
+    }
+
+    /** Strike and dip from true north: a bed dipping east strikes up and down the sheet, turned as north is. */
+    @Test
+    fun attitudesAreDrawnFromTrueNorth() {
+        val east = PrintFeature(g("""{"type":"Point","coordinates":[500000,3000000]}"""), look(Shapes.POINT), attitude = 90 to 35)
+        val c = sheet.place(sheet.centre)
+        fun strike(north: Double) = drawn(east, north = north).lines.first { it.third == red }.first
+        val (a, b) = strike(0.0)
+        assertEquals(c.x, a.x, 1e-9)
+        assertEquals(11 * 25.4 / 160, abs(a.y - c.y), 1e-9)
+        assertEquals(c.x, b.x, 1e-9)
+        val turned = strike(2.0).first { it.y < c.y }
+        assertEquals(2.0, Math.toDegrees(Math.atan2(turned.x - c.x, c.y - turned.y)), 1e-9, "the strike's north end goes right with true north")
+        assertEquals(1, drawn(east).said("35").size)
+        assertEquals(2, drawn(PrintFeature(east.geometry, look(Shapes.POINT), attitude = null to 0)).lines.count { it.third == red })
+    }
+
+    @Test
+    fun geometriesThatAreNoneAreLeftOut() {
+        val paper = drawn(
+            PrintFeature(null, look(Shapes.POINT), "空"),
+            PrintFeature(g("""{"type":"LineString","coordinates":[]}"""), look(Shapes.LINE), "空"),
+            PrintFeature(g("""{"type":"LineString","coordinates":[[500000,3000000],[500000,3000000]]}"""), look(Shapes.LINE), "空"),
+            PrintFeature(g("""{"type":"Polygon","coordinates":[]}"""), look(Shapes.AREA), "空"),
+            PrintFeature(g("""{"type":"Polygon","coordinates":[[]]}"""), look(Shapes.AREA), "空"),
+            PrintFeature(g("""{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[500100,3000000]}]}"""), look(Shapes.POINT), "有"),
+        )
+        assertTrue(paper.said("空").isEmpty())
+        assertEquals(1, paper.said("有").size)
+    }
+
+    @Test
+    fun theFootSaysTheScaleAndTheLegendSaysWhatDidNotFit() {
+        val one = drawn(legend = listOf("地质点" to look(Shapes.POINT)))
+        assertEquals(1, one.said("1:10 000").size)
+        assertEquals(1, one.said("500 m").size)
+        assertEquals(1, one.said("CGCS2000").size)
+        assertEquals(1, one.said("地质点").size)
+        assertEquals(2, one.said("500000").size, "an easting above and below")
+        assertEquals(2, one.said("3000000").size)
+        // Three columns of seven beside the notes.
+        val full = drawn(legend = List(21) { "层$it" to look(Shapes.AREA) })
+        assertEquals(21, full.texts.count { it.text.startsWith("层") })
+        val over = drawn(legend = List(30) { "层$it" to look(Shapes.AREA) })
+        assertEquals(20, over.texts.count { it.text.startsWith("层") })
+        assertEquals(1, over.said("另有 10 项").size)
+        // A title too long for the sheet is cut.
+        val long = drawn(title = "很长".repeat(200))
+        val title = long.texts.single { it.text.startsWith("很长") }
+        assertTrue(title.text.endsWith("…") && title.at.x > 0 && title.at.x + title.text.length * title.size / 2 < sheet.width)
+        for (t in over.texts) assertTrue(t.at.y < sheet.height - 3 && t.at.x >= 0, "${t.text} at ${t.at}")
+    }
+
+    /** A contour of 300 000 vertices, most closer than paper shows: drawn, with far fewer. */
+    @Test
+    fun verticesTooCloseToTellApartAreNotAllInTheFile() {
+        val far = (0..300_000).joinToString(",") { "[${499_500 + it * 0.003},${3_000_000 + (it % 2) * 0.01}]" }
+        val paper = drawn(PrintFeature(g("""{"type":"LineString","coordinates":[$far]}"""), look(Shapes.LINE)))
+        val line = paper.lines.single { it.third == red }.first
+        assertTrue(line.size in 1000..2300, "${line.size}") // 90 mm, at 0.04 mm or more
+        assertEquals(sheet.place(Xy(500_400.0, 3_000_000.0)).x, line.last().x, 1e-6)
+    }
+}
