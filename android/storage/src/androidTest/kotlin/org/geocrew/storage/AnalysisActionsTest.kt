@@ -1165,6 +1165,28 @@ class AnalysisActionsTest {
         }
     }
 
+    /**
+     * One place on two datums: the origin of Hong Kong's grid, and where its survey office puts it on WGS 84 (5.5 seconds
+     * south and 8.8 east, good to a few metres). The tools measure both in metres of their own; 300 m apart when a shift is lost.
+     */
+    @Test
+    fun layersOnTwoDatumsComeTogetherInMetres() {
+        run(Workspace.CREATE, """{"name": "两个基准", "language": "zh"}""")
+        val lon = 114 + 10 / 60.0 + (42.80 + 8.8) / 3600
+        val lat = 22 + 18 / 60.0 + (43.68 - 5.5) / 3600
+        for ((layer, srs, at) in listOf(Triple("香港格网", "EPSG:2326", "836694.05, 819069.80"), Triple("经纬度", "EPSG:4490", "$lon, $lat"))) {
+            output(run(Workspace.LAYER_CREATE, """{"name": "$layer", "srs": "$srs"}"""))
+            run(Editing.START, """{"layer": "$layer"}""")
+            output(run(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [$at]}}"""))
+        }
+        run(Editing.SAVE_ALL)
+        for ((one, other) in listOf("香港格网" to "经纬度", "经纬度" to "香港格网")) {
+            val made = output(run(AnalysisActions.NEAREST, """{"layer": "$one", "other": "$other"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content
+            val apart = features(made).single().getValue("properties").jsonObject.entries.first { it.key.startsWith("距离_米") || it.key.startsWith("distance_m") }.value.jsonPrimitive.content.toDouble()
+            assertTrue(apart < 6, "$one: $apart m")
+        }
+    }
+
     @Test
     fun theNearestFeatureIsFoundToTheClosestPlaceOnALineAndFeaturesWithNoShapeStay() {
         run(Workspace.CREATE, """{"name": "最近", "language": "zh"}""")
