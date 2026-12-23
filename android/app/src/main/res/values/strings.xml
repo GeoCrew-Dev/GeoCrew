@@ -578,8 +578,8 @@
     <string name="files_import_to">Import into “%1$s”</string>
     <string name="files_imported_to">Imported into “%1$s”</string>
     <plurals name="import_off_map">
-        <item quantity="one">%1$d feature is off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
-        <item quantity="other">%1$d features are off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
+        <item quantity="one">%1$d feature is off the map and can\'t be seen: the coordinate system the file gives is probably wrong. Change coordinate system under Analysis can put it right</item>
+        <item quantity="other">%1$d features are off the map and can\'t be seen: the coordinate system the file gives is probably wrong. Change coordinate system under Analysis can put it right</item>
     </plurals>
     <plurals name="import_rough">
         <item quantity="one">%1$d layer is in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map. If you have the local seven parameters, convert it with Change coordinate system under Analysis</item>
