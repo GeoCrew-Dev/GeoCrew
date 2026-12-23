@@ -16,6 +16,9 @@ class SelectedState {
     /** A team project's feature on its way into the chat: its layer, fid and what it is called. */
     var sendingToChat by mutableStateOf<Triple<String, Long, String>?>(null)
 
+    /** A point the user asked the way to, until they say how they go. */
+    var wayTo by mutableStateOf<Guide?>(null)
+
     /** A feature going to another layer (its layer and fid), to a new one made like its own, and a move that would drop values. */
     var moving by mutableStateOf<Pair<String, Long>?>(null)
     var movingNew by mutableStateOf<Pair<String, Long>?>(null)

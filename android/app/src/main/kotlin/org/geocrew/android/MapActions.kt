@@ -45,6 +45,9 @@ interface MapControl {
      * Null while a point is being placed or a shape drawn.
      */
     suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double?
+
+    /** Leads the user on foot to [longitude], [latitude] (WGS84 degrees), called [name]: a line on the map, how far and which way. */
+    suspend fun guide(longitude: Double, latitude: Double, name: String)
 }
 
 /**
@@ -122,6 +125,21 @@ class MapActions {
                 },
             )
         },
+        MapAction(
+            GUIDE, "Lead to",
+            "Leads the user on foot to a place given in WGS84 degrees (longitude -180 to 180, latitude -90 to 90): a straight line on the map from " +
+                "where the phone is, how far it is and which way, until the user closes it. name is what the place is called",
+            """{"type": "object", "additionalProperties": false, "required": ["longitude", "latitude"],
+                "properties": {"longitude": {"type": "number"}, "latitude": {"type": "number"}, "name": {"type": "string"}}}""",
+            """{"longitude": 116.39, "latitude": 39.91, "name": "P1"}""",
+        ) { map, p ->
+            val longitude = (p["longitude"] as? JsonPrimitive)?.doubleOrNull
+            val latitude = (p["latitude"] as? JsonPrimitive)?.doubleOrNull
+            val wrong = goToProblem(longitude, latitude, null)
+            if (wrong != null) return@MapAction ActionResult.Failed(INVALID, wrong)
+            map.guide(longitude!!, latitude!!, (p["name"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+            ActionResult.Done()
+        },
         trackAction(TRACK_START, "Start track", "Starts recording a GPS track for the open project, or goes on with a paused one; the user may first be asked for location", TrackStep.START),
         trackAction(TRACK_PAUSE, "Pause track", "Stops recording the GPS track for a while; it stays, to go on with or to save", TrackStep.PAUSE),
         trackAction(TRACK_RESUME, "Resume track", "Goes on recording a paused GPS track", TrackStep.RESUME),
@@ -171,6 +189,7 @@ class MapActions {
         const val TRACK_RESUME = "track.resume"
         const val TRACK_FINISH = "track.finish"
         const val MEASURE = "map.measure"
+        const val GUIDE = "map.guide"
 
         const val NO_MAP = "no_map"
         const val INVALID = "invalid"
