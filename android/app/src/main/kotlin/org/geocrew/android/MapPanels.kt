@@ -319,7 +319,7 @@ private fun NoKey(onSettings: () -> Unit) {
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = TRANSLUCENT),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 1.dp,
+        border = translucentEdge(),
         modifier = Modifier.widthIn(max = 560.dp),
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
