@@ -1505,7 +1505,8 @@ private fun RenameLayerDialog(
     val trimmed = name.trim()
     val taken = existing.any { it.equals(trimmed, ignoreCase = true) && !(renaming && it.equals(current, ignoreCase = true)) }
     val reserved = listOf("gpkg_", "rtree_", "sqlite_", "geocrew_").any { trimmed.startsWith(it, ignoreCase = true) }
-    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && (!renaming || trimmed != current) && !taken && !reserved
+    val symbol = trimmed != current && ProjectFormat.startsWithSymbol(trimmed)
+    val valid = !symbol && trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && (!renaming || trimmed != current) && !taken && !reserved
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
@@ -1516,11 +1517,12 @@ private fun RenameLayerDialog(
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.layer_name)) },
                 singleLine = true,
-                isError = taken || reserved,
+                isError = taken || reserved || symbol,
                 supportingText = {
                     when {
                         taken -> Text(stringResource(R.string.layer_name_taken))
                         reserved -> Text(stringResource(R.string.layer_name_reserved))
+                        symbol -> Text(stringResource(R.string.layer_name_symbol))
                     }
                 },
             )

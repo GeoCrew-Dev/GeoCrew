@@ -677,6 +677,15 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aFileWhoseNameStartsWithASymbolComesIn() {
+        val text = """{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"名": "甲"}}]}"""
+        val before = layers(run(Workspace.CURRENT)).keys
+        for (name in listOf("(1)地质", "#1孔", "【旧】地质", "-3")) run(ImportActions.IMPORT, """{"path": ${json(File(outside, "$name.geojson").apply { writeText(text) })}}""")
+        // GDAL makes no layer whose name starts with one of ASCII's: it takes a "_" before it. A full-width one is a character like any other.
+        assertEquals(before + setOf("_(1)地质", "_#1孔", "【旧】地质", "_-3"), layers(run(Workspace.CURRENT)).keys)
+    }
+
+    @Test
     fun aKmlOrGpxThatSaysItIsInGbkComesIn() {
         val gbk = Charset.forName("GBK")
         // 镕 is in GBK and not in GB2312, though the files say that.

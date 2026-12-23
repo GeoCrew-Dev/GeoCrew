@@ -240,6 +240,9 @@ object ProjectFormat {
     /** The longest project name. */
     const val MAX_NAME = 64
 
+    /** Whether [name] starts with a symbol, like "(1)地质" or "#1": GDAL makes no GeoPackage layer called so. Full-width ones are none of these. */
+    fun startsWithSymbol(name: String): Boolean = name.firstOrNull()?.let { it in '!'..'~' && !it.isLetterOrDigit() && it != '_' } == true
+
     /** Why a name cannot name a project folder; [message] is for programs and logs. */
     enum class NameProblem(val message: String) {
         EMPTY("the name is empty"),

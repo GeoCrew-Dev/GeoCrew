@@ -1671,7 +1671,7 @@ class Project internal constructor(
     /**
      * A name for a layer brought in as [wanted]: as it is when it can name a
      * layer, else cut to length, with GeoPackage's and GeoCrew's own prefixes
-     * kept off, and numbered when taken (路线 2, 路线 3, ...).
+     * and a symbol at its start kept off by a "_" before them, and numbered when taken (路线 2, 路线 3, ...).
      */
     fun freeLayerName(wanted: String): String = freeName(wanted, dataset.layers)
 
@@ -1933,6 +1933,7 @@ class Project internal constructor(
         require(name.isNotBlank() && name == name.trim() && name.length <= ProjectFormat.MAX_NAME) {
             "a layer name has 1 to ${ProjectFormat.MAX_NAME} characters, without spaces at either end"
         }
+        require(!ProjectFormat.startsWithSymbol(name)) { "a layer name cannot start with a symbol" }
         require(RESERVED_PREFIXES.none { name.startsWith(it, ignoreCase = true) }) { "a layer name cannot start with ${RESERVED_PREFIXES.joinToString()}" }
         require(dataset.layers.none { it.equals(name, ignoreCase = true) && it != besides }) { "the project already has a layer $name" }
     }
@@ -2253,7 +2254,7 @@ class Project internal constructor(
          */
         fun freeName(wanted: String, taken: Collection<String>): String {
             var base = wanted.trim().ifEmpty { "layer" }.take(ProjectFormat.MAX_NAME - 4).trim()
-            if (RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
+            if (ProjectFormat.startsWithSymbol(base) || RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
             return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
         }
 

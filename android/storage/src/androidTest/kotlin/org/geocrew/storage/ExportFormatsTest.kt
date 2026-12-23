@@ -130,10 +130,10 @@ class ExportFormatsTest {
     @Test
     fun aShapefilesFieldNamesAreCutBetweenCharacters() {
         // One layer goes as it is, the mixed one through a GeoPackage made for it; both have fields longer than the 10 bytes a .dbf takes.
-        for ((layer, geometry) in listOf("采样" to "Point", "混合" to null)) {
+        for ((layer, geometry) in listOf("采样" to "Point", "一/二:三*" to "Point", "混合" to null)) {
             val point = """{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"样品编号": "S1", "样品编码": "C1", "开始时间": "早", "重量": 2.5}}"""
             val line = """{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}, "properties": {"样品编号": "S2"}}"""
-            val source = File(root, "$layer.geojson").apply { writeText("""{"type": "FeatureCollection", "features": [${listOfNotNull(point, line.takeIf { geometry == null }).joinToString()}]}""") }
+            val source = File(root, "来源.geojson").apply { writeText("""{"type": "FeatureCollection", "features": [${listOfNotNull(point, line.takeIf { geometry == null }).joinToString()}]}""") }
             VectorDataset.open(source.path, update = false, wal = false).use { workspace.current!!.importLayer(it, it.layers.single(), layer) }
             for ((format, names) in listOf("shp" to listOf("样品编", "样品_1", "开始时", "重量"), "shp-gbk" to listOf("样品编号", "样品编码", "开始时间", "重量"))) {
                 val zip = said("""{"format": "$format", "layer": "$layer"}""").getValue("path").jsonPrimitive.content
