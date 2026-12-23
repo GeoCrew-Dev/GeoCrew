@@ -745,6 +745,11 @@ internal class ProjectSync(
                     Outbox.seenSystemRow(ds, made.id, made.seq)
                     SharedSchema.put(ds, made.id, made.schemaVersion, made.fields)
                     Outbox.enqueueNew(ds, layer.name, layer.id, store.features(), attachmentsOf = { store.attachments(it) })
+                    // Drawn or named otherwise since it was sent, while the server was at it or after an answer that was
+                    // lost: not kept as a change then, the layer not being shared yet, so it is one now.
+                    val style = project.styles[layer.id]
+                    if (style != made.style) Outbox.recordLayer(ds, layer.id, Outbox.STYLE, style ?: JsonNull)
+                    if (made.name != null && layer.name != made.name) Outbox.recordLayer(ds, layer.id, Outbox.NAME, JsonPrimitive(layer.name))
                 }
             }
         }

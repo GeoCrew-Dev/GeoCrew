@@ -109,7 +109,7 @@ class SyncStructureTest {
                     l.seq = ++seq
                     Reply(200, json(l).toString())
                 }
-                path.endsWith("/layers") -> create(o!!)
+                path.endsWith("/layers") -> create(o!!).also { if (mute) throw IOException("the answer is lost") }
                 path.endsWith("/rows") -> push(o!!)
                 path.contains("/changes?since=") -> pull(path.substringAfter("since=").substringBefore("&").toLong())
                 path.endsWith("/members") -> Reply(200, """[{"id": "m1", "nickname": "组长"}, {"id": "m2", "nickname": "李四"}]""")
@@ -119,6 +119,7 @@ class SyncStructureTest {
 
         private fun create(o: JsonObject): Reply {
             if (refuse) return Reply(403, """{"error": "forbidden", "message": "edit_schema is required"}""")
+            layers[o.text("id")]?.let { return Reply(200, json(it).toString()) }
             val l = Layer(o.text("id"), o.text("geometry_type"), o.text("crs"), o.getValue("fields").jsonArray.map { it.jsonObject }.toMutableList())
             l.seq = ++seq
             layers[l.id] = l
@@ -558,6 +559,22 @@ class SyncStructureTest {
         output(run(SyncActions.NOW))
         assertEquals("" to "备注", drawnBy())
         assertEquals("" to "备注", teamDrawnBy())
+    }
+
+    // A layer the team took, the answer lost, drawn otherwise before the next sync: the team hears how.
+    @Test
+    fun aStyleSetBeforeALayersArrivalIsHeardOfGoes() {
+        shared("图层的回答丢了")
+        output(run(Workspace.LAYER_CREATE, """{"name": "泉点", "language": "zh"}"""))
+        val spring = workspace.current!!.layers.single { it.name == "泉点" }.id
+        server.mute = true
+        assertIs<Outcome.Failed>(run(SyncActions.NOW))
+        server.mute = false
+        assertTrue(spring in server.layers)
+        output(run(Workspace.LAYER_STYLE, """{"layer": "泉点", "style": ${style("描述")}}"""))
+        repeat(2) { output(run(SyncActions.NOW)) }
+        assertEquals("描述", server.layers.getValue(spring).style!!.getValue("value").jsonObject.text("field"))
+        assertEquals("描述", workspace.current!!.styles.getValue(spring).text("field"))
     }
 
     // The team made the change, and this phone hears of it with the next sync only.
