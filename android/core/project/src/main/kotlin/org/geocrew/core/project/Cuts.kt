@@ -11,6 +11,12 @@ import kotlin.math.hypot
 object Cuts {
     private const val EPSILON = 1e-9
 
+    /**
+     * A cut nearer than this many metres to an end or to the cut before is none. A point laid on a line's end in a layer
+     * of another CRS comes out some millionths of a metre off it, and the line would lose a piece nobody can see.
+     */
+    const val LEAST = 1e-4
+
     /** The length of [metric], summed segment by segment. */
     fun length(metric: List<DoubleArray>): Double {
         var sum = 0.0
@@ -24,8 +30,8 @@ object Cuts {
 
     /**
      * [own] cut at each of [distances] metres along [metric] (any order;
-     * those at or past the ends, and repeats, are no cut); a cut on a vertex
-     * cuts there. Pieces of no length are left out. A line whose [metric]
+     * those at or past the ends, and repeats, all to within [LEAST], are no
+     * cut); a cut on a vertex cuts there. Pieces of no length are left out. A line whose [metric]
      * does not match it position for position stays whole.
      */
     fun at(own: List<DoubleArray>, metric: List<DoubleArray>, distances: List<Double>): List<List<DoubleArray>> {
@@ -33,14 +39,19 @@ object Cuts {
         val cum = DoubleArray(own.size)
         for (i in 1 until own.size) cum[i] = cum[i - 1] + hypot(metric[i][0] - metric[i - 1][0], metric[i][1] - metric[i - 1][1])
         val total = cum.last()
-        val cuts = distances.filter { it.isFinite() && it > EPSILON && it < total - EPSILON }.sorted().distinct()
+        val cuts = ArrayList<Double>()
+        for (d in distances.filter { it.isFinite() && it > LEAST && it < total - LEAST }.sorted()) if (cuts.isEmpty() || d - cuts.last() > LEAST) cuts += d
         val pieces = ArrayList<List<DoubleArray>>()
         var piece = mutableListOf(own[0])
         var c = 0
         for (i in 0 until own.size - 1) {
             while (c < cuts.size && cuts[c] <= cum[i + 1]) {
                 val segment = cum[i + 1] - cum[i]
-                val p = if (segment > 0) lerp(own[i], own[i + 1], (cuts[c] - cum[i]) / segment) else own[i + 1]
+                val p = when {
+                    segment <= 0 || cum[i + 1] - cuts[c] <= LEAST -> own[i + 1]
+                    cuts[c] - cum[i] <= LEAST -> own[i]
+                    else -> lerp(own[i], own[i + 1], (cuts[c] - cum[i]) / segment)
+                }
                 if (!same(piece.last(), p)) piece.add(p)
                 pieces.add(piece)
                 piece = mutableListOf(p)

@@ -28,6 +28,21 @@ class CutsTest {
         assertEquals(1, Cuts.at(own, metric.take(2), listOf(1.0)).size)
     }
 
+    /** Points laid on the ends and the bend of a line, come out of another CRS a hair off: no piece too short to see, and the bend's cut on the bend. */
+    @Test
+    fun aCutAHairFromAnEndIsNoneAndOneAHairFromABendIsOnIt() {
+        val own = line(p(100.0, 30.0), p(102.0, 30.0), p(102.0, 31.0))
+        val metric = line(p(0.0, 0.0), p(4.0, 0.0), p(4.0, 3.0))
+        val hair = 2e-6
+        val expected = plain(Cuts.at(own, metric, listOf(4.0)))
+        assertEquals(2, expected.size)
+        for (cuts in listOf(listOf(hair, 4 - hair, 7 - hair), listOf(4 + hair), listOf(4 - hair, 4 + hair), listOf(4.0, 4 + hair, hair, hair / 2))) {
+            assertEquals(expected, plain(Cuts.at(own, metric, cuts)), "$cuts")
+        }
+        // Two millimetres are a piece still.
+        assertEquals(3, Cuts.at(own, metric, listOf(0.002, 4.0)).size)
+    }
+
     @Test
     fun everyStepLeavesWhatIsLeftAndAStepOfAMillimetreAlongAFarLineIsRefused() {
         val metric = line(p(0.0, 0.0), p(4.0, 0.0), p(4.0, 3.0))
