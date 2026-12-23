@@ -353,6 +353,7 @@
     <string name="pick_layer_remember">记住此选项并不再提示</string>
     <string name="layer_new">新建图层</string>
     <string name="layer_name">图层名称</string>
+    <string name="layer_name_symbol">名称不能以 ( # - 这类半角符号开头</string>
     <string name="layer_name_reserved">名称不能以 gpkg_、rtree_、sqlite_、geocrew_ 开头</string>
     <string name="layer_name_taken">已经有叫这个名字的图层了</string>
     <string name="layer_default_name">野外点</string>
