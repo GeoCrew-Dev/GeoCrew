@@ -3,6 +3,8 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -25,13 +27,14 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Level
 import org.geocrew.core.sync.SyncClient
+import org.geocrew.core.sync.Transport
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Two phones of a team that each go on for themselves, points added, changed,
+ * Three phones of a team that each go on for themselves, points added, changed,
  * moved and deleted, fields added, renamed and deleted, layers drawn and named
- * anew, and sync now and then with a real GeoCrew server: once both have
+ * anew, and sync now and then with a real GeoCrew server: once all have
  * synced with nothing new they hold the same. The steps are random, from the
  * seeds in the instrumentation argument convergenceSeeds (1..3 without it).
  * The server is given as for [LiveSyncTest]; skipped without it.
@@ -44,18 +47,43 @@ class LiveConvergenceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     private inner class Phone(val name: String, private val random: Random, private val log: MutableList<String>) {
-        val workspace = Workspace(
-            Projects(
-                File(context.filesDir, "GeoCrew-$name").apply { deleteRecursively() },
-                File(context.noBackupFilesDir, "journals-$name").apply { deleteRecursively() },
-                File(context.noBackupFilesDir, "online-$name").apply { deleteRecursively() },
-            ),
-        )
-        private val registry = ActionRegistry().apply {
-            workspace.actions.forEach(::register)
-            AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
-            SyncActions(workspace, File(context.noBackupFilesDir, "sync-$name").apply { deleteRecursively() }).actions.forEach(::register)
+        lateinit var workspace: Workspace
+            private set
+        private lateinit var registry: ActionRegistry
+        private val folders = listOf(context.filesDir to "GeoCrew", context.noBackupFilesDir to "journals", context.noBackupFilesDir to "online", context.noBackupFilesDir to "sync")
+            .map { (dir, of) -> File(dir, "$of-$name").apply { deleteRecursively() } }
+
+        /** Whether requests get lost now and then, or their answers. */
+        var weak = false
+
+        init {
+            start()
         }
+
+        // The app started: anew, or after the system killed it, with nothing closed.
+        private fun start() {
+            val (root, journals, online, accounts) = folders
+            workspace = Workspace(Projects(root, journals, online))
+            registry = ActionRegistry().apply {
+                workspace.actions.forEach(::register)
+                AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
+                SyncActions(workspace, accounts) { server, pin -> Weak(HttpTransport(server, pin)) }.actions.forEach(::register)
+            }
+        }
+
+        private inner class Weak(private val to: Transport) : Transport {
+            private fun <T> maybe(send: () -> T): T {
+                if (weak && random.nextInt(15) == 0) throw IOException("no signal")
+                val answer = send()
+                if (weak && random.nextInt(15) == 0) throw IOException("the answer is lost")
+                return answer
+            }
+
+            override fun send(method: String, path: String, token: String?, body: String?) = maybe { to.send(method, path, token, body) }
+            override fun sendBytes(method: String, path: String, token: String?, body: ByteArray) = maybe { to.sendBytes(method, path, token, body) }
+            override fun fetch(path: String, token: String?, from: Long, open: (whole: Boolean) -> OutputStream) = maybe { to.fetch(path, token, from, open) }
+        }
+
         private var made = 0
 
         fun invoke(action: String, params: String): Outcome {
@@ -93,7 +121,7 @@ class LiveConvergenceTest {
                 }
             }
             fun point() = """{"type": "Point", "coordinates": [${114 + random.nextInt(1000) / 1000.0}, ${30 + random.nextInt(1000) / 1000.0}]}"""
-            when (random.nextInt(20)) {
+            when (random.nextInt(21)) {
                 0, 1, 2 -> edit(Editing.ADD, """{"layer": "$layer", "geometry": ${point()}, "properties": {"点名": "$name${made++}"}}""")
                 3, 4, 5, 6 -> if (features.isNotEmpty() && field != null) {
                     val value = if (random.nextInt(4) == 0) "null" else """"${random.nextInt(100)}""""
@@ -102,6 +130,13 @@ class LiveConvergenceTest {
                 7 -> if (features.isNotEmpty()) edit(Editing.GEOMETRY, """{"layer": "$layer", "fid": ${features.random(random).fid}, "geometry": ${point()}}""")
                 8 -> if (features.isNotEmpty()) edit(Editing.DELETE, """{"layer": "$layer", "fid": ${features.random(random).fid}}""")
                 9 -> invoke(Workspace.FIELD_ADD, """{"layer": "$layer", "name": "${NAMES.random(random)}", "type": "${if (random.nextInt(4) == 0) "integer" else "string"}"}""")
+                20 -> if (field != null) {
+                    // What a field takes: one of these, or anything.
+                    val options = if (random.nextBoolean()) "" else """, "options": ["1", "2", "${random.nextInt(100)}"]"""
+                    val params = """{"layer": "$layer", "field": "$field"$options}"""
+                    val here = invoke(Workspace.FIELD_OPTIONS, params)
+                    if (here is Outcome.Failed && here.code == Workspace.ONLINE_ONLY) invoke(SyncActions.FIELD_OPTIONS, params)
+                }
                 10 -> if (field != null) change(layer, field, NAMES.random(random))
                 11 -> if (field != null && random.nextBoolean()) change(layer, field, null)
                 12 -> if (field != null) {
@@ -121,15 +156,26 @@ class LiveConvergenceTest {
                 }
                 18 -> if (random.nextInt(3) == 0) newLayer()
                 19 -> {
-                    // Closed and opened again, which what is unsaved keeps from it.
                     val at = project.name
-                    if (invoke(Workspace.CLOSE, "{}") is Outcome.Done) run(Workspace.OPEN, """{"name": "$at"}""")
+                    if (random.nextBoolean()) {
+                        // Closed and opened again, which what is unsaved keeps from it.
+                        if (invoke(Workspace.CLOSE, "{}") is Outcome.Done) run(Workspace.OPEN, """{"name": "$at"}""")
+                    } else {
+                        // Killed with what is unsaved, which its journal keeps.
+                        log += "$name is killed"
+                        start()
+                        run(Workspace.OPEN, """{"name": "$at"}""")
+                    }
                 }
                 13 -> if (random.nextInt(3) == 0) invoke(Workspace.LAYER_RENAME, """{"layer": "$layer", "to": "${LAYERS.random(random)}"}""")
             }
         }
 
-        fun saveAll() = run(Editing.SAVE_ALL)
+        // What a kill left in the journals comes back when editing starts, as the app has it do for the user.
+        fun saveAll() {
+            for (l in workspace.current!!.layers) invoke(Editing.START, """{"layer": "${l.name}"}""")
+            run(Editing.SAVE_ALL)
+        }
 
         private fun json(a: Attachment) = """{"id": "${a.id}", "file": "${a.file}", "type": "${a.type}", "size": ${a.size}, "name": "${a.name}"}"""
 
@@ -167,15 +213,22 @@ class LiveConvergenceTest {
                 val rows = project.target(l.name).store.features().associate { f ->
                     project.data { Outbox.rowId(it, l.id, f.fid) } to Triple(f.geometry, f.properties.filterValues { it !is JsonNull }.mapKeys { ids[it.key] ?: it.key }.toSortedMap(), project.target(l.name).store.attachments(f.fid).map { it.id to it.file }.toSet())
                 }
-                l.id to mapOf("name" to l.name, "fields" to ids.entries.associate { it.value to it.key }.toSortedMap(), "style" to project.styles[l.id], "rows" to rows)
+                l.id to mapOf("name" to l.name, "fields" to ids.entries.associate { it.value to it.key }.toSortedMap(), "style" to project.styles[l.id], "options" to options(l.name), "rows" to rows)
             }.toSortedMap()
+        }
+
+        // What each field takes, by its id.
+        private fun options(layer: String): Map<String, String> {
+            val ids = workspace.current!!.fieldIds(layer)
+            return run(Workspace.LAYER_INFO, """{"layer": "$layer"}""").getValue("fields").jsonArray.map { it.jsonObject }
+                .associate { f -> f.getValue("name").jsonPrimitive.content.let { ids[it] ?: it } to f["options"].toString() }.toSortedMap()
         }
 
         fun waiting() = run(SyncActions.STATUS).let { s -> listOf("waiting", "structure").sumOf { s.getValue(it).jsonPrimitive.int } }
     }
 
     @Test
-    fun whatTwoPhonesHoldComesToTheSame() {
+    fun whatThePhonesHoldComesToTheSame() {
         val base = server ?: return
         NativeData.setup(context)
         for (seed in seeds) {
@@ -183,6 +236,8 @@ class LiveConvergenceTest {
             val random = Random(seed)
             val a = Phone("甲", random, log)
             val b = Phone("乙", random, log)
+            val c = Phone("丙", random, log)
+            val phones = listOf(a, b, c)
             try {
                 a.run(Workspace.CREATE, """{"name": "殊途$seed", "language": "zh"}""")
                 a.run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
@@ -196,16 +251,17 @@ class LiveConvergenceTest {
                 val role = client.baseRole(account.workspace, account.token)
                 client.setBaseRole(account.workspace, account.token, role.permissions + listOf("edit_schema", "manage_layers").associateWith { Level.ALL }, role.version)
                 b.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "乙", "device": "b", "language": "zh"}""")
-                repeat(60) {
-                    val phone = if (random.nextBoolean()) a else b
-                    if (random.nextInt(6) == 0) phone.run(SyncActions.NOW) else phone.step()
+                repeat(80) {
+                    // The third joins on the way.
+                    if (it == 20) c.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "丙", "device": "c", "language": "zh"}""").also { phones.forEach { p -> p.weak = true } }
+                    val phone = if (it < 20) listOf(a, b).random(random) else phones.random(random)
+                    if (random.nextInt(6) == 0) phone.invoke(SyncActions.NOW, "{}") else phone.step()
                 }
-                // Each has the other's last word after a sync of both; a style that followed a rename goes with one more.
-                a.saveAll()
-                b.saveAll()
-                repeat(4) { a.run(SyncActions.NOW); b.run(SyncActions.NOW) }
-                assertEquals(0 to 0, a.waiting() to b.waiting())
-                val apart = differences(a.holds(), b.holds())
+                // Each has the others' last word after a sync of all; a style that followed a rename goes with one more.
+                phones.forEach { it.weak = false; it.saveAll() }
+                repeat(4) { phones.forEach { it.run(SyncActions.NOW) } }
+                assertEquals(listOf(0, 0, 0), phones.map { it.waiting() })
+                val apart = listOf(b, c).flatMap { differences(a.holds(), it.holds()) }
                     // Two layers given one name at once: which of them is "泉点 2" each phone says for itself.
                     .filterNot { "/name: " in it }
                 assertTrue(apart.isEmpty(), apart.joinToString("\n"))
