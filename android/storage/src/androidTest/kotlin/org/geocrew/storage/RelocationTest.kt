@@ -174,6 +174,34 @@ class RelocationTest {
 
     /** Stopped at any look, out of room, not allowed or with a project open: both folders and the unsaved edits are as they were, and it works the next time. */
     @Test
+    fun withThePermissionGoneAgainWhatIsDoneInTheOldFolderStaysTheProjects() {
+        val app = fill()
+        app.done(Relocation.ID)
+        val copied = files(shared)
+        // The app starts without the files permission: on with the old folder.
+        val again = App(own)
+        again.relocation.stay()
+        again.done(Workspace.OPEN, """{"name": "二号"}""")
+        again.done(Editing.START, """{"layer": "点"}""")
+        point(again, "后来的")
+        again.done(Editing.SAVE, """{"layer": "点"}""")
+        again.done(Workspace.CLOSE)
+        val here = files(own)
+
+        // Nothing there is taken for a copy's original any more, and the copies are still there.
+        assertFalse(again.relocation.copied)
+        App(shared).relocation.finish { old, new -> error("$old became $new") }
+        assertEquals(here, files(own))
+        assertEquals(copied, files(shared))
+        // Moved again, the later point comes too.
+        assertEquals(2, (App(own).done(Relocation.ID).getValue("moved") as JsonPrimitive).content.toInt())
+        val after = App(shared)
+        after.done(Workspace.OPEN, """{"name": "二号 2"}""")
+        assertEquals(listOf("二号点", "后来的"), after.names())
+        after.done(Workspace.CLOSE)
+    }
+
+    @Test
     fun notDoneItLeavesBothFoldersAsTheyWere() {
         val app = fill()
         val before = listOf(files(own), files(shared), files(journals))
