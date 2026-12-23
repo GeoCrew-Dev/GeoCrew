@@ -184,7 +184,7 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 
 | Group | Tool | What it does |
 |---|---|---|
-| **Overlay** | **Clip** | Keeps only the parts of a layer inside the areas of another area layer; lines and areas are cut at the areas' edges |
+| **Overlay** | **Clip** | Keeps only the parts of a layer inside the areas of another area layer; lines and areas are cut at the areas' edges. If an area's edges cross themselves, this (like Erase, Intersect and Union) can't be worked out and says so: use **Repair geometry** first |
 | **Overlay** | **Erase** | The opposite of Clip: takes away the parts inside the areas |
 | **Overlay** | **Intersect** | Keeps the parts inside the areas and gives them that area's fields (the field names start with the area layer's name, such as `地块_名称`; if that's taken, `地块2_名称`) |
 | **Overlay** | **Union** | Lays two area layers over each other, cuts them where they meet, and gives each piece the fields of the areas it lies in |

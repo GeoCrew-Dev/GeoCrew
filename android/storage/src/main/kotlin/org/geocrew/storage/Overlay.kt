@@ -24,12 +24,48 @@ import org.geocrew.nativelib.VectorDataset
 /** A failure: the layer to clip by holds no areas. */
 class NotAreas(message: String) : Exception(message)
 
+/** A failure: a layer to lay over another has shapes that are not valid: an area that crosses itself, say. */
+class InvalidShapes(message: String) : Exception(message)
+
 /** A failure: no feature of the layer lies within the areas. */
 class NothingInside(message: String) : Exception(message)
 
 /** Whether [geometry] is an area or several (what a layer of mixed shapes may hold among others). */
 fun isArea(geometry: JsonObject?): Boolean =
     (geometry?.get("type") as? JsonPrimitive)?.contentOrNull in setOf("Polygon", "MultiPolygon")
+
+/**
+ * Runs GDAL with [args] on [layers] (each one's name, and its file), and when
+ * it fails for a shape in one of them that is not valid, says that
+ * ([InvalidShapes]), which GDAL does in words of its own. Looked for only
+ * then: GDAL lays many a crooked shape over others as well as the rest.
+ */
+private fun overlay(args: Array<String>, vararg layers: Pair<String, File>) {
+    try {
+        gdal(args)
+    } catch (stopped: LongWork.Stopped) {
+        throw stopped
+    } catch (e: Exception) {
+        val invalid = layers.filter { (_, file) -> hasInvalid(file) }.map { it.first }
+        if (invalid.isEmpty()) throw e
+        throw InvalidShapes("${invalid.distinct().joinToString(" and ")} has shapes that are not valid: ${e.message}")
+    }
+}
+
+// Whether layer [WORK_LAYER] of [file] has a line or an area that is not valid.
+private fun hasInvalid(file: File): Boolean {
+    val problems = File.createTempFile("geocrew-check", ".gpkg").also { it.delete() }
+    return try {
+        gdal(checkArgs(file, emptyList(), problems, "made"))
+        problems.exists() && VectorDataset.open(problems.path, update = false, wal = false).use { rowCount(it, "made") } > 0
+    } catch (stopped: LongWork.Stopped) {
+        throw stopped
+    } catch (_: Exception) {
+        false
+    } finally {
+        problems.delete()
+    }
+}
 
 /**
  * Takes away from layer [made] of [ds], which GDAL cut out of [features], what
@@ -113,7 +149,7 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
         val shapes = Crs.transform(kept.map { it.geometry }, srs, areaSrs)
         copyOut(project, own, kept.mapIndexed { i, f -> shapes[i] to f.properties }, work, srs = areaSrs)
         copyOut(project, by, areas.map { it.geometry to it.properties }, by2, geometry = "GEOMETRY")
-        gdal(algebraArgs("clip", work, by2, null, made, "made"))
+        overlay(algebraArgs("clip", work, by2, null, made, "made"), layer to work, area to by2)
         if (!made.exists()) throw NothingInside("no feature of $layer lies within $area")
         val added = VectorDataset.open(made.path, update = true, wal = false).use { ds ->
             dropTouches(ds, "made", kept)
@@ -219,7 +255,7 @@ internal fun byAreas(
     try {
         copyOut(project, own, kept.map { it.geometry to it.properties }, work)
         copyOut(project, by, areas, method, geometry = "GEOMETRY", srs = srs)
-        gdal(algebraArgs(operation, work, method, prefix, made, "made"))
+        overlay(algebraArgs(operation, work, method, prefix, made, "made"), layer to work, area to method)
         if (!made.exists()) throw empty()
         val added = VectorDataset.open(made.path, update = true, wal = false).use { ds ->
             dropTouches(ds, "made", kept)

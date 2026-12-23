@@ -1285,6 +1285,7 @@
     <string name="tool_failed_all_valid">有图形的线和面都没有问题</string>
     <string name="tool_failed_no_size">这些线和面都缩成了一个点或一条线，修不好，要重新画</string>
     <string name="tool_failed_no_holes">没有要填的洞</string>
+    <string name="tool_failed_invalid_shapes">有的面画的时候边自己交叉了，没法算。用「检查几何」看是哪里，用「修复几何」把这个图层修好另存，再用修好的图层算</string>
     <string name="tool_failed_no_small">没有比这小的面</string>
     <string name="tool_failed_no_duplicates">没有重复的要素</string>
     <string name="tool_failed_one_limb">只有一翼，定不出枢纽：这些产状差不多都朝一个方向倾，要有两翼的产状才行</string>
