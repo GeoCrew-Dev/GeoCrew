@@ -518,6 +518,7 @@ internal fun NameDialog(
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.files_name)) },
                 singleLine = true,
                 isError = clash,

@@ -319,6 +319,7 @@ fun GroupNameDialog(title: String, current: String, existing: List<String>, onDi
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.layer_group_name)) },
                 singleLine = true,
                 isError = taken,

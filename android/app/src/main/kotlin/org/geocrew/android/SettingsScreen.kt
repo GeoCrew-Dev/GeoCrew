@@ -442,6 +442,7 @@ fun KeyDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) 
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.key_hint)) },
                 singleLine = true,
                 isError = text.isNotEmpty() && !valid,

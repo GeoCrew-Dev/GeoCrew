@@ -118,7 +118,7 @@ fun BookmarksSheet(
             twoPane = true,
             title = { Text(stringResource(R.string.bookmark_add_title)) },
             text = {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.bookmark_name)) }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.bookmark_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
                 TextButton(onClick = { naming = false; onAdd(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }

@@ -91,6 +91,7 @@ fun AddFieldDialog(
                 if (type != ATTITUDE && type != LINEATION) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true,
                     isError = taken,

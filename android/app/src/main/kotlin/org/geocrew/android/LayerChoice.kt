@@ -222,6 +222,7 @@ fun NewLayerDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.layer_name)) },
                     singleLine = true,
                     isError = taken || reserved || symbol,

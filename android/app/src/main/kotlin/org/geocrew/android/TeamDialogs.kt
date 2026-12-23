@@ -205,8 +205,8 @@ fun ShareDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ServerField(server) { server = it }
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.team_workspace_name)) }, singleLine = true)
-                OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.team_workspace_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { picking = true },
                     verticalAlignment = Alignment.CenterVertically,
@@ -284,6 +284,7 @@ fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
         text = {
             OutlinedTextField(
                 typed, { typed = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.team_lease_days)) },
                 singleLine = true,
                 enabled = onSet != null,
@@ -335,12 +336,13 @@ fun JoinDialog(
                 ServerField(server) { server = it }
                 OutlinedTextField(
                     code, { code = it.uppercase() },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(if (transfer) R.string.team_transfer_code else R.string.team_invite)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
                 )
                 if (!transfer) {
-                    OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true)
+                    OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.team_nickname)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
         },
@@ -361,6 +363,7 @@ fun JoinDialog(
 private fun ServerField(value: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value, onChange,
+        modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.team_server_address)) },
         placeholder = { Text("https://") },
         singleLine = true,
