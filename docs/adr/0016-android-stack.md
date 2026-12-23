@@ -53,6 +53,8 @@
 
 2026-12-23 补充：录像也用 CameraX，不加新依赖：`camera-view` 本来就带着同一版本的 `camera-video`（Apache-2.0），`LifecycleCameraController` 直接能录。按 720 线录成 MP4，一段最长 5 分钟；播放用系统自带的 `VideoView` 和 `MediaPlayer`。
 
+2026-12-23 再补充：`core:files` 还放读 zip 的 `ZipReader` 和认国标编码的 `Gbk`，文件管理器和 `storage`（导入 KMZ、压缩包里的 Shapefile）都用它们，所以 `storage` 也依赖这个模块。不用系统的 `ZipFile`，是因为安卓 14 起它查重名时把文件名一律当 UTF-8 读，国标编码的不同名字会变成同一个，整个 zip 就被拒绝。
+
 ## 相关
 
 - [ADR 0002](0002-android-baseline.md)

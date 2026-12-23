@@ -14,8 +14,10 @@
   - 主页的工程用大卡片，上面是上次离开时的地图缩略图。
   - 需要的权限都放在专门的权限页（负责人 2026-11-27 定）：每项一个"授权"；页底没授权完时是"跳过"，加一句以后可在设置里授权、用到时再问的提示，都授权了是"继续"。跳过的等用到时再问，文件不授权就把工程放在应用内。设置里的"权限"用同一个页面，不带提示和跳过。都授权了或跳过过，启动时就不再显示。
   - 竖屏、横屏都要能用。对话框一律用 `AppDialog`（`Dialogs.kt`），不直接用 Material 的 `AlertDialog`：内容放不下时滚动、按钮不动；手机横屏时不显示图标，表单和带图形的对话框（`twoPane`、`side`）左右分栏，弹出键盘时左边只留标题和按钮（负责人 2026-11-27 定的横屏做法）。
+  - 好几行的提示、带按钮的提示用 `SnackbarHostState.tell`（`Components.kt`），一直留到点掉；地图上半透明的东西不用 `shadowElevation`，阴影会从里面透出来，用 `translucentEdge()`（2026-12-23）。
   - 每个页面在 S24 上用浅色、深色、中文、英文都看过再算做完；横屏在模拟器上看，不改手机的旋转设置。
 - **新依赖**：先写 ADR，更新 [docs/licenses.md](../docs/licenses.md)，版本写进 `gradle/libs.versions.toml`。Gradle、AGP、Kotlin 的版本和 GeoCrew-Native 一起升。
+- **读 zip 用 `ZipReader`**（`core:files`），不用系统的 `java.util.zip.ZipFile`：安卓 14 起，它会把文件名是国标编码的 zip 整个拒绝（2026-12-23）。文件没说自己是什么编码时，用同一个模块的 `Gbk.likely` 判断是国标还是 UTF-8。
 - **合并和权限规则**要通过 `protocol/testdata/` 下和服务端共用的样例。
 - **不提交** `local.properties`、签名密钥和本机的代理设置。
 

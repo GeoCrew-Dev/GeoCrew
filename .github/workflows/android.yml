@@ -39,7 +39,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
 
   # Tests that need the native library, on an emulator (ADR 0016), as GeoCrew-Native does: on the oldest Android the app
-  # runs on, and on the one of the phone it is used on, whose own code differs (zips with Chinese names, for one).
+  # runs on, and on the newest, whose own code differs (zips with Chinese names, for one).
   device:
     name: instrumented tests (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04
