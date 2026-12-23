@@ -17,16 +17,19 @@ object LineClip {
      * start to its end, in the line's direction. A piece ends where the line
      * bends, so the lengths of the pieces add up to the length of line inside.
      */
-    fun inside(line: List<Xy>, rings: List<List<Xy>>): List<Pair<Xy, Xy>> {
-        val all = rings.filter { it.size >= 2 }.flatMap { r -> r.zipWithNext() + (if (r.first() != r.last()) listOf(r.last() to r.first()) else emptyList()) }
-        if (all.isEmpty()) return emptyList()
-        val boxes = all.map { (c, d) -> around(c, d, 0.0) }
+    fun inside(line: List<Xy>, rings: List<List<Xy>>): List<Pair<Xy, Xy>> = inside(line, Ground(listOf(rings)))
+
+    /** As [inside] of the one area of [ground], made ready once for many lines. */
+    fun inside(line: List<Xy>, ground: Ground): List<Pair<Xy, Xy>> {
+        val rings = ground.areas.single()
+        if (rings.all { it.segments == 0 }) return emptyList()
         val pieces = mutableListOf<Pair<Xy, Xy>>()
         for ((a, b) in line.zipWithNext()) {
             if (a == b) continue
             // Only the edges near the segment can cut it or have a piece of it on them.
             val own = around(a, b, max(tolerance(a), tolerance(b)))
-            val edges = all.indices.filter { boxes[it].meets(own) }.map { all[it] }
+            val edges = ArrayList<Pair<Xy, Xy>>()
+            for (ring in rings) ring.near(own) { edges += ring.line[it] to ring.line[it + 1] }
             val before = pieces.size
             val cuts = sortedSetOf(0.0, 1.0)
             for ((c, d) in edges) cuts.addAll(meets(a, b, c, d))
@@ -34,7 +37,7 @@ object LineClip {
             for ((t0, t1) in ts.zipWithNext()) {
                 if (t1 - t0 <= 1e-15) continue
                 val m = at(a, b, (t0 + t1) / 2)
-                if (onEdge(m, edges) || inRings(m, rings)) {
+                if (onEdge(m, edges) || ground.holds(m)) {
                     val p = at(a, b, t0)
                     val q = at(a, b, t1)
                     // Pieces of one segment that meet run on as one; the next segment, which may turn, starts its own.
@@ -78,19 +81,4 @@ object LineClip {
     }
 
     private fun onEdge(p: Xy, edges: List<Pair<Xy, Xy>>): Boolean = edges.any { (c, d) -> Nearest.segment(p, c, d) <= tolerance(p) }
-
-    private fun inRings(p: Xy, rings: List<List<Xy>>): Boolean {
-        var inside = false
-        for (ring in rings) {
-            if (ring.size < 3) continue
-            var j = ring.size - 1
-            for (i in ring.indices) {
-                val a = ring[i]
-                val b = ring[j]
-                if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
-                j = i
-            }
-        }
-        return inside
-    }
 }

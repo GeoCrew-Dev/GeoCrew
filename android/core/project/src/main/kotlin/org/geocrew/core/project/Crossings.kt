@@ -3,31 +3,40 @@ package org.geocrew.core.project
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
 
 /**
  * Where two lines meet, on the plane: each place where a segment of one
  * crosses or touches a segment of the other, and for segments that run
  * along each other, the two ends of the stretch they share. Segments whose
- * boxes do not meet are not looked at. A place found twice (at a corner the
- * line turns at) is given once.
+ * boxes do not meet are not looked at, nor are runs of them ([Runs]): two
+ * contours of thousands of corners each are gone through in a moment. A place
+ * found twice (at a corner the line turns at) is given once.
  */
 object Crossings {
     /** The places [a] and [b] meet, in the order they come along [a]. */
-    fun of(a: List<Xy>, b: List<Xy>): List<Xy> {
+    fun of(a: List<Xy>, b: List<Xy>): List<Xy> = of(Runs(a), Runs(b))
+
+    /** As [of] of their lines. */
+    fun of(a: Runs, b: Runs): List<Xy> {
         val found = mutableListOf<Pair<Double, Xy>>()
-        val whole = Shapes.box(b) ?: return emptyList()
-        val segments = b.zipWithNext()
-        val boxes = segments.map { (c, d) -> around(c, d) }
-        a.zipWithNext().forEachIndexed { i, (p, q) ->
-            val box = around(p, q)
-            // Most segments of a long line lie nowhere near the other line.
-            if (!box.meets(whole)) return@forEachIndexed
-            for (j in segments.indices) {
-                if (!box.meets(boxes[j])) continue
-                val (c, d) = segments[j]
-                for ((t, xy) in meet(p, q, c, d)) found += (i + t) to xy
+        val whole = b.box ?: return emptyList()
+        for ((k, runA) in a.boxes.withIndex()) {
+            // Most of a long line lies nowhere near the other line.
+            if (!runA.meets(whole)) continue
+            for ((l, runB) in b.boxes.withIndex()) {
+                if (!runA.meets(runB)) continue
+                for (i in a.run(k)) {
+                    val p = a.line[i]
+                    val q = a.line[i + 1]
+                    val box = Runs.around(p, q)
+                    if (!box.meets(runB)) continue
+                    for (j in b.run(l)) {
+                        val c = b.line[j]
+                        val d = b.line[j + 1]
+                        if (box.meets(Runs.around(c, d))) for ((t, xy) in meet(p, q, c, d)) found += (i + t) to xy
+                    }
+                }
             }
         }
         val sorted = found.sortedBy { it.first }.map { it.second }
@@ -35,8 +44,6 @@ object Crossings {
         for (xy in sorted) if (unique.none { close(it, xy) }) unique += xy
         return unique
     }
-
-    private fun around(a: Xy, b: Xy) = Box(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
 
     private fun close(a: Xy, b: Xy): Boolean {
         val tolerance = 1e-9 * max(1.0, max(max(abs(a.x), abs(a.y)), max(abs(b.x), abs(b.y))))

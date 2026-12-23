@@ -7,6 +7,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Areas
+import org.geocrew.core.project.Ground
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.Shapes
@@ -76,8 +77,8 @@ fun countInAreasLayer(project: Project, layer: String, areas: String, sum: Strin
     val rows = areaFeatures.mapCounted { k, a ->
         val values = LinkedHashMap<String, JsonElement>(a.properties.filterKeys { it in names })
         if (isArea(a.geometry)) {
-            val rings = Shapes.areas(a.geometry)
-            val inside = points.filter { (p, _) -> Shapes.inAreas(p, rings, boxes[k]) }
+            val ground = Ground(Shapes.areas(a.geometry))
+            val inside = points.filter { (p, _) -> boxes[k]?.contains(p) != false && ground.holds(p) }
             values[countField] = JsonPrimitive(inside.size)
             if (sumField != null) values[sumField] = JsonPrimitive(inside.mapNotNull { it.second }.sum())
             val km2 = square[k]?.div(1e6)

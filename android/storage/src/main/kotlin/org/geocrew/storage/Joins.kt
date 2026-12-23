@@ -11,6 +11,7 @@ import kotlinx.serialization.json.put
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.Ground
 import org.geocrew.core.project.JoinIndex
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
@@ -152,7 +153,7 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
         throw if ("POLYGON" in declared || "GEOMETRY" in declared) NothingToMeasure("$areas has no area with a position") else NotAreas("$areas holds no areas")
     }
     val boxes = areaFeatures.map { Shapes.box(it.geometry) }
-    val rings = areaFeatures.map { Shapes.areas(it.geometry) }
+    val grounds = areaFeatures.map { Ground(Shapes.areas(it.geometry)) }
 
     val fields = project.editableFields(layer)
     val kept = fields.map { it.name }.toSet()
@@ -163,7 +164,7 @@ fun locationJoinLayer(project: Project, layer: String, areas: String, name: Stri
     val rows = features.indices.mapNotNull { i ->
         LongWork.at(i, features.size)
         val p = at[i]
-        val match = p?.let { point -> areaFeatures.indices.firstOrNull { k -> Shapes.inAreas(point, rings[k], boxes[k]) } }
+        val match = p?.let { point -> areaFeatures.indices.firstOrNull { k -> boxes[k]?.contains(point) != false && grounds[k].holds(point) } }
         if (Places.positions(features[i].geometry).isEmpty()) noPosition++ else if (match == null) outside++
         if (match == null && matchedOnly) return@mapNotNull null
         val values = match?.let { areaFeatures[it].properties }
