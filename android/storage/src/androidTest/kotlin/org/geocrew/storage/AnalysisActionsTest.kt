@@ -1187,6 +1187,31 @@ class AnalysisActionsTest {
         }
     }
 
+    /** Lines cut at their own corners, taken out as points and put into other CRSs, where they come back a hair off: one piece for each segment, none too short to see. */
+    @Test
+    fun linesCutAtTheirCornersFromAnotherCrsLeaveNoSlivers() {
+        run(Workspace.CREATE, """{"name": "碎线", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "线", "language": "zh", "template": "field-line"}""")
+        run(Editing.START, """{"layer": "线"}""")
+        val random = java.util.Random(5)
+        val segments = (0 until 40).map { k ->
+            val corners = 2 + k % 4
+            // Apart from each other by some kilometres, so that no corner lies by another's line.
+            var (x, y) = 116.1 + k % 8 * 0.05 to 39.9 + k / 8 * 0.05
+            val places = (0 until corners).joinToString(",") { x += 0.001 + random.nextDouble() * 0.003; y += random.nextDouble() * 0.004 - 0.002; "[$x, $y]" }
+            output(run(Editing.ADD, """{"layer": "线", "geometry": {"type": "LineString", "coordinates": [$places]}}"""))
+            corners - 1
+        }
+        run(Editing.SAVE_ALL)
+        fun made(action: String, params: String) = output(run(action, params)).getValue(ToolResult.LAYER).jsonPrimitive.content
+        val corners = made(AnalysisActions.VERTICES, """{"layer": "线"}""")
+        for (srs in listOf("EPSG:4548", "EPSG:2326", "EPSG:3857")) {
+            val points = made(AnalysisActions.REPROJECT, """{"layer": "$corners", "srs": "$srs", "name": "点${srs.drop(5)}"}""")
+            val pieces = features(made(AnalysisActions.SPLIT_LINES, """{"layer": "线", "how": "points", "points": "$points", "within": 1, "name": "段${srs.drop(5)}"}"""))
+            assertEquals(segments.sum(), pieces.size, srs)
+        }
+    }
+
     /**
      * One place on two datums: the origin of Hong Kong's grid, and where its survey office puts it on WGS 84 (5.5 seconds
      * south and 8.8 east, good to a few metres). The tools measure both in metres of their own; 300 m apart when a shift is lost.
