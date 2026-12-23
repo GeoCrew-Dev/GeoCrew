@@ -3,7 +3,9 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -54,6 +56,7 @@ class SyncStructureTest {
         val rows = mutableListOf<Pair<Long, String>>()
         var seq = 0L
         var refuse = false // as for a member without edit_schema
+        var mute = false // a change of a layer's fields is made, and the answer lost
         var protocol = 1
 
         fun json(l: Layer) = buildJsonObject {
@@ -91,7 +94,7 @@ class SyncStructureTest {
                     Reply(200, """{"protocol": $protocol, "version": "0.1.0", "capabilities": ["sync", "create"], "limits": {"max_push_batch": 100, "max_pull_batch": 1000, "max_file_size": 1}}""")
                 method == "GET" && path == "/api/v1/workspaces/w1" -> Reply(200, """{"id": "w1", "name": "组", "leader": "m1", "access_version": 1}""")
                 path == "/api/v1/workspaces" -> Reply(201, """{"workspace": {"id": "w1", "name": "组", "leader": "m1", "invite_code": "K7QX2MPA"}, "member": {"id": "m1"}, "token": "t1"}""")
-                path.endsWith("/schema") -> schema(path.substringAfter("/layers/").substringBefore("/schema"), o!!)
+                path.endsWith("/schema") -> schema(path.substringAfter("/layers/").substringBefore("/schema"), o!!).also { if (mute) throw IOException("the answer is lost") }
                 method == "DELETE" && path.contains("/layers/") -> {
                     if (refuse) return Reply(403, """{"error": "forbidden", "message": "manage_layers is required"}""")
                     val l = layers.getValue(path.substringAfterLast("/"))
@@ -555,6 +558,22 @@ class SyncStructureTest {
         output(run(SyncActions.NOW))
         assertEquals("" to "备注", drawnBy())
         assertEquals("" to "备注", teamDrawnBy())
+    }
+
+    // The team made the change, and this phone hears of it with the next sync only.
+    @Test
+    fun aStyleFollowsAFieldRenamedThoughTheAnswerWasLost() {
+        shared("改名的回答丢了", "岩性")
+        draw("岩性", "描述")
+        output(run(SyncActions.NOW))
+        output(run(SyncActions.NOW))
+        server.mute = true
+        assertIs<Outcome.Failed>(run(SyncActions.FIELD_RENAME, """{"layer": "野外点", "field": "岩性", "to": "岩石"}"""))
+        assertTrue("岩性" in ids())
+        server.mute = false
+        repeat(2) { output(run(SyncActions.NOW)) }
+        assertEquals("岩石" to "描述", drawnBy())
+        assertEquals("岩石" to "描述", teamDrawnBy())
     }
 
     @Test

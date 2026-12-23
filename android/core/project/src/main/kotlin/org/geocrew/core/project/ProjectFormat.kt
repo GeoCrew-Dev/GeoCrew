@@ -191,8 +191,9 @@ object ProjectFormat {
     const val BACKFILL_KEY = "backfill_layers"
 
     /**
-     * The project's key for the shared layers, comma separated, whose style this phone sent, or put back for a conflict,
-     * and has not pulled since: the team may have renamed the fields it names, and then it goes anew.
+     * The project's key for the shared layers, comma separated, whose style this phone sent or put back for a conflict,
+     * or whose fields it changed with the team, and that it has not pulled since: a style that names fields the team has
+     * renamed goes anew.
      */
     const val DRAWN_KEY = "drawn_layers"
 

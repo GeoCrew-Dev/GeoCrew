@@ -597,6 +597,8 @@ internal class ProjectSync(
     fun changeField(layer: String, field: String, to: String?) {
         val layerId = project.layers.single { it.name == layer }.id
         var had = project.styles[layerId]
+        // Should the answer be lost, the pull that brings the change in sends the style that follows it.
+        project.records { drawn(it, drawn(it) + layerId) }
         changeSchema(layer, field) { _, version, id ->
             val now = if (to == null) {
                 client.deleteField(account.workspace, account.token, layerId, version, id)
