@@ -1629,6 +1629,8 @@ class Project internal constructor(
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: throw NoCrs("$sourceLayer does not say its CRS")
+        // It would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
+        if (!Crs.onEarth(srs)) throw NoCrs("$sourceLayer is in coordinates of its own, which do not say where on the earth they are")
         val declared = (info["geometryType"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "GEOMETRY"
         // Fields GeoCrew cannot edit (binary, lists) stay behind; so does a second field of the same name in another case.
         val fields = info.getValue("fields").jsonArray.map { f ->

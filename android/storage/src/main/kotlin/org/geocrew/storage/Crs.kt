@@ -23,6 +23,12 @@ object Crs {
     /** Whether [a] and [b] name the same CRS as written; different spellings of one CRS count as different. */
     fun same(a: String?, b: String?): Boolean = a.equals(b, ignoreCase = true)
 
+    /**
+     * Whether what is in [srs] can be put on the map: it can be turned into longitude and latitude. Not so
+     * for a site's own grid that does not say where on the earth it lies (MapInfo's "NonEarth", a drawing's), nor for another planet.
+     */
+    fun onEarth(srs: String): Boolean = same(srs, LONGITUDE_LATITUDE) || runCatching { Coordinates.transform(srs, LONGITUDE_LATITUDE, doubleArrayOf(0.0, 0.0)) }.isSuccess
+
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 
