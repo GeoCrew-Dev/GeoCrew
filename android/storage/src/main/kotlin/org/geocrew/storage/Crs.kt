@@ -9,6 +9,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.edit.Positions
 import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.OwnShifts
 import org.geocrew.nativelib.Coordinates
 
 /**
@@ -20,6 +21,8 @@ object Crs {
     /** What the map and GNSS give: CGCS2000 longitude and latitude. */
     const val LONGITUDE_LATITUDE = "EPSG:4490"
 
+    private const val WGS84 = "EPSG:4326"
+
     /** Whether [a] and [b] name the same CRS as written; different spellings of one CRS count as different. */
     fun same(a: String?, b: String?): Boolean = a.equals(b, ignoreCase = true)
 
@@ -27,7 +30,7 @@ object Crs {
      * Whether what is in [srs] can be put on the map: it can be turned into longitude and latitude. Not so
      * for a site's own grid that does not say where on the earth it lies (MapInfo's "NonEarth", a drawing's), nor for another planet.
      */
-    fun onEarth(srs: String): Boolean = same(srs, LONGITUDE_LATITUDE) || runCatching { Coordinates.transform(srs, LONGITUDE_LATITUDE, doubleArrayOf(0.0, 0.0)) }.isSuccess
+    fun onEarth(srs: String): Boolean = same(srs, LONGITUDE_LATITUDE) || runCatching { convert(srs, LONGITUDE_LATITUDE, doubleArrayOf(0.0, 0.0)) }.isSuccess
 
     /**
      * Whether [geometry], in longitude and latitude, lies on the earth. One that does not has metres where degrees
@@ -48,9 +51,14 @@ object Crs {
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 
+    /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a CRS's own shifts out ([OwnShifts]). */
+    private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray =
+        if (!OwnShifts.byWgs84(from, to)) Coordinates.transform(from, to, xy)
+        else Coordinates.transform(WGS84, to, Coordinates.transform(from, WGS84, xy))
+
     /** [xy] (x0, y0, x1, y1, ...) from [from] to [to]; NaN for a pair PROJ cannot transform. */
     fun transform(from: String, to: String, xy: DoubleArray): DoubleArray =
-        Across180.east(if (same(from, to)) xy.copyOf() else Coordinates.transform(from, to, xy), to)
+        Across180.east(if (same(from, to)) xy.copyOf() else convert(from, to, xy), to)
 
     /**
      * [geometries] (GeoJSON of any type, or null) from [from] to [to], in one
@@ -85,7 +93,7 @@ object Crs {
             LongWork.check()
             collectGeometry(g)
         }
-        val moved = Across180.east(Coordinates.transform(from, to, xy.copyOf(n)), to)
+        val moved = Across180.east(convert(from, to, xy.copyOf(n)), to)
         var next = 0
         var lost = false
         fun rebuild(e: JsonElement): JsonElement {

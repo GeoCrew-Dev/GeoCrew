@@ -28,4 +28,22 @@ class DatumsTest {
         assertFalse(Datums.estimate(cgcs, "WGS 84"))
         assertTrue(Datums.estimate(null, " xian 1980"), "spelling and spaces aside; an unknown source still warns for a rough target")
     }
+
+    /** A CRS's text as GDAL gives it back, as people write it, and those whose way does not lead to WGS 84. */
+    @Test
+    fun aCrsWithItsOwnShiftsGoesByWayOfWgs84() {
+        val seven = SevenParameters(1.0, 2.0, 3.0, 0.1, 0.2, 0.3, 4.0)
+        val geographic = seven.wkt(SevenParameters.Datum.XIAN_1980)
+        val grid = seven.wkt(SevenParameters.Datum.BEIJING_1954, 117.0)
+        fun bound(hub: String) = """BOUNDCRS[SOURCECRS[GEOGCRS["WGS 84 by hand",DATUM["x",ELLIPSOID["y",6378245,298.3]]]],TARGETCRS[$hub,DATUM["d",ELLIPSOID["e",6378137,298.257]]]],ABRIDGEDTRANSFORMATION["t"]]"""
+        for (own in listOf(geographic, grid, "+proj=longlat +ellps=krass +towgs84=1,2,3 +no_defs", bound("GEOGCRS[\"WGS 84\""), bound("GEODCRS[\"WGS84\""))) {
+            assertTrue(OwnShifts.has(own), own)
+            assertTrue(OwnShifts.byWgs84(own, "EPSG:4490") && OwnShifts.byWgs84("EPSG:4547", own), own)
+            assertFalse(OwnShifts.byWgs84(own, grid), own)
+        }
+        for (none in listOf("EPSG:4490", "EPSG:4610", "+proj=longlat +ellps=krass", bound("GEOGCRS[\"China Geodetic Coordinate System 2000\""), """GEOGCS["TOWGS84",DATUM["x",SPHEROID["y",6378245,298.3]]]""")) {
+            assertFalse(OwnShifts.has(none), none)
+        }
+        assertFalse(OwnShifts.byWgs84("EPSG:4490", "EPSG:4547"))
+    }
 }
