@@ -72,7 +72,11 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         val project = checkNotNull(current) { "no project is open" }
         val target = project.target(layer)
         val id = project.layers.firstOrNull { it.name == layer }?.id
-        if (id == null) target else target.copy(store = AsTeamAllows(target.store) { permission -> denies(project, id, permission) })
+        if (id == null) target else target.copy(
+            store = AsTeamAllows(target.store) { permission -> denies(project, id, permission) },
+            // A copy would be this member's own, to keep: of an online project's features, only those that may be kept (ADR 0018).
+            mayCopy = { fids -> !isOnline(project.name) || project.notKept(layer)?.let { kept -> fids.none { it in kept } } == true },
+        )
     }
 
     // A layer's store that takes only the edits the team allows, as it allows them when each is made: adding and changing

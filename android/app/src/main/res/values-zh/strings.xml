@@ -289,6 +289,10 @@
     <string name="move_drops_title">有些值会丢掉</string>
     <string name="move_drops_body">「%1$s」没有这些字段：%2$s</string>
     <string name="move_anyway">仍然移过去</string>
+    <string name="copy_to_layer">复制到其他图层</string>
+    <string name="copy_title">复制到哪个图层</string>
+    <string name="copy_drops_title">有些值带不过去</string>
+    <string name="copy_anyway">仍然复制</string>
     <string name="moved">已移到「%1$s」</string>
     <string name="place_added">已加到「%1$s」</string>
     <string name="place_added_hidden">已加到「%1$s」。它不符合这个图层的筛选条件，所以地图上不显示</string>
@@ -969,6 +973,7 @@
     <string name="failure_rate_limited">试得太频繁了，过一分钟再试</string>
     <string name="failure_too_large">太大了，服务器不收</string>
     <string name="failure_move_apart">这两个图层之间不能移动要素</string>
+    <string name="failure_not_copied">团队规定队友采的要素不能留在手机上，所以不能复制</string>
     <string name="failure_read_only">这个图层只能看，不能改</string>
     <string name="failure_damaged">工程文件坏了，打不开。先别删，把工程文件夹拷到电脑上。</string>
     <string name="failure_same_layer">它已经在这个图层里了</string>
@@ -1105,6 +1110,7 @@
     <string name="ai_action_feature_delete">删除要素</string>
     <string name="ai_action_feature_values">改属性</string>
     <string name="ai_action_feature_move">移动要素</string>
+    <string name="ai_action_feature_copy">复制要素</string>
     <string name="ai_action_feature_geometry">改形状</string>
     <string name="ai_action_bookmark_add">加书签</string>
     <string name="ai_action_map_go_to">把地图移到一个地方</string>

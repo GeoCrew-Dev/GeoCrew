@@ -73,7 +73,7 @@ Notes:
 
 1. Long-press a row to start picking. The row changes colour, and the top bar says **1 selected**.
 2. Tap other rows to add them, and tap picked rows to take them off. Tap **Select all** in the top bar to pick every row now listed in the table, and tap it again to pick none.
-3. Tap **Delete** in the top bar, then **Delete** when asked **Delete n features?**. Or tap **Move to another layer**, choose a layer from the list and tap **Move**. Or tap ⋮ → **Save as layer**, give it a name and tap **Run**, to save these features with their photos as a new layer; the first layer stays as it is. Or tap ⋮ → **Export** and then a format, to export only these rows to a file (chapter 8).
+3. Tap **Delete** in the top bar, then **Delete** when asked **Delete n features?**. Or tap **Move to another layer**, choose a layer from the list and tap **Move**. Or tap ⋮ → **Copy to another layer**, choose a layer and tap **Copy**: that layer gets these features too, with their photos, and the ones here stay as they are. Or tap ⋮ → **Save as layer**, give it a name and tap **Run**, to save these features with their photos as a new layer; the first layer stays as it is. Or tap ⋮ → **Export** and then a format, to export only these rows to a file (chapter 8).
 4. Tap the × in the top bar, or press back, to stop picking.
 
 Notes:
@@ -81,10 +81,11 @@ Notes:
 - While picking, tapping a row adds or takes it off; it does not go back to the map.
 - With the search open, only the rows it found count as picked; rows the search hides are not deleted or moved.
 - **Move to another layer** only lists layers shown on the map, of the same kind (a point layer lists only point layers, and likewise for lines and areas). To move to a hidden layer, show it on the layers page first.
+- **Copy to another layer** lists the same layers, asks in the same way when some fields don't match, and converts positions between coordinate systems too. A copy is a feature of its own: changing it leaves the first one alone. When it is done, the message **Copied to** and the layer's name comes up.
 - As when moving from the form: values of fields with the same name go along, while fields the other layer does not have and values that do not fit are lost, and it asks **Some values will be lost** first. Photos and files go with the features.
 - Moving to a layer with another coordinate system works too, with the positions converted; if one point cannot be converted, none are moved this time.
 - If one of them cannot be deleted or moved (for example, the layer can only be read), none are changed this time, and you are told why.
-- Deleting and moving are only unsaved changes, and are only written into the project when you go back to the map and tap **Save**. After deleting or moving, the top bar has **Undo** and **Redo**: one undo brings all the rows back together.
+- Deleting, moving and copying are only unsaved changes, and are only written into the project when you go back to the map and tap **Save**. After any of them, the top bar has **Undo** and **Redo**: one undo brings all the rows back together.
 - While editing values, you cannot long-press to pick rows; tap **Done** first.
 
 ### Picking on the map with a ring
