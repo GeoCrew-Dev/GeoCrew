@@ -80,14 +80,15 @@ internal object Packing {
         val into = to.canonicalFile
         val entries = z.entries().toList()
         if (entries.size > most) throw TooMuch("${zip.path} holds ${entries.size} entries, over $most")
-        val said = entries.filter { e -> File(into, e.name).canonicalFile.let { it != into && within(it, into) } }.sumOf { it.size.coerceAtLeast(0) }
+        val said = entries.filter { e -> File(into, slashed(e)).canonicalFile.let { it != into && within(it, into) } }.sumOf { it.size.coerceAtLeast(0) }
         if (said > room) throw TooMuch("${zip.path} holds $said bytes, over the $room there is room for")
         into.mkdirs()
         var skipped = 0
         var written = 0L
         for ((i, entry) in entries.withIndex()) {
             watch.at(i, entries.size)
-            val target = File(into, entry.name).canonicalFile
+            val name = slashed(entry)
+            val target = File(into, name).canonicalFile
             // A name with ".." or starting with "/" would write elsewhere: it is not taken out, and is counted.
             if (!within(target, into)) {
                 skipped++
@@ -96,7 +97,7 @@ internal object Packing {
             if (target == into) continue
             // Gone by another app's hand: making it again would give a folder with part of the zip in it.
             if (!into.isDirectory) throw IOException("${into.path} is gone")
-            if (entry.isDirectory) {
+            if (name.endsWith("/")) {
                 target.mkdirs()
                 continue
             }
@@ -114,6 +115,9 @@ internal object Packing {
         }
         skipped
     }
+
+    // Some Windows software writes "\" between the folders of a name, where a zip is to have "/".
+    private fun slashed(entry: ZipEntry): String = entry.name.replace('\\', '/')
 
     /** Whether [file] is [folder] or in it. */
     fun within(file: File, folder: File): Boolean = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
