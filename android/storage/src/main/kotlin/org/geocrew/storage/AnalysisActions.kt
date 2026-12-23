@@ -1362,7 +1362,7 @@ class AnalysisActions(private val workspace: Workspace) {
                 """{"type": "object", "additionalProperties": false, "required": ["raster", "interval"], "properties": {
                     "raster": {"type": "string", "x-layer": "dem"},
                     "interval": {"type": "number", "x-unit": "m", "exclusiveMinimum": 0, "default": 10},
-                    "field": {"type": "string", "default": "elevation"},
+                    "field": {"type": "string"},
                     "name": {"type": "string"}}}""",
                 """{"raster": "高程", "interval": 20, "field": "高程", "name": "等高线20米"}""",
             ),
