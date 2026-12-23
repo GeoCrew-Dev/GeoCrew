@@ -1,13 +1,16 @@
 package org.geocrew.storage
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.edit.Positions
+import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.OwnShifts
 import org.geocrew.nativelib.Coordinates
@@ -51,10 +54,17 @@ object Crs {
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 
-    /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a CRS's own shifts out ([OwnShifts]). */
-    private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray =
-        if (!OwnShifts.byWgs84(from, to)) Coordinates.transform(from, to, xy)
-        else Coordinates.transform(WGS84, to, Coordinates.transform(from, WGS84, xy))
+    /** The names of the CRSs asked about so far ([describe]); "" for one GDAL does not know. A project has a few. */
+    private val names = ConcurrentHashMap<String, String>()
+
+    private fun nameOf(srs: String): String? =
+        names.getOrPut(srs) { (runCatching { describe(srs)["name"] }.getOrNull() as? JsonPrimitive)?.contentOrNull.orEmpty() }.ifEmpty { null }
+
+    /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a datum's shifts out ([OwnShifts], [Datums.byWgs84]). */
+    private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray {
+        val round = if (OwnShifts.has(from) || OwnShifts.has(to)) OwnShifts.byWgs84(from, to) else Datums.byWgs84(nameOf(from), nameOf(to))
+        return if (round) Coordinates.transform(WGS84, to, Coordinates.transform(from, WGS84, xy)) else Coordinates.transform(from, to, xy)
+    }
 
     /** [xy] (x0, y0, x1, y1, ...) from [from] to [to]; NaN for a pair PROJ cannot transform. */
     fun transform(from: String, to: String, xy: DoubleArray): DoubleArray =
