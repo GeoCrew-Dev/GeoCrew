@@ -35,7 +35,7 @@ There are six:
 | **Files** | Keeps projects in the GeoCrew folder in the phone's storage | Projects stay inside the app: they are deleted when GeoCrew is uninstalled, and other apps cannot open them |
 | **Location** | Puts points where you are, by GPS | Asked when you first need your position |
 | **Camera** | Takes photos for points, lines and areas | Asked when you first take a photo |
-| **Microphone** | Sends voice messages to teammates | Asked when you first send one |
+| **Microphone** | Records sound for features, and sends voice messages to teammates | Asked when you first record or send one |
 | **Notifications** | Shows the track being recorded in the notification bar | Asked the first time you record a track |
 | **Background running** | Keeps a long track recording with the screen off, free of the system's battery limits | The system asks once, the first time you record a track |
 

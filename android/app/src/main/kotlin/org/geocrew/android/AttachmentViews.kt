@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -74,8 +75,8 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.SyncActions
 
-/** Where a new attachment comes from: the app's camera, the phone's photos, or any file. */
-enum class AttachmentSource { CAMERA, GALLERY, FILE }
+/** Where a new attachment comes from: the app's camera, its microphone, the phone's photos, or any file. */
+enum class AttachmentSource { CAMERA, SOUND, GALLERY, FILE }
 
 private val TILE = 88.dp
 
@@ -129,6 +130,14 @@ internal fun AttachmentStrip(
                         onClick = {
                             choosing = false
                             onAdd(AttachmentSource.CAMERA)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.note_title)) },
+                        leadingIcon = { Icon(Icons.Rounded.Mic, null) },
+                        onClick = {
+                            choosing = false
+                            onAdd(AttachmentSource.SOUND)
                         },
                     )
                     DropdownMenuItem(
