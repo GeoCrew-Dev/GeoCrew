@@ -54,6 +54,19 @@ Each basemap comes with labels (place names). The basemap you pick is remembered
 
 Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
 
+### Adding a basemap of your own
+
+If you have the tile address of another map service, you can add it (experimental). It works without a Tianditu key too:
+
+1. In **Basemap**, tap **Add a basemap of your own**.
+2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
+
+- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself.
+- Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
+- **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
+- It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.
+- To take it off, tap the bin beside it. Projects that use it go back to Tianditu imagery.
+
 ### Map cache
 
 Maps you have looked at are kept on the phone, so places you've seen still show when there is no signal.
