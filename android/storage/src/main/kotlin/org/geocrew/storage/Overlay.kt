@@ -1,20 +1,24 @@
 package org.geocrew.storage
 
 import java.io.File
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Feature
+import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.project.Ground
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Parts
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Shapes
+import org.geocrew.core.project.mapCounted
 import org.geocrew.nativelib.VectorDataset
 
 /** A failure: the layer to clip by holds no areas. */
@@ -52,6 +56,23 @@ private fun dropTouches(ds: VectorDataset, made: String, features: List<Feature>
     }
 }
 
+private fun isPoint(f: Feature): Boolean = (f.geometry?.get("type") as? JsonPrimitive)?.contentOrNull == "Point"
+
+/**
+ * For each of [points] (single ones), which of [areas], in the same CRS, it
+ * lies in or on the edge of. Points are not cut, so that is all there is to
+ * clipping them, and it goes far quicker than GDAL, which measures each
+ * against all the corners of the areas round it and cannot be stopped.
+ */
+private fun areasAt(points: List<JsonObject?>, areas: List<JsonObject?>): List<List<Int>> {
+    val boxes = areas.map { Shapes.box(it) }
+    val grounds = areas.map { Ground(Shapes.areas(it)) }
+    return points.mapCounted { _, g ->
+        val p = Shapes.points(g).firstOrNull() ?: return@mapCounted emptyList()
+        areas.indices.filter { k -> boxes[k]?.contains(p) == true && (grounds[k].holds(p) || grounds[k].edgeAt(p)) }
+    }
+}
+
 /**
  * Adds to [project] a new layer [name]: the saved features of [layer] that
  * lie within the saved areas of layer [area], cut at their edges, with their
@@ -75,6 +96,14 @@ fun clipLayer(project: Project, layer: String, area: String, name: String): Made
     val kept = features.filter { Places.positions(it.geometry).isNotEmpty() }
     if (kept.isEmpty()) throw NothingToMeasure("$layer has no feature with a position")
     val leftOut = features.size - kept.size
+    if (kept.all(::isPoint)) {
+        val fields = project.target(layer).store.fields.filter { it.type != FieldType.OTHER }
+        val names = fields.map { it.name }.toSet()
+        val inside = areasAt(Crs.transform(kept.map { it.geometry }, srs, areaSrs), areas.map { it.geometry })
+        val rows = kept.filterIndexed { i, _ -> inside[i].isNotEmpty() }.map { it.geometry to it.properties.filterKeys { k -> k in names } }
+        if (rows.isEmpty()) throw NothingInside("no feature of $layer lies within $area")
+        return Made(importRows(project, own.geometry ?: "POINT", srs, fields, rows, name), leftOut, if (leftOut > 0) ToolResult.EMPTY else null)
+    }
     val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
     val by2 = File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() }
     val made = File.createTempFile("geocrew-clip", ".gpkg").also { it.delete() }
@@ -167,6 +196,22 @@ internal fun byAreas(
         Shapes.prefixFor(area, project.target(area).store.fields.filter { it.type != FieldType.OTHER }.map { it.name }, store.fields.map { it.name })
     } else {
         null
+    }
+    if (!areasOnly && kept.all(::isPoint)) {
+        val inside = areasAt(kept.map { it.geometry }, areas.map { it.first })
+        val fields = store.fields.filter { it.type != FieldType.OTHER }
+        val names = fields.map { it.name }.toSet()
+        val more = if (prefix == null) emptyList() else project.target(area).store.fields.filter { it.type != FieldType.OTHER }
+        val rows = kept.indices.flatMap { i ->
+            val values = kept[i].properties.filterKeys { it in names }
+            when {
+                prefix != null -> inside[i].map { k -> kept[i].geometry to (values + more.associate { prefix + it.name to (areas[k].second[it.name] ?: JsonNull) }) }
+                inside[i].isEmpty() -> listOf(kept[i].geometry to values)
+                else -> emptyList()
+            }
+        }
+        if (rows.isEmpty()) throw empty()
+        return Made(importRows(project, own.geometry ?: "POINT", srs, fields + more.map { Field(prefix + it.name, it.type) }, rows, name), leftOut, why)
     }
     val work = File.createTempFile("geocrew-work", ".gpkg").also { it.delete() }
     val method = File.createTempFile("geocrew-areas", ".gpkg").also { it.delete() }

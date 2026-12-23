@@ -7,6 +7,7 @@ import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Geodesic
+import org.geocrew.core.project.Ground
 import org.geocrew.core.project.LineClip
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
@@ -57,8 +58,9 @@ fun lineLengthInAreasLayer(project: Project, layer: String, areas: String, name:
         val box = Shapes.box(a.geometry) ?: return@mapCounted null
         val pieces = Shapes.areas(a.geometry).flatMap { rings ->
             val ringBox = Shapes.box(rings.flatten())
+            val ground = Ground(listOf(rings))
             lines.indices.filter { k -> ringBox != null && lineBoxes[k]?.meets(ringBox) == true && lineBoxes[k]!!.meets(box) }
-                .flatMap { k -> LongWork.check(); LineClip.inside(lines[k], rings) }
+                .flatMap { k -> LongWork.check(); LineClip.inside(lines[k], ground) }
         }
         if (pieces.isEmpty()) return@mapCounted 0.0
         val lineStrings = pieces.map { (p, q) ->

@@ -13,6 +13,7 @@ import org.geocrew.core.project.Crossings
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Nearest
+import org.geocrew.core.project.Runs
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Vertices
 
@@ -59,6 +60,9 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
     var empty = 0
     var lost = 0
     val placed = ArrayList<Pair<JsonObject, Map<String, JsonElement>>>()
+    // Each line's positions, in its own CRS and in metres, read once however many points lie by it.
+    fun partsOf(g: JsonObject?) = Vertices.parts(g).map { part -> part.positions.map(::positionOf) }
+    val parts = HashMap<Int, Pair<List<List<DoubleArray>>, List<List<DoubleArray>>>>()
     frame.features.forEachIndexed { i, f ->
         LongWork.at(i, frame.features.size)
         val p = when {
@@ -67,8 +71,7 @@ fun snapToLineLayer(project: Project, layer: String, lines: String, name: String
             else -> Shapes.points(at[i]).firstOrNull() ?: run { empty++; null }
         } ?: return@forEachIndexed
         val (k, _) = near.of(p) ?: run { lost++; null } ?: return@forEachIndexed
-        val ownParts = Vertices.parts(own[k]).map { part -> part.positions.map(::positionOf) }
-        val metricParts = Vertices.parts(metric[k]).map { part -> part.positions.map(::positionOf) }
+        val (ownParts, metricParts) = parts.getOrPut(k) { partsOf(own[k]) to partsOf(metric[k]) }
         val best = ownParts.indices.mapNotNull { j -> metricParts.getOrNull(j)?.let { m -> Along.nearest(ownParts[j], m, p.x, p.y) } }
             .minByOrNull { it.second } ?: run { lost++; null } ?: return@forEachIndexed
         val values = LinkedHashMap<String, JsonElement>(f.properties.filterKeys { it in kept })
@@ -113,7 +116,7 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
     var notLine = 0
     var empty = 0
     var lost = 0
-    fun linesOf(list: List<org.geocrew.core.edit.Feature>, from: String): List<List<List<Shapes.Xy>>?> {
+    fun linesOf(list: List<org.geocrew.core.edit.Feature>, from: String): List<List<Runs>?> {
         val at = Crs.transform(list.map { it.geometry }, from, srs)
         return list.indices.map { i ->
             val g = list[i].geometry
@@ -121,16 +124,17 @@ fun lineCrossingsLayer(project: Project, layer: String, other: String?, name: St
                 Shapes.box(g) == null -> { empty++; null }
                 Shapes.kind(g) != Shapes.LINE -> { notLine++; null }
                 at[i] == null -> { lost++; null }
-                else -> Shapes.lines(at[i]).filter { it.size >= 2 }
+                else -> Shapes.lines(at[i]).filter { it.size >= 2 }.map { Runs(it) }
             }
         }
     }
+    fun boxOf(parts: List<Runs>?) = parts?.mapNotNull { it.box }?.flatMap { listOf(Shapes.Xy(it.minX, it.minY), Shapes.Xy(it.maxX, it.maxY)) }?.let { Shapes.box(it) }
     val a = linesOf(features, srs)
     val b = if (other == null) a else linesOf(others, otherSrs)
     if (a.all { it.isNullOrEmpty() }) throw NoLines("$layer holds no lines").orNoShapes(own, features, "LINE")
     if (b.all { it.isNullOrEmpty() }) throw NoLines("$second holds no lines").orNoShapes(by, others, "LINE")
-    val aBoxes = a.map { parts -> parts?.flatten()?.let { Shapes.box(it) } }
-    val bBoxes = if (other == null) aBoxes else b.map { parts -> parts?.flatten()?.let { Shapes.box(it) } }
+    val aBoxes = a.map(::boxOf)
+    val bBoxes = if (other == null) aBoxes else b.map(::boxOf)
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
     val kept = fields.map { it.name }.toSet()
