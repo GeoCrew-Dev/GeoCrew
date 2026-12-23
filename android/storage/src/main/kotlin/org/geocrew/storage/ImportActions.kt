@@ -37,7 +37,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 "Copies the layers of the vector file at [path] (GeoPackage, Shapefile or a zip of one, GeoJSON, KML, GPX, CSV with " +
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
-                    "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused. A KMZ's pictures, shown in a placemark's " +
+                    "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused, and off_map counts features whose place is nowhere on the earth, as when the file says the wrong CRS. A KMZ's pictures, shown in a placemark's " +
                     "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
                     "A zip's Shapefiles are found in whatever folder of it they are. The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
@@ -96,6 +96,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0
+                // How many features have a place that is nowhere on the map: the file says a CRS that is not theirs.
+                var offMap = 0
                 // What this import has put in the project, to go again should the user stop it: the layers, and the files that were not there before.
                 val made = ArrayList<String>()
                 val files = ArrayList<File>()
@@ -135,7 +137,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
                                 val source = if (kml != null) opened(kml.file.path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) })
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it })
                                 made += name
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids, files)
@@ -165,10 +167,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     saying.listFiles()?.forEach { it.delete() }
                     saying.delete()
                 }
-                if (packs) return ActionResult.Done(JsonObject(workspace.about() + mapOf("attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
-                if (kmz == null) return ActionResult.Done(workspace.about())
+                if (packs) return ActionResult.Done(JsonObject(workspace.about() + mapOf(OFF_MAP to JsonPrimitive(offMap), "attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
+                if (kmz == null) return ActionResult.Done(JsonObject(workspace.about() + (OFF_MAP to JsonPrimitive(offMap))))
                 // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
-                val counts = mapOf("photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)
+                val counts = mapOf(OFF_MAP to offMap, "photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)
                 return ActionResult.Done(JsonObject(workspace.about() + counts.mapValues { JsonPrimitive(it.value) }))
             }
         },
@@ -190,6 +192,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
         const val NOT_VECTOR = "not_vector"
         const val NO_CRS = "no_crs"
         const val ONLY_LINKS = "only_links"
+
+        /** In the result: how many features have a place the map cannot show, as in a file that says the wrong CRS. */
+        const val OFF_MAP = "off_map"
 
         /** How GDAL is to open [file]: a zip from inside, as the Shapefile it holds. */
         fun gdalPath(file: File): String = if (isZip(file)) "/vsizip/${file.path}" else file.path

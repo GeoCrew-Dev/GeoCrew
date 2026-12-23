@@ -481,6 +481,33 @@ class ImportActionsTest {
         assertTrue(attachments.walk().any { it.isFile && it.readBytes().contentEquals(old) }, "the one that was there still is")
     }
 
+    /** Metres in a file that says it is in degrees, as when its coordinate system was set wrong: it comes in, says so, and gives the map no place that would end the app. */
+    @Test
+    fun featuresOffTheEarthComeInAndAreCounted() {
+        for (srs in listOf("EPSG:4490", "EPSG:4326")) {
+            val name = "填错的${srs.takeLast(4)}"
+            val file = File(outside, "$name.gpkg")
+            // On the earth: the first, and the last at a pole and east of 180. With no place: the fourth. An area off it by one corner is off it.
+            val shapes = listOf(
+                """{"type": "Point", "coordinates": [114.3, 30.6]}""",
+                """{"type": "Point", "coordinates": [500123.4, 3380456.7]}""",
+                """{"type": "Polygon", "coordinates": [[[114, 30], [115, 30], [115, 90.5], [114, 30]]]}""",
+                "null",
+                """{"type": "LineString", "coordinates": [[190, 90], [191, 80]]}""",
+            )
+            VectorDataset.create(file.path).use { ds ->
+                ds.createLayer(name, "GEOMETRY", srs, "[]")
+                for (g in shapes) ds.add(name, """{"geometry": $g, "properties": {}}""")
+            }
+            val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+            assertEquals(2, number(done, ImportActions.OFF_MAP), srs)
+            fun geometries(more: String) = (run(Workspace.FEATURES, """{"layer": "$name"$more}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject.getValue("geometry") is JsonObject }
+            assertEquals(listOf(true, false, false, false, true), geometries(""", "srs": "EPSG:4490", "filtered": true"""), "$srs: what the map is given")
+            assertEquals(listOf(true, true, true, false, true), geometries(""), "$srs: what the layer holds is as it was in the file")
+        }
+        assertEquals(0, number(run(ImportActions.IMPORT, """{"path": ${json(File(outside, "好的.geojson").apply { writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114, 30]}, "properties": {}}]}""") })}}"""), ImportActions.OFF_MAP))
+    }
+
     // Many points share the name 照片 and have no description; the layers are taken in another order than the file has
     // them, and the zip's names are in GBK, as Chinese Windows writes them.
     @Test

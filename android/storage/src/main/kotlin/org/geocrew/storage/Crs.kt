@@ -29,6 +29,22 @@ object Crs {
      */
     fun onEarth(srs: String): Boolean = same(srs, LONGITUDE_LATITUDE) || runCatching { Coordinates.transform(srs, LONGITUDE_LATITUDE, doubleArrayOf(0.0, 0.0)) }.isSuccess
 
+    /**
+     * Whether [geometry], in longitude and latitude, lies on the earth. One that does not has metres where degrees
+     * should be, as a file whose coordinate system was set wrong does: the map cannot go there, and ends the app if made to.
+     */
+    fun onEarth(geometry: JsonObject): Boolean {
+        fun on(x: Double, y: Double) = y in -90.0..90.0 && x in -360.0..360.0
+        fun all(e: JsonElement?): Boolean {
+            val array = e as? JsonArray ?: return true
+            Positions.of(array)?.let { packed -> return packed.indices.all { on(packed.x(it), packed.y(it)) } }
+            val x = array.firstOrNull() as? JsonPrimitive ?: return array.all(::all)
+            // What is no position is not a place off the earth either.
+            return on(x.doubleOrNull ?: return true, (array.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return true)
+        }
+        return all(geometry["coordinates"]) && (geometry["geometries"] as? JsonArray).orEmpty().all { it !is JsonObject || onEarth(it) }
+    }
+
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 

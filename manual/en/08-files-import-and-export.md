@@ -128,6 +128,9 @@ When no project is open, the file menu says **Import into a project**. First **C
 **It says there is no coordinate system.**
 The file doesn't say which coordinate system it uses, and GeoCrew won't guess. For a Shapefile, ask the sender for the `.prj` file, put it in the same folder as the `.shp` (or in the same zip), and import again.
 
+**It says some features are off the map.**
+The file says it is in longitude and latitude, but the numbers in it are hundreds of thousands or millions (metres): whoever made it set the wrong coordinate system. The features are in the layer and in its attribute table, but the map can't draw them. Delete the layer, open the original file in QGIS on a computer, use **Set Layer CRS** to pick the right one (most likely a Gauss-Kruger zone), export it, and import that.
+
 **Some fields are missing after import.**
 Most likely they are binary, list or similar fields GeoCrew cannot edit, or names that differ only in capitals; see above. They are still in the original file.
 
