@@ -31,6 +31,26 @@ class SlopesTest {
         assertEquals(270.0, a!!, 1e-9)
     }
 
+    /** Rasters whose first row is not the northern one: turned, with the south on top, skewed. The heights are the ground's own plane at each pixel. */
+    @Test
+    fun theAspectIsFromNorthHoweverTheRasterLies() {
+        val (east, north) = 0.31 to -0.12
+        val slope = atan(hypot(east, north)) * 180 / PI
+        val aspect = (atan2(-east, -north) * 180 / PI + 360) % 360
+        for ((right, below) in listOf(90.0 to 180.0, 90.0 to 0.0, 72.6 to 162.6, 270.0 to 180.0, 91.5 to 181.5, 80.0 to 200.0)) {
+            val (a, b) = right * PI / 180 to below * PI / 180
+            val z = (0..2).flatMap { r -> (0..2).map { c ->
+                val e = c * 30.0 * kotlin.math.sin(a) + r * 23.0 * kotlin.math.sin(b)
+                val n = c * 30.0 * kotlin.math.cos(a) + r * 23.0 * kotlin.math.cos(b)
+                800 + east * e + north * n
+            } }
+            val (s, faces) = assertNotNull(Slopes.horn(z, 30.0, 23.0, right, below), "$right, $below")
+            assertEquals(slope, s, 1e-9, "$right, $below")
+            assertEquals(aspect, faces!!, 1e-9, "$right, $below")
+        }
+        assertNull(Slopes.horn(List(9) { it.toDouble() }, 30.0, 30.0, 45.0, 225.0), "rows and columns on one line")
+    }
+
     @Test
     fun aSpikeInTheMiddleAFlatPatchAndMissingHeights() {
         // Horn's method does not use the middle pixel: a bad reading there (a spike of 9999) leaves the slope as it was.
