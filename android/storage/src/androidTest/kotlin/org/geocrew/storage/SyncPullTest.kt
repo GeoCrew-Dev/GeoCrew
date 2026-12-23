@@ -3,6 +3,7 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.security.MessageDigest
 import kotlin.test.assertEquals
@@ -55,6 +56,7 @@ class SyncPullTest {
         val resolved = mutableListOf<Pair<String, String>>()
         val files = mutableMapOf<String, ByteArray>()
         val fetched = mutableListOf<String>()
+        var mute = false // changes are taken, and the answer lost
         var whilePulling: (() -> Unit)? = null // done once, while the next pull waits on this server
 
         override fun fetch(path: String, token: String?, from: Long, open: (whole: Boolean) -> OutputStream): Reply {
@@ -84,6 +86,7 @@ class SyncPullTest {
             path.endsWith("/rows") -> {
                 val changes = Json.parseToJsonElement(body!!).jsonObject.getValue("changes").jsonArray.map { it.jsonObject }
                 pushes += changes
+                if (mute) throw IOException("the answer is lost")
                 val results = buildJsonArray {
                     for (c in changes) add(buildJsonObject { put("id", c.getValue("id")); put("status", "applied"); put("seq", 100); put("conflicts", JsonArray(emptyList())) })
                 }
@@ -550,6 +553,29 @@ class SyncPullTest {
         // In Web Mercator: about 12.73 million metres east, 3.58 million north.
         val (x, y) = lost("""{"srs": "EPSG:3857"}""")
         assertTrue(x in 1.27e7..1.28e7 && y in 3.5e6..3.65e6, "$x $y")
+    }
+
+    // The team has a deletion of this phone's, refused as the row was changed meanwhile, and the answer was lost: the row
+    // comes in with a pull after the deletion is answered for, not with settling a conflict before, which would go past it.
+    @Test
+    fun settlingAConflictPullsNothingPastAChangeWithNoAnswer() {
+        fun page(rows: String, seq: Long) = """{"layers": [], "rows": [$rows], "conflicts": [], "seq": $seq, "more": false}"""
+        fun row(seq: Long, name: String) = """{"layer": "L1", "id": "r1", "conflicted": true, "deleted": null, "fields": {"f1": ${field(name, seq)}, "geom": ${point(114.3, seq)}}}"""
+        server.pages[0] = """{"layers": [${shared("L1", "野外点")}], "rows": [${made("L1", "r1", "m1", 2)}, ${made("L1", "r2", "m1", 2)}],
+            "conflicts": [{"id": "k1", "layer": "L1", "row": "r2", "seq": 3, "resolved": false, "kind": "value", "field": "f1",
+              "kept": ${field("r2", 2)}, "lost": {"value": "D009", "by": "m2", "at": "2026-11-28T09:00:00Z", "seq": 3}}], "seq": 3, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.DELETE, """{"layer": "野外点", "fid": ${workspace.current!!.data { Outbox.fidOf(it, "L1", "r1") }}}""")
+        output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        server.mute = true
+        assertEquals(SyncActions.OFFLINE, (run(SyncActions.NOW) as Outcome.Failed).code)
+        server.mute = false
+        server.pages[3] = page(row(4, "队友改过"), 4)
+        val settled = output(run(SyncActions.RESOLVE, """{"conflict": "k1", "choose": "lost"}"""))
+        assertTrue(settled["pulled"] is JsonNull, settled.toString())
+        output(run(SyncActions.NOW))
+        assertTrue(here("L1", "r1"), "back, as the team kept it")
     }
 
     @Test
