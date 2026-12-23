@@ -38,7 +38,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
                     "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused. A KMZ's pictures, shown in a placemark's " +
                     "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. " +
-                    "The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
+                    "A zip's Shapefiles are found in whatever folder of it they are. The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
                 examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject),
             )
@@ -86,27 +86,32 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with GBK
                 // given, as GDAL would read its Chinese wrong; its layers keep their names. Of a zip, only the layers in
                 // GBK are taken from there: the others are read as they are.
-                val gbk = if (kmz == null) ShapefileText.gbkLayers(file, wanted) else emptySet()
-                val recoded = if (gbk.isEmpty()) {
-                    null
-                } else {
-                    File.createTempFile("geocrew-import", ".gpkg").also { tmp ->
-                        tmp.delete()
-                        GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=CP936", "--output-format", "GPKG", gdalPath(file), tmp.path))
-                    }
-                }
+                val folders = if (isZip(file)) ZippedShapefiles.folders(file).associateBy { it.path } else emptyMap()
+                val inGbk = HashMap<String, Set<String>>()
+                val recoded = HashMap<String, File>()
                 val marks = HashMap<File, KmzPhotos.Marks>()
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0
                 try {
-                    val inGbk = recoded?.let { VectorDataset.open(it.path, update = false, wal = false) }
-                    // The file the layers come from, open: of a KMZ, one of its KMLs after the other.
-                    var open: Pair<File, VectorDataset>? = null
-                    fun opened(source: File): VectorDataset {
+                    // What the layers come from, open: of a KMZ, one of its KMLs after the other, of a zip, its folders.
+                    var open: Pair<String, VectorDataset>? = null
+                    fun opened(source: String): VectorDataset {
                         open?.let { (from, ds) -> if (from == source) return ds else ds.close() }
                         open = null
-                        return VectorDataset.open(gdalPath(source), update = false, wal = false).also { open = source to it }
+                        return VectorDataset.open(source, update = false, wal = false).also { open = source to it }
+                    }
+                    // [layer] is in the Shapefiles at [path]; those in GBK through the GeoPackage made of them, once.
+                    fun shapefile(path: String, layer: String, folder: ZippedShapefiles.Folder?): VectorDataset {
+                        val gbk = inGbk.getOrPut(path) { if (folder != null) ZippedShapefiles.inGbk(file, folder) else setOfNotNull(layer.takeIf { ShapefileText.undeclared(file) != null }) }
+                        if (layer !in gbk) return opened(path)
+                        val made = recoded.getOrPut(path) {
+                            File.createTempFile("geocrew-import", ".gpkg").also { tmp ->
+                                tmp.delete()
+                                GeoCrewNative.run(arrayOf("vector", "convert", "--oo", "ENCODING=CP936", "--output-format", "GPKG", path, tmp.path))
+                            }
+                        }
+                        return opened(made.path)
                     }
                     try {
                         for (layer in wanted) {
@@ -117,8 +122,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                             // One layer is named after its file (路线.kml gives 路线), several keep their own names.
                             val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
                             try {
-                                val source = if (layer in gbk && inGbk != null) inGbk else opened(kml?.file ?: file)
-                                project.importLayer(source, text(about, "in_kml") ?: layer, name, if (there.size == 1) file.name else "${file.name}: $layer")
+                                val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
+                                val folder = text(about, "folder")?.let(folders::get)
+                                val source = if (kml != null) opened(kml.file.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer")
                             } catch (e: NoCrs) {
                                 return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                             }
@@ -130,10 +137,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                         }
                     } finally {
                         open?.second?.close()
-                        inGbk?.close()
                     }
                 } finally {
-                    recoded?.delete()
+                    recoded.values.forEach { it.delete() }
                 }
                 if (kmz == null) return ActionResult.Done(workspace.about())
                 // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
@@ -161,7 +167,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
         const val ONLY_LINKS = "only_links"
 
         /** How GDAL is to open [file]: a zip from inside, as the Shapefile it holds. */
-        fun gdalPath(file: File): String = if (file.extension.equals("zip", ignoreCase = true)) "/vsizip/${file.path}" else file.path
+        fun gdalPath(file: File): String = if (isZip(file)) "/vsizip/${file.path}" else file.path
+
+        internal fun isZip(file: File): Boolean = file.extension.equals("zip", ignoreCase = true)
 
         private val PARAMS = Json.parseToJsonElement(
             """{"type": "object", "additionalProperties": false, "required": ["path"],

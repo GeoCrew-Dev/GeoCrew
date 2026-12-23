@@ -3,6 +3,7 @@ package org.geocrew.storage
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
@@ -131,6 +132,49 @@ class ImportActionsTest {
         workspace.current!!.data { it.sql("PRAGMA max_page_count = 1000000") }
         run(ImportActions.IMPORT, """{"path": ${json(big)}}""")
         assertEquals(2000, count("装不下"))
+    }
+
+    // Shapefile [name] of one point called [text], its parts by extension.
+    private fun shapefile(name: String, text: String, gbk: Boolean = false): Map<String, ByteArray> {
+        val source = File(outside, "src-$name.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"lith": "$text"}}]}""")
+        }
+        val folder = File(outside, "parts-$name").apply { deleteRecursively(); mkdirs() }
+        GeoCrewNative.run(arrayOf("vector", "convert", "--lco", "ENCODING=" + if (gbk) "CP936" else "UTF-8", "--output-format", "ESRI Shapefile", source.path, File(folder, "$name.shp").path))
+        val parts = folder.listFiles().orEmpty().associate { it.extension to it.readBytes() }
+        return if (!gbk) parts else (parts - "cpg").mapValues { (extension, bytes) -> if (extension == "dbf") bytes.also { it[29] = 0 } else bytes }
+    }
+
+    private fun zipped(name: String, names: Charset, entries: List<Pair<String, ByteArray>>) = File(outside, name).apply {
+        ZipOutputStream(outputStream(), names).use { out -> for ((entry, bytes) in entries) { out.putNextEntry(ZipEntry(entry)); out.write(bytes); out.closeEntry() } }
+    }
+
+    private fun lith(layer: String) =
+        (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("lith").jsonPrimitive.content }
+
+    @Test
+    fun shapefilesInTheFoldersOfAZipComeIn() {
+        val made = layers(run(Workspace.CURRENT)).keys
+        // A folder zipped rather than the files in it, with a note beside it: one layer, named after the zip.
+        val one = shapefile("露头", "花岗岩")
+        val zip = zipped("一队.zip", Charsets.UTF_8, listOf("资料/说明.txt" to ByteArray(3)) + one.map { (e, b) -> "资料/野外/露头.$e" to b })
+        assertEquals(made + "一队", layers(run(ImportActions.IMPORT, """{"path": ${json(zip)}}""")).keys)
+        assertEquals(listOf("花岗岩"), lith("一队"))
+        // Two folders, each with a Shapefile of the same name, one beside them; names in GBK that the zip does not say, and text in GBK in one.
+        val old = shapefile("露头", "砂岩", gbk = true)
+        val several = zipped(
+            "两队.zip", Charset.forName("GBK"),
+            one.map { (e, b) -> "甲/露头.$e" to b } + old.map { (e, b) -> "乙/露头.$e" to b } + shapefile("样品", "灰岩").map { (e, b) -> "样品.$e" to b },
+        )
+        val read = runBlocking { Probe.inspect(context, several.path) }.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(listOf("露头", "露头 2", "样品"), read)
+        assertEquals(made + "一队" + read, layers(run(ImportActions.IMPORT, """{"path": ${json(several)}}""")).keys)
+        assertEquals(listOf("花岗岩"), lith("露头"))
+        assertEquals(listOf("砂岩"), lith("露头 2"))
+        assertEquals(listOf("灰岩"), lith("样品"))
+        // Only those picked.
+        run(ImportActions.IMPORT, """{"path": ${json(several)}, "layers": ["露头 2"]}""")
+        assertEquals(listOf("砂岩"), lith("露头 2 2"))
     }
 
     @Test

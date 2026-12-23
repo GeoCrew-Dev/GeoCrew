@@ -56,21 +56,27 @@ class ShapefileTextTest {
         return file
     }
 
+    // Zip [name]'s folders: each path's Shapefiles by what they are called, and those of them in GBK.
+    private fun folders(zip: File) = ZippedShapefiles.folders(zip).map { f -> Triple(f.label, f.layers.values.toList(), ZippedShapefiles.inGbk(zip, f).map(f.layers::getValue)) }
+
     @Test
     fun gbkTextIsReadAsGbkAlsoInAZipWithGbkNames() {
         val loose = File(dir, "地质点.dbf").apply { writeBytes(dbf(gbk, 20, "花岗岩")) }
         File(dir, "地质点.shp").writeBytes(ByteArray(100))
         assertEquals("CP936", ShapefileText.undeclared(File(dir, "地质点.shp")))
-        assertEquals("CP936", ShapefileText.undeclared(zip("旧.zip", gbk, mapOf("地质点.shp" to ByteArray(100), "地质点.dbf" to loose.readBytes()))))
+        val old = zip("旧.zip", gbk, mapOf("地质点.shp" to ByteArray(100), "地质点.dbf" to loose.readBytes(), "产状.shp" to ByteArray(100), "产状.dbf" to dbf(Charsets.UTF_8, 20, "片麻岩")))
+        assertEquals(listOf(Triple("旧", listOf("地质点", "产状"), listOf("地质点"))), folders(old))
     }
 
     @Test
     fun utf8OrDeclaredTextIsLeftAlone() {
-        assertNull(ShapefileText.undeclared(zip("新.zip", Charsets.UTF_8, mapOf("地质点.shp" to ByteArray(100), "地质点.dbf" to dbf(Charsets.UTF_8, 20, "花岗岩")))))
+        fun inGbk(name: String, names: Charset, entries: Map<String, ByteArray>) = folders(zip(name, names, entries)).single().third
+        assertEquals(emptyList(), inGbk("新.zip", Charsets.UTF_8, mapOf("地质点.shp" to ByteArray(100), "地质点.dbf" to dbf(Charsets.UTF_8, 20, "花岗岩"))))
         // A .cpg says what it is.
-        assertNull(ShapefileText.undeclared(zip("说了.zip", gbk, mapOf("地质点.dbf" to dbf(gbk, 20, "花岗岩"), "地质点.cpg" to "GBK".toByteArray()))))
+        assertEquals(emptyList(), inGbk("说了.zip", gbk, mapOf("地质点.shp" to ByteArray(100), "地质点.dbf" to dbf(gbk, 20, "花岗岩"), "地质点.cpg" to "GBK".toByteArray())))
         // Plain ASCII reads the same either way.
-        assertNull(ShapefileText.undeclared(zip("英文.zip", Charsets.UTF_8, mapOf("points.dbf" to dbf(Charsets.UTF_8, 20, "granite")))))
+        assertEquals(emptyList(), inGbk("英文.zip", Charsets.UTF_8, mapOf("points.shp" to ByteArray(100), "points.dbf" to dbf(Charsets.UTF_8, 20, "granite"))))
+        assertNull(ShapefileText.undeclared(File(dir, "没有.gpkg")))
     }
 
     @Test
@@ -86,14 +92,23 @@ class ShapefileTextTest {
             "混合.zip", Charsets.UTF_8,
             mapOf(
                 "旧/地质点.shp" to ByteArray(100), "旧/地质点.dbf" to dbf(gbk, 20, "花岗岩"),
-                "新/产状.shp" to ByteArray(100), "新/产状.dbf" to dbf(Charsets.UTF_8, 20, "片麻岩"),
-                "说了/样品.shp" to ByteArray(100), "说了/样品.dbf" to dbf(gbk, 20, "砂岩"), "说了/样品.cpg" to "GBK".toByteArray(),
+                "旧/产状.shp" to ByteArray(100), "旧/产状.dbf" to dbf(Charsets.UTF_8, 20, "片麻岩"),
+                "说了/样品.SHP" to ByteArray(100), "说了/样品.DBF" to dbf(gbk, 20, "砂岩"), "说了/样品.CPG" to "GBK".toByteArray(),
+                "照片/1.jpg" to ByteArray(10), "__MACOSX/旧/._地质点.shp" to ByteArray(10), "旧/._产状.shp" to ByteArray(10),
             ),
         )
-        assertEquals(setOf("地质点"), ShapefileText.gbkLayers(mixed, listOf("地质点", "产状", "样品")))
-        assertEquals("CP936", ShapefileText.undeclared(mixed))
-        // With GBK names GDAL names the layers otherwise: there one in GBK counts for all.
-        val old = zip("旧名.zip", gbk, mapOf("地质点.dbf" to dbf(gbk, 20, "花岗岩"), "产状.dbf" to dbf(Charsets.UTF_8, 20, "片麻岩")))
-        assertEquals(setOf("a", "b"), ShapefileText.gbkLayers(old, listOf("a", "b")))
+        assertEquals(listOf(Triple("旧", listOf("地质点", "产状"), listOf("地质点")), Triple("说了", listOf("样品"), emptyList())), folders(mixed))
+    }
+
+    @Test
+    fun namesInAZipAreReadAsTheyWereWritten() {
+        // Said to be UTF-8, in GBK with nothing said, and Latin letters that are no Chinese, whatever their bytes would be in GBK.
+        for ((i, names) in listOf(Charsets.UTF_8, gbk).withIndex()) {
+            assertEquals(listOf(Triple("二队", listOf("地质点"), emptyList<String>())), folders(zip("$i.zip", names, mapOf("资料/二队/地质点.shp" to ByteArray(100)))))
+        }
+        assertEquals(listOf(Triple("e", listOf("éé"), emptyList<String>())), folders(zip("e.zip", Charsets.UTF_8, mapOf("éé.shp" to ByteArray(100)))))
+        // Not a zip, and a zip with no Shapefile.
+        assertEquals(emptyList(), ZippedShapefiles.folders(File(dir, "坏.zip").apply { writeText("PK") }))
+        assertEquals(emptyList(), ZippedShapefiles.folders(zip("空.zip", Charsets.UTF_8, mapOf("a.txt" to ByteArray(1)))))
     }
 }
