@@ -35,7 +35,8 @@ import org.geocrew.nativelib.VectorDataset
  * 1. [copy] copies everything, and says so in a note in [from] as its very last
  *    act. Until the note is there nothing has happened: [from] is as it was.
  * 2. [finish], once nothing uses [from] any more, deletes there what the note
- *    says was copied, and nothing else.
+ *    says was copied, and nothing else. Or [stay], when the app has to go on
+ *    in [from] after all.
  *
  * What is in [to] already stays as it is: a project, or a file, whose name is
  * taken there gets a number ("测区 2").
@@ -131,6 +132,14 @@ class Relocation(
         }
         // An empty folder goes; one with something in it stays, as delete() refuses.
         from.walkBottomUp().filter { it.isDirectory && it != from }.forEach { it.delete() }
+        note.delete()
+    }
+
+    /**
+     * Goes on in [from], the files permission having been taken away again before the app started anew: the note goes,
+     * so that what is done there from now on is not left behind by a later [finish]. The copies in [to] stay.
+     */
+    fun stay() {
         note.delete()
     }
 

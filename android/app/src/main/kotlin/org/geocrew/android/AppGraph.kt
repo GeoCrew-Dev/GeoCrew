@@ -178,6 +178,8 @@ class AppGraph(private val app: Application) {
             // Everything is in the shared folder: that one from now on, then what was copied goes.
             settings.leaveOwnFolder()
             relocation.finish { old, new -> thumbnail(old).renameTo(thumbnail(new)) }
+        } else if (relocation.copied) {
+            relocation.stay()
         }
         val folder = root
         // Online projects (ADR 0018) in the app's own files, kept out of backups.
