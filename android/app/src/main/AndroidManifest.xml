@@ -37,12 +37,13 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.GeoCrew">
-        <!-- Compose lays the screens out again when the phone turns; the map keeps
-             its view, and the screens what they show, instead of starting over. -->
+        <!-- Compose lays the screens out again when the phone turns, and colours them
+             again when it goes dark (at sunset, or to save the battery); the map keeps
+             its view, and a form what was typed into it, instead of starting over. -->
         <!-- One instance: a file sent from another app goes to the one running (onNewIntent). -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>
