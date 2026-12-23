@@ -252,6 +252,7 @@ Some things to know:
 - Send a **GeoPackage with photos** to another GeoCrew user, and when they import it, the photos and other attachments are on their features again. Photos other software packs into a GeoPackage by the same standard (media tables of the Related Tables Extension) come in too.
 - A few rare characters and emoji can't be held in GBK and are dropped when you pick the GBK Shapefile. The message after the export says **n values have characters GBK can't hold, and they'll be missing from the exported file, for example: …**; use the examples to check.
 - A Shapefile keeps at most 254 bytes of a value: about 84 Chinese characters, or 127 in GBK. Only the start of a longer description is exported, and the message after the export says **n values are too long for a Shapefile…**. For all of it, use GeoPackage or Excel.
+- A Shapefile's field names take at most 10 bytes: 3 Chinese characters, or 5 in GBK. Longer ones keep only their start, with `_1`, `_2` added where two come out the same.
 
 ### The whole project as one DXF
 

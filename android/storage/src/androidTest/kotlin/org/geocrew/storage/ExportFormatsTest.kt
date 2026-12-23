@@ -128,6 +128,26 @@ class ExportFormatsTest {
     }
 
     @Test
+    fun aShapefilesFieldNamesAreCutBetweenCharacters() {
+        // One layer goes as it is, the mixed one through a GeoPackage made for it; both have fields longer than the 10 bytes a .dbf takes.
+        for ((layer, geometry) in listOf("采样" to "Point", "混合" to null)) {
+            val point = """{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"样品编号": "S1", "样品编码": "C1", "开始时间": "早", "重量": 2.5}}"""
+            val line = """{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[114.3, 30.6], [114.4, 30.7]]}, "properties": {"样品编号": "S2"}}"""
+            val source = File(root, "$layer.geojson").apply { writeText("""{"type": "FeatureCollection", "features": [${listOfNotNull(point, line.takeIf { geometry == null }).joinToString()}]}""") }
+            VectorDataset.open(source.path, update = false, wal = false).use { workspace.current!!.importLayer(it, it.layers.single(), layer) }
+            for ((format, names) in listOf("shp" to listOf("样品编", "样品_1", "开始时", "重量"), "shp-gbk" to listOf("样品编号", "样品编码", "开始时间", "重量"))) {
+                val zip = said("""{"format": "$format", "layer": "$layer"}""").getValue("path").jsonPrimitive.content
+                VectorDataset.open("/vsizip/$zip", update = false, wal = false).use { ds ->
+                    val file = ds.layers.first { "线" !in it && "lines" !in it }
+                    val row = kotlinx.serialization.json.Json.parseToJsonElement(ds.features(file)).jsonArray.single().jsonObject.getValue("properties").jsonObject
+                    assertEquals(names, row.keys.toList(), "$layer as $format")
+                    assertEquals(listOf("S1", "C1", "早", "2.5"), row.values.map { it.jsonPrimitive.content }, "$layer as $format")
+                }
+            }
+        }
+    }
+
+    @Test
     fun textTooLongForAShapefileIsCounted() {
         // 84 characters of three bytes are 252, 85 are 255: over the 254 a .dbf takes. In GBK, of two bytes, 127 fit and 128 do not.
         val lengths = listOf(84, 85, 127, 128)
