@@ -191,6 +191,22 @@ class ToolFormTest {
     }
 
     @Test
+    fun whatWasFilledInStaysWhenTheProjectsLayersChange() {
+        val filled = ToolForm(buffer, layers).let { it.put(it.put(it.put(it.start(), "layer", "野外点"), "by", "深度"), "metres", "25,") }
+        // A sync brings a layer in, first in the list, and a point into a filtered one: all as typed, also what is half typed.
+        val more = listOf(FormLayer("新来的", Shape.POINT, listOf(FormField("数", true)))) + layers.map { if (it.name == "野外点") it.copy(filtered = 7) else it }
+        assertEquals(filled, ToolForm(buffer, more).keep(filled))
+        // The layer was renamed or deleted by a teammate: none is picked in its place, nor a field, and the rest stays.
+        val less = ToolForm(buffer, layers.filter { it.name != "野外点" })
+        val kept = less.keep(filled)
+        assertEquals(filled - "layer" - "by", kept)
+        assertEquals(Problem.MISSING, less.problem(less.slots[0], kept))
+        // Only the field went.
+        val noField = ToolForm(buffer, layers.map { l -> if (l.name == "野外点") l.copy(fields = l.fields.filter { it.name != "深度" }) else l })
+        assertEquals(filled - "by", noField.keep(filled))
+    }
+
+    @Test
     fun theFormsKeysAreLeftAloneByTheSchemaCheck() {
         val params = Json.parseToJsonElement("""{"layer": "断层", "metres": 5}""").jsonObject
         assertNull(Schema.check(buffer.params, params))
