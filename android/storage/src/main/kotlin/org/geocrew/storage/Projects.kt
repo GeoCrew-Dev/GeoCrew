@@ -1940,6 +1940,12 @@ class Project internal constructor(
     /** How many features [layer] has in its file. */
     fun count(layer: String): Long = rowCount(dataset, layer)
 
+    /** The values of text field [field] of [layer], as saved, that have more than [bytes] bytes in UTF-8. */
+    internal fun textOver(layer: String, field: String, bytes: Int): List<String> {
+        val f = ProjectFormat.identifier(field)
+        return rows(dataset, "SELECT $f AS v FROM ${ProjectFormat.identifier(layer)} WHERE LENGTH(CAST($f AS BLOB)) > $bytes").mapNotNull { it["v"] }
+    }
+
     /** How big layer [layer] is in its file. */
     internal fun size(layer: String): Size = sizeOf(dataset, layer)
 
