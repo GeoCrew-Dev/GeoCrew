@@ -35,6 +35,7 @@ class AlongTest {
         // A line 300 m long but for a hair, as one comes out of another CRS: no second point on its end.
         assertEquals(listOf(0.0, 100.0, 200.0, 300.0), Along.every(300.000001, 100.0, 1000))
         assertEquals(listOf(0.0, 100.0, 200.0, 299.999999), Along.every(299.999999, 100.0, 1000))
+        assertEquals(listOf(0.0, 100.0, 200.0, 299.99999995), Along.every(299.99999995, 100.0, 1000), "none past the end, where the line has no place for it")
         assertNull(Along.every(1000.0, 1.0, 1000))
         assertEquals(1001, Along.every(1000.0, 1.0, 1001)!!.size)
     }
