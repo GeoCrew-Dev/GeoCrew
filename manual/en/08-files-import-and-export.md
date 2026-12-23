@@ -98,7 +98,7 @@ A Shapefile, KML, GPX or similar file someone gave you can be copied into a proj
 1. First open the project to import into.
 2. Open the file manager and find the data file. A Shapefile can stay in its zip (`.zip`); there is no need to unzip it.
 3. Tap the file, then **Import into “project name”**.
-4. If the file has several layers, tick the ones you want and tap **Import**.
+4. If the file has several layers, tick the ones you want and tap **Import**. Layers without a coordinate system start unticked; tables without geometry, such as the styles QGIS keeps in the file, aren't listed.
 5. When it is done you see **Imported into “project name”**.
 
 Formats you can import: GeoPackage, Shapefile (also inside a zip), GeoJSON, KML, GPX, and other vector formats GDAL can read.
@@ -148,8 +148,8 @@ For a Shapefile that doesn't say its encoding (no `.cpg` file), or a MapInfo fil
 
 (To be checked: the menu names in different versions of QGIS.)
 
-**I imported several layers and only some came in.**
-It stopped at a layer that went wrong. The message says which layer it was. Once that is sorted out, tick only the remaining layers and import again. Don't tick the ones already done, or you get a second copy of them.
+**I ticked several layers and none came in.**
+One of them couldn't, and then none of them stay, so you are never left with half of it. Most often a layer has no coordinate system: leave out the ones marked **It does not say where it is** in the list, and import the others again.
 
 ### Why it works this way
 
