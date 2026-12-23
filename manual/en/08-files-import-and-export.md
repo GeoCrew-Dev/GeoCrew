@@ -180,7 +180,7 @@ When a raster file is outside the project folder, the project records its full l
 This has a cost too:
 
 - Deleting the project deletes the rasters in its folder with it.
-- The project folder gets bigger and takes longer to copy to a computer; exporting only some of the features (with a filter on, picked rows, or only what the map shows) or a team's online project is slower too, because GeoCrew first copies the project, rasters and all.
+- The project folder gets bigger and takes longer to copy to a computer.
 - Team sync still doesn't carry rasters; each teammate has to copy their own.
 
 ### GeoCrew closes as soon as the project opens, after adding a raster

@@ -88,6 +88,24 @@ class ExportFormatsTest {
     }
 
     @Test
+    fun aPartOfAProjectGoesOutWithoutCopyingItsRasters() {
+        // Rasters kept in the project's folder may be gigabytes; no format has them in it.
+        val folder = File(root, "工程/格式")
+        File(folder, "影像.tif").writeText("a raster")
+        File(folder, "影像").apply { mkdirs() }.resolve("图幅.tif").writeText("another")
+        workspace.current!!.let { project ->
+            val copied = Projects(root, File(context.noBackupFilesDir, "journals-formats")).copied(project, {}) { copy ->
+                assertEquals(listOf("野外点", "断层", "地块"), copy.layers.map { it.name }.sortedBy { listOf("野外点", "断层", "地块").indexOf(it) })
+                copy.folder.walk().filter { it.isFile }.map { it.name }.toList()
+            }
+            assertTrue(copied.isNotEmpty() && copied.all { it.startsWith("格式.gpkg") }, copied.toString())
+        }
+        assertEquals("a raster", File(folder, "影像.tif").readText())
+        assertEquals("another", File(folder, "影像/图幅.tif").readText())
+        assertTrue(root.listFiles()!!.none { it.name.startsWith(".") && it.isDirectory && File(it, "工程").exists() }, "the copy is gone")
+    }
+
+    @Test
     fun textGbkCannotHoldIsCountedWhenExportedInGbk() {
         // Every character here is in GBK.
         val plain = run(Workspace.EXPORT, """{"format": "shp-gbk", "layer": "野外点"}""")

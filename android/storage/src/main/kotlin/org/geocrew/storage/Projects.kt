@@ -403,8 +403,8 @@ class Projects(private val root: File, private val journals: File, online: File?
     fun <T> exportable(project: Project, block: (Project) -> T): T = copied(project, {}, block = block)
 
     /**
-     * [block] run on a copy of [project], its file and attachments but not
-     * its snapshots, first cut by [prepare] (as [Project.keepOnly] does) and,
+     * [block] run on a copy of [project], its file and attachments but neither
+     * its snapshots nor other files in its folder, first cut by [prepare] (as [Project.keepOnly] does) and,
      * for an online project, to what this member may take away
      * ([Project.keepExportable]). Of the attachments only those of the features
      * left come along, and none without [files], for a format that carries
@@ -419,7 +419,8 @@ class Projects(private val root: File, private val journals: File, online: File?
         try {
             val to = File(File(root, ProjectFormat.PROJECTS), project.name)
             for (part in project.folder.listFiles().orEmpty()) {
-                if (part.name != ProjectFormat.SNAPSHOTS && part.name != ProjectFormat.ATTACHMENTS) part.copyRecursively(File(to, part.name))
+                // The GeoPackage, and what SQLite keeps beside it: no export reads the rest, which may be gigabytes of rasters.
+                if (part.isFile && part.name.startsWith(project.file.name)) part.copyTo(File(to, part.name))
             }
             val copies = Projects(root, File(root, ".journals"))
             val copy = copies.open(project.name, snapshot = false)
