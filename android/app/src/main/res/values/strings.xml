@@ -281,7 +281,7 @@
     <string name="own_map_url_hint">Such as https://…/{z}/{x}/{y}.png: {z} is the zoom, {x} and {y} the column and row</string>
     <string name="own_map_not_https">It has to begin with https://</string>
     <string name="own_map_no_places">The address needs {z}, {x} and {y}</string>
-    <string name="own_map_other_places">Only z, x, y, -y and s may be in braces. Where a key goes, put your key itself</string>
+    <string name="own_map_other_places">Only z, x, y, -y and s may be in braces (bbox-epsg-3857 for WMS). Where a key goes, put your key itself</string>
     <string name="own_map_no_server">This is not a web address. Check it</string>
     <string name="own_map_zoom">Highest zoom</string>
     <string name="own_map_zoom_range">From 1 to 22</string>
