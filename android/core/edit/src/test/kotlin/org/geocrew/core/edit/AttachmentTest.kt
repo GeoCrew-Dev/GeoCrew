@@ -110,6 +110,12 @@ class AttachmentTest {
         assertIs<Outcome.Failed>(run(Editing.ATTACHMENTS, """{"layer": "points", "fid": $other, "attachments": [$kept, $kept]}"""), "still once on a feature")
         assertIs<Outcome.Done>(run(Editing.DELETE, """{"layer": "points", "fid": $other}"""))
 
+        val copied = run(Editing.COPY, """{"layer": "points", "fid": $fid, "to": "planes"}""")
+        val twin = project.attachments("planes", (copied as Outcome.Done).output.jsonObject.getValue("fid").jsonPrimitive.long)!!
+        assertEquals(listOf(file, "d".repeat(64)), twin.map { it.file }, "a copy has the photos too")
+        assertNotEquals(first.id, twin.first().id)
+        assertEquals(2, project.attachments("points", fid)!!.size, "and so has the feature still")
+
         val moved = run(Editing.MOVE, """{"layer": "points", "fid": $fid, "to": "planes"}""")
         val to = (moved as Outcome.Done).output.jsonObject.getValue("fid").jsonPrimitive.long
         val carried = project.attachments("planes", to)!!

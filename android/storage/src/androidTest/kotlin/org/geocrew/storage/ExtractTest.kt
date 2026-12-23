@@ -271,6 +271,31 @@ class ExtractTest {
         assertEquals(setOf("D1", "D2", "D3", "D4"), held("野外点", "点名").keys)
     }
 
+    /** Copied into another layer a teammate's feature would become this member's, to keep: not so where the team keeps it. */
+    @Test
+    fun inATeamsOnlineProjectOnlyWhatMayStayIsCopiedToAnotherLayer() {
+        val layer = teamProject()
+        done(run(Workspace.LAYER_CREATE, """{"name": "挑出来的", "like": "野外点"}"""))
+        fun rules(level: Level) {
+            val access = MyAccess(1, false, mapOf(Rules.KEEP_ROWS to level), mapOf(layer to mapOf(Rules.KEEP_ROWS to level)))
+            workspace.current!!.data { Keeping.record(it, "me", access, 3, System.currentTimeMillis()) }
+        }
+        for (l in listOf("野外点", "挑出来的")) run(Editing.START, """{"layer": "$l"}""")
+        val fids = listOf("D1", "D2", "D4").associateWith { name -> features("野外点").single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == name }.getValue("id").jsonPrimitive.long }
+        fun copy(vararg names: String) = run(Editing.COPY, """{"layer": "野外点", "fids": [${names.joinToString { "${fids[it]}" }}], "to": "挑出来的"}""")
+        rules(Level.NONE)
+        assertEquals(Editing.NOT_COPIED, failure(copy("D1")))
+        rules(Level.OWN)
+        assertEquals(Editing.NOT_COPIED, failure(copy("D1", "D2")), "D2 is a teammate's")
+        assertEquals(emptySet(), held("挑出来的", "点名").keys)
+        done(copy("D1", "D4"))
+        assertEquals(setOf("D1", "D4"), held("挑出来的", "点名").keys)
+        rules(Level.ALL)
+        done(copy("D2"))
+        assertEquals(setOf("D1", "D2", "D4"), held("挑出来的", "点名").keys)
+        assertEquals(setOf("D1", "D2", "D3", "D4"), held("野外点", "点名").keys, "all are where they were")
+    }
+
     private companion object {
         // A name with a comma, which GDAL reads as two layers.
         const val LAYER = "地层, 一"

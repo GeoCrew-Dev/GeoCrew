@@ -98,6 +98,7 @@ internal fun failures() = Failures(
         Workspace.NO_POSITION to stringResource(R.string.failure_no_position),
         Workspace.NONE_IN_CRS to stringResource(R.string.failure_none_in_crs),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
+        Editing.NOT_COPIED to stringResource(R.string.failure_not_copied),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),
         Workspace.ONLINE_ONLY to stringResource(R.string.failure_online_only),
         Workspace.DAMAGED to stringResource(R.string.failure_damaged),

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Layers
@@ -39,6 +40,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -99,8 +102,8 @@ private data class TableRow(
     val properties: JsonObject = JsonObject(emptyMap()),
 )
 
-/** Rows picked to move to layer [to]: the values its fields do not take ([lost]), and whether it is being edited. */
-private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean)
+/** Rows picked to move to layer [to], or to [copy] there: the values its fields do not take ([lost]), and whether it is being edited. */
+private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean, val copy: Boolean)
 
 // The fid column's header, the name GeoPackage gives it.
 private const val FID = "fid"
@@ -171,7 +174,7 @@ private data class Sorting(val column: Int, val ascending: Boolean)
  * being changed, a tap on a cell changes its value as the feature's form does
  * (feature.values, ADR 0005), and the project's undo and redo are at hand.
  * A long press on a row starts picking rows, to delete them (feature.delete) or
- * move them to another layer of the same kind (feature.move), each in one step of undo.
+ * move or copy them to another layer of the same kind (feature.move, feature.copy), each in one step of undo.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -203,6 +206,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var others by remember { mutableStateOf<List<MapLayer>>(emptyList()) }
     var deleting by remember { mutableStateOf<List<Long>?>(null) }
     var moving by remember { mutableStateOf<List<Long>?>(null) }
+    // Whether they are to stay here as well, copied.
+    var copying by remember { mutableStateOf(false) }
     var dropping by remember { mutableStateOf<RowsMove?>(null) }
     // Rows picked to export, the layer's kind of geometry for the formats, and the file written.
     var exportingRows by remember { mutableStateOf<List<Long>?>(null) }
@@ -216,6 +221,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // After rows were deleted or moved here, undo and redo stay at hand.
     var acted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val copiedText = stringResource(R.string.files_copied)
     val yes = stringResource(R.string.yes)
     val no = stringResource(R.string.no)
     val tooBig = stringResource(R.string.layer_too_big)
@@ -300,15 +307,17 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
         val ready = layerEditing && (m.toEditing || act(Editing.START, buildJsonObject { put("layer", m.to) }))
         val params = buildJsonObject { put("layer", layer); putJsonArray("fids") { m.fids.forEach { add(JsonPrimitive(it)) } }; put("to", m.to) }
-        if (ready && act(Editing.MOVE, params)) {
+        if (ready && act(if (m.copy) Editing.COPY else Editing.MOVE, params)) {
             picked = emptySet()
             acted = true
+            // Nothing in this table shows that they were copied.
+            if (m.copy) launch { snackbar.showSnackbar(copiedText.format(m.to)) }
         }
         loads++
     }
 
-    // A move that would drop values asks first, as on the map; one that keeps them all goes ahead.
-    fun requestMove(fids: List<Long>, to: String) = scope.launch {
+    // A move or a copy that would drop values asks first, as on the map; one that keeps them all goes ahead.
+    fun requestMove(fids: List<Long>, to: String, copy: Boolean) = scope.launch {
         val listed = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", to) })
         if (listed !is Outcome.Done) {
             problem = texts.of(listed)
@@ -319,7 +328,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         val lost = rows.orEmpty().filter { it.fid in fids }
             .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys }
             .distinct()
-        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true)
+        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true, copy)
         if (lost.isEmpty()) move(m) else dropping = m
     }
 
@@ -343,6 +352,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     val widths = remember(fields, rows) { fields.mapIndexed { i, f -> columnWidth(listOf(f.name) + rows.orEmpty().map { it.cells[i] }) } }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             if (picked.isNotEmpty()) {
                 TopAppBar(
@@ -353,15 +363,16 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         IconButton(onClick = { picked = if (picked.containsAll(all)) emptySet() else all }) {
                             Icon(Icons.Rounded.SelectAll, stringResource(R.string.files_pick_all))
                         }
-                        IconButton(onClick = { moving = pickedRows }, enabled = pickedRows.isNotEmpty()) {
+                        IconButton(onClick = { copying = false; moving = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Layers, stringResource(R.string.move_to_layer))
                         }
                         IconButton(onClick = { deleting = pickedRows }, enabled = pickedRows.isNotEmpty()) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.delete))
                         }
-                        // One button for the two that save them elsewhere: with a fifth, a narrow phone has no room to say how many are picked.
+                        // One button for those that put them elsewhere as well: with a fifth, a narrow phone has no room to say how many are picked.
                         MoreMenu(
                             listOf(
+                                MoreItem(R.string.copy_to_layer, Icons.Rounded.ContentCopy, enabled = pickedRows.isNotEmpty()) { copying = true; moving = pickedRows },
                                 MoreItem(R.string.extract_picked, Icons.Rounded.LibraryAdd, enabled = pickedRows.isNotEmpty()) { extracting = pickedRows },
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { exportingRows = pickedRows },
                             ),
@@ -528,15 +539,15 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         val to = others.pickedBy(picked) { it.name }
         AppDialog(
             onDismissRequest = { moving = null },
-            title = { Text(stringResource(R.string.move_to_layer)) },
+            title = { Text(stringResource(if (copying) R.string.copy_to_layer else R.string.move_to_layer)) },
             text = {
-                PickList(stringResource(R.string.move_title), others.map { it.name }, picked, required = true, empty = stringResource(R.string.table_move_none)) { picked = it }
+                PickList(stringResource(if (copying) R.string.copy_title else R.string.move_title), others.map { it.name }, picked, required = true, empty = stringResource(R.string.table_move_none)) { picked = it }
             },
             confirmButton = {
                 TextButton(enabled = to != null, onClick = {
                     moving = null
-                    if (to != null) requestMove(fids, to.name)
-                }) { Text(stringResource(R.string.files_move)) }
+                    if (to != null) requestMove(fids, to.name, copying)
+                }) { Text(stringResource(if (copying) R.string.files_copy else R.string.files_move)) }
             },
             dismissButton = { TextButton(onClick = { moving = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -544,13 +555,13 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     dropping?.let { m ->
         AppDialog(
             onDismissRequest = { dropping = null },
-            title = { Text(stringResource(R.string.move_drops_title)) },
+            title = { Text(stringResource(if (m.copy) R.string.copy_drops_title else R.string.move_drops_title)) },
             text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
             confirmButton = {
                 TextButton(onClick = {
                     dropping = null
                     move(m)
-                }) { Text(stringResource(R.string.move_anyway)) }
+                }) { Text(stringResource(if (m.copy) R.string.copy_anyway else R.string.move_anyway)) }
             },
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
         )

@@ -528,6 +528,7 @@ internal val ACTION_LABELS = mapOf(
     "feature.delete" to R.string.ai_action_feature_delete,
     "feature.values" to R.string.ai_action_feature_values,
     "feature.move" to R.string.ai_action_feature_move,
+    "feature.copy" to R.string.ai_action_feature_copy,
     "feature.geometry" to R.string.ai_action_feature_geometry,
     "bookmark.add" to R.string.ai_action_bookmark_add,
     MapActions.SHOW_ALL to R.string.tool_show_all,
