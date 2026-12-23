@@ -20,6 +20,7 @@ import org.geocrew.core.action.Aside
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 
 /**
@@ -60,7 +61,8 @@ class RasterActions(
             }
             refusal(info, file)?.let { return@RasterAction it }
             project.addRaster(file, withVersion(info, file), p.text("name"))
-            ActionResult.Done(workspace.about())
+            val rough = Datums.rough(((info["crs"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull) != null
+            ActionResult.Done(if (rough) JsonObject(workspace.about() + (ROUGH to JsonPrimitive(1))) else workspace.about())
         },
         RasterAction(
             REFRESH, "Read raster again",
@@ -206,6 +208,8 @@ class RasterActions(
     }
 
     companion object {
+        /** In the result of [ADD], 1 when the raster is on a datum PROJ takes onto the map only by estimate ([Datums.rough]). */
+        const val ROUGH = "rough_raster"
         const val ADD = "raster.add"
         const val DISPLAY = "raster.display"
         const val REMOVE = "raster.remove"
