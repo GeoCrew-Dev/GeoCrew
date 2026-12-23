@@ -150,4 +150,28 @@ class MapDrawingTest {
         assertTrue(line.size in 1000..2300, "${line.size}") // 90 mm, at 0.04 mm or more
         assertEquals(sheet.place(Xy(500_400.0, 3_000_000.0)).x, line.last().x, 1e-6)
     }
+
+    /** Areas of random corners, many crossing themselves and most sticking out: what is cut is inside just where the area is, asked of 200 places in the box each. */
+    @Test
+    fun whatIsCutIsTheAreaWithinTheBox() {
+        val random = java.util.Random(20261223)
+        val box = Box(0.0, 0.0, 10.0, 7.0)
+        // By how many sides lie to the right of it: odd is inside, as a hole or a loop is filled.
+        fun inside(ring: List<Xy>, p: Xy) = (ring + ring.take(1)).zipWithNext().count { (a, b) -> (a.y > p.y) != (b.y > p.y) && a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) > p.x } % 2 == 1
+        repeat(300) { n ->
+            val ring = List(3 + random.nextInt(12)) { Xy(random.nextDouble() * 24 - 7, random.nextDouble() * 20 - 6) }
+            val cut = MapDrawing.cut(ring, box)
+            for (p in cut) assertTrue(p.x in -1e-9..10 + 1e-9 && p.y in -1e-9..7 + 1e-9, "$p of $n")
+            repeat(200) {
+                val p = Xy(random.nextDouble() * 10, random.nextDouble() * 7)
+                assertEquals(inside(ring, p), inside(cut, p), "$p of $n")
+            }
+        }
+        // Sides along the box's own, a ring round all of it, and one that only touches a corner.
+        assertEquals(70.0, area(MapDrawing.cut(listOf(Xy(-5.0, -5.0), Xy(20.0, -5.0), Xy(20.0, 20.0), Xy(-5.0, 20.0)), box)), 1e-9)
+        assertEquals(70.0, area(MapDrawing.cut(listOf(Xy(0.0, 0.0), Xy(10.0, 0.0), Xy(10.0, 7.0), Xy(0.0, 7.0)), box)), 1e-9)
+        assertEquals(0.0, area(MapDrawing.cut(listOf(Xy(10.0, 7.0), Xy(12.0, 7.0), Xy(12.0, 9.0)), box)), 1e-9)
+    }
+
+    private fun area(ring: List<Xy>) = abs((ring + ring.take(1)).zipWithNext().sumOf { (a, b) -> a.x * b.y - b.x * a.y } / 2)
 }
