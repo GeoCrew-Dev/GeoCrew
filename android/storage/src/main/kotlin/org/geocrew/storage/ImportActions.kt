@@ -16,6 +16,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.LongWork
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 
@@ -95,6 +96,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0
+                // What this import has put in the project, to go again should the user stop it: the layers, and the files that were not there before.
+                val made = ArrayList<String>()
+                val files = ArrayList<File>()
                 // A GeoPackage may have its features' photos and other files in it.
                 val packs = text(read, "driver") == "GPKG"
                 try {
@@ -131,9 +135,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
                                 val source = if (kml != null) opened(kml.file.path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now })
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) })
+                                made += name
                                 if (packs) {
-                                    val counts = PackedFiles.attach(source, own, project, name, fids)
+                                    val counts = PackedFiles.attach(source, own, project, name, fids, files)
                                     taken += counts.taken
                                     leftOut += counts.leftOut
                                 }
@@ -141,11 +146,16 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                             }
                             if (kmz != null && kml != null) {
-                                val counts = KmzPhotos.attach(project, name, kmz.zip, kml.entry.name, marks.getOrPut(kml.file) { KmzPhotos.Marks(KmzPhotos.marksOf(kmz.zip, kml.entry)) }, kept, kmz.scratch)
+                                val counts = KmzPhotos.attach(project, name, kmz.zip, kml.entry.name, marks.getOrPut(kml.file) { KmzPhotos.Marks(KmzPhotos.marksOf(kmz.zip, kml.entry)) }, kept, kmz.scratch, files)
                                 taken += counts.taken
                                 leftOut += counts.leftOut
                             }
                         }
+                        LongWork.last()
+                    } catch (stopped: LongWork.Stopped) {
+                        project.takeBack(made)
+                        files.forEach { it.delete() }
+                        throw stopped
                     } finally {
                         open?.second?.close()
                     }

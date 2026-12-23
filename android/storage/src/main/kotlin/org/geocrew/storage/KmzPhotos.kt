@@ -19,6 +19,7 @@ import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.project.KmlLinks
+import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
@@ -327,12 +328,15 @@ internal object KmzPhotos {
      * [zip], the pictures their placemarks show, each feature matched to its
      * placemark by [marks].
      */
-    fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File): Counts {
+    fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File, made: MutableList<File>): Counts {
         val store = project.target(layer).store
         val byLowerCase = namesOf(zip)
         var taken = 0
         var leftOut = 0
-        for ((fid, mark) in marks.match(store.features().sortedBy { it.fid })) {
+        val found = marks.match(store.features().sortedBy { it.fid }).toList()
+        for ((i, match) in found.withIndex()) {
+            LongWork.at(i, found.size)
+            val (fid, mark) = match
             val attachments = ArrayList<Attachment>()
             for (picture in mark.pictures) {
                 val path = resolve(kml, picture)
@@ -346,7 +350,7 @@ internal object KmzPhotos {
                     entry?.let { e ->
                         val out = File(scratch, UUID.randomUUID().toString())
                         try {
-                            if (extract(zip, e, out, project.attachments)) AttachmentFiles.store(project.attachments, out, AttachmentFiles.typeOf(path)) else null
+                            if (extract(zip, e, out, project.attachments)) AttachmentFiles.store(project.attachments, out, AttachmentFiles.typeOf(path), made) else null
                         } catch (broken: IOException) {
                             null // a picture the KMZ holds broken is left out; the rest still come
                         } finally {

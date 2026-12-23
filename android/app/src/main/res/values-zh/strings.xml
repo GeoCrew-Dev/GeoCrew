@@ -426,6 +426,7 @@
     <string name="files_unzipped">已解压到「%1$s」</string>
     <string name="files_zipping">正在压缩</string>
     <string name="files_unzipping">正在解压</string>
+    <string name="files_importing">正在导入</string>
     <string name="files_packing_begins">正在准备…</string>
     <string name="files_packing">这些文件正在压缩或解压，等做完再动</string>
     <string name="files_changed">压缩的时候有文件改了，没有做成压缩包，再压缩一次</string>

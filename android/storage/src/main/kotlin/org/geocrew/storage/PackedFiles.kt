@@ -5,6 +5,7 @@ import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.edit.Attachment
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.nativelib.VectorDataset
@@ -21,9 +22,9 @@ internal object PackedFiles {
      * [source], the files theirs have there, as attachments of their own; [fids]
      * says which feature each became, by the fid it had. Left out: a row with
      * nothing in it, a file over [AttachmentTables.MAX_PACKED], and what
-     * the phone has no room for.
+     * the phone has no room for. The files it brought into the project join [made].
      */
-    fun attach(source: VectorDataset, from: String, project: Project, layer: String, fids: Map<Long, Long>): KmzPhotos.Counts {
+    fun attach(source: VectorDataset, from: String, project: Project, layer: String, fids: Map<Long, Long>, made: MutableList<File>): KmzPhotos.Counts {
         fun has(table: String) = rows(source, "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND lower(name) = lower(${quote(table)})").isNotEmpty()
         if (!has("gpkgext_relations")) return KmzPhotos.Counts(0, 0)
         val held = LinkedHashMap<Long, ArrayList<Attachment>>()
@@ -48,7 +49,8 @@ internal object PackedFiles {
                 "SELECT (m.base_id + 0) AS holder, CAST(m.related_id AS TEXT) AS related, a.content_type AS type, length(a.data) AS size, $name AS name, $meta AS meta " +
                     "FROM ${ProjectFormat.identifier(map)} m JOIN $table a ON a.$key = m.related_id ORDER BY m.base_id, $order",
             )
-            for (link in links) {
+            for ((i, link) in links.withIndex()) {
+                LongWork.at(i, links.size)
                 val to = fids[link["holder"]?.toDoubleOrNull()?.toLong()] ?: continue
                 val related = link["related"] ?: continue
                 val type = link["type"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "application/octet-stream"
@@ -58,7 +60,7 @@ internal object PackedFiles {
                     val out = File.createTempFile("geocrew-packed", null)
                     try {
                         read(source, "$table a WHERE a.$key = ${quote(related)}", size, out)
-                        AttachmentFiles.store(project.attachments, out, type)
+                        AttachmentFiles.store(project.attachments, out, type, made)
                     } catch (_: Exception) {
                         null // one that cannot be read is left out; the rest still come
                     } finally {
