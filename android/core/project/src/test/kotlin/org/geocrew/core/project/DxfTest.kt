@@ -40,6 +40,7 @@ class DxfTest {
     @Test
     fun aNameIsOneLineAndItsBracesAndSlashesShow() {
         assertEquals("ZK1\\\\2 \\{a\\}", Dxf.text(" ZK1\\2\n\t{a} "))
+        assertEquals("J3^ 2 a^ ", Dxf.text("J3^2 a^"), "a caret makes another character of the next, unless a space follows it")
         assertEquals("", Dxf.text(" \n"))
         assertEquals(100, Dxf.text("长".repeat(400)).length)
     }
