@@ -204,6 +204,19 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aZipWithBackslashesOrDotsBeforeItsNamesComesIn() {
+        val made = layers(run(Workspace.CURRENT)).keys
+        // As some Windows software writes folders, and as "zip -r x.zip ./*" did in others; the text in GBK, unsaid, so the .dbf has to be found too.
+        val old = shapefile("露头", "砂岩", gbk = true)
+        for ((name, before) in listOf("反斜杠" to "资料\\野外\\", "点斜杠" to "./资料/", "当前" to "./")) {
+            val zip = zipped("$name.zip", Charset.forName("GBK"), old.map { (e, b) -> "${before}露头.$e" to b })
+            run(ImportActions.IMPORT, """{"path": ${json(zip)}}""")
+            assertEquals(listOf("砂岩"), lith(name), name)
+        }
+        assertEquals(made + setOf("反斜杠", "点斜杠", "当前"), layers(run(Workspace.CURRENT)).keys)
+    }
+
+    @Test
     fun aGbkShapefileThatDoesNotSaySoIsReadAsGbk() {
         // Made in GBK, then stripped of what says so, as Shapefiles from older Chinese programs often are.
         val source = File(outside, "src.geojson").apply {

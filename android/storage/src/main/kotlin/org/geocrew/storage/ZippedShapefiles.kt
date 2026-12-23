@@ -34,12 +34,12 @@ internal object ZippedShapefiles {
 
     /** Of the Shapefiles in [folder] of zip [file], by GDAL's names, those to read as GBK: they have such text and do not say so ([ShapefileText]). */
     fun inGbk(file: File, folder: Folder): Set<String> = ZipFile(file, DOS).use { zip ->
-        val own = zip.entries().toList().filter { it.name.substringBeforeLast('/', "") == folder.path }
-        val declared = own.filter { it.name.endsWith(".cpg", ignoreCase = true) }.mapTo(HashSet()) { base(it.name).lowercase() }
+        val own = zip.entries().toList().associateBy { asGdalHasIt(it.name) }.filterKeys { it.substringBeforeLast('/', "") == folder.path }
+        val declared = own.keys.filter { it.endsWith(".cpg", ignoreCase = true) }.mapTo(HashSet()) { base(it).lowercase() }
         folder.layers.keys.filterTo(HashSet()) { layer ->
             layer.lowercase() !in declared &&
-                own.firstOrNull { it.name.endsWith(".dbf", ignoreCase = true) && base(it.name).equals(layer, ignoreCase = true) }
-                    ?.let { zip.getInputStream(it).use(ShapefileText::notUtf8) } == true
+                own.entries.firstOrNull { (name, _) -> name.endsWith(".dbf", ignoreCase = true) && base(name).equals(layer, ignoreCase = true) }
+                    ?.let { zip.getInputStream(it.value).use(ShapefileText::notUtf8) } == true
         }
     }
 
@@ -55,9 +55,13 @@ internal object ZippedShapefiles {
         fun read(charset: Charset) = ZipFile(file, charset).use { zip -> zip.entries().toList().map { it.name } }
         // Read twice, a name that says it is UTF-8 is the same both times; of another, Latin-1 gives the bytes as they are.
         read(DOS).zip(read(Charsets.ISO_8859_1)) { dos, raw ->
-            Name(dos, if (dos == raw) dos else raw.toByteArray(Charsets.ISO_8859_1).let { decoded(it, Charsets.UTF_8) ?: decoded(it, GBK) } ?: dos)
+            val shown = if (dos == raw) dos else raw.toByteArray(Charsets.ISO_8859_1).let { decoded(it, Charsets.UTF_8) ?: decoded(it, GBK) } ?: dos
+            Name(asGdalHasIt(dos), asGdalHasIt(shown))
         }
     }.getOrDefault(emptyList())
+
+    // An entry's name as GDAL looks for it: "/" where Windows software wrote "\", without the "./" some put first.
+    private fun asGdalHasIt(name: String) = name.replace('\\', '/').removePrefix("./")
 
     // [bytes] in [charset]; null when they are not.
     private fun decoded(bytes: ByteArray, charset: Charset): String? = try {

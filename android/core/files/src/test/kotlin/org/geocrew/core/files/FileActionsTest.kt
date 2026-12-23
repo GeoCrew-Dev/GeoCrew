@@ -204,6 +204,24 @@ class FileActionsTest {
         return zip
     }
 
+    @Test
+    fun namesWithBackslashesAreFoldersToo() {
+        val zip = zipOf(
+            File(storage, "成果.zip"),
+            listOf("图层\\空\\" to ByteArray(0), "图层\\点.txt" to "a".toByteArray(), "说明.txt" to "b".toByteArray(), "..\\..\\逃出.txt" to "c".toByteArray()),
+        )
+        val before = storage.list()!!.toSet()
+        val unzipped = done(FileActions.UNZIP, """{"path": ${json(zip)}}""")
+        val out = File(unzipped.getValue("path").jsonPrimitive.content)
+        assertEquals(setOf("图层", "图层/空", "图层/点.txt", "说明.txt"), out.walkTopDown().drop(1).map { it.relativeTo(out).path }.toSet())
+        assertTrue(File(out, "图层/空").isDirectory)
+        assertEquals("a", File(out, "图层/点.txt").readText())
+        // One that leads out by backslashes is left out like any other.
+        assertEquals(1, unzipped.getValue("skipped").jsonPrimitive.content.toInt())
+        assertEquals(before + "成果", storage.list()!!.toSet())
+        assertFalse(File(storage.parentFile, "逃出.txt").exists())
+    }
+
     // File actions whose unzipping has [room] bytes to write into and takes [entries] entries at most.
     private fun limited(room: Long, entries: Int = FileActions.UNZIP_MAX_ENTRIES) =
         FileActions(geocrew, top = { storage }, busy = { null }, unzipReserve = 1000, unzipMaxEntries = entries, freeSpace = { 1000 + room })
