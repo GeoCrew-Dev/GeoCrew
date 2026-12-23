@@ -37,10 +37,12 @@ class MapMeasuringTest {
         assertEquals("路线", draw.drawing?.layer)
         assertNull(measuring.mode)
         draw.drawing = null
-        // A degree of the meridian from the equator on is 110 574 m on the ellipsoid, and lies due north.
-        assertEquals(110_574.0, measures.show(MeasureMode.DISTANCE, points)!!, 2.0)
-        assertEquals(points, measuring.points)
-        assertEquals(0.0, measures.show(MeasureMode.AZIMUTH, points)!!, 1e-6)
-        assertEquals(180.0, measures.show(MeasureMode.AZIMUTH, points.reversed())!!, 1e-6)
+        // The square degree north of the equator, a part of the zone between two parallels: R² · Δλ · (sin 1° - sin 0°).
+        val square = listOf(LatLng(0.0, 110.0), LatLng(0.0, 111.0), LatLng(1.0, 111.0), LatLng(1.0, 110.0))
+        val degree = Math.toRadians(1.0)
+        val area = 6_371_008.8 * 6_371_008.8 * degree * Math.sin(degree)
+        // Length and azimuth are Android's own to reckon, and not there on this JVM.
+        assertEquals(area, measures.show(MeasureMode.AREA, square)!!, area * 1e-9)
+        assertEquals(MeasureMode.AREA to square, measuring.mode to measuring.points)
     }
 }
