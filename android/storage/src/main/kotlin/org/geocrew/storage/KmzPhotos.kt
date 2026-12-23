@@ -212,6 +212,9 @@ internal object KmzPhotos {
         }
     }
 
+    /** Whether [folder] has room for [size] bytes more, with [RESERVE] left free. */
+    fun hasRoom(folder: File, size: Long): Boolean = free(folder) - RESERVE >= size
+
     private fun free(folder: File?): Long {
         var f = folder
         while (f != null && !f.exists()) f = f.parentFile

@@ -37,7 +37,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
                     "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused. A KMZ's pictures, shown in a placemark's " +
-                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. " +
+                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
                     "A zip's Shapefiles are found in whatever folder of it they are. The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
                 examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject),
@@ -93,6 +93,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
                 var leftOut = 0
+                // A GeoPackage may have its features' photos and other files in it.
+                val packs = text(read, "driver") == "GPKG"
                 try {
                     // What the layers come from, open: of a KMZ, one of its KMLs after the other, of a zip, its folders.
                     var open: Pair<String, VectorDataset>? = null
@@ -121,11 +123,17 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                             }
                             // One layer is named after its file (路线.kml gives 路线), several keep their own names.
                             val name = project.freeLayerName(if (there.size == 1) file.nameWithoutExtension else layer)
+                            val fids = HashMap<Long, Long>()
                             try {
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
                                 val source = if (kml != null) opened(kml.file.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer")
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now })
+                                if (packs) {
+                                    val counts = PackedFiles.attach(source, own, project, name, fids)
+                                    taken += counts.taken
+                                    leftOut += counts.leftOut
+                                }
                             } catch (e: NoCrs) {
                                 return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                             }
@@ -141,6 +149,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 } finally {
                     recoded.values.forEach { it.delete() }
                 }
+                if (packs) return ActionResult.Done(JsonObject(workspace.about() + mapOf("attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
                 if (kmz == null) return ActionResult.Done(workspace.about())
                 // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
                 val counts = mapOf("photos" to taken, "photos_left_out" to leftOut, "links_on_web" to onWeb, "links_left_out" to linksLeftOut)

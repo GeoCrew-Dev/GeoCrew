@@ -274,10 +274,12 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             return
         }
         snackbar.currentSnackbarData?.dismiss()
-        // From a KMZ: the photos that came with the points and those that could not, and its links to other KMLs not followed.
+        // The photos and files that came with a GeoPackage's features. From a KMZ: the photos that came with the points and those that could not, and its links to other KMLs not followed.
         fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val more = listOf(
             R.plurals.import_photos to count("photos"),
+            R.plurals.import_attached to count("attached"),
+            R.plurals.import_attached_left_out to count("attached_left_out"),
             R.plurals.import_photos_left_out to count("photos_left_out"),
             R.plurals.import_links_on_web to count("links_on_web"),
             R.plurals.import_links_left_out to count("links_left_out"),

@@ -245,7 +245,7 @@ Some things to know:
 - When an area layer is exported on its own, GPX is not in the list of formats. A GPX export with only areas says **GPX holds points and lines only**.
 - Two formats carry photos: KMZ and **GeoPackage with photos**. KMZ carries only pictures; the other carries every attachment.
 - In a **GeoPackage with photos**, the attachments are in the `data` column of the table `geocrew_attachments`, tied to the features the way the GeoPackage standard has it, so QGIS can read them. Files that aren't on the phone (a teammate's photo whose original hasn't been downloaded) and those over 64 MB aren't packed; if there is a thumbnail, that goes in instead, and the message after the export says how many.
-- When you import a **GeoPackage with photos** into GeoCrew, the layers come in but the photos aren't attached. To pass photos to another GeoCrew user, use KMZ or sync with a team.
+- Send a **GeoPackage with photos** to another GeoCrew user, and when they import it, the photos and other attachments are on their features again. Photos other software packs into a GeoPackage by the same standard (media tables of the Related Tables Extension) come in too.
 - A few rare characters and emoji can't be held in GBK and are dropped when you pick the GBK Shapefile. The message after the export says **n values have characters GBK can't hold, and they'll be missing from the exported file, for example: …**; use the examples to check.
 
 ### The whole project as one DXF

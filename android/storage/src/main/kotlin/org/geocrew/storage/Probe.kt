@@ -184,10 +184,16 @@ object Probe {
             } else {
                 put("kind", "vector")
                 putJsonArray("layers") {
-                    // GeoCrew's own tables in a project's GeoPackage are not data of their own; others' layers so named are.
+                    // GeoCrew's own tables in a project's GeoPackage are not data of their own; others' layers so named are. A layer
+                    // exported with its photos has the attachments' tables alone.
                     val all = (info["layers"] as? JsonArray).orEmpty().map { it.jsonObject }
+                    fun bare(name: String) = all.any { it.text("name") == name && (it["geometryFields"] as? JsonArray).isNullOrEmpty() }
                     val project = all.any { it.text("name") == "geocrew_project" }
-                    val layers = all.filterNot { project && it.text("name")?.startsWith("geocrew_") == true }
+                    val photos = bare(AttachmentTables.TABLE)
+                    val layers = all.filterNot { l ->
+                        val name = l.text("name").orEmpty()
+                        project && name.startsWith("geocrew_") || photos && name.startsWith(AttachmentTables.TABLE) && bare(name)
+                    }
                     for (layer in layers) addJsonObject {
                         val geometry = (layer["geometryFields"] as? JsonArray)?.firstOrNull() as? JsonObject
                         put("name", layer.text("name"))

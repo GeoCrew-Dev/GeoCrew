@@ -128,4 +128,4 @@
 - [ADR 0005](0005-edit-buffer.md)
 - [ADR 0008](0008-sync-and-merge.md)
 
-2026-12-23 补充：导出多一种「GeoPackage（带照片）」（`gpkg-photos`），附件打包进库。导出的那一份里，附件表 `geocrew_attachments` 加两列 `data`（文件的字节）和 `content_type`，`gpkgext_relations` 的 `relation_name` 改成 `media`，符合关联表扩展对媒体表的要求；工程自己的文件不变，附件照旧放在 `附件/`。单个图层也能这样导出。原文件不在手机上的、超过 64 MB 的不打包，有缩略图的放缩略图，动作的结果给出各有几个（`files_missing`、`files_too_big`）。文件一次 2 MB 地写进去，不整个读进内存。再导入同勘时照片还挂不回来。
+2026-12-23 补充：导出多一种「GeoPackage（带照片）」（`gpkg-photos`），附件打包进库。导出的那一份里，附件表 `geocrew_attachments` 加两列 `data`（文件的字节）和 `content_type`，`gpkgext_relations` 的 `relation_name` 改成 `media`，符合关联表扩展对媒体表的要求；工程自己的文件不变，附件照旧放在 `附件/`。单个图层也能这样导出。原文件不在手机上的、超过 64 MB 的不打包，有缩略图的放缩略图，动作的结果给出各有几个（`files_missing`、`files_too_big`）。文件一次 2 MB 地写进去，不整个读进内存。导入 GeoPackage 时，按 `gpkgext_relations` 找带 `data`、`content_type` 两列的表（同勘自己的和别的软件写的都认），把文件存进 `附件/`、挂到对应的要素上，附件的 UUID 是新的；空的、超过 64 MB 的和手机放不下的不要，数给用户。
