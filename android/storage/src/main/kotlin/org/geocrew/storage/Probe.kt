@@ -111,7 +111,14 @@ object Probe {
         val file = File(path)
         if (KmzPhotos.isKmz(file)) return KmzPhotos.withKmls(file) { _, kmls, _ -> ofKmls(file, kmls) }
         val folders = if (ImportActions.isZip(file)) ZippedShapefiles.folders(file) else emptyList()
-        return if (folders.isEmpty()) read(ImportActions.gdalPath(file)) else ofFolders(file, folders)
+        if (folders.isNotEmpty()) return ofFolders(file, folders)
+        // One in GBK, which GDAL cannot read, through a copy.
+        val scratch = File.createTempFile("geocrew-probe", "").also { it.delete() }
+        return try {
+            read(ImportActions.gdalPath(XmlText.inUtf8(file, scratch) ?: file))
+        } finally {
+            scratch.deleteRecursively()
+        }
     }
 
     // The Shapefiles in a zip's folders together, no two called alike.
