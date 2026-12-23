@@ -32,6 +32,14 @@ class GbkTest {
     }
 
     @Test
+    fun signsBesideNumbersAreNoChinese() {
+        for (text in listOf("30°", "N 45° E", "°", "±5", "10²", "12³", "5µ")) assertFalse(likely(Charsets.UTF_8, "12", text), text)
+        // 路 is a sign too, ·, and 1路 a name.
+        assertTrue(likely(Gbk.CHARSET, "1路"))
+        assertTrue(likely(Gbk.CHARSET, "30°", "水"))
+    }
+
+    @Test
     fun aCharacterCutAtTheEndSaysNothing() {
         val utf8 = "灰岩".toByteArray()
         for (n in 1..utf8.size) assertFalse(Gbk.likely(sequenceOf(utf8.copyOf(n))), "$n bytes")
