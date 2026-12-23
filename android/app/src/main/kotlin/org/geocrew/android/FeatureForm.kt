@@ -723,7 +723,7 @@ private fun OptionInput(name: String, options: List<String>, text: String, onCha
             for (option in options) {
                 DropdownMenuItem(
                     text = { Text(option) },
-                    trailingIcon = if (option == text) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    trailingIcon = if (option == text) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
                     onClick = {
                         open = false
                         onChange(option)

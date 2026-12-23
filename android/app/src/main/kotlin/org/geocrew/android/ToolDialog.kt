@@ -372,7 +372,7 @@ fun PickList(name: String, options: List<String>, picked: String, required: Bool
             for (entry in pickEntries(options, picked, required, none = none != null)) {
                 DropdownMenuItem(
                     text = { Text(entry.option ?: none ?: stringResource(R.string.clear)) },
-                    trailingIcon = if (entry.picked) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    trailingIcon = if (entry.picked) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
                     onClick = {
                         open = false
                         onPick(entry.option ?: "")

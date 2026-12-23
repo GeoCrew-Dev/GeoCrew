@@ -99,7 +99,7 @@ fun MoreMenu(items: List<MoreItem?>) {
                 DropdownMenuItem(
                     text = { Text(stringResource(item.label), color = if (item.enabled) color else color.copy(alpha = 0.38f)) },
                     leadingIcon = { Icon(item.icon, null, tint = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current) },
-                    trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
                     enabled = item.enabled,
                     onClick = {
                         open = false
