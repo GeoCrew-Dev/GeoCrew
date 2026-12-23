@@ -257,7 +257,7 @@ fun splitLinesLayer(project: Project, layer: String, how: String, metres: Double
             val m = inMetres.getOrNull(j) ?: part
             val pieces = when (how) {
                 SPLIT_SEGMENTS -> Cuts.segments(part)
-                SPLIT_POINTS -> Cuts.at(part, m, Cuts.nearestOf(m, marks, within))
+                SPLIT_POINTS -> Cuts.at(part, m, Cuts.nearestOf(m, marks, within), Cuts.LEAST_AT_POINTS)
                 else -> Cuts.at(part, m, Cuts.every(m, metres, Limits.FEATURES) ?: throw TooManyVertices(Limits.FEATURES + 1))
             }
             for (piece in pieces) {
