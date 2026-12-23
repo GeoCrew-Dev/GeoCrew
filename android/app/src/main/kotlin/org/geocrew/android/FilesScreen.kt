@@ -251,7 +251,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         val skipped = (outcome.output?.jsonObject?.get("skipped") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         snackbar.currentSnackbarData?.dismiss()
         val text = said.format(File(made).name)
-        snackbar.showSnackbar(if (skipped > 0) text + "\n" + skippedText(skipped) else text, withDismissAction = skipped > 0)
+        snackbar.tell(if (skipped > 0) text + "\n" + skippedText(skipped) else text)
     }
 
     fun zip(entries: List<FileEntry>) = pack(FileActions.ZIP, buildJsonObject { putJsonArray("paths") { entries.forEach { add(it.path) } } }, zippedText)
@@ -293,7 +293,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             R.plurals.import_links_left_out to count("links_left_out"),
         )
             .filter { it.second > 0 }.map { (text, n) -> context.resources.getQuantityString(text, n, n) }
-        if (snackbar.showSnackbar((listOf(said.format(into)) + more).joinToString("\n"), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
+        if (snackbar.tell((listOf(said.format(into)) + more).joinToString("\n"), openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
     // Imports the file at [path] into [into], open now: its layers [layers], or all. Stopped by the user, nothing of it is left and nothing is said.
@@ -340,7 +340,10 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         val notice = graph.notice ?: return@LaunchedEffect
         graph.notice = null
         loads++
-        if (notice.isNotEmpty()) snackbar.showSnackbar(notice)
+        if (notice.isNotEmpty()) {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.tell(notice)
+        }
     }
 
     fun pick(entry: FileEntry) {
