@@ -3,6 +3,7 @@ package org.geocrew.android
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Environment
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
+import org.geocrew.storage.Relocation
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
@@ -140,27 +142,46 @@ class AppGraph(private val app: Application) {
      * own. A user who chose the app's own folder keeps it, so no project drops
      * out of sight. Fixed once [start] has run.
      */
-    val root: File
-        get() = workspaceRoot ?: if (settings.ownFolderChosen || !hasAllFilesAccess) {
-            File(app.getExternalFilesDir(null), "GeoCrew")
-        } else {
-            @Suppress("DEPRECATION") // with all-files access the shared storage is read by path
-            File(Environment.getExternalStorageDirectory(), "GeoCrew")
-        }
+    val root: File get() = workspaceRoot ?: if (settings.ownFolderChosen || !hasAllFilesAccess) ownFolder else sharedFolder
+
+    private val ownFolder get() = File(app.getExternalFilesDir(null), "GeoCrew")
+
+    @Suppress("DEPRECATION") // with all-files access the shared storage is read by path
+    private val sharedFolder get() = File(Environment.getExternalStorageDirectory(), "GeoCrew")
+
+    // Unsaved edits, by project.
+    private val journals get() = File(app.noBackupFilesDir, "journals")
+
+    /** Whether the projects are in the app's own folder, from where they can move to the shared one ([Relocation]). */
+    val inOwnFolder: Boolean get() = root == ownFolder
+
+    /** Starts the app anew, for it to find the projects where they have moved to. */
+    fun startAnew() {
+        val main = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
+        app.startActivity(Intent.makeRestartActivityTask(main))
+        Runtime.getRuntime().exit(0)
+    }
 
     /** Gets the native library and the workspace ready, once. It blocks: call it off the main thread. */
     @Synchronized
     fun start(): Workspace {
         workspace?.let { return it }
         NativeData.setup(app)
+        val relocation = Relocation(ownFolder, sharedFolder, journals)
+        if (relocation.copied && hasAllFilesAccess) {
+            // Everything is in the shared folder: that one from now on, then what was copied goes.
+            settings.leaveOwnFolder()
+            relocation.finish { old, new -> thumbnail(old).renameTo(thumbnail(new)) }
+        }
         val folder = root
         // Online projects (ADR 0018) in the app's own files, kept out of backups.
-        val projects = Projects(folder, File(app.noBackupFilesDir, "journals"), online = File(app.noBackupFilesDir, "online"))
+        val projects = Projects(folder, journals, online = File(app.noBackupFilesDir, "online"))
         // Ones the app left open when it last stopped are put away before anything opens.
         projects.putAwayLeftovers(except = null)
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
         @Suppress("DEPRECATION") // with all-files access the shared storage is read by path
