@@ -57,6 +57,60 @@ class VectorLayerStoreTest {
     }
 
     @Test
+    fun aBigLayerIsReadInPagesAsItIsWhole() {
+        val table = "大\"图层"
+        ds.createLayer(
+            table, "GEOMETRY", "EPSG:4490",
+            """[{"name": "名称", "type": "string"}, {"name": "倾角", "type": "real"}, {"name": "数", "type": "integer"}, {"name": "长数", "type": "integer64"},
+                {"name": "日期", "type": "date"}, {"name": "时间", "type": "datetime"}, {"name": "在否", "type": "boolean"}, {"name": "fid_1", "type": "string"}]""",
+        )
+        fun ring(n: Int, r: Double) = (0..n).joinToString { i -> Math.toRadians(360.0 * (i % n) / n).let { "[${114 + r * Math.cos(it)}, ${30 + r * Math.sin(it)}]" } }
+        fun add(geometry: String, properties: String) = ds.add(table, """{"geometry": $geometry, "properties": $properties}""")
+        // Three that make it big, between small ones, ones with no geometry, and every type of value or none.
+        ds.begin()
+        for (i in 1..60) {
+            val geometry = when {
+                i % 20 == 0 -> """{"type": "Polygon", "coordinates": [[${ring(40_000, 0.5)}], [${ring(5, 0.1)}]]}"""
+                i % 7 == 0 -> "null"
+                i % 3 == 0 -> """{"type": "MultiLineString", "coordinates": [[[114, 30], [114.1, 30.123456789012]], [[1, 2], [3, 4], [5, 1e-7]]]}"""
+                else -> """{"type": "Point", "coordinates": [${114 + i / 100.0}, 30]}"""
+            }
+            add(
+                geometry,
+                if (i % 5 == 0) "{}" else """{"名称": "第 $i 个 \"引号\" \\ 换行\n", "倾角": ${i / 7.0}, "数": ${-i}, "长数": ${9_007_199_254_740_993L + i}, "日期": "2026-12-${10 + i % 20}",
+                    "时间": "2026-12-23T04:0${i % 10}:01Z", "在否": ${i % 2 == 0}, "fid_1": "$i"}""",
+            )
+        }
+        ds.commit()
+        for (fid in listOf(1L, 17L, 18L, 59L)) ds.delete(table, fid)
+
+        val whole = Json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(org.geocrew.core.edit.Feature.serializer()), ds.features(table))
+        val store = VectorLayerStore(ds, table, "an-id")
+        assertEquals(56, whole.size)
+        val paged = store.features()
+        assertEquals(whole.map { it.fid }, paged.map { it.fid })
+        for ((a, b) in whole.zip(paged)) {
+            assertEquals(a.properties, b.properties)
+            assertEquals(a.geometry.toString().hashCode(), b.geometry.toString().hashCode(), "the geometry of ${a.fid}")
+        }
+        kotlin.test.assertTrue(store.pages > 1, "${store.pages} pages")
+        val packed = org.geocrew.core.edit.packedFeatures(ds.features(table))
+        assertEquals(packed.map { Triple(it.fid, it.properties, it.geometry.toString().hashCode()) }, store.packed().map { Triple(it.fid, it.properties, it.geometry.toString().hashCode()) })
+
+        // Many small ones, one page after the other; and few, all at once.
+        ds.begin()
+        for (i in 1..10_000) ds.add(layer, """{"geometry": {"type": "Point", "coordinates": [$i, 0]}, "properties": {"岩性": "$i"}}""")
+        ds.commit()
+        val many = VectorLayerStore(ds, layer, "another-id")
+        assertEquals((1L..10_000L).toList(), many.features().map { it.fid })
+        assertEquals(3, many.pages, "two full ones, and one to find the end")
+        for (fid in 5_000L..10_000L) ds.delete(layer, fid)
+        val few = VectorLayerStore(ds, layer, "another-id")
+        assertEquals(4_999, few.packed().size)
+        assertEquals(0, few.pages)
+    }
+
+    @Test
     fun editsReachTheFileOnlyWhenSaved() {
         val store = VectorLayerStore(ds, layer)
         assertEquals(listOf(FieldType.STRING, FieldType.REAL), store.fields.map { it.type })

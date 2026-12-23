@@ -63,6 +63,28 @@ class ImportActionsTest {
     private fun failure(o: Outcome) = (o as Outcome.Failed).code
 
     @Test
+    fun aBigGeoPackageLayerComesInWhole() {
+        // Read in pages: more than one of them, with gaps in the fids and a feature of no position at the seam.
+        val file = File(outside, "很多.gpkg")
+        VectorDataset.create(file.path, "GPKG").use { ds ->
+            ds.createLayer("很多", "POINT", "EPSG:4326", """[{"name": "编号", "type": "integer"}, {"name": "记", "type": "string"}]""")
+            ds.begin()
+            for (n in 1..12_000) {
+                val geometry = if (n == 5001) "null" else """{"type": "Point", "coordinates": [${100 + n / 1000.0}, 30]}"""
+                ds.add("很多", """{"geometry": $geometry, "properties": {"编号": $n, "记": "第 $n 个"}}""")
+            }
+            ds.sql("DELETE FROM \"很多\" WHERE fid % 1000 = 7")
+            ds.commit()
+        }
+        run(Workspace.CREATE, """{"name": "大的", "language": "zh"}""")
+        assertTrue(run(ImportActions.IMPORT, """{"path": "${file.path}"}""") is Outcome.Done)
+        val features = (run(Workspace.FEATURES, """{"layer": "很多"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject }
+        val numbers = (1..12_000).filter { it % 1000 != 7 }
+        assertEquals(numbers.map { "$it 第 $it 个" }, features.map { f -> f.getValue("properties").jsonObject.let { "${it.getValue("编号").jsonPrimitive.content} ${it.getValue("记").jsonPrimitive.content}" } })
+        assertEquals(listOf(5001), features.indices.filter { features[it]["geometry"] is kotlinx.serialization.json.JsonNull || features[it]["geometry"] == null }.map { numbers[it] })
+    }
+
+    @Test
     fun aGeoJsonBecomesALayerNamedAfterIt() {
         val file = File(outside, "点位.geojson").apply {
             writeText(
