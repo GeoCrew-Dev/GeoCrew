@@ -126,7 +126,10 @@ internal object Outbox {
             if (change.deleted) {
                 // One the workspace never had: nothing to tell it, nor of a row made here that never left the phone.
                 if (known != null && !sentRow(ds, known)) forget(ds, known)
-                else if (known != null) put(ds, known, layerId, DELETED, JsonPrimitive(true), change.deletedTime ?: now)
+                else if (known != null) {
+                    keepAttachments(ds, layerId, known, change.attachmentsBefore)
+                    put(ds, known, layerId, DELETED, JsonPrimitive(true), change.deletedTime ?: now)
+                }
                 continue
             }
             var sent = change
@@ -220,6 +223,22 @@ internal object Outbox {
     private fun usedElsewhere(ds: VectorDataset, sha: String): Boolean =
         exists(ds, AttachmentTables.TABLE) &&
             rows(ds, "SELECT uuid FROM ${AttachmentTables.TABLE} WHERE file = ${quote(sha)} OR thumb = ${quote(sha)} LIMIT 1").isNotEmpty()
+
+    /**
+     * Keeps [attachments] of row [row] of layer [layerId], which is being deleted, for the row to come back with: a
+     * deletion the team did not take, or took back, brings the row in again but not its attachments, which did not change.
+     */
+    fun keepAttachments(ds: VectorDataset, layerId: String, row: String, attachments: List<Attachment>) {
+        if (attachments.isEmpty()) return
+        ds.sql(ProjectFormat.SYSTEM_ROWS_SCHEMA)
+        ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
+        for (a in attachments) {
+            if (!knownAttachment(ds, a.id)) continue
+            val seq = rows(ds, "SELECT seq FROM ${ProjectFormat.SYSTEM_ROWS_TABLE} WHERE uuid = ${quote(a.id)}").firstOrNull()?.get("seq")?.toLongOrNull() ?: 0
+            val kept = JsonObject(mapOf("fields" to JsonObject(attachmentFields(a, layerId, row)), "deleted" to JsonPrimitive(false)))
+            ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PENDING_ATTACHMENTS_TABLE} (uuid, row, seq) VALUES (${quote(a.id)}, ${quote(kept.toString())}, $seq)")
+        }
+    }
 
     // An attachment as its row has it (protocol v1 9.1); a name of more than 255 characters is cut.
     private fun attachmentFields(a: Attachment, layerId: String, row: String): Map<String, JsonElement> = linkedMapOf(
