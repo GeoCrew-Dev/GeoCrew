@@ -1695,7 +1695,7 @@ class Project internal constructor(
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
         val names = freeOfReserved(fields.map { it.name })
         val change = shape(srs)
-        val features = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
+        val features = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).map(Feature::straight).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
         offMap?.let { say -> say(Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE).zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) }) }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }

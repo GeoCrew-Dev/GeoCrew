@@ -21,6 +21,7 @@ import org.geocrew.core.edit.Saved
 import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
+import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.VectorDataset
 
 /**
@@ -61,14 +62,14 @@ class VectorLayerStore internal constructor(
         Capabilities(add = can("randomWrite"), update = can("randomWrite"), delete = can("deleteFeature"), transactions = can("transactions"))
     }
 
-    override fun feature(fid: Long): Feature? = dataset.feature(layer, fid)?.let { Json.decodeFromString(Feature.serializer(), it) }
+    override fun feature(fid: Long): Feature? = dataset.feature(layer, fid)?.let { Json.decodeFromString(Feature.serializer(), it).straight() }
 
     override fun features(): List<Feature> = read { Json.decodeFromString(ListSerializer(Feature.serializer()), it) }
 
     override fun packed(): List<Feature> = read(::packedFeatures)
 
     private fun read(parse: (String) -> List<Feature>): List<Feature> =
-        (if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))
+        ((if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))).map(Feature::straight)
 
     /** How many pages this has read big layers in, for tests. */
     internal var pages = 0
@@ -146,6 +147,9 @@ class VectorLayerStore internal constructor(
         }
     }
 }
+
+/** This feature with its geometry in GeoJSON's own types ([Shapes.straight]), as another program may have made it of others. */
+internal fun Feature.straight(): Feature = Shapes.straight(geometry).let { if (it === geometry) this else copy(geometry = it) }
 
 // From how many features or vertices a layer is read in pages, and about how many a page has.
 private const val PAGE_FEATURES = 5_000L
