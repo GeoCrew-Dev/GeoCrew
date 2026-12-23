@@ -1623,9 +1623,10 @@ class Project internal constructor(
      * layer it is saved at once and not undone; a copy that fails leaves no
      * layer behind. Refused for a layer that does not say its CRS. [shape] gives,
      * for that CRS, what each geometry is to be changed into, if anything;
-     * [added] hears the fid each feature had there and the one it has here.
+     * [added] hears the fid each feature had there and the one it has here,
+     * and [at] which of how many is next: what it throws ends the copy.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1649,7 +1650,8 @@ class Project internal constructor(
             // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
             dataset.transaction {
-                for (f in features) {
+                for ((i, f) in features.withIndex()) {
+                    at(i, features.size)
                     val properties = f.properties.filterKeys { it in names }.mapKeys { names.getValue(it.key) }
                     added(f.fid, dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString()))
                 }
@@ -1666,6 +1668,14 @@ class Project internal constructor(
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
         if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+
+    /** Takes layers [names] away again, just imported by an import that is not to be after all. */
+    internal fun takeBack(names: List<String>) = changes.known {
+        for (name in names) {
+            deleteLayer(name)
+            layers = readLayers(dataset)
+        }
+    }
 
     // Takes new layer [name] away again, what filled it having failed; that failure is what the caller throws, not one of this.
     private fun dropHalfMade(name: String) {
