@@ -957,6 +957,9 @@ class WorkspaceTest {
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label_color": "yellow"}}"""), "a label colour is #rrggbb")
         assertEquals(14.0, style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label_zoom": 14}}""")))!!.getValue("label_zoom").jsonPrimitive.double)
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"label_zoom": 30}}"""), "past the map's zooms")
+        // From which zoom on the layer itself shows; always, for a style that does not say.
+        assertEquals(11.0, style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"zoom": 11}}""")))!!.getValue("zoom").jsonPrimitive.double)
+        assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"zoom": -1}}"""), "no such zoom")
         // What the points are drawn as: none for a style from before there were other shapes than a circle.
         assertEquals(null, style(output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": {"size": 6}}""")))!!["shape"])
         for (shape in listOf("circle", "square", "triangle", "diamond", "cross")) {

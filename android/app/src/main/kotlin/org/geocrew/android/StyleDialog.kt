@@ -153,6 +153,8 @@ data class LayerStyle(
     val shape: PointShape = PointShape.CIRCLE,
     /** The rules of a style by rules, the first that a feature meets first; null for a style of another kind. */
     val rules: List<StyleRule>? = null,
+    /** The map zoom from which the layer is drawn at all: 0 for always. */
+    val zoom: Int = 0,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -255,6 +257,7 @@ data class LayerStyle(
         if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
         if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
         if (labelZoom != 0) put("label_zoom", labelZoom)
+        if (zoom != 0) put("zoom", zoom)
         if (shape != PointShape.CIRCLE) put("shape", shape.key)
     }
 
@@ -314,6 +317,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         number("label_zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
         PointShape.of((style?.get("shape") as? JsonPrimitive)?.contentOrNull),
         rules,
+        number("zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
     )
 }
 
@@ -397,8 +401,8 @@ private val RAMP_END = Color(0xFFC62828)
 /** The label sizes to choose from: small, middle (the default) and big. */
 private val LABEL_SIZES = listOf(R.string.style_label_small to 11f, R.string.style_label_middle to LayerStyle.DEFAULT_LABEL_SIZE, R.string.style_label_big to 17f)
 
-/** From which map zoom the labels show (see MapLabels.ZOOMS): always, zoomed in, zoomed in far. */
-private val LABEL_ZOOMS = listOf(R.string.style_label_always to 0, R.string.style_label_closer to MapLabels.ZOOMS[1], R.string.style_label_closest to MapLabels.ZOOMS[2])
+/** From which map zoom the labels, or a layer, show (see MapLabels.ZOOMS): always, zoomed in, zoomed in far. */
+private val SHOWN_FROM = listOf(R.string.style_label_always to 0, R.string.style_label_closer to MapLabels.ZOOMS[1], R.string.style_label_closest to MapLabels.ZOOMS[2])
 
 /** The label colours to choose from: white (the default), black, yellow, red and blue. */
 private val LABEL_COLORS = listOf(LayerStyle.DEFAULT_LABEL_COLOR, Color.Black, Color(0xFFFFEB3B), Color(0xFFE53935), Color(0xFF1E88E5))
@@ -611,6 +615,7 @@ fun StyleDialog(
     var labelSize by remember { mutableFloatStateOf(style.labelSize) }
     var labelColor by remember { mutableStateOf(style.labelColor) }
     var labelZoom by remember { mutableIntStateOf(MapLabels.zoomClass(style.labelZoom)) }
+    var from by remember { mutableIntStateOf(MapLabels.zoomClass(style.zoom)) }
     var shape by remember { mutableStateOf(style.shape) }
     var rules by remember { mutableStateOf(style.rules.orEmpty()) }
     // The place of the rule being changed, past the last for a new one.
@@ -730,6 +735,7 @@ fun StyleDialog(
                             labelZoom = labelZoom,
                             shape = shape,
                             rules = rules.takeIf { mode == StyleMode.RULES },
+                            zoom = from,
                         ),
                     )
                 },
@@ -923,10 +929,17 @@ fun StyleDialog(
                     }
                     // From which zoom on the labels show: always, or only once the map is zoomed in.
                     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((text, zoom) in LABEL_ZOOMS) {
+                        for ((text, zoom) in SHOWN_FROM) {
                             FilterChip(selected = labelZoom == zoom, onClick = { labelZoom = zoom }, label = { Text(stringResource(text)) })
                         }
                     }
+                }
+            }
+            // From which zoom on the layer itself shows: one of many features covers the whole map when zoomed out.
+            Text(stringResource(R.string.style_shown_from), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((text, zoom) in SHOWN_FROM) {
+                    FilterChip(selected = from == zoom, onClick = { from = zoom }, label = { Text(stringResource(text)) })
                 }
             }
         }
