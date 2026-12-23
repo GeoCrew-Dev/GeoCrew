@@ -51,7 +51,7 @@ internal object ZippedShapefiles {
 
     private fun names(file: File): List<Name> = runCatching {
         ZipReader(file).use { zip ->
-            zip.entries.map { e -> Name(asGdalHasIt(inDos(e)), asGdalHasIt(if (zip.namesRead) e.name else inDos(e))) }
+            zip.entries.map { e -> Name(asGdalHasIt(inDos(e)), asGdalHasIt(if (e.nameRead) e.name else inDos(e))) }
         }
     }.getOrDefault(emptyList())
 

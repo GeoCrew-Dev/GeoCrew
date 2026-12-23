@@ -105,6 +105,7 @@ class ZipReaderTest {
         // In neither: read all the same, but whoever reads it is told.
         read(zip(Charsets.ISO_8859_1, "ÿÿ.txt" to "x".toByteArray(), "doc.kml" to "k".toByteArray())) { zip ->
             assertFalse(zip.namesRead)
+            assertEquals(listOf(false, true), zip.entries.map { it.nameRead })
             assertEquals("k", zip.open(zip["doc.kml"]!!).use { String(it.readBytes()) })
         }
     }
@@ -170,6 +171,14 @@ class ZipReaderTest {
                 assertFailsWith<IOException> { it.open(it.entries.single()) }
             }
         }
+    }
+
+    @Test
+    fun oneThatListsLessThanItSaysIsRefused() {
+        val zip = zip(gbk, *Array(5) { "$it.txt" to "x".toByteArray() })
+        val lists = zip.indices.filter { it + 4 <= zip.size && zip[it] == 0x50.toByte() && zip[it + 1] == 0x4B.toByte() && zip[it + 2] == 1.toByte() && zip[it + 3] == 2.toByte() }
+        assertEquals(5, lists.size)
+        for (at in lists) assertFailsWith<IOException> { read(zip.copyOf().also { it[at + 2] = 9 }, ::all) }
     }
 
     /** Whatever a file has in it, what comes of it is an [IOException] or something read. */
