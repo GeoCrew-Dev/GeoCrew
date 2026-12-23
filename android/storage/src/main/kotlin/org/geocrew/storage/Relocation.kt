@@ -54,6 +54,7 @@ class Relocation(
     class Refused(val code: String, message: String) : IOException(message)
 
     private val note = File(from, NOTE)
+    private val left = File(from, LEFT)
     private val staging = File(to, STAGING)
 
     /** Whether everything is copied and [from] only waits to be cleared ([finish]). */
@@ -62,6 +63,7 @@ class Relocation(
     /** Copies all there is; the number of projects among it. Stopped ([LongWork]) or failed, it leaves nothing behind. */
     fun copy(): Int {
         clearStaging()
+        clearLeft()
         val folders = entries()
         val moves = folders.flatMap { (source, target) ->
             source.walkTopDown().filter { it.isFile }.map { it to within(target, it.relativeTo(source).path, source.name) }.toList()
@@ -136,11 +138,35 @@ class Relocation(
     }
 
     /**
-     * Goes on in [from], the files permission having been taken away again before the app started anew: the note goes,
-     * so that what is done there from now on is not left behind by a later [finish]. The copies in [to] stay.
+     * Goes on in [from], the files permission having been taken away again before the app started anew: the note is one
+     * no longer, so that what is done there from now on is not left behind by a later [finish]. The copies in [to] stay
+     * until everything is copied again.
      */
     fun stay() {
-        note.delete()
+        if (!note.renameTo(left)) note.delete()
+    }
+
+    // Deletes the copies [stay] left in [to], where nothing has been done to them and what they are of is still in [from]:
+    // beside a newer copy, a team's project of before would be taken for the project itself (ADR 0008). A project goes whole or not at all.
+    private fun clearLeft() {
+        if (!left.isFile) return
+        val files = runCatching { read(Json.parseToJsonElement(left.readText()).jsonObject).first }.getOrElse {
+            Log.w("GeoCrew", "the note of the copies left cannot be read: they stay", it)
+            emptyList()
+        }
+        fun original(f: Moved) = File(from, f.from).isFile
+        // A project's file may have been written once more while it was copied ([followRasters]): its time says enough.
+        val untouched = files.filter { f -> File(to, f.to).let { it.isFile && it.lastModified() == f.modified && (it.length() == f.bytes || it.extension == "gpkg") } }.mapTo(HashSet()) { it.to }
+        for ((project, own) in files.groupBy { f -> f.to.split('/').takeIf { it.size > 2 && it[0] == ProjectFormat.PROJECTS }?.let { "${it[0]}/${it[1]}" } }) {
+            if (project == null) {
+                for (f in own) if (f.to in untouched && original(f)) File(to, f.to).delete()
+                continue
+            }
+            val folder = File(to, project)
+            val whole = folder.walkTopDown().filter { it.isFile }.all { it.relativeTo(to).path in untouched }
+            if (whole && own.any { it.to == "$project/${folder.name}.gpkg" && original(it) }) folder.deleteRecursively()
+        }
+        left.delete()
     }
 
     // What the note says: the files copied, and the projects that got a number, by the names they had.
@@ -285,6 +311,7 @@ class Relocation(
         const val NOT_WRITTEN = "not_written"
 
         private const val NOTE = ".moved"
+        private const val LEFT = ".moved.left"
         private const val STAGING = ".moving"
 
         // Left free besides, as the system needs some.

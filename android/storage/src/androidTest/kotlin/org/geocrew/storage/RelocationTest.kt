@@ -172,7 +172,6 @@ class RelocationTest {
         after.relocation.finish { _, _ -> error("nothing more to do") }
     }
 
-    /** Stopped at any look, out of room, not allowed or with a project open: both folders and the unsaved edits are as they were, and it works the next time. */
     @Test
     fun withThePermissionGoneAgainWhatIsDoneInTheOldFolderStaysTheProjects() {
         val app = fill()
@@ -193,14 +192,20 @@ class RelocationTest {
         App(shared).relocation.finish { old, new -> error("$old became $new") }
         assertEquals(here, files(own))
         assertEquals(copied, files(shared))
-        // Moved again, the later point comes too.
+        // One of the copies has been worked on since, by another app.
+        val photo = write(File(shared, "工程/测区 2/附件/ab/新的.jpg"), "新")
+        // Moved again, the later point comes too, in place of the copy of before.
         assertEquals(2, (App(own).done(Relocation.ID).getValue("moved") as JsonPrimitive).content.toInt())
         val after = App(shared)
-        after.done(Workspace.OPEN, """{"name": "二号 2"}""")
+        assertEquals(setOf("二号", "测区", "测区 2", "测区 3"), File(shared, "工程").list()!!.toSet())
+        assertTrue(photo.isFile, "what was changed there stays")
+        assertEquals(setOf("成果.shp", "成果 2.shp", "成果 2.dbf"), File(shared, "导出").list()!!.toSet())
+        after.done(Workspace.OPEN, """{"name": "二号"}""")
         assertEquals(listOf("二号点", "后来的"), after.names())
         after.done(Workspace.CLOSE)
     }
 
+    /** Stopped at any look, out of room, not allowed or with a project open: both folders and the unsaved edits are as they were, and it works the next time. */
     @Test
     fun notDoneItLeavesBothFoldersAsTheyWere() {
         val app = fill()
