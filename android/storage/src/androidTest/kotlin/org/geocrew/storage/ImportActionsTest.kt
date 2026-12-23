@@ -287,6 +287,11 @@ class ImportActionsTest {
             ds.add("无坐标", """{"geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {}}""")
         }
         assertEquals(ImportActions.NO_CRS, failure(run(ImportActions.IMPORT, """{"path": ${json(File(folder, "无坐标.shp"))}}""")))
+        // A site's own grid, as MapInfo writes one: it names a coordinate system, yet does not say where on the earth it is.
+        val mif = File(outside, "矿区.mif")
+        File(outside, "矿区.mid").writeText("1\n")
+        mif.writeText("Version 300\nCharset \"Neutral\"\nDelimiter \",\"\nCoordSys NonEarth Units \"m\" Bounds (0, 0) (1000, 1000)\nColumns 1\n  n Integer\nData\n\nPoint 120 340\n")
+        assertEquals(ImportActions.NO_CRS, failure(run(ImportActions.IMPORT, """{"path": ${json(mif)}}""")))
         assertEquals(emptySet(), layers(run(Workspace.CURRENT)).keys, "nothing left behind")
     }
 
