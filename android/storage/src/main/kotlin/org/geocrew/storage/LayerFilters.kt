@@ -79,8 +79,12 @@ object LayerFilters {
         }
     }
 
-    /** Refuses condition [where] of a rule of layer [layer]'s style, as [set] would a filter. */
-    fun checkRule(project: Project, layer: String, where: String) = project.data { ds -> check(project, ds, layer, where) }
+    /** Refuses ([BadCondition]) condition [where] of a rule of layer [layer]'s style, where [set] would a filter. */
+    fun checkRule(project: Project, layer: String, where: String) = try {
+        project.data { ds -> check(project, ds, layer, where) }
+    } catch (e: IllegalArgumentException) {
+        throw BadCondition(layer, e.message ?: "$layer cannot use this condition")
+    }
 
     /**
      * Which of a style's rules each feature is drawn by: by its fid, the place

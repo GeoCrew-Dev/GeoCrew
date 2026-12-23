@@ -593,6 +593,15 @@
     <string name="line_untitled">线 %1$d</string>
     <string name="area_untitled">面 %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
+    <string name="style_rules">规则</string>
+    <string name="style_rules_hint">从上往下看，先满足哪一条，就用那一条的颜色。</string>
+    <string name="style_rule_add">加一条规则</string>
+    <string name="style_rule_change">改规则</string>
+    <string name="style_rule_name">名称（可以不填）</string>
+    <string name="style_rule_name_hint">显示在图例里。不填就显示条件。</string>
+    <string name="style_rule_color">这条规则的颜色</string>
+    <string name="style_rule_remove">去掉这条规则</string>
+    <string name="style_rule_broken">用不了：里面的字段没了，或者改了名。</string>
     <string name="raster_grey">灰度</string>
     <string name="raster_hillshade">山体阴影</string>
     <string name="raster_relief">分层设色</string>
@@ -646,6 +655,9 @@
     <string name="field_delete_title">删除字段「%1$s」？</string>
     <string name="field_delete_body">所有要素的这个字段的值都会删掉，不能撤销。</string>
     <string name="field_delete_filter">图层的筛选条件用到了这个字段，会一起清掉，要素全部显示。</string>
+    <plurals name="field_delete_rules">
+            <item quantity="other">图层样式里有 %1$d 条规则用到这个字段，也会去掉。</item>
+        </plurals>
     <string name="save_first_rename_body">字段改名要先保存修改，保存后不能撤销。</string>
     <string name="save_first_delete_body">删除字段要先保存修改，保存后不能撤销。</string>
     <string name="save_and_rename">保存并改名</string>

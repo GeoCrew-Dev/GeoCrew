@@ -624,6 +624,15 @@
     <string name="line_untitled">Line %1$d</string>
     <string name="area_untitled">Area %1$d</string>
     <string name="style_range">%1$s – %2$s</string>
+    <string name="style_rules">Rules</string>
+    <string name="style_rules_hint">Each feature takes the colour of the first rule it meets, from the top down.</string>
+    <string name="style_rule_add">Add a rule</string>
+    <string name="style_rule_change">Change rule</string>
+    <string name="style_rule_name">Name (may be left empty)</string>
+    <string name="style_rule_name_hint">Shown in the legend. Left empty, the condition is shown.</string>
+    <string name="style_rule_color">Colour of this rule</string>
+    <string name="style_rule_remove">Remove this rule</string>
+    <string name="style_rule_broken">Can\'t be used: a field in it is gone or was renamed.</string>
     <string name="raster_grey">Grey</string>
     <string name="raster_hillshade">Hillshade</string>
     <string name="raster_relief">Relief</string>
@@ -679,6 +688,10 @@
     <string name="field_delete_title">Delete field “%1$s”?</string>
     <string name="field_delete_body">Its value in every feature is deleted. This can\'t be undone.</string>
     <string name="field_delete_filter">The layer\'s filter uses this field, so the filter is cleared too and every feature shows.</string>
+    <plurals name="field_delete_rules">
+            <item quantity="one">%1$d rule of the layer\'s style uses this field, and is removed too.</item>
+            <item quantity="other">%1$d rules of the layer\'s style use this field, and are removed too.</item>
+        </plurals>
     <string name="save_first_rename_body">Renaming a field saves your changes first. They can\'t be undone after that.</string>
     <string name="save_first_delete_body">Deleting a field saves your changes first. They can\'t be undone after that.</string>
     <string name="save_and_rename">Save and rename</string>
