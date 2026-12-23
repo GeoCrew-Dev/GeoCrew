@@ -584,6 +584,39 @@ class WorkspaceTest {
     }
 
     /**
+     * Places on Hong Kong's own datum: its survey office gives WGS 84 as its latitude less 5.5 seconds and its longitude
+     * and 8.8 seconds, good to a few metres (its "Explanatory notes on geodetic datums"), and its grid's origin at
+     * 836694.05 E, 819069.80 N as 22°18'43.68", 114°10'42.80" on the datum. PROJ alone puts it 300 m off on CGCS2000.
+     */
+    @Test
+    fun aDatumKnownOnlyToWgs84IsInItsPlaceOnCgcs2000() {
+        fun moved(from: String, to: String, x: Double, y: Double) =
+            output(run(Workspace.CRS_TRANSFORM, buildJsonObject { put("from", from); put("to", to); put("xy", JsonArray(listOf(JsonPrimitive(x), JsonPrimitive(y)))) }.toString()))
+                .getValue("xy").jsonArray.map { it.jsonPrimitive.double }
+        val lon = 114 + 10 / 60.0 + (42.80 + 8.8) / 3600
+        val lat = 22 + 18 / 60.0 + (43.68 - 5.5) / 3600
+        for (china in listOf("EPSG:4490", "EPSG:4326")) {
+            val (x, y) = moved("EPSG:2326", china, 836694.05, 819069.80)
+            assertEquals(lon, x, 5e-5, china)
+            assertEquals(lat, y, 5e-5, china)
+            val (east, north) = moved(china, "EPSG:2326", x, y)
+            assertEquals(836694.05, east, 0.01)
+            assertEquals(819069.80, north, 0.01)
+        }
+        // Into a zone on CGCS2000 as well, and one written by hand; both ways round the same place.
+        val (e, n) = moved("EPSG:2326", "EPSG:4547", 836694.05, 819069.80)
+        val (x, y) = moved("EPSG:4547", "EPSG:4490", e, n)
+        assertEquals(lon, x, 5e-5)
+        assertEquals(lat, y, 5e-5)
+        // What was right before is as it was: WGS 84's own, and the datums that convert by estimate only.
+        for (from in listOf("EPSG:4326", "EPSG:4214")) {
+            val (lon1, lat1) = moved(from, "EPSG:4490", 117.0, 40.0)
+            assertEquals(117.0, lon1, 1e-9, from)
+            assertEquals(40.0, lat1, 1e-9, from)
+        }
+    }
+
+    /**
      * Seven parameters against the sum done here by hand: longitude and latitude to the earth's axes on the old
      * ellipsoid, turned, stretched and shifted (position vector), and back to longitude and latitude on the new one.
      */

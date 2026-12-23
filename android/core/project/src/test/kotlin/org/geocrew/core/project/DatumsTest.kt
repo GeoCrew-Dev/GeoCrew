@@ -46,4 +46,20 @@ class DatumsTest {
         }
         assertFalse(OwnShifts.byWgs84("EPSG:4490", "EPSG:4547"))
     }
+
+    @Test
+    fun aDatumWithShiftsToWgs84OnlyGoesByWayOfIt() {
+        val cgcs = "China Geodetic Coordinate System 2000"
+        val zone = "CGCS2000 / 3-degree Gauss-Kruger CM 114E"
+        for (other in listOf("Hong Kong 1980 Grid System", "Macao 1920 / Macao Grid", "VN-2000", "NAD27 / UTM zone 13N", "unnamed")) {
+            for (china in listOf(cgcs, zone, GaussCrs.wkt(114.0).substringAfter('"').substringBefore('"'))) {
+                assertTrue(Datums.byWgs84(other, china) && Datums.byWgs84(china, other), "$other, $china")
+            }
+            assertFalse(Datums.byWgs84(other, "WGS 84"), "$other: PROJ has its shifts")
+            assertFalse(Datums.byWgs84(other, "Tokyo"), other)
+        }
+        for (as_ in listOf("WGS 84 / UTM zone 50N", "Xian 1980 / Gauss-Kruger CM 117E", "Beijing 1954", zone, null)) {
+            assertFalse(Datums.byWgs84(as_, cgcs) || Datums.byWgs84(cgcs, as_), "$as_ stays as it was")
+        }
+    }
 }
