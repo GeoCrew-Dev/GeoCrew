@@ -119,7 +119,7 @@
         <item quantity="other">Done: %1$d projects are in the GeoCrew folder on the phone. Open GeoCrew again to go on.</item>
     </plurals>
     <string name="relocate_start_anew">Open again</string>
-    <string name="relocate_track">A track hasn\'t ended yet. End or discard it first</string>
+    <string name="relocate_track">“%1$s” has a track that hasn\'t ended. Open it and end or discard the track first</string>
     <string name="relocate_server">This phone is a team\'s server right now. Stop it first</string>
     <string name="relocate_project_open">A project is open. Close it first</string>
     <string name="relocate_no_space">Too little space left on the phone: a whole copy is kept while moving. Free some space and try again</string>
