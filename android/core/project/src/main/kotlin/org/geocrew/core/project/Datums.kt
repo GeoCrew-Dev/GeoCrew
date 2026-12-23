@@ -23,6 +23,21 @@ object Datums {
         val b = rough(to)
         return (a != null || b != null) && a != b
     }
+
+    /**
+     * Whether to go from a CRS named [from] to one named [to] by way of WGS 84: one is on CGCS2000 and the other on a
+     * datum that is neither it nor WGS 84. PROJ's database has the shifts of nearly every datum to WGS 84 (Hong Kong
+     * 1980's 300 m, VN-2000's 225 m) but next to none to CGCS2000, and PROJ then leaves them out without a word; CGCS2000
+     * and WGS 84 are centimetres apart. The [rough] ones stay as they were: what the database has for them is for a few places only.
+     */
+    fun byWgs84(from: String?, to: String?): Boolean {
+        fun cgcs(name: String) = CGCS.any { name.trim().startsWith(it, ignoreCase = true) }
+        if (from == null || to == null || cgcs(from) == cgcs(to)) return false
+        val other = if (cgcs(from)) to else from
+        return rough(other) == null && !other.trim().startsWith("WGS 84", ignoreCase = true)
+    }
+
+    private val CGCS = listOf("CGCS2000", "China Geodetic Coordinate System 2000", "GCS_China_Geodetic_Coordinate_System_2000", "China_2000")
 }
 
 /**
