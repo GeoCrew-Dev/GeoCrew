@@ -71,6 +71,9 @@ internal class ProjectSync(
     /** The layers whose filter may use a field renamed so or by the team, without double quotes: left as it was, to tell the user. */
     val filtersUnsure = linkedSetOf<String>()
 
+    // The names the team gave fields, by the layer and the name before, as this sync heard of them.
+    private val moved = HashMap<Pair<String, String>, String>()
+
     // The layers whose style this sync sent, before it heard of what the team did to their fields.
     private val drawn = HashSet<String>()
 
@@ -493,7 +496,7 @@ internal class ProjectSync(
             l.style?.let { style ->
                 val now: JsonElement = project.styles[l.id] ?: JsonNull
                 if (style == now) return@let
-                if (style != had[l.id]) project.records { project.applyStyle(l.id, style) }
+                if (style != had[l.id]) project.records { draw(l.id, style) }
                 else if (l.id in drawn) project.records { Outbox.recordLayer(it, l.id, Outbox.STYLE, now) }
             }
             l.order?.let { places += l.id to it.toInt() }
@@ -512,6 +515,14 @@ internal class ProjectSync(
         val next = ranked.iterator()
         val ids = all.map { if (it in shared) next.next() else it }
         if (ids != all) project.setOrder(ids.map { id -> project.layers.first { it.id == id }.name })
+    }
+
+    // Layer [id] drawn in [style] as the team has it. Sent before its sender heard of a change of the fields, or by one whose
+    // change of them is here before the style that followed it, it follows the change here, and whoever sent it sends it anew
+    // when it hears of the change ([writeLayerProps]).
+    private fun draw(id: String, style: JsonElement) {
+        project.applyStyle(id, style)
+        for (name in project.missing(id, style)) project.restyle(id, name, moved[id to name])
     }
 
     // The shared layers the project lacks, made with their ids; how many. A deleted one is left out (backlog).
@@ -584,13 +595,21 @@ internal class ProjectSync(
      */
     fun changeField(layer: String, field: String, to: String?) {
         val layerId = project.layers.single { it.name == layer }.id
-        val had = project.styles[layerId]
+        var had = project.styles[layerId]
         changeSchema(layer, field) { _, version, id ->
-            if (to == null) {
+            val now = if (to == null) {
                 client.deleteField(account.workspace, account.token, layerId, version, id)
             } else {
                 client.renameField(account.workspace, account.token, layerId, version, id, to)
             }
+            // The style as the team has it, which this phone may not have heard of yet, is the one to follow the change; one
+            // that names a field already gone is behind a change of the fields that the one here has followed.
+            val style = now.style
+            if (style != null && project.missing(layerId, style).isEmpty() && Outbox.STYLE !in project.records(Outbox::waiting)[layerId].orEmpty()) {
+                project.records { project.applyStyle(layerId, style) }
+                had = project.styles[layerId]
+            }
+            now
         }
         restyled(layerId, had, always = true)
     }
@@ -668,6 +687,7 @@ internal class ProjectSync(
             val to = team[id]?.let { SharedSchema.localName(it.name) }
             if (to == null || to == name) null else Triple(name, "geocrew_" + UUID.randomUUID().toString().replace("-", ""), to)
         }
+        for ((from, _, to) in moving) moved[l.id to from] = to
         for ((from, via, _) in moving) if (project.renameField(layer, from, via)) filtersUnsure += layer
         for ((_, via, to) in moving) project.renameField(layer, via, to)
         // New there: added with their ids.
@@ -744,7 +764,11 @@ internal class ProjectSync(
             if (adds.isEmpty()) return
             val theirs = try {
                 val l = client.addFields(account.workspace, account.token, layer.id, known.version, adds)
-                project.records { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
+                // Only what went is known to be there: a field the team deleted or renamed meanwhile is still to be deleted or
+                // renamed here, by the pull that follows ([restructure]), which goes by what this phone knew the team to have.
+                val now = known.fields + adds
+                val same = l.fields.associateBy { it.id } == now.associateBy { it.id }
+                project.records { SharedSchema.put(it, l.id, if (same) l.schemaVersion else known.version, now) }
                 return
             } catch (e: ServerError) {
                 client.fieldIn(e) ?: return // refused otherwise: they stay here

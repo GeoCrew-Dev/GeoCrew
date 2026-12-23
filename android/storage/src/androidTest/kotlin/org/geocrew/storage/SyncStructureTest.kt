@@ -586,6 +586,63 @@ class SyncStructureTest {
         assertEquals(went, server.pushes.size, "once is enough")
     }
 
+    // A style a teammate set that this phone has not heard of when it changes the field: that is the one that follows.
+    @Test
+    fun aStyleOnlyTheTeamHasFollowsAFieldChangedHere() {
+        shared("没听说的样式", "岩性", "产状")
+        server.draw(layerId, Json.parseToJsonElement(style("岩性", "产状")), "m2")
+        output(run(SyncActions.FIELD_RENAME, """{"layer": "野外点", "field": "岩性", "to": "岩石"}"""))
+        assertEquals("岩石" to "产状", drawnBy())
+        output(run(SyncActions.NOW))
+        assertEquals("岩石" to "产状", teamDrawnBy())
+        server.draw(layerId, Json.parseToJsonElement(style("产状", "岩石")), "m2")
+        output(run(SyncActions.FIELD_DELETE, """{"layer": "野外点", "field": "产状"}"""))
+        output(run(SyncActions.NOW))
+        assertEquals("" to "岩石", drawnBy())
+        assertEquals("" to "岩石", teamDrawnBy())
+    }
+
+    // A field the team deleted or renamed, heard of only after a field of this phone's own went: it is still deleted or renamed here.
+    @Test
+    fun aFieldAddedHereHidesNoChangeOfTheTeams() {
+        shared("同时改结构", "岩性", "产状")
+        val rock = ids().getValue("岩性")
+        val describe = ids().getValue("描述")
+        server.change(layerId) {
+            removeAll { it.text("id") == rock }
+            replaceAll { if (it.text("id") == describe) field(describe, "备注", "string") else it }
+        }
+        addField("化石")
+        output(run(SyncActions.NOW))
+        assertEquals(setOf("点名", "备注", "产状", "化石"), ids().keys)
+        assertEquals(0, structure(), "nothing left to send")
+        output(run(SyncActions.FIELD_RENAME, """{"layer": "野外点", "field": "化石", "to": "古生物"}"""))
+        assertEquals(setOf("点名", "备注", "产状", "古生物"), server.layers.getValue(layerId).fields.map { it.text("name") }.toSet())
+    }
+
+    // A style sent by a phone that had not heard of a change of the fields: here it follows the change; its sender,
+    // that hears of the change too, sends it anew.
+    @Test
+    fun aStyleBehindTheFieldsFollowsThem() {
+        shared("样式落在后面", "岩性", "产状")
+        val rock = ids().getValue("岩性")
+        val lie = ids().getValue("产状")
+        server.change(layerId) {
+            replaceAll { if (it.text("id") == rock) field(rock, "岩石", "string") else it }
+            removeAll { it.text("id") == lie }
+        }
+        server.draw(layerId, Json.parseToJsonElement(style("岩性", "产状")), "m2")
+        output(run(SyncActions.NOW))
+        assertEquals("岩石", drawnBy().first)
+        assertTrue(drawnBy().second in setOf("", "点名"), "labelled by ${drawnBy().second}")
+        val went = server.pushes.size
+        // The change of the fields heard of long before the style.
+        server.draw(layerId, Json.parseToJsonElement(style("产状", "岩石")), "m2")
+        output(run(SyncActions.NOW))
+        assertEquals("" to "岩石", drawnBy())
+        assertEquals(went, server.pushes.size, "not for this phone to send")
+    }
+
     // A field made offline whose name the team has given another: the style drawn by it goes with the name it ends up with.
     @Test
     fun aStyleByAFieldThatGaveItsNameUpGoesWithTheNewName() {
