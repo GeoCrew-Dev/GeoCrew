@@ -24,8 +24,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -105,10 +105,10 @@ internal class PrintedLayer(val features: List<PrintFeature>, val legend: List<P
  * [collection] in the map's metres, shows in [ground], drawn as on the phone
  * at [zoom]: colours, sizes, names and attitudes by its style, sizes in dp
  * as the millimetres they are. White names, made for imagery, are dark on
- * paper. [range] words a range of a graduated style; [look] is asked now and
- * then whether to go on.
+ * paper. [range] words a range of a graduated style, and [rule] a rule of a
+ * style by rules; [look] is asked now and then whether to go on.
  */
-internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box, zoom: Double, range: (StyleRange) -> String, look: () -> Unit = {}): PrintedLayer {
+internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box, zoom: Double, range: (StyleRange) -> String, rule: (StyleRule) -> String, look: () -> Unit = {}): PrintedLayer {
     val name = (layer["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     val style = styleOf(layer, layerColor(madeIndex(layer)))
     val opacity = (layer["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
@@ -123,11 +123,12 @@ internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box
         val geometry = (f as? JsonObject)?.get("geometry") as? JsonObject ?: return@mapNotNull null
         if (Shapes.box(geometry)?.meets(ground) != true) return@mapNotNull null
         val properties = f["properties"] as? JsonObject
+        val by = ruleOf(f)
         val drawn = PrintLook(
-            Shapes.kind(geometry) ?: Shapes.AREA, MapDrawing.faded(style.colorFor(properties).toArgb(), opacity),
-            style.sizeFor(properties) * MapDrawing.MM_PER_DP, style.widthFor(properties) * MapDrawing.MM_PER_DP, style.fill.toDouble(), outline,
+            Shapes.kind(geometry) ?: Shapes.AREA, MapDrawing.faded(style.colorFor(properties, by).toArgb(), opacity),
+            style.sizeFor(properties, by) * MapDrawing.MM_PER_DP, style.widthFor(properties, by) * MapDrawing.MM_PER_DP, style.fill.toDouble(), outline,
         )
-        seen.putIfAbsent(classOf(style, properties), drawn)
+        seen.putIfAbsent(classOf(style, properties, by), drawn)
         val mark = attitude?.let { MapLabels.attitudeOf(properties, it.dipDirection.name, it.dip.name) }
         PrintFeature(
             geometry, drawn,
@@ -137,13 +138,15 @@ internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box
         )
     }
     // In the style's order, only what shows; the layer's own colour last where it has classes, for all the rest.
-    val classes = style.classes.map { it to "$name · ${it.value}" } + style.ranges.orEmpty().map { it to "$name · ${range(it)}" }
+    val classes = style.classes.map { it to "$name · ${it.value}" } + style.ranges.orEmpty().map { it to "$name · ${range(it)}" } +
+        style.rules.orEmpty().map { it to "$name · ${rule(it)}" }
     val legend = (classes + (null to name)).mapNotNull { (of, text) -> seen[of]?.let { text to it } }
     return PrintedLayer(features, legend)
 }
 
-// The class or range of [style] a feature with [properties] is drawn by; null for the layer's own colour.
-private fun classOf(style: LayerStyle, properties: JsonObject?): Any? {
+// The class, range or rule of [style] a feature with [properties], by rule [rule] ([ruleOf]), is drawn by; null for the layer's own colour.
+private fun classOf(style: LayerStyle, properties: JsonObject?, rule: Int?): Any? {
+    style.rules?.let { rules -> return rule?.let(rules::getOrNull) }
     val field = style.field ?: return null
     val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return null
     val ranges = style.ranges ?: return style.classes.firstOrNull { it.value == value }
@@ -229,7 +232,7 @@ private fun writePdf(sheet: MapSheet, north: Double, words: PrintWords, layers: 
 internal class PdfMade(val file: File? = null, val without: List<String> = emptyList(), val problem: Int? = null)
 
 /** Makes the PDF of [plan] at [scale]: each of [layers] that shows, read in its CRS one after the other, only what is on the sheet kept. */
-internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: String, project: String, layers: List<JsonObject>, range: (StyleRange) -> String, more: (Int) -> String): PdfMade {
+internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: String, project: String, layers: List<JsonObject>, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String): PdfMade {
     val sheet = MapSheet(plan.sheet.landscape, scale, plan.sheet.centre)
     // A point just off the sheet still shows a little.
     val near = scale / 100.0
@@ -242,7 +245,7 @@ internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: 
             without.add(name)
             return@mapNotNull null
         }
-        withContext(Dispatchers.Default) { printedLayer(layer, read.output.jsonObject, ground, plan.zoom, range) { ensureActive() } }
+        withContext(Dispatchers.Default) { printedLayer(layer, read.output.jsonObject, ground, plan.zoom, range, rule) { ensureActive() } }
     }
     if (printed.all { it.features.isEmpty() }) return PdfMade(without = without, problem = R.string.pdf_empty)
     val words = PrintWords(title.trim(), listOf(plan.srsName, LocalDate.now().toString()), printed.flatMap { it.legend }, more)
@@ -270,7 +273,8 @@ internal fun scalesNear(fits: Int): List<Int> = MapSheet.SCALES.indexOf(fits).le
  */
 @Composable
 internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layers: List<JsonObject>, onDismiss: () -> Unit, onMade: (File, List<String>) -> Unit) {
-    val context = LocalContext.current
+    val rangeText = stringResource(R.string.style_range)
+    val moreText = stringResource(R.string.pdf_more)
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(project) }
     var plan by remember { mutableStateOf<PdfPlan?>(null) }
@@ -291,6 +295,8 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
         made?.let { scale = it.sheet.scale }
     }
     val ready = plan
+    // What the legend calls the rules of styles by rules, in words only a screen has.
+    val rules = layers.flatMap { styleOf(it, Color.Black).rules.orEmpty() }.distinct().map { it to ruleText(it) }.toMap()
     AppDialog(
         onDismissRequest = { if (making == null) onDismiss() },
         title = { Text(stringResource(R.string.tool_pdf)) },
@@ -327,7 +333,8 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
                         try {
                             val made = makePdf(
                                 graph, chosen, scale, title, project, layers,
-                                range = { context.getString(R.string.style_range, boundText(it.from), boundText(it.to)) }, more = { context.getString(R.string.pdf_more, it) },
+                                range = { rangeText.format(boundText(it.from), boundText(it.to)) },
+                                rule = { rules[it] ?: it.name ?: it.where }, more = { moreText.format(it) },
                             )
                             if (made.file != null) onMade(made.file, made.without) else problem = made.problem
                         } catch (e: OutOfMemoryError) {
