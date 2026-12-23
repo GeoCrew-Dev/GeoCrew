@@ -180,6 +180,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             "A layer of the open project as GeoJSON, as edited, with its fields and whether it is being edited; " +
                 "geometries in the layer's CRS, or in srs when given (as the map wants EPSG:4490); filtered true gives only what the layer's filter " +
                 "lets through, with filter, what it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
+                "for a layer drawn by rules (layer.style) each feature has rule, the place (from 0) of the first it meets, and rules_broken lists those the layer cannot use; " +
                 "a layer too big for this phone's memory is not read (too_big). revision stands for the features given: given back as revision with the " +
                 "same srs and filtered, the answer is unchanged and has no features nor hidden while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
@@ -214,6 +215,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val all = edited ?: store.packed()
             val shown = if (filtered) LayerFilters.shown(project, layer, all, saved = edited == null) else null
             val features = shown?.features ?: all
+            val wheres = rulesOf(project.styles[project.layers.first { it.name == layer }.id])
+            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, all, saved = edited == null)
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
                 val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -223,6 +226,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                         put("id", f.fid)
                         put("geometry", geometry ?: JsonNull)
                         put("properties", f.properties)
+                        ruled?.rules?.get(f.fid)?.let { put("rule", it) }
                     }
                 }
             }
@@ -232,6 +236,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     put("srs", if (wanted != null && own != null) wanted else own)
                     if (shown != null) LayerFilters.of(project, layer)?.let { put("filter", it) }
                     if (shown?.broken == true) put("filter_broken", true)
+                    if (ruled != null && ruled.broken.isNotEmpty()) putJsonArray("rules_broken") { ruled.broken.forEach { add(it) } }
                     put("features", listed(features))
                     if (shown != null && shown.hidden.isNotEmpty()) put("hidden", listed(shown.hidden))
                     state()
@@ -567,7 +572,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             "Sets how a layer of the open project is drawn (ADR 0006): one colour (#rrggbb, or #rrggbbaa with its opacity), a point's size and a line's width in dp " +
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
-                "colours by value, or with ranges by number; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; what is left out takes its default, an empty style " +
+                "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
+                "colours each feature by the first rule it meets, the rest in color; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
         ) { p ->
@@ -575,7 +581,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val layer = p.getValue("layer").jsonPrimitive.content
             project.setStyle(layer, p.getValue("style").jsonObject)
             // To the team as well, for a linked project (protocol v1 7.1).
-            project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.data { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
+            project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
@@ -927,6 +933,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             // A filter that asks what day it is, or for chance, may let others through each time.
             if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter")
             for (f in project.target(layer).store.fields) add("${f.name}:${f.type}")
+            // By which rule each feature is drawn is given with it.
+            for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where")
         }.toString()
     }
 
@@ -1211,6 +1219,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],
                 "properties": {"value": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}}}},
+                "rules": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["where", "color"],
+                "properties": {"where": {"type": "string"}, "color": {"type": "string"}, "scale": {"type": "number"}, "name": {"type": "string"}}}},
                 "ranges": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["from", "to", "color"],
                 "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "color": {"type": "string"}}}}}}}}""",
         )

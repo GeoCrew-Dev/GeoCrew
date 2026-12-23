@@ -56,7 +56,11 @@ object ProjectFormat {
      * "to", "color"}]}: a value from "from" up to "to" (the last range takes
      * "to" too) takes the range's colour. Any style may have "label": the
      * field whose values label the features, empty for none (without it, the
-     * name field). Rule-based styles come as another kind.
+     * name field). A style by rules is {"kind": "rules", the same keys, "rules":
+     * [{"where", "color", "scale", "name"}]}: a feature takes the colour (and the
+     * size, "scale" times the layer's) of the first rule whose "where", an
+     * SQLite expression as a filter is (ADR 0007), it meets, the rest the
+     * style's colour; "name" is what the legend calls the rule.
      */
     const val STYLE_TABLE = "geocrew_layer_style"
     const val STYLE_SCHEMA = "CREATE TABLE IF NOT EXISTS $STYLE_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, style TEXT NOT NULL)"
