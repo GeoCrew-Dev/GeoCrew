@@ -51,6 +51,8 @@
 
 2026-11-27 再补充：应用内相机用 CameraX 1.7.0（`camera-camera2`、`camera-lifecycle`、`camera-view`，Apache-2.0），ADR 0011 定了拍照默认用应用内相机。用 `LifecycleCameraController` 加 `PreviewView`：后置摄像头全屏预览，按下快门写一张 JPEG 到应用缓存，再作为附件导入工程（ADR 0004）。CameraX 1.7 要求 compileSdk 36、AGP 8.9.1 及以上，和现在的构建一致。摄像头权限放进权限页，没给过的拍照时再问。录像、录音以后做，用 CameraX 的 VideoCapture 和系统的录音接口。
 
+2026-12-23 补充：录像也用 CameraX，不加新依赖：`camera-view` 本来就带着同一版本的 `camera-video`（Apache-2.0），`LifecycleCameraController` 直接能录。按 720 线录成 MP4，一段最长 5 分钟；播放用系统自带的 `VideoView` 和 `MediaPlayer`。
+
 ## 相关
 
 - [ADR 0002](0002-android-baseline.md)

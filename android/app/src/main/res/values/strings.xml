@@ -750,6 +750,11 @@
     <string name="camera_failed">The photo was not taken. Try again.</string>
     <string name="camera_denied">The camera is not allowed. Allow it in the system settings.</string>
     <string name="note_title">Record sound</string>
+    <string name="film_title">Take a video</string>
+    <string name="film_start">Start filming</string>
+    <string name="film_silent">No sound: the microphone is not allowed</string>
+    <string name="film_failed">The video was not taken. Try again.</string>
+    <string name="film_unplayable">This phone can\'t play this video.</string>
     <string name="note_recording">Recording</string>
     <string name="note_name">Sound</string>
     <string name="note_stop">Stop</string>

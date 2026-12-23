@@ -3,10 +3,13 @@ package org.geocrew.android
 import android.content.Context
 import android.media.MediaPlayer
 import android.os.SystemClock
+import android.widget.VideoView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -184,13 +189,13 @@ private fun named(context: Context, file: File, prefix: String): File {
     return if (file.renameTo(to)) to else file
 }
 
-/** Plays the sound attachment at [path], called [name]; [onOpenWith] hands it to another app, null where that may not be. */
+/** Plays the sound or [video] attachment at [path], called [name]; [onOpenWith] hands it to another app, null where that may not be. */
 @Composable
-internal fun SoundDialog(path: String, name: String, onOpenWith: (() -> Unit)?, onDismiss: () -> Unit) {
+internal fun PlayDialog(path: String, video: Boolean, name: String, onOpenWith: (() -> Unit)?, onDismiss: () -> Unit) {
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(name) },
-        text = { SoundBar(File(path)) },
+        text = { if (video) VideoPlayer(File(path)) else SoundBar(File(path)) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         dismissButton = onOpenWith?.let { open -> { TextButton(onClick = open) { Text(stringResource(R.string.attachment_open_with)) } } },
     )
@@ -242,18 +247,100 @@ private fun SoundBar(file: File) {
             delay(200)
         }
     }
+    PlayBar(
+        playing, at, length,
+        onToggle = {
+            if (playing) player.pause() else player.start()
+            playing = !playing
+        },
+        onSeek = {
+            at = it
+            player.seekTo(it.toInt())
+        },
+    )
+}
+
+// The picture of video [file], paused at its start, with the same controls; or that the phone cannot play it.
+@Composable
+private fun VideoPlayer(file: File) {
+    var length by remember(file) { mutableLongStateOf(0L) }
+    var playing by remember(file) { mutableStateOf(false) }
+    var at by remember(file) { mutableLongStateOf(0L) }
+    var failed by remember(file) { mutableStateOf(false) }
+    var shape by remember(file) { mutableFloatStateOf(16f / 9) }
+    var player by remember(file) { mutableStateOf<VideoView?>(null) }
+    if (failed) {
+        Text(stringResource(R.string.film_unplayable), color = MaterialTheme.colorScheme.error)
+        return
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && playing) {
+                player?.pause()
+                playing = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            at = player?.currentPosition?.toLong() ?: at
+            delay(200)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        AndroidView(
+            factory = { context ->
+                VideoView(context).apply {
+                    setOnPreparedListener { p ->
+                        length = p.duration.toLong().coerceAtLeast(1)
+                        if (p.videoWidth > 0 && p.videoHeight > 0) shape = p.videoWidth.toFloat() / p.videoHeight
+                        // The first picture shows, not a black square; and after a while away, where it was.
+                        seekTo(at.toInt().coerceAtLeast(1))
+                    }
+                    setOnCompletionListener {
+                        playing = false
+                        at = 0
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        failed = true
+                        true
+                    }
+                    setVideoPath(file.path)
+                    player = this
+                }
+            },
+            onRelease = { it.stopPlayback() },
+            // A tall one is kept short enough for the controls to show under it.
+            modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(max = 360.dp).aspectRatio(shape, matchHeightConstraintsFirst = shape < 1),
+        )
+        if (length > 0) {
+            PlayBar(
+                playing, at, length,
+                onToggle = {
+                    if (playing) player?.pause() else player?.start()
+                    playing = !playing
+                },
+                onSeek = {
+                    at = it
+                    player?.seekTo(it.toInt())
+                },
+            )
+        }
+    }
+}
+
+// The button to play and pause, and where [at] of [length] milliseconds it is, which can be dragged.
+@Composable
+private fun PlayBar(playing: Boolean, at: Long, length: Long, onToggle: () -> Unit, onSeek: (Long) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledIconButton(onClick = {
-                if (playing) player.pause() else player.start()
-                playing = !playing
-            }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (playing) R.string.note_pause else R.string.note_play)) }
+            FilledIconButton(onClick = onToggle) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (playing) R.string.note_pause else R.string.note_play)) }
             Slider(
                 value = at.toFloat().coerceIn(0f, length.toFloat()),
-                onValueChange = {
-                    at = it.toLong()
-                    player.seekTo(at.toInt())
-                },
+                onValueChange = { onSeek(it.toLong()) },
                 valueRange = 0f..length.toFloat(),
                 modifier = Modifier.weight(1f),
             )
