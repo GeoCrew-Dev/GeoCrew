@@ -114,6 +114,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     // What the layers come from, open: of a KMZ, one of its KMLs after the other, of a zip, its folders.
                     var open: Pair<String, VectorDataset>? = null
                     val mapInfo = MapInfoText.saidToBeGbk(file, saying)
+                    // A KML or GPX in GBK, which GDAL cannot read at all, is read from a copy in UTF-8.
+                    val readable = XmlText.inUtf8(file, File(marking, "utf-8")) ?: file
                     fun opened(source: String): VectorDataset {
                         open?.let { (from, ds) -> if (from == source) return ds else ds.close() }
                         open = null
@@ -143,10 +145,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                             try {
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
-                                val kmlFile = kml?.file ?: file.takeIf { it.extension.equals("kml", ignoreCase = true) }
+                                val kmlFile = kml?.file ?: readable.takeIf { it.extension.equals("kml", ignoreCase = true) }
                                 if (kmlFile != null && kmlFile !in marked) marked[kmlFile] = KmlFields.marked(kmlFile, File(marking, "${marked.size}"))
                                 val values = marked[kmlFile]
-                                val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
+                                val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else if (readable != file) opened(readable.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
                                 project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, dress = values?.let { it::dressed })
                                 made += name
                                 if (packs) {
