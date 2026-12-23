@@ -41,15 +41,15 @@ internal object AttachmentFiles {
     /** Where the file with hash [hash] and type [type] is kept in [folder]. */
     fun fileOf(folder: File, hash: String, type: String): File = File(folder, hash + (EXTENSIONS[type]?.let { ".$it" } ?: ""))
 
-    /** Copies [source] into [folder] under its hash, with a thumbnail for a photo or a video. */
-    fun store(folder: File, source: File, type: String): Stored {
-        val hash = source.inputStream().use { keep(folder, it, type) }
+    /** Copies [source] into [folder] under its hash, with a thumbnail for a photo or a video. Files that were not there before join [made]. */
+    fun store(folder: File, source: File, type: String, made: MutableList<File>? = null): Stored {
+        val hash = source.inputStream().use { keep(folder, it, type, made) }
         val file = fileOf(folder, hash, type)
-        return Stored(hash, thumbnail(folder, file, type), type, file.length())
+        return Stored(hash, thumbnail(folder, file, type, made), type, file.length())
     }
 
     // Writes [input] to the folder under its hash, by way of another name, so a copy cut short never looks whole.
-    private fun keep(folder: File, input: InputStream, type: String): String {
+    private fun keep(folder: File, input: InputStream, type: String, made: MutableList<File>?): String {
         check(folder.isDirectory || folder.mkdirs()) { "cannot make the folder $folder" }
         // Copies cut short by the app being stopped are cleared away once they are an hour old.
         val stale = System.currentTimeMillis() - 3_600_000
@@ -63,7 +63,10 @@ internal object AttachmentFiles {
             }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             val target = fileOf(folder, hash, type)
-            if (!target.exists()) check(part.renameTo(target)) { "cannot keep the file as ${target.name}" }
+            if (!target.exists()) {
+                check(part.renameTo(target)) { "cannot keep the file as ${target.name}" }
+                made?.add(target)
+            }
             return hash
         } finally {
             part.delete()
@@ -71,7 +74,7 @@ internal object AttachmentFiles {
     }
 
     // The thumbnail's hash; null for a file that is no photo or video, or that cannot be read as one.
-    private fun thumbnail(folder: File, file: File, type: String): String? {
+    private fun thumbnail(folder: File, file: File, type: String, made: MutableList<File>?): String? {
         val bounds = Size(THUMB_SIDE, THUMB_SIDE)
         val picture = runCatching {
             when {
@@ -88,6 +91,6 @@ internal object AttachmentFiles {
             Bitmap.createScaledBitmap(picture, maxOf(1, (picture.width * scale).toInt()), maxOf(1, (picture.height * scale).toInt()), true)
         }
         val bytes = java.io.ByteArrayOutputStream().also { fitted.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
-        return ByteArrayInputStream(bytes).use { keep(folder, it, "image/jpeg") }
+        return ByteArrayInputStream(bytes).use { keep(folder, it, "image/jpeg", made) }
     }
 }

@@ -167,9 +167,9 @@ internal class FileTexts(
 }
 
 /**
- * While [work] zips or unzips: [title] says which, with which of how many
- * files it is at ([progress]), and a button that stops it. Not shown for one
- * done at once.
+ * While [work] zips, unzips or imports: [title] says which, with which of
+ * how many files or features it is at ([progress]), and a button that stops
+ * it. Not shown for one done at once.
  */
 @Composable
 internal fun PackingDialog(title: String, work: LongWork, progress: Pair<Int, Int>?) {

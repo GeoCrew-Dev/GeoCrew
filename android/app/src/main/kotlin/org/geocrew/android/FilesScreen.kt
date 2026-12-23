@@ -134,7 +134,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         project = ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
     }
     val snackbar = remember { SnackbarHostState() }
-    // The zip being made or taken out, by which action, and which of how many files it is at.
+    // The zip being made or taken out, or the file being imported, by which action, and which of how many files or features it is at.
     var packing by remember { mutableStateOf<Pair<LongWork, String>?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val texts = FileTexts(
@@ -221,20 +221,25 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
 
     fun act(action: String, params: JsonObject, then: () -> Unit = {}) = actOn(action, listOf(params), then)
 
-    // Zips [entries] into one zip beside them, or unzips [entries]' one zip into a folder beside it, then says what came of it.
-    // While it runs, a dialog says how far it is and can stop it; stopped, nothing of it is left and nothing is said.
-    fun pack(action: String, params: JsonObject, said: String) = scope.launch {
-        if (packing != null) return@launch
+    // Runs [action] with a dialog that says how far it is and can stop it; null when the user did.
+    suspend fun stoppable(action: String, params: JsonObject): Outcome? {
         progress = null
         val work = LongWork { at, of -> progress = at to of }
         packing = work to action
-        val outcome = try {
+        return try {
             withContext(LongWork.current.asContextElement(work)) { graph.invoke(action, params) }
         } catch (_: LongWork.Stopped) {
             null
         } finally {
             packing = null
         }
+    }
+
+    // Zips [entries] into one zip beside them, or unzips [entries]' one zip into a folder beside it, then says what came of it.
+    // Stopped, nothing of it is left and nothing is said.
+    fun pack(action: String, params: JsonObject, said: String) = scope.launch {
+        if (packing != null) return@launch
+        val outcome = stoppable(action, params)
         loads++
         if (outcome == null) return@launch
         if (outcome !is Outcome.Done) {
@@ -288,6 +293,16 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         if (snackbar.showSnackbar((listOf(said.format(into)) + more).joinToString("\n"), actionLabel = openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
+    // Imports the file at [path] into [into], open now: its layers [layers], or all. Stopped by the user, nothing of it is left and nothing is said.
+    suspend fun importFile(path: String, into: String, layers: List<String>? = null) {
+        val params = buildJsonObject {
+            put("path", path)
+            layers?.let { names -> putJsonArray("layers") { names.forEach { add(it) } } }
+        }
+        val outcome = stoppable(ImportActions.IMPORT, params) ?: return giveBack()
+        finish(into, outcome, importedText)
+    }
+
     // Adds [entry] to project [into], open now: a raster goes under its layers, staying where it is; vector data (a zip
     // of it too) is imported as layers of its own (ADR 0002), read in the probe's own process and picked from when several.
     suspend fun addFile(entry: FileEntry, into: String) {
@@ -300,7 +315,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 failure = texts.unreadable
             }
             layers != null && layers.size > 1 -> importing = entry.path to layers
-            else -> finish(into, graph.invoke(ImportActions.IMPORT, buildJsonObject { put("path", entry.path) }), importedText)
+            else -> importFile(entry.path, into)
         }
     }
 
@@ -512,7 +527,12 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     }
 
     packing?.let { (work, action) ->
-        PackingDialog(stringResource(if (action == FileActions.ZIP) R.string.files_zipping else R.string.files_unzipping), work, progress)
+        val title = when (action) {
+            FileActions.ZIP -> R.string.files_zipping
+            ImportActions.IMPORT -> R.string.files_importing
+            else -> R.string.files_unzipping
+        }
+        PackingDialog(stringResource(title), work, progress)
     }
     chosen?.let { entry ->
         FileSheet(
@@ -640,10 +660,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             onImport = { names ->
                 importing = null
-                scope.launch {
-                    val params = buildJsonObject { put("path", path); putJsonArray("layers") { names.forEach { add(it) } } }
-                    finish(into, graph.invoke(ImportActions.IMPORT, params), importedText)
-                }
+                scope.launch { importFile(path, into, names) }
             },
         )
     }

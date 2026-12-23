@@ -8,6 +8,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +19,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
@@ -417,6 +420,65 @@ class ImportActionsTest {
         kotlin.test.assertTrue(folder.walk().any { it.isFile && it.readBytes().contentEquals(a) }, "the photo is kept as it was in the KMZ")
         kotlin.test.assertFalse(folder.walk().any { it.isFile && it.readBytes().contentEquals(c) }, "nothing from outside the KML's folder")
         kotlin.test.assertTrue(File(System.getProperty("java.io.tmpdir")!!).listFiles().orEmpty().none { it.name.startsWith("geocrew-kmz") }, "the unpacked KML is cleared away")
+    }
+
+    /** Stopped at whichever look: none of its layers is left, nor a photo it brought; what was in the project before stays, and the same file comes in whole after. */
+    @Test
+    fun aStoppedImportLeavesNothingOfItself() {
+        // Asked to stop at its [at]th look, and counting them.
+        class StopsAt(private val at: Int) : LongWork() {
+            var looks = 0
+            override fun stopping(): Boolean = ++looks >= at
+        }
+        fun import(file: File, work: LongWork): Outcome = runBlocking(LongWork.current.asContextElement(work)) {
+            registry.invoke(Caller.USER, ImportActions.IMPORT, Json.parseToJsonElement("""{"path": ${json(file)}}""").jsonObject)
+        }
+        val attachments = File(root, "${ProjectFormat.PROJECTS}/导入/${ProjectFormat.ATTACHMENTS}")
+        fun state() = mapOf(
+            "layers" to workspace.current!!.layers.map { "$it ${workspace.current!!.count(it.name)}" },
+            // GeoCrew's own tables of what layers look like come to be when first needed, empty.
+            "tables" to workspace.current!!.data { it.sql("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'geocrew%' AND tbl_name NOT LIKE 'geocrew%' ORDER BY name") },
+            "contents" to workspace.current!!.data { it.sql("SELECT table_name FROM gpkg_contents ORDER BY table_name") },
+            "files" to attachments.walk().filter { it.isFile }.map { it.name }.sorted().toList(),
+            "temporary" to File(System.getProperty("java.io.tmpdir")!!).list().orEmpty().filter { it.startsWith("geocrew") }.sorted(),
+        )
+
+        // The project has one of the two photos already: that one is not the import's to take away.
+        val old = picture(android.graphics.Color.RED)
+        val new = picture(android.graphics.Color.BLUE)
+        fun photo(name: String, file: String, at: String) = point(name, at, "<description><![CDATA[<img src=\"$file\">]]></description>")
+        run(ImportActions.IMPORT, """{"path": ${json(kmz("原有.kmz", "doc.kml" to kml(photo("旧", "a.jpg", "114,30")), "a.jpg" to old))}}""")
+        var kept = state()
+        assertTrue((kept.getValue("files") as List<*>).isNotEmpty(), "a photo is there")
+
+        val two = File(outside, "两层.gpkg")
+        VectorDataset.create(two.path).use { ds ->
+            for (layer in listOf("甲", "乙")) {
+                ds.createLayer(layer, "POINT", "EPSG:4326", """[{"name": "n", "type": "integer"}]""")
+                for (n in 1..3) ds.add(layer, """{"geometry": {"type": "Point", "coordinates": [114.$n, 30]}, "properties": {"n": $n}}""")
+            }
+        }
+        val photos = kmz("照片.kmz", "doc.kml" to kml(photo("一", "a.jpg", "114.1,30") + photo("二", "b.jpg", "114.2,30")), "a.jpg" to old, "b.jpg" to new)
+        // The looks: at each feature of both layers, at each feature with photos, and at the end.
+        for ((file, least) in listOf(two to 3 + 3 + 1, photos to 2 + 2 + 1)) {
+            var at = 1
+            while (true) {
+                val work = StopsAt(at)
+                val stopped = runCatching { import(file, work) }
+                if (stopped.isSuccess) break
+                assertTrue(stopped.exceptionOrNull() is LongWork.Stopped, "${file.name} at look $at: ${stopped.exceptionOrNull()}")
+                assertEquals(kept, state(), "${file.name} stopped at look $at")
+                at++
+            }
+            assertTrue(at > least, "${file.name} was stopped at ${at - 1} looks")
+            assertTrue(at < 50, "it ends")
+            // It has come in whole now, the last time nobody stopped it.
+            kept = state()
+        }
+        assertEquals(listOf("乙", "原有", "照片", "甲").sorted(), workspace.current!!.layers.map { it.name }.sorted())
+        assertEquals(listOf(3, 3, 2), listOf("甲", "乙", "照片").map(::count))
+        assertTrue(attachments.walk().any { it.isFile && it.readBytes().contentEquals(new) }, "its photo came this time")
+        assertTrue(attachments.walk().any { it.isFile && it.readBytes().contentEquals(old) }, "the one that was there still is")
     }
 
     // Many points share the name 照片 and have no description; the layers are taken in another order than the file has
