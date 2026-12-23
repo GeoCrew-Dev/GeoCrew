@@ -189,7 +189,15 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 4. With nothing typed, it lists **Recent** and **Common** coordinate systems. **Common** works out from the map's centre which Gauss-Krüger 3° and 6° zones (with and without the zone number) and which UTM zone you are in.
 5. You can also paste a PROJ string or WKT as a **Custom** coordinate system.
 
-**Conversions between Xi'an 80, Beijing 54 and CGCS2000 are estimates**, with limited accuracy. For exact conversions you need the local conversion parameters. (Later: entering seven parameters.)
+**Conversions between Xi'an 80, Beijing 54 and CGCS2000 are estimates**, with limited accuracy: they may be tens of metres off. With the local seven parameters they can be exact (experimental):
+
+1. In the coordinate system picker, tap **Xian 1980 or Beijing 1954 with your seven parameters**.
+2. Choose **Xian 1980** or **Beijing 1954**, then **Gauss-Krüger (X, Y)** or **Longitude and latitude**. For Gauss-Krüger, fill in the central meridian; where eastings begin with the zone number, **False easting (m)** does too: 39500000 for zone 39.
+3. Fill in the seven parameters and tap **OK**. Use the set that goes from the old system to CGCS2000 or WGS 84, with shifts in metres, rotations in seconds and scale in ppm. With only three shifts, fill in 0 for the rotations and the scale.
+
+- The set for the other way gives a result too, but one farther off. Check with a point whose coordinates you know in both: in **Convert coordinates**, from this system to CGCS2000.
+- Next time, tap **Fill in the parameters used last** instead of typing them again.
+- Seven parameters are usually good only for the area they were made for; elsewhere you need another set.
 
 ## Analysis tools (experimental)
 
