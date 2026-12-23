@@ -62,6 +62,7 @@ If you have the tile address of another map service, you can add it (experimenta
 2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
 
 - The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself.
+- A WMS server works too: put the whole address of its GetMap request, with `EPSG:3857` as the CRS, 256 as both `WIDTH` and `HEIGHT`, and `{bbox-epsg-3857}` after `BBOX=`.
 - Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
 - It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.

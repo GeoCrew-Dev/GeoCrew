@@ -13,6 +13,7 @@ class OwnMapsTest {
         assertEquals("https://a.example.org/{z}/{x}/{y}.png", OwnMap.tidy("  https://a.example.org/\${z}/{X}/{y}.png\n"))
         for (fine in listOf(
             "https://a.example.org/{z}/{x}/{y}.png", "https://{s}.example.org/{z}/{x}/{-y}.jpg?key=ab%20c", "HTTPS://a.example.org:8443/wmts?LAYER=img&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+            "https://a.example.org/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=geo&STYLES=&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&FORMAT=image/png&BBOX={bbox-epsg-3857}",
         )) assertNull(problem(fine), fine)
     }
 
@@ -24,6 +25,7 @@ class OwnMapsTest {
         assertEquals(R.string.own_map_no_places, problem("https://a.example.org/tiles.json"))
         assertEquals(R.string.own_map_no_places, problem("https://a.example.org/{z}/{x}.png"))
         assertEquals(R.string.own_map_other_places, problem("https://a.example.org/{z}/{x}/{y}.png?key={key}"))
+        assertEquals(R.string.own_map_no_server, problem("https:///wms?BBOX={bbox-epsg-3857}"))
         assertEquals(R.string.own_map_no_server, problem("https:///{z}/{x}/{y}.png"))
         assertEquals(R.string.own_map_no_server, problem("https://a b/{z}/{x}/{y}.png"))
     }
