@@ -225,7 +225,7 @@ internal fun guideGeoJson(guide: Guide?, from: LatLng?): String = buildJsonObjec
     }
 }.toString()
 
-/** Adds the layer that shows the way to a place to [style]. */
+/** Adds the layer that shows the way to a place to [style]: a whole line, as MapLibre 13.7.1 shows nothing of a dashed one on the emulator. */
 internal fun addGuideLayer(style: Style) {
     style.addSource(GeoJsonSource(GUIDE_SOURCE))
     style.addLayer(
@@ -233,7 +233,6 @@ internal fun addGuideLayer(style: Style) {
             PropertyFactory.lineColor(MEASURE_COLOR),
             PropertyFactory.lineWidth(4f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineDasharray(arrayOf(1f, 2f)),
         ),
     )
 }
