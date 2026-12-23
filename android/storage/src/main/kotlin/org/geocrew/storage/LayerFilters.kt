@@ -60,17 +60,57 @@ object LayerFilters {
                 ds.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
                 return@records
             }
-            require(';' !in text) { "a filter is one expression, with no semicolon" }
-            // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
-            missing(project, layer, text)?.let { throw IllegalArgumentException("the layer has no field $it") }
-            try {
-                rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
-            } catch (e: IllegalArgumentException) {
-                throw e
-            } catch (e: Exception) {
-                throw IllegalArgumentException("the layer cannot use this filter: ${e.message}", e)
-            }
+            check(project, ds, layer, text)
             ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.FILTER_TABLE} (layer_id, expression) VALUES (${quote(found.id)}, ${quote(text)})")
+        }
+    }
+
+    // Refuses [text] unless it is one expression that [layer]'s table takes.
+    private fun check(project: Project, ds: VectorDataset, layer: String, text: String) {
+        require(';' !in text) { "a filter is one expression, with no semicolon" }
+        // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
+        missing(project, layer, text)?.let { throw IllegalArgumentException("the layer has no field $it") }
+        try {
+            rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalArgumentException("the layer cannot use this filter: ${e.message}", e)
+        }
+    }
+
+    /** Refuses condition [where] of a rule of layer [layer]'s style, as [set] would a filter. */
+    fun checkRule(project: Project, layer: String, where: String) = project.data { ds -> check(project, ds, layer, where) }
+
+    /**
+     * Which of a style's rules each feature is drawn by: by its fid, the place
+     * in the list of the first whose condition it meets, none for one that
+     * meets none. [broken] are the places of those the layer cannot use (a
+     * field one names has gone, say), which no feature meets.
+     */
+    data class Ruled(val rules: Map<Long, Int>, val broken: List<Int> = emptyList())
+
+    /** Which of [wheres], the conditions of layer [layer]'s style, [features] meet first; [saved] as in [shown]. */
+    fun ruled(project: Project, layer: String, wheres: List<String>, features: List<Feature>, saved: Boolean): Ruled = project.data { ds ->
+        val fields = project.target(layer).store.fields
+        fun run(places: Collection<Int>): Map<Long, Int> {
+            val found = HashMap<Long, Int>()
+            if (places.isEmpty()) return found
+            val which = "CASE " + places.joinToString(" ") { "WHEN (${wheres[it]}) THEN $it" } + " END"
+            fun take(from: String) = rows(ds, "SELECT (fid + 0) AS $FID, $which AS $RULE FROM $from").forEach { row ->
+                val rule = row[RULE]?.toDoubleOrNull()?.toInt() ?: return@forEach
+                row[FID]?.toDoubleOrNull()?.toLong()?.let { found[it] = rule }
+            }
+            if (saved) take(identifier(layer)) else batches(fields, features) { take("($it)") }
+            return found
+        }
+        val (whole, wrong) = wheres.indices.partition { ';' !in wheres[it] && missing(project, layer, wheres[it]) == null }
+        try {
+            Ruled(run(whole), wrong)
+        } catch (e: Exception) {
+            // One that fails must not take the others with it: each is tried by itself, on the table, which tells it as well.
+            val fine = whole.filter { runCatching { check(project, ds, layer, wheres[it]) }.isSuccess }
+            runCatching { Ruled(run(fine), (wheres.indices - fine.toSet()).toList()) }.getOrElse { Ruled(emptyMap(), wheres.indices.toList()) }
         }
     }
 
@@ -167,14 +207,20 @@ object LayerFilters {
         return Shown(shown, hidden)
     }
 
-    // The fids of [features] that [expression] picks, a batch at a time: each batch a table of literal rows, a column a field.
+    // The fids of [features] that [expression] picks.
     private fun picked(ds: VectorDataset, fields: List<Field>, features: List<Feature>, expression: String): Set<Long> {
         val kept = HashSet<Long>()
+        batches(fields, features) { batch -> rows(ds, "SELECT fid AS $FID FROM ($batch) WHERE ($expression)").mapNotNullTo(kept) { it[FID]?.toLongOrNull() } }
+        return kept
+    }
+
+    // [features] as tables of literal rows, a column a field, a batch at a time: each is a SELECT for [run].
+    private fun batches(fields: List<Field>, features: List<Feature>, run: (String) -> Unit) {
         var batch = StringBuilder()
         var rows = 0
-        fun run() {
+        fun flush() {
             if (rows == 0) return
-            rows(ds, "SELECT fid AS $FID FROM ($batch) WHERE ($expression)").mapNotNullTo(kept) { it[FID]?.toLongOrNull() }
+            run(batch.toString())
             batch = StringBuilder()
             rows = 0
         }
@@ -183,10 +229,9 @@ object LayerFilters {
             batch.append("SELECT ").append(f.fid).append(" AS fid")
             for (field in fields) batch.append(", ").append(typed(literal(f.properties[field.name]), field.type)).append(" AS ").append(identifier(field.name))
             rows++
-            if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) run()
+            if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) flush()
         }
-        run()
-        return kept
+        flush()
     }
 
     // A value as SQLite would hold it: a number as a number, text in quotes, nothing as NULL.
@@ -210,6 +255,9 @@ object LayerFilters {
 
     // The column a query's fids come back in: named so that GDAL keeps it a value, not the result's own feature id.
     private const val FID = "geocrew_fid"
+
+    // The column the place of the rule a feature meets comes back in.
+    private const val RULE = "geocrew_rule"
 
     // SQLite takes at most 500 terms in a compound SELECT, and a statement of at most a million bytes.
     private const val BATCH_ROWS = 400
