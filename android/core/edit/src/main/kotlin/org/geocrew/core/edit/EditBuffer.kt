@@ -51,7 +51,8 @@ data class Edit(val fid: Long, val before: Slot, val after: Slot)
  * set by field name and the [geometry] when [geometrySet], with when each was
  * edited ([times], [geometryTime], [deletedTime]; milliseconds, phone's clock).
  * When its attachments changed, [attachments] are those it has now and
- * [attachmentsBefore] those it had (none for a new feature).
+ * [attachmentsBefore] those it had (none for a new feature); a deleted one
+ * has only the latter.
  */
 data class Saved(
     val fid: Long,
@@ -304,10 +305,11 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
             }
             for ((fid, slot) in slots) {
                 if (!slot.deleted) continue
+                val had = store.attachments(fid)
                 store.setAttachments(fid, emptyList()) // a deleted feature's attachments go with it
                 store.delete(fid)
                 written += fid
-                saved += Saved(fid, deleted = true, deletedTime = slot.deletedTime)
+                saved += Saved(fid, deleted = true, deletedTime = slot.deletedTime, attachmentsBefore = had)
             }
             for (fid in newOnes()) {
                 val slot = slots.getValue(fid)

@@ -349,13 +349,11 @@ internal class ProjectSync(
         restructure(page.layers)
         writeLayerProps(page.layers, styles)
         val rows = writeRows(page.rows, page.seq)
-        writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
-        // Attachment rows waiting for features that will not come: deleted rows' (save while this phone itself still has
-        // a deletion or restoration of the row to send), and deleted layers'. One restored comes again with its next change.
-        val waiting = project.records(Outbox::waiting)
-        val gone = page.rows.filter { it.deleted && it.layer != Outbox.ATTACHMENTS && Outbox.DELETED !in waiting[it.id].orEmpty() }.mapTo(HashSet()) { it.id }
+        val (attachments, features) = page.rows.partition { it.layer == Outbox.ATTACHMENTS }
+        writeAttachments(attachments, page.seq, came = features.filterNot { it.deleted }.mapTo(HashSet()) { it.id })
+        // Attachment rows waiting for features of a deleted layer wait no longer. A deleted feature's do: it may come back.
         val layersGone = page.layers.filter { it.deleted }.mapTo(HashSet()) { it.id }
-        project.records { ds -> dropPendingAttachments(ds, gone, layersGone) }
+        project.records { ds -> dropPendingAttachments(ds, emptySet(), layersGone) }
         keepConflicts(page.conflicts)
         // Hidden after its rows of the page are written: changes made before the deletion stay for a restore.
         followDeletions(page.layers, restored = false)
@@ -364,18 +362,19 @@ internal class ProjectSync(
 
     // The attachment rows of a page onto the features they hang on (protocol v1 9.1): new, changed or taken off. One
     // this phone still has a change of to send stands as it is here; one whose feature is not here yet waits for it
-    // ([ProjectFormat.PENDING_ATTACHMENTS_TABLE]), and those waiting are tried again once rows have come.
-    private fun writeAttachments(rows: List<PulledRow>, seq: Long, rowsCame: Boolean) {
+    // ([ProjectFormat.PENDING_ATTACHMENTS_TABLE]), and those waiting for the features in [came] go onto them.
+    private fun writeAttachments(rows: List<PulledRow>, seq: Long, came: Set<String>) {
         val waiting = project.records(Outbox::waiting)
         project.records { ds ->
             ds.sql(ProjectFormat.SYSTEM_ROWS_SCHEMA)
             ds.sql(ProjectFormat.PENDING_ATTACHMENTS_SCHEMA)
-            val pending = if (rowsCame) rows(ds, "SELECT uuid, row, seq FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}") else emptyList()
+            val pending = if (came.isEmpty()) emptyList() else rows(ds, "SELECT uuid, row, seq FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE}")
             if (rows.isEmpty() && pending.isEmpty()) return@records
             ds.transaction {
                 for (p in pending) {
                     val o = Json.parseToJsonElement(p.getValue("row")!!).jsonObject
                     val values = (o["fields"] as? JsonObject).orEmpty()
+                    if ((values["target_row"] as? JsonPrimitive)?.contentOrNull !in came) continue
                     val deleted = (o["deleted"] as? JsonPrimitive)?.booleanOrNull == true
                     if (writeAttachment(ds, p.getValue("uuid")!!, values, deleted, p["seq"]?.toLongOrNull() ?: 0)) {
                         ds.sql("DELETE FROM ${ProjectFormat.PENDING_ATTACHMENTS_TABLE} WHERE uuid = ${quote(p.getValue("uuid")!!)}")
@@ -823,6 +822,8 @@ internal class ProjectSync(
             Outbox.DELETED in mine && existing == null -> false
             !(Outbox.DELETED in mine) && row.deleted -> existing?.let {
                 // Its attachments go with it, as when this phone deletes one (EditBuffer.save).
+                val had = store.attachments(it.fid)
+                project.records { ds -> Outbox.keepAttachments(ds, layerId, row.id, had) }
                 store.setAttachments(it.fid, emptyList())
                 store.delete(it.fid)
                 true

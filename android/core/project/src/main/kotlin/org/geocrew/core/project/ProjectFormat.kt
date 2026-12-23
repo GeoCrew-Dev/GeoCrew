@@ -174,7 +174,8 @@ object ProjectFormat {
     /**
      * Attachment rows a pull brought for features the project has not got yet
      * (protocol v1 9.1): a feature changed after its photo comes later in a
-     * pull, and one brought back from deletion comes without its photos. Each
+     * pull. And those of the shared features deleted, here or by the team: one
+     * brought back comes without its photos, whose rows did not change. Each
      * row as JSON ({fields, deleted}) and its seq, until its feature is here.
      */
     const val PENDING_ATTACHMENTS_TABLE = "geocrew_pending_attachments"
