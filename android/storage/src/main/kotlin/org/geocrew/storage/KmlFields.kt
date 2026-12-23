@@ -1,58 +1,121 @@
 package org.geocrew.storage
 
+import android.util.Xml
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.edit.Feature
+import org.geocrew.core.edit.Field
+import org.geocrew.core.edit.FieldType
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 /**
- * The names of a KML's fields. GDAL reads the values placemarks have without a
- * schema (`<Data name="岩性">`, as 奥维, Google Earth's users and GeoCrew itself
- * write them) into fields whose names have "_" for every byte that is not an
- * ASCII letter or digit: two Chinese names of one length are one field then,
- * and only the last value of them is left. Such a KML is read from a copy in
- * which they have plain names, and each field gets its own name back.
+ * The values a KML's placemarks have besides their names and descriptions
+ * (`<ExtendedData>`: `<Data name="岩性">`, as 奥维 and GeoCrew itself write
+ * them, or a schema's `<SimpleData>`). GDAL's KML driver leaves them all out,
+ * and its other one mixes up fields with Chinese names. So they are read here,
+ * and the KML is given to GDAL as a copy in which each placemark's name says
+ * which one it is, to put its own name and its values back by.
  */
 internal object KmlFields {
-    /** A KML to read in place of the one it was made from, and what each of its plain field names stands for. */
-    class Plain(val file: File, private val names: Map<String, String>) {
-        fun called(field: String): String = names[field] ?: field
-    }
+    class Mark(val name: String?, val values: Map<String, String>)
 
-    /** [kml] with plain field names, in the new folder [folder] under its own name; null, and nothing written, when all of them are. */
-    fun plain(kml: File, folder: File): Plain? {
-        val names = LinkedHashMap<String, String>()
-        kml.inputStream().use { pass(it, null, names) }
-        if (names.isEmpty()) return null
-        folder.mkdirs()
-        val to = File(folder, kml.name)
-        to.outputStream().buffered().use { out -> kml.inputStream().use { pass(it, out, names) } }
-        return Plain(to, names.entries.associate { (name, plain) -> plain to name })
-    }
-
-    // Copies [from] to [to], if given, each Data's name that is not plain replaced by its own of [names], which takes those it does not have yet.
-    private fun pass(from: InputStream, to: OutputStream?, names: MutableMap<String, String>) {
-        val input = BufferedInputStream(from, 1 shl 16)
-        val tag = ByteArrayOutputStream()
-        // Copies on to the end of a CDATA section or comment: two of [mark], or more, and ">".
-        fun rest(mark: Char) {
-            var marks = 0
-            while (true) {
-                val b = input.read()
-                if (b < 0) return
-                to?.write(b)
-                if (b == '>'.code && marks >= 2) return
-                marks = if (b == mark.code) marks + 1 else 0
+    /** The KML to read in place of the one it was made from, and what its placemarks are called and have. */
+    class Marked(val file: File, private val marks: List<Mark>) {
+        /** [features], with [fields], as GDAL reads them from [file]: with their own names, and the values they have as fields of text. */
+        fun dressed(fields: List<Field>, features: List<Feature>): Pair<List<Field>, List<Feature>> {
+            val nameField = fields.firstOrNull { it.name.equals("name", ignoreCase = true) }?.name ?: return fields to features
+            val own = features.map { f ->
+                (f.properties[nameField] as? JsonPrimitive)?.contentOrNull?.let(SIGN::find)?.groupValues?.get(1)?.toIntOrNull()?.let(marks::getOrNull)
+            }
+            // Only what this layer's placemarks have, in the order it comes; one called like a field that is there takes a number.
+            val taken = fields.mapTo(HashSet()) { it.name.lowercase() }
+            val called = LinkedHashMap<String, String>()
+            for (m in own) for (key in m?.values?.keys.orEmpty()) {
+                if (key !in called) called[key] = generateSequence(1) { it + 1 }.map { if (it == 1) key else "$key $it" }.first { taken.add(it.lowercase()) }
+            }
+            return fields + called.values.map { Field(it, FieldType.STRING) } to features.zip(own) { f, m ->
+                if (m == null) f else f.copy(
+                    properties = JsonObject(f.properties + (nameField to (m.name?.let(::JsonPrimitive) ?: JsonNull)) + m.values.map { (key, value) -> called.getValue(key) to JsonPrimitive(value) }),
+                )
             }
         }
+    }
+
+    /** [kml] marked, in the new folder [folder] under its own name; null, and nothing written, when none of its placemarks has such values, or it is not written as XML should be. */
+    fun marked(kml: File, folder: File): Marked? {
+        val marks = try {
+            kml.inputStream().use(::read)
+        } catch (_: XmlPullParserException) {
+            return null
+        } catch (_: IOException) {
+            return null
+        }
+        if (marks.all { it.values.isEmpty() }) return null
+        folder.mkdirs()
+        val to = File(folder, kml.name)
+        to.outputStream().buffered().use { out -> kml.inputStream().use { mark(it, out) } }
+        return Marked(to, marks)
+    }
+
+    // The placemarks of the KML in [input], in the order they start.
+    private fun read(input: InputStream): List<Mark> {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(input, null)
+        val found = ArrayList<Mark>()
+        var depth = -1 // the Placemark's, while in one
+        var name: String? = null
+        var data: String? = null // the Data's name, while in one
+        var values = LinkedHashMap<String, String>()
+        fun put(key: String?, value: String) {
+            if (!key.isNullOrBlank() && value.isNotBlank()) values[key.trim()] = value
+        }
+        while (true) {
+            val event = parser.next()
+            if (event == XmlPullParser.END_DOCUMENT) return found
+            val tag = parser.name?.substringAfter(':')
+            if (event == XmlPullParser.START_TAG) {
+                when {
+                    depth < 0 -> if (tag == "Placemark") {
+                        depth = parser.depth
+                        name = null
+                        values = LinkedHashMap()
+                    }
+                    tag == "name" && parser.depth == depth + 1 -> name = KmzPhotos.text(parser).trim().ifEmpty { null }
+                    tag == "Data" -> data = parser.getAttributeValue(null, "name")
+                    tag == "value" && data != null -> put(data, KmzPhotos.text(parser))
+                    tag == "SimpleData" -> parser.getAttributeValue(null, "name").let { put(it, KmzPhotos.text(parser)) }
+                }
+            } else if (event == XmlPullParser.END_TAG && depth >= 0) {
+                if (tag == "Data") data = null
+                if (parser.depth == depth) {
+                    found += Mark(name, values)
+                    depth = -1
+                }
+            }
+        }
+    }
+
+    // Copies [from] to [to], each placemark given a name that is its number, and its own name and values put where no reader looks for them.
+    private fun mark(from: InputStream, to: OutputStream) {
+        val input = BufferedInputStream(from, 1 shl 16)
+        val tag = ByteArrayOutputStream()
+        var number = 0
+        var inside = false
         while (true) {
             val b = input.read()
             if (b < 0) return
             if (b != '<'.code) {
-                to?.write(b)
+                to.write(b)
                 continue
             }
             tag.reset()
@@ -66,47 +129,44 @@ internal object KmlFields {
             }
             // One character for each byte.
             val text = tag.toString("ISO-8859-1")
-            when (text) {
-                CDATA, COMMENT -> {
-                    to?.write(tag.toByteArray())
-                    rest(if (text == CDATA) ']' else '-')
-                }
-                else -> {
-                    val written = NAME.matchAt(text, 0)?.let { it.groups[1] ?: it.groups[2] }
-                    val name = written?.let { meant(it.value) }
-                    if (written == null || name == null || PLAIN.matches(name)) {
-                        to?.write(tag.toByteArray())
-                    } else {
-                        val plain = names.getOrPut(name) { "gcfield_${names.size + 1}" }
-                        to?.write(text.replaceRange(written.range, plain).toByteArray(Charsets.ISO_8859_1))
-                    }
-                }
+            if (text == CDATA || text == COMMENT) {
+                to.write(tag.toByteArray())
+                rest(input, to, if (text == CDATA) ']' else '-')
+                continue
             }
+            val named = TAG.matchAt(text, 0)
+            if (named == null) {
+                to.write(tag.toByteArray())
+                continue
+            }
+            val (end, prefix, name) = named.destructured
+            val written = when {
+                name == "Placemark" && end.isNotEmpty() -> text.also { inside = false }
+                name == "Placemark" && !text.endsWith("/>") -> text.also { inside = true } + "<${prefix}name>gc-${number++}-</${prefix}name>"
+                name == "Placemark" -> text.also { number++ }
+                inside -> "<$end${prefix}gc$name" + text.substring(named.range.last + 1)
+                else -> text
+            }
+            to.write(written.toByteArray(Charsets.ISO_8859_1))
         }
     }
 
-    // The name [written] in an attribute, one character for each byte of its UTF-8; null when it is not that, or blank.
-    private fun meant(written: String): String? = try {
-        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(written.toByteArray(Charsets.ISO_8859_1))).toString()
-            .replace(ENTITY) { m ->
-                val e = m.groupValues[1]
-                when {
-                    e.startsWith("#x") -> e.drop(2).toIntOrNull(16)
-                    e.startsWith("#") -> e.drop(1).toIntOrNull()
-                    else -> ENTITIES[e]?.code
-                }?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: m.value
-            }
-            .trim().ifEmpty { null }
-    } catch (_: CharacterCodingException) {
-        null
+    // Copies on to the end of a CDATA section or comment: two of [mark], or more, and ">".
+    private fun rest(input: InputStream, to: OutputStream, mark: Char) {
+        var marks = 0
+        while (true) {
+            val b = input.read()
+            if (b < 0) return
+            to.write(b)
+            if (b == '>'.code && marks >= 2) return
+            marks = if (b == mark.code) marks + 1 else 0
+        }
     }
 
     private const val CDATA = "<![CDATA["
     private const val COMMENT = "<!--"
-    private val NAME = Regex("""<(?:[\w.-]+:)?Data\s(?:[^>]*?\s)?name\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-    private val PLAIN = Regex("[A-Za-z0-9_]+")
-    private val ENTITY = Regex("&(#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[a-z]{2,4});")
-    private val ENTITIES = mapOf("lt" to '<', "gt" to '>', "amp" to '&', "quot" to '"', "apos" to '\'')
+    private val SIGN = Regex("^\\s*gc-(\\d+)-\\s*$")
+    private val TAG = Regex("""<(/?)((?:[\w.-]+:)?)(Placemark|name|ExtendedData)(?=[\s/>])""")
 
     // No tag is this long: what looks like one is let through.
     private const val MOST = 1 shl 16
