@@ -370,6 +370,18 @@ class ToolForm(val spec: ActionSpec, private val layers: List<FormLayer>, privat
     }
 
     /**
+     * What was filled in on this form before the project's layers changed
+     * under it (a team's sync brought something in), as far as it still goes:
+     * a layer no longer there is left to be picked again, never swapped for another, and what
+     * was said of it goes with it.
+     */
+    fun keep(values: Map<String, String>): Map<String, String> {
+        val gone = slots.filterIsInstance<LayerSlot>().filter { slot -> values[slot.name]?.let { it !in layersFor(slot) } == true }.map { it.name }
+        val said = slots.filter { (it is FieldSlot && it.of in gone) || (it is FilterSlot && it.of in gone) }.map { it.name }
+        return change(values - gone.toSet() - said.toSet())
+    }
+
+    /**
      * [values] once its layers are as they are: a field no longer of its
      * layer's goes, and a required one takes the layer's first, or the first of
      * its usual names and nothing without one. One that counts only at times
