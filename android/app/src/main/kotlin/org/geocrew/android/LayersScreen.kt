@@ -332,6 +332,7 @@ fun LayersScreen(
     var speeding by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
+    var ownMap by remember { mutableStateOf<OwnMap?>(null) }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
     var projectId by remember { mutableStateOf<String?>(null) }
     var unsnapped by remember { mutableStateOf(emptySet<String>()) }
@@ -424,6 +425,7 @@ fun LayersScreen(
         projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
         unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
         kind = projectId?.let(graph.settings::basemapKind) ?: "img"
+        ownMap = OwnMaps.read(context).firstOrNull { it.kind == kind }
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
@@ -879,11 +881,12 @@ fun LayersScreen(
             }
             if (basemaps.isNotEmpty()) {
                 item(key = "basemaps") { SectionHeader(stringResource(R.string.basemap_section)) }
-                for (basemap in basemaps.reversed()) {
+                // The user's own map has no labels of its own.
+                for (basemap in basemaps.reversed().filter { ownMap == null || it.id == "img" }) {
                     val expanded = folds["basemap:${basemap.id}"] == true
                     item(key = "basemap:${basemap.id}") {
                         LayerRow(
-                            title = stringResource(basemapName(basemap.id, kind)),
+                            title = ownMap?.name ?: stringResource(basemapName(basemap.id, kind)),
                             detail = null,
                             visible = basemap.visible,
                             onToggle = { display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("visible", !basemap.visible) }) },
