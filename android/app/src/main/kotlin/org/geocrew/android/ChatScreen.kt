@@ -315,6 +315,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
         val done = { making = false; renaming = null }
         AppDialog(
             onDismissRequest = done,
+            twoPane = true,
             confirmButton = {
                 TextButton(enabled = name.isNotBlank() && name.trim().length <= 32, onClick = {
                     val r = renaming

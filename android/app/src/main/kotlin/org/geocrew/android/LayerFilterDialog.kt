@@ -22,6 +22,7 @@ fun LayerFilterDialog(layer: LayerInfo, onDismiss: () -> Unit, onSet: (String) -
     val result = state.result
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         title = { Text(stringResource(R.string.layer_filter_title, layer.name)) },
         confirmButton = {
             TextButton(enabled = result != null, onClick = { onSet(result.orEmpty()) }) { Text(stringResource(R.string.layer_filter_set)) }
