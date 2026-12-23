@@ -157,7 +157,7 @@ It stopped at a layer that went wrong. The message says which layer it was. Once
 
 ## Adding a raster
 
-Imagery, scanned geological maps (GeoTIFFs with coordinates) and DEMs can be added to a project to show on the map:
+Imagery, scanned geological maps (GeoTIFFs with coordinates), DEMs and offline map files (MBTiles with picture tiles) can be added to a project to show on the map:
 
 - In the file manager, tap the file, then **Add to “project name”**;
 - or tap **From file** at the bottom of the **Layers** page.
