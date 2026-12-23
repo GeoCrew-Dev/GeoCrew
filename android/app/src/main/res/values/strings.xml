@@ -3,6 +3,9 @@
 <resources>
     <string name="app_name">GeoCrew</string>
     <string name="ok">OK</string>
+    <string name="chosen">Selected</string>
+    <string name="sorted_up">Sorted up</string>
+    <string name="sorted_down">Sorted down</string>
     <string name="cancel">Cancel</string>
     <string name="back">Back</string>
     <string name="save">Save</string>

@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">同勘</string>
     <string name="ok">确定</string>
+    <string name="chosen">已选中</string>
+    <string name="sorted_up">从小到大排</string>
+    <string name="sorted_down">从大到小排</string>
     <string name="cancel">取消</string>
     <string name="back">返回</string>
     <string name="save">保存</string>
