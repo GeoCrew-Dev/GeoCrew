@@ -302,6 +302,10 @@
     <string name="move_drops_title">Some values will be lost</string>
     <string name="move_drops_body">“%1$s” lacks %2$s</string>
     <string name="move_anyway">Move anyway</string>
+    <string name="copy_to_layer">Copy to another layer</string>
+    <string name="copy_title">Copy to which layer</string>
+    <string name="copy_drops_title">Some values won\'t be copied</string>
+    <string name="copy_anyway">Copy anyway</string>
     <string name="moved">Moved to “%1$s”</string>
     <string name="place_added">Added to “%1$s”</string>
     <string name="place_added_hidden">Added to “%1$s”. It does not match the layer\'s filter, so the map does not show it</string>
@@ -1032,6 +1036,7 @@
     <string name="failure_rate_limited">Too many tries. Wait a minute and try again</string>
     <string name="failure_too_large">Too large for the server</string>
     <string name="failure_move_apart">Features can\'t move between these two layers</string>
+    <string name="failure_not_copied">The team keeps teammates\' features off this phone, so they can\'t be copied</string>
     <string name="failure_read_only">This layer can be viewed but not changed</string>
     <string name="failure_damaged">The project file is damaged and cannot be opened. Do not delete it: copy the project folder to a computer first.</string>
     <string name="failure_same_layer">It\'s already in this layer</string>
@@ -1168,6 +1173,7 @@
     <string name="ai_action_feature_delete">Delete feature</string>
     <string name="ai_action_feature_values">Change attributes</string>
     <string name="ai_action_feature_move">Move feature</string>
+    <string name="ai_action_feature_copy">Copy feature</string>
     <string name="ai_action_feature_geometry">Change shape</string>
     <string name="ai_action_bookmark_add">Add bookmark</string>
     <string name="ai_action_map_go_to">Move the map to a place</string>

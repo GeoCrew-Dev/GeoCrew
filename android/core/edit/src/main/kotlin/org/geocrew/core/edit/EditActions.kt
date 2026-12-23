@@ -27,9 +27,10 @@ import org.geocrew.core.action.Undo
 /**
  * A layer to edit: where its features are kept, where its unsaved edits go,
  * and its CRS (such as EPSG:4490) when known, as moving features between
- * layers needs it.
+ * layers needs it. [mayCopy] says whether features of these fids may be copied
+ * out of it: a team may want its members' kept where they are.
  */
-data class EditTarget(val store: LayerStore, val journal: Journal, val srs: String? = null)
+data class EditTarget(val store: LayerStore, val journal: Journal, val srs: String? = null, val mayCopy: (fids: List<Long>) -> Boolean = { true })
 
 /**
  * Layer editing as actions, the QGIS way (ADR 0005, 0010): start editing a
@@ -146,7 +147,8 @@ class Editing(
                 ActionResult.Done(endsUndo = listOf(scopeOf(layer)))
             }
         },
-        Move(),
+        Move(copy = false),
+        Move(copy = true),
         AllAction(SAVE_ALL, "Save all edits", "Writes the edits of every layer being edited to its file", Risk.EDIT) {
             val saved = buffers.filterValues { it.isModified }.mapValues { (_, buffer) -> buffer.save() }
             ActionResult.Done(
@@ -163,8 +165,14 @@ class Editing(
     // A feature moved to another layer, as QGIS cuts and pastes: the values that
     // fields of the other layer take go along (same name, its type, within its
     // range), the rest are dropped and named in the result. Both layers change in one step of the shared undo history.
-    private inner class Move : Action {
-        override val spec = ActionSpec(
+    // With [copy] it stays in its layer as well, as QGIS copies and pastes.
+    private inner class Move(private val copy: Boolean) : Action {
+        override val spec = if (copy) ActionSpec(
+            COPY, "Copy feature",
+            "Copies a feature, or with fids several in one step, to another layer being edited, attachments too, leaving it where it is; values that layer's fields do not take are left out",
+            MOVE_PARAMS, Risk.EDIT, Stability.PREVIEW, inputs = listOf("vector"), outputs = listOf("vector"),
+            examples = listOf(schema("""{"layer": "野外点", "fids": [12, 13], "to": "采样点"}""")),
+        ) else ActionSpec(
             MOVE, "Move feature",
             "Moves a feature, or with fids several in one step, to another layer being edited, attachments too; values that layer's fields do not take are dropped",
             MOVE_PARAMS, Risk.EDIT, Stability.PREVIEW, inputs = listOf("vector"), outputs = listOf("vector"),
@@ -181,11 +189,13 @@ class Editing(
             if (scopeOf(layer) != scopeOf(to)) return ActionResult.Failed(MOVE_APART, "moving needs one undo history for both layers")
             val from = targets.getValue(layer)
             val into = targets.getValue(to)
-            if (fids.any { it >= 0 } && !from.store.capabilities.delete) return ActionResult.Failed("read-only", "layer $layer does not allow deleting its features")
+            if (copy && !from.mayCopy(fids)) return ActionResult.Failed(NOT_COPIED, "the team does not let these features of $layer be copied")
+            if (!into.store.capabilities.add) return ActionResult.Failed("read-only", "layer $to does not take new features")
+            if (!copy && fids.any { it >= 0 } && !from.store.capabilities.delete) return ActionResult.Failed("read-only", "layer $layer does not allow deleting its features")
             // Several features move as one step: one that cannot takes back the ones before it, so none moves.
-            val done = ArrayList<Pair<Edit, Edit>>()
+            val done = ArrayList<Pair<Edit, Edit?>>()
             fun takeBack() = done.asReversed().forEach { (added, deleted) ->
-                source.revert(deleted)
+                deleted?.let(source::revert)
                 target.revert(added)
             }
             val dropped = LinkedHashSet<String>()
@@ -208,14 +218,14 @@ class Editing(
                     val s = live(layer, source)
                     done.forEach { (added, deleted) ->
                         t.reapply(added)
-                        s.reapply(deleted)
+                        deleted?.let(s::reapply)
                     }
                 },
             ) {
                 val s = live(layer, source)
                 val t = live(to, target)
                 done.asReversed().forEach { (added, deleted) ->
-                    s.revert(deleted)
+                    deleted?.let(s::revert)
                     t.revert(added)
                 }
             }
@@ -233,7 +243,7 @@ class Editing(
         // One feature into the other layer: the copy and the deletion go into [done], or it says why the feature cannot move.
         private fun moveOne(
             fid: Long, layer: String, to: String, source: EditBuffer, target: EditBuffer,
-            from: EditTarget, into: EditTarget, dropped: MutableSet<String>, done: MutableList<Pair<Edit, Edit>>,
+            from: EditTarget, into: EditTarget, dropped: MutableSet<String>, done: MutableList<Pair<Edit, Edit?>>,
         ): ActionResult.Failed? {
             val feature = requireNotNull(source.feature(fid)) { "there is no feature $fid" }
             // In another CRS the position is put into it; one that cannot be stays where it is.
@@ -254,7 +264,7 @@ class Editing(
             // Its attachments go along as new ones (protocol v1 9.1: an attachment never changes the row it is on).
             val attachments = source.attachments(fid).map { it.copy(id = UUID.randomUUID().toString()) }
             val added = target.add(geometry, JsonObject(kept), attachments)
-            val deleted = try {
+            val deleted = if (copy) null else try {
                 source.delete(fid)
             } catch (e: IllegalArgumentException) {
                 target.revert(added)
@@ -357,7 +367,10 @@ class Editing(
         /** A failure: the two layers keep separate undo histories, so a feature cannot move between them. */
         const val MOVE_APART = "move_apart"
 
-        /** A failure: a delete or a move was given both fid and fids, neither, or an empty list. */
+        /** A failure: the team keeps the features to be copied where they are ([EditTarget.mayCopy]). */
+        const val NOT_COPIED = "not_copied"
+
+        /** A failure: a delete, a move or a copy was given both fid and fids, neither, or an empty list. */
         const val FIDS = "fids"
 
         const val START = "layer.edit.start"
@@ -370,6 +383,7 @@ class Editing(
         const val DELETE = "feature.delete"
         const val ATTACHMENTS = "feature.attachments.set"
         const val MOVE = "feature.move"
+        const val COPY = "feature.copy"
         const val SAVE_ALL = "edits.save"
         const val DISCARD_ALL = "edits.discard"
 

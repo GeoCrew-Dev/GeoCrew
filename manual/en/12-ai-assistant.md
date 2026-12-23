@@ -44,7 +44,7 @@ Notes:
 |---|---|
 | Layers | Make a layer, rename a layer, delete a layer, show or hide a layer, change a layer's style |
 | Fields | Add a field, rename a field, delete a field |
-| Features | Add a feature, delete a feature, change values, move a feature, change a shape |
+| Features | Add a feature, delete a feature, change values, move a feature, copy a feature, change a shape |
 | Editing | Start editing a layer, save changes, drop all changes, undo, redo |
 | Map | Add a bookmark, change the basemap, show everything, move the map to a longitude and latitude, point north (these three only move the map's view and do not change the project); measure distance, area and bearing between longitudes and latitudes, with the line or area drawn on the map just as when you tap points with the **Measure** tool yourself (not while you are placing a point or drawing a line or area, so what you drew halfway is not lost) |
 | Tracks | Start recording, pause, continue, finish (finishing is the same as tapping **Finish** yourself: it asks which layer to save to, and saves only when you choose) |

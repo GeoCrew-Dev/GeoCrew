@@ -263,6 +263,61 @@ class EditActionsTest {
         assertEquals(2, project.buffer("lines")!!.features().size)
     }
 
+    // The QGIS way of copy and paste: the features stay where they are, too.
+    @Test
+    fun severalFeaturesAreCopiedInOneStep() = runTest {
+        val crs = mapOf("points" to "EPSG:4490", "lines" to "EPSG:4549")
+        // A stand-in for PROJ that cannot put a point at x 9.
+        val reproject = { g: JsonObject, _: String, _: String ->
+            val c = g.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+            if (c[0] == 9.0) null else json("""{"type": "Point", "coordinates": [${c[0] * 10}, ${c[1] * 10}]}""")
+        }
+        // Whose features may not leave their layer: a teammate's, the first.
+        var kept = emptySet<Long>()
+        val project = Editing(sharedScope = "project", reproject = reproject) { layer ->
+            EditTarget(stores.getValue(layer), journals.getValue(layer), crs.getValue(layer), mayCopy = { fids -> fids.none { it in kept } })
+        }
+        val registry = ActionRegistry().apply { project.actions.forEach(::register) }
+        suspend fun run(action: String, params: String) = registry.invoke(Caller.USER, action, json(params))
+        fun rocks(layer: String) = project.buffer(layer)!!.features().map { (it.properties["rock"] as JsonPrimitive).content }
+        val points = stores.getValue("points")
+        val a = points.put("a", 1)
+        val b = points.put("b", 9)
+        val c = points.put("c", 2)
+        run(START, """{"layer": "points"}""")
+        run(START, """{"layer": "lines"}""")
+        run(VALUES, """{"layer": "points", "fid": $a, "values": {"rock": "a, changed"}}""")
+
+        assertEquals("crs", (run(Editing.COPY, """{"layer": "points", "fids": [$a, $b], "to": "lines"}""") as Outcome.Failed).code)
+        assertEquals(emptyList(), rocks("lines"), "a went again when b could not be copied")
+        kept = setOf(c)
+        assertEquals(Editing.NOT_COPIED, (run(Editing.COPY, """{"layer": "points", "fids": [$a, $c], "to": "lines"}""") as Outcome.Failed).code)
+        assertEquals(emptyList(), rocks("lines"), "not one of them")
+        kept = emptySet()
+        assertEquals("same-layer", (run(Editing.COPY, """{"layer": "points", "fid": $a, "to": "points"}""") as Outcome.Failed).code)
+
+        val copied = output(run(Editing.COPY, """{"layer": "points", "fids": [$a, $c], "to": "lines"}"""))
+        assertEquals(2, copied.getValue("fids").jsonArray.size)
+        assertEquals(listOf("a, changed", "c"), rocks("lines"), "as they are now, unsaved changes too")
+        assertEquals(listOf("a, changed", "b", "c"), rocks("points"), "and they are still there")
+        assertEquals(json("""{"type": "Point", "coordinates": [10.0, 0.0]}"""), project.buffer("lines")!!.features().first().geometry, "put into the other CRS")
+
+        // A copy is a feature of its own: changing it leaves the one it was made from alone.
+        val copy = copied.getValue("fids").jsonArray.first().jsonPrimitive.content
+        run(VALUES, """{"layer": "lines", "fid": $copy, "values": {"rock": "other"}}""")
+        assertEquals("a, changed", rocks("points").first())
+        run(ActionRegistry.UNDO, """{"scope": "project"}""")
+
+        assertIs<Outcome.Done>(run(ActionRegistry.UNDO, """{"scope": "project"}"""))
+        assertEquals(emptyList(), rocks("lines"), "one undo takes back both copies")
+        assertEquals(listOf("a, changed", "b", "c"), rocks("points"), "and only them")
+        assertIs<Outcome.Done>(run(ActionRegistry.REDO, """{"scope": "project"}"""))
+        assertEquals(listOf("a, changed", "c"), rocks("lines"))
+        assertIs<Outcome.Done>(run(Editing.SAVE_ALL, "{}"))
+        assertEquals(3, points.rows.size)
+        assertEquals(2, stores.getValue("lines").rows.size)
+    }
+
     private fun rocks(layer: String) = editing.buffer(layer)!!.features().map { (it.properties["rock"] as JsonPrimitive).content }
 
     @Test
