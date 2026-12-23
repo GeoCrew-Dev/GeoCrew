@@ -88,6 +88,38 @@ class RasterActionsTest {
         assertTrue(tif.exists())
     }
 
+    /** A map of tiles in one file, as other map apps give to take along (ADR 0015): added like any raster, and drawn where the image it was made from is. */
+    @Test
+    fun anMbTilesFileIsDrawnWhereItsImageIs() {
+        val dem = File(outside, "高程.tif")
+        GeoCrewNative.makeTestRaster(dem.path)
+        val colours = File(outside, "颜色.txt").apply { writeText("0% 0 60 255\n50% 255 255 0\n100% 255 0 0\nnv 0 0 0 0\n") }
+        val image = File(outside, "影像.tif")
+        GeoCrewNative.run(arrayOf("raster", "color-map", "--color-map", colours.path, "--add-alpha", dem.path, image.path))
+        val tiles = File(outside, "底图.mbtiles")
+        GeoCrewNative.run(arrayOf("raster", "convert", "--of", "MBTiles", image.path, tiles.path))
+        val before = tiles.readBytes()
+        val around = outside.list().orEmpty().toSet()
+
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        val added = rasters(run(RasterActions.ADD, """{"path": ${json(tiles)}}""")).single()
+        assertEquals("底图", added.getValue("name").jsonPrimitive.content)
+
+        // Tile by tile, against the image itself drawn there: the same colours at the same places, but for the odd edge.
+        for ((z, x, y) in listOf(Triple(10, 836, 422), Triple(9, 418, 211))) {
+            fun drawn(file: File) = GeoCrewNative.renderTile(file.path, z, x, y).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)!! }
+            val (a, b) = drawn(image) to drawn(tiles)
+            assertEquals(a.width to a.height, b.width to b.height)
+            val both = (0 until a.width).flatMap { i -> (0 until a.height).map { j -> a.getPixel(i, j) to b.getPixel(i, j) } }
+            val solid = both.filter { (p, _) -> p ushr 24 == 255 }
+            assertTrue(solid.size > 500, "${solid.size} solid at $z")
+            val like = solid.count { (p, q) -> q ushr 24 > 200 && listOf(16, 8, 0).all { kotlin.math.abs(((p shr it) and 255) - ((q shr it) and 255)) < 40 } }
+            assertTrue(like > solid.size * 9 / 10, "at zoom $z $like of ${solid.size} are alike")
+        }
+        assertTrue(before.contentEquals(tiles.readBytes()), "only read")
+        assertEquals(around, outside.list().orEmpty().toSet(), "and nothing is left beside it")
+    }
+
     @Test
     fun aReliefCanBeBrokenIntoBandsAtHeights() {
         val tif = File(outside, "高程.tif")
