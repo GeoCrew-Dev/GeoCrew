@@ -71,6 +71,9 @@ private val SIDE_HEIGHT = 440.dp
 // Below this clear height (a phone on its side with the keyboard up) side-by-side panes keep the right one for the text.
 private val TIGHT_HEIGHT = 250.dp
 
+// The least clear height in which a dialog keeps its title and buttons and has its text scroll between them.
+private val ROOM_TO_SCROLL = 320.dp
+
 /**
  * GeoCrew's dialog, used everywhere in place of Material's AlertDialog and
  * looking the same, but never cut off: its [text] scrolls (unless [scrolls]
@@ -195,7 +198,9 @@ fun AppDialog(
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
-            modifier = modifier,
+            // No taller than what the keyboard leaves free: a taller one the system moves up only as far as the field
+            // being typed into, and its buttons lie under the keyboard. Where that leaves no room to scroll in, it still does so.
+            modifier = if (clear.height >= ROOM_TO_SCROLL) modifier.heightIn(max = clear.height - 32.dp) else modifier,
             dismissButton = dismissButton,
             // A short window has no height to spare for a picture.
             icon = icon.takeUnless { short },
