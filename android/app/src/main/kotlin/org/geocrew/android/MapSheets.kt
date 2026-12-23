@@ -47,6 +47,9 @@ internal class OpenSheets {
     /** The layer whose profile's chart shows over the map. */
     var profile by mutableStateOf<String?>(null)
 
+    /** What a ring drawn on the map took in of several layers, to say which layer's to go on with. */
+    var circled by mutableStateOf<List<Pair<String, Set<Long>>>>(emptyList())
+
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)

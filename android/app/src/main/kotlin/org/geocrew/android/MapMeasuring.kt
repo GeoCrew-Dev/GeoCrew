@@ -24,7 +24,7 @@ internal class MapMeasuring(private val adding: PlacingState, private val draw: 
         start(mode, points)
         return when (mode) {
             MeasureMode.DISTANCE -> lengthOf(points)
-            MeasureMode.AREA -> areaOf(points)
+            MeasureMode.AREA, MeasureMode.CIRCLE -> areaOf(points)
             MeasureMode.AZIMUTH -> azimuthOf(points[0], points[1])
             MeasureMode.PICK -> 0.0
         }
