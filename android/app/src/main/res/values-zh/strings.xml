@@ -684,6 +684,18 @@
     <string name="attachment_camera">拍照</string>
     <string name="camera_failed">没拍成，再试一次。</string>
     <string name="camera_denied">没有摄像头权限，请在系统设置里打开。</string>
+    <string name="note_title">录音</string>
+    <string name="note_recording">正在录音</string>
+    <string name="note_name">录音</string>
+    <string name="note_stop">停下</string>
+    <string name="note_keep">留下</string>
+    <string name="note_drop">不要了</string>
+    <string name="note_again">再录一次</string>
+    <string name="note_play">播放</string>
+    <string name="note_pause">暂停</string>
+    <string name="note_too_short">太短了，没有录到。</string>
+    <string name="note_unplayable">这台手机放不了这段录音。</string>
+    <string name="note_denied">没有麦克风权限，请在系统设置里打开。</string>
     <string name="camera_flash_off">闪光灯：关</string>
     <string name="camera_flash_auto">闪光灯：自动</string>
     <string name="camera_flash_on">闪光灯：开</string>
@@ -1027,7 +1039,7 @@
     <string name="chat_voice_name">语音</string>
     <string name="chat_stays_in_app">这个团队的文件只能在同勘里看</string>
     <string name="permission_mic">麦克风</string>
-    <string name="permission_mic_body">给队友发语音消息。</string>
+    <string name="permission_mic_body">给点、线、面录音，给队友发语音消息。</string>
     <string name="web_login_title">在电脑上登录</string>
     <string name="web_login_how">在电脑的浏览器里打开团队服务器的地址，输入网页上显示的码。</string>
     <string name="web_login_code">电脑上显示的码</string>

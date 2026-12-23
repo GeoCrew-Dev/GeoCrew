@@ -122,11 +122,12 @@ The **Photos and files** section of the form adds photos and files to a point.
 1. Tap **Add**.
 2. Choose one:
    - **Take a photo**: opens GeoCrew's own camera, with the back camera.
+   - **Record sound**: starts recording at once. Tap **Stop** when you are done; you can listen to it first, then **Keep** adds it to the point and **Don't keep** throws it away.
    - **From photos**: pick a photo or video from the phone's gallery.
    - **Choose a file**: pick any file.
 
    One at a time: tap **Add** again for each one.
-3. Photos show as small pictures. Tap one to see it large; other files open in another app when tapped. In a team project kept **In the app only**, other files do not open: you see **This team's files can't be opened in other apps**, and the large picture page has no **Open with** (chapter 9).
+3. Photos show as small pictures. Tap one to see it large; recordings play when tapped; other files open in another app when tapped. In a team project kept **In the app only**, other files do not open: you see **This team's files can't be opened in other apps**, and the large picture page has no **Open with** (chapter 9).
 4. To take one off, tap **Remove** at the top right of its small picture.
 
 **Photos and files are only kept in the project once you tap Save in the form, and then Save on the map.** As with the point's values, you can undo.
@@ -151,7 +152,13 @@ Photos and files are kept in `附件/` in the project folder, named by a hash of
 - **This file cannot be added.**
 - **Not on this phone**: a teammate's file in a team project has not been downloaded yet; see chapter 9.
 
-(Coming later: recording sound and video.)
+- **The microphone is not allowed. Allow it in the system settings.**: you turned down the microphone permission before. Allow it for GeoCrew in the system settings.
+- **Too short: nothing was recorded.**: less than a second does not count; tap **Try again**.
+- **The microphone is busy. Try again.**: close any app that is recording or in a call first.
+
+Stay in GeoCrew while recording: switching to another app or locking the phone stops the recording. What was recorded is still there to keep when you come back. One recording is an hour at most, about 30 MB.
+
+(Coming later: recording video.)
 
 ## Attitudes
 

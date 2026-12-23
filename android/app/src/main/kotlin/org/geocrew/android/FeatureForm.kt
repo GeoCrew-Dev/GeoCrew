@@ -258,6 +258,12 @@ fun FeatureForm(
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) shooting = true else cameraDenied = true
     }
+    var recording by remember { mutableStateOf(false) }
+    var micDenied by remember { mutableStateOf(false) }
+    var hearing by remember { mutableStateOf<JsonObject?>(null) }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) recording = true else micDenied = true
+    }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { attach(it) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { attach(it) }
 
@@ -426,6 +432,7 @@ fun FeatureForm(
                             onAdd = { source ->
                                 when (source) {
                                     AttachmentSource.CAMERA -> if (mayUseCamera(context)) shooting = true else askCamera.launch(Manifest.permission.CAMERA)
+                                    AttachmentSource.SOUND -> if (mayRecord(context)) recording = true else askMic.launch(Manifest.permission.RECORD_AUDIO)
                                     AttachmentSource.GALLERY -> pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                     AttachmentSource.FILE -> pickFile.launch(arrayOf("*/*"))
                                 }
@@ -437,6 +444,7 @@ fun FeatureForm(
                                     viewingNote = null
                                     when {
                                         type.startsWith("image/") -> viewing = file
+                                        type.startsWith("audio/") -> hearing = file
                                         handOut -> openWith(context, File(path!!), openText)
                                         else -> Toast.makeText(context, onlineText, Toast.LENGTH_SHORT).show()
                                     }
@@ -568,6 +576,30 @@ fun FeatureForm(
                 attach(Uri.fromFile(shot.file), shot.meta, shot.file)
             },
             onDismiss = { shooting = false },
+        )
+    }
+    if (recording) {
+        RecordDialog(
+            onTaken = { file, meta ->
+                recording = false
+                attach(Uri.fromFile(file), meta, file)
+            },
+            onDismiss = { recording = false },
+        )
+    }
+    hearing?.let { file ->
+        val path = (file["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        SoundDialog(
+            path, (file["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            onOpenWith = if (handOut) ({ openWith(context, File(path), openText) }) else null,
+            onDismiss = { hearing = null },
+        )
+    }
+    if (micDenied) {
+        AppDialog(
+            onDismissRequest = { micDenied = false },
+            confirmButton = { TextButton(onClick = { micDenied = false }) { Text(stringResource(R.string.ok)) } },
+            text = { Text(stringResource(R.string.note_denied)) },
         )
     }
     if (cameraDenied) {
