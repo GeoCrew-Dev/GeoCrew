@@ -209,6 +209,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var geometry by remember { mutableStateOf<String?>(null) }
     var exported by remember { mutableStateOf<java.io.File?>(null) }
     var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
+    var leftOut by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     // After rows were deleted or moved here, undo and redo stay at hand.
     var acted by rememberSaveable { mutableStateOf(false) }
@@ -575,6 +576,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     val done = graph.invoke(Workspace.EXPORT, params)
                     if (done is Outcome.Done) {
                         lostInGbk = unencodableOf(done.output.jsonObject)
+                        leftOut = leftOutOfDrawing(context, done.output.jsonObject)
                         exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
                     } else {
                         problem = texts.of(done)
@@ -589,7 +591,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(exportedText(file.path, lostInGbk)) },
+            text = { Text(listOfNotNull(exportedText(file.path, lostInGbk), leftOut).joinToString("\n\n")) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null

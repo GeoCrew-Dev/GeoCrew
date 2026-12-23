@@ -944,6 +944,7 @@
     <string name="failure_out_of_memory">The phone doesn\'t have enough memory, so this step was not done</string>
     <string name="failure_too_big">This layer is too big for the phone\'s memory, so it is not shown. It can still be exported, renamed and deleted</string>
     <string name="failure_several_crs">The layers use different coordinate systems. Choose one for the drawing first</string>
+    <string name="failure_no_position">There are no features with a position, so there is nothing to draw</string>
     <string name="failure_none_in_crs">None of the features can be converted to this coordinate system. Choose another one</string>
     <string name="failure_online_project">This team\'s data can\'t leave the app</string>
     <string name="failure_online_only">This layer or field is shared with the team. Change it while online</string>
