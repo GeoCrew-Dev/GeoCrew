@@ -603,8 +603,11 @@ private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
 // How much a class of a categorized style may scale the layer's point size or line width.
 private val CLASS_SCALES = 0.25..4.0
 
+// What a rule of a style may say.
+private val RULE_KEYS = setOf("where", "color", "scale", "name")
+
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape")
 
 // The shapes a style may draw points in; a circle when it names none.
 private val POINT_SHAPES = setOf("circle", "square", "triangle", "diamond", "cross")
@@ -645,6 +648,13 @@ const val MAX_BREAKS = 12
 /** Whether [breaks] can break a relief into bands: finite, each above the one before, at most [MAX_BREAKS]. */
 fun validBreaks(breaks: List<Double>): Boolean =
     breaks.size <= MAX_BREAKS && breaks.all { it.isFinite() } && breaks.zipWithNext().all { (a, b) -> b > a }
+
+// The most rules a style may have.
+private const val MAX_RULES = 50
+
+/** The conditions of a style's rules, in order; none for a style of another kind. */
+internal fun rulesOf(style: JsonObject?): List<String> =
+    (style?.get("rules") as? JsonArray).orEmpty().map { ((it as? JsonObject)?.get("where") as? JsonPrimitive)?.contentOrNull ?: "0" }
 
 // The most values a categorized style may colour.
 private const val MAX_CLASSES = 100
@@ -788,7 +798,9 @@ class Project internal constructor(
      * "color"}], each value once, at most 100) features are coloured by that
      * field's value, the rest in the colour; with a number field and "ranges"
      * ([{"from", "to", "color"}], at most 100) by the range the value falls
-     * in, "method" saying how they were made (equal, quantile, natural, or manual for bounds typed by hand). "label" names the field whose
+     * in; with "rules" instead ([{"where", "color", "scale", "name"}], at most
+     * 50) by the first rule whose "where", an expression as a filter is one,
+     * the feature meets, the rest in the colour, "method" saying how ranges were made (equal, quantile, natural, or manual for bounds typed by hand). "label" names the field whose
      * values label the features, empty for none; without it the name field
      * labels them, in "label_size" (8 to 32) and "label_color" (#rrggbb) when
      * not the default, shown from map zoom "label_zoom" (0 to 22) on. "shape" (circle unless given, square, triangle,
@@ -797,7 +809,9 @@ class Project internal constructor(
      * empty [style] goes back to the default style. Saved at once, not undone,
      * like the display.
      */
-    fun setStyle(layer: String, style: JsonObject) {
+    fun setStyle(layer: String, style: JsonObject) = changes.known { writeStyle(layer, style) }
+
+    private fun writeStyle(layer: String, style: JsonObject) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         val id = found.id
         val unknown = style.keys - STYLE_KEYS
@@ -848,6 +862,29 @@ class Project internal constructor(
                 Triple(value, shown.lowercase(), scale)
             }.also { classes -> require(classes.map { it.first }.toSet().size == classes.size) { "each value has one class" } }
         }
+        require(style["rules"] == null || field == null) { "a style has a field or rules, not both" }
+        val rules = style["rules"]?.let { r ->
+            val listed = (r as? JsonArray)?.map { it as? JsonObject } ?: throw IllegalArgumentException("rules is a list")
+            require(listed.size in 1..MAX_RULES) { "a style has 1 to $MAX_RULES rules" }
+            listed.map { o ->
+                fun text(key: String) = (o?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                val where = text("where").orEmpty()
+                val shown = text("color")
+                val scale = (o?.get("scale") as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
+                require(o != null && (o.keys - RULE_KEYS).isEmpty() && where.isNotEmpty() && shown != null && STYLE_COLOR.matches(shown)) {
+                    "each rule is {\"where\", \"color\": #rrggbb or #rrggbbaa, and maybe \"scale\" and \"name\"}"
+                }
+                require(o["scale"] == null || (scale != null && scale in CLASS_SCALES)) { "a rule's scale is a number from 0.25 to 4" }
+                require(o["name"] == null || text("name") != null) { "a rule's name is text" }
+                LayerFilters.checkRule(this, layer, where)
+                buildJsonObject {
+                    put("where", where)
+                    put("color", shown.lowercase())
+                    scale?.let { put("scale", it) }
+                    text("name")?.takeIf { it.isNotEmpty() }?.let { put("name", it) }
+                }
+            }
+        }
         val label = style["label"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["label"] == null || label != null) { "label is a field's name, or empty for none" }
         val labelSize = number("label_size", 8.0..32.0)
@@ -877,11 +914,12 @@ class Project internal constructor(
             return
         }
         val stored = buildJsonObject {
-            put("kind", if (field == null) "single" else if (ranges != null) "graduated" else "categorized")
+            put("kind", if (rules != null) "rules" else if (field == null) "single" else if (ranges != null) "graduated" else "categorized")
             color?.let { put("color", it.lowercase()) }
             size?.let { put("size", it) }
             width?.let { put("width", it) }
             fill?.let { put("fill", it) }
+            if (rules != null) put("rules", JsonArray(rules))
             if (field != null) {
                 put("field", field)
                 if (ranges != null) {
@@ -1571,12 +1609,22 @@ class Project internal constructor(
     private fun <T> changing(change: () -> T): T = dataset.transaction(change)
 
     // Layer [id]'s style with field [from] called [to] instead; with [to] null, no longer drawn by it (one colour, as
-    // before it was) nor labelled with it (as by default). A style that uses another field is left as it is.
+    // before it was) nor labelled with it (as by default), and without the rules that ask for it. A style that uses another
+    // field is left as it is, and so is a rule that names the field without double quotes ([Filters.bareName]) when it is renamed.
     private fun restyle(id: String, from: String, to: String?) {
         val style = styles[id] ?: return
         val drawnBy = (style["field"] as? JsonPrimitive)?.contentOrNull == from
         val labelled = (style["label"] as? JsonPrimitive)?.contentOrNull == from
-        if (!drawnBy && !labelled) return
+        val rules = (style["rules"] as? JsonArray)?.mapNotNull { rule ->
+            val where = ((rule as? JsonObject)?.get("where") as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull rule
+            when {
+                to != null -> JsonObject(rule + ("where" to JsonPrimitive(Filters.renamed(where, from, to))))
+                Filters.uses(where, from) -> null
+                else -> rule
+            }
+        }
+        val ruled = rules != null && JsonArray(rules) != style["rules"]
+        if (!drawnBy && !labelled && !ruled) return
         val changed = buildJsonObject {
             for ((key, value) in style) {
                 val ours = (key == "field" && drawnBy) || (key == "label" && labelled)
@@ -1584,6 +1632,8 @@ class Project internal constructor(
                     ours && to != null -> put(key, to)
                     ours -> Unit
                     to == null && drawnBy && key in setOf("classes", "ranges") -> Unit
+                    key == "rules" && ruled -> if (!rules.isNullOrEmpty()) put(key, JsonArray(rules))
+                    key == "kind" && ruled && rules.isNullOrEmpty() -> put(key, "single")
                     to == null && drawnBy && key == "kind" -> put(key, "single")
                     else -> put(key, value)
                 }
