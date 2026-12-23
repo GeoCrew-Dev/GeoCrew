@@ -1,15 +1,30 @@
 package org.geocrew.android
 
 import androidx.camera.core.ImageCapture
+import androidx.camera.video.VideoRecordEvent.Finalize
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CameraTest {
     @Test
     fun tappingTheFlashGoesRoundItsThreeWays() {
         assertEquals(listOf(Flash.AUTO, Flash.ON, Flash.OFF), generateSequence(Flash.OFF.next) { it.next }.take(3).toList())
         assertEquals(listOf(ImageCapture.FLASH_MODE_OFF, ImageCapture.FLASH_MODE_AUTO, ImageCapture.FLASH_MODE_ON), Flash.entries.map { it.mode })
+    }
+
+    @Test
+    fun aVideoIsKeptWhenItsFileIsWholeAndNotASlipOfTheFinger() {
+        // Ended by the shutter, at the longest a video may be, with the phone full, or as the app left the screen.
+        for (whole in listOf(Finalize.ERROR_NONE, Finalize.ERROR_DURATION_LIMIT_REACHED, Finalize.ERROR_INSUFFICIENT_STORAGE, Finalize.ERROR_SOURCE_INACTIVE)) {
+            assertTrue(filmKept(whole, 1_000), "$whole")
+            assertFalse(filmKept(whole, 999), "$whole")
+        }
+        for (broken in listOf(Finalize.ERROR_NO_VALID_DATA, Finalize.ERROR_ENCODING_FAILED, Finalize.ERROR_RECORDER_ERROR, Finalize.ERROR_UNKNOWN)) {
+            assertFalse(filmKept(broken, 60_000), "$broken")
+        }
     }
 
     @Test
