@@ -8,10 +8,13 @@ object Grid {
     /** A cell: its row from 1 at the top, its column from 1 at the left, and its ring, closed, anticlockwise. */
     data class Cell(val row: Int, val column: Int, val ring: List<Xy>)
 
+    // How many of [size] cover [width]; one more for a hair ([Cuts.LEAST]) that a box out of another CRS is wider would hold nothing.
+    private fun across(width: Double, size: Double): Double = ceil((width - Cuts.LEAST) / size).coerceAtLeast(1.0)
+
     /** How many cells of [size] cover [box]: whole cells from its lower left, at least one each way. */
     fun count(box: Shapes.Box, size: Double): Long {
-        val columns = ceil((box.maxX - box.minX) / size).toLong().coerceAtLeast(1)
-        val rows = ceil((box.maxY - box.minY) / size).toLong().coerceAtLeast(1)
+        val columns = across(box.maxX - box.minX, size).toLong()
+        val rows = across(box.maxY - box.minY, size).toLong()
         return if (columns > Limits.FEATURES || rows > Limits.FEATURES) Long.MAX_VALUE else columns * rows
     }
 
@@ -21,8 +24,8 @@ object Grid {
      */
     fun cells(box: Shapes.Box, size: Double): List<Cell>? {
         if (count(box, size) > Limits.FEATURES) return null
-        val columns = ceil((box.maxX - box.minX) / size).toInt().coerceAtLeast(1)
-        val rows = ceil((box.maxY - box.minY) / size).toInt().coerceAtLeast(1)
+        val columns = across(box.maxX - box.minX, size).toInt()
+        val rows = across(box.maxY - box.minY, size).toInt()
         val out = ArrayList<Cell>(rows * columns)
         for (r in 0 until rows) for (c in 0 until columns) {
             // Each corner from the box's corner by whole steps, so the cells share their edges exactly.
