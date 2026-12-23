@@ -54,12 +54,12 @@ object Crs {
     /** What [srs] is: its name, id, whether geographic or projected, and unit. Throws for a CRS GDAL does not know. */
     fun describe(srs: String): JsonObject = Json.parseToJsonElement(Coordinates.describe(srs)).jsonObject
 
-    /** The names of the CRSs asked about so far ([describe]); "" for one GDAL does not know. A project has a few. */
+    /** The names of the CRSs asked about so far ([describe]); one GDAL does not know is asked about again. A project has a few. */
     private val names = ConcurrentHashMap<String, String>()
 
     /** The name of [srs] ("CGCS2000 / 3-degree Gauss-Kruger CM 114E"); null for one GDAL does not know. */
     fun nameOf(srs: String): String? =
-        names.getOrPut(srs) { (runCatching { describe(srs)["name"] }.getOrNull() as? JsonPrimitive)?.contentOrNull.orEmpty() }.ifEmpty { null }
+        names[srs] ?: (runCatching { describe(srs)["name"] }.getOrNull() as? JsonPrimitive)?.contentOrNull?.also { names[srs] = it }
 
     /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a datum's shifts out ([OwnShifts], [Datums.byWgs84]). */
     private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray {
