@@ -252,7 +252,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage (gpkg-photos has the photos and other files in it, and says how many the phone has not got, files_missing, or are too big, files_too_big), Shapefile (zip; shp-gbk has its text in GBK, " +
-                "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
+                "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples; both say how many are longer than the 254 bytes a Shapefile takes and lose their end: cut_short), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "With one_file, a project's DXF is one drawing instead, a layer in it for each of the project's, in the CRS srs: that is needed when " +
                 "the layers' differ (several_crs), and CAD wants a projected one; it says how many features cannot be brought into it (not_in_crs). A DXF leaves out features that have no position, and says how many (no_position). " +
@@ -310,7 +310,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             var drawing: Exports.OneDxf? = null
             // In GBK, the text it cannot hold is left out of the file: said, so the user knows.
             var lost: Exports.Unencodable? = null
+            var cutShort: Int? = null
             val write = { p: Project ->
+                if (format == ExportFormat.SHP || format == ExportFormat.SHP_GBK) cutShort = exports.cutShort(p, layer, gbk = format == ExportFormat.SHP_GBK)
                 if (format == ExportFormat.SHP_GBK) lost = exports.unencodable(p, layer)
                 if (oneFile) exports.oneDxf(p, srs).also { drawing = it }.file else exports.export(p, format, layer, language)
             }
@@ -332,6 +334,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                         put("unencodable", l.count)
                         putJsonArray("unencodable_examples") { l.examples.forEach { add(it) } }
                     }
+                    cutShort?.let { put("cut_short", it) }
                     exports.unpacked?.let { u ->
                         put("files_missing", u.missing)
                         put("files_too_big", u.tooBig)

@@ -128,6 +128,28 @@ class ExportFormatsTest {
     }
 
     @Test
+    fun textTooLongForAShapefileIsCounted() {
+        // 84 characters of three bytes are 252, 85 are 255: over the 254 a .dbf takes. In GBK, of two bytes, 127 fit and 128 do not.
+        val lengths = listOf(84, 85, 127, 128)
+        run(Editing.START, """{"layer": "野外点"}""")
+        for (n in lengths) run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"点名": "L$n", "描述": "${"长".repeat(n)}"}}""")
+        run(Editing.SAVE_ALL)
+        for ((format, kept) in listOf("shp" to 84, "shp-gbk" to 127)) {
+            val out = said("""{"format": "$format", "layer": "野外点"}""")
+            assertEquals(lengths.count { it > kept }, out.getValue("cut_short").jsonPrimitive.int, format)
+            // As many as really come out shorter than they went in.
+            val read = VectorDataset.open("/vsizip/" + out.getValue("path").jsonPrimitive.content, update = false, wal = false).use { ds ->
+                kotlinx.serialization.json.Json.parseToJsonElement(ds.features(ds.layers.single())).jsonArray.map { it.jsonObject.getValue("properties").jsonObject }
+                    .associate { it.getValue("点名").jsonPrimitive.content to it.getValue("描述").jsonPrimitive.content.length }
+            }
+            for (n in lengths) assertEquals(minOf(n, kept), read["L$n"], "$format of $n")
+        }
+        // Said of the features that go, and only of this format.
+        assertEquals(0, said("""{"format": "shp", "layer": "断层"}""").getValue("cut_short").jsonPrimitive.int)
+        assertTrue("cut_short" !in said("""{"format": "gpkg", "layer": "野外点"}"""))
+    }
+
+    @Test
     fun aLayerGoesOutInEveryFormat() {
         val shp = export("""{"format": "shp", "layer": "野外点"}""")
         assertTrue(shp.name.endsWith(".zip"))

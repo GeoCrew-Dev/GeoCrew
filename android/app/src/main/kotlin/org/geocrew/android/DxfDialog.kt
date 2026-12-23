@@ -91,11 +91,12 @@ internal fun DxfDialog(graph: AppGraph, layers: List<String>, near: Pair<Double,
 
 /**
  * What did not go into an export, from project.export's [output]: features a drawing's CRS cannot take and those with no
- * position, and files of a GeoPackage with photos the phone has not got or that are too big; null when all went.
+ * position, texts longer than a Shapefile takes, and files of a GeoPackage with photos the phone has not got or that are too big; null when all went.
  */
 internal fun leftOutOf(context: Context, output: JsonObject): String? = listOf(
     R.plurals.dxf_not_in_crs to "not_in_crs",
     R.plurals.dxf_no_position to "no_position",
+    R.plurals.export_cut_short to "cut_short",
     R.plurals.export_files_missing to "files_missing",
     R.plurals.export_files_too_big to "files_too_big",
 )
