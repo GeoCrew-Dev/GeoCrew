@@ -14,12 +14,12 @@ import org.geocrew.core.project.Shapes.Xy
  * the best found so far is not measured at all.
  */
 class Nearest(geometries: List<JsonObject?>) {
-    private class Shape(val index: Int, val points: List<Xy>, val lines: List<List<Xy>>, val areas: List<List<List<Xy>>>, val box: Box)
+    private class Shape(val index: Int, val points: List<Xy>, val lines: List<Runs>, val ground: Ground, val box: Box)
 
     private val shapes: List<Shape> = geometries.mapIndexedNotNull { i, g ->
         val box = Shapes.box(g) ?: return@mapIndexedNotNull null
-        val areas = Shapes.areas(g)
-        Shape(i, Shapes.points(g), Shapes.lines(g) + areas.flatten(), areas, box)
+        val ground = Ground(Shapes.areas(g))
+        Shape(i, Shapes.points(g), Shapes.lines(g).map(::Runs) + ground.areas.flatten(), ground, box)
     }
 
     /** How many shapes were measured in full by the last [of]: for a test that the boxes spare the rest. */
@@ -38,7 +38,7 @@ class Nearest(geometries: List<JsonObject?>) {
             if (far[k] > bestDistance) continue
             val s = shapes[k]
             measured++
-            val d = distance(p, s)
+            val d = distance(p, s, bestDistance)
             if (d < bestDistance || d == bestDistance && best != null && s.index < best.index) {
                 best = s
                 bestDistance = d
@@ -47,14 +47,13 @@ class Nearest(geometries: List<JsonObject?>) {
         return best?.let { it.index to bestDistance }
     }
 
-    private fun distance(p: Xy, s: Shape): Double {
-        if (Shapes.inAreas(p, s.areas, s.box)) return 0.0
+    // How far [p] is from [s]; past [best], only that it is farther. As far is told apart: the first of two goes.
+    private fun distance(p: Xy, s: Shape, best: Double): Double {
+        if (s.box.contains(p) && s.ground.holds(p)) return 0.0
         var d = Double.POSITIVE_INFINITY
         for (q in s.points) d = minOf(d, hypot(p.x - q.x, p.y - q.y))
-        for (line in s.lines) {
-            if (line.size == 1) d = minOf(d, hypot(p.x - line[0].x, p.y - line[0].y))
-            for ((a, b) in line.zipWithNext()) d = minOf(d, segment(p, a, b))
-        }
+        val within = Math.nextUp(best)
+        for (line in s.lines) d = minOf(d, line.distance(p, minOf(d, within)))
         return d
     }
 

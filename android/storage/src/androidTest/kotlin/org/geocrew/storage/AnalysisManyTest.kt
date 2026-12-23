@@ -2,6 +2,7 @@ package org.geocrew.storage
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -58,5 +59,51 @@ class AnalysisManyTest : AnalysisBench("analysis-many") {
         }
         assertEquals(expected, got)
         assertEquals(emptyList(), slow)
+    }
+
+    /** Lines and areas of thousands of corners, as contours and geological maps have them, with points all over them. */
+    @Test
+    fun linesAndAreasOfManyCornersAreWorkedThrough() {
+        done(run(Workspace.CREATE, """{"name": "折点多", "language": "zh"}"""))
+        val fields = listOf(Field("名称", FieldType.STRING))
+        fun many(name: String, type: String, n: Int, shape: (Int) -> String) {
+            val rows = (0 until n).map { i -> Json.parseToJsonElement(shape(i)).jsonObject to mapOf("名称" to JsonPrimitive("N$i")) }
+            assertEquals(name, importRows(workspace.current!!, type, "EPSG:4490", fields, rows, name).name)
+        }
+        // A ring that wavers in and out, off the grid.
+        fun wavy(x: Double, y: Double, r: Double, n: Int): String = ring(
+            *DoubleArray(2 * (n + 1)) { k ->
+                val a = 2 * Math.PI * (k / 2 % n) / n
+                val reach = r * (1 + 0.1 * Math.sin(37 * a) + 0.01 * Math.sin(900 * a))
+                if (k % 2 == 0) x + reach * Math.cos(a) else y + reach * Math.sin(a)
+            },
+        )
+        many(POINTS, "POINT", 3000) { i -> point(0.0002 + (i * 37 % 1009) / 1009.0 * 0.0046, 0.0002 + (i * 53 % 1013) / 1013.0 * 0.0046) }
+        // Contours round one top, and others round one a little to the side: each crosses its neighbours only.
+        many(LINES, "LINESTRING", 60) { i -> """{"type": "LineString", "coordinates": ${wavy(0.0025, 0.0025, 0.0003 + i * 0.00003, 1000)}}""" }
+        many(LINES_2, "LINESTRING", 60) { i -> """{"type": "LineString", "coordinates": ${wavy(0.00251, 0.0025, 0.0003 + i * 0.00003, 1000)}}""" }
+        many(AREAS, "POLYGON", 3) { i -> area(wavy(0.0014 + i * 0.0011, 0.0025, 0.0009, 10_000), wavy(0.0014 + i * 0.0011, 0.0025, 0.0003, 3000)) }
+        fun made(id: String, params: String): List<kotlinx.serialization.json.JsonObject> {
+            val from = System.nanoTime()
+            val o = run(id, """{$params}""")
+            val seconds = (System.nanoTime() - from) / 1_000_000_000
+            assertTrue(seconds < 60, "$id took $seconds s; every segment against every other, it is minutes")
+            return features(madeBy(o).single())
+        }
+        val byAreas = """"layer": "$POINTS", "area": "$AREAS""""
+        // Four tools that each look which points lie in the areas say the same.
+        val inside = made(AnalysisActions.CLIP, byAreas).size
+        val outside = made(AnalysisActions.ERASE, byAreas).size
+        assertTrue(inside > 500 && outside > 500, "$inside in, $outside out")
+        assertEquals(3000, inside + outside)
+        assertEquals(inside, made(AnalysisActions.LOCATION_JOIN, "$byAreas, \"matched_only\": true").size)
+        val both = made(AnalysisActions.INTERSECT, byAreas).size
+        assertTrue(both > inside, "the areas overlap: $both")
+        assertEquals(both, made(AnalysisActions.SUMMARIZE, "$byAreas, \"how\": \"area\"").sumOf { value(it, "count")!!.toInt() })
+
+        assertEquals(3000, made(AnalysisActions.SNAP, """"layer": "$POINTS", "other": "$LINES"""").size)
+        val meet = made(AnalysisActions.CROSSINGS, """"layer": "$LINES", "other": "$LINES_2"""")
+        assertTrue(meet.size > 100, "${meet.size}")
+        assertTrue(made(AnalysisActions.LINE_LENGTH, """"layer": "$LINES", "area": "$AREAS"""").all { value(it, "line_m")!!.toDouble() > 1000 })
     }
 }
