@@ -498,6 +498,7 @@ internal fun NewProjectDialog(existing: List<String>, initial: String = "", onDi
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.project_name)) },
                 singleLine = true,
                 isError = name.isNotEmpty() && (problem != null || taken),

@@ -248,6 +248,7 @@ private fun BreaksDialog(raster: RasterInfo, onDismiss: () -> Unit, onDone: (Lis
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.raster_breaks)) },
                     singleLine = true,
                     isError = breaks == null,
@@ -1478,6 +1479,7 @@ private fun RenameFieldDialog(current: String, existing: List<String>, onDismiss
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.field_name)) },
                 singleLine = true,
                 isError = taken,
@@ -1515,6 +1517,7 @@ private fun RenameLayerDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.layer_name)) },
                 singleLine = true,
                 isError = taken || reserved || symbol,
