@@ -77,6 +77,8 @@ class DatumsTest {
         for (as_ in listOf("Beijing_1954_3_Degree_GK_CM_117E", "GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E")) {
             assertFalse(Datums.byWgs84(as_, "GCS_China_Geodetic_Coordinate_System_2000"), as_)
         }
+        for (as_ in listOf("unknown", "WGS 84 / UTM zone 50N", "CGCS2000_3_Degree_GK_CM_117E", null)) assertTrue(Datums.asWgs84(as_), "$as_")
+        for (not in listOf("Hong Kong 1980", "Beijing 1954", "7-parameter Xian 1980 (dx=1, dy=2, dz=3)")) assertFalse(Datums.asWgs84(not), not)
         assertTrue(Datums.byWgs84("Hong_Kong_1980_Grid", "GCS_China_Geodetic_Coordinate_System_2000"))
     }
 }
