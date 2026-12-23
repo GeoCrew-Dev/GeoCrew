@@ -312,6 +312,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         if (entry.kind == "raster") return finish(into, graph.invoke(RasterActions.ADD, buildJsonObject { put("path", entry.path) }), addedText)
         val read = graph.invoke(FileActions.PROBE, buildJsonObject { put("path", entry.path) })
         val layers = ((read as? Outcome.Done)?.output?.jsonObject?.get("layers") as? JsonArray)?.map { it.jsonObject }
+            // A table without geometry, like QGIS's styles in a GeoPackage, is no layer to pick.
+            ?.let { all -> all.filter { (it["geometry"] as? JsonPrimitive)?.contentOrNull != "None" }.ifEmpty { all } }
         when {
             read !is Outcome.Done -> {
                 giveBack()

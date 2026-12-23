@@ -77,13 +77,15 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 if ((read["kind"] as? JsonPrimitive)?.contentOrNull != "vector") return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no vector data")
                 fun text(o: JsonObject, key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
                 val found = (read["layers"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.let { o -> text(o, "name")?.let { it to o } } }.toMap()
-                val there = found.keys.toList()
+                // Tables beside the layers, which have no geometry, like the styles QGIS keeps in a GeoPackage, are not what the
+                // file is imported for: they are only taken when asked for by name, or when there is nothing else.
+                val there = found.filterValues { text(it, "geometry") != "None" }.ifEmpty { found }.keys.toList()
                 // How many links to other KMLs a KMZ has that were not followed.
                 val onWeb = text(read, "links_on_web")?.toIntOrNull() ?: 0
                 val linksLeftOut = text(read, "links_left_out")?.toIntOrNull() ?: 0
                 if (there.isEmpty() && onWeb + linksLeftOut > 0) return ActionResult.Failed(ONLY_LINKS, "${file.name} holds only links to KMLs that are not in it")
                 val wanted = (params["layers"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: there
-                val unknown = wanted - there.toSet()
+                val unknown = wanted - found.keys
                 if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no layer ${unknown.joinToString()}")
                 if (wanted.isEmpty()) return ActionResult.Failed(NOT_VECTOR, "${file.name} has no layers")
                 // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with GBK
@@ -153,6 +155,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                     leftOut += counts.leftOut
                                 }
                             } catch (e: NoCrs) {
+                                // All that was asked for or nothing: what came before it would be left there, with a failure said.
+                                project.takeBack(made)
+                                files.forEach { it.delete() }
                                 return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                             }
                             if (kmz != null && kml != null) {
@@ -162,10 +167,11 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                             }
                         }
                         LongWork.last()
-                    } catch (stopped: LongWork.Stopped) {
-                        project.takeBack(made)
+                    } catch (e: Throwable) {
+                        // Stopped by the user, or gone wrong half-way: nothing of it stays. What went wrong is what is said, not that this did too.
+                        runCatching { project.takeBack(made) }.onFailure(e::addSuppressed)
                         files.forEach { it.delete() }
-                        throw stopped
+                        throw e
                     } finally {
                         open?.second?.close()
                     }

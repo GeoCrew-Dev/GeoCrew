@@ -377,6 +377,37 @@ class ImportActionsTest {
     }
 
     @Test
+    fun tablesBesideTheLayersStayOutAndOneThatCannotComeInLeavesNoneOfTheOthers() {
+        fun one(name: String) = File(outside, "$name.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"名": "$name"}}]}""")
+        }.path
+        val gpkg = File(outside, "成果.gpkg")
+        GeoCrewNative.run(arrayOf("vector", "convert", "--output-format", "GPKG", "--output-layer", "岩性", one("岩性"), gpkg.path))
+        // As QGIS keeps a layer's style in a GeoPackage: a table without geometry.
+        VectorDataset.open(gpkg.path, update = true, wal = false).use { ds ->
+            ds.sql("CREATE TABLE layer_styles (id INTEGER PRIMARY KEY AUTOINCREMENT, f_table_name TEXT, styleQML TEXT)")
+            ds.sql("INSERT INTO layer_styles (f_table_name, styleQML) VALUES ('岩性', '<qgis/>')")
+            ds.sql("INSERT INTO gpkg_contents (table_name, data_type, identifier) VALUES ('layer_styles', 'attributes', 'layer_styles')")
+        }
+        assertEquals(listOf("岩性", "layer_styles"), runBlocking { Probe.inspect(context, gpkg.path) }.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content })
+        val before = layers(run(Workspace.CURRENT)).keys
+        // The one layer in it is named after the file.
+        assertEquals(before + "成果", layers(run(ImportActions.IMPORT, """{"path": ${json(gpkg)}}""")).keys)
+        // Asked for by name, it is said why it cannot come in.
+        assertEquals(ImportActions.NO_CRS, failure(run(ImportActions.IMPORT, """{"path": ${json(gpkg)}, "layers": ["layer_styles"]}""")))
+
+        // Two layers, the second of which does not say where on the earth it is.
+        GeoCrewNative.run(arrayOf("vector", "convert", "--output-format", "GPKG", "--output-layer", "矿区", "--update", one("矿区"), gpkg.path))
+        VectorDataset.open(gpkg.path, update = true, wal = false).use { ds ->
+            ds.sql("UPDATE gpkg_geometry_columns SET srs_id = -1 WHERE table_name = '矿区'")
+            ds.sql("UPDATE gpkg_contents SET srs_id = -1 WHERE table_name = '矿区'")
+        }
+        assertEquals(ImportActions.NO_CRS, failure(run(ImportActions.IMPORT, """{"path": ${json(gpkg)}}""")))
+        assertEquals(before + "成果", layers(run(Workspace.CURRENT)).keys, "neither of the two")
+        assertEquals(before + "成果" + "岩性", layers(run(ImportActions.IMPORT, """{"path": ${json(gpkg)}, "layers": ["岩性"]}""")).keys)
+    }
+
+    @Test
     fun aKmzBringsThePicturesItsPlacemarksShowAndNothingFromOutsideIt() {
         fun picture(format: android.graphics.Bitmap.CompressFormat, color: Int): ByteArray {
             val bitmap = android.graphics.Bitmap.createBitmap(5, 3, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
