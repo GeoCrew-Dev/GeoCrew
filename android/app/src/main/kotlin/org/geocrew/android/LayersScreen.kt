@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.TextFields
@@ -269,11 +270,11 @@ private fun BreaksDialog(raster: RasterInfo, onDismiss: () -> Unit, onDone: (Lis
     )
 }
 
-/** A raster in a line: its format, and its size in pixels. */
-private fun rasterDetail(raster: RasterInfo): String {
+/** A raster in a line: its format, its size in pixels, and [slow] when it is slow to draw zoomed out. */
+private fun rasterDetail(raster: RasterInfo, slow: String): String {
     fun text(key: String) = (raster.info[key] as? JsonPrimitive)?.contentOrNull
     val size = text("width")?.let { w -> text("height")?.let { h -> "$w × $h" } }
-    return listOfNotNull(text("format") ?: text("driver"), size).joinToString(" · ")
+    return listOfNotNull(text("format") ?: text("driver"), size, slow.takeIf { raster.pyramid != null }).joinToString(" · ")
 }
 
 /** A basemap row's name: the labels (cia), or the base of the Tianditu map [kind] (img, vec, ter). */
@@ -337,6 +338,7 @@ fun LayersScreen(
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
     var breaking by remember { mutableStateOf<RasterInfo?>(null) }
+    var speeding by remember { mutableStateOf<RasterInfo?>(null) }
     // Which Tianditu map the base row is: imagery, vector or terrain.
     var kind by remember { mutableStateOf("img") }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
@@ -779,7 +781,7 @@ fun LayersScreen(
                     item(key = "raster:${raster.id}") {
                         LayerRow(
                             title = raster.name,
-                            detail = if (raster.missing) stringResource(R.string.raster_missing) else rasterDetail(raster),
+                            detail = if (raster.missing) stringResource(R.string.raster_missing) else rasterDetail(raster, stringResource(R.string.pyramid_slow)),
                             detailError = raster.missing,
                             visible = raster.visible,
                             onToggle = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("visible", !raster.visible) }) },
@@ -814,6 +816,10 @@ fun LayersScreen(
                                         MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < rasters.size - 1) {
                                             display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at + 1) })
                                         },
+                                    ) + listOfNotNull(
+                                        // Big, with no smaller copies to draw from.
+                                        raster.pyramid?.let { MoreItem(R.string.pyramid_item, Icons.Rounded.Speed) { speeding = raster } },
+                                    ) + listOf(
                                         null,
                                         MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster },
                                     ),
@@ -935,6 +941,9 @@ fun LayersScreen(
                 display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); putJsonArray("breaks") { breaks.forEach { add(it) } } })
             },
         )
+    }
+    speeding?.let { raster ->
+        PyramidDialog(graph, raster, bytes = raster.pyramid ?: 0, onDismiss = { speeding = null }, onMade = { speeding = null; loads++ })
     }
     removing?.let { raster ->
         AppDialog(

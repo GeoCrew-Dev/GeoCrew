@@ -1004,6 +1004,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     put("path", raster.file.path)
                     // A raster whose file has gone (moved, deleted) stays listed, to be found again or taken out.
                     if (!raster.file.exists()) put("missing", true)
+                    // Big, with no smaller copies to draw it from: slow on the map zoomed out ([Pyramids]).
+                    if (Pyramids.wanted(raster.info, raster.file)) put("wants_pyramid", Pyramids.bytes(raster.info))
                     put("visible", raster.display.visible)
                     put("opacity", raster.display.opacity)
                     put("render", raster.render)
