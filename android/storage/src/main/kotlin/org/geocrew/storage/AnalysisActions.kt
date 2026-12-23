@@ -329,7 +329,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
-                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code")).also { estimate = it.estimate }.made
+                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate }.made
                 }
                 EXTRACT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -1073,12 +1073,15 @@ class AnalysisActions(private val workspace: Workspace) {
                 REPROJECT, "Reproject",
                 "Adds a layer: the saved features of [layer] with their positions in CRS [srs] (EPSG:4547, WKT or a PROJ " +
                     "string), heights and values as they were, named [name] (the layer's name and the CRS's code unless given). " +
+                    "[really]: the CRS the positions are really in, when the layer says a wrong one, or as WKT with TOWGS84 for an " +
+                    "old datum whose local seven parameters are known; the layer's own unless given. " +
                     "Features with no position go along; those PROJ cannot take to srs are left out (not_transformed). The result " +
                     "says estimate: true when the layer's CRS or srs is on Beijing 1954, New Beijing or Xian 1980 and the other is " +
                     "not on the same one: PROJ mostly only estimates there, so tell the user. Refused (unknown_crs) for a CRS GDAL " +
                     "does not read and (same_crs) for the layer's own",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},
+                    "really": {"type": "string", "x-crs": true},
                     "srs": {"type": "string", "x-crs": true, "default": "EPSG:4490"},
                     "name": {"type": "string"}}}""",
                 """{"layer": "采样点", "srs": "EPSG:4547", "name": "采样点_高斯114"}""",

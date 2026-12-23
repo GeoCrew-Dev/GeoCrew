@@ -196,6 +196,7 @@
     <string name="crs_recent">Recent</string>
     <string name="crs_common">Common</string>
     <string name="crs_none">Nothing found</string>
+    <string name="crs_as_the_layer_says">As the layer says</string>
     <string name="crs_custom">Custom</string>
     <string name="crs_gauss">Gauss-Krüger with your own central meridian</string>
     <string name="crs_gauss_body">A local system on CGCS2000, with the central meridian you set</string>
@@ -579,6 +580,10 @@
     <plurals name="import_off_map">
         <item quantity="one">%1$d feature is off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
         <item quantity="other">%1$d features are off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
+    </plurals>
+    <plurals name="import_rough">
+        <item quantity="one">%1$d layer is in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map. If you have the local seven parameters, convert it with Change coordinate system under Analysis</item>
+        <item quantity="other">%1$d layers are in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map. If you have the local seven parameters, convert them with Change coordinate system under Analysis</item>
     </plurals>
     <plurals name="import_photos">
         <item quantity="one">%1$d photo came with it</item>
@@ -1534,6 +1539,7 @@
         <item quantity="other">New layers: %1$s and %2$d more</item>
     </plurals>
     <string name="analysis_reproject">Change coordinate system</string>
+    <string name="analysis_param_reproject_really">What it is really in</string>
     <string name="analysis_param_reproject_srs">Into coordinate system</string>
     <string name="tool_failed_same_crs">The layer is in this coordinate system already</string>
     <string name="tool_failed_unknown_crs">This coordinate system can\'t be read</string>
@@ -1545,7 +1551,7 @@
     <string name="tool_left_out_one_limb">only one limb, so no hinge can be found</string>
     <string name="tool_left_out_no_size">it had shrunk to a spot or a line and can\'t be repaired</string>
     <string name="tool_left_out_duplicate">it was the same as one before it</string>
-    <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Use local conversion parameters where you need them exact.</string>
+    <string name="tool_estimate">Converting between Beijing 54 or Xian 80 and other coordinate systems is only an estimate: positions may be tens of metres off. Where you need them exact, choose the entry with your seven parameters under \"What it is really in\" and convert again.</string>
     <string name="analysis_extract">Extract features</string>
     <string name="analysis_param_filter">Features to take</string>
     <string name="analysis_param_fids">Features picked</string>

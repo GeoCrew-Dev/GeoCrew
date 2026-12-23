@@ -1,10 +1,9 @@
 package org.geocrew.storage
 
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Datums
+import org.geocrew.core.project.OwnShifts
 import org.geocrew.core.project.Places
 
 /** A failure: the layer is in that CRS already. */
@@ -23,21 +22,20 @@ data class Reprojected(val made: Made, val estimate: Boolean)
  * PROJ cannot take to [srs] are left out and counted. [Reprojected.estimate]
  * says when the source or the target is on Beijing 1954, New Beijing or
  * Xian 1980 and the other is not on the same one, where PROJ mostly only
- * estimates. Refused ([UnknownCrs]) for a CRS GDAL does not read and
- * ([SameCrs]) for the CRS the layer is in already.
+ * estimates. With [really] the layer's positions are taken to be in that CRS,
+ * whatever the layer says: for a file that says a wrong one, or an old
+ * datum's with a place's seven parameters. Refused ([UnknownCrs]) for a CRS
+ * GDAL does not read and ([SameCrs]) for the CRS the layer is in already.
  */
-fun reprojectLayer(project: Project, layer: String, srs: String, name: String): Reprojected {
+fun reprojectLayer(project: Project, layer: String, srs: String, name: String, really: String? = null): Reprojected {
     val own = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
-    val from = own.srs ?: throw NoCrs("$layer does not say its CRS")
+    val given = really?.trim()?.ifEmpty { null }
+    val from = given ?: own.srs ?: throw NoCrs("$layer does not say its CRS")
     val to = srs.trim()
-    if (Crs.same(from, to)) throw SameCrs("$layer is in $to already")
-    fun nameOf(s: String): String? = (Crs.describe(s)["name"] as? JsonPrimitive)?.contentOrNull
-    val toName = try {
-        nameOf(to)
-    } catch (e: Exception) {
-        throw UnknownCrs("no CRS $to")
-    }
-    val fromName = runCatching { nameOf(from) }.getOrNull()
+    // Told that its positions are in another CRS than it says, it may go into that very one: they stay, and the layer says so.
+    if (Crs.same(from, to) && (given == null || Crs.same(from, own.srs))) throw SameCrs("$layer is in $to already")
+    val toName = Crs.nameOf(to) ?: throw UnknownCrs("no CRS $to")
+    val fromName = Crs.nameOf(from) ?: if (given != null) throw UnknownCrs("no CRS $given") else null
     val store = project.target(layer).store
     val features = savedFeatures(project, layer)
     val fields = store.fields.filter { it.type != FieldType.OTHER }
@@ -48,5 +46,5 @@ fun reprojectLayer(project: Project, layer: String, srs: String, name: String): 
     val rows = kept.map { i -> moved[i] to features[i].properties.filterKeys { it in names } }
     val added = importRows(project, own.geometry?.uppercase() ?: "GEOMETRY", to, fields, rows, name)
     val leftOut = features.size - kept.size
-    return Reprojected(Made(added, leftOut, if (leftOut > 0) ToolResult.NOT_TRANSFORMED else null), Datums.estimate(fromName, toName))
+    return Reprojected(Made(added, leftOut, if (leftOut > 0) ToolResult.NOT_TRANSFORMED else null), Datums.estimate(fromName, toName) && !OwnShifts.has(from) && !OwnShifts.has(to))
 }
