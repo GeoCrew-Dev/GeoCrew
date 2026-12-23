@@ -60,6 +60,8 @@ class DatumsTest {
             assertFalse(Datums.byWgs84(other, other.substringBefore(" /")), "$other: one datum")
         }
         assertFalse(Datums.byWgs84("Hong Kong 1980", "Hong Kong 1980 Grid System"))
+        assertTrue(Datums.byWgs84("Beijing 1954", "Hong Kong 1980"), "Hong Kong's 300 m are known, whatever Beijing 1954's are")
+        assertFalse(Datums.byWgs84("Beijing 1954", "Xian 1980 / Gauss-Kruger CM 117E") || Datums.byWgs84("Xian 1980", "WGS 84"))
         for (as_ in listOf("WGS 84 / UTM zone 50N", "Xian 1980 / Gauss-Kruger CM 117E", "Beijing 1954", zone, null)) {
             assertFalse(Datums.byWgs84(as_, cgcs) || Datums.byWgs84(cgcs, as_), "$as_ stays as it was")
         }
