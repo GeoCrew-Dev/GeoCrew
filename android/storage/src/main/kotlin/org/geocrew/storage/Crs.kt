@@ -68,7 +68,22 @@ object Crs {
         // A datum that comes by estimate only comes as it does onto the map: by CGCS2000.
         fun rough(srs: String) = !OwnShifts.has(srs) && Datums.rough(nameOf(srs)) != null
         val way = listOfNotNull(from, LONGITUDE_LATITUDE.takeIf { rough(from) }, WGS84, LONGITUDE_LATITUDE.takeIf { rough(to) }, to)
-        return way.zipWithNext().fold(xy) { at, (a, b) -> Coordinates.transform(a, b, at) }
+        return way.zipWithNext().fold(xy) { at, (a, b) -> if (a == WGS84) fromWgs84(b, at) else Coordinates.transform(a, b, at) }
+    }
+
+    /**
+     * [xy] in longitude and latitude on WGS 84 as [to] has it, so that it comes back to the same place. PROJ turns a
+     * datum's shifts round with the small angles' signs changed, some millimetres off, and a line would creep each time
+     * one of its corners is moved on the map: what is left when it is taken back is made up for.
+     */
+    private fun fromWgs84(to: String, xy: DoubleArray): DoubleArray {
+        val there = Coordinates.transform(WGS84, to, xy)
+        if (!OwnShifts.has(to) && Datums.asWgs84(nameOf(to))) return there
+        val back = Coordinates.transform(to, WGS84, there)
+        // Farther off than about a metre it is not that: PROJ took another of the datum's shifts for the way back.
+        fun left(i: Int) = (xy[i] - back[i]).takeIf { kotlin.math.abs(it) < 1e-5 } ?: 0.0
+        val again = Coordinates.transform(WGS84, to, DoubleArray(xy.size) { xy[it] + left(it) })
+        return DoubleArray(xy.size) { i -> again[i].takeIf { it.isFinite() } ?: there[i] }
     }
 
     /** [xy] (x0, y0, x1, y1, ...) from [from] to [to]; NaN for a pair PROJ cannot transform. */
