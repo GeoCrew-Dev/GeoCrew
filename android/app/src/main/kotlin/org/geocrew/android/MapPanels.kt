@@ -36,12 +36,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import org.maplibre.android.geometry.LatLng
+
+/** The basemap's credit, readable on a dark basemap and on a light one: white, outlined in black, as a screenshot writes it. */
+@Composable
+internal fun Credit(text: String, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.labelSmall
+    val outline = Stroke(with(LocalDensity.current) { 3.dp.toPx() }, join = StrokeJoin.Round)
+    Box(modifier) {
+        Text(text, style = style.copy(drawStyle = outline), color = Color.Black, modifier = Modifier.clearAndSetSemantics {})
+        Text(text, style = style, color = Color.White)
+    }
+}
 
 /** The map's top row, fixed and opaque: leave, the project's name with whether it has edits to save ([modified]) or syncs, and save. */
 @Composable
