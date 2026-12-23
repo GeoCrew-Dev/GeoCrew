@@ -265,7 +265,7 @@ class Projects(private val root: File, private val journals: File, online: File?
             // Before GDAL reads the counts, so it goes on from the right ones.
             fixFeatureCounts(ds, rows(ds, "SELECT table_name FROM ${ProjectFormat.LAYERS_TABLE}").mapNotNull { it["table_name"] })
             val id = about.getValue("id")!!
-            val project = Project(name, file.parentFile!!, ds, id, readLayers(ds), File(journals, "$id-${pathKey(file)}"))
+            val project = Project(name, file.parentFile!!, ds, id, readLayers(ds), File(journals, journalName(id, file)))
             // Long without the server: team-kept rows go now, not only when it closes (protocol v1 4.9).
             if (online && Keeping.policy(ds)?.leaseOver(System.currentTimeMillis()) == true) project.prune()
             if (snapshot && !online) project.snapshotFailure = runCatching { project.snapshot() }.exceptionOrNull()?.let { it.message ?: it.toString() }
@@ -495,12 +495,12 @@ class Projects(private val root: File, private val journals: File, online: File?
 
         /** The folder in the GeoCrew folder where files other apps open with GeoCrew or share to it are put. */
         const val IMPORTS = "导入"
-    }
 
-    // A copied project folder keeps the project's id; its path tells the copies'
-    // journals apart, so one copy's unsaved edits never turn up in another.
-    private fun pathKey(file: File): String =
-        MessageDigest.getInstance("SHA-256").digest(file.canonicalPath.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        // The journal folder of the project with [id] in [file]. A copied project folder keeps the project's id; its path
+        // tells the copies' journals apart, so one copy's unsaved edits never turn up in another.
+        internal fun journalName(id: String, file: File): String =
+            "$id-" + MessageDigest.getInstance("SHA-256").digest(file.canonicalPath.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+    }
 
 }
 

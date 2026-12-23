@@ -75,6 +75,12 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(OWN_FOLDER, true) }
     }
 
+    /** The projects are in the shared folder now (Relocation): written at once, as what they were copied from goes next. */
+    fun leaveOwnFolder() {
+        ownFolderChosen = false
+        prefs.edit(commit = true) { putBoolean(OWN_FOLDER, false) }
+    }
+
     /** Whether the map keeps north up: two fingers no longer turn it. */
     var rotationLocked by mutableStateOf(prefs.getBoolean(ROTATION_LOCKED, false))
         private set
