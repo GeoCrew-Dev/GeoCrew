@@ -397,24 +397,7 @@ fun MapScreen(
         askLocation = askForLocation,
     )
 
-    fun measure(mode: MeasureMode, points: List<LatLng> = emptyList()) {
-        adding.placing = false
-        draw.drawing = null // one tool at a time
-        measuring.start(mode, points)
-    }
-
-    // A measurement asked for as an action: shown with the measuring tool, as if tapped point by point; its length (m),
-    // area (m²) or azimuth (°), or null while a point is being placed or a shape drawn, which it would throw away.
-    fun measureShown(mode: MeasureMode, points: List<LatLng>): Double? {
-        if (adding.placing || draw.drawing != null) return null
-        measure(mode, points)
-        return when (mode) {
-            MeasureMode.DISTANCE -> lengthOf(points)
-            MeasureMode.AREA -> areaOf(points)
-            MeasureMode.AZIMUTH -> azimuthOf(points[0], points[1])
-            MeasureMode.PICK -> 0.0
-        }
-    }
+    val measures = MapMeasuring(adding, draw, measuring)
 
     // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
     // the screen; each as this screen has it now.
@@ -422,7 +405,7 @@ fun MapScreen(
     val moveTo by rememberUpdatedState({ longitude: Double, latitude: Double, zoom: Double? -> goTo(longitude, latitude, zoom) })
     val turnNorth by rememberUpdatedState({ northUp() })
     val stepTrack by rememberUpdatedState(tracks::step)
-    val measureOnMap by rememberUpdatedState(::measureShown)
+    val measureOnMap by rememberUpdatedState(measures::show)
     DisposableEffect(graph) {
         val control = object : MapControl {
             override suspend fun showAll() = showEverything().join()
@@ -471,15 +454,6 @@ fun MapScreen(
         }
     }
 
-    // A measuring tool, or the same one again to stop it, as from the toolbar.
-    fun measureOrStop(mode: MeasureMode) {
-        if (measuring.mode == mode) {
-            measuring.stop()
-        } else {
-            measure(mode)
-        }
-    }
-
     // Runs a map tool, from the menu or the toolbar.
     fun runTool(tool: MapTool) {
         val projectScope = buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) }
@@ -501,10 +475,10 @@ fun MapScreen(
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
             MapTool.LOCK_ROTATION -> graph.settings.lockRotation(!graph.settings.rotationLocked)
             MapTool.SNAP -> graph.settings.changeSnapping(!graph.settings.snapping)
-            MapTool.MEASURE_DISTANCE -> measureOrStop(MeasureMode.DISTANCE)
-            MapTool.MEASURE_AREA -> measureOrStop(MeasureMode.AREA)
-            MapTool.AZIMUTH -> measureOrStop(MeasureMode.AZIMUTH)
-            MapTool.PICK -> measureOrStop(MeasureMode.PICK)
+            MapTool.MEASURE_DISTANCE -> measures.startOrStop(MeasureMode.DISTANCE)
+            MapTool.MEASURE_AREA -> measures.startOrStop(MeasureMode.AREA)
+            MapTool.AZIMUTH -> measures.startOrStop(MeasureMode.AZIMUTH)
+            MapTool.PICK -> measures.startOrStop(MeasureMode.PICK)
             MapTool.CLINOMETER -> open.clinometer = true
             MapTool.LINEATION -> open.lineation = true
             MapTool.GNSS -> open.satellites = true
