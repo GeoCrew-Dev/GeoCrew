@@ -64,6 +64,7 @@ fun WebLoginDialog(graph: AppGraph, code0: String = "", onDismiss: () -> Unit) {
 
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         icon = { Icon(Icons.Rounded.Computer, null) },
         title = { Text(stringResource(R.string.web_login_title)) },
         confirmButton = {

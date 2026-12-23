@@ -318,6 +318,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
 
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
         title = { Text(stringResource(R.string.map_ai)) },
         text = {

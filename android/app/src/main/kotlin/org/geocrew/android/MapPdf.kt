@@ -299,6 +299,7 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
     val rules = layers.flatMap { styleOf(it, Color.Black).rules.orEmpty() }.distinct().map { it to ruleText(it) }.toMap()
     AppDialog(
         onDismissRequest = { if (making == null) onDismiss() },
+        twoPane = true,
         title = { Text(stringResource(R.string.tool_pdf)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

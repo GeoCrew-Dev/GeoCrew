@@ -996,6 +996,7 @@ private fun BoundsDialog(start: List<String>, ramp: List<Color>, onDismiss: () -
     val made = manualRanges(texts, ramp)
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         title = { Text(stringResource(R.string.style_bounds_title)) },
         confirmButton = { TextButton(enabled = made != null, onClick = { made?.let(onDone) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -1041,6 +1042,7 @@ private fun RuleDialog(rule: StyleRule?, fields: List<FormField>, onDismiss: () 
     val where = state.result
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         title = { Text(stringResource(if (rule == null) R.string.style_rule_add else R.string.style_rule_change)) },
         confirmButton = { TextButton(enabled = where != null, onClick = { where?.let { onDone(it, name.trim().ifEmpty { null }) } }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

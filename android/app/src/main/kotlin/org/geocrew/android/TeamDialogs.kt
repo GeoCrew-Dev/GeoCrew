@@ -278,6 +278,7 @@ fun LeaseDialog(days: Int, onDismiss: () -> Unit, onSet: ((Int) -> Unit)?) {
     val value = typed.trim().toIntOrNull()?.takeIf { it in 0..365 }
     AppDialog(
         onDismissRequest = onDismiss,
+        twoPane = true,
         icon = { Icon(Icons.Rounded.Timer, null) },
         title = { Text(stringResource(R.string.team_lease_title)) },
         text = {
