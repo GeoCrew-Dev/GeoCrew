@@ -11,11 +11,14 @@ import kotlin.math.hypot
 object Cuts {
     private const val EPSILON = 1e-9
 
-    /**
-     * A cut nearer than this many metres to an end or to the cut before is none. A point laid on a line's end in a layer
-     * of another CRS comes out some millionths of a metre off it, and the line would lose a piece nobody can see.
-     */
+    /** A cut nearer than this many metres to an end or to the cut before is none: the line would lose a piece nobody can see. */
     const val LEAST = 1e-4
+
+    /**
+     * As [LEAST], for cuts at points of another layer: one laid on a line's end comes out some millionths of a metre off
+     * it from another CRS, and some millimetres from another datum, whose shifts PROJ does not turn back exactly.
+     */
+    const val LEAST_AT_POINTS = 0.01
 
     /** The length of [metric], summed segment by segment. */
     fun length(metric: List<DoubleArray>): Double {
@@ -30,17 +33,17 @@ object Cuts {
 
     /**
      * [own] cut at each of [distances] metres along [metric] (any order;
-     * those at or past the ends, and repeats, all to within [LEAST], are no
-     * cut); a cut on a vertex cuts there. Pieces of no length are left out. A line whose [metric]
-     * does not match it position for position stays whole.
+     * those at or past the ends, and repeats, all to within [least], are no
+     * cut); a cut on a vertex cuts there. Pieces of no length are left out. A
+     * line whose [metric] does not match it position for position stays whole.
      */
-    fun at(own: List<DoubleArray>, metric: List<DoubleArray>, distances: List<Double>): List<List<DoubleArray>> {
+    fun at(own: List<DoubleArray>, metric: List<DoubleArray>, distances: List<Double>, least: Double = LEAST): List<List<DoubleArray>> {
         if (own.size < 2 || own.size != metric.size) return listOf(own).filter { it.size >= 2 }
         val cum = DoubleArray(own.size)
         for (i in 1 until own.size) cum[i] = cum[i - 1] + hypot(metric[i][0] - metric[i - 1][0], metric[i][1] - metric[i - 1][1])
         val total = cum.last()
         val cuts = ArrayList<Double>()
-        for (d in distances.filter { it.isFinite() && it > LEAST && it < total - LEAST }.sorted()) if (cuts.isEmpty() || d - cuts.last() > LEAST) cuts += d
+        for (d in distances.filter { it.isFinite() && it > least && it < total - least }.sorted()) if (cuts.isEmpty() || d - cuts.last() > least) cuts += d
         val pieces = ArrayList<List<DoubleArray>>()
         var piece = mutableListOf(own[0])
         var c = 0
@@ -48,8 +51,8 @@ object Cuts {
             while (c < cuts.size && cuts[c] <= cum[i + 1]) {
                 val segment = cum[i + 1] - cum[i]
                 val p = when {
-                    segment <= 0 || cum[i + 1] - cuts[c] <= LEAST -> own[i + 1]
-                    cuts[c] - cum[i] <= LEAST -> own[i]
+                    segment <= 0 || cum[i + 1] - cuts[c] <= least -> own[i + 1]
+                    cuts[c] - cum[i] <= least -> own[i]
                     else -> lerp(own[i], own[i + 1], (cuts[c] - cum[i]) / segment)
                 }
                 if (!same(piece.last(), p)) piece.add(p)

@@ -41,6 +41,8 @@ class CutsTest {
         }
         // Two millimetres are a piece still.
         assertEquals(3, Cuts.at(own, metric, listOf(0.002, 4.0)).size)
+        // But not where they come from points of another datum, millimetres off.
+        assertEquals(expected, plain(Cuts.at(own, metric, listOf(0.002, 3.996, 4.003, 6.995), Cuts.LEAST_AT_POINTS)))
     }
 
     @Test
