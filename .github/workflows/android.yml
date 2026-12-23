@@ -38,11 +38,16 @@ jobs:
           name: geocrew-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
 
-  # Tests that need the native library, on an emulator (ADR 0016), as GeoCrew-Native does.
+  # Tests that need the native library, on an emulator (ADR 0016), as GeoCrew-Native does: on the oldest Android the app
+  # runs on, and on the one of the phone it is used on, whose own code differs (zips with Chinese names, for one).
   device:
-    name: instrumented tests (API 31)
+    name: instrumented tests (API ${{ matrix.api-level }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [31, 36]
     defaults:
       run:
         working-directory: android
@@ -65,7 +70,7 @@ jobs:
       - name: Run the instrumented tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 31
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           disable-animations: true
