@@ -45,7 +45,13 @@ class ZipReader(val file: File) : Closeable {
             val unsaid = found.filter { it.said == null }.map { it.raw }
             val charset = (if (Gbk.likely(unsaid.asSequence())) Gbk.CHARSET else Charsets.UTF_8).takeIf { c -> unsaid.all { Gbk.decoded(it, c) != null } }
             namesRead = charset != null
-            for (e in found) e.name = e.said ?: String(e.raw, charset ?: Charsets.UTF_8)
+            for (e in found) {
+                // In nothing they all are in, each is read on its own.
+                val own = charset ?: if (Gbk.likely(sequenceOf(e.raw))) Gbk.CHARSET else Charsets.UTF_8
+                val read = e.said ?: Gbk.decoded(e.raw, own)
+                e.nameRead = read != null
+                e.name = read ?: String(e.raw, own)
+            }
             entries = found
         } catch (e: Throwable) {
             source.close()
@@ -76,6 +82,10 @@ class ZipReader(val file: File) : Closeable {
     ) {
         /** Its name: as the zip says, or read as UTF-8 or GBK, whichever all of the zip's names are in. */
         var name: String = ""
+            internal set
+
+        /** Whether [name] is what it is called, not made of bytes that are in no encoding known here. */
+        var nameRead: Boolean = true
             internal set
 
         val isDirectory: Boolean get() = name.endsWith("/")
@@ -150,9 +160,9 @@ class ZipReader(val file: File) : Closeable {
         return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     }
 
-    private class Directory(val bytes: ByteBuffer, val before: Long)
+    private class Directory(val bytes: ByteBuffer, val before: Long, val holds: (Int) -> Boolean)
 
-    // The list of what the zip holds, which is near its end, and how many bytes come before the zip proper.
+    // The list of what the zip holds, which is near its end, how many bytes come before the zip proper, and whether a number of entries is the one it says.
     private fun directory(): Directory {
         val length = source.length()
         val tail = minOf(length, (END + 0xFFFF).toLong()).toInt()
@@ -164,6 +174,9 @@ class ZipReader(val file: File) : Closeable {
         var size = last.int(at + 12)
         var from = last.int(at + 16)
         var until = end
+        // Of more than fit in two bytes, some software writes what is left over.
+        val few = last.short(at + 10)
+        var holds = { n: Int -> n and 0xFFFF == few }
         if ((size == MAX || from == MAX || last.short(at + 10) == 0xFFFF) && end >= LOCATOR) {
             val locator = bytes(end - LOCATOR, LOCATOR)
             if (locator.getInt(0) == LOCATOR_SIGNATURE) {
@@ -174,11 +187,13 @@ class ZipReader(val file: File) : Closeable {
                 size = about.getLong(40)
                 from = about.getLong(48)
                 until = wide
+                val many = about.getLong(32)
+                holds = { n -> n.toLong() == many }
             }
         }
         val start = until - size
         if (size !in 0..Int.MAX_VALUE || from < 0 || start < from) throw ZipException("${file.name} says its list is where it cannot be")
-        return Directory(bytes(start, size.toInt()), start - from)
+        return Directory(bytes(start, size.toInt()), start - from, holds)
     }
 
     private fun parse(directory: Directory): List<Entry> {
@@ -226,7 +241,8 @@ class ZipReader(val file: File) : Closeable {
             found += Entry(raw, said, size, changed, packed, b.short(at + 10), where + directory.before, flags and ENCRYPTED != 0)
             at = next
         }
-        if (at < b.capacity() && found.isEmpty()) throw ZipException("${file.name} has no list of what it holds")
+        // Damaged, it would seem to hold less than it does.
+        if (!directory.holds(found.size)) throw ZipException("${file.name} does not list as much as it says it holds")
         return found
     }
 
