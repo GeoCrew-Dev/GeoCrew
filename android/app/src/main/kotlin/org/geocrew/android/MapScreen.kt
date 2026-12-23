@@ -446,7 +446,7 @@ fun MapScreen(
         }
         when (val outcome = graph.invoke(Workspace.EXPORT, params)) {
             is Outcome.Done -> {
-                open.leftOut = leftOutOfDrawing(context, outcome.output.jsonObject)
+                open.leftOut = leftOutOf(context, outcome.output.jsonObject)
                 open.lostInGbk = unencodableOf(outcome.output.jsonObject)
                 open.exported = File(outcome.output.jsonObject.getValue("path").jsonPrimitive.content)
             }

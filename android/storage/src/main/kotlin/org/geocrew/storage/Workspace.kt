@@ -240,7 +240,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         },
         WorkspaceAction(
             EXPORT, "Export project",
-            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage, Shapefile (zip; shp-gbk has its text in GBK, " +
+            "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage (gpkg-photos has the photos and other files in it, and says how many the phone has not got, files_missing, or are too big, files_too_big), Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples), " +
                 "KML, KMZ with the photos, GeoJSON, CSV, Excel, GPX (points and lines) or DXF; a project's layers in a format of one layer go in a zip. " +
                 "With one_file, a project's DXF is one drawing instead, a layer in it for each of the project's, in the CRS srs: that is needed when " +
@@ -305,7 +305,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
             val cut = { c: Project -> if (keep != null) c.keepOnly(keep) }
             val file = try {
-                if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ, block = write)
+                if (keep == null && !projects.isOnline(project.name)) write(project) else projects.copied(project, cut, files = format == ExportFormat.KMZ || format == ExportFormat.GPKG_PHOTOS, block = write)
             } catch (e: Exports.NothingDrawn) {
                 return@WorkspaceAction ActionResult.Failed(if (e.lost > 0) NONE_IN_CRS else NO_POSITION, e.message ?: "nothing to draw")
             }
@@ -320,6 +320,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     lost?.let { l ->
                         put("unencodable", l.count)
                         putJsonArray("unencodable_examples") { l.examples.forEach { add(it) } }
+                    }
+                    exports.unpacked?.let { u ->
+                        put("files_missing", u.missing)
+                        put("files_too_big", u.tooBig)
                     }
                 },
             )

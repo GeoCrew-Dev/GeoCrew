@@ -1067,7 +1067,7 @@ fun LayersScreen(
                     val done = graph.invoke(Workspace.EXPORT, params)
                     if (done is Outcome.Done) {
                         lostInGbk = unencodableOf(done.output.jsonObject)
-                        leftOut = leftOutOfDrawing(context, done.output.jsonObject)
+                        leftOut = leftOutOf(context, done.output.jsonObject)
                         exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
                     } else {
                         failure = texts.of(done)

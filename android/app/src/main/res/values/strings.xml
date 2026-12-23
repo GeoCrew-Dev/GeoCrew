@@ -728,6 +728,14 @@
         <item quantity="one">%1$d feature has no position and was left out</item>
         <item quantity="other">%1$d features have no position and were left out</item>
     </plurals>
+    <plurals name="export_files_missing">
+        <item quantity="one">%1$d attachment was not packed, as its original is not on this phone. If it has a thumbnail, that was packed instead.</item>
+        <item quantity="other">%1$d attachments were not packed, as their originals are not on this phone. Those with a thumbnail have that packed instead.</item>
+    </plurals>
+    <plurals name="export_files_too_big">
+        <item quantity="one">%1$d attachment is over 64 MB and was not packed. If it has a thumbnail, that was packed instead.</item>
+        <item quantity="other">%1$d attachments are over 64 MB and were not packed. Those with a thumbnail have that packed instead.</item>
+    </plurals>
     <plurals name="export_picked_title">
         <item quantity="one">Export the %d feature picked</item>
         <item quantity="other">Export the %d features picked</item>
@@ -736,6 +744,7 @@
     <string name="format_gpkg" translatable="false">GeoPackage</string>
     <string name="format_shp" translatable="false">Shapefile</string>
     <string name="format_shp_gbk">Shapefile (GBK, for older Chinese software)</string>
+    <string name="format_gpkg_photos">GeoPackage with photos</string>
     <string name="format_geojson" translatable="false">GeoJSON</string>
     <string name="format_csv" translatable="false">CSV</string>
     <string name="format_xlsx" translatable="false">Excel</string>
