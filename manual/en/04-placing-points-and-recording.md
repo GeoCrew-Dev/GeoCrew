@@ -69,7 +69,7 @@ From top to bottom:
    - Longitude and latitude can be filled in as degrees, minutes and seconds, for example `114°18′18.5″` or `114 18 18.5`, or only to minutes, for example `114°18.308′`. They may start or end with `E`, `N`, 东, 北, 东经 or 北纬 (chapter 3, "Going to a coordinate"). Minutes and seconds must be below 60, and only the last part can have decimals.
 2. **Values**: the layer's fields.
 3. **Photos and files**: see below.
-4. At the bottom are **Move to another layer** and the delete button (**Delete point**).
+4. At the bottom are **Go here** (see "Going to a point" in chapter 3), **Move to another layer** and the delete button (**Delete point**).
 
 When you are done, tap **Save** (the tick) at the top right. Fields you did not change are left alone. Tap **Close** at the top left to drop what you changed this time.
 

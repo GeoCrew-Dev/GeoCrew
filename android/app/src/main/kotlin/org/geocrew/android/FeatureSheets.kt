@@ -14,7 +14,8 @@ import org.geocrew.storage.Crs
 /**
  * What adding a feature to the map or working on one opens: the layer it goes
  * into, a new one, the form of a new feature or of the one tapped, the move to
- * another layer, sending it to the chat. [formCrs] are the layers' own CRSs,
+ * another layer, sending it to the chat, the way there ([onGuide] leads the
+ * user on the map of [project]). [formCrs] are the layers' own CRSs,
  * [near] where the map looks, in degrees.
  */
 @Composable
@@ -32,6 +33,8 @@ internal fun FeatureSheets(
     formCrs: Map<String, FormCrs>,
     near: Pair<Double, Double>?,
     locate: suspend () -> Fix?,
+    project: String,
+    onGuide: (Guide) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val existing = data.layers.mapNotNull { it.text("name") }
@@ -112,7 +115,17 @@ internal fun FeatureSheets(
             startKind = graph.settings.addKind,
         )
     }
-    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate)
+    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide)
+    form.wayTo?.let { guide ->
+        WayDialog(
+            guide,
+            onWalk = {
+                form.wayTo = null
+                onGuide(guide)
+            },
+            onDismiss = { form.wayTo = null },
+        )
+    }
     form.sendingToChat?.let { (layer, fid, title) ->
         // Read here, not from the context in the callback, so a change of language shows (lint).
         val sent = stringResource(R.string.chat_feature_sent)
@@ -136,6 +149,8 @@ private fun FeatureForms(
     adds: MapAdding,
     formCrs: Map<String, FormCrs>,
     locate: suspend () -> Fix?,
+    project: String,
+    onGuide: (Guide) -> Unit,
 ) {
     val context = LocalContext.current
     val syncFailures = syncTexts()
@@ -226,6 +241,14 @@ private fun FeatureForms(
                     }
                 } else {
                     null
+                },
+                onWay = coordinatesOf(feature)?.let { (longitude, latitude) ->
+                    {
+                        form.selected = null
+                        val guide = Guide(project, name ?: title, longitude, latitude)
+                        // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
+                        if (team.online) onGuide(guide) else form.wayTo = guide
+                    }
                 },
                 onReshape = reshapeVertices(feature)?.let { (area, vertices) ->
                     {

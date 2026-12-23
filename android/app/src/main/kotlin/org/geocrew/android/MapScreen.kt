@@ -399,6 +399,14 @@ fun MapScreen(
 
     val measures = MapMeasuring(adding, draw, measuring)
 
+    // Leads the user to a place; the phone's position is asked for when the map may not have it yet.
+    val guide = graph.guide?.takeIf { it.project == project }
+    fun leadTo(to: Guide) {
+        graph.guide = to
+        if (!mayLocate(context)) askForLocation()
+    }
+    GuideLine(mapView, shown.styleLoads, guide, phone)
+
     // The same view tools, track steps and measuring as actions (ADR 0010), for the AI assistant and plugins, while this map is on
     // the screen; each as this screen has it now.
     val showEverything by rememberUpdatedState({ showAll() })
@@ -406,6 +414,7 @@ fun MapScreen(
     val turnNorth by rememberUpdatedState({ northUp() })
     val stepTrack by rememberUpdatedState(tracks::step)
     val measureOnMap by rememberUpdatedState(measures::show)
+    val leadOnMap by rememberUpdatedState(::leadTo)
     DisposableEffect(graph) {
         val control = object : MapControl {
             override suspend fun showAll() = showEverything().join()
@@ -418,6 +427,9 @@ fun MapScreen(
 
             override suspend fun measure(mode: MeasureMode, points: List<Pair<Double, Double>>): Double? =
                 withContext(Dispatchers.Main) { measureOnMap(mode, points.map { (longitude, latitude) -> LatLng(latitude, longitude) }) }
+
+            override suspend fun guide(longitude: Double, latitude: Double, name: String) =
+                withContext(Dispatchers.Main) { leadOnMap(Guide(project, name, longitude, latitude)) }
         }
         graph.mapActions.map = control
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
@@ -581,6 +593,13 @@ fun MapScreen(
                     onFinishTrack = tracks::finish,
                     onDiscardTrack = { saving.discarding = true },
                 )
+                if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
+                    GuidePanel(
+                        guide, phone, heading,
+                        modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
+                        onStop = { graph.guide = null },
+                    )
+                }
             }
 
             Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
@@ -635,6 +654,8 @@ fun MapScreen(
         formCrs = formCrs,
         near = shown.center?.let { it.longitude to it.latitude },
         locate = locate,
+        project = project,
+        onGuide = ::leadTo,
     )
     MeterSheets(open)
     TrackSheets(

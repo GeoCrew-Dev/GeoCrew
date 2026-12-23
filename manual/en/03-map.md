@@ -102,6 +102,19 @@ Right after location is turned on it takes a while, and the page says **Listenin
 
 (Later: external RTK receivers.)
 
+### Going to a point
+
+To walk back to a point you placed before, or to one marked at the desk:
+
+1. Tap the point on the map to open its form, and tap **Go here**.
+2. Choose how to go:
+   - **On foot, led on the map**: a dotted line joins your position to the point, with how far it is, which way to go and the azimuth. The arrow turns with the phone: when it points straight up, you are facing the point.
+   - **By car, with Amap (Gaode)** or **By car, with Baidu Maps**: opens the map app on your phone with the destination filled in. GeoCrew hands over true coordinates, and the app converts them itself.
+3. When you arrive it says **You're there**. While the position is still rough it says **It's close by; the position isn't exact enough yet**; wait for the error to shrink before you search.
+4. Tap the cross on the right to stop.
+
+It points in a straight line and doesn't know about rivers, cliffs or walls, so watch your way. On a phone without a compass the arrow is drawn as on a map with north up. In a team project kept inside the app (such as a confidential one), only walking is offered: its coordinates aren't handed to other map apps.
+
 ## Going to coordinates
 
 1. In the **Menu**, tap **Map** → **Go to coordinates**.
