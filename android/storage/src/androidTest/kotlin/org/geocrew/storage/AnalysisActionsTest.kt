@@ -846,6 +846,15 @@ class AnalysisActionsTest {
         assertEquals("改对的", put.getValue(ToolResult.LAYER).jsonPrimitive.content)
         assertEquals(500000.0 to 3320000.0, positions(features("改对的").single()).single())
         assertEquals("EPSG:4547", workspace.current!!.layers.first { it.name == "改对的" }.srs)
+        // Metres in a layer that says it is in degrees: off the earth till told what they are, then on the central meridian at 30° N, as above.
+        importRows(
+            workspace.current!!, "POINT", "EPSG:4490", emptyList(),
+            listOf(Json.parseToJsonElement("""{"type": "Point", "coordinates": [500000.0, 3320113.398]}""").jsonObject to emptyMap()), "填错的",
+        )
+        output(run(AnalysisActions.REPROJECT, """{"layer": "填错的", "really": "EPSG:4547", "srs": "EPSG:4490", "name": "放对的"}"""))
+        val (x, y) = positions(features("放对的").single()).single()
+        assertEquals(114.0, x, 1e-7)
+        assertEquals(30.0, y, 1e-7)
         assertEquals(AnalysisActions.UNKNOWN_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "旧图", "really": "EPSG:99999999", "srs": "EPSG:4490"}""")))
 
         assertEquals(AnalysisActions.SAME_CRS, failure(run(AnalysisActions.REPROJECT, """{"layer": "采样点", "srs": "EPSG:4490"}""")))
