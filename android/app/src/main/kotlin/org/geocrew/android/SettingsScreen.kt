@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
@@ -74,6 +75,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val context = LocalContext.current
     val settings = graph.settings
     var askKey by remember { mutableStateOf(false) }
+    var relocating by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
@@ -244,6 +246,18 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     leadingContent = { Icon(Icons.Rounded.Folder, null) },
                 )
             }
+            if (graph.inOwnFolder) {
+                item {
+                    ListItem(
+                        colors = clear,
+                        headlineContent = { Text(stringResource(R.string.relocate_item)) },
+                        supportingContent = { Text(stringResource(if (graph.hasAllFilesAccess) R.string.relocate_item_body else R.string.relocate_item_permission)) },
+                        leadingContent = { Icon(Icons.Rounded.DriveFileMove, null) },
+                        // Without the permission there is nowhere to move them: it is given on that page.
+                        modifier = Modifier.clickable { if (graph.hasAllFilesAccess) relocating = true else onPermissions() },
+                    )
+                }
+            }
             item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             item {
                 ListItem(
@@ -263,6 +277,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             }
         }
     }
+
+    if (relocating) RelocateDialog(graph) { relocating = false }
 
     if (askSnap) {
         AppDialog(

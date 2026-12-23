@@ -101,6 +101,24 @@
     <string name="key_invalid">A key is 32 digits and letters a–f</string>
     <string name="settings_storage">Storage</string>
     <string name="settings_projects_folder">Projects folder</string>
+    <string name="relocate_item">Move to the GeoCrew folder on the phone</string>
+    <string name="relocate_item_body">Projects are inside the app now and are deleted when GeoCrew is uninstalled. Once moved they stay, and a computer or file manager can reach them</string>
+    <string name="relocate_item_permission">Projects are inside the app now and are deleted when GeoCrew is uninstalled. To move them, allow Files first</string>
+    <string name="relocate_body">All projects, exports and imported files move there, with edits not saved yet. Where a name is taken there, the one that moves gets a number and the other stays as it is. With many photos it takes a while; GeoCrew has to be opened again afterwards.</string>
+    <string name="relocate_start">Move</string>
+    <string name="relocate_moving">Moving…</string>
+    <string name="relocate_progress">Moving file %1$d of %2$d</string>
+    <string name="relocate_too_late">It is finishing and can\'t be stopped. It will be done in a moment</string>
+    <plurals name="relocate_done">
+        <item quantity="one">Done: %1$d project is in the GeoCrew folder on the phone. Open GeoCrew again to go on.</item>
+        <item quantity="other">Done: %1$d projects are in the GeoCrew folder on the phone. Open GeoCrew again to go on.</item>
+    </plurals>
+    <string name="relocate_start_anew">Open again</string>
+    <string name="relocate_track">A track hasn\'t ended yet. End or discard it first</string>
+    <string name="relocate_server">This phone is a team\'s server right now. Stop it first</string>
+    <string name="relocate_project_open">A project is open. Close it first</string>
+    <string name="relocate_no_space">Too little space left on the phone: a whole copy is kept while moving. Free some space and try again</string>
+    <string name="relocate_not_written">A file could not be copied, so nothing moved and the projects are where they were. Try again</string>
 
     <!-- About -->
     <string name="about">About</string>

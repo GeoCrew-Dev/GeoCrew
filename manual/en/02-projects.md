@@ -7,7 +7,7 @@ A project is all the data of one piece of field work: layers, points, lines and 
 ## Where projects are kept
 
 - With the **Files** permission allowed: projects are kept in the `GeoCrew` folder in the phone's storage, one folder per project. Uninstalling GeoCrew does not delete them, and a computer connected to the phone can copy them off.
-- Without **Files**: projects are kept inside the app. They are deleted when GeoCrew is uninstalled, and other apps cannot open them. If you tapped **Skip** the first time you opened GeoCrew, they stay inside the app even if you allow Files later; see chapter 1.
+- Without **Files**: projects are kept inside the app. They are deleted when GeoCrew is uninstalled, and other apps cannot open them. If you tapped **Skip** the first time you opened GeoCrew, they stay inside the app until you allow Files and tap **Move to the GeoCrew folder on the phone** in **Settings**; see chapter 1.
 
 On the home screen, tap **Settings**: **Projects folder** in the **Storage** section says where they are now.
 

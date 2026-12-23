@@ -92,6 +92,23 @@
     <string name="key_invalid">Key 是 32 位的数字和字母 a–f</string>
     <string name="settings_storage">存储</string>
     <string name="settings_projects_folder">工程文件夹</string>
+    <string name="relocate_item">搬到手机存储的 GeoCrew 文件夹</string>
+    <string name="relocate_item_body">现在工程放在应用内，卸载同勘会一起删除。搬过去以后卸载也不会删，电脑和文件管理器都能直接拿到</string>
+    <string name="relocate_item_permission">现在工程放在应用内，卸载同勘会一起删除。要搬过去，先授权「文件」</string>
+    <string name="relocate_body">所有工程、导出和导入的文件都搬过去，没保存的修改也跟着。那边已经有同名的，搬过去的加编号，原来的不动。照片多时要等一会儿，搬完要重新打开同勘。</string>
+    <string name="relocate_start">搬过去</string>
+    <string name="relocate_moving">正在搬…</string>
+    <string name="relocate_progress">正在搬第 %1$d 个文件，共 %2$d 个</string>
+    <string name="relocate_too_late">已经在收尾，停不下来，马上就好</string>
+    <plurals name="relocate_done">
+        <item quantity="other">搬好了，%1$d 个工程都在手机存储的 GeoCrew 文件夹里。重新打开同勘就能接着用。</item>
+    </plurals>
+    <string name="relocate_start_anew">重新打开</string>
+    <string name="relocate_track">轨迹还没结束。先结束或丢弃，再来搬</string>
+    <string name="relocate_server">这台手机正在给团队当服务器。先停下，再来搬</string>
+    <string name="relocate_project_open">有工程正开着。先关闭工程，再来搬</string>
+    <string name="relocate_no_space">手机剩下的空间不够：搬的时候要先存下一整份。腾出空间再试</string>
+    <string name="relocate_not_written">有文件没能存过去，这次没有搬，工程还在原来的地方。再试一次</string>
 
     <!-- 关于 -->
     <string name="about">关于</string>
