@@ -608,6 +608,11 @@ class WorkspaceTest {
         val (x, y) = moved("EPSG:4547", "EPSG:4490", e, n)
         assertEquals(lon, x, 5e-5)
         assertEquals(lat, y, 5e-5)
+        // To and from a datum known by estimate only, the 300 m stay in: as by way of CGCS2000.
+        val (bx, by) = moved("EPSG:2326", "EPSG:4214", 836694.05, 819069.80)
+        assertEquals(lon, bx, 5e-5)
+        assertEquals(lat, by, 5e-5)
+        assertEquals(836694.05, moved("EPSG:4214", "EPSG:2326", bx, by)[0], 0.01)
         // What was right before is as it was: WGS 84's own, and the datums that convert by estimate only.
         for (from in listOf("EPSG:4326", "EPSG:4214")) {
             val (lon1, lat1) = moved(from, "EPSG:4490", 117.0, 40.0)
