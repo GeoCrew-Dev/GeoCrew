@@ -1,6 +1,7 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,9 +16,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.Action
 import org.geocrew.core.action.ActionResult
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.action.Aside
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.project.LongWork
 
 /**
  * Rasters under the open project's layers (GeoTIFF and the like, ADR 0006):
@@ -25,9 +28,17 @@ import org.geocrew.core.action.Stability
  * file is probed in a process of its own before it is added ([probe], ADR
  * 0003), and refused unless it is a raster that knows where it is. The AI,
  * plugins and MCP only add files in the GeoCrew folder ([geocrew], ADR 0011).
+ * Making a big raster's pyramid ([Pyramids]) takes minutes: the registry's
+ * lock is let go meanwhile ([aside]), and it can be stopped ([LongWork]).
  * Each action gives the project as project.current describes it.
  */
-class RasterActions(private val workspace: Workspace, private val geocrew: File, private val probe: suspend (File) -> JsonObject) {
+class RasterActions(
+    private val workspace: Workspace,
+    private val geocrew: File,
+    private val aside: Aside = Aside.DIRECT,
+    private val freeSpace: (File) -> Long = { it.usableSpace },
+    private val probe: suspend (File) -> JsonObject,
+) {
     val actions: List<Action> = listOf(
         RasterAction(
             ADD, "Add raster",
@@ -63,15 +74,27 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             val raster = project.rasters.firstOrNull { it.name == name } ?: return@RasterAction ActionResult.Failed(NOT_FOUND, "there is no raster $name")
             val file = raster.file
             if (!file.exists()) return@RasterAction ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
+            // The pyramid the app made of the file that was here before shows that one: it goes before the file is read, and one
+            // from elsewhere stays.
+            val before = raster.info
+            val another = before.text(FILE_VERSION).let { it != null && it != fileVersion(file) }
+            if (another) Pyramids.forget(before, file)
             val info = try {
                 probe(file)
             } catch (e: Exception) {
                 return@RasterAction ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
             }
             refusal(info, file)?.let { return@RasterAction it }
-            project.setRasterInfo(name, withRange(withVersion(info, file), file))
+            val pyramid = if (another) JsonObject(emptyMap()) else JsonObject(before.filterKeys { it == Pyramids.MADE })
+            project.setRasterInfo(name, JsonObject(withRange(withVersion(info, file), file) + pyramid))
             ActionResult.Done(workspace.about())
         },
+        RasterAction(
+            PYRAMID, "Make a raster's pyramid",
+            "Makes smaller copies of raster [name] (GDAL overviews), so the map is quick to draw a big one zoomed out: a file of its own beside " +
+                "the raster, named after it with .ovr; the raster's file is only read. Takes minutes for a big one. Does nothing when there is one already",
+            Risk.EDIT, NAME_PARAMS, """{"name": "影像"}""",
+        ) { caller, p -> pyramid(caller, p.text("name").orEmpty()) },
         RasterAction(
             DISPLAY, "Raster display",
             "Shows or hides raster [name] of the open project, sets its opacity (0 to 1) and, for a single band such as a DEM, how it is " +
@@ -112,6 +135,40 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
             ActionResult.Done(workspace.about())
         },
     )
+
+    private fun pyramid(caller: Caller, name: String): ActionResult {
+        val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
+        val raster = project.rasters.firstOrNull { it.name == name } ?: return ActionResult.Failed(NOT_FOUND, "there is no raster $name")
+        val file = raster.file.canonicalFile
+        if (caller != Caller.USER && !within(file, geocrew.canonicalFile)) return ActionResult.Failed(OUTSIDE, "${file.path} is outside ${geocrew.path}")
+        if (!file.exists()) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
+        val pyramid = Pyramids.fileOf(file)
+        if (pyramid.exists()) return ActionResult.Done(workspace.about())
+        val folder = file.parentFile
+        if (folder == null || !folder.canWrite()) return ActionResult.Failed(NO_WRITING, "${file.parent} cannot be written to")
+        if (freeSpace(folder) < Pyramids.bytes(raster.info) + SPARE) return ActionResult.Failed(NO_SPACE, "too little space for ${pyramid.path}")
+        val version = fileVersion(file)
+        val palette = (raster.info["palette"] as? JsonPrimitive)?.booleanOrNull == true
+        val part = try {
+            aside.aside { Pyramids.make(file, palette) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return ActionResult.Failed(NOT_MADE, e.message ?: "GDAL could not")
+        } ?: return ActionResult.Failed(MAKING, "it is being made already")
+        try {
+            // Meanwhile the file may have been changed or taken away, and a pyramid made by another app.
+            if (fileVersion(file) != version) return ActionResult.Failed(NOT_MADE, "${file.name} changed meanwhile")
+            LongWork.last()
+            if (!pyramid.exists() && !part.renameTo(pyramid)) return ActionResult.Failed(NOT_MADE, "${pyramid.path} could not be made")
+        } finally {
+            part.delete()
+        }
+        // The project may have been closed meanwhile, or the raster taken out or read again: the pyramid is whole all the same.
+        val now = workspace.current?.takeIf { it === project }?.rasters?.firstOrNull { it.id == raster.id }
+        if (now != null) project.setRasterInfo(now.name, JsonObject(now.info + (Pyramids.MADE to JsonPrimitive(fileVersion(pyramid)))))
+        return ActionResult.Done(workspace.about())
+    }
 
     // Why the probe's [info] of [file] is no raster to show, or null when it is one.
     private fun refusal(info: JsonObject, file: File): ActionResult.Failed? = when {
@@ -154,6 +211,7 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val REMOVE = "raster.remove"
         const val REFRESH = "raster.refresh"
         const val MOVE = "raster.move"
+        const val PYRAMID = "raster.pyramid"
 
         /** The key in a raster's info of the version of the file the probe read ([fileVersion]). */
         const val FILE_VERSION = "file_version"
@@ -183,6 +241,18 @@ class RasterActions(private val workspace: Workspace, private val geocrew: File,
         const val UNREADABLE = "unreadable"
         const val NOT_RASTER = "not_raster"
         const val NO_CRS = "no_crs"
+
+        /**
+         * Failure codes of [PYRAMID]: its folder takes no files, too little
+         * space, GDAL could not (or the file changed), being made already.
+         */
+        const val NO_WRITING = "raster_no_writing"
+        const val NO_SPACE = "raster_no_space"
+        const val NOT_MADE = "raster_not_made"
+        const val MAKING = "raster_making"
+
+        // What is to stay free on the phone.
+        private const val SPARE = 100_000_000L
 
         private fun schema(s: String) = Json.parseToJsonElement(s).jsonObject
 

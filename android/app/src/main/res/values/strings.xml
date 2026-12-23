@@ -586,6 +586,16 @@
     <string name="raster_breaks_body">Type the heights to break it at, in metres, parted by commas or spaces (up to %1$d). Each band gets one colour, the lowest below the first height and the highest above the last. Leave it empty for a smooth run of colours.</string>
     <string name="raster_breaks_wrong">Only numbers, up to %1$d of them</string>
     <string name="raster_shade">Shade the slopes too</string>
+    <string name="pyramid_item">Make it faster zoomed out</string>
+    <string name="pyramid_slow">slow zoomed out</string>
+    <string name="pyramid_title">Make “%1$s” faster zoomed out?</string>
+    <string name="pyramid_body">This raster is big, so the map is slow to show it zoomed out. GeoCrew can make smaller copies of it (a pyramid), kept in a new file beside it: %1$s, up to %2$s. The raster itself is not changed. A big one can take several minutes.</string>
+    <string name="pyramid_make">Make</string>
+    <string name="pyramid_making">Making the smaller copies…</string>
+    <string name="pyramid_making_already">The smaller copies are being made already</string>
+    <string name="pyramid_no_space">There is not enough free space on the phone for the smaller copies</string>
+    <string name="pyramid_no_writing">GeoCrew can\'t write in the folder this raster is in. Copy the raster into the GeoCrew folder and add that one.</string>
+    <string name="pyramid_not_made">The smaller copies could not be made. The raster still shows as before.</string>
     <plurals name="files_received">
         <item quantity="one">Received %d file</item>
         <item quantity="other">Received %d files</item>
