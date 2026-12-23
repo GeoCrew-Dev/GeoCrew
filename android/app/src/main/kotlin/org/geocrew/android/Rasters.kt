@@ -71,8 +71,12 @@ data class RasterInfo(
     /** How big the smaller copies it lacks may get, in bytes, when it is slow to draw zoomed out without them; null when it is not. */
     val pyramid: Long? = null,
 ) {
-    /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
-    val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
+    /**
+     * Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. A grid of the whole world with
+     * a pixel's middle on the pole runs half a pixel past it: it is taken to end there, as MapLibre takes no such latitude.
+     */
+    val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 && it.all(Double::isFinite) }
+        ?.let { (west, south, east, north) -> listOf(west, south.coerceIn(-90.0, 90.0), east, north.coerceIn(-90.0, 90.0)) }
 
     /**
      * The lowest and highest value of its one band, as stored, read from its

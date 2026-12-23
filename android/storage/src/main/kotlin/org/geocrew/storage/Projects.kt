@@ -1675,8 +1675,9 @@ class Project internal constructor(
      * for that CRS, what each geometry is to be changed into, if anything;
      * [added] hears the fid each feature had there and the one it has here,
      * and [at] which of how many is next: what it throws ends the copy.
+     * [offMap], when given, hears how many have a place the map cannot show.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1692,6 +1693,7 @@ class Project internal constructor(
         val names = freeOfReserved(fields.map { it.name })
         val change = shape(srs)
         val features = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
+        offMap?.let { say -> say(Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE).zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) }) }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared

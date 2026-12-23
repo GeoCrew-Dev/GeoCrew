@@ -541,6 +541,10 @@
     <string name="toolbar_more">Other</string>
     <string name="files_import_to">Import into “%1$s”</string>
     <string name="files_imported_to">Imported into “%1$s”</string>
+    <plurals name="import_off_map">
+        <item quantity="one">%1$d feature is off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
+        <item quantity="other">%1$d features are off the map and can\'t be seen: the coordinate system the file gives is probably wrong</item>
+    </plurals>
     <plurals name="import_photos">
         <item quantity="one">%1$d photo came with it</item>
         <item quantity="other">%1$d photos came with it</item>

@@ -223,7 +223,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, all, saved = edited == null)
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
-                val geometries = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
+                val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
+                // For the map, one that is nowhere on the earth has no place, as one PROJ cannot bring there.
+                val geometries = if (wanted == Crs.LONGITUDE_LATITUDE) moved.map { g -> g?.takeIf(Crs::onEarth) } else moved
                 for ((f, geometry) in features.zip(geometries)) {
                     addJsonObject {
                         put("type", "Feature")

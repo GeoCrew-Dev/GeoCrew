@@ -198,13 +198,13 @@ internal fun coordinatesOf(feature: JsonObject): Pair<Double, Double>? {
     return x to y
 }
 
-/** Every position of a feature's geometry (a point's one, a line's vertices, an area's rings), as longitude and latitude. */
+/** Every position of a feature's geometry (a point's one, a line's vertices, an area's rings), as longitude and latitude; not one past a pole, which MapLibre takes for a fault. */
 internal fun positionsOf(feature: JsonObject): List<LatLng> = buildList {
     fun walk(e: JsonElement?) {
         val array = e as? JsonArray ?: return
         val x = (array.getOrNull(0) as? JsonPrimitive)?.doubleOrNull
         val y = (array.getOrNull(1) as? JsonPrimitive)?.doubleOrNull
-        if (x != null && y != null) add(LatLng(y, x)) else array.forEach(::walk)
+        if (x != null && y != null) { if (y in -90.0..90.0 && x.isFinite()) add(LatLng(y, x)) } else array.forEach(::walk)
     }
     walk((feature["geometry"] as? JsonObject)?.get("coordinates"))
 }
