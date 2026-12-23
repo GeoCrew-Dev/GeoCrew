@@ -173,6 +173,11 @@ class AppSettings(context: Context) {
         prefs.edit { putString(RECENT_CRS, recentCrs.joinToString(",")) }
     }
 
+    /** The seven parameters last used for a CRS on an old datum, as they were typed: a place's are typed once, not for each layer. */
+    var lastSeven: List<String>
+        get() = prefs.getString(LAST_SEVEN, null)?.split(';').orEmpty()
+        set(texts) = prefs.edit { putString(LAST_SEVEN, texts.joinToString(";")) }
+
     /** Which Tianditu map project [projectId] shows (img, vec or ter); imagery by default. */
     fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
 
@@ -270,6 +275,7 @@ class AppSettings(context: Context) {
         const val TRACK_STEP = "track_step_m"
         const val RECENT_CRS = "recent_crs"
         const val RECENT_CRS_KEPT = 8
+        const val LAST_SEVEN = "last_seven"
         const val FILE_SORT = "file_sort"
         const val TOOLBAR = "toolbar"
         const val MAP_CACHE = "map_cache_mb"
