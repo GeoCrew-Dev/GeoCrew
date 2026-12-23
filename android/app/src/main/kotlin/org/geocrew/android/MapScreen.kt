@@ -399,6 +399,24 @@ fun MapScreen(
 
     val measures = MapMeasuring(adding, draw, measuring)
 
+    // What the ring drawn takes in goes on in its layer's table, picked there.
+    val nothingCircledText = stringResource(R.string.circle_none)
+    fun openCircled(layer: String, fids: Set<Long>) {
+        open.circled = emptyList()
+        measuring.stop()
+        graph.picked = PickedRows(project, layer, fids)
+        onTable(layer)
+    }
+    fun pickCircled() = edits.once {
+        val corners = measuring.points.map { it.longitude to it.latitude }
+        val found = withContext(Dispatchers.Default) { circled(data.layers, data.collections, corners) }
+        when (found.size) {
+            0 -> data.failure = nothingCircledText
+            1 -> openCircled(found[0].first, found[0].second)
+            else -> open.circled = found
+        }
+    }
+
     // Leads the user to a place; the phone's position is asked for when the map may not have it yet.
     val guide = graph.guide?.takeIf { it.project == project }
     fun leadTo(to: Guide) {
@@ -491,6 +509,7 @@ fun MapScreen(
             MapTool.MEASURE_AREA -> measures.startOrStop(MeasureMode.AREA)
             MapTool.AZIMUTH -> measures.startOrStop(MeasureMode.AZIMUTH)
             MapTool.PICK -> measures.startOrStop(MeasureMode.PICK)
+            MapTool.CIRCLE -> measures.startOrStop(MeasureMode.CIRCLE)
             MapTool.CLINOMETER -> open.clinometer = true
             MapTool.LINEATION -> open.lineation = true
             MapTool.GNSS -> open.satellites = true
@@ -587,6 +606,7 @@ fun MapScreen(
                     modifier = Modifier.padding(end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                     onLocate = ::placeAtMe,
                     onMoveVertex = ::moveVertex,
+                    onCircled = ::pickCircled,
                     onSettings = onSettings,
                     onPauseTrack = { graph.tracks.pause() },
                     onResumeTrack = tracks::resume,
@@ -657,6 +677,7 @@ fun MapScreen(
         project = project,
         onGuide = ::leadTo,
     )
+    if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(open)
     TrackSheets(
         saving, data, ownTrack, lines, handOut = !team.online,

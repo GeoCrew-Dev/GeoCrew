@@ -163,6 +163,14 @@
     <string name="draw_finish">完成</string>
     <string name="menu_edit">编辑</string>
     <string name="tool_add_feature">添加要素</string>
+    <string name="tool_circle">圈选要素</string>
+    <string name="circle_hint">在地图上点几下，围一个圈。线和面有一部分在圈里就算</string>
+    <string name="circle_done">选中圈里的要素</string>
+    <string name="circle_none">圈里没有要素。隐藏的图层、被筛选条件去掉的要素不算</string>
+    <string name="circle_which">圈里有几个图层的要素，选哪个图层的？</string>
+    <plurals name="circle_count">
+        <item quantity="other">%1$d 个</item>
+    </plurals>
     <string name="layer_crs">坐标系</string>
     <string name="crs_search_hint">搜索名称或代码</string>
     <string name="crs_geographic">地理</string>

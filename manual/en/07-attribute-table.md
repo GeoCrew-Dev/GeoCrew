@@ -87,6 +87,16 @@ Notes:
 - Deleting and moving are only unsaved changes, and are only written into the project when you go back to the map and tap **Save**. After deleting or moving, the top bar has **Undo** and **Redo**: one undo brings all the rows back together.
 - While editing values, you cannot long-press to pick rows; tap **Done** first.
 
+### Picking on the map with a ring
+
+When the features you want lie together on the map, going round them is quicker:
+
+1. In the map's **Menu**, tap **Edit** → **Select in a ring**.
+2. Tap the map a few times to go round an area; it can have any shape. If a tap goes wrong, take it back with **Undo last point**.
+3. Tap **Select what is inside**. The layer's attribute table opens with the features in the ring picked and listed first, ready to delete, move, save as a layer or export.
+
+If the ring has features of several layers, you are asked which layer's you want. A line or an area counts if any part of it is in the ring. Hidden layers, and features a filter leaves out, don't count.
+
 ## Why it works this way
 
 - **Why values changed in the table still need saving on the map**: changing a value in the table is the same action as changing it in a form, and goes into the unsaved changes first. So a mistake can be undone, changes you do not want can be dropped with **Don't save**, and the project file is never left half changed.

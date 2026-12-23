@@ -3,6 +3,7 @@ package org.geocrew.android
 import android.hardware.GeomagneticField
 import android.location.Location
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
@@ -22,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +47,16 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.project.Degrees
 import org.maplibre.android.geometry.LatLng
 
-/** What the measuring tool measures: a line's length, an area, the azimuth from one point to another, or a point's coordinates. */
-enum class MeasureMode { DISTANCE, AREA, AZIMUTH, PICK }
+/**
+ * What the measuring tool measures: a line's length, an area, the azimuth from one point to another, or a point's
+ * coordinates; or it draws a ring round features to pick them.
+ */
+enum class MeasureMode {
+    DISTANCE, AREA, AZIMUTH, PICK, CIRCLE;
+
+    /** Whether its points go round an area. */
+    val round: Boolean get() = this == AREA || this == CIRCLE
+}
 
 /** The points after a tap at [point]: an azimuth takes two, then starts again; a picked point replaces the last. */
 fun withPoint(mode: MeasureMode, points: List<LatLng>, point: LatLng): List<LatLng> = when (mode) {
@@ -117,7 +128,7 @@ fun measureGeoJson(mode: MeasureMode, points: List<LatLng>): JsonObject = buildJ
     put("type", "FeatureCollection")
     putJsonArray("features") {
         fun position(p: LatLng) = buildJsonArray { add(p.longitude); add(p.latitude) }
-        if (mode == MeasureMode.AREA && points.size >= 3) {
+        if (mode.round && points.size >= 3) {
             addJsonObject {
                 put("type", "Feature")
                 putJsonObject("properties") {}
@@ -133,7 +144,7 @@ fun measureGeoJson(mode: MeasureMode, points: List<LatLng>): JsonObject = buildJ
                 putJsonObject("properties") {}
                 putJsonObject("geometry") {
                     put("type", "LineString")
-                    val line = if (mode == MeasureMode.AREA && points.size >= 3) points + points.first() else points
+                    val line = if (mode.round && points.size >= 3) points + points.first() else points
                     putJsonArray("coordinates") { for (p in line) add(position(p)) }
                 }
             }
@@ -151,9 +162,9 @@ fun measureGeoJson(mode: MeasureMode, points: List<LatLng>): JsonObject = buildJ
     }
 }
 
-/** The measurement so far, with undoing the last point, clearing (or copying a picked point), and closing the tool. */
+/** The measurement so far, with undoing the last point, clearing (or copying a picked point), and closing the tool; [onCircled] picks what the ring drawn takes in. */
 @Composable
-fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
+fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, onClear: () -> Unit, onClose: () -> Unit, onCircled: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -168,6 +179,7 @@ fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, on
                 MeasureMode.AREA -> Icons.Rounded.SquareFoot
                 MeasureMode.AZIMUTH -> Icons.Rounded.Explore
                 MeasureMode.PICK -> Icons.Rounded.PinDrop
+                MeasureMode.CIRCLE -> Icons.Rounded.HighlightAlt
             }
             Icon(icon, null)
             Spacer(Modifier.width(12.dp))
@@ -196,8 +208,17 @@ fun MeasurePanel(mode: MeasureMode, points: List<LatLng>, onUndo: () -> Unit, on
                     } else {
                         Text(stringResource(R.string.tool_pick), style = MaterialTheme.typography.titleMedium)
                     }
+                    MeasureMode.CIRCLE -> {
+                        Text(stringResource(R.string.tool_circle), style = MaterialTheme.typography.titleMedium)
+                        // With a ring there it can be used; before that, how to draw one.
+                        if (points.size >= 3) {
+                            TextButton(onClick = onCircled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.circle_done)) }
+                        } else {
+                            Text(stringResource(R.string.circle_hint), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
-                if (points.isEmpty()) Text(stringResource(R.string.measure_hint), style = MaterialTheme.typography.bodySmall)
+                if (points.isEmpty() && mode != MeasureMode.CIRCLE) Text(stringResource(R.string.measure_hint), style = MaterialTheme.typography.bodySmall)
             }
             if (mode == MeasureMode.PICK) {
                 IconButton(onClick = { copied?.let { clipboard.setText(AnnotatedString(it)) } }, enabled = picked != null) {

@@ -20,7 +20,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 
 | Kind | Tools in it |
 |---|---|
-| **Edit** | **Undo**, **Redo**, **Add feature**, **Snap** |
+| **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
 | **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
