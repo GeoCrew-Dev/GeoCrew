@@ -372,6 +372,7 @@ fun LayersScreen(
     var exported by remember { mutableStateOf<java.io.File?>(null) }
     // What of the text the last export in GBK could not hold.
     var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
+    var leftOut by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LayerInfo?>(null) }
     var styling by remember { mutableStateOf<LayerInfo?>(null) }
@@ -1066,6 +1067,7 @@ fun LayersScreen(
                     val done = graph.invoke(Workspace.EXPORT, params)
                     if (done is Outcome.Done) {
                         lostInGbk = unencodableOf(done.output.jsonObject)
+                        leftOut = leftOutOfDrawing(context, done.output.jsonObject)
                         exported = java.io.File(done.output.jsonObject.getValue("path").jsonPrimitive.content)
                     } else {
                         failure = texts.of(done)
@@ -1080,7 +1082,7 @@ fun LayersScreen(
         AppDialog(
             onDismissRequest = { exported = null },
             icon = { Icon(Icons.Rounded.SaveAlt, null) },
-            text = { Text(exportedText(file.path, lostInGbk)) },
+            text = { Text(listOfNotNull(exportedText(file.path, lostInGbk), leftOut).joinToString("\n\n")) },
             confirmButton = {
                 TextButton(onClick = {
                     exported = null

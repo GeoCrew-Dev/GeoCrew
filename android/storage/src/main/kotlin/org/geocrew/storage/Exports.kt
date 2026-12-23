@@ -260,7 +260,7 @@ internal class Exports(private val dir: File) {
         if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=$encoding")
         if (mixed.isEmpty()) return
         val split = File(work, "split.gpkg")
-        val taken = layers.map { it.name.lowercase() }.toMutableSet()
+        val taken = plain.map { it.name.lowercase() }.toMutableSet()
         val parts = mutableListOf<String>()
         VectorDataset.create(split.path, "GPKG").use { ds ->
             for (layer in mixed) {
@@ -270,8 +270,10 @@ internal class Exports(private val dir: File) {
                     for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
                 }.toString()
                 val kept = fields.map { it.name }.toSet()
-                for (part in shapefileParts(store.features().map { it.geometry to it.properties })) {
-                    val base = "${layer.name}_${partName(part.kind, language)}"
+                // With nothing in it, a file of points under its own name, as an empty layer of one kind gives.
+                val kinds = shapefileParts(store.features().map { it.geometry to it.properties }).ifEmpty { listOf(ShapefilePart("", "POINT", emptyList())) }
+                for (part in kinds) {
+                    val base = if (part.kind.isEmpty()) layer.name else "${layer.name}_${partName(part.kind, language)}"
                     var name = base
                     var n = 2
                     while (!taken.add(name.lowercase())) name = "$base ${n++}"
@@ -415,14 +417,27 @@ internal class Exports(private val dir: File) {
     private fun next(project: Project, extension: String, layer: String? = null): File {
         dir.mkdirs()
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        val base = listOfNotNull(project.name, layer?.let(::safe)).joinToString("-")
+        val base = listOfNotNull(project.name, layer?.let(::safe)).let { names -> if (names.sumOf(::bytes) <= NAME_BYTES) names else names.map { cut(it, NAME_BYTES / names.size) } }.joinToString("-")
         var out = File(dir, "$base-$stamp.$extension")
         var n = 2
         while (out.exists()) out = File(dir, "$base-$stamp-${n++}.$extension")
         return out
     }
 
+    private fun bytes(name: String) = name.toByteArray(Charsets.UTF_8).size
+
+    // As much of the start of [name] as fits in [limit] bytes, no character halved.
+    private fun cut(name: String, limit: Int): String {
+        var end = name.length
+        while (bytes(name.substring(0, end)) > limit) end = name.offsetByCodePoints(end, -1)
+        return name.substring(0, end).trim()
+    }
+
     private companion object {
+        // How long the project's and the layer's names may be in a file's name together: it takes 255 bytes, a Chinese
+        // character three of them, and the time, the ending and the mark of one still being written come after.
+        const val NAME_BYTES = 200
+
         // The byte order mark CSV starts with, for Excel.
         const val BOM = "\uFEFF"
 

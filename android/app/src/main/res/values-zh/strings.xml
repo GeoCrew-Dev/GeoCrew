@@ -888,6 +888,7 @@
     <string name="failure_out_of_memory">手机内存不够，这一步没有做</string>
     <string name="failure_too_big">这个图层太大，手机装不下，没有显示。还能导出、改名、删除</string>
     <string name="failure_several_crs">图层的坐标系不一样，先选好图纸用哪一个</string>
+    <string name="failure_no_position">没有带位置的要素，画不出图纸</string>
     <string name="failure_none_in_crs">这些要素都转不到选的坐标系，换一个再导</string>
     <string name="failure_online_project">这个团队的数据不能带出应用</string>
     <string name="failure_online_only">这是和团队共用的图层或字段，要联网才能改</string>
