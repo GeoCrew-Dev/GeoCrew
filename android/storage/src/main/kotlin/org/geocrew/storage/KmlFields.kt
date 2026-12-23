@@ -14,6 +14,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
@@ -98,6 +99,7 @@ internal object KmlFields {
             } else if (event == XmlPullParser.END_TAG && depth >= 0) {
                 if (tag == "Data") data = null
                 if (parser.depth == depth) {
+                    LongWork.check()
                     found += Mark(name, values)
                     depth = -1
                 }
@@ -140,6 +142,7 @@ internal object KmlFields {
                 continue
             }
             val (end, prefix, name) = named.destructured
+            LongWork.check()
             val written = when {
                 name == "Placemark" && end.isNotEmpty() -> text.also { inside = false }
                 name == "Placemark" && !text.endsWith("/>") -> text.also { inside = true } + "<${prefix}name>gc-${number++}-</${prefix}name>"
