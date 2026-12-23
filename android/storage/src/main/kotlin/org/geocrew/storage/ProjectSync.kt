@@ -71,6 +71,9 @@ internal class ProjectSync(
     /** The layers whose filter may use a field renamed so or by the team, without double quotes: left as it was, to tell the user. */
     val filtersUnsure = linkedSetOf<String>()
 
+    // The layers whose style this sync sent, before it heard of what the team did to their fields.
+    private val drawn = HashSet<String>()
+
     /** The layers whose filter used a field the team deleted, and went with it (ADR 0007), to tell the user. */
     val filtersCleared = linkedSetOf<String>()
 
@@ -142,6 +145,7 @@ internal class ProjectSync(
         while (true) {
             val changes = project.records { Sending.next(it, batch.coerceAtLeast(1)) }
             if (changes.isEmpty()) break
+            changes.filter { it.layer == Outbox.LAYERS && Outbox.STYLE in it.set }.mapTo(drawn) { it.row }
             val (results, _) = client.push(account.workspace, account.token, Instant.now(), changes)
             project.records { Sending.done(it, results, account.member) }
             sent += results.count { it.status != PushResult.REJECTED }
@@ -338,8 +342,9 @@ internal class ProjectSync(
         followDeletions(page.layers, restored = true)
         val layers = makeLayers(page.layers)
         followNames(page.layers)
+        val styles = project.styles
         restructure(page.layers)
-        writeLayerProps(page.layers)
+        writeLayerProps(page.layers, styles)
         val rows = writeRows(page.rows, page.seq)
         writeAttachments(page.rows.filter { it.layer == Outbox.ATTACHMENTS }, page.seq, rowsCame = rows > 0)
         // Attachment rows waiting for features that will not come: deleted rows' (save while this phone itself still has
@@ -476,13 +481,21 @@ internal class ProjectSync(
 
     // The merged properties of the shared layers as the workspace has them (protocol v1 7.1): how each is drawn and its
     // place. A layer this phone still has a change of to send stands as it is here; its name comes in [followNames].
-    private fun writeLayerProps(layers: List<PulledLayer>) {
+    // A style is written with the fields' names: one that is as this phone had it, in [had], before the page's renames
+    // and deletions came is of the old ones, and stands as it followed them. Whoever changed a field sends the style anew
+    // ([changeField]); one this phone sent just before it heard of that goes again, or the team would keep the old names.
+    private fun writeLayerProps(layers: List<PulledLayer>, had: Map<String, JsonObject>) {
         if (layers.isEmpty()) return
         val waiting = project.records(Outbox::waiting)
         val places = ArrayList<Pair<String, Int>>()
         for (l in layers) {
             if (l.deleted || l.id in waiting || project.layers.none { it.id == l.id }) continue
-            l.style?.let { style -> if ((project.styles[l.id] ?: JsonNull) != style) project.records { project.applyStyle(l.id, style) } }
+            l.style?.let { style ->
+                val now: JsonElement = project.styles[l.id] ?: JsonNull
+                if (style == now) return@let
+                if (style != had[l.id]) project.records { project.applyStyle(l.id, style) }
+                else if (l.id in drawn) project.records { Outbox.recordLayer(it, l.id, Outbox.STYLE, now) }
+            }
             l.order?.let { places += l.id to it.toInt() }
             project.records { Outbox.seenSystemRow(it, l.id, l.seq) }
         }
@@ -554,7 +567,9 @@ internal class ProjectSync(
         val changes = here.filter(::differs)
         if (changes.isNotEmpty()) {
             // Nothing is unsaved while a pull comes in; were it, the page would come again with the next pull.
+            val had = project.styles
             project = changing(project) { changes.forEach(::follow) } ?: throw IllegalStateException("edits are unsaved")
+            changes.forEach { restyled(it.id, had[it.id]) }
         }
         for (l in here) project.records { SharedSchema.put(it, l.id, l.schemaVersion, l.fields) }
     }
@@ -567,12 +582,25 @@ internal class ProjectSync(
      * stale, and the layer comes in as it is now, to do it again on; a name
      * another field there has is name_taken.
      */
-    fun changeField(layer: String, field: String, to: String?) = changeSchema(layer, field) { layerId, version, id ->
-        if (to == null) {
-            client.deleteField(account.workspace, account.token, layerId, version, id)
-        } else {
-            client.renameField(account.workspace, account.token, layerId, version, id, to)
+    fun changeField(layer: String, field: String, to: String?) {
+        val layerId = project.layers.single { it.name == layer }.id
+        val had = project.styles[layerId]
+        changeSchema(layer, field) { _, version, id ->
+            if (to == null) {
+                client.deleteField(account.workspace, account.token, layerId, version, id)
+            } else {
+                client.renameField(account.workspace, account.token, layerId, version, id, to)
+            }
         }
+        restyled(layerId, had, always = true)
+    }
+
+    // The style of layer [id], which was [had], followed a change of its fields: it goes to the team as it is now when it
+    // was to go anyway, so that it does not go with a name the field no longer has; or [always].
+    private fun restyled(id: String, had: JsonObject?, always: Boolean = false) {
+        val now = project.styles[id]
+        if (now == had) return
+        project.records { if (always || Outbox.STYLE in Outbox.waiting(it)[id].orEmpty()) Outbox.recordLayer(it, id, Outbox.STYLE, now ?: JsonNull) }
     }
 
     /** Field [field] of shared layer [layer] given [options], or with null none, with the team, as [changeField] changes one. */
@@ -730,7 +758,9 @@ internal class ProjectSync(
                     SharedSchema.put(it, layer.id, known.version, known.fields)
                 }
             } else {
+                val had = project.styles[layer.id]
                 project = changing(project) { giveUp(layer.name, mine.name, known.fields) } ?: return
+                restyled(layer.id, had)
             }
         }
     }
