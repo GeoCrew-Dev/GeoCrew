@@ -8,8 +8,13 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -44,6 +49,21 @@ fun GeoCrewTheme(settings: AppSettings, content: @Composable () -> Unit) {
         }
     }
     MaterialTheme(colorScheme = colors, content = content)
+}
+
+/**
+ * Light status bar icons while it shows, whatever the theme: the map runs under
+ * the status bar, and imagery is mostly dark. When it goes, the icons are those
+ * of the theme by then: the phone may have gone dark meanwhile.
+ */
+@Composable
+internal fun LightStatusIcons() {
+    val view = LocalView.current
+    val lightTheme by rememberUpdatedState(MaterialTheme.colorScheme.surface.luminance() > 0.5f)
+    val bars = remember(view) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) } }
+    // Comes after the theme's own, which sets them anew when it changes.
+    SideEffect { bars?.isAppearanceLightStatusBars = false }
+    DisposableEffect(bars) { onDispose { bars?.isAppearanceLightStatusBars = lightTheme } }
 }
 
 private val LightTeal = lightColorScheme(
