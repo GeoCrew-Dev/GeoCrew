@@ -36,7 +36,7 @@ internal fun pixelValues(output: String, noData: Double?): List<Double?> {
     }
 }
 
-/** What the file of a raster says of its pixels: its CRS, GDAL's geotransform, its size and, of its first band, the no-data value and the scale and offset from what is stored to the real values. */
+/** What the file of a raster says of its pixels: its CRS, GDAL's geotransform, its size and, of its first band, the no-data value, the scale and offset from what is stored to the real values, and whether it keeps [floats] of four bytes. */
 internal class RasterGrid(
     val wkt: String,
     val transform: List<Double>,
@@ -45,7 +45,11 @@ internal class RasterGrid(
     val noData: Double?,
     val scale: Double = 1.0,
     val offset: Double = 0.0,
+    private val floats: Boolean = false,
 ) {
+    /** Whether the stored [raw] says no data. GDAL gives that number with the digits a float needs, or a file as it was typed, so floats are compared as floats. */
+    fun empty(raw: Double): Boolean = noData != null && (raw == noData || floats && raw.toFloat() == noData.toFloat())
+
     // The longitude of its middle; null when it is not in longitude and latitude.
     private val middle: Double? = if (transform.size == 6 && Across180.geographic(wkt)) transform[0] + transform[1] * width / 2 + transform[2] * height / 2 else null
 
@@ -69,6 +73,7 @@ internal fun rasterGrid(raster: Project.Raster): RasterGrid {
     return RasterGrid(
         wkt, transform, size.getOrNull(0) ?: 0, size.getOrNull(1) ?: 0,
         number("noDataValue"), number("scale")?.takeIf { it.isFinite() } ?: 1.0, number("offset")?.takeIf { it.isFinite() } ?: 0.0,
+        floats = (band?.get("type") as? JsonPrimitive)?.contentOrNull == "Float32",
     )
 }
 
