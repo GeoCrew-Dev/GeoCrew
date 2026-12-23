@@ -64,7 +64,11 @@ object Crs {
     /** [xy] through PROJ, by way of WGS 84 where PROJ would leave a datum's shifts out ([OwnShifts], [Datums.byWgs84]). */
     private fun convert(from: String, to: String, xy: DoubleArray): DoubleArray {
         val round = if (OwnShifts.has(from) || OwnShifts.has(to)) OwnShifts.byWgs84(from, to) else Datums.byWgs84(nameOf(from), nameOf(to))
-        return if (round) Coordinates.transform(WGS84, to, Coordinates.transform(from, WGS84, xy)) else Coordinates.transform(from, to, xy)
+        if (!round) return Coordinates.transform(from, to, xy)
+        // A datum that comes by estimate only comes as it does onto the map: by CGCS2000.
+        fun rough(srs: String) = !OwnShifts.has(srs) && Datums.rough(nameOf(srs)) != null
+        val way = listOfNotNull(from, LONGITUDE_LATITUDE.takeIf { rough(from) }, WGS84, LONGITUDE_LATITUDE.takeIf { rough(to) }, to)
+        return way.zipWithNext().fold(xy) { at, (a, b) -> Coordinates.transform(a, b, at) }
     }
 
     /** [xy] (x0, y0, x1, y1, ...) from [from] to [to]; NaN for a pair PROJ cannot transform. */
