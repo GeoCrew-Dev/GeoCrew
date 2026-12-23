@@ -409,7 +409,7 @@ fun MapScreen(
     }
     fun pickCircled() = edits.once {
         val corners = measuring.points.map { it.longitude to it.latitude }
-        val found = withContext(Dispatchers.Default) { circled(data.layers, data.collections, corners) }
+        val found = withContext(Dispatchers.Default) { circled(atZoom(data.layers, shown.wholeZoom), data.collections, corners) }
         when (found.size) {
             0 -> data.failure = nothingCircledText
             1 -> openCircled(found[0].first, found[0].second)

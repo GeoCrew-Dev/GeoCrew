@@ -238,7 +238,7 @@ internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: 
     val near = scale / 100.0
     val ground = sheet.ground.let { Box(it.minX - near, it.minY - near, it.maxX + near, it.maxY + near) }
     val without = ArrayList<String>()
-    val printed = layers.filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" }.mapNotNull { layer ->
+    val printed = atZoom(layers, plan.zoom.toInt()).filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" }.mapNotNull { layer ->
         val name = (layer["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", plan.srs); put("filtered", true) })
         if (read !is Outcome.Done) {

@@ -640,6 +640,8 @@
     <string name="style_label_always">Always</string>
     <string name="style_label_closer">When zoomed in</string>
     <string name="style_label_closest">When zoomed in far</string>
+    <string name="style_shown_from">When the layer shows</string>
+    <string name="layer_shown_closer">shows when zoomed in</string>
     <string name="tool_snap">Snap</string>
     <string name="style_graduated">Ranges</string>
     <string name="style_count">Classes</string>

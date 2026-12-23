@@ -517,6 +517,7 @@ fun LayersScreen(
                         stringResource(R.string.layer_too_big).takeIf { layer.tooBig },
                         countText(layer.geometry, layer.count, layer.filtered),
                         unsentText.takeIf { layer.unsent },
+                        stringResource(R.string.layer_shown_closer).takeIf { layer.style.zoom > 0 },
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
                     ).joinToString(" · "),
                     visible = layer.visible,

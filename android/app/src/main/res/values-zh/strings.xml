@@ -608,6 +608,8 @@
     <string name="style_label_always">一直显示</string>
     <string name="style_label_closer">放大后显示</string>
     <string name="style_label_closest">放得很大才显示</string>
+    <string name="style_shown_from">图层什么时候显示</string>
+    <string name="layer_shown_closer">放大后才显示</string>
     <string name="tool_snap">吸附</string>
     <string name="style_graduated">分级</string>
     <string name="style_count">级数</string>

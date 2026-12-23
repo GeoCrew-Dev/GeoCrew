@@ -11,6 +11,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -31,6 +32,16 @@ internal class Held<V>(private val byName: Map<String, V>) : Map<String, V> by b
 /** [now] to hold in place of [before]: [before] itself when each layer is the very same, so that nothing is drawn again. */
 internal fun heldNow(before: Map<String, JsonObject>, now: Map<String, JsonObject>): Map<String, JsonObject> =
     if (before.keys.toList() == now.keys.toList() && now.all { (name, layer) -> before[name] === layer }) before else Held(now)
+
+/** From which map zoom on layer [l] (as the layer list gives it) is drawn, by its style: 0 for always. */
+internal fun shownFrom(l: JsonObject): Int = ((l["style"] as? JsonObject)?.get("zoom") as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 0
+
+/** [layers] as the map has them at [zoom]: those whose style has them drawn only closer in are hidden, as if switched off. */
+internal fun atZoom(layers: List<JsonObject>, zoom: Int): List<JsonObject> =
+    layers.map { l -> if (shownFrom(l) > zoom) JsonObject(l + ("visible" to JsonPrimitive(false))) else l }
+
+/** The nearest zoom at or below [zoom] at which what is drawn of [layers] changes: the map is worked out anew only when it is another. */
+internal fun lastChange(layers: List<JsonObject>, zoom: Int): Int = layers.map(::shownFrom).filter { it <= zoom }.maxOrNull() ?: 0
 
 /**
  * Every layer's features for the one source of points, lines and areas,
