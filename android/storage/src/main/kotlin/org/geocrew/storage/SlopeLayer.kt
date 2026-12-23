@@ -26,8 +26,8 @@ class TooManyPoints(val points: Int, val most: Int) : Exception("$points points,
  * DEM, its scale and offset applied) at the pixel it lies in, from the eight
  * round it by Horn's method ([Slopes.horn]), the pixels' sizes on the ground
  * measured on the ellipsoid from their middles: the slope in degrees and the
- * aspect, the way the slope faces, in degrees clockwise from the top of the
- * raster (north for a raster laid north up; empty on the flat), in fields
+ * aspect, the way the slope faces, in degrees clockwise from true north,
+ * however the raster is laid (empty on the flat), in fields
  * slope_deg and aspect_deg or 坡度_度 and 坡向_度 by the phone's language.
  * Points off the raster (off_raster), on its edge pixels or next to a pixel
  * with no data (no_data) are kept with both empty and counted; lines and
@@ -67,7 +67,7 @@ fun slopeLayer(project: Project, layer: String, raster: String, name: String): M
 
     // How far apart the pixels are on the ground: between the middles of those left and right, above and below, halved.
     val sides = inner.filterNotNull().distinct().flatMap { (c, l) ->
-        listOf(c - 1 to l, c + 1 to l, c to l - 1, c to l + 1)
+        listOf(c to l, c - 1 to l, c + 1 to l, c to l - 1, c to l + 1)
     }.distinct()
     val middles = DoubleArray(sides.size * 2)
     sides.forEachIndexed { k, (c, l) -> Pixels.centre(t, c, l).let { middles[2 * k] = it.x; middles[2 * k + 1] = it.y } }
@@ -78,11 +78,20 @@ fun slopeLayer(project: Project, layer: String, raster: String, name: String): M
         val q = at[b] ?: return Double.NaN
         return if (p.x.isFinite() && p.y.isFinite() && q.x.isFinite() && q.y.isFinite()) Geodesic.distance(p, q) / 2 else Double.NaN
     }
+    // Which way it is from the pixel before the middle one to the one after, at the middle: halfway between the way to the one and away from the other.
+    fun towards(middle: Pair<Int, Int>, after: Pair<Int, Int>, before: Pair<Int, Int>): Double? {
+        val m = at[middle] ?: return null
+        val to = at[after]?.let { Geodesic.azimuth(m, it) }?.takeIf { it.isFinite() } ?: return null
+        val from = at[before]?.let { Geodesic.azimuth(m, it) }?.takeIf { it.isFinite() } ?: return null
+        return to + Math.IEEEremainder(from + 180 - to, 360.0) / 2
+    }
     val slopes = blocks.indices.map { i ->
         LongWork.check()
         val block = blocks[i] ?: return@map null
         val (c, l) = inner[i]!!
-        Slopes.horn(block.map { read[it] }, apart(c - 1 to l, c + 1 to l), apart(c to l - 1, c to l + 1))
+        val right = towards(c to l, c + 1 to l, c - 1 to l) ?: return@map null
+        val below = towards(c to l, c to l + 1, c to l - 1) ?: return@map null
+        Slopes.horn(block.map { read[it] }, apart(c - 1 to l, c + 1 to l), apart(c to l - 1, c to l + 1), right, below)
     }
 
     val fields = store.fields.filter { it.type != FieldType.OTHER }
