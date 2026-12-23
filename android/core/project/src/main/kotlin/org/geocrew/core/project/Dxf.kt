@@ -66,9 +66,13 @@ object Dxf {
         return (if (lead < 1.5) 1 else if (lead < 3.5) 2 else if (lead < 7.5) 5 else 10) * ten
     }
 
-    /** [s] as an MTEXT has it: on one line, its own \, { and } written so that they show. */
+    /**
+     * [s] as an MTEXT has it: on one line, its own \, { and } written so that
+     * they show, and its ^, as in a bed called J3^2, with the space that says
+     * it is one: without it, it makes another character of the next.
+     */
     fun text(s: String): String = s.trim().replace(Regex("\\s+"), " ").filter { it >= ' ' }.take(MAX_TEXT)
-        .replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+        .replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("^", "^ ")
 
     // A line of text in a DXF holds 250 characters.
     private const val MAX_TEXT = 100
