@@ -165,7 +165,7 @@ Some things to know:
 - Rasters are not synced with the team.
 - A file that is not a raster says **This is not a raster**; one without a coordinate system says **It does not say where it is**.
 - Rasters in any coordinate system can be shown; GeoCrew converts them as it draws. Paletted images and 16-bit and floating-point data are turned into something viewable by themselves.
-- Very large images (thousands to tens of thousands of pixels, without overviews) may be slow to draw. (To be checked: the speed on a real phone.)
+- Very large images (thousands to tens of thousands of pixels, without overviews) may be slow to draw zoomed out; see **Make it faster zoomed out** in chapter 6. (To be checked: the speed on a real phone.)
 
 For a raster's display settings, see chapter 6.
 

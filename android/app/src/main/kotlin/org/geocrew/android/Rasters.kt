@@ -35,6 +35,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.NativeData
+import org.geocrew.storage.Pyramids
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.maps.Style
@@ -67,6 +68,8 @@ data class RasterInfo(
     val breaks: List<Double> = emptyList(),
     /** Whether its relief is shaded too, by its hillshade lit as [light] says. */
     val shade: Boolean = false,
+    /** How big the smaller copies it lacks may get, in bytes, when it is slow to draw zoomed out without them; null when it is not. */
+    val pyramid: Long? = null,
 ) {
     /** Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. */
     val extent: List<Double>? get() = (info["extent"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }
@@ -224,6 +227,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         ramp = text("ramp")?.takeIf { it in RELIEF_RAMPS } ?: RAMP_TERRAIN,
         breaks = (o["breaks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty(),
         shade = (o["shade"] as? JsonPrimitive)?.booleanOrNull == true,
+        pyramid = text("wants_pyramid")?.toLongOrNull(),
     )
 }
 
@@ -360,8 +364,9 @@ object RasterTiles : Interceptor {
                 (if (raster.ramp == RAMP_TERRAIN) "relief" else "relief_${raster.ramp}") + breaksKey(raster.breaks) + rangeKey(raster.range) + shadeKey(raster)
             palette -> "color-map"
             types.any { it != "Byte" } -> "scale"
-            else -> return raster.file
+            else -> return source(raster.file)
         }
+        val from = source(raster.file).path
         val dir = File(context.noBackupFilesDir, "raster-display").apply { mkdirs() }
         val current = version(raster.file)
         // Each a GDAL pipeline (GDALG) that GDAL runs as the tiles are drawn: a VRT made in a running app was
@@ -383,15 +388,15 @@ object RasterTiles : Interceptor {
                 null
             }
             val args = blended ?: when (how) {
-                "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", raster.file.path, made.path)
-                "hillshade" -> hillshadeArgs(LIGHT_ALL, raster.file.path, made.path)
+                "color-map" -> arrayOf("raster", "color-map", "--of", "GDALG", from, made.path)
+                "hillshade" -> hillshadeArgs(LIGHT_ALL, from, made.path)
                 else -> if (how.startsWith("hillshade_")) {
-                    hillshadeArgs(raster.light, raster.file.path, made.path)
+                    hillshadeArgs(raster.light, from, made.path)
                 } else if (how.startsWith("relief")) {
                     val ramp = File(dir, "$how.txt").apply { writeText(bandedRamp(raster.ramp, raster.breaks, raster.range)) }
-                    arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", raster.file.path, made.path)
+                    arrayOf("raster", "color-map", "--color-map", ramp.path, "--add-alpha", "--of", "GDALG", from, made.path)
                 } else {
-                    arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", raster.file.path, made.path)
+                    arrayOf("raster", "scale", "--of", "GDALG", "--ot", "Byte", from, made.path)
                 }
             }
             // GDAL may raise a warning (a colour for no data in a raster without it) and still write the file: the file is what counts.
@@ -406,8 +411,15 @@ object RasterTiles : Interceptor {
         return made
     }
 
-    /** The version of [file] the map shows: its size and when it last changed. */
-    fun version(file: File): String = fileVersion(file)
+    /** The version of [file] the map shows: its size and when it last changed, and whether it has a pyramid beside it ([Pyramids]). */
+    fun version(file: File): String = fileVersion(file) + if (Pyramids.fileOf(file).exists()) "-p" else ""
+
+    /**
+     * Raster [file] as the native library is to open it. The library keeps what
+     * it opened by path, so one that got a pyramid since is given by its
+     * path written another way, for it to be opened anew with the pyramid.
+     */
+    fun source(file: File): File = if (Pyramids.fileOf(file).exists()) File(file.parentFile, "./" + file.name) else file
 }
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where

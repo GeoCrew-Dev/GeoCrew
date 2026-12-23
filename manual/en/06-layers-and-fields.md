@@ -285,9 +285,17 @@ Each raster in the **Rasters** section can be shown or hidden and has an opacity
 - **Zoom to layer**;
 - **Grey**, **Hillshade** and **Relief**: three ways to show height data;
 - **Move up**, **Move down**: change the order of rasters, the upper one covering the lower. A newly added raster goes at the top;
+- **Make it faster zoomed out**: only for a very big raster without smaller copies; such a raster says **slow zoomed out** under its name;
 - **Remove**: removes it from the project; the file is not deleted.
 
 When the file is moved or deleted, the raster says **File not found**.
+
+**Make it faster zoomed out** makes smaller copies of the raster (a pyramid) and keeps them in a new file beside it, named after the raster with `.ovr` added:
+
+- It first tells you how much space that may take, and starts only when you tap **Make**;
+- The raster itself is not changed. A very big one takes several minutes, and you can cancel;
+- When you move or copy the raster, take the `.ovr` along and it stays fast. QGIS and ArcGIS know it too;
+- If you no longer want it, delete the `.ovr` in the file manager.
 
 ### How height data is shown
 

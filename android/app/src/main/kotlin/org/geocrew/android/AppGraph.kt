@@ -173,8 +173,8 @@ class AppGraph(private val app: Application) {
         }
         FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
             .actions.forEach(registry::register)
-        // Rasters go under a project's layers, probed the same way first.
-        RasterActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
+        RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).
