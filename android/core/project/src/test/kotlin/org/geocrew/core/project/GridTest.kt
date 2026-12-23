@@ -19,6 +19,9 @@ class GridTest {
         val tall = Grid.cells(Shapes.Box(0.0, 0.0, 10.0, 20.0), 10.0)!!
         assertEquals(10.0, tall.first { it.row == 1 }.ring[0].y)
         assertEquals(0.0, tall.first { it.row == 2 }.ring[0].y)
+        // A box as wide as three cells but for a millionth of a metre, as one out of another CRS is: no fourth column for it; a centimetre is one more.
+        assertEquals(3, Grid.cells(Shapes.Box(0.0, 0.0, 300.000001, 100.0000004), 100.0)!!.size)
+        assertEquals(4, Grid.cells(Shapes.Box(0.0, 0.0, 300.01, 100.0), 100.0)!!.size)
         // A box of no size still gets one cell.
         assertEquals(1, Grid.cells(Shapes.Box(5.0, 5.0, 5.0, 5.0), 1.0)!!.size)
         // 1 km by 1 km in 1 m cells is a million: refused.
