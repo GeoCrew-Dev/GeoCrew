@@ -677,6 +677,28 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aKmlOrGpxThatSaysItIsInGbkComesIn() {
+        val gbk = Charset.forName("GBK")
+        // 镕 is in GBK and not in GB2312, though the files say that.
+        val kml = """<?xml version="1.0" encoding="gb2312"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>""" +
+            point("朱镕", "114.1,30.1", """<ExtendedData><Data name="岩性"><value>花岗岩</value></Data></ExtendedData>""") + "</Document></kml>"
+        val gpx = """<?xml version='1.0' encoding='GB2312' standalone='yes'?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="30.1" lon="114.1"><name>朱镕</name></wpt></gpx>"""
+        val files = listOf(File(outside, "老.kml").apply { writeBytes(kml.toByteArray(gbk)) }, kmz("老压缩.kmz", "doc.kml" to kml.toByteArray(gbk)), File(outside, "航点.gpx").apply { writeBytes(gpx.toByteArray(gbk)) })
+        for (file in files) {
+            val read = runBlocking { Probe.inspect(context, file.path) }.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+            val before = layers(run(Workspace.CURRENT)).keys
+            layers(run(ImportActions.IMPORT, """{"path": ${json(file)}, "layers": [${JsonPrimitive(read.first())}]}"""))
+            val made = (layers(run(Workspace.CURRENT)).keys - before).single()
+            assertEquals(listOf("朱镕"), names(made), file.name)
+            if (file.extension != "gpx") {
+                val values = (run(Workspace.FEATURES, """{"layer": "$made"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject
+                assertEquals("花岗岩", values["岩性"]?.jsonPrimitive?.content, file.name)
+            }
+        }
+        assertEquals(kml, files[0].readText(gbk), "the file itself is left as it is")
+    }
+
+    @Test
     fun whatIsExportedAsKmlComesBackWithItsValues() {
         val source = File(outside, "往返.geojson").apply {
             writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"岩性": "花岗岩", "产状": 30, "编号": "007"}}]}""")

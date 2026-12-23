@@ -128,6 +128,8 @@ internal object KmzPhotos {
                     if (entry === main) throw IOException("there is no room to unpack ${file.name}")
                     null
                 } else {
+                    // One in GBK, which GDAL cannot read, is turned into UTF-8.
+                    XmlText.inUtf8(out, File(scratch, "utf-8"))?.let { made -> if (!made.renameTo(out)) throw IOException("cannot write ${out.name}") }
                     taken[path] = Unpacked(entry, out)
                     out.inputStream().use(::linksIn)
                 }
