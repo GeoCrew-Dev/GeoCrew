@@ -113,7 +113,7 @@ Some things to know:
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
 - **Data without a coordinate system cannot be imported.** You see **It does not say where it is**. A Shapefile missing its `.prj` is one example; a file in a site's own grid that doesn't say where on the earth it lies ("Non-Earth" in MapInfo) is another. A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates, and the file has no coordinate system either. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
 - For a big file, **Importing** comes up, saying **x of y**. Tap **Cancel** and it says **Stopping…**; once it has stopped, none of the layers and photos of this import are left. What was in the project before stays as it was.
-- A failed import never leaves half a layer behind. When several layers are imported at once and one fails partway, it stops there: the layers already done stay, the rest are not imported.
+- A failed import leaves nothing behind. When several layers are imported at once and one of them can't come in, none of them do.
 - A KMZ's photos come in with it: pictures shown in a placemark's description, or written in the placemark's extra information, are attached to the matching features, and you see them when you open a feature. Pictures on the web are not downloaded. Paths with `..` in them, or paths pointing elsewhere on the phone, are not taken. When it is done you are told how many photos came and how many were left out. Photos are matched to features by the placemark's name and position; when it isn't clear which one, the photo is left out rather than put on the wrong one.
 - The values each point, line or area of a KML or KMZ has (those exported by Ovital and GeoCrew have them) come in too, a column for each, all of them text.
 - In some KMZs the main file holds only links, and the points and lines are in other KMLs in the package. GeoCrew follows the links and reads all of those KMLs: each folder becomes a layer, with its photos attached as usual, and a folder without a name goes by its KML's file name. Links to the web are not downloaded; when it is done you are told how many there were. Links are followed up to 5 deep and 100 KMLs in all, and paths with `..` in them are not taken. When a KMZ holds nothing but links to somewhere else, you are told so: go back to the app it came from, save the points and lines into the KMZ, and import it again.
@@ -135,8 +135,8 @@ The file says it is in longitude and latitude, but the numbers in it are hundred
 **Some fields are missing after import.**
 Most likely they are binary, list or similar fields GeoCrew cannot edit, or names that differ only in capitals; see above. They are still in the original file.
 
-**The imported layer's name has a number after it.**
-The project already had a layer of that name. You can **Rename** it from the layer's ⋮ menu.
+**The imported layer's name has a number after it, or a `_` before it.**
+A number means the project already had a layer of that name. A `_` means the name began with a symbol such as `(`, `#` or `-`, which a layer's name can't. You can **Rename** it from the layer's ⋮ menu.
 
 **After importing a Shapefile, the Chinese text is garbled.**
 For a Shapefile that doesn't say its encoding (no `.cpg` file), or a MapInfo file that doesn't (it says Neutral, or nothing), GeoCrew checks whether it is GBK and reads it as GBK if so. If it is still garbled, it is probably another encoding. Delete the layer on the **Layers** page and convert it once on a computer:
