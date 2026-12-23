@@ -62,4 +62,17 @@ class DatumsTest {
             assertFalse(Datums.byWgs84(as_, cgcs) || Datums.byWgs84(cgcs, as_), "$as_ stays as it was")
         }
     }
+
+    /** The names in the .prj files ArcGIS writes: each is the datum it says, with spaces or without. */
+    @Test
+    fun arcGisNamesAreKnownToo() {
+        assertEquals("Beijing 1954", Datums.rough("GCS_Beijing_1954"))
+        assertEquals("Xian 1980", Datums.rough("Xian_1980_3_Degree_GK_CM_117E"))
+        assertEquals("New Beijing", Datums.rough("GCS_New_Beijing"))
+        assertTrue(Datums.estimate("GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E"))
+        for (as_ in listOf("Beijing_1954_3_Degree_GK_CM_117E", "GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E")) {
+            assertFalse(Datums.byWgs84(as_, "GCS_China_Geodetic_Coordinate_System_2000"), as_)
+        }
+        assertTrue(Datums.byWgs84("Hong_Kong_1980_Grid", "GCS_China_Geodetic_Coordinate_System_2000"))
+    }
 }
