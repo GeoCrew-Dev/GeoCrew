@@ -3,10 +3,8 @@ package org.geocrew.storage
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
-import java.nio.charset.Charset
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
-import java.util.zip.ZipFile
 
 /**
  * The text encoding of Shapefiles that do not say theirs (review finding 43):
@@ -15,46 +13,12 @@ import java.util.zip.ZipFile
  * nothing and whose text is not UTF-8 is taken to be GBK, each on its own.
  */
 internal object ShapefileText {
-    /** The encoding to read [file] (a `.shp`, or a zip of Shapefiles) in, as GDAL names it, when it does not say: CP936 (GBK), else null. */
-    fun undeclared(file: File): String? = if (gbkLayers(file, null).isNotEmpty()) "CP936" else null
-
-    /**
-     * Of the layers [layers] of [file] (as GDAL names them; null for all), those to read as GBK. A `.shp` is one layer.
-     * In a zip each Shapefile is looked at on its own, by its layer's name (its file's, without the folder and the
-     * extension): one in UTF-8, or one that says its encoding, is read as it is. File names in a zip may be in GBK too,
-     * written so by older Chinese software, and GDAL then names its layers otherwise: there one Shapefile in GBK counts
-     * for all of them, as most likely they all are.
-     */
-    fun gbkLayers(file: File, layers: Collection<String>?): Set<String> {
-        val all = layers?.toSet() ?: setOf(file.nameWithoutExtension)
-        return when (file.extension.lowercase()) {
-            "shp", "dbf" -> {
-                val base = file.nameWithoutExtension
-                val siblings = file.parentFile?.listFiles().orEmpty().filter { it.nameWithoutExtension == base }
-                val dbf = siblings.firstOrNull { it.extension.equals("dbf", ignoreCase = true) }
-                val gbk = dbf != null && siblings.none { it.extension.equals("cpg", ignoreCase = true) } && dbf.inputStream().use(::notUtf8)
-                if (gbk) all else emptySet()
-            }
-            // Read as UTF-8, GBK names fail or come out as U+FFFD.
-            "zip" -> listOf(Charsets.UTF_8, Charset.forName("GBK")).firstNotNullOfOrNull { names ->
-                runCatching {
-                    ZipFile(file, names).use { zip ->
-                        val entries = zip.entries().toList().filter { !it.isDirectory }
-                        if (entries.any { '�' in it.name }) return@runCatching null
-                        val declared = entries.filter { it.name.endsWith(".cpg", ignoreCase = true) }.map { it.name.dropLast(4).lowercase() }.toSet()
-                        val gbk = entries.filter { it.name.endsWith(".dbf", ignoreCase = true) && it.name.dropLast(4).lowercase() !in declared }
-                            .filter { entry -> zip.getInputStream(entry).use(::notUtf8) }
-                            .map { it.name.substringAfterLast('/').dropLast(4) }
-                        when {
-                            gbk.isEmpty() -> emptySet()
-                            names != Charsets.UTF_8 || layers == null -> all
-                            else -> all.filter { it in gbk }.toSet()
-                        }
-                    }
-                }.getOrNull()
-            }.orEmpty()
-            else -> emptySet()
-        }
+    /** The encoding to read Shapefile [file] in, as GDAL names it, when it does not say: CP936 (GBK), else null; null too for another file. In a zip: [ZippedShapefiles.inGbk]. */
+    fun undeclared(file: File): String? {
+        if (file.extension.lowercase() !in setOf("shp", "dbf")) return null
+        val siblings = file.parentFile?.listFiles().orEmpty().filter { it.nameWithoutExtension == file.nameWithoutExtension }
+        val dbf = siblings.firstOrNull { it.extension.equals("dbf", ignoreCase = true) } ?: return null
+        return if (siblings.none { it.extension.equals("cpg", ignoreCase = true) } && dbf.inputStream().use(::notUtf8)) "CP936" else null
     }
 
     /**
