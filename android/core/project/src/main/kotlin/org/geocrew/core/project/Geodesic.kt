@@ -21,8 +21,21 @@ object Geodesic {
      * antipodal points where it does not settle, the great circle on the
      * sphere of the same area ([Areas.RADIUS]).
      */
-    fun distance(from: Xy, to: Xy): Double {
-        if (from == to) return 0.0
+    fun distance(from: Xy, to: Xy): Double = inverse(from, to) { distance, _, _ -> distance }
+
+    /**
+     * The azimuth in degrees clockwise from true north, from 0 up to 360, at
+     * which the shortest way on the ellipsoid from [from] to [to] (longitude,
+     * latitude) sets off; null when they are one place, or so nearly
+     * antipodal that the formula does not settle.
+     */
+    fun azimuth(from: Xy, to: Xy): Double? = inverse(from, to) { distance, east, north ->
+        if (distance == 0.0 || (east == 0.0 && north == 0.0)) null else (Math.toDegrees(atan2(east, north)) + 360) % 360
+    }
+
+    // Vincenty's inverse formula: gives [read] the distance and which way it sets off, by its parts to the east and north (0 and 0 when there is no telling).
+    private inline fun <T> inverse(from: Xy, to: Xy, read: (distance: Double, east: Double, north: Double) -> T): T {
+        if (from == to) return read(0.0, 0.0, 0.0)
         val l = Math.toRadians(to.x - from.x)
         val u1 = atan((1 - F) * tan(Math.toRadians(from.y)))
         val u2 = atan((1 - F) * tan(Math.toRadians(to.y)))
@@ -32,7 +45,7 @@ object Geodesic {
         repeat(200) {
             val sinLambda = sin(lambda); val cosLambda = cos(lambda)
             val sinSigma = sqrt((cosU2 * sinLambda) * (cosU2 * sinLambda) + (cosU1 * sinU2 - sinU1 * cosU2 * cosLambda).let { it * it })
-            if (sinSigma == 0.0) return 0.0
+            if (sinSigma == 0.0) return read(0.0, 0.0, 0.0)
             val cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda
             val sigma = atan2(sinSigma, cosSigma)
             val sinAlpha = cosU1 * cosU2 * sinLambda / sinSigma
@@ -51,10 +64,10 @@ object Geodesic {
                             bigB / 6 * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)
                         )
                     )
-                return B * bigA * (sigma - deltaSigma)
+                return read(B * bigA * (sigma - deltaSigma), cosU2 * sin(lambda), cosU1 * sinU2 - sinU1 * cosU2 * cos(lambda))
             }
         }
-        return greatCircle(from, to)
+        return read(greatCircle(from, to), 0.0, 0.0)
     }
 
     private fun greatCircle(from: Xy, to: Xy): Double {

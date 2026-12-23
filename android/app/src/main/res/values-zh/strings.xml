@@ -255,6 +255,28 @@
     <string name="go">前往</string>
     <string name="change_layer">换图层</string>
     <string name="move_to_layer">移到其他图层</string>
+    <string name="way_button">去这里</string>
+    <string name="way_title">去「%1$s」</string>
+    <string name="way_place">选定的位置</string>
+    <string name="way_walk">走路去，在地图上指方向</string>
+    <string name="way_walk_body">从你的位置连一条直线，写着往哪边走、还有多远。只指方向，不管路上有没有河和陡坎</string>
+    <string name="way_amap">开车去，用高德地图</string>
+    <string name="way_baidu">开车去，用百度地图</string>
+    <string name="way_not_installed">手机上没装这个地图</string>
+    <string name="way_here">到了</string>
+    <string name="way_near">就在附近，定位还不够准</string>
+    <string name="way_bearing">往%1$s，方位角 %2$s</string>
+    <string name="way_stop">不去了</string>
+    <string-array name="way_winds">
+        <item>北</item>
+        <item>东北</item>
+        <item>东</item>
+        <item>东南</item>
+        <item>南</item>
+        <item>西南</item>
+        <item>西</item>
+        <item>西北</item>
+    </string-array>
     <string name="move_title">移到哪个图层</string>
     <string name="move_drops_title">有些值会丢掉</string>
     <string name="move_drops_body">「%1$s」没有这些字段：%2$s</string>
@@ -1066,6 +1088,7 @@
     <string name="ai_action_bookmark_add">加书签</string>
     <string name="ai_action_map_go_to">把地图移到一个地方</string>
     <string name="ai_action_map_measure">在地图上测量</string>
+    <string name="ai_action_map_guide">在地图上指路</string>
     <string name="ai_action_track_start">开始记录轨迹</string>
     <string name="ai_action_track_pause">暂停轨迹</string>
     <string name="ai_action_track_resume">继续记录轨迹</string>

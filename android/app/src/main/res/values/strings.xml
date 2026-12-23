@@ -267,6 +267,28 @@
     <string name="go">Go</string>
     <string name="change_layer">Change layer</string>
     <string name="move_to_layer">Move to another layer</string>
+    <string name="way_button">Go here</string>
+    <string name="way_title">Go to %1$s</string>
+    <string name="way_place">the chosen place</string>
+    <string name="way_walk">On foot, led on the map</string>
+    <string name="way_walk_body">A straight line from where you are, with which way to go and how far. It only points: it doesn\'t know about rivers or cliffs on the way</string>
+    <string name="way_amap">By car, with Amap (Gaode)</string>
+    <string name="way_baidu">By car, with Baidu Maps</string>
+    <string name="way_not_installed">This map app isn\'t on the phone</string>
+    <string name="way_here">You\'re there</string>
+    <string name="way_near">It\'s close by; the position isn\'t exact enough yet</string>
+    <string name="way_bearing">Go %1$s, azimuth %2$s</string>
+    <string name="way_stop">Stop going there</string>
+    <string-array name="way_winds">
+        <item>north</item>
+        <item>northeast</item>
+        <item>east</item>
+        <item>southeast</item>
+        <item>south</item>
+        <item>southwest</item>
+        <item>west</item>
+        <item>northwest</item>
+    </string-array>
     <string name="move_title">Move to which layer</string>
     <string name="move_drops_title">Some values will be lost</string>
     <string name="move_drops_body">“%1$s” lacks %2$s</string>
@@ -1128,6 +1150,7 @@
     <string name="ai_action_bookmark_add">Add bookmark</string>
     <string name="ai_action_map_go_to">Move the map to a place</string>
     <string name="ai_action_map_measure">Measure on the map</string>
+    <string name="ai_action_map_guide">Show the way on the map</string>
     <string name="ai_action_track_start">Start recording a track</string>
     <string name="ai_action_track_pause">Pause the track</string>
     <string name="ai_action_track_resume">Go on recording the track</string>

@@ -34,6 +34,10 @@ class MapActionsTest {
             return read
         }
 
+        override suspend fun guide(longitude: Double, latitude: Double, name: String) {
+            calls += "guide $longitude $latitude '$name'"
+        }
+
         var answer: String? = null
         override suspend fun track(step: TrackStep): String? {
             calls += "track $step"
@@ -116,6 +120,18 @@ class MapActionsTest {
         // A drawing on the map stays as it is.
         shown.read = null
         assertEquals(MapActions.BUSY, (run(MapActions.MEASURE, line) as Outcome.Failed).code)
+    }
+
+    @Test
+    fun theWayToAPlaceIsShownOnTheMap() {
+        assertEquals(Risk.VIEW, map.actions.single { it.spec.id == MapActions.GUIDE }.spec.risk, "it changes nothing in the project")
+        assertEquals(MapActions.NO_MAP, (run(MapActions.GUIDE, """{"longitude": 116.39, "latitude": 39.91}""") as Outcome.Failed).code)
+        val shown = Recorded()
+        map.map = shown
+        assertIs<Outcome.Done>(run(MapActions.GUIDE, """{"longitude": 116.39, "latitude": 39.91, "name": "P1"}"""))
+        assertIs<Outcome.Done>(run(MapActions.GUIDE, """{"longitude": 116.39, "latitude": 39.91}"""))
+        assertEquals(MapActions.INVALID, (run(MapActions.GUIDE, """{"longitude": 200, "latitude": 39.91}""") as Outcome.Failed).code)
+        assertEquals(listOf("guide 116.39 39.91 'P1'", "guide 116.39 39.91 ''"), shown.calls)
     }
 
     @Test

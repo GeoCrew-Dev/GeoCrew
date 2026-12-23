@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -137,7 +138,7 @@ private const val DEGREES_CRS = "EPSG:4490"
  * has a value and the position. For a feature already there [onSave] gets the
  * fields that changed, a cleared one as null, and the position only when it
  * changed; [onDelete] deletes it and [onMove] moves it to another layer;
- * [onShare] sends it into the team's chat.
+ * [onShare] sends it into the team's chat, [onWay] shows the way there.
  * Longitude and latitude also take degrees, minutes and seconds; with [locate]
  * the position can come from the phone's GNSS.
  *
@@ -163,6 +164,8 @@ fun FeatureForm(
     onDelete: (() -> Unit)?,
     onMove: (() -> Unit)? = null,
     onReshape: (() -> Unit)? = null,
+    // The way to it, for a point already there.
+    onWay: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
@@ -461,6 +464,14 @@ fun FeatureForm(
                             },
                             onRemove = { files.remove(it) },
                         )
+                    }
+                    if (onWay != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onWay, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.way_button))
+                        }
                     }
                     if (onReshape != null) {
                         Spacer(Modifier.height(8.dp))
