@@ -601,6 +601,17 @@ class ImportActionsTest {
         }
     }
 
+    @Test
+    fun aKmzPackedWithBackslashesStillHasItsPictures() {
+        val shown = """<description><![CDATA[<img src="files/甲.jpg">]]></description>"""
+        // Both in the top folder and in one of their own, as some Windows software packs them.
+        for ((name, folder) in listOf("平" to "", "深" to "成果\\")) {
+            val file = kmz("$name.kmz", "${folder}doc.kml" to kml(point("A", "114.1,30.1", shown)), "${folder}files\\甲.jpg" to picture(android.graphics.Color.RED))
+            val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+            assertEquals(1 to 0, number(done, "photos") to number(done, "photos_left_out"), name)
+        }
+    }
+
     private fun kml(inside: String) = """<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>$inside</Document></kml>"""
 
     private fun link(href: String) = "<NetworkLink><name>链接</name><Link><href>$href</href></Link></NetworkLink>"
