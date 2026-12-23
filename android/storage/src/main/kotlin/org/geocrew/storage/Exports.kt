@@ -32,6 +32,9 @@ import org.geocrew.nativelib.VectorDataset
  */
 enum class ExportFormat(val id: String, val extension: String, val layers: Boolean) {
     GPKG("gpkg", "gpkg", true),
+
+    /** GeoPackage with the features' photos and other files in it (ADR 0004). */
+    GPKG_PHOTOS("gpkg-photos", "gpkg", true),
     SHP("shp", "zip", true),
 
     /** Shapefile with its text in GBK, for older Chinese programs that do not read the code page file (backlog). */
@@ -57,15 +60,42 @@ enum class ExportFormat(val id: String, val extension: String, val layers: Boole
  */
 internal class Exports(private val dir: File) {
     /** The project's GeoPackage as it is saved, in rollback-journal mode, which every reader handles. */
-    fun gpkg(project: Project): File {
+    fun gpkg(project: Project): File = gpkg(project) {}
+
+    // As [gpkg], once [more] is done to the copy.
+    private fun gpkg(project: Project, more: (VectorDataset) -> Unit): File {
         project.checkpoint()
         val out = next(project, "gpkg")
         // Copied under another name first: a copy cut short never looks like a finished export.
         val part = File(out.path + ".part")
         project.file.copyTo(part, overwrite = true)
-        VectorDataset.open(part.path, update = true).use { it.sql("PRAGMA journal_mode=DELETE") }
-        check(part.renameTo(out)) { "cannot name the export $out" }
+        try {
+            VectorDataset.open(part.path, update = true).use {
+                it.sql("PRAGMA journal_mode=DELETE")
+                more(it)
+            }
+            check(part.renameTo(out)) { "cannot name the export $out" }
+        } finally {
+            part.delete()
+        }
         return out
+    }
+
+    /** The files that did not go into the GeoPackage last made with them: what the phone has not got ([missing]), and what is too big ([tooBig]). */
+    data class Unpacked(val missing: Int, val tooBig: Int)
+
+    /** Set by [export] in [ExportFormat.GPKG_PHOTOS]. */
+    var unpacked: Unpacked? = null
+        private set
+
+    // [layer] alone as a GeoPackage at [out], with what its features have attached.
+    private fun withPhotos(project: Project, layer: Project.Layer, out: File) {
+        convert(project.file, listOf(layer.name), "GPKG", out)
+        val held = project.data { ds -> AttachmentTables.holders(ds, layer.id).associateWith { AttachmentTables.of(ds, layer.id, it) } }
+        VectorDataset.open(out.path, update = true).use { ds ->
+            ds.transaction { for ((fid, attachments) in held) AttachmentTables.set(ds, layer.name, layer.id, fid, attachments) }
+            unpacked = AttachmentTables.pack(ds, project.attachments)
+        }
     }
 
     /**
@@ -84,6 +114,7 @@ internal class Exports(private val dir: File) {
         }
         when (format) {
             ExportFormat.GPKG -> if (layer == null) return gpkg(project)
+            ExportFormat.GPKG_PHOTOS -> if (layer == null) return gpkg(project) { unpacked = AttachmentTables.pack(it, project.attachments) }
             ExportFormat.KML, ExportFormat.KMZ -> return keyhole(project, layers, format == ExportFormat.KMZ, next(project, format.extension, layer))
             ExportFormat.GPX -> return gpx(project, layers, next(project, format.extension, layer))
             else -> {}
@@ -100,6 +131,7 @@ internal class Exports(private val dir: File) {
             val names = layers.map { it.name }
             val written: File = when (format) {
                 ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project.file, names, "GPKG", it) }
+                ExportFormat.GPKG_PHOTOS -> File(work, "out.gpkg").also { withPhotos(project, layers.single(), it) }
                 ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "UTF-8") }
                 ExportFormat.SHP_GBK -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "GBK") }
                 ExportFormat.XLSX -> File(work, "out.xlsx").also { excel(project, layers, it, language, work) }

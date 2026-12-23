@@ -45,6 +45,7 @@ import org.geocrew.storage.ExportFormat
 /** A format's name in the list. */
 private fun labelOf(format: ExportFormat): Int = when (format) {
     ExportFormat.GPKG -> R.string.format_gpkg
+    ExportFormat.GPKG_PHOTOS -> R.string.format_gpkg_photos
     ExportFormat.SHP -> R.string.format_shp
     ExportFormat.SHP_GBK -> R.string.format_shp_gbk
     ExportFormat.KML -> R.string.format_kml
@@ -60,7 +61,7 @@ private fun iconOf(format: ExportFormat): ImageVector = when (format) {
     ExportFormat.GPKG -> Icons.Rounded.Layers
     ExportFormat.SHP, ExportFormat.SHP_GBK -> Icons.Rounded.FolderZip
     ExportFormat.KML -> Icons.Rounded.Public
-    ExportFormat.KMZ -> Icons.Rounded.PhotoLibrary
+    ExportFormat.KMZ, ExportFormat.GPKG_PHOTOS -> Icons.Rounded.PhotoLibrary
     ExportFormat.GEOJSON -> Icons.Rounded.DataObject
     ExportFormat.CSV -> Icons.Rounded.TableRows
     ExportFormat.XLSX -> Icons.Rounded.GridOn
