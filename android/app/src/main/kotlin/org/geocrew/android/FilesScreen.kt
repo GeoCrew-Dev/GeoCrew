@@ -284,6 +284,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         val more = listOf(
             R.plurals.import_off_map to count(ImportActions.OFF_MAP),
             R.plurals.import_rough to count(ImportActions.ROUGH),
+            R.plurals.import_rough_raster to count(RasterActions.ROUGH),
             R.plurals.import_photos to count("photos"),
             R.plurals.import_attached to count("attached"),
             R.plurals.import_attached_left_out to count("attached_left_out"),
