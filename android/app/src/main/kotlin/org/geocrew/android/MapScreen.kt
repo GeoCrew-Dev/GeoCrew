@@ -502,6 +502,7 @@ fun MapScreen(
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
+            MapTool.PDF -> open.pdf = true
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
             MapTool.LOCK_ROTATION -> graph.settings.lockRotation(!graph.settings.rotationLocked)
             MapTool.SNAP -> graph.settings.changeSnapping(!graph.settings.snapping)

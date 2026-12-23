@@ -21,14 +21,14 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | Kind | Tools in it |
 |---|---|
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
-| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
+| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
 
-Some tools only show in certain cases: **Show who changed it** only in team projects; no **North up** while rotation is locked; some team projects have no **Export** or **Screenshot**; see chapter 9.
+Some tools only show in certain cases: **Show who changed it** only in team projects; no **North up** while rotation is locked; some team projects have no **Export**, **Export map as PDF** or **Screenshot**; see chapter 9.
 
 ## The basemap
 
@@ -307,6 +307,24 @@ Some things to know:
 If it doesn't work, it says **Screenshot failed**.
 
 Some team projects can't take screenshots because of the team's settings; then the menu doesn't have it; see chapter 9.
+
+## Exporting the map as a PDF
+
+Draws what the map shows again on an A4 page, true to scale when printed (experimental).
+
+1. Move the map to what you want to print. In the **Menu**, tap **Map** → **Export map as PDF**.
+2. Change the **Title** if you like, and choose a **Scale**. The one chosen at first holds all that the map shows now; with a bigger one, only the middle is printed.
+3. Tap **Export**. When it's done you see **Exported to** and where the file is. You can tap **Share** to send it.
+
+- The page has a grid with its coordinates in metres, a scale bar, a north arrow and a legend. The legend lists only what is on the page.
+- In China the map is drawn in the CGCS2000 3-degree zone for the middle of the map, without the zone number in front of the eastings; elsewhere in the UTM zone. The coordinate system is written at the bottom left.
+- Colours, sizes, names and attitude symbols follow the layers' styles. White names can't be read on paper, so they are printed dark. Where names crowd each other, some are left out.
+- Hidden layers and features left out by a filter are not printed. Nor are the basemap and rasters.
+- The grid's lines run to grid north and the arrow points to true north, so a small difference between them is normal.
+- Print at **actual size**, not **fit to page**, or the scale won't be right.
+- In China, a map to be published has to be reviewed first.
+
+When the map shows more than a page holds even at 1:2 500 000, it asks you to zoom in first.
 
 ## Show who changed it
 
