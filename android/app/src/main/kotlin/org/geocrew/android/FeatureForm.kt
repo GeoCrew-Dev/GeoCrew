@@ -258,6 +258,11 @@ fun FeatureForm(
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) shooting = true else cameraDenied = true
     }
+    var filming by remember { mutableStateOf(false) }
+    // Turned down for the microphone, a video goes without sound.
+    val askFilm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (mayUseCamera(context)) filming = true else cameraDenied = true
+    }
     var recording by remember { mutableStateOf(false) }
     var micDenied by remember { mutableStateOf(false) }
     var hearing by remember { mutableStateOf<JsonObject?>(null) }
@@ -432,6 +437,9 @@ fun FeatureForm(
                             onAdd = { source ->
                                 when (source) {
                                     AttachmentSource.CAMERA -> if (mayUseCamera(context)) shooting = true else askCamera.launch(Manifest.permission.CAMERA)
+                                    AttachmentSource.VIDEO ->
+                                        if (mayUseCamera(context) && mayRecord(context)) filming = true
+                                        else askFilm.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
                                     AttachmentSource.SOUND -> if (mayRecord(context)) recording = true else askMic.launch(Manifest.permission.RECORD_AUDIO)
                                     AttachmentSource.GALLERY -> pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                                     AttachmentSource.FILE -> pickFile.launch(arrayOf("*/*"))
@@ -444,7 +452,7 @@ fun FeatureForm(
                                     viewingNote = null
                                     when {
                                         type.startsWith("image/") -> viewing = file
-                                        type.startsWith("audio/") -> hearing = file
+                                        type.startsWith("audio/") || type.startsWith("video/") -> hearing = file
                                         handOut -> openWith(context, File(path!!), openText)
                                         else -> Toast.makeText(context, onlineText, Toast.LENGTH_SHORT).show()
                                     }
@@ -569,13 +577,18 @@ fun FeatureForm(
             onDismiss = { measuringLine = false },
         )
     }
-    if (shooting) {
+    if (shooting || filming) {
         CameraScreen(
+            video = filming,
             onTaken = { shot ->
                 shooting = false
+                filming = false
                 attach(Uri.fromFile(shot.file), shot.meta, shot.file)
             },
-            onDismiss = { shooting = false },
+            onDismiss = {
+                shooting = false
+                filming = false
+            },
         )
     }
     if (recording) {
@@ -589,8 +602,8 @@ fun FeatureForm(
     }
     hearing?.let { file ->
         val path = (file["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        SoundDialog(
-            path, (file["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        PlayDialog(
+            path, video = (file["type"] as? JsonPrimitive)?.contentOrNull.orEmpty().startsWith("video/"), (file["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             onOpenWith = if (handOut) ({ openWith(context, File(path), openText) }) else null,
             onDismiss = { hearing = null },
         )
