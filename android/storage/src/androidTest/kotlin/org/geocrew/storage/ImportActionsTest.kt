@@ -30,6 +30,7 @@ class ImportActionsTest {
     private val journals = File(context.noBackupFilesDir, "journals-import")
     private val outside = File(context.filesDir, "import-outside")
     private lateinit var registry: ActionRegistry
+    private lateinit var workspace: Workspace
 
     @Before
     fun setUp() {
@@ -37,7 +38,7 @@ class ImportActionsTest {
         for (dir in listOf(root, journals, outside)) dir.deleteRecursively()
         root.mkdirs()
         outside.mkdirs()
-        val workspace = Workspace(Projects(root, journals))
+        workspace = Workspace(Projects(root, journals))
         registry = ActionRegistry().apply {
             workspace.actions.forEach(::register)
             ImportActions(workspace, root) { Probe.inspect(context, it.path) }.actions.forEach(::register)
@@ -73,6 +74,63 @@ class ImportActionsTest {
         assertEquals(2, count("点位"))
         val first = (run(Workspace.FEATURES, """{"layer": "点位"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray[0].jsonObject
         assertEquals("A1", first.getValue("properties").jsonObject.getValue("名称").jsonPrimitive.content, "fields and values come along")
+    }
+
+    @Test
+    fun fieldsCalledLikeTheTablesOwnColumnsTakeANumber() {
+        // fid twice the same, as features put together from two GeoPackages by QGIS have it, and once missing; geom, as from a
+        // database; and a field that has the next name already. Then a fid that is text, and one that is a fraction.
+        val file = File(outside, "合并.geojson").apply {
+            writeText(
+                """{"type": "FeatureCollection", "features": [
+                    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"fid": 1, "fid 2": "甲", "GEOM": "x", "名称": "A"}},
+                    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}, "properties": {"fid": 1, "fid 2": "乙", "GEOM": null, "名称": "B"}},
+                    {"type": "Feature", "geometry": null, "properties": {"fid": -7, "名称": "C"}}]}""",
+            )
+        }
+        layers(run(ImportActions.IMPORT, """{"path": ${json(file)}}"""))
+        fun features(layer: String) = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject }
+        fun values(layer: String, field: String) = features(layer).map { it.getValue("properties").jsonObject.getValue(field).jsonPrimitive.content }
+        assertEquals(listOf("1", "1", "-7"), values("合并", "fid 3"))
+        assertEquals(listOf("甲", "乙", "null"), values("合并", "fid 2"))
+        assertEquals(listOf("x", "null", "null"), values("合并", "GEOM 2"))
+        assertEquals(listOf("A", "B", "C"), values("合并", "名称"))
+        assertEquals(listOf("1", "2", "3"), features("合并").map { it.getValue("id").jsonPrimitive.content }, "ids of their own, none below 0: those are features not saved yet")
+        for ((name, fid) in listOf("文字" to "\"P-1\"", "小数" to "1.5")) {
+            val other = File(outside, "$name.geojson").apply {
+                writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"FID": $fid}}]}""")
+            }
+            layers(run(ImportActions.IMPORT, """{"path": ${json(other)}}"""))
+            assertEquals(listOf(fid.trim('"')), values(name, "FID 2"))
+        }
+    }
+
+    @Test
+    fun aFailedImportLeavesNoLayerInTheListNorInTheFile() {
+        val before = layers(run(Workspace.CURRENT)).keys
+        val tables = workspace.current!!.tableNames
+        // Refused while the layer is made: more fields than a table can have (SQLite takes 2000).
+        val wide = File(outside, "太宽.geojson").apply {
+            val fields = (1..2100).joinToString { "\"f$it\": $it" }
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {$fields}}]}""")
+        }
+        assertEquals("error", failure(run(ImportActions.IMPORT, """{"path": ${json(wide)}}""")))
+        assertEquals(before, layers(run(Workspace.CURRENT)).keys)
+        assertEquals(tables, workspace.current!!.tableNames)
+        // Stopped while it is filled: no room left. The file may grow by 40 pages, the features take some 500.
+        val pages = rows(workspace.current!!.data { it }, "PRAGMA page_count").single().values.single()!!.toInt()
+        workspace.current!!.data { it.sql("PRAGMA max_page_count = ${pages + 40}") }
+        val big = File(outside, "装不下.geojson").apply {
+            val text = "岩".repeat(300)
+            writeText("""{"type": "FeatureCollection", "features": [${(1..2000).joinToString { """{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"描述": "$text$it"}}""" }}]}""")
+        }
+        assertEquals("error", failure(run(ImportActions.IMPORT, """{"path": ${json(big)}}""")))
+        assertEquals(before, layers(run(Workspace.CURRENT)).keys, "the list has no layer that is not there")
+        assertEquals(tables, workspace.current!!.tableNames)
+        // With room again it comes in, under its own name.
+        workspace.current!!.data { it.sql("PRAGMA max_page_count = 1000000") }
+        run(ImportActions.IMPORT, """{"path": ${json(big)}}""")
+        assertEquals(2000, count("装不下"))
     }
 
     @Test
