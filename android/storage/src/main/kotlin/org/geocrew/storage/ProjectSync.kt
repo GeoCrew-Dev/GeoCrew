@@ -74,9 +74,6 @@ internal class ProjectSync(
     // The names the team gave fields, by the layer and the name before, as this sync heard of them.
     private val moved = HashMap<Pair<String, String>, String>()
 
-    // The layers whose style this sync sent, before it heard of what the team did to their fields.
-    private val drawn = HashSet<String>()
-
     /** The layers whose filter used a field the team deleted, and went with it (ADR 0007), to tell the user. */
     val filtersCleared = linkedSetOf<String>()
 
@@ -148,7 +145,8 @@ internal class ProjectSync(
         while (true) {
             val changes = project.records { Sending.next(it, batch.coerceAtLeast(1)) }
             if (changes.isEmpty()) break
-            changes.filter { it.layer == Outbox.LAYERS && Outbox.STYLE in it.set }.mapTo(drawn) { it.row }
+            val styled = changes.filter { it.layer == Outbox.LAYERS && Outbox.STYLE in it.set }.map { it.row }
+            project.records { drawn(it, drawn(it) + styled) }
             val (results, _) = client.push(account.workspace, account.token, Instant.now(), changes)
             project.records { Sending.done(it, results, account.member) }
             sent += results.count { it.status != PushResult.REJECTED }
@@ -489,18 +487,20 @@ internal class ProjectSync(
     private fun writeLayerProps(layers: List<PulledLayer>, had: Map<String, JsonObject>) {
         if (layers.isEmpty()) return
         val waiting = project.records(Outbox::waiting)
+        val sent = project.records(::drawn)
         val places = ArrayList<Pair<String, Int>>()
         for (l in layers) {
             if (l.deleted || l.id in waiting || project.layers.none { it.id == l.id }) continue
             l.style?.let { style ->
                 val now: JsonElement = project.styles[l.id] ?: JsonNull
                 if (style == now) return@let
-                if (style != had[l.id]) project.records { draw(l.id, style) }
-                else if (l.id in drawn) project.records { Outbox.recordLayer(it, l.id, Outbox.STYLE, now) }
+                val behind = if (style != had[l.id]) project.records { draw(l.id, style) } else true
+                if (behind && l.id in sent) project.records { Outbox.recordLayer(it, l.id, Outbox.STYLE, project.styles[l.id] ?: JsonNull) }
             }
             l.order?.let { places += l.id to it.toInt() }
             project.records { Outbox.seenSystemRow(it, l.id, l.seq) }
         }
+        project.records { ds -> drawn(ds, sent - layers.filterNot { it.id in waiting }.map { it.id }.toSet()) }
         if (places.isEmpty()) return
         // A place counts among the shared layers: each to the one it came with, the lowest first (the sender's order),
         // into the slots the shared layers have here; layers only this phone has stay where they are.
@@ -518,10 +518,12 @@ internal class ProjectSync(
 
     // Layer [id] drawn in [style] as the team has it. Sent before its sender heard of a change of the fields, or by one whose
     // change of them is here before the style that followed it, it follows the change here, and whoever sent it sends it anew
-    // when it hears of the change ([writeLayerProps]).
-    private fun draw(id: String, style: JsonElement) {
+    // when it hears of the change ([writeLayerProps]). Whether it was behind so.
+    private fun draw(id: String, style: JsonElement): Boolean {
         project.applyStyle(id, style)
-        for (name in project.missing(id, style)) project.restyle(id, name, moved[id to name])
+        val missing = project.missing(id, style)
+        for (name in missing) project.restyle(id, name, moved[id to name])
+        return missing.isNotEmpty()
     }
 
     // The shared layers the project lacks, made with their ids; how many. A deleted one is left out (backlog).
@@ -860,7 +862,10 @@ internal class ProjectSync(
      */
     fun resolve(conflict: String, choose: String) {
         project.records { it.sql(ProjectFormat.CONFLICTS_SCHEMA) }
-        keepConflicts(listOf(client.resolve(account.workspace, account.token, conflict, choose)))
+        val settled = client.resolve(account.workspace, account.token, conflict, choose)
+        // A style put back may be of before the fields were renamed: as this phone draws by it, it goes to the team.
+        if (choose == SyncClient.LOST && settled.layer == Outbox.LAYERS && settled.conflict.field == Outbox.STYLE) project.records { drawn(it, drawn(it) + settled.row) }
+        keepConflicts(listOf(settled))
     }
 
     // Conflict records as the pull gives them, new or changed (resolved), for the page that lists them.
@@ -951,6 +956,17 @@ internal class ProjectSync(
         private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
             rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.BACKFILL_KEY)}").firstOrNull()?.get("value")
                 ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+        // The layers in ProjectFormat.DRAWN_KEY.
+        private fun drawn(ds: org.geocrew.nativelib.VectorDataset): Set<String> =
+            rows(ds, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.DRAWN_KEY)}").firstOrNull()?.get("value")
+                ?.split(',')?.filter { it.isNotBlank() }?.toSet().orEmpty()
+
+        private fun drawn(ds: org.geocrew.nativelib.VectorDataset, layers: Set<String>) {
+            if (layers == drawn(ds)) return
+            if (layers.isEmpty()) ds.sql("DELETE FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = ${quote(ProjectFormat.DRAWN_KEY)}")
+            else ds.sql("INSERT OR REPLACE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES (${quote(ProjectFormat.DRAWN_KEY)}, ${quote(layers.sorted().joinToString(","))})")
+        }
 
         // How long a sync spends on files: thumbnails, then originals (a phone in the field may have little signal).
         private const val THUMBS_MS = 30_000L

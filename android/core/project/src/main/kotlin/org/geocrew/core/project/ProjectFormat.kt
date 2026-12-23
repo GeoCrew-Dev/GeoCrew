@@ -191,6 +191,12 @@ object ProjectFormat {
     const val BACKFILL_KEY = "backfill_layers"
 
     /**
+     * The project's key for the shared layers, comma separated, whose style this phone sent, or put back for a conflict,
+     * and has not pulled since: the team may have renamed the fields it names, and then it goes anew.
+     */
+    const val DRAWN_KEY = "drawn_layers"
+
+    /**
      * The project's key for the shared layers this member came to see less of and whose rows out of sight still have
      * to go from the phone (protocol v1 10.4 step 2), as JSON ({hidden, own}): kept till done, so a pull cut short
      * does it again.
