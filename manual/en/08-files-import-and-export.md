@@ -108,7 +108,7 @@ The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` 
 Some things to know:
 
 - Features, the coordinate system and the fields are copied in together. What comes in is a copy; the original file does not change.
-- Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept.
+- Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept. A field called `fid` or `geom` comes in as `fid 2` or `geom 2`, with its values as they were: the layer uses those two names itself.
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
 - **Data without a coordinate system cannot be imported.** You see **It does not say where it is**. A Shapefile missing its `.prj` is one example. A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates, and the file has no coordinate system either. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
 - A failed import never leaves half a layer behind. When several layers are imported at once and one fails partway, it stops there: the layers already done stay, the rest are not imported.
