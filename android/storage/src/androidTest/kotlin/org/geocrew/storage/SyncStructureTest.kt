@@ -643,6 +643,30 @@ class SyncStructureTest {
         assertEquals(went, server.pushes.size, "not for this phone to send")
     }
 
+    // A style sent by a field the team has put another in the place of, with edits unsaved that keep the pull waiting: the
+    // sync that brings the change of the fields in sends the style as it is by then, though another one sent it.
+    @Test
+    fun aStyleSentBeforeAPullThatWaitedGoesAnew() {
+        shared("先传后拉", "岩性", "产状")
+        val rock = ids().getValue("岩性")
+        server.change(layerId) {
+            removeAll { it.text("id") == rock }
+            add(field("another", "岩性", "string"))
+        }
+        draw("岩性")
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.1, 30.1]}, "properties": {"点名": "D9"}}""")
+        output(run(SyncActions.NOW))
+        assertEquals("岩性", teamDrawnBy().first)
+        assertEquals(rock, ids().getValue("岩性"), "nothing comes in while edits are unsaved")
+        output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        output(run(SyncActions.NOW))
+        assertEquals("another", ids().getValue("岩性"))
+        assertEquals("", drawnBy().first)
+        output(run(SyncActions.NOW))
+        assertEquals(drawnBy(), teamDrawnBy())
+    }
+
     // A field made offline whose name the team has given another: the style drawn by it goes with the name it ends up with.
     @Test
     fun aStyleByAFieldThatGaveItsNameUpGoesWithTheNewName() {
