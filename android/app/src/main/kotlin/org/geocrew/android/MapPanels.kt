@@ -79,6 +79,7 @@ fun MapToolPanels(
     modifier: Modifier = Modifier,
     onLocate: () -> Unit,
     onMoveVertex: () -> Unit,
+    onCircled: () -> Unit,
     onSettings: () -> Unit,
     onPauseTrack: () -> Unit,
     onResumeTrack: () -> Unit,
@@ -115,6 +116,7 @@ fun MapToolPanels(
                 onUndo = measuring::undo,
                 onClear = measuring::clear,
                 onClose = measuring::stop,
+                onCircled = onCircled,
             )
         } else if (!keyed) {
             Spacer(Modifier.height(8.dp))

@@ -198,6 +198,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var problem by remember { mutableStateOf<String?>(null) }
     // The rows picked by a long press, by fid; the other layers a feature can move to (same kind, shown on the map).
     var picked by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // Those that came picked from the map stand at the top, until the table is sorted.
+    var first by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var others by remember { mutableStateOf<List<MapLayer>>(emptyList()) }
     var deleting by remember { mutableStateOf<List<Long>?>(null) }
     var moving by remember { mutableStateOf<List<Long>?>(null) }
@@ -258,6 +260,12 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 properties ?: JsonObject(emptyMap()),
             )
         }
+        graph.picked?.takeIf { it.project == project && it.layer == layer }?.let { from ->
+            val here = rows.orEmpty().map { it.fid }.toSet()
+            picked = from.fids.filter { it in here }.toSet()
+            first = picked
+        }
+        graph.picked = null
     }
 
     // Runs a change; a failure is said over the table.
@@ -324,10 +332,11 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     BackHandler(enabled = query != null) { query = null }
     BackHandler(enabled = changing && query == null) { changing = false }
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
-    val shown = remember(rows, fields, sorting, query) {
+    val shown = remember(rows, fields, sorting, query, first) {
         val names = fields.map(FormField::name)
         val numbers = fields.indices.filter { fields[it].type in NUMBER_TYPES }.toSet()
-        sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), names, numbers) }
+        val kept = sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), names, numbers) }
+        if (first.isEmpty() || sorting != null) kept else kept.sortedBy { it.fid !in first }
     }
     // Only rows shown count as picked: a search that hides a picked row leaves it alone.
     val pickedRows = shown.filter { it.fid in picked }.map { it.fid }

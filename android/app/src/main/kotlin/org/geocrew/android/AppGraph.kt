@@ -102,6 +102,9 @@ class AppGraph(private val app: Application) {
     /** What the map shows when it comes back, as asked from the layers page or a table; it is taken once. */
     var zoomTo: Zoom? = null
 
+    /** The features picked on the map, until their layer's table takes them. */
+    var picked: PickedRows? = null
+
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
 
