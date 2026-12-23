@@ -511,11 +511,27 @@ private fun addLayer(ds: VectorDataset, layer: String, geometry: String, crs: St
     val described = buildJsonArray {
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
     }
-    ds.createLayer(layer, geometry, crs, described.toString())
+    try {
+        ds.createLayer(layer, geometry, crs, described.toString())
+    } catch (e: Throwable) {
+        // Refused at one of its fields, the table is there with those before it.
+        runCatching { if (layer in ds.layers) ds.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
+        throw e
+    }
     val table = quote(layer)
     ds.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES ($table, ${quote(UUID.randomUUID().toString())}, ${template?.let(::quote) ?: "NULL"})")
     for (f in fields) {
         ds.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES ($table, ${quote(f.name)}, ${quote(UUID.randomUUID().toString())})")
+    }
+}
+
+// What each of a new layer's fields [names] is called in it: itself, or numbered ("fid 2") where a table's own columns
+// have the name (Workspace.RESERVED): a field called fid would be the features' ids, and refuse two alike.
+private fun freeOfReserved(names: List<String>): Map<String, String> {
+    val taken = names.mapTo(HashSet()) { it.lowercase() }
+    return names.associateWith { name ->
+        if (Workspace.RESERVED.none { it.equals(name, ignoreCase = true) }) return@associateWith name
+        generateSequence(2) { it + 1 }.map { "$name $it" }.first { taken.add(it.lowercase()) }
     }
 }
 
@@ -1616,19 +1632,20 @@ class Project internal constructor(
         val fields = info.getValue("fields").jsonArray.map { f ->
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
-        val kept = fields.map { it.name }.toSet()
+        // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
+        val names = freeOfReserved(fields.map { it.name })
         val change = shape(srs)
         val features = packedFeatures(source.features(sourceLayer)).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
-        addLayer(dataset, name, geometry, srs, null, fields)
+        addLayer(dataset, name, geometry, srs, null, fields.map { it.copy(name = names.getValue(it.name)) })
         try {
             // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
             dataset.transaction {
                 for (f in features) {
-                    val properties = f.properties.filterKeys { it in kept }
+                    val properties = f.properties.filterKeys { it in names }.mapKeys { names.getValue(it.key) }
                     dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString())
                 }
             }
@@ -1647,6 +1664,8 @@ class Project internal constructor(
             layers = readLayers(dataset)
             deleteLayer(name)
         }
+        // Without it again: the list would go on offering a layer that is not there.
+        runCatching { layers = readLayers(dataset) }
     }
 
     /** Where layer [layer] came from (the file it was imported from), when that was noted; null otherwise. */
