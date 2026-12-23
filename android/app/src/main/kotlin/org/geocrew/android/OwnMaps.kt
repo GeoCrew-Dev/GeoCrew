@@ -38,8 +38,9 @@ import org.maplibre.android.style.sources.TileSet
 /**
  * A map service the user added by its address (ADR 0015): Web Mercator tiles
  * from [url], which has {z}, {x} and {y} (or {-y}, rows counted from the
- * south) where a tile's numbers go, and {s} for servers a, b and c. [credit]
- * is who the map is by, shown on it.
+ * south) where a tile's numbers go, and {s} for servers a, b and c; or, for a
+ * WMS server, {bbox-epsg-3857} where its corners do. [credit] is who the map
+ * is by, shown on it.
  */
 data class OwnMap(val id: String, val name: String, val url: String, val maxZoom: Int, val credit: String) {
     /** What the project's setting for its basemap says when it is this one. */
@@ -65,13 +66,16 @@ data class OwnMap(val id: String, val name: String, val url: String, val maxZoom
             if (!url.startsWith("https://", ignoreCase = true)) return R.string.own_map_not_https
             val places = Regex("""\{([^}]*)\}""").findAll(url).map { it.groupValues[1] }.toList()
             if (places.any { it !in PLACES }) return R.string.own_map_other_places
+            if (BBOX in places) return if (server(url)) null else R.string.own_map_no_server
             if ("z" !in places || "x" !in places || ("y" !in places && "-y" !in places)) return R.string.own_map_no_places
-            val plain = Regex("""\{[^}]*\}""").replace(url, "0")
-            if (runCatching { URI(plain).host }.getOrNull().isNullOrBlank()) return R.string.own_map_no_server
-            return null
+            return if (server(url)) null else R.string.own_map_no_server
         }
 
-        private val PLACES = setOf("z", "x", "y", "-y", "s")
+        private fun server(url: String): Boolean = !runCatching { URI(Regex("""\{[^}]*\}""").replace(url, "0")).host }.getOrNull().isNullOrBlank()
+
+        /** Where MapLibre writes a tile's corners in Web Mercator metres, as WMS servers ask for a picture. */
+        private const val BBOX = "bbox-epsg-3857"
+        private val PLACES = setOf("z", "x", "y", "-y", "s", BBOX)
     }
 }
 
