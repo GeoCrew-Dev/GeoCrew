@@ -94,9 +94,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val recoded = HashMap<String, File>()
                 // A MapInfo file in GBK that does not say so is read from a copy that does.
                 val saying = File.createTempFile("geocrew-import", "").also { it.delete() }
-                // A KML whose fields have Chinese names is read from a copy where they have plain ones.
-                val renaming = File.createTempFile("geocrew-import", "").also { it.delete() }
-                val plain = HashMap<File, KmlFields.Plain?>()
+                // A KML whose placemarks have values of their own is read from a copy that says which is which.
+                val marking = File.createTempFile("geocrew-import", "").also { it.delete() }
+                val marked = HashMap<File, KmlFields.Marked?>()
                 val marks = HashMap<File, KmzPhotos.Marks>()
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
@@ -142,10 +142,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
                                 val kmlFile = kml?.file ?: file.takeIf { it.extension.equals("kml", ignoreCase = true) }
-                                if (kmlFile != null && kmlFile !in plain) plain[kmlFile] = KmlFields.plain(kmlFile, File(renaming, "${plain.size}"))
-                                val fields = plain[kmlFile]
-                                val source = if (kmlFile != null) opened((fields?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, called = { fields?.called(it) ?: it })
+                                if (kmlFile != null && kmlFile !in marked) marked[kmlFile] = KmlFields.marked(kmlFile, File(marking, "${marked.size}"))
+                                val values = marked[kmlFile]
+                                val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, dress = values?.let { it::dressed })
                                 made += name
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids, files)
@@ -174,7 +174,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     // The links in it go, not what they lead to.
                     saying.listFiles()?.forEach { it.delete() }
                     saying.delete()
-                    renaming.deleteRecursively()
+                    marking.deleteRecursively()
                 }
                 // Layers on a datum that comes onto the map by estimate only.
                 val rough = project.layers.count { it.name in made && it.srs?.let { s -> Datums.rough(Crs.nameOf(s)) != null && !OwnShifts.has(s) } == true }

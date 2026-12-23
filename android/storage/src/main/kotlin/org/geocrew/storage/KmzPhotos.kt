@@ -267,7 +267,7 @@ internal object KmzPhotos {
     }
 
     // An element's text; HTML written into it without CDATA reads as elements, and gives what its src and href say.
-    private fun text(parser: XmlPullParser): String {
+    fun text(parser: XmlPullParser): String {
         val start = parser.depth
         val text = StringBuilder()
         while (true) {

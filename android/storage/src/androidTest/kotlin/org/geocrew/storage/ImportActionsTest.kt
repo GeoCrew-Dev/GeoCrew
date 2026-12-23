@@ -637,8 +637,10 @@ class ImportActionsTest {
             fun of(i: Int, vararg names: String) = names.map { assertTrue(it in features[i], "$it in ${features[i].keys}"); features[i][it] }
             assertEquals(listOf("花岗岩", "30", "S1", "granite", null), of(0, "岩性", "产状", "样品 A&B", "lith", "岗位"))
             assertEquals(listOf(null, "45", null, null, "东"), of(1, "岩性", "产状", "样品 A&B", "lith", "岗位"))
-            assertEquals("a > b ]] <Data name=\"正文\">", features[0]["description"])
-            assertEquals(emptyList<String>(), features[0].keys.filter { "gcfield" in it || "___" in it || it == "正文" || it == "注释" })
+            fun ofAny(i: Int, name: String) = features[i].entries.single { it.key.equals(name, ignoreCase = true) }.value
+            assertEquals(listOf("A", "B"), listOf(ofAny(0, "name"), ofAny(1, "name")))
+            assertEquals("a > b ]] <Data name=\"正文\">", ofAny(0, "description"))
+            assertEquals(emptyList<String>(), features[0].keys.filter { "gc" in it || "___" in it || it == "正文" || it == "注释" })
         }
         assertEquals(text, plain.readText(), "the file itself is left as it is")
     }
