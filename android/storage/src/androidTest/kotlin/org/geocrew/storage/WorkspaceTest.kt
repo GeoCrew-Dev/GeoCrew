@@ -59,6 +59,29 @@ class WorkspaceTest {
 
     private fun output(o: Outcome): JsonObject = (o as Outcome.Done).output.jsonObject
 
+    // The app killed with a value unsaved, and the field it is of renamed or deleted before the layer is edited again: the
+    // edits could not be saved any more, nor any made after them.
+    @Test
+    fun editsACrashLeftHoldUpAChangeOfTheirFields() {
+        output(run(Workspace.CREATE, """{"name": "闪退", "language": "zh"}"""))
+        for (name in listOf("野外点", "泉点")) output(run(Workspace.LAYER_CREATE, """{"name": "$name", "language": "zh"}"""))
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.ADD, """{"layer": "野外点", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"点名": "D001", "描述": "灰岩"}}""")
+        // Started again with nothing closed.
+        workspace = Workspace(Projects(root, journals))
+        registry = ActionRegistry().apply { workspace.actions.forEach(::register) }
+        output(run(Workspace.OPEN, """{"name": "闪退"}"""))
+        val first = Outcome.Failed("unsaved", "save or discard the edits of 野外点 first")
+        assertEquals(first, run(Workspace.FIELD_RENAME, """{"layer": "野外点", "field": "描述", "to": "岩性"}"""))
+        assertEquals(first, run(Workspace.FIELD_DELETE, """{"layer": "野外点", "field": "描述"}"""))
+        assertEquals(first, run(Workspace.LAYER_DELETE, """{"layer": "野外点"}"""))
+        assertIs<Outcome.Done>(run(Workspace.FIELD_RENAME, """{"layer": "泉点", "field": "描述", "to": "岩性"}"""), "the other layer has none")
+        run(Editing.START, """{"layer": "野外点"}""")
+        assertIs<Outcome.Done>(run(Editing.SAVE_ALL))
+        assertIs<Outcome.Done>(run(Workspace.FIELD_RENAME, """{"layer": "野外点", "field": "描述", "to": "岩性"}"""))
+        assertEquals("灰岩", workspace.current!!.target("野外点").store.features().single().properties.getValue("岩性").jsonPrimitive.content)
+    }
+
     @Test
     fun aFieldDayThroughActions() {
         val created = output(run(Workspace.CREATE, """{"name": "测区", "language": "zh"}"""))

@@ -369,7 +369,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val layer = p.getValue("layer").jsonPrimitive.content
             val field = p.getValue("field").jsonPrimitive.content
             val to = p.getValue("to").jsonPrimitive.content.trim()
-            unsaved()?.let { return@WorkspaceAction it }
+            (unsaved() ?: left(project, layer))?.let { return@WorkspaceAction it }
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldRename(layer, field, to)
             var unsure = false
@@ -385,7 +385,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
             val field = p.getValue("field").jsonPrimitive.content
-            unsaved()?.let { return@WorkspaceAction it }
+            (unsaved() ?: left(project, layer))?.let { return@WorkspaceAction it }
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldDelete(layer, field)
             var cleared = false
@@ -553,7 +553,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             Risk.DELETE, LAYER_PARAMS, """{"layer": "泉点"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
-            unsaved()?.let { return@WorkspaceAction it }
+            (unsaved() ?: left(project, p.getValue("layer").jsonPrimitive.content))?.let { return@WorkspaceAction it }
             shared(project, p.getValue("layer").jsonPrimitive.content, null)?.let { return@WorkspaceAction it }
             deleteLayer(project, p.getValue("layer").jsonPrimitive.content)
         },
@@ -966,6 +966,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     private fun unsaved(): ActionResult.Failed? {
         val layers = editing.layersBeingEdited.filter(editing::isModified)
         return if (layers.isEmpty()) null else ActionResult.Failed("unsaved", "save or discard the edits of ${layers.joinToString()} first")
+    }
+
+    // Edits of [layer] a crash left in its journal are unsaved too, though it is not edited yet (ADR 0005): they name its
+    // fields, and with one of them renamed or gone they could never be saved.
+    private fun left(project: Project, layer: String): ActionResult.Failed? {
+        val id = project.layers.firstOrNull { it.name == layer }?.id ?: return null
+        if (layer in editing.layersBeingEdited || !project.journaled(id)) return null
+        return ActionResult.Failed("unsaved", "save or discard the edits of $layer first")
     }
 
     // Every layer stops being edited, none having anything unsaved; the undo histories that end with it.
