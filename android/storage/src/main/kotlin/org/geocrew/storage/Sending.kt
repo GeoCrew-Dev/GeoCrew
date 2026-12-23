@@ -162,6 +162,10 @@ internal object Sending {
         }
     }
 
+    /** Whether changes were sent, or are to be, with no answer yet: the server may have them already. */
+    fun unanswered(ds: VectorDataset): Boolean =
+        exists(ds, ProjectFormat.SENDING_TABLE) && rows(ds, "SELECT change FROM ${ProjectFormat.SENDING_TABLE} WHERE rejected IS NULL LIMIT 1").isNotEmpty()
+
     /** How many changes wait to be sent, and how many the server refused. */
     fun counts(ds: VectorDataset): Pair<Int, Int> {
         val queued = if (exists(ds, ProjectFormat.OUTBOX_TABLE)) {

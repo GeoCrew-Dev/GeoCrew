@@ -759,7 +759,7 @@ class SyncActions(
             RESOLVE, "Settle conflict",
             "Settles [conflict] on the server: [choose] kept leaves the value as it is, lost puts the losing value back (for a " +
                 "refused deletion: deletes the feature). Only the leader and the two members it is between may settle it. A value " +
-                "put back comes in at once when nothing is unsaved (pulled is null otherwise)",
+                "put back comes in at once when nothing is unsaved or on its way (pulled is null otherwise, and it comes with the next sync)",
             Risk.SEND, RESOLVE_PARAMS, """{"conflict": "k91x", "choose": "lost"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -770,7 +770,9 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.resolve(p.text("conflict")!!, choose)
-                val pulled = if (choose == SyncClient.LOST && unsaved() == null) sync.pull(client.info().maxPullBatch) else null
+                // Nor with changes on their way: a pull leaves their rows as they are here and goes on past them, and the server,
+                // that has them already when only its answer was lost, would not send them again. The next sync sends, then pulls.
+                val pulled = if (choose == SyncClient.LOST && unsaved() == null && !project.records(Sending::unanswered)) sync.pull(client.info().maxPullBatch) else null
                 ActionResult.Done(
                     buildJsonObject {
                         put("open_conflicts", Conflicts.open(sync.project))
