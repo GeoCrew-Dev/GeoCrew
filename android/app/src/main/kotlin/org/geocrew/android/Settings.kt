@@ -90,6 +90,15 @@ class AppSettings(context: Context) {
         prefs.edit { putBoolean(ROTATION_LOCKED, on) }
     }
 
+    /** Whether photos and other files go to the team on Wi-Fi only, their small pictures always (protocol v1 9.3). */
+    var filesOnWifi by mutableStateOf(prefs.getBoolean(FILES_ON_WIFI, false))
+        private set
+
+    fun changeFilesOnWifi(on: Boolean) {
+        filesOnWifi = on
+        prefs.edit { putBoolean(FILES_ON_WIFI, on) }
+    }
+
     /** Whether drawing snaps to the vertices and edges of features near the crosshair. */
     var snapping by mutableStateOf(prefs.getBoolean(SNAPPING, true))
         private set
@@ -255,6 +264,7 @@ class AppSettings(context: Context) {
         const val SHARING_POSITION = "sharing_position:"
         const val ROTATION_LOCKED = "rotation_locked"
         const val SNAPPING = "snapping"
+        const val FILES_ON_WIFI = "files_on_wifi"
         const val SNAP_REACH = "snap_reach_dp"
         const val TRACK_INTERVAL = "track_interval_s"
         const val TRACK_STEP = "track_step_m"

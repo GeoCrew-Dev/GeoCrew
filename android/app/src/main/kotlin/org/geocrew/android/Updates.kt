@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -137,13 +136,8 @@ class Updates(private val app: Application) {
     // A nightly build found, on a network that does not count the data (Wi-Fi): downloaded at once (releases.md 4.1).
     private fun fetchOnWifi() {
         val release = newer ?: return
-        if (!nightly || !release.version.nightly || ready != null || !unmetered()) return
+        if (!nightly || !release.version.nightly || ready != null || !unmetered(app)) return
         startDownload(release)
-    }
-
-    private fun unmetered(): Boolean {
-        val connectivity = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        return connectivity.activeNetwork != null && !connectivity.isActiveNetworkMetered
     }
 
     /** Downloads [release] in the background, [progress] showing how far, then [ready], [problem] or [cut]. */

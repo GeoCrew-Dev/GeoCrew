@@ -671,6 +671,7 @@ internal fun teamState(team: JsonObject?): String {
         pluralStringResource(R.plurals.team_waiting, waiting, waiting).takeIf { waiting > 0 },
         pluralStringResource(R.plurals.team_rejected, rejected, rejected).takeIf { rejected > 0 },
         pluralStringResource(R.plurals.team_files, files, files).takeIf { files > 0 },
+        stringResource(R.string.team_files_wifi).takeIf { team?.text("for_wifi") == "true" },
     ).joinToString(" · ").ifEmpty { stringResource(R.string.team_up_to_date) }
     return if (team?.text("archived") == "true") stringResource(R.string.sync_archived) + " · " + state else state
 }

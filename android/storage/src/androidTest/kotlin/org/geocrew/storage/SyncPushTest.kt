@@ -290,6 +290,44 @@ class SyncPushTest {
         }.toString(),
     )
 
+    // Kept for Wi-Fi (protocol v1 9.3): the thumbnail and the point go, the photo itself once the phone is on it.
+    @Test
+    fun originalsKeptForWifiWaitWhileTheRestGoes() {
+        var wifi = false
+        val asked = mutableListOf<String>()
+        registry = ActionRegistry().apply {
+            workspace.actions.forEach(::register)
+            AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
+            SyncActions(workspace, File(context.noBackupFilesDir, "sync-test-wifi").apply { deleteRecursively() }, lock = this, originals = { asked += it; wifi }) { _, _ -> server }
+                .actions.forEach(::register)
+        }
+        run(Workspace.CREATE, """{"name": "流量", "language": "zh"}""")
+        run(Workspace.LAYER_CREATE, """{"name": "野外点", "language": "zh"}""")
+        run(Editing.START, """{"layer": "野外点"}""")
+        val first = photo("wifi-a.jpg", Color.RED)
+        addWith("D001", first)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        fun JsonObject.hash(key: String) = getValue(key).jsonPrimitive.content
+        fun waits() = output(run(SyncActions.STATUS)).let { it.getValue("files").jsonPrimitive.int to it["for_wifi"]?.jsonPrimitive?.content }
+
+        output(run(SyncActions.SHARE, """{"server": "http://fake", "nickname": "组长", "device": "test"}"""))
+        assertEquals(listOf(first.hash("thumb"), "rows"), server.events)
+        assertEquals(1 to "true", waits(), "it waits, and why is said")
+        // Another photo: again all but the originals.
+        run(Editing.START, """{"layer": "野外点"}""")
+        val second = photo("wifi-b.jpg", Color.BLUE)
+        addWith("D002", second)
+        run(Editing.SAVE, """{"layer": "野外点"}""")
+        output(run(SyncActions.NOW))
+        assertEquals(listOf(first.hash("thumb"), "rows", second.hash("thumb"), "rows"), server.events)
+        assertEquals(2 to "true", waits())
+        wifi = true
+        output(run(SyncActions.NOW))
+        assertEquals(setOf(first.hash("file"), second.hash("file")), server.events.drop(4).toSet())
+        assertEquals(0 to null, waits())
+        assertEquals(setOf("http://fake"), asked.toSet(), "asked of the project's own server")
+    }
+
     @Test
     fun refusedUploadsLeaveTheRestOfTheSyncAlone() {
         run(Workspace.CREATE, """{"name": "只读", "language": "zh"}""")

@@ -100,6 +100,8 @@
     <string name="key_hint">Key from the Tianditu website</string>
     <string name="key_invalid">A key is 32 digits and letters a–f</string>
     <string name="settings_storage">Storage</string>
+    <string name="settings_files_wifi">Upload photos and files on Wi-Fi only</string>
+    <string name="settings_files_wifi_body">On mobile data, only the small pictures of photos and videos go. Another phone\'s hotspot counts as mobile data. Points and values always go.</string>
     <string name="settings_projects_folder">Projects folder</string>
     <string name="relocate_item">Move to the GeoCrew folder on the phone</string>
     <string name="relocate_item_body">Projects are inside the app now and are deleted when GeoCrew is uninstalled. Once moved they stay, and a computer or file manager can reach them</string>
@@ -1041,6 +1043,7 @@
     </plurals>
     <string name="team_invite_none">Only the leader and those allowed to invite see the invite code</string>
     <string name="team_sent_only">Changes sent: %1$d. Save your edits to receive the team\'s</string>
+    <string name="team_files_wifi">files go once on Wi-Fi</string>
     <string name="team_leave_keeps_own">The project keeps only what you collected and stops syncing with the team.</string>
     <string name="team_lease_title">Days offline before members\' phones keep only their own data</string>
     <plurals name="team_lease_after">
