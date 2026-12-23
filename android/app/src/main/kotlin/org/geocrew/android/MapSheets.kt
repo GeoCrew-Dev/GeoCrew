@@ -67,7 +67,7 @@ internal class OpenSheets {
     /** What of the text the last export in GBK could not hold. */
     var lostInGbk by mutableStateOf<Pair<Int, List<String>>?>(null)
 
-    /** What the drawing just made left out, said. */
+    /** What the last export left out, said. */
     var leftOut by mutableStateOf<String?>(null)
 }
 
@@ -109,6 +109,7 @@ internal fun MapToolSheets(
             folder = File(graph.root, Projects.EXPORTS).takeUnless { team.online },
             onSaved = { file ->
                 open.lostInGbk = null
+                open.leftOut = null
                 if (file != null) open.exported = file else data.failure = failedText
             },
             onDismiss = { open.profile = null },

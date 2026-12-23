@@ -225,6 +225,7 @@ The file name is "project name-layer name-date-time", for example `北山填图-
 | Format | Good for | Notes |
 |---|---|---|
 | GeoPackage (`.gpkg`) | QGIS and ArcGIS; keeps the most | The whole project in one file, with all layers, fields and the coordinate system |
+| GeoPackage with photos (`.gpkg`) | The same, with the photos in the one file | Photos, recordings and other attachments are packed in; the file gets much bigger |
 | Shapefile (`.zip`) | Software that only takes Shapefiles | Zipped; Chinese values in UTF-8 (with a `.cpg` file) |
 | Shapefile (GBK, for older Chinese software) | Older software that only takes GBK | Zipped; Chinese values in GBK |
 | KML (`.kml`) | Viewing in Ovital (奥维) or Google Earth | One folder per layer, drawn in the layer's colour; coordinates turned into WGS84 |
@@ -242,7 +243,9 @@ Some things to know:
 - "Multipoint" layers imported from elsewhere (several points in one feature): in CSV the coordinates aren't split into two columns but written as one column of WKT text; in Excel there are no coordinates, only the values.
 - In Excel each layer gets one sheet named after the layer, at most 31 characters, with `: \ / ? * [ ]` replaced by underscores and a number added to repeated names. Column types (number, text, date) follow the layer's fields.
 - When an area layer is exported on its own, GPX is not in the list of formats. A GPX export with only areas says **GPX holds points and lines only**.
-- Only KMZ carries photos. (Later: GeoPackage will be able to pack photos into the file if you choose.)
+- Two formats carry photos: KMZ and **GeoPackage with photos**. KMZ carries only pictures; the other carries every attachment.
+- In a **GeoPackage with photos**, the attachments are in the `data` column of the table `geocrew_attachments`, tied to the features the way the GeoPackage standard has it, so QGIS can read them. Files that aren't on the phone (a teammate's photo whose original hasn't been downloaded) and those over 64 MB aren't packed; if there is a thumbnail, that goes in instead, and the message after the export says how many.
+- When you import a **GeoPackage with photos** into GeoCrew, the layers come in but the photos aren't attached. To pass photos to another GeoCrew user, use KMZ or sync with a team.
 - A few rare characters and emoji can't be held in GBK and are dropped when you pick the GBK Shapefile. The message after the export says **n values have characters GBK can't hold, and they'll be missing from the exported file, for example: …**; use the examples to check.
 
 ### The whole project as one DXF

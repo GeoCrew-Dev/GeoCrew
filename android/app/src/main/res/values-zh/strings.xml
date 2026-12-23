@@ -696,6 +696,12 @@
     <plurals name="dxf_no_position">
         <item quantity="other">有 %1$d 个要素没有位置，没有导出</item>
     </plurals>
+    <plurals name="export_files_missing">
+        <item quantity="other">有 %1$d 个附件的原文件不在这台手机上，没有打包进去；有缩略图的，放了缩略图</item>
+    </plurals>
+    <plurals name="export_files_too_big">
+        <item quantity="other">有 %1$d 个附件超过 64 MB，没有打包进去；有缩略图的，放了缩略图</item>
+    </plurals>
     <plurals name="export_picked_title">
         <item quantity="other">导出选中的 %d 个要素</item>
     </plurals>
@@ -1141,6 +1147,7 @@
     <string name="update_nightly_body">每天夜里编出的测试版本，可能不稳定。连着 Wi-Fi 时直接下载。关掉后要等下一个正式版才换回去</string>
     <string name="update_downloaded">新版本 %1$s 已经下好</string>
     <string name="format_shp_gbk">Shapefile（GBK 编码，给较老的国内软件）</string>
+    <string name="format_gpkg_photos">GeoPackage（带照片）</string>
     <string name="gnss_title">卫星状态</string>
     <string name="gnss_no_permission">同勘没有位置权限。到手机的设置里给同勘位置权限，再来看。</string>
     <string name="gnss_off">手机的定位关着，打开后才能看到卫星。</string>

@@ -97,7 +97,7 @@
 - 动作：`attachment.import` 把文件拷进附件文件夹，返回 `feature.add`、`feature.attachments.set` 要的描述（AI、插件只能导入 GeoCrew 文件夹里的文件）；`feature.attachments` 给出要素的附件和文件路径；`feature.add` 可以带 `attachments`。
 - 照片、视频这类"字段"不做成单独的列：附件挂在要素上，表单里一个附件区。以后要按用途分组（照片、素描），在 meta 里记组名。
 - 应用内相机拍的照片（ADR 0016 的补充），meta 里记：`azimuth`，拍摄方向，从真北顺时针的度数；没有位置、算不出磁偏角时改记 `magneticAzimuth`。另外记 `longitude`、`latitude`、`accuracy`（米）、`located`（这个位置是什么时候得到的，UTC）和 `taken`（UTC）；位置也写进照片的 EXIF。方向和指南针一样：手机平放时是屏幕顶端所指，竖着拿时是背面所指。刚打开相机、GNSS 还没给出位置就拍时，用手机两分钟内的最近位置。
-- 附件表登记在 `gpkg_contents` 里，导出 KML 时改为只导出工程的图层。导出 KMZ 时照片打包在 `files/` 里（2026-11-28）；GPKG 打包附件仍在待办。
+- 附件表登记在 `gpkg_contents` 里，导出 KML 时改为只导出工程的图层。导出 KMZ 时照片打包在 `files/` 里（2026-11-28）；GPKG 打包附件 2026-12-23 做了，见最后。
 
 2026-11-27 再补充：每日快照。每天第一次打开工程时（新建的当天不做），把工程的 GeoPackage 做一份快照。
 - 用 SQLite 的 `VACUUM INTO`：GDAL 调不到 SQLite 的备份接口，`VACUUM INTO` 是 SQLite 自己做的一致拷贝，顺带压缩。先写到临时名，改成回滚日志模式，成为一个独立的文件，再按日期命名为工程文件夹里的 `快照/2026-11-27.gpkg`（`ProjectFormat.SNAPSHOTS`）。
@@ -127,3 +127,5 @@
 - [ADR 0017](0017-map-structure.md)
 - [ADR 0005](0005-edit-buffer.md)
 - [ADR 0008](0008-sync-and-merge.md)
+
+2026-12-23 补充：导出多一种「GeoPackage（带照片）」（`gpkg-photos`），附件打包进库。导出的那一份里，附件表 `geocrew_attachments` 加两列 `data`（文件的字节）和 `content_type`，`gpkgext_relations` 的 `relation_name` 改成 `media`，符合关联表扩展对媒体表的要求；工程自己的文件不变，附件照旧放在 `附件/`。单个图层也能这样导出。原文件不在手机上的、超过 64 MB 的不打包，有缩略图的放缩略图，动作的结果给出各有几个（`files_missing`、`files_too_big`）。文件一次 2 MB 地写进去，不整个读进内存。再导入同勘时照片还挂不回来。

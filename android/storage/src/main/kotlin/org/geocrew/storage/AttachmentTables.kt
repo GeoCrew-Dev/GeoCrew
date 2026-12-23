@@ -1,5 +1,6 @@
 package org.geocrew.storage
 
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.edit.Attachment
@@ -114,6 +115,60 @@ internal object AttachmentTables {
         if (exists(dataset, map)) dataset.sql("DROP TABLE ${id(map)}")
         if (exists(dataset, RELATIONS)) dataset.sql("DELETE FROM $RELATIONS WHERE mapping_table_name = ${quote(map)}")
         if (exists(dataset, "gpkg_extensions")) dataset.sql("DELETE FROM gpkg_extensions WHERE table_name = ${quote(map)}")
+    }
+
+    /**
+     * Puts the files of the attachments of [dataset], an export's own copy of a
+     * project, into it, from the project's folder [files]: a column of the
+     * files' bytes and one of their types beside what the table has, as the
+     * Related Tables Extension wants of a table of media, and the
+     * relationships named so. Says which did not go in: files the phone has not
+     * got (a team's photo not fetched yet, its thumbnail then goes instead), and those over [MAX_PACKED].
+     */
+    fun pack(dataset: VectorDataset, files: File): Exports.Unpacked {
+        if (!exists(dataset, TABLE)) return Exports.Unpacked(0, 0)
+        dataset.sql("ALTER TABLE $TABLE ADD COLUMN data BLOB NOT NULL DEFAULT x''")
+        dataset.sql("ALTER TABLE $TABLE ADD COLUMN content_type TEXT NOT NULL DEFAULT 'application/octet-stream'")
+        var missing = 0
+        var tooBig = 0
+        for (row in rows(dataset, "SELECT (id + 0) AS row_id, file, thumb, type FROM $TABLE")) {
+            val key = row["row_id"]?.toDoubleOrNull()?.toLong() ?: continue
+            val type = row["type"].orEmpty()
+            val file = AttachmentFiles.fileOf(files, row["file"].orEmpty(), type)
+            val thumb = row["thumb"]?.let { AttachmentFiles.fileOf(files, it, "image/jpeg") }
+            when {
+                !file.isFile -> missing++
+                file.length() > MAX_PACKED -> tooBig++
+            }
+            val (packed, packedType) = if (file.isFile && file.length() <= MAX_PACKED) file to type else (thumb?.takeIf { it.isFile } ?: continue) to "image/jpeg"
+            // In pieces: a file as one text of SQL would take several times its size in memory.
+            packed.inputStream().use { input ->
+                val piece = ByteArray(PIECE)
+                while (true) {
+                    val n = input.read(piece)
+                    if (n < 0) break
+                    // SQLite calls what || gives a text, whatever is in it: said to be bytes again.
+                    dataset.sql("UPDATE $TABLE SET data = CAST(data || x'${hex(piece, n)}' AS BLOB) WHERE id = $key")
+                }
+            }
+            dataset.sql("UPDATE $TABLE SET content_type = ${quote(packedType)} WHERE id = $key")
+        }
+        dataset.sql("UPDATE $RELATIONS SET relation_name = 'media' WHERE related_table_name = '$TABLE'")
+        return Exports.Unpacked(missing, tooBig)
+    }
+
+    /** The biggest file that goes into an exported GeoPackage. */
+    const val MAX_PACKED = 64L * 1024 * 1024
+    private const val PIECE = 2 * 1024 * 1024
+
+    private fun hex(bytes: ByteArray, n: Int): String {
+        val digits = "0123456789abcdef"
+        val out = ByteArray(n * 2)
+        for (i in 0 until n) {
+            out[2 * i] = digits[(bytes[i].toInt() shr 4) and 15].code.toByte()
+            out[2 * i + 1] = digits[bytes[i].toInt() and 15].code.toByte()
+        }
+        return String(out, Charsets.ISO_8859_1)
     }
 
     private fun rowOf(dataset: VectorDataset, uuid: String): String? =
