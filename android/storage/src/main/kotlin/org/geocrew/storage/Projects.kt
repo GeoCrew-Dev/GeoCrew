@@ -1611,10 +1611,19 @@ class Project internal constructor(
     // [change] all or nothing: a column renamed or dropped without GeoCrew's rows would leave them pointing nowhere.
     private fun <T> changing(change: () -> T): T = dataset.transaction(change)
 
+    /** The fields [style] draws or labels layer [id] by that the layer has not. */
+    internal fun missing(id: String, style: JsonElement): Set<String> {
+        if (style !is JsonObject) return emptySet()
+        val fields = VectorLayerStore(dataset, layers.first { it.id == id }.name).fields.map { it.name }
+        val named = listOf("field", "label").mapNotNull { (style[it] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotEmpty) }
+        val ruled = rulesOf(style).flatMap(Filters::quotedNames).filter { n -> !n.equals("fid", ignoreCase = true) && fields.none { it.equals(n, ignoreCase = true) } }
+        return named.filter { it !in fields }.toSet() + ruled
+    }
+
     // Layer [id]'s style with field [from] called [to] instead; with [to] null, no longer drawn by it (one colour, as
     // before it was) nor labelled with it (as by default), and without the rules that ask for it. A style that uses another
     // field is left as it is, and so is a rule that names the field without double quotes ([Filters.bareName]) when it is renamed.
-    private fun restyle(id: String, from: String, to: String?) {
+    internal fun restyle(id: String, from: String, to: String?) {
         val style = styles[id] ?: return
         val drawnBy = (style["field"] as? JsonPrimitive)?.contentOrNull == from
         val labelled = (style["label"] as? JsonPrimitive)?.contentOrNull == from
