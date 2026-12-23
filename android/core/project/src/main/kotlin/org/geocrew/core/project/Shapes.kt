@@ -76,6 +76,33 @@ object Shapes {
         else -> null
     }
 
+    /**
+     * [geometry] in GeoJSON's own types. Of a layer of the kinds that may have curves, as ArcGIS and QGIS make them
+     * (MultiSurface, CurvePolygon, MultiCurve, CompoundCurve), GDAL writes a shape of straight sides alone with those
+     * names, which GeoJSON does not know: the map would show nothing at all, and no tool finds a line or an area in it.
+     * It becomes the MultiPolygon, Polygon, MultiLineString or LineString it is; null when it is nothing GeoJSON has.
+     */
+    fun straight(geometry: JsonObject?): JsonObject? {
+        val t = type(geometry) ?: return null
+        val to = CURVED[t] ?: when {
+            t != "GeometryCollection" -> return geometry?.takeIf { t in PLAIN }
+            // Usual, and left as it is.
+            (geometry!!["geometries"] as? JsonArray)?.all { straight(it as? JsonObject) === it } == true -> return geometry
+            else -> null
+        }
+        val parts = (geometry!!["geometries"] as? JsonArray ?: return null).mapNotNull { straight(it as? JsonObject) }
+        if (to == null) return JsonObject(geometry + ("geometries" to JsonArray(parts)))
+        val part = if (to == "MultiPolygon") "Polygon" else "LineString"
+        if (parts.any { type(it) != part }) return null
+        val coordinates = parts.mapNotNull { it["coordinates"] as? JsonArray }
+        // The pieces of one line follow each other: each starts where the one before it ends.
+        val joined = if (to == "LineString") coordinates.reduceOrNull { a, b -> JsonArray(a + if (a.lastOrNull() == b.firstOrNull()) b.drop(1) else b) } ?: JsonArray(emptyList()) else JsonArray(coordinates)
+        return JsonObject(geometry - "geometries" + mapOf("type" to JsonPrimitive(to), "coordinates" to joined))
+    }
+
+    private val PLAIN = setOf("Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon")
+    private val CURVED = mapOf("CompoundCurve" to "LineString", "CurvePolygon" to "Polygon", "MultiCurve" to "MultiLineString", "MultiSurface" to "MultiPolygon")
+
     /** [geometry] as a multi-part one: a Point as a MultiPoint of it, and so for lines and areas; others as they are. */
     fun multi(geometry: JsonObject?): JsonObject? {
         val t = type(geometry)

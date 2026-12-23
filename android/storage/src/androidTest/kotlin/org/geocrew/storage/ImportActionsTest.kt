@@ -481,6 +481,33 @@ class ImportActionsTest {
         assertTrue(attachments.walk().any { it.isFile && it.readBytes().contentEquals(old) }, "the one that was there still is")
     }
 
+    /** Layers of kinds that may have curves, as ArcGIS and QGIS make them: shapes of straight sides alone come in as the lines and areas they are. */
+    @Test
+    fun shapesOfCurvedKindsComeInAsLinesAndAreas() {
+        val shapes = listOf(
+            "MULTISURFACE (((114 30,115 30,115 31,114 30)))" to "MultiPolygon",
+            "MULTISURFACE (CURVEPOLYGON (COMPOUNDCURVE ((114 30,115 30),(115 30,115 31,114 30))))" to "MultiPolygon",
+            "CURVEPOLYGON ((114 30,115 30,115 31,114 30))" to "Polygon",
+            "CURVEPOLYGON (CIRCULARSTRING (114 30,114.1 30.1,114.2 30,114.1 29.9,114 30))" to "Polygon",
+            "MULTICURVE ((114 30,115 30))" to "MultiLineString",
+            "COMPOUNDCURVE ((114 30,115 30),(115 30,115 31))" to "LineString",
+            // GDAL gives no parts for one with an empty point in it: the feature comes without a place, and the file does come in.
+            "GEOMETRYCOLLECTION (POINT EMPTY,POINT (114 30))" to null,
+        )
+        val table = File(outside, "弧段.csv").apply { writeText("WKT,名称\n" + shapes.joinToString("") { (wkt, _) -> "\"$wkt\",甲\n" }) }
+        val bare = File(outside, "没坐标系.gpkg")
+        GeoCrewNative.run(arrayOf("vector", "convert", "--output-format", "GPKG", table.path, bare.path))
+        val file = File(outside, "弧段.gpkg")
+        GeoCrewNative.run(arrayOf("vector", "edit", "--crs", "EPSG:4326", "--output-format", "GPKG", bare.path, file.path))
+        run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+        val got = (run(Workspace.FEATURES, """{"layer": "弧段"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { (it.jsonObject["geometry"] as? JsonObject)?.get("type")?.jsonPrimitive?.content }
+        assertEquals(shapes.map { it.second }, got)
+        // One such file is a layer of a project already, made with another program: it reads the same from there.
+        val opened = VectorDataset.open(file.path, update = false, wal = false).use { ds -> VectorLayerStore(ds, ds.layers.single()).let { store -> store.features().map { it.geometry } to store.features().map { store.feature(it.fid)!!.geometry } } }
+        assertEquals(shapes.map { it.second }, opened.first.map { it?.get("type")?.jsonPrimitive?.content })
+        assertEquals(opened.first, opened.second)
+    }
+
     /** Metres in a file that says it is in degrees, as when its coordinate system was set wrong: it comes in, says so, and gives the map no place that would end the app. */
     @Test
     fun featuresOffTheEarthComeInAndAreCounted() {

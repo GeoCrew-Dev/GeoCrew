@@ -80,6 +80,30 @@ class ShapesTest {
         assertNull(Shapes.kind(null))
     }
 
+    // As GDAL 3.12 writes shapes of straight sides from a layer of a kind that may have curves.
+    @Test
+    fun shapesOfKindsGeoJsonDoesNotHaveBecomeThoseItHas() {
+        val line = """{"type": "LineString", "coordinates": [[1, 2], [3, 4]]}"""
+        val bent = """{"type": "CompoundCurve", "geometries": [$line, {"type": "LineString", "coordinates": [[3, 4], [5, 1], [1, 2]]}]}"""
+        val ring = "[[1, 2], [3, 4], [5, 1], [1, 2]]"
+        val area = """{"type": "Polygon", "coordinates": [$ring]}"""
+        val curved = """{"type": "CurvePolygon", "geometries": [$bent]}"""
+        assertEquals(g("""{"type": "LineString", "coordinates": $ring}"""), Shapes.straight(g(bent)), "the place where two pieces meet is there once")
+        assertEquals(g(area), Shapes.straight(g(curved)))
+        assertEquals(g("""{"type": "MultiLineString", "coordinates": [[[1, 2], [3, 4]], $ring]}"""), Shapes.straight(g("""{"type": "MultiCurve", "geometries": [$line, $bent]}""")))
+        assertEquals(g("""{"type": "MultiPolygon", "coordinates": [[$ring], [$ring]]}"""), Shapes.straight(g("""{"type": "MultiSurface", "geometries": [$area, $curved]}""")))
+        assertEquals(g("""{"type": "GeometryCollection", "geometries": [$area, $line]}"""), Shapes.straight(g("""{"type": "GeometryCollection", "geometries": [$curved, null, $line]}""")))
+        // Nothing in them, and nothing GeoJSON has.
+        assertEquals(g("""{"type": "MultiPolygon", "coordinates": []}"""), Shapes.straight(g("""{"type": "MultiSurface", "geometries": []}""")))
+        assertEquals(g("""{"type": "LineString", "coordinates": []}"""), Shapes.straight(g("""{"type": "CompoundCurve", "geometries": []}""")))
+        assertNull(Shapes.straight(g("""{"type": "GeometryCollection", "geometries": null}""")), "GDAL's, for a collection with an empty point in it")
+        assertNull(Shapes.straight(g("""{"type": "MultiSurface", "geometries": [$line]}""")))
+        assertNull(Shapes.straight(g("""{"type": "TIN", "coordinates": []}""")))
+        assertNull(Shapes.straight(null))
+        // The usual ones stay the very same.
+        for (same in listOf(holed, g(line), g("""{"type": "GeometryCollection", "geometries": [$line, $area]}"""), g("""{"type": "GeometryCollection", "geometries": []}"""))) assertTrue(Shapes.straight(same) === same)
+    }
+
     @Test
     fun aSinglePartShapeBecomesAMultiPartOneOfItselfAndOthersStayAsTheyAre() {
         val multi = Shapes.multi(holed)!!
