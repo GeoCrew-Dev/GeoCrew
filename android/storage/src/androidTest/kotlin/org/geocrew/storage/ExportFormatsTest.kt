@@ -318,4 +318,49 @@ class ExportFormatsTest {
         assertTrue(File(root, "导出").list()!!.none { it.startsWith(".") }, "nothing half-written stays")
         assertTrue(run(Workspace.EXPORT, """{"format": "dxf", "layer": "ZK", "one_file": true}""") !is Outcome.Done, "one layer is one file already")
     }
+
+    @Test
+    fun aDrawingLeavesOutFeaturesWithNoPosition() {
+        run(Editing.START, """{"layer": "断层"}""")
+        run(Editing.ADD, """{"layer": "断层", "properties": {"名称": "没画的"}}""")
+        run(Editing.SAVE_ALL)
+        assertEquals("1", said("""{"format": "dxf", "layer": "断层"}""").getValue("no_position").jsonPrimitive.content)
+        assertEquals(1, drawn(export("""{"format": "dxf", "layer": "断层"}""")).size, "the fault that has one")
+        assertEquals(listOf("地块.dxf", "断层.dxf", "野外点.dxf"), entries(export("""{"format": "dxf"}""")).sorted())
+        assertTrue("no_position" !in said("""{"format": "dxf", "layer": "地块"}"""), "nothing is said of a layer drawn whole")
+        // With a filter that leaves only that one, there is nothing to draw, and it is not the filter's doing.
+        run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": "\"名称\" = '没画的'"}""")
+        assertEquals(Workspace.NO_POSITION, failure("""{"format": "dxf", "layer": "断层"}"""))
+        assertEquals("1", said("""{"format": "dxf"}""").getValue("no_position").jsonPrimitive.content, "the other layers go out")
+        // The other formats have a row for it, with no shape. The project itself is as it was.
+        assertEquals(1, Json.parseToJsonElement(export("""{"format": "geojson", "layer": "断层"}""").readText()).jsonObject.getValue("features").jsonArray.size)
+        run(Workspace.LAYER_FILTER, """{"layer": "断层", "filter": ""}""")
+        assertEquals(2, workspace.current!!.count("断层"))
+    }
+
+    @Test
+    fun anEmptyMixedLayerIsAnEmptyShapefile() {
+        val source = File(context.cacheDir, "nothing.gpkg").apply { delete() }
+        VectorDataset.create(source.path, "GPKG").use { ds -> ds.createLayer("空的", "GEOMETRY", "EPSG:4326", """[{"name": "名称", "type": "string"}]""") }
+        VectorDataset.open(source.path, update = false, wal = false).use { workspace.current!!.importLayer(it, "空的", "空的") }
+        val names = entries(export("""{"format": "shp", "layer": "空的", "language": "zh"}"""))
+        assertTrue("空的.shp" in names && "空的.dbf" in names, names.toString())
+        assertEquals(4, entries(export("""{"format": "shp", "language": "zh"}""")).count { it.endsWith(".shp") })
+    }
+
+    @Test
+    fun longNamesStillFitInAFilesName() {
+        // The longest names there are: 64 Chinese characters each, 192 bytes, where a file's name takes 255; the second in characters of four bytes.
+        run(Workspace.CLOSE)
+        assertTrue(run(Workspace.CREATE, """{"name": "${"工".repeat(64)}", "language": "zh"}""") is Outcome.Done)
+        for (name in listOf("长".repeat(64), "𠮷".repeat(32))) {
+            val made = run(Workspace.LAYER_CREATE, """{"name": "$name", "language": "zh"}""")
+            assertTrue(made is Outcome.Done, made.toString())
+            for (format in ExportFormat.entries) {
+                val file = export("""{"format": "${format.id}", "layer": "$name", "language": "zh"}""")
+                assertTrue(file.isFile && file.name.toByteArray().size <= 255 && file.name.startsWith("工工工") && name.take(2) in file.name && '\uFFFD' !in file.name, file.name)
+                export("""{"format": "${format.id}", "language": "zh"}""")
+            }
+        }
+    }
 }

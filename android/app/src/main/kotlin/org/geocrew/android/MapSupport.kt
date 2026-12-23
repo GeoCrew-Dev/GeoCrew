@@ -95,6 +95,7 @@ internal fun failures() = Failures(
         Workspace.BAD_FILTER to stringResource(R.string.failure_bad_filter),
         Workspace.TOO_BIG to stringResource(R.string.failure_too_big),
         Workspace.SEVERAL_CRS to stringResource(R.string.failure_several_crs),
+        Workspace.NO_POSITION to stringResource(R.string.failure_no_position),
         Workspace.NONE_IN_CRS to stringResource(R.string.failure_none_in_crs),
         Editing.MOVE_APART to stringResource(R.string.failure_move_apart),
         Workspace.ONLINE_PROJECT to stringResource(R.string.failure_online_project),

@@ -218,7 +218,7 @@ GeoCrew draws rasters itself. If the file is damaged in the middle (for example 
 
 All exported files go in `导出/` inside the GeoCrew folder. Their names carry the project name (and layer name) and the time. Every export is a new file; earlier ones are never overwritten.
 
-The file name is "project name-layer name-date-time", for example `北山填图-采样点-20261201-143005.xlsx`; a whole-project export has no layer name. Characters file names can't use, such as `\ / : * ? " < > |`, are replaced by underscores. A whole project exported as GeoJSON, CSV or DXF gets a name ending like `.geojson.zip`, with one file per layer in the zip, named after the layer; of two layer names that differ only in capitals, the second file gets " 2" added to its name. DXF with **All in one file** gives one `.dxf`.
+The file name is "project name-layer name-date-time", for example `北山填图-采样点-20261201-143005.xlsx`; a whole-project export has no layer name. Of very long names only the beginning is used. Characters file names can't use, such as `\ / : * ? " < > |`, are replaced by underscores. A whole project exported as GeoJSON, CSV or DXF gets a name ending like `.geojson.zip`, with one file per layer in the zip, named after the layer; of two layer names that differ only in capitals, the second file gets " 2" added to its name. DXF with **All in one file** gives one `.dxf`.
 
 ### The formats
 
@@ -233,7 +233,7 @@ The file name is "project name-layer name-date-time", for example `北山填图-
 | CSV (`.csv`) | Looking at the table in Excel | A point's coordinates in the first two columns; lines and areas written as WKT text |
 | Excel (`.xlsx`) | Opening straight in Excel | One sheet per layer; points get two coordinate columns, lines and areas only their values |
 | GPX (`.gpx`) | Loading into a GPS, Ovital and similar | Only points (waypoints) and lines (tracks); areas are not exported |
-| DXF (`.dxf`) | CAD | Only the shapes, no values. One layer is in its own coordinate system; a whole project can go into one file, see below |
+| DXF (`.dxf`) | CAD | Only the shapes, no values; features with no position cannot be drawn, and you are told how many there were. One layer is in its own coordinate system; a whole project can go into one file, see below |
 
 Some things to know:
 
