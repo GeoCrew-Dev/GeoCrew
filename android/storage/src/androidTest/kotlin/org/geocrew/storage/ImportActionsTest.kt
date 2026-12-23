@@ -7,6 +7,7 @@ import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -220,6 +221,46 @@ class ImportActionsTest {
             val first = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray[0].jsonObject
             assertEquals("花岗岩", first.getValue("properties").jsonObject.getValue("lith").jsonPrimitive.content, layer)
         }
+    }
+
+    @Test
+    fun aGbkMapInfoFileThatSaysNeutralIsReadAsGbk() {
+        fun value(layer: String, field: String) = (run(Workspace.FEATURES, """{"layer": "$layer"}""") as Outcome.Done).output.jsonObject
+            .getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue(field).jsonPrimitive.content }
+        // As many programs write them: Neutral, or nothing at all, whatever the text is in. The third is UTF-8 cut by its field's
+        // width in the middle of a character (岩 is E5 B2 A9), which does not make it GBK; 薇 has a byte 0x5E and 乗 a byte 0x5C in GBK.
+        val gbk = Charset.forName("GBK")
+        fun mif(name: String, charset: String, encoding: Charset, rock: ByteArray) = File(outside, "$name.mif").also { file ->
+            File(outside, "$name.MID").writeBytes("\"".toByteArray() + rock + "\",1\r\n\"\",2\r\n".toByteArray())
+            file.writeBytes("Version 300\r\n${charset}Delimiter \",\"\r\nCoordSys Earth Projection 1, 104\r\nColumns 2\r\n  岩性 Char(20)\r\n  n Integer\r\nData\r\n\r\nPoint 114.3 30.6\r\nPoint 114.4 30.7\r\n".toByteArray(encoding))
+        }
+        val neutral = mif("中性", "Charset \"Neutral\"\r\n", gbk, "花岗岩薇乗".toByteArray(gbk))
+        val before = neutral.readBytes()
+        layers(run(ImportActions.IMPORT, """{"path": ${json(neutral)}}"""))
+        assertEquals(listOf("花岗岩薇乗", ""), value("中性", "岩性"))
+        layers(run(ImportActions.IMPORT, """{"path": ${json(mif("没写", "", gbk, "砂岩".toByteArray(gbk)))}}"""))
+        assertEquals("砂岩", value("没写", "岩性").first())
+        layers(run(ImportActions.IMPORT, """{"path": ${json(mif("通用", "Charset \"Neutral\"\r\n", Charsets.UTF_8, "花岗岩".toByteArray().copyOf(8)))}}"""))
+        assertTrue(value("通用", "岩性").first().startsWith("花岗"), "UTF-8 stays UTF-8")
+
+        // A table of the binary kind, its numbers beside the text: 200 and -1 have bytes above 127, and are no text.
+        val tab = File(outside, "矿点.tab")
+        val given = File(outside, "矿点.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"n": 200, "矿种": "铜矿"}},
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.4, 30.7]}, "properties": {"n": -1, "矿种": "金"}}]}""")
+        }
+        GeoCrewNative.run(arrayOf("vector", "convert", "--output-format", "MapInfo File", "--co", "ENCODING=CP936", given.path, tab.path))
+        val header = String(tab.readBytes(), Charsets.ISO_8859_1)
+        assertTrue("WindowsSimpChinese" in header, header)
+        tab.writeBytes(header.replace("WindowsSimpChinese", "Neutral").toByteArray(Charsets.ISO_8859_1))
+        layers(run(ImportActions.IMPORT, """{"path": ${json(tab)}}"""))
+        assertEquals(listOf("铜矿", "金"), value("矿点", "矿种"))
+        assertEquals(listOf("200", "-1"), value("矿点", "n"))
+
+        assertTrue(before.contentEquals(neutral.readBytes()), "the file itself is left as it was")
+        for (part in listOf("中性.MID", "矿点.dat", "矿点.map")) assertTrue(outside.listFiles().orEmpty().any { it.name.equals(part, ignoreCase = true) }, part)
+        assertEquals(emptyList(), File(System.getProperty("java.io.tmpdir")!!).listFiles().orEmpty().filter { it.name.startsWith("geocrew-import") }.map { it.name }, "nothing left behind")
     }
 
     @Test
