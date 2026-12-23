@@ -186,6 +186,11 @@ fun MapScreen(
     // Null until the project says which: no basemap shows (or loads) before then.
     var basemapKind by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(data.id) { data.id?.let { basemapKind = graph.settings.basemapKind(it) } }
+    // The maps the user added; one taken off leaves the project with Tianditu's imagery.
+    var ownMaps by remember { mutableStateOf(OwnMaps.read(context)) }
+    val ownMap = ownMaps.firstOrNull { it.kind == basemapKind }
+    val shownKind = if (ownMap == null && basemapKind?.startsWith(OwnMap.PREFIX) == true) "img" else basemapKind
+    val credit = ownMap?.credit ?: attributionText.takeIf { key != null }
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
@@ -262,7 +267,8 @@ fun MapScreen(
     MapContents(
         graph, project, mapView, shown, data, team, draw, measuring, edits, pictures,
         snapFeatures = ::snapFeatures,
-        basemap = basemapKind,
+        basemap = shownKind,
+        ownMap = ownMap,
         track = ownTrack,
         phone = phone,
         heading = heading,
@@ -498,7 +504,7 @@ fun MapScreen(
             MapTool.BASEMAP -> open.choosingBasemap = true
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
-                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, attributionText.takeIf { key != null }, density)
+                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit, density)
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
@@ -603,7 +609,7 @@ fun MapScreen(
                 // Clear of the toolbar on the right.
                 MapToolPanels(
                     adding, draw, measuring, ownTrack,
-                    keyed = key != null,
+                    keyed = key != null || ownMap != null,
                     modifier = Modifier.padding(end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                     onLocate = ::placeAtMe,
                     onMoveVertex = ::moveVertex,
@@ -642,9 +648,9 @@ fun MapScreen(
                 onAi = { open.ai = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-            if (key != null) {
+            if (credit != null) {
                 Text(
-                    stringResource(R.string.attribution_tianditu),
+                    credit,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp),
@@ -657,10 +663,15 @@ fun MapScreen(
         graph, project, mapView, data, team, open, edits,
         free = !adding.placing && draw.drawing == null,
         near = shown.center?.let { it.longitude to it.latitude },
-        basemap = basemapKind ?: "img",
+        basemap = shownKind ?: "img",
         onBasemap = { kind ->
             basemapKind = kind
             data.id?.let { graph.settings.setBasemapKind(it, kind) }
+        },
+        ownMaps = ownMaps,
+        onOwnMaps = { maps ->
+            ownMaps = maps
+            OwnMaps.write(context, maps)
         },
         onGoTo = { longitude, latitude -> goTo(longitude, latitude) },
         onBookmark = ::goToBookmark,
