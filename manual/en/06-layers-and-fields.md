@@ -161,7 +161,7 @@ To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered
 
 Tap **Style** in the layer's ⋮ menu to open **Style of layer name**.
 
-<!-- Screenshot: the style page, with Single, By value and Ranges and a preview -->
+<!-- Screenshot: the style page, with Single, By value, Ranges and Rules and a preview -->
 
 At the top, pick how to colour it:
 
@@ -170,6 +170,11 @@ At the top, pick how to colour it:
 - **Ranges**: pick a number field under **Field**, then the number of **Classes**, how to split them (**Equal**, **Quantile** or **Natural**: Natural keeps the numbers in each class as close together as it can, and the classes well apart) and a **Colour ramp**, to colour by the size of the number, for example by grade. Each class's colour can be changed too.
   - When you need to set the breaks yourself (such as the grade limits in a standard), pick **Manual**: fill in each break from smallest to largest, each pair of neighbouring numbers making one class, and use **One more range** and **One fewer** to add or remove. Values below the first break or above the last count as **Other**. Tap **Change the bounds** later to change them again. Manual breaks don't follow **Classes**, and switching to another field goes back to **Equal**.
   - Under the colour ramp are a few ready ones: **Blue to red**, **Green, yellow, red**, **White to black** and **Light to dark** (using the layer's own colour). You can also tap the dots at either end of the ramp to pick the colours yourself. Changing the ramp keeps any breaks you filled in and only changes the colours.
+- **Rules**: write conditions yourself, one colour for each rule, such as red for "depth over 10 and lithology is limestone".
+  - Tap **Add a rule**, pick a field and how to compare it, and fill in the value; conditions are filled in as for the layer's filter, and can be written as SQL too. **Name** may be left empty; filled in, the legend shows it.
+  - Rules are looked at from the top down: a feature takes the colour of the first one it meets, and one that meets none counts as **Other**. The arrow on the right moves a rule up, and the cross removes it.
+  - Tap the dot on the left to change the colour, and the rule's words to change its condition. In point and line layers there is a **×1** on the right too, used as in **By value**.
+  - A rule that says **Can't be used: a field in it is gone or was renamed.** does nothing: tap it to change the condition, or remove it.
 
 Further down:
 
@@ -183,7 +188,7 @@ Further down:
 
 Tap **Save** when you're done. The map, the list of layers and the list of layers when placing points all use this colour.
 
-When a layer's row is unfolded, its legend shows what value or range each colour stands for.
+When a layer's row is unfolded, its legend shows what value, range or rule each colour stands for.
 
 ### Picking a colour
 
@@ -234,7 +239,7 @@ In a filter you wrote as SQL, a field name without double quotes can't be told f
 1. Tap the menu on the right of the field, then **Delete**.
 2. Confirm **Delete field “field name”?**. This field's value in every feature is deleted, and this can't be undone.
 
-A deleted field is no longer used for colouring by value, ranges or labels; a style that used it goes back to a single colour. If the layer's filter uses the field, the question says so, and the filter is cleared with it: every feature shows.
+A deleted field is no longer used for colouring by value, ranges or labels; a style that used it goes back to a single colour, and the rules of a style that use it are removed; the question says how many. If the layer's filter uses the field, the question says so, and the filter is cleared with it: every feature shows.
 
 ### Value range
 

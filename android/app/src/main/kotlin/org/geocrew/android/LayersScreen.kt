@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -36,14 +34,14 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FileCopy
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
@@ -61,26 +59,18 @@ import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.ToggleOn
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -128,6 +118,7 @@ import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -586,9 +577,10 @@ fun LayersScreen(
                 )
                 AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column(Modifier.padding(start = ROW_TEXT + indent, end = 16.dp, bottom = 8.dp)) {
-                        // The legend of a style by values or ranges: each colour and what it stands for, then the rest.
-                        if (layer.style.field != null) {
-                            val legend = layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
+                        // The legend of a style by values, ranges or rules: each colour and what it stands for, then the rest.
+                        if (layer.style.mode != StyleMode.SINGLE) {
+                            val legend = layer.style.rules?.map { ruleText(it) to it.color }
+                                ?: layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
                             for ((text, shown) in legend + (stringResource(R.string.style_other) to layer.style.color)) {
                                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     ColorDot(shown, 16.dp)
@@ -1138,6 +1130,7 @@ fun LayersScreen(
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
     }
     styling?.let { layer ->
+        val badCondition = stringResource(R.string.tool_failed_bad_condition)
         // What [action] says of the layer; nothing, once said why, when it fails.
         suspend fun ask(action: String, field: String? = null): JsonObject {
             val answered = graph.invoke(action, buildJsonObject { put("layer", layer.name); if (field != null) put("field", field) })
@@ -1153,8 +1146,17 @@ fun LayersScreen(
             read = { ask(Workspace.FEATURES)["features"] as? JsonArray ?: JsonArray(emptyList()) },
             onDismiss = { styling = null },
             onSave = { style ->
-                styling = null
-                display(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style.json()) })
+                scope.launch {
+                    val done = withTeam(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style.json()) })
+                    if ((done as? Outcome.Failed)?.code == AnalysisActions.BAD_CONDITION) {
+                        // A rule written by hand that the layer cannot use: the dialog stays, for it to be put right.
+                        failure = badCondition
+                        return@launch
+                    }
+                    styling = null
+                    if (done is Outcome.Done || (done as? Outcome.Failed)?.code == SyncActions.STALE) loads++
+                    if (done !is Outcome.Done) failure = texts.of(done)
+                }
             },
             onReset = {
                 styling = null
@@ -1245,7 +1247,11 @@ fun LayersScreen(
             title = { Text(stringResource(R.string.field_delete_title, field.name)) },
             text = {
                 val filtered = layer.filter?.let { Filters.uses(it, field.name) } == true
-                Text(stringResource(R.string.field_delete_body) + if (filtered) "\n\n" + stringResource(R.string.field_delete_filter) else "")
+                val rules = layer.style.rules.orEmpty().count { Filters.uses(it.where, field.name) }
+                Text(
+                    stringResource(R.string.field_delete_body) + (if (filtered) "\n\n" + stringResource(R.string.field_delete_filter) else "") +
+                        if (rules > 0) "\n\n" + pluralStringResource(R.plurals.field_delete_rules, rules, rules) else "",
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -1533,12 +1539,12 @@ internal fun freeCopyName(wanted: String, taken: List<String>): String {
 // How far a group's layers are set in under it.
 private val GROUP_INDENT = 24.dp
 
-// A layer's colours for its swatch: its own, or the first of a style by values or ranges.
+// A layer's colours for its swatch: its own, or the first of a style by values, ranges or rules.
 private fun legendColors(layer: LayerInfo): List<Color> =
-    if (layer.style.field == null) {
+    if (layer.style.mode == StyleMode.SINGLE) {
         listOf(layer.color)
     } else {
-        (layer.style.ranges?.map { it.color } ?: layer.style.classes.map { it.color }).take(3).ifEmpty { listOf(layer.color) }
+        (layer.style.rules?.map { it.color } ?: layer.style.ranges?.map { it.color } ?: layer.style.classes.map { it.color }).take(3).ifEmpty { listOf(layer.color) }
     }
 
 @Composable

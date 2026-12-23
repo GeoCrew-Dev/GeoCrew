@@ -20,15 +20,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -81,6 +81,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.files.NaturalOrder
+import org.geocrew.core.project.Filters
 
 /** One value of a categorized style's field and the colour it is drawn in. */
 data class StyleClass(val value: String, val color: Color, val scale: Float? = null)
@@ -94,15 +95,37 @@ fun nextScale(scale: Float?): Float? = CLASS_SCALES[(CLASS_SCALES.indexOf(scale)
 /** One range of a graduated style's field, from [from] up to [to] (the last range takes [to] too), and its colour. */
 data class StyleRange(val from: Double, val to: Double, val color: Color)
 
-/** How a style colours its features: in one colour, by the values of a field, or by ranges of a number field. */
-enum class StyleMode { SINGLE, CATEGORIZED, GRADUATED }
+/**
+ * One rule of a style by rules: features that meet [where] (an SQLite
+ * expression, as a filter is) are drawn in [color], [scale] times the layer's
+ * size or width; [name] is what the legend calls it, null for the condition itself.
+ */
+data class StyleRule(val where: String, val color: Color, val scale: Float? = null, val name: String? = null)
+
+/** Whether a rule by [where] cannot be used on a layer with [fields]: a field it names has gone. */
+fun ruleBroken(where: String, fields: List<String>): Boolean =
+    Filters.quotedNames(where).any { name -> !name.equals("fid", ignoreCase = true) && fields.none { it.equals(name, ignoreCase = true) } }
+
+/** What the legend and the style dialog call [rule]. */
+@Composable
+fun ruleText(rule: StyleRule): String = rule.name ?: filterSummary(rule.where)
+
+/** The rule of its layer's style that [feature] is drawn by, as layer.features says; null for none. */
+fun ruleOf(feature: JsonObject?): Int? = (feature?.get(RULE) as? JsonPrimitive)?.intOrNull
+
+/** The member of a feature [ruleOf] reads. */
+internal const val RULE = "rule"
+
+/** How a style colours its features: in one colour, by the values of a field, by ranges of a number field, or by rules. */
+enum class StyleMode { SINGLE, CATEGORIZED, GRADUATED, RULES }
 
 /**
  * How a layer is drawn (ADR 0006): its colour, a point's radius and a line's
  * width in dp, an area's fill opacity. A categorized style also has a [field]
  * and a colour for each of its values ([classes]); features with any other
  * value keep [color]. A graduated style has a number [field] and [ranges]
- * instead. [label] is the field whose values label the features: null for
+ * instead; a style by [rules] has no field, and a feature goes by the first
+ * rule it meets, which the project works out ([ruleOf]). [label] is the field whose values label the features: null for
  * the layer's name field, empty for no labels; [labelSize] and [labelColor]
  * are how big and in what colour the labels are drawn, [labelZoom] from
  * which map zoom on.
@@ -128,10 +151,13 @@ data class LayerStyle(
     val labelZoom: Int = 0,
     /** The shape its points are drawn in. */
     val shape: PointShape = PointShape.CIRCLE,
+    /** The rules of a style by rules, the first that a feature meets first; null for a style of another kind. */
+    val rules: List<StyleRule>? = null,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
         get() = when {
+            rules != null -> StyleMode.RULES
             // In a getter, field is the property's own: the style's field is this.field.
             this.field == null -> StyleMode.SINGLE
             ranges != null -> StyleMode.GRADUATED
@@ -140,42 +166,47 @@ data class LayerStyle(
 
     private val byValue: Map<String, String> by lazy { classes.associate { it.value to mapColor(it.color) } }
     private val byRange: List<String> by lazy { ranges.orEmpty().map { mapColor(it.color) } }
+    private val byRule: List<String> by lazy { rules.orEmpty().map { mapColor(it.color) } }
     private val scales: Map<String, Float> by lazy { classes.mapNotNull { c -> c.scale?.let { c.value to it } }.toMap() }
 
-    // How many times its layer's size or width a feature with [properties] is drawn: only a categorized style's classes say.
-    private fun scaleFor(properties: JsonObject?): Float {
+    // How many times its layer's size or width a feature with [properties], by rule [rule], is drawn: a class or a rule says.
+    private fun scaleFor(properties: JsonObject?, rule: Int?): Float {
+        if (rules != null) return rule?.let(rules::getOrNull)?.scale ?: 1f
         if (ranges != null || scales.isEmpty()) return 1f
         val field = field ?: return 1f
         val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return 1f
         return scales[value] ?: 1f
     }
 
-    /** A point's size for a feature with [properties], its class's own where it has one. */
-    fun sizeFor(properties: JsonObject?): Float = size * scaleFor(properties)
+    /** A point's size for a feature with [properties], by rule [rule] ([ruleOf]): its class's or rule's own where it has one. */
+    fun sizeFor(properties: JsonObject?, rule: Int? = null): Float = size * scaleFor(properties, rule)
 
-    /** A line's width for a feature with [properties], its class's own where it has one. */
-    fun widthFor(properties: JsonObject?): Float = width * scaleFor(properties)
+    /** A line's width for a feature with [properties], by rule [rule] ([ruleOf]): its class's or rule's own where it has one. */
+    fun widthFor(properties: JsonObject?, rule: Int? = null): Float = width * scaleFor(properties, rule)
 
-    /** The colour a feature with [properties] is drawn in, as MapLibre takes it (see [mapColor]). */
-    fun mapColorFor(properties: JsonObject?): String {
+    /** The colour a feature with [properties], by rule [rule] ([ruleOf]), is drawn in, as MapLibre takes it (see [mapColor]). */
+    fun mapColorFor(properties: JsonObject?, rule: Int? = null): String {
         val other = mapColor(color)
+        if (rules != null) return rule?.let(byRule::getOrNull) ?: other
         val field = field ?: return other
         val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return other
         val ranges = ranges ?: return byValue[value] ?: other
         return rangeOf(ranges, value.toDoubleOrNull() ?: return other)?.let { byRange[it] } ?: other
     }
 
-    /** The colour a feature with [properties] is drawn in. */
-    fun colorFor(properties: JsonObject?): Color {
+    /** The colour a feature with [properties], by rule [rule] ([ruleOf]), is drawn in. */
+    fun colorFor(properties: JsonObject?, rule: Int? = null): Color {
+        if (rules != null) return rule?.let(rules::getOrNull)?.color ?: color
         val field = field ?: return color
         val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return color
         val ranges = ranges ?: return classes.firstOrNull { it.value == value }?.color ?: color
         return rangeOf(ranges, value.toDoubleOrNull() ?: return color)?.let { ranges[it].color } ?: color
     }
 
-    /** Every colour (ARGB) and size a point may be drawn in: the layer's own, and those of its classes or ranges. */
+    /** Every colour (ARGB) and size a point may be drawn in: the layer's own, and those of its classes, ranges or rules. */
     internal fun pointLooks(): Set<Pair<Int, Float>> {
         val own = color.toArgb() to size
+        if (rules != null) return setOf(own) + rules.map { it.color.toArgb() to size * (it.scale ?: 1f) }
         if (field == null) return setOf(own)
         return setOf(own) + (ranges?.map { it.color.toArgb() to size } ?: classes.map { it.color.toArgb() to size * (it.scale ?: 1f) })
     }
@@ -202,6 +233,19 @@ data class LayerStyle(
                             put("color", colorHex(c.color))
                             c.scale?.let { put("scale", it.toDouble()) }
                         }
+                    }
+                }
+            }
+        }
+        val rules = rules
+        if (rules != null) {
+            putJsonArray("rules") {
+                for (r in rules) {
+                    addJsonObject {
+                        put("where", r.where)
+                        put("color", colorHex(r.color))
+                        r.scale?.let { put("scale", it.toDouble()) }
+                        r.name?.let { put("name", it) }
                     }
                 }
             }
@@ -247,6 +291,13 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         val shown = (o["color"] as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: return@mapNotNull null
         StyleRange(from, to, shown)
     }
+    // One that cannot be read keeps its place, for a feature's rule is a place in the list: it is drawn as the rest.
+    val rules = (style?.get("rules") as? JsonArray)?.map { r ->
+        val o = r as? JsonObject
+        fun text(key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
+        val scale = (o?.get("scale") as? JsonPrimitive)?.floatOrNull?.takeIf { it in 0.25f..4f }
+        StyleRule(text("where").orEmpty(), text("color")?.let(::colorOf) ?: color ?: fallback, scale, text("name")?.takeIf { it.isNotBlank() })
+    }?.takeIf { it.isNotEmpty() && field == null }
     return LayerStyle(
         color ?: fallback,
         number("size") ?: LayerStyle.DEFAULT_SIZE,
@@ -262,6 +313,7 @@ fun styleOf(layer: JsonObject, fallback: Color): LayerStyle {
         (style?.get("label_color") as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: LayerStyle.DEFAULT_LABEL_COLOR,
         number("label_zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
         PointShape.of((style?.get("shape") as? JsonPrimitive)?.contentOrNull),
+        rules,
     )
 }
 
@@ -290,6 +342,15 @@ fun mapColor(color: Color): String {
 
 /** The most values a categorized style lists; features with others keep the layer's colour. */
 const val MAX_CLASSES = 100
+
+/** The most rules a style has. */
+const val MAX_RULES = 50
+
+/** The colour a new rule begins with: the first of the palette that no rule of [rules] has, nor the rest ([other]). */
+fun nextRuleColor(rules: List<StyleRule>, other: Color): Color {
+    val used = rules.map { it.color.copy(alpha = 1f) } + other.copy(alpha = 1f)
+    return CLASS_COLORS.firstOrNull { it !in used } ?: CLASS_COLORS[rules.size % CLASS_COLORS.size]
+}
 
 /** The values of a field as layer.field.values gives them: each once, the [commonest] first, not all when there are many; and how many there are in all. */
 data class ValuesFound(val commonest: List<String>, val distinct: Int)
@@ -508,7 +569,8 @@ private val CLASS_COLORS = listOf(5, 0, 9, 14, 2, 7, 12, 16, 3, 10, 1, 13, 6, 18
  * A layer's style to change: one colour from the palette; a colour for each
  * value of a field of [fields], the layer's, as [valuesOf] gives them; or
  * colours for ranges of a number field, made from a colour ramp over the
- * layer's features, read by [read] once they are needed; with the layer's
+ * layer's features, read by [read] once they are needed; or a colour for each
+ * of some rules, conditions on its fields; with the layer's
  * colour for the rest. By what the
  * layer holds ([geometry], an OGC name), a point's size, a line's width, an
  * area's fill, with a preview; and which field labels the features, if any.
@@ -550,6 +612,9 @@ fun StyleDialog(
     var labelColor by remember { mutableStateOf(style.labelColor) }
     var labelZoom by remember { mutableIntStateOf(MapLabels.zoomClass(style.labelZoom)) }
     var shape by remember { mutableStateOf(style.shape) }
+    var rules by remember { mutableStateOf(style.rules.orEmpty()) }
+    // The place of the rule being changed, past the last for a new one.
+    var ruling by remember { mutableStateOf<Int?>(null) }
     var picking by remember { mutableStateOf<Pick?>(null) }
     val point = geometry == null || geometry.contains("POINT")
     val area = holdsAreas(geometry)
@@ -593,6 +658,7 @@ fun StyleDialog(
     val shown = when (mode) {
         StyleMode.CATEGORIZED -> classes.firstOrNull()?.color
         StyleMode.GRADUATED -> ranges.firstOrNull()?.color
+        StyleMode.RULES -> rules.firstOrNull()?.color
         StyleMode.SINGLE -> null
     } ?: color
     AppDialog(
@@ -602,20 +668,19 @@ fun StyleDialog(
         // How the features are coloured, and the preview: on the left on a phone in landscape.
         side = { sideBySide ->
             Column(if (sideBySide) Modifier.fillMaxHeight() else Modifier) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    SegmentedButton(selected = mode == StyleMode.SINGLE, onClick = { mode = StyleMode.SINGLE }, shape = SegmentedButtonDefaults.itemShape(0, 3)) {
-                        Text(stringResource(R.string.style_single), maxLines = 1)
-                    }
-                    SegmentedButton(
+                // Chips, which go on to another line: four names do not fit in one.
+                FlowRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = mode == StyleMode.SINGLE, onClick = { mode = StyleMode.SINGLE }, label = { Text(stringResource(R.string.style_single)) })
+                    FilterChip(
                         selected = mode == StyleMode.CATEGORIZED,
                         enabled = names.isNotEmpty(),
                         onClick = {
                             mode = StyleMode.CATEGORIZED
                             if (field == null) categorize(style.field?.takeIf { it in names && style.mode == StyleMode.CATEGORIZED } ?: names.first())
                         },
-                        shape = SegmentedButtonDefaults.itemShape(1, 3),
-                    ) { Text(stringResource(R.string.style_categorized), maxLines = 1) }
-                    SegmentedButton(
+                        label = { Text(stringResource(R.string.style_categorized)) },
+                    )
+                    FilterChip(
                         selected = mode == StyleMode.GRADUATED,
                         enabled = numbers.isNotEmpty(),
                         onClick = {
@@ -625,8 +690,14 @@ fun StyleDialog(
                                 grade()
                             }
                         },
-                        shape = SegmentedButtonDefaults.itemShape(2, 3),
-                    ) { Text(stringResource(R.string.style_graduated), maxLines = 1) }
+                        label = { Text(stringResource(R.string.style_graduated)) },
+                    )
+                    FilterChip(
+                        selected = mode == StyleMode.RULES,
+                        enabled = names.isNotEmpty(),
+                        onClick = { mode = StyleMode.RULES },
+                        label = { Text(stringResource(R.string.style_rules)) },
+                    )
                 }
                 Preview(shown, size, width, fill, shape, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
             }
@@ -638,6 +709,7 @@ fun StyleDialog(
                     StyleMode.SINGLE -> true
                     StyleMode.CATEGORIZED -> values?.first == field
                     StyleMode.GRADUATED -> features != null
+                    StyleMode.RULES -> rules.isNotEmpty()
                 },
                 onClick = {
                     onSave(
@@ -646,7 +718,7 @@ fun StyleDialog(
                             field = when (mode) {
                                 StyleMode.CATEGORIZED -> field
                                 StyleMode.GRADUATED -> number
-                                StyleMode.SINGLE -> null
+                                StyleMode.SINGLE, StyleMode.RULES -> null
                             },
                             classes = if (mode == StyleMode.CATEGORIZED) classes else emptyList(),
                             label = label,
@@ -657,6 +729,7 @@ fun StyleDialog(
                             labelColor = labelColor,
                             labelZoom = labelZoom,
                             shape = shape,
+                            rules = rules.takeIf { mode == StyleMode.RULES },
                         ),
                     )
                 },
@@ -774,6 +847,24 @@ fun StyleDialog(
                     ranges.forEachIndexed { i, r -> ClassRow(rangeText(r), r.color) { picking = Pick.Range(i) } }
                     ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
                 }
+                StyleMode.RULES -> {
+                    Text(
+                        stringResource(R.string.style_rules_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp),
+                    )
+                    rules.forEachIndexed { i, r ->
+                        RuleRow(
+                            r, broken = ruleBroken(r.where, names),
+                            onColor = { picking = Pick.Rule(i) },
+                            onChange = { ruling = i },
+                            onResize = { rules = rules.mapIndexed { j, k -> if (j == i) k.copy(scale = nextScale(k.scale)) else k } }.takeIf { point || !area },
+                            onUp = { rules = rules.toMutableList().apply { add(i - 1, removeAt(i)) } }.takeIf { i > 0 },
+                            onRemove = { rules = rules.filterIndexed { j, _ -> j != i } },
+                        )
+                    }
+                    ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    TextButton(enabled = rules.size < MAX_RULES, onClick = { ruling = rules.size }) { Text(stringResource(R.string.style_rule_add)) }
+                }
                 // A colour of the palette keeps the opacity there was.
                 StyleMode.SINGLE -> ColorPalette(color, onMore = { picking = Pick.Other }) { color = it.copy(alpha = color.alpha) }
             }
@@ -844,6 +935,7 @@ fun StyleDialog(
         val (title, current) = when (p) {
             is Pick.Class -> classes.getOrNull(p.index)?.let { it.value to it.color } ?: (layer to color)
             is Pick.Range -> ranges.getOrNull(p.index)?.let { rangeText(it) to it.color } ?: (layer to color)
+            is Pick.Rule -> rules.getOrNull(p.index)?.let { ruleText(it) to it.color } ?: (layer to color)
             Pick.Other -> (if (mode == StyleMode.SINGLE) layer else stringResource(R.string.style_other)) to color
             Pick.RampStart -> stringResource(R.string.style_ramp) to ramp.first()
             Pick.RampEnd -> stringResource(R.string.style_ramp) to ramp.last()
@@ -853,9 +945,20 @@ fun StyleDialog(
             when (p) {
                 is Pick.Class -> classes = classes.mapIndexed { i, c -> if (i == p.index) c.copy(color = picked) else c }
                 is Pick.Range -> ranges = ranges.mapIndexed { i, r -> if (i == p.index) r.copy(color = picked) else r }
+                is Pick.Rule -> rules = rules.mapIndexed { i, r -> if (i == p.index) r.copy(color = picked) else r }
                 Pick.Other -> color = picked
                 Pick.RampStart -> recolor(listOf(picked) + ramp.drop(1))
                 Pick.RampEnd -> recolor(ramp.dropLast(1) + picked)
+            }
+        }
+    }
+    ruling?.let { i ->
+        RuleDialog(rules.getOrNull(i), fields, onDismiss = { ruling = null }) { where, name ->
+            ruling = null
+            rules = if (i < rules.size) {
+                rules.mapIndexed { j, r -> if (j == i) r.copy(where = where, name = name) else r }
+            } else {
+                rules + StyleRule(where, nextRuleColor(rules, color), name = name)
             }
         }
     }
@@ -912,11 +1015,43 @@ private fun BoundsDialog(start: List<String>, ramp: List<Color>, onDismiss: () -
     )
 }
 
-// Whose colour is being chosen: a class's, a range's, the rest's, or an end of the ramp.
+/**
+ * One rule of a style, [rule] or a new one: its condition on the layer's
+ * [fields], in the editor filters are made in, and a name for the legend,
+ * which may be left empty. [onDone] gets both.
+ */
+@Composable
+private fun RuleDialog(rule: StyleRule?, fields: List<FormField>, onDismiss: () -> Unit, onDone: (where: String, name: String?) -> Unit) {
+    val names = fields.map { it.name }
+    val state = remember { ConditionState(rule?.where.orEmpty(), names, fields.filter(::numberField).map { it.name }.toSet(), first = names.firstOrNull().orEmpty()) }
+    var name by remember { mutableStateOf(rule?.name.orEmpty()) }
+    val where = state.result
+    AppDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (rule == null) R.string.style_rule_add else R.string.style_rule_change)) },
+        confirmButton = { TextButton(enabled = where != null, onClick = { where?.let { onDone(it, name.trim().ifEmpty { null }) } }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        text = {
+            Column {
+                ConditionEditor(state)
+                OutlinedTextField(
+                    name, { name = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.style_rule_name)) },
+                    supportingText = { Text(stringResource(R.string.style_rule_name_hint)) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        },
+    )
+}
+
+// Whose colour is being chosen: a class's, a range's, a rule's, the rest's, or an end of the ramp.
 private sealed interface Pick {
     data class Class(val index: Int) : Pick
 
     data class Range(val index: Int) : Pick
+
+    data class Rule(val index: Int) : Pick
 
     data object Other : Pick
 
@@ -948,6 +1083,27 @@ private fun ClassRow(value: String, color: Color, scale: Float? = null, onResize
             val described = stringResource(R.string.style_class_size, times)
             TextButton(onClick = onResize, modifier = Modifier.semantics { contentDescription = described }) { Text(times) }
         }
+    }
+}
+
+// A rule of a style: its colour, which a tap changes; what it is called, a tap on which changes the rule; its size, moving
+// it before the one above ([onUp], null for the first), and taking it away. A [broken] one says so.
+@Composable
+private fun RuleRow(rule: StyleRule, broken: Boolean, onColor: () -> Unit, onChange: () -> Unit, onResize: (() -> Unit)?, onUp: (() -> Unit)?, onRemove: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        val described = stringResource(R.string.style_rule_color)
+        ColorDot(rule.color, 32.dp, Modifier.padding(start = 4.dp).clickable(onClick = onColor).semantics { contentDescription = described })
+        Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClick = onChange).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(ruleText(rule), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (broken) Text(stringResource(R.string.style_rule_broken), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        if (onResize != null) {
+            val times = scaleText(rule.scale)
+            val size = stringResource(R.string.style_class_size, times)
+            TextButton(onClick = onResize, modifier = Modifier.semantics { contentDescription = size }) { Text(times) }
+        }
+        if (onUp != null) IconButton(onClick = onUp) { Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up)) }
+        IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.style_rule_remove)) }
     }
 }
 
