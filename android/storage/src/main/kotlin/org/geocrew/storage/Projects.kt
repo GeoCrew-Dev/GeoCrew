@@ -1679,8 +1679,9 @@ class Project internal constructor(
      * [added] hears the fid each feature had there and the one it has here,
      * and [at] which of how many is next: what it throws ends the copy.
      * [offMap], when given, hears how many have a place the map cannot show.
+     * [called] gives what a field of the source is to be called here.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, called: (String) -> String = { it }): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
         val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -1691,9 +1692,9 @@ class Project internal constructor(
         // Fields GeoCrew cannot edit (binary, lists) stay behind; so does a second field of the same name in another case.
         val fields = info.getValue("fields").jsonArray.map { f ->
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
-        }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
+        }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { called(it.name).lowercase() }
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
-        val names = freeOfReserved(fields.map { it.name })
+        val names = freeOfReserved(fields.map { called(it.name) }).let { free -> fields.associate { it.name to free.getValue(called(it.name)) } }
         val change = shape(srs)
         val features = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).map(Feature::straight).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
         offMap?.let { say -> say(Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE).zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) }) }
