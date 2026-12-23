@@ -210,7 +210,8 @@ fun NewLayerDialog(
     val taken = existing.any { it.equals(trimmed, ignoreCase = true) }
     // Names of GeoPackage's, SQLite's and GeoCrew's own tables.
     val reserved = listOf("gpkg_", "rtree_", "sqlite_", "geocrew_").any { trimmed.startsWith(it, ignoreCase = true) }
-    val valid = trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && !taken && !reserved
+    val symbol = ProjectFormat.startsWithSymbol(trimmed)
+    val valid = !symbol && trimmed.isNotEmpty() && trimmed.length <= ProjectFormat.MAX_NAME && !taken && !reserved
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
@@ -223,11 +224,12 @@ fun NewLayerDialog(
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.layer_name)) },
                     singleLine = true,
-                    isError = taken || reserved,
+                    isError = taken || reserved || symbol,
                     supportingText = {
                         when {
                             taken -> Text(stringResource(R.string.layer_name_taken))
                             reserved -> Text(stringResource(R.string.layer_name_reserved))
+                            symbol -> Text(stringResource(R.string.layer_name_symbol))
                         }
                     },
                 )

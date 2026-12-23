@@ -2,6 +2,7 @@ package org.geocrew.core.project
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -63,5 +64,11 @@ class ProjectFormatTest {
         for (from in listOf("路线", " a/b:c. ", "a" + "𠮷".repeat(40), "x\ny", "\u007f", "con?.")) {
             assertEquals(null, ProjectFormat.nameProblem(ProjectFormat.nameFor(from, listOf("路线", "a_b_c", "x_y"))), from)
         }
+    }
+
+    @Test
+    fun layerNamesStartWithNoHalfWidthSymbol() {
+        for (name in listOf("(1)地质", "#1", "-3", ".hidden", "%20", "~")) assertTrue(ProjectFormat.startsWithSymbol(name), name)
+        for (name in listOf("地质(1)", "（1）地质", "【旧】", "_a", "1号", "Fe-3", "①", "")) assertFalse(ProjectFormat.startsWithSymbol(name), name)
     }
 }

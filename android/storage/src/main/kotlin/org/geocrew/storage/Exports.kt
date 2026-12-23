@@ -305,7 +305,7 @@ internal class Exports(private val dir: File) {
     private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File, encoding: String) {
         val (mixed, plain) = layers.partition { it.geometry?.uppercase()?.startsWith("GEOMETRY") == true }
         if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=$encoding")
-        for (l in plain) nameFields(File(out, "${l.name}.dbf"), project.target(l.name).store.fields.filter { it.type != FieldType.OTHER }.map { it.name }, encoding)
+        for (l in plain) nameFields(File(out, "${dbfOf(l.name)}.dbf"), project.target(l.name).store.fields.filter { it.type != FieldType.OTHER }.map { it.name }, encoding)
         if (mixed.isEmpty()) return
         val fieldsOf = HashMap<String, List<String>>()
         val split = File(work, "split.gpkg")
@@ -345,10 +345,13 @@ internal class Exports(private val dir: File) {
         // GDAL writes into a folder of its own; the files then join the others.
         val more = File(work, "shp-mixed")
         convert(split, parts, "ESRI Shapefile", more, "ENCODING=$encoding")
-        for (name in parts) nameFields(File(more, "$name.dbf"), fieldsOf.getValue(name), encoding)
+        for (name in parts) nameFields(File(more, "${dbfOf(name)}.dbf"), fieldsOf.getValue(name), encoding)
         out.mkdirs()
         for (file in more.listFiles().orEmpty()) check(file.renameTo(File(out, file.name))) { "cannot move ${file.name} into the export" }
     }
+
+    // What GDAL calls the files of layer [name].
+    private fun dbfOf(name: String): String = name.map { if (it in "/\\:*?\"<>") '_' else it }.joinToString("")
 
     // Gives the fields of [dbf], those called [names] in the project, their names cut to whole characters where GDAL has cut them by bytes ([DbfNames]).
     private fun nameFields(dbf: File, names: List<String>, encoding: String) {
