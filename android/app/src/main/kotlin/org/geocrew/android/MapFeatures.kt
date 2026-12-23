@@ -88,7 +88,7 @@ internal fun attitudeMarks(layers: List<JsonObject>, collections: Map<String, Js
     val fields = attitudeFields(formFields(collection)) ?: return@flatMap emptySequence()
     val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
     val features = collection["features"] as? JsonArray ?: return@flatMap emptySequence()
-    MapLabels.attitudes(features, fields.dipDirection.name, fields.dip.name, { look.colorFor(it).toArgb() }) { mark ->
+    MapLabels.attitudes(features, fields.dipDirection.name, fields.dip.name, { look.colorFor(it["properties"] as? JsonObject, ruleOf(it)).toArgb() }) { mark ->
         JsonObject(mark + ("properties" to JsonObject((mark["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
     }
 }
@@ -111,7 +111,7 @@ internal fun mapPictures(layers: List<JsonObject>, collections: Map<String, Json
         if (field != null || who.isNotEmpty()) MapLabels.pictures(features, field, pictures, density, look.labelLook()) { fidOf(it)?.let(who::get) }
         if (!look.attitude || (l["geometry"] as? JsonPrimitive)?.contentOrNull != "POINT") continue
         val fields = attitudeFields(formFields(collection)) ?: continue
-        MapLabels.attitudePictures(features, fields.dipDirection.name, fields.dip.name, pictures, density) { look.colorFor(it).toArgb() }
+        MapLabels.attitudePictures(features, fields.dipDirection.name, fields.dip.name, pictures, density) { look.colorFor(it["properties"] as? JsonObject, ruleOf(it)).toArgb() }
     }
 }
 
@@ -212,15 +212,16 @@ internal fun conflictPlaces(layers: List<JsonObject>, collections: Map<String, J
 internal fun tagged(feature: JsonObject, layer: String, style: LayerStyle, opacity: Double, reach: Double? = null, drawn: Boolean = false): JsonObject {
     val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
     val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
-    val size = style.sizeFor(properties)
-    val picture = if (drawn && reach == null && isPoint(feature)) PointPictures.name(style.shape, size, style.colorFor(properties).toArgb()) else null
-    val shown = properties + (FEATURE_COLOR to JsonPrimitive(style.mapColorFor(properties))) + (OPACITY to JsonPrimitive(opacity)) +
-        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties))) + (FILL to JsonPrimitive(style.fill)) +
+    val rule = ruleOf(feature)
+    val size = style.sizeFor(properties, rule)
+    val picture = if (drawn && reach == null && isPoint(feature)) PointPictures.name(style.shape, size, style.colorFor(properties, rule).toArgb()) else null
+    val shown = properties + (FEATURE_COLOR to JsonPrimitive(style.mapColorFor(properties, rule))) + (OPACITY to JsonPrimitive(opacity)) +
+        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties, rule))) + (FILL to JsonPrimitive(style.fill)) +
         (DOT_OPACITY to JsonPrimitive(if (reach == null && picture == null) opacity else 0.0)) +
         // The name label starts just right of the point, however big the point is, or of its attitude symbol.
         (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (reach == null) size * style.shape.right + 2 else reach + 3), JsonPrimitive(0)))) +
         (if (picture == null) emptyMap() else mapOf(PointPictures.PROPERTY to JsonPrimitive(picture)))
-    return JsonObject(feature + ("id" to JsonPrimitive(mapId(layer, fid.orEmpty()))) + ("properties" to JsonObject(shown)))
+    return JsonObject(feature - RULE + ("id" to JsonPrimitive(mapId(layer, fid.orEmpty()))) + ("properties" to JsonObject(shown)))
 }
 
 private fun isPoint(feature: JsonObject): Boolean =

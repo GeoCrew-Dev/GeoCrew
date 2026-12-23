@@ -340,11 +340,11 @@ internal object MapLabels {
     }
 
     /** The pictures the attitude symbols of [features] show ([attitudes]), each put in [pictures], as those of labels. */
-    fun attitudePictures(features: JsonArray, dipDirection: String, dip: String, pictures: Pictures, density: Float, colorOf: (JsonObject?) -> Int) {
+    fun attitudePictures(features: JsonArray, dipDirection: String, dip: String, pictures: Pictures, density: Float, colorOf: (JsonObject) -> Int) {
         for (feature in features) {
-            val properties = (feature as? JsonObject)?.get("properties") as? JsonObject
-            val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: continue
-            val color = colorOf(properties)
+            val f = feature as? JsonObject ?: continue
+            val (direction, angle) = attitudeOf(f["properties"] as? JsonObject, dipDirection, dip) ?: continue
+            val color = colorOf(f)
             pictures.add(attitudeImage(direction, angle, color)) { if (direction == null) drawLevel(color, density) else drawAttitude(direction, angle, color, density) }
         }
     }
@@ -355,7 +355,7 @@ internal object MapLabels {
     /**
      * The attitude symbols of the points of [features] whose [dipDirection]
      * and [dip] fields hold numbers, as points with the images of
-     * [attitudePictures]: each in the colour [colorOf] gives its properties (as an ARGB
+     * [attitudePictures]: each in the colour [colorOf] gives the feature (as an ARGB
      * int). Drawn for a map with north up, and turned with the map. [tag]
      * adds what the map needs to each (its layer's opacity, say).
      */
@@ -363,7 +363,7 @@ internal object MapLabels {
         features: JsonArray,
         dipDirection: String,
         dip: String,
-        colorOf: (JsonObject?) -> Int,
+        colorOf: (JsonObject) -> Int,
         tag: (JsonObject) -> JsonObject,
     ): Sequence<JsonObject> = features.asSequence().mapNotNull { feature ->
         val f = feature as? JsonObject ?: return@mapNotNull null
@@ -374,7 +374,7 @@ internal object MapLabels {
         val y = (xy.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val properties = f["properties"] as? JsonObject
         val (direction, angle) = attitudeOf(properties, dipDirection, dip) ?: return@mapNotNull null
-        val image = attitudeImage(direction, angle, colorOf(properties))
+        val image = attitudeImage(direction, angle, colorOf(f))
         tag(
             buildJsonObject {
                 put("type", "Feature")

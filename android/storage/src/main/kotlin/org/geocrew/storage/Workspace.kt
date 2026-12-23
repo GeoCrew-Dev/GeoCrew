@@ -577,13 +577,17 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
                 "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
-                "colours each feature by the first rule it meets, the rest in color; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; what is left out takes its default, an empty style " +
+                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
-            project.setStyle(layer, p.getValue("style").jsonObject)
+            try {
+                project.setStyle(layer, p.getValue("style").jsonObject)
+            } catch (e: BadCondition) {
+                return@WorkspaceAction ActionResult.Failed(AnalysisActions.BAD_CONDITION, e.message ?: "bad condition")
+            }
             // To the team as well, for a linked project (protocol v1 7.1).
             project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
             ActionResult.Done(about(project))
