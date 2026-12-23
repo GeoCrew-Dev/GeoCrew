@@ -9,6 +9,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,6 +42,7 @@ class SyncStructureTest {
         var seq = 0L
         var deleted = false
         val gone = mutableSetOf<String>()
+        var style: JsonObject? = null // as the server keeps it: the value, who set it, when and at which seq
     }
 
     // A server as far as structure goes (protocol v1 5.6, 7.3): layers made, fields added, rows taken; a pull gives the
@@ -61,6 +63,7 @@ class SyncStructureTest {
             put("fields", JsonArray(l.fields))
             put("schema_version", l.version)
             put("seq", l.seq)
+            l.style?.let { put("style", it) }
             if (l.deleted) put("deleted", buildJsonObject { put("value", true); put("by", "m1"); put("at", "2026-11-28T10:00:00Z"); put("seq", l.seq) }) else put("deleted", JsonNull)
         }
 
@@ -72,6 +75,13 @@ class SyncStructureTest {
             l.gone += before - l.fields.map { it.text("id") }.toSet()
             l.version++
             l.seq = ++seq
+        }
+
+        // Layer [id] drawn in [style] by [member].
+        fun draw(id: String, style: JsonElement, member: String) {
+            val l = layers.getValue(id)
+            l.seq = ++seq
+            l.style = buildJsonObject { put("value", style); put("by", member); put("at", "2026-12-23T04:00:00Z"); put("seq", l.seq) }
         }
 
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
@@ -168,6 +178,10 @@ class SyncStructureTest {
             val changes = o.getValue("changes").jsonArray.map { it.jsonObject }
             pushes += changes
             events += "rows"
+            for (c in changes) {
+                val style = ((c["set"] as? JsonObject)?.get("style") as? JsonObject)?.takeIf { c.text("layer") == "layers" } ?: continue
+                draw(c.text("row"), style.getValue("value"), "m1")
+            }
             val results = buildJsonArray {
                 for (c in changes) add(buildJsonObject { put("id", c.getValue("id")); put("status", "applied"); put("seq", ++seq); put("conflicts", JsonArray(emptyList())) })
             }
@@ -514,6 +528,76 @@ class SyncStructureTest {
     }
 
     // A field of this phone's that gives its name up to one of the team's takes the filter with it: it meant this phone's.
+    private fun style(field: String, label: String = "点名") = """{"color": "#757575", "field": "$field", "classes": [{"value": "灰岩", "color": "#1e88e5"}], "label": "$label"}"""
+
+    private fun draw(field: String, label: String = "点名") = output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": ${style(field, label)}}"""))
+
+    // The field the layer is coloured by and the one that labels it: here, and as the team has it.
+    private fun drawnBy() = workspace.current!!.styles.getValue(layerId).let { it.text("field") to it.text("label") }
+
+    private fun teamDrawnBy() = server.layers.getValue(layerId).style!!.getValue("value").jsonObject.let { it.text("field") to it.text("label") }
+
+    // A style names fields by their names, which the rename changes: it has to go to the team again.
+    @Test
+    fun aStyleFollowsAFieldRenamedWithTheTeamForEveryone() {
+        shared("样式跟着改名", "岩性")
+        draw("岩性", "描述")
+        output(run(SyncActions.NOW))
+        assertEquals("岩性" to "描述", teamDrawnBy())
+        for ((from, to) in listOf("岩性" to "岩石", "描述" to "备注")) output(run(SyncActions.FIELD_RENAME, """{"layer": "野外点", "field": "$from", "to": "$to"}"""))
+        assertEquals("岩石" to "备注", drawnBy())
+        repeat(2) {
+            output(run(SyncActions.NOW))
+            assertEquals("岩石" to "备注", drawnBy(), "as before the sync")
+            assertEquals("岩石" to "备注", teamDrawnBy())
+        }
+        output(run(SyncActions.FIELD_DELETE, """{"layer": "野外点", "field": "岩石"}"""))
+        output(run(SyncActions.NOW))
+        assertEquals("" to "备注", drawnBy())
+        assertEquals("" to "备注", teamDrawnBy())
+    }
+
+    @Test
+    fun aStyleFollowsAFieldATeammateRenamed() {
+        shared("队友改名", "岩性")
+        draw("岩性")
+        output(run(SyncActions.NOW))
+        val rock = ids().getValue("岩性")
+        fun rename(to: String) = server.change(layerId) { replaceAll { if (it.text("id") == rock) field(rock, to, "string") else it } }
+        // The teammate's phone sends the style anew only with its next sync: till then the team's has the old name.
+        rename("岩石")
+        output(run(SyncActions.NOW))
+        assertEquals("岩石" to "点名", drawnBy())
+        server.draw(layerId, Json.parseToJsonElement(style("岩石").replace("#1e88e5", "#e53935")), "m2")
+        output(run(SyncActions.NOW))
+        assertEquals("岩石" to "点名", drawnBy())
+        assertTrue("#e53935" in workspace.current!!.styles.getValue(layerId).toString(), "what the teammate changes in it comes in")
+
+        // Drawn anew here before the rename is heard of: it went with the old name, and goes again with the new one.
+        draw("岩石", "描述")
+        rename("岩性分类")
+        output(run(SyncActions.NOW))
+        assertEquals("岩性分类" to "描述", drawnBy())
+        output(run(SyncActions.NOW))
+        assertEquals("岩性分类" to "描述", drawnBy())
+        assertEquals("岩性分类" to "描述", teamDrawnBy())
+        val went = server.pushes.size
+        output(run(SyncActions.NOW))
+        assertEquals(went, server.pushes.size, "once is enough")
+    }
+
+    // A field made offline whose name the team has given another: the style drawn by it goes with the name it ends up with.
+    @Test
+    fun aStyleByAFieldThatGaveItsNameUpGoesWithTheNewName() {
+        shared("样式让名字")
+        server.change(layerId) { add(field("fA", "岩性", "real")) }
+        addField("岩性")
+        draw("岩性")
+        output(run(SyncActions.NOW))
+        assertEquals("岩性 2" to "点名", drawnBy())
+        assertEquals("岩性 2" to "点名", teamDrawnBy())
+    }
+
     @Test
     fun aFilterFollowsAFieldThatGaveItsNameUp() {
         shared("让出名字")

@@ -370,7 +370,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldRename(layer, field, to)
             var unsure = false
-            val ended = changeFields(project, layer) { unsure = project.renameField(layer, field, to) }
+            val ended = restyling(project, layer) { changeFields(project, layer) { unsure = project.renameField(layer, field, to) } }
             ActionResult.Done(buildJsonObject { put("layer", layer); put("field", to); filters(if (unsure) listOf(layer) else emptyList(), emptyList()) }, endsUndo = ended)
         },
         WorkspaceAction(
@@ -386,7 +386,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             shared(project, layer, field)?.let { return@WorkspaceAction it }
             project.checkFieldDelete(layer, field)
             var cleared = false
-            val ended = changeFields(project, layer) { cleared = project.deleteField(layer, field) }
+            val ended = restyling(project, layer) { changeFields(project, layer) { cleared = project.deleteField(layer, field) } }
             ActionResult.Done(buildJsonObject { put("layer", layer); put("field", field); filters(emptyList(), if (cleared) listOf(layer) else emptyList()) }, endsUndo = ended)
         },
         WorkspaceAction(
@@ -946,6 +946,17 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             // By which rule each feature is drawn is given with it.
             for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where")
         }.toString()
+    }
+
+    // [change] of the fields of [layer] of [project], open again when it is done: a style that followed it goes to the team
+    // too, or the team's would name a field that is no more.
+    private fun <T> restyling(project: Project, layer: String, change: () -> T): T {
+        val id = project.layers.first { it.name == layer }.id
+        val had = project.styles[id]
+        return change().also {
+            val now = current!!.styles[id]
+            if (now != had) current!!.records { Outbox.recordLayer(it, id, Outbox.STYLE, now ?: JsonNull) }
+        }
     }
 
     // Unsaved edits are saved or discarded before the project's file closes, as QGIS asks.
