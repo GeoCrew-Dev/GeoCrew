@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Unarchive
@@ -706,9 +707,20 @@ internal fun shareAll(context: Context, files: List<File>, title: String) {
     }
 }
 
-/** The projects to choose from, latest change first (project.list); [onPick] gets the name of the one chosen. */
+/**
+ * The projects to choose from, latest change first (project.list); [onPick]
+ * gets the name of the one chosen, and [onNew], for a new one instead, the
+ * names that are taken.
+ */
 @Composable
-internal fun ProjectPickDialog(graph: AppGraph, title: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ProjectPickDialog(graph: AppGraph, title: String, onDismiss: () -> Unit, onNew: (List<String>) -> Unit, onPick: (String) -> Unit) {
+    @Composable
+    fun Choice(text: String, icon: ImageVector, onClick: () -> Unit) = ListItem(
+        headlineContent = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { Icon(icon, null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick),
+    )
     var names by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) {
         names = ((graph.invoke(Workspace.LIST) as? Outcome.Done)?.output?.jsonObject?.get("projects") as? JsonArray).orEmpty()
@@ -722,16 +734,9 @@ internal fun ProjectPickDialog(graph: AppGraph, title: String, onDismiss: () -> 
         val shown = names
         when {
             shown == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            shown.isEmpty() -> Text(stringResource(R.string.projects_empty_title))
             else -> Column {
-                for (name in shown) {
-                    ListItem(
-                        headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { Icon(Icons.Rounded.Map, null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onPick(name) },
-                    )
-                }
+                Choice(stringResource(R.string.project_new), Icons.Rounded.CreateNewFolder) { onNew(shown) }
+                for (name in shown) Choice(name, Icons.Rounded.Map) { onPick(name) }
             }
         }
     }

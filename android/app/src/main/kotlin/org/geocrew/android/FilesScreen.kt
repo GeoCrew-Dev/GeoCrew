@@ -82,6 +82,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
 import org.geocrew.core.project.LongWork
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
@@ -127,6 +128,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     var borrowed by remember { mutableStateOf<String?>(null) }
     // The file to add to a project while the user picks which.
     var pickingFor by remember { mutableStateOf<FileEntry?>(null) }
+    // The file to add to a new project while the user names it, and the names that are taken.
+    var newFor by remember { mutableStateOf<Pair<FileEntry, List<String>>?>(null) }
     LaunchedEffect(Unit) {
         project = ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
     }
@@ -296,6 +299,17 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             }
             layers != null && layers.size > 1 -> importing = entry.path to layers
             else -> finish(into, graph.invoke(ImportActions.IMPORT, buildJsonObject { put("path", entry.path) }), importedText)
+        }
+    }
+
+    // Adds [entry] to project [name], none being open, once [open] has opened it.
+    fun addTo(name: String, entry: FileEntry, open: suspend () -> Outcome) = scope.launch {
+        when (val opened = open()) {
+            is Outcome.Done -> {
+                borrowed = name
+                addFile(entry, name)
+            }
+            else -> failure = texts.of(opened)
         }
     }
 
@@ -636,18 +650,25 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             graph,
             title = stringResource(R.string.choose_project),
             onDismiss = { pickingFor = null },
+            onNew = { taken ->
+                pickingFor = null
+                newFor = entry to taken
+            },
         ) { name ->
             pickingFor = null
-            scope.launch {
-                when (val opened = graph.open(name)) {
-                    is Outcome.Done -> {
-                        borrowed = name
-                        addFile(entry, name)
-                    }
-                    else -> failure = texts.of(opened)
-                }
-            }
+            addTo(name, entry) { graph.open(name) }
         }
+    }
+    newFor?.let { (entry, taken) ->
+        NewProjectDialog(
+            existing = taken,
+            initial = ProjectFormat.nameFor(File(entry.name).nameWithoutExtension, taken),
+            onDismiss = { newFor = null },
+            onCreate = { name ->
+                newFor = null
+                addTo(name, entry) { graph.create(name) }
+            },
+        )
     }
     details?.let { entries ->
         DetailsDialog(

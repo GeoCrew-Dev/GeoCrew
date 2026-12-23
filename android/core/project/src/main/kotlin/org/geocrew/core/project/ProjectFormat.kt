@@ -249,4 +249,22 @@ object ProjectFormat {
         name.any { it < ' ' || it == '\u007f' || it in "\\/:*?\"<>|" } -> NameProblem.CHARACTER
         else -> null
     }
+
+    /**
+     * A name for a new project to hold what [from] is called (a file, without
+     * its extension): as it is when it can name one ([nameProblem]) and none
+     * of [taken] has it, whatever the case; else with "_" for what folders
+     * cannot have, cut to length, numbered. Empty when nothing of it is left.
+     */
+    fun nameFor(from: String, taken: Collection<String>): String {
+        fun fitting(name: String, limit: Int): String {
+            var end = minOf(name.length, limit)
+            // No character of two halves cut in half.
+            if (end in 1 until name.length && name[end - 1].isHighSurrogate()) end--
+            return name.substring(0, end).trim { it == '.' || it.isWhitespace() }
+        }
+        val base = fitting(from.map { if (it < ' ' || it == '\u007f' || it in "\\/:*?\"<>|") '_' else it }.joinToString("").trim(), MAX_NAME)
+        if (base.isEmpty()) return ""
+        return generateSequence(1) { it + 1 }.map { if (it == 1) base else fitting(base, MAX_NAME - " $it".length) + " $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
+    }
 }
