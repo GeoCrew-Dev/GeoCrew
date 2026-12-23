@@ -708,6 +708,17 @@ class ImportActionsTest {
     }
 
     @Test
+    fun aKmzInGbkKeepsItsPhotos() {
+        // Two points at one place: only the name says whose photo it is, and it has a character GB2312 has not.
+        fun shown(name: String, file: String) = point(name, "114.1,30.1", "<description><![CDATA[<img src=\"$file\">]]></description>")
+        val kml = """<?xml version="1.0" encoding="GB2312"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>""" + shown("朱镕", "a.jpg") + shown("喆", "图/乙.jpg") + "</Document></kml>"
+        val file = kmz("老照片.kmz", "doc.kml" to kml.toByteArray(Charset.forName("GBK")), "a.jpg" to picture(android.graphics.Color.RED), "图/乙.jpg" to picture(android.graphics.Color.BLUE))
+        val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+        assertEquals(2 to 0, number(done, "photos") to number(done, "photos_left_out"))
+        assertEquals(listOf("朱镕", "喆"), names("老照片"))
+    }
+
+    @Test
     fun whatIsExportedAsKmlComesBackWithItsValues() {
         val source = File(outside, "往返.geojson").apply {
             writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"岩性": "花岗岩", "产状": 30, "编号": "007"}}]}""")

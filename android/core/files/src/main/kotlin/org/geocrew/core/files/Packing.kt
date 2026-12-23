@@ -4,9 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.charset.Charset
 import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
@@ -71,53 +69,55 @@ internal object Packing {
     }
 
     /**
-     * Takes what [zip] holds, its names in [names], out into the new folder
-     * [to]; gives how many entries it left out, whose names lead out of that
-     * folder. Throws [TooMuch] for more than [most] entries or [room] bytes, by
-     * what the zip says and then by what is written, as the first may be false.
+     * Takes what [zip] holds out into the new folder [to]; gives how many
+     * entries it left out, whose names lead out of that folder. Throws
+     * [TooMuch] for more than [most] entries or [room] bytes, by what the zip
+     * says and then by what is written, as the first may be false.
      */
-    fun unzip(zip: File, names: Charset, to: File, room: Long, most: Int, watch: PackWatch): Int = ZipFile(zip, names).use { z ->
+    fun unzip(zip: ZipReader, to: File, room: Long, most: Int, watch: PackWatch): Int {
         val into = to.canonicalFile
-        val entries = z.entries().toList()
-        if (entries.size > most) throw TooMuch("${zip.path} holds ${entries.size} entries, over $most")
-        val said = entries.filter { e -> File(into, slashed(e)).canonicalFile.let { it != into && within(it, into) } }.sumOf { it.size.coerceAtLeast(0) }
-        if (said > room) throw TooMuch("${zip.path} holds $said bytes, over the $room there is room for")
+        val entries = zip.entries
+        if (entries.size > most) throw TooMuch("${zip.file.path} holds ${entries.size} entries, over $most")
+        // Where an entry goes; null where its name, with ".." in it or starting with "/", would write elsewhere, or is no name.
+        fun target(entry: ZipReader.Entry): File? = slashed(entry).takeIf { NUL !in it }?.let { File(into, it).canonicalFile }?.takeIf { within(it, into) }
+        val said = entries.filter { e -> target(e).let { it != null && it != into } }.sumOf { it.size }
+        if (said > room) throw TooMuch("${zip.file.path} holds $said bytes, over the $room there is room for")
         into.mkdirs()
         var skipped = 0
         var written = 0L
         for ((i, entry) in entries.withIndex()) {
             watch.at(i, entries.size)
-            val name = slashed(entry)
-            val target = File(into, name).canonicalFile
-            // A name with ".." or starting with "/" would write elsewhere: it is not taken out, and is counted.
-            if (!within(target, into)) {
+            val target = target(entry)
+            if (target == null) {
                 skipped++
                 continue
             }
             if (target == into) continue
             // Gone by another app's hand: making it again would give a folder with part of the zip in it.
             if (!into.isDirectory) throw IOException("${into.path} is gone")
-            if (name.endsWith("/")) {
+            if (slashed(entry).endsWith("/")) {
                 target.mkdirs()
                 continue
             }
             target.parentFile?.mkdirs()
-            z.getInputStream(entry).use { input ->
+            zip.open(entry).use { input ->
                 target.outputStream().use { out ->
                     copy(input, out) { n ->
                         watch.at(i, entries.size)
                         written += n
-                        if (written > room) throw TooMuch("${zip.path} unpacks to more than the $room bytes there is room for")
+                        if (written > room) throw TooMuch("${zip.file.path} unpacks to more than the $room bytes there is room for")
                     }
                 }
             }
             if (entry.time >= 0) target.setLastModified(entry.time)
         }
-        skipped
+        return skipped
     }
 
     // Some Windows software writes "\" between the folders of a name, where a zip is to have "/".
-    private fun slashed(entry: ZipEntry): String = entry.name.replace('\\', '/')
+    private fun slashed(entry: ZipReader.Entry): String = entry.name.replace('\\', '/')
+
+    private const val NUL = '\u0000'
 
     /** Whether [file] is [folder] or in it. */
     fun within(file: File, folder: File): Boolean = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)

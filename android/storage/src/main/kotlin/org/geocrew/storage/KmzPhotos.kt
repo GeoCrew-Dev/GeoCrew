@@ -5,10 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.URLDecoder
-import java.nio.charset.Charset
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
 import kotlin.math.abs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -18,6 +15,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.geocrew.core.edit.Attachment
 import org.geocrew.core.edit.Feature
+import org.geocrew.core.files.ZipReader
 import org.geocrew.core.project.KmlLinks
 import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
@@ -47,33 +45,8 @@ internal object KmzPhotos {
 
     fun isKmz(file: File) = file.extension.equals("kmz", ignoreCase = true)
 
-    /** Opens [file] with its entries' names read as UTF-8, or as GBK where they are not (zips made on Chinese Windows). */
-    fun open(file: File): ZipFile {
-        // Some readers throw on a name that is not in the charset, others put U+FFFD in its place.
-        for (charset in listOf(Charsets.UTF_8, Charset.forName("GBK"))) {
-            val zip = try {
-                ZipFile(file, charset)
-            } catch (e: IllegalArgumentException) {
-                continue
-            }
-            val readable = try {
-                zip.entries().asSequence().none { '\uFFFD' in it.name }
-            } catch (e: IllegalArgumentException) {
-                false
-            }
-            if (readable) return zip
-            zip.close()
-        }
-        // In neither: the KML at least may have a name that reads.
-        return try {
-            ZipFile(file, Charsets.UTF_8)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("the names in ${file.name} cannot be read", e)
-        }
-    }
-
     /** A KML taken out of a KMZ: its entry there, and the file it is in now. */
-    class Unpacked(val entry: ZipEntry, val file: File)
+    class Unpacked(val entry: ZipReader.Entry, val file: File)
 
     /**
      * The KMLs read from a KMZ, the main one first and then those its
@@ -89,16 +62,16 @@ internal object KmzPhotos {
      * by all of them together. Throws [NoKml], or an [IOException] when the KMZ
      * cannot be read or there is no room for its main KML.
      */
-    inline fun <T> withKmls(file: File, block: (ZipFile, Kmls, File) -> T): T {
+    inline fun <T> withKmls(file: File, block: (ZipReader, Kmls, File) -> T): T {
         val scratch = File.createTempFile("geocrew-kmz", "").also { it.delete(); it.mkdirs() }
         try {
-            return open(file).use { zip -> block(zip, takeOut(file, zip, scratch), scratch) }
+            return ZipReader(file).use { zip -> block(zip, takeOut(file, zip, scratch), scratch) }
         } finally {
             scratch.deleteRecursively()
         }
     }
 
-    fun takeOut(file: File, zip: ZipFile, scratch: File): Kmls {
+    fun takeOut(file: File, zip: ZipReader, scratch: File): Kmls {
         val main = mainKml(zip) ?: throw NoKml("${file.name} holds no KML")
         val byLowerCase = namesOf(zip)
         val taken = LinkedHashMap<String, Unpacked>()
@@ -115,7 +88,7 @@ internal object KmzPhotos {
                 }
             },
             read = { path ->
-                val entry = if (path == main.name) main else zip.getEntry(path)
+                val entry = if (path == main.name) main else zip[path]!!
                 val out = File(scratch, "${taken.size}.kml")
                 // What a linked KML cannot give does not keep the others from coming; the main one's trouble is the KMZ's.
                 val fits = try {
@@ -169,9 +142,12 @@ internal object KmzPhotos {
         }
     }
 
-    /** The placemarks of [kml] in [zip]; none when it is not written as XML should be: the features come without pictures then. */
-    fun marksOf(zip: ZipFile, kml: ZipEntry): List<Placemark> = try {
-        zip.getInputStream(kml).use(::placemarks)
+    /**
+     * The placemarks of [kml], taken out of its KMZ ([takeOut]), so in UTF-8 whatever it was written in; none when it
+     * is not written as XML should be: the features come without pictures then.
+     */
+    fun marksOf(kml: File): List<Placemark> = try {
+        kml.inputStream().use(::placemarks)
     } catch (e: XmlPullParserException) {
         emptyList()
     } catch (e: IOException) {
@@ -179,23 +155,22 @@ internal object KmzPhotos {
     }
 
     /** Whether the KMZ [file] has a KML in it. */
-    fun holdsKml(file: File): Boolean = open(file).use { mainKml(it) != null }
+    fun holdsKml(file: File): Boolean = ZipReader(file).use { mainKml(it) != null }
 
     /** The KMZ's KML: doc.kml at the top, as readers look for it, or else the first KML in it. */
-    fun mainKml(zip: ZipFile): ZipEntry? =
-        zip.getEntry("doc.kml")?.takeIf { !it.isDirectory }
-            ?: zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".kml", ignoreCase = true) }
+    fun mainKml(zip: ZipReader): ZipReader.Entry? =
+        zip["doc.kml"] ?: zip.entries.firstOrNull { !it.isDirectory && it.name.endsWith(".kml", ignoreCase = true) }
 
     /**
      * Writes [entry] to [out], as long as that leaves [RESERVE] free there and
      * in [then], where it is to be kept; false, with nothing left behind, where it would not.
      */
-    fun extract(zip: ZipFile, entry: ZipEntry, out: File, then: File? = null): Boolean {
+    fun extract(zip: ZipReader, entry: ZipReader.Entry, out: File, then: File? = null): Boolean {
         val budget = minOf(free(out.parentFile), then?.let(::free) ?: Long.MAX_VALUE) - RESERVE
         if (budget <= 0) return false
         var written = 0L
         try {
-            zip.getInputStream(entry).use { input ->
+            zip.open(entry).use { input ->
                 out.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -312,13 +287,13 @@ internal object KmzPhotos {
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
     /** The files in [zip] by their names in lower case, with "/" where Windows software wrote "\" and without a "./" before them; none of a zip with more than [MAX_ENTRIES]. */
-    fun namesOf(zip: ZipFile): Map<String, ZipEntry> =
-        if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase().replace('\\', '/').removePrefix("./") }
+    fun namesOf(zip: ZipReader): Map<String, ZipReader.Entry> =
+        if (zip.entries.size > MAX_ENTRIES) emptyMap() else zip.entries.filter { !it.isDirectory }.associateBy { it.name.lowercase().replace('\\', '/').removePrefix("./") }
 
     /** [path]'s entry in [zip]: as written, with %20 and the like decoded, or in another case. */
-    fun entry(zip: ZipFile, path: String, byLowerCase: Map<String, ZipEntry>): ZipEntry? {
+    fun entry(zip: ZipReader, path: String, byLowerCase: Map<String, ZipReader.Entry>): ZipReader.Entry? {
         val decoded = runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrNull()
-        return listOfNotNull(path, decoded).firstNotNullOfOrNull { zip.getEntry(it)?.takeIf { e -> !e.isDirectory } }
+        return listOfNotNull(path, decoded).firstNotNullOfOrNull { zip[it]?.takeIf { e -> !e.isDirectory } }
             ?: listOfNotNull(path, decoded).firstNotNullOfOrNull { byLowerCase[it.lowercase()] }
     }
 
@@ -330,7 +305,7 @@ internal object KmzPhotos {
      * [zip], the pictures their placemarks show, each feature matched to its
      * placemark by [marks].
      */
-    fun attach(project: Project, layer: String, zip: ZipFile, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File, made: MutableList<File>): Counts {
+    fun attach(project: Project, layer: String, zip: ZipReader, kml: String, marks: Marks, kept: HashMap<String, AttachmentFiles.Stored?>, scratch: File, made: MutableList<File>): Counts {
         val store = project.target(layer).store
         val byLowerCase = namesOf(zip)
         var taken = 0
@@ -348,7 +323,7 @@ internal object KmzPhotos {
                     continue
                 }
                 val stored = kept.getOrPut(path) {
-                    val entry = if (zip.size() > MAX_ENTRIES) null else entry(zip, path, byLowerCase)
+                    val entry = if (zip.entries.size > MAX_ENTRIES) null else entry(zip, path, byLowerCase)
                     entry?.let { e ->
                         val out = File(scratch, UUID.randomUUID().toString())
                         try {

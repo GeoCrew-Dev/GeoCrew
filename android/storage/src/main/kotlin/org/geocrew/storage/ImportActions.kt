@@ -2,7 +2,6 @@ package org.geocrew.storage
 
 import java.io.File
 import java.io.IOException
-import java.util.zip.ZipFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +15,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.files.ZipReader
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.OwnShifts
@@ -163,7 +163,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 return ActionResult.Failed(NO_CRS, e.message ?: "$layer does not say its CRS")
                             }
                             if (kmz != null && kml != null) {
-                                val counts = KmzPhotos.attach(project, name, kmz.zip, kml.entry.name, marks.getOrPut(kml.file) { KmzPhotos.Marks(KmzPhotos.marksOf(kmz.zip, kml.entry)) }, kept, kmz.scratch, files)
+                                val counts = KmzPhotos.attach(project, name, kmz.zip, kml.entry.name, marks.getOrPut(kml.file) { KmzPhotos.Marks(KmzPhotos.marksOf(kml.file)) }, kept, kmz.scratch, files)
                                 taken += counts.taken
                                 leftOut += counts.leftOut
                             }
@@ -197,7 +197,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
     )
 
     // A KMZ being imported: open, with its KMLs taken out, and the folder they and its pictures are unpacked in.
-    private class Kmz(val zip: ZipFile, val kmls: KmzPhotos.Kmls, val scratch: File)
+    private class Kmz(val zip: ZipReader, val kmls: KmzPhotos.Kmls, val scratch: File)
 
     private fun within(file: File, folder: File) = file == folder || file.path.startsWith(folder.path.trimEnd(File.separatorChar) + File.separator)
 

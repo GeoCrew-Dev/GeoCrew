@@ -27,14 +27,14 @@ class ShapefileTextTest {
     }
 
     // A .dbf with no code page in its header (byte 29 is 0) and one text field [width] bytes wide, a row for each of
-    // [texts] in [charset]: cut to the width byte by byte and filled up with spaces, as programs write them.
-    private fun dbf(charset: Charset, width: Int, vararg texts: String): ByteArray {
+    // [texts] in [charset]: cut to the width byte by byte and filled up with spaces, as programs write them. The field is called [field].
+    private fun dbf(charset: Charset, width: Int, vararg texts: String, field: String = "NAME"): ByteArray {
         val header = ByteArray(65)
         header[0] = 3
         header[4] = texts.size.toByte()
         header[8] = 65 // header length: the 32 bytes, one field's 32 and the end mark
         header[10] = (1 + width).toByte() // a row: the deletion mark and the field
-        "NAME".toByteArray().copyInto(header, 32)
+        field.toByteArray(charset).copyInto(header, 32)
         header[32 + 11] = 'C'.code.toByte()
         header[32 + 16] = width.toByte()
         header[64] = 0x0D
@@ -82,8 +82,19 @@ class ShapefileTextTest {
     @Test
     fun utf8CutToTheFieldWidthIsStillUtf8() {
         // 灰岩灰岩 is 12 bytes in UTF-8: cut to 10, its last character is half there. 片麻岩 is filled up with a space.
-        assertFalse(ShapefileText.notUtf8(dbf(Charsets.UTF_8, 10, "灰岩灰岩", "片麻岩").inputStream()))
-        assertTrue(ShapefileText.notUtf8(dbf(gbk, 10, "灰岩灰岩", "片麻岩").inputStream()))
+        assertFalse(ShapefileText.inGbk(dbf(Charsets.UTF_8, 10, "灰岩灰岩", "片麻岩").inputStream()))
+        assertTrue(ShapefileText.inGbk(dbf(gbk, 10, "灰岩灰岩", "片麻岩").inputStream()))
+    }
+
+    @Test
+    fun gbkIsKnownByTheNamesOfFieldsAndByWordsThatReadAsUtf8() {
+        // Rows of plain numbers under a Chinese name: only the name tells.
+        assertTrue(ShapefileText.inGbk(dbf(gbk, 10, "ZK-01", "ZK-02", field = "编号").inputStream()))
+        assertFalse(ShapefileText.inGbk(dbf(Charsets.UTF_8, 10, "ZK-01", "ZK-02", field = "编号").inputStream()))
+        // 露头 and 水 in GBK are ¶ͷ and ˮ in UTF-8.
+        assertTrue(ShapefileText.inGbk(dbf(gbk, 10, "露头", "水", "").inputStream()))
+        assertFalse(ShapefileText.inGbk(dbf(Charsets.UTF_8, 10, "露头", "水", "").inputStream()))
+        assertEquals(listOf(Triple("露头", listOf("水"), listOf("水"))), folders(zip("c.zip", gbk, mapOf("露头/水.shp" to ByteArray(100), "露头/水.dbf" to dbf(gbk, 10, "水")))))
     }
 
     @Test
