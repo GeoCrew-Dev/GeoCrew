@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -83,6 +84,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     NORTH_UP("north_up", R.string.menu_map, R.string.tool_north_up, Icons.Rounded.Explore),
     BASEMAP("basemap", R.string.menu_map, R.string.tool_basemap, Icons.Rounded.Satellite),
     SCREENSHOT("screenshot", R.string.menu_map, R.string.tool_screenshot, Icons.Rounded.PhotoCamera),
+    PDF("pdf", R.string.menu_map, R.string.tool_pdf, Icons.Rounded.PictureAsPdf),
     BOOKMARKS("bookmarks", R.string.menu_map, R.string.tool_bookmarks, Icons.Rounded.Bookmarks),
     LOCK_ROTATION("lock_rotation", R.string.menu_map, R.string.tool_lock_rotation, Icons.Rounded.ScreenLockRotation),
     EDITORS("editors", R.string.menu_map, R.string.tool_editors, Icons.Rounded.Badge),

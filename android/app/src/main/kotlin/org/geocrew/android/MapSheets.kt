@@ -32,6 +32,7 @@ internal class OpenSheets {
     var choosingBasemap by mutableStateOf(false)
     var goingTo by mutableStateOf(false)
     var converting by mutableStateOf(false)
+    var pdf by mutableStateOf(false)
     var lan by mutableStateOf(false)
     var webLogin by mutableStateOf(false)
 
@@ -103,6 +104,7 @@ internal fun MapToolSheets(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
+    val context = LocalContext.current
     val failedText = stringResource(R.string.profile_save_failed)
     val outsideText = stringResource(R.string.go_to_outside)
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
@@ -160,6 +162,14 @@ internal fun MapToolSheets(
     if (open.webLogin) WebLoginDialog(graph, open.webLoginCode.orEmpty()) {
         open.webLogin = false
         open.webLoginCode = null
+    }
+    if (open.pdf) {
+        PdfDialog(graph, project, mapView, data.layers, onDismiss = { open.pdf = false }) { file, without ->
+            open.pdf = false
+            open.lostInGbk = null
+            open.leftOut = if (without.isEmpty()) null else context.getString(R.string.pdf_without, without.joinToString(context.getString(R.string.list_separator)))
+            open.exported = file
+        }
     }
     if (open.converting) {
         CoordinateConvertDialog(
