@@ -1612,6 +1612,40 @@ class AnalysisActionsTest {
         }
     }
 
+    /**
+     * One plane of the ground, rising 0.2 m a metre east and falling 0.05 a metre north, as three rasters on UTM zone 50:
+     * north up, with the south on top, and turned about 17°. All give one slope and one aspect; the aspect is from true
+     * north, which at 116° E 39.75° N lies off the grid's north by (116 − 117)° × sin 39.75° = −0.639°.
+     */
+    @Test
+    fun theAspectIsFromTrueNorthHoweverTheRasterIsLaid() {
+        run(Workspace.CREATE, """{"name": "坡向", "language": "zh"}""")
+        val (e0, n0) = 414_300.0 to 4_400_300.0
+        val layouts = mapOf("正" to listOf(414_000.0, 30.0, 0.0, 4_400_600.0, 0.0, -30.0), "倒" to listOf(414_000.0, 30.0, 0.0, 4_400_000.0, 0.0, 30.0), "转" to listOf(414_000.0, 24.0, 7.5, 4_400_450.0, 7.5, -24.0))
+        run(Workspace.LAYER_CREATE, """{"name": "测点", "srs": "EPSG:32650"}""")
+        run(Editing.START, """{"layer": "测点"}""")
+        output(run(Editing.ADD, """{"layer": "测点", "geometry": {"type": "Point", "coordinates": [$e0, $n0]}}"""))
+        run(Editing.SAVE_ALL)
+        val (lon, lat) = Crs.transform("EPSG:32650", "EPSG:4490", doubleArrayOf(e0, n0)).toList()
+        // Grid north lies this far clockwise of true north.
+        val off = Math.toDegrees(Math.atan(Math.tan(Math.toRadians(lon - 117)) * Math.sin(Math.toRadians(lat))))
+        val aspect = (Math.toDegrees(Math.atan2(-0.2, 0.05)) + off + 360) % 360
+        for ((name, t) in layouts) {
+            val dem = TestRasters.make(File(outside, "$name.tif"), "Float32", 20, 20, t.joinToString(", ")) { c, l ->
+                val e = t[0] + (c + 0.5) * t[1] + (l + 0.5) * t[2]
+                val n = t[3] + (c + 0.5) * t[4] + (l + 0.5) * t[5]
+                100 + 0.2 * (e - e0) - 0.05 * (n - n0)
+            }
+            output(run(RasterActions.ADD, """{"path": ${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(dem.path))}}"""))
+            val made = features(output(run(AnalysisActions.SLOPE, """{"layer": "测点", "raster": "$name"}""")).getValue(ToolResult.LAYER).jsonPrimitive.content).single()
+            val got = made.getValue("properties").jsonObject.entries.first { it.key.startsWith("坡向") || it.key.startsWith("aspect") }.value.jsonPrimitive.content.toDouble()
+            // The grid's scale changes the slope by a few parts in ten thousand, not the way it faces.
+            assertEquals(aspect, got, 0.01, name)
+            val slope = made.getValue("properties").jsonObject.entries.first { it.key.startsWith("坡度") || it.key.startsWith("slope") }.value.jsonPrimitive.content.toDouble()
+            assertEquals(Math.toDegrees(Math.atan(Math.hypot(0.2, 0.05))), slope, 0.01, name)
+        }
+    }
+
     @Test
     fun aProfileReadsTheRasterAlongEachLineWithItsChainageAndPointsOffTheRasterKeepNoValue() {
         // Stored 10 a column and 100 a row down, so along the middle row (line 2.5, 200 there) the height rises 10 m a
