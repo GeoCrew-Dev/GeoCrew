@@ -585,6 +585,10 @@
         <item quantity="one">%1$d layer is in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map. If you have the local seven parameters, convert it with Change coordinate system under Analysis</item>
         <item quantity="other">%1$d layers are in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map. If you have the local seven parameters, convert them with Change coordinate system under Analysis</item>
     </plurals>
+    <plurals name="import_rough_raster">
+        <item quantity="one">This raster is in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map</item>
+        <item quantity="other">These rasters are in Beijing 54 or Xian 80 coordinates and may be tens of metres off on the map</item>
+    </plurals>
     <plurals name="import_photos">
         <item quantity="one">%1$d photo came with it</item>
         <item quantity="other">%1$d photos came with it</item>

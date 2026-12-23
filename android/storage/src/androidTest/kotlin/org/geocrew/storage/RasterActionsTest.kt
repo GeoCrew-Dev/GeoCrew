@@ -90,6 +90,21 @@ class RasterActionsTest {
 
     /** A map of tiles in one file, as other map apps give to take along (ADR 0015): added like any raster, and drawn where the image it was made from is. */
     @Test
+    fun aRasterOnADatumThatComesOnlyByEstimateSaysSo() {
+        run(Workspace.CREATE, """{"name": "栅格", "language": "zh"}""")
+        // As ArcGIS writes them beside a grid.
+        val beijing = """GEOGCS["GCS_Beijing_1954",DATUM["D_Beijing_1954",SPHEROID["Krasovsky_1940",6378245.0,298.3]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        val xian = """GEOGCS["GCS_Xian_1980",DATUM["D_Xian_1980",SPHEROID["Xian_1980",6378140.0,298.257]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        val wgs84 = """GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]"""
+        for ((name, prj) in mapOf("北京54" to beijing, "西安80" to xian, "WGS84" to wgs84)) {
+            val file = File(outside, "$name.asc").apply { writeText("ncols 2\nnrows 2\nxllcorner 116.0\nyllcorner 40.0\ncellsize 0.001\n1 2\n3 4\n") }
+            File(outside, "$name.prj").writeText(prj)
+            val done = (run(RasterActions.ADD, """{"path": ${json(file)}}""") as Outcome.Done).output.jsonObject
+            assertEquals(name != "WGS84", done[RasterActions.ROUGH] != null, name)
+        }
+    }
+
+    @Test
     fun anMbTilesFileIsDrawnWhereItsImageIs() {
         val dem = File(outside, "高程.tif")
         GeoCrewNative.makeTestRaster(dem.path)
