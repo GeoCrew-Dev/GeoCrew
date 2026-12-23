@@ -134,7 +134,7 @@ Most likely they are binary, list or similar fields GeoCrew cannot edit, or name
 The project already had a layer of that name. You can **Rename** it from the layer's ⋮ menu.
 
 **After importing a Shapefile, the Chinese text is garbled.**
-For a Shapefile that doesn't say its encoding (no `.cpg` file), GeoCrew checks whether it is GBK and reads it as GBK if so. If it is still garbled, it is probably another encoding. Delete the layer on the **Layers** page and convert it once on a computer:
+For a Shapefile that doesn't say its encoding (no `.cpg` file), or a MapInfo file that doesn't (it says Neutral, or nothing), GeoCrew checks whether it is GBK and reads it as GBK if so. If it is still garbled, it is probably another encoding. Delete the layer on the **Layers** page and convert it once on a computer:
 
 1. Drag the `.shp` into QGIS.
 2. Right-click the layer → **Properties** → **Source**, and try different choices for **Data source encoding** (GBK, Big5, System and so on) until the Chinese in the attribute table looks right.

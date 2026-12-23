@@ -33,7 +33,11 @@ internal object ShapefileText {
         if (header.size < 32 || header[29].toInt() != 0) return false
         val headerLength = (header[8].toInt() and 0xff) or ((header[9].toInt() and 0xff) shl 8)
         val recordLength = (header[10].toInt() and 0xff) or ((header[11].toInt() and 0xff) shl 8)
-        val cells = textCells(upTo(input, (headerLength - 32).coerceAtLeast(0)))
+        return notUtf8(input, recordLength, cells(upTo(input, (headerLength - 32).coerceAtLeast(0))).mapNotNull { (type, offset, width) -> if (type == 'C') offset to width else null })
+    }
+
+    // Whether the rows [input] is at, of [recordLength] bytes each, have text that is not UTF-8 in [cells] (where each starts and how wide it is).
+    private fun notUtf8(input: InputStream, recordLength: Int, cells: List<Pair<Int, Int>>): Boolean {
         val rows = upTo(input, MOST)
         // Only bytes above 127 tell: plain ASCII reads the same either way.
         if (rows.none { it < 0 }) return false
@@ -46,18 +50,35 @@ internal object ShapefileText {
                 val cell = rows.copyOfRange(at + offset, minOf(at + offset + width, at + recordLength))
                 var end = cell.size
                 while (end > 0 && (cell[end - 1] == SPACE || cell[end - 1] == NUL)) end--
-                if ((0 until end).none { cell[it] < 0 }) continue
-                if (!utf8(cell.copyOf(lastWhole(cell.copyOf(end))))) return true
+                if (broken(cell.copyOf(end))) return true
             }
             at += recordLength
         }
         return false
     }
 
-    // The text (character) fields of a .dbf from its field descriptors: where each starts in a record (after the deletion
+    /**
+     * Whether the `.DAT` of a MapInfo table read from [input] has text that is
+     * not UTF-8, as [notUtf8] looks at a `.dbf`, which it is laid out like. It
+     * writes its binary numbers as character fields too, so [text] says which
+     * of its fields are text, in their order.
+     */
+    fun datNotUtf8(input: InputStream, text: List<Boolean>): Boolean {
+        val header = upTo(input, 32)
+        if (header.size < 32) return false
+        val headerLength = (header[8].toInt() and 0xff) or ((header[9].toInt() and 0xff) shl 8)
+        val recordLength = (header[10].toInt() and 0xff) or ((header[11].toInt() and 0xff) shl 8)
+        val cells = cells(upTo(input, (headerLength - 32).coerceAtLeast(0))).filterIndexed { i, _ -> text.getOrNull(i) == true }.map { (_, offset, width) -> offset to width }
+        return cells.isNotEmpty() && notUtf8(input, recordLength, cells)
+    }
+
+    /** Whether [cell], text alone, is not UTF-8; a character cut at its end does not count. */
+    fun broken(cell: ByteArray): Boolean = cell.any { it < 0 } && !utf8(cell.copyOf(lastWhole(cell)))
+
+    // The fields of a .dbf from its field descriptors: the type of each, where it starts in a record (after the deletion
     // mark) and how wide it is. A character field's width may run past 255, its high byte where numbers keep decimals.
-    private fun textCells(descriptors: ByteArray): List<Pair<Int, Int>> {
-        val cells = ArrayList<Pair<Int, Int>>()
+    private fun cells(descriptors: ByteArray): List<Triple<Char, Int, Int>> {
+        val cells = ArrayList<Triple<Char, Int, Int>>()
         var offset = 1
         var i = 0
         while (i + 32 <= descriptors.size && descriptors[i] != END) {
@@ -65,7 +86,7 @@ internal object ShapefileText {
             val low = descriptors[i + 16].toInt() and 0xff
             val high = descriptors[i + 17].toInt() and 0xff
             val width = if (type == 'N' || type == 'F') low else low + (high shl 8)
-            if (type == 'C' && width > 0) cells += offset to width
+            cells += Triple(type, offset, width)
             offset += width
             i += 32
         }
@@ -80,7 +101,7 @@ internal object ShapefileText {
     }
 
     // Up to [n] bytes of [input], fewer at its end (InputStream.readNBytes needs Android 13).
-    private fun upTo(input: InputStream, n: Int): ByteArray {
+    fun upTo(input: InputStream, n: Int): ByteArray {
         val bytes = ByteArray(n)
         var read = 0
         while (read < n) {
@@ -107,7 +128,7 @@ internal object ShapefileText {
         return bytes.size
     }
 
-    private const val MOST = 1 shl 20
+    const val MOST = 1 shl 20
     private const val SPACE: Byte = 0x20
     private const val NUL: Byte = 0
     private const val END: Byte = 0x0D

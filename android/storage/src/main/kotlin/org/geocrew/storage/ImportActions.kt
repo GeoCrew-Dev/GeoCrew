@@ -89,6 +89,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val folders = if (isZip(file)) ZippedShapefiles.folders(file).associateBy { it.path } else emptyMap()
                 val inGbk = HashMap<String, Set<String>>()
                 val recoded = HashMap<String, File>()
+                // A MapInfo file in GBK that does not say so is read from a copy that does.
+                val saying = File.createTempFile("geocrew-import", "").also { it.delete() }
                 val marks = HashMap<File, KmzPhotos.Marks>()
                 val kept = HashMap<String, AttachmentFiles.Stored?>()
                 var taken = 0
@@ -98,6 +100,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 try {
                     // What the layers come from, open: of a KMZ, one of its KMLs after the other, of a zip, its folders.
                     var open: Pair<String, VectorDataset>? = null
+                    val mapInfo = MapInfoText.saidToBeGbk(file, saying)
                     fun opened(source: String): VectorDataset {
                         open?.let { (from, ds) -> if (from == source) return ds else ds.close() }
                         open = null
@@ -127,7 +130,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                             try {
                                 val own = text(about, "in_kml") ?: text(about, "in_zip") ?: layer
                                 val folder = text(about, "folder")?.let(folders::get)
-                                val source = if (kml != null) opened(kml.file.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
+                                val source = if (kml != null) opened(kml.file.path) else if (mapInfo != null) opened(mapInfo.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
                                 project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now })
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids)
@@ -148,6 +151,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     }
                 } finally {
                     recoded.values.forEach { it.delete() }
+                    // The links in it go, not what they lead to.
+                    saying.listFiles()?.forEach { it.delete() }
+                    saying.delete()
                 }
                 if (packs) return ActionResult.Done(JsonObject(workspace.about() + mapOf("attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
                 if (kmz == null) return ActionResult.Done(workspace.about())
