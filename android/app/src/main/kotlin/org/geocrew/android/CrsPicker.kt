@@ -206,6 +206,7 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
     var common by remember { mutableStateOf<List<CrsItem>>(emptyList()) }
     var custom by remember { mutableStateOf<CrsItem?>(null) }
     var gauss by remember { mutableStateOf(false) }
+    var seven by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val used = graph.settings.recentCrs
@@ -279,6 +280,16 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
                                 modifier = Modifier.clickable { gauss = true },
                             )
                         }
+                        // An old datum with the place's own parameters, which convert it exactly.
+                        item(key = "seven") {
+                            ListItem(
+                                headlineContent = { Text(stringResource(R.string.crs_seven)) },
+                                supportingContent = { Text(stringResource(R.string.crs_seven_body)) },
+                                leadingContent = { Icon(Icons.Rounded.Tune, null) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { seven = true },
+                            )
+                        }
                         if (recent.isNotEmpty()) {
                             item(key = "recent") { Section(stringResource(R.string.crs_recent)) }
                             items(recent, key = { "recent:" + it.srs }) { c -> CrsRow(c, c.srs == current) { onPick(c.srs) } }
@@ -302,6 +313,18 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
                 }
             }
         }
+    }
+    if (seven) {
+        SevenDialog(
+            SevenForm(meridian = near?.let { plainNumber(Math.round(it.first / 3) * 3.0) }.orEmpty()),
+            last = graph.settings.lastSeven,
+            onDismiss = { seven = false },
+            onPick = { form, wkt ->
+                seven = false
+                graph.settings.lastSeven = form.seven
+                onPick(wkt)
+            },
+        )
     }
     if (gauss) {
         GaussDialog(
@@ -392,7 +415,7 @@ private fun GaussDialog(meridian: String, onDismiss: () -> Unit, onPick: (String
 
 // One number of the projection, with what is wrong with it when [wrong].
 @Composable
-private fun GaussNumber(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, problem: Int, keyboard: KeyboardType = KeyboardType.Decimal) {
+internal fun GaussNumber(value: String, onChange: (String) -> Unit, label: String, wrong: Boolean, problem: Int, keyboard: KeyboardType = KeyboardType.Decimal) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

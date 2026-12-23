@@ -29,6 +29,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.Positions
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.GaussCrs
+import org.geocrew.core.project.SevenParameters
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
 import org.junit.Before
@@ -580,6 +581,73 @@ class WorkspaceTest {
         val (x4547, y4547) = projected("EPSG:4547")
         assertEquals(x4547, x, 1e-6)
         assertEquals(y4547, y, 1e-6)
+    }
+
+    /**
+     * Seven parameters against the sum done here by hand: longitude and latitude to the earth's axes on the old
+     * ellipsoid, turned, stretched and shifted (position vector), and back to longitude and latitude on the new one.
+     */
+    @Test
+    fun aPlacesSevenParametersTakeAnOldDatumToCgcs2000() {
+        val second = Math.PI / 180 / 3600
+        // Big turns, each its own, so that one taken the wrong way round shows: 1 second is 30 m on the ground.
+        val p = SevenParameters(-15.3, 120.7, 48.9, 1.5, -2.25, 3.75, -6.5)
+        fun byHand(lon: Double, lat: Double, a: Double, rf: Double): Pair<Double, Double> {
+            val (l, b) = Math.toRadians(lon) to Math.toRadians(lat)
+            val e2 = (2 - 1 / rf) / rf
+            val n = a / kotlin.math.sqrt(1 - e2 * kotlin.math.sin(b) * kotlin.math.sin(b))
+            val x = n * kotlin.math.cos(b) * kotlin.math.cos(l)
+            val y = n * kotlin.math.cos(b) * kotlin.math.sin(l)
+            val z = n * (1 - e2) * kotlin.math.sin(b)
+            val (rx, ry, rz) = listOf(p.rx, p.ry, p.rz).map { it * second }
+            val m = 1 + p.ds * 1e-6
+            val x2 = p.dx + m * (x - rz * y + ry * z)
+            val y2 = p.dy + m * (rz * x + y - rx * z)
+            val z2 = p.dz + m * (-ry * x + rx * y + z)
+            val a0 = 6378137.0
+            val f0 = 1 / 298.257222101
+            val e0 = f0 * (2 - f0)
+            val r = kotlin.math.hypot(x2, y2)
+            var lat2 = kotlin.math.atan2(z2, r * (1 - e0))
+            repeat(20) {
+                val n0 = a0 / kotlin.math.sqrt(1 - e0 * kotlin.math.sin(lat2) * kotlin.math.sin(lat2))
+                lat2 = kotlin.math.atan2(z2 + e0 * n0 * kotlin.math.sin(lat2), r)
+            }
+            return Math.toDegrees(kotlin.math.atan2(y2, x2)) to Math.toDegrees(lat2)
+        }
+        fun moved(from: String, to: String, x: Double, y: Double) =
+            output(run(Workspace.CRS_TRANSFORM, buildJsonObject { put("from", from); put("to", to); put("xy", JsonArray(listOf(JsonPrimitive(x), JsonPrimitive(y)))) }.toString()))
+                .getValue("xy").jsonArray.map { it.jsonPrimitive.double }
+        for ((datum, a, rf) in listOf(Triple(SevenParameters.Datum.XIAN_1980, 6378140.0, 298.257), Triple(SevenParameters.Datum.BEIJING_1954, 6378245.0, 298.3))) {
+            val degrees = p.wkt(datum)
+            for ((lon, lat) in listOf(117.123456 to 39.987654, 87.6 to 43.8, 110.3 to 20.0)) {
+                val (x, y) = moved(degrees, Crs.LONGITUDE_LATITUDE, lon, lat)
+                val (x0, y0) = byHand(lon, lat, a, rf)
+                // A hundred-millionth of a degree is a millimetre; between WGS 84's flattening and CGCS2000's lies a tenth of one.
+                assertEquals(x0, x, 2e-8, "$datum at $lon")
+                assertEquals(y0, y, 2e-8, "$datum at $lat")
+                val (back, up) = moved(Crs.LONGITUDE_LATITUDE, degrees, x, y)
+                assertEquals(lon, back, 1e-7)
+                assertEquals(lat, up, 1e-7)
+            }
+        }
+
+        // A layer in it, through the GeoPackage's own table of CRSs: opened again, it still converts by the parameters.
+        val gauss = p.wkt(SevenParameters.Datum.XIAN_1980, 117.0)
+        run(Workspace.CREATE, """{"name": "七参数", "language": "zh"}""")
+        output(run(Workspace.LAYER_CREATE, buildJsonObject { put("name", "老图"); put("srs", gauss) }.toString()))
+        run(Editing.START, """{"layer": "老图"}""")
+        val (east, north) = moved(p.wkt(SevenParameters.Datum.XIAN_1980), gauss, 117.2, 40.0)
+        assertTrue(east in 516_000.0..518_000.0 && north in 4_429_000.0..4_431_000.0, "$east, $north")
+        output(run(Editing.ADD, """{"layer": "老图", "geometry": {"type": "Point", "coordinates": [$east, $north]}}"""))
+        run(Editing.SAVE, """{"layer": "老图"}""")
+        run(Workspace.CLOSE)
+        run(Workspace.OPEN, """{"name": "七参数"}""")
+        val at = output(run(Workspace.FEATURES, """{"layer": "老图", "srs": "EPSG:4490"}""")).getValue("features").jsonArray.single().jsonObject
+            .getValue("geometry").jsonObject.getValue("coordinates").jsonArray.map { it.jsonPrimitive.double }
+        val (x0, y0) = byHand(117.2, 40.0, 6378140.0, 298.257)
+        assertEquals(x0, at[0], 1e-7)
+        assertEquals(y0, at[1], 1e-7)
     }
 
     // As in QGIS's layer panel: shown or not, how opaque, and which is on top; kept in the project.
