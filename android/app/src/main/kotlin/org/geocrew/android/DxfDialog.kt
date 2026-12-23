@@ -44,7 +44,7 @@ internal fun DxfDialog(graph: AppGraph, layers: List<String>, near: Pair<Double,
         degrees = false
         srs?.let {
             degrees = isProjected(graph, it) == false
-            name = crsName(graph, it)
+            name = crsNamed(crsName(graph, it))
         }
     }
     AppDialog(
