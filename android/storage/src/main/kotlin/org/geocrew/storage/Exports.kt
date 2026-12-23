@@ -1,6 +1,7 @@
 package org.geocrew.storage
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.math.BigDecimal
 import java.math.MathContext
 import java.nio.charset.Charset
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.DbfNames
 import org.geocrew.core.project.Dxf
 import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.Shapes
@@ -303,7 +305,9 @@ internal class Exports(private val dir: File) {
     private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File, encoding: String) {
         val (mixed, plain) = layers.partition { it.geometry?.uppercase()?.startsWith("GEOMETRY") == true }
         if (plain.isNotEmpty()) convert(project.file, plain.map { it.name }, "ESRI Shapefile", out, "ENCODING=$encoding")
+        for (l in plain) nameFields(File(out, "${l.name}.dbf"), project.target(l.name).store.fields.filter { it.type != FieldType.OTHER }.map { it.name }, encoding)
         if (mixed.isEmpty()) return
+        val fieldsOf = HashMap<String, List<String>>()
         val split = File(work, "split.gpkg")
         val taken = plain.map { it.name.lowercase() }.toMutableSet()
         val parts = mutableListOf<String>()
@@ -333,6 +337,7 @@ internal class Exports(private val dir: File) {
                     }
                     ds.commit()
                     parts += name
+                    fieldsOf[name] = fields.map { it.name }
                 }
             }
         }
@@ -340,8 +345,25 @@ internal class Exports(private val dir: File) {
         // GDAL writes into a folder of its own; the files then join the others.
         val more = File(work, "shp-mixed")
         convert(split, parts, "ESRI Shapefile", more, "ENCODING=$encoding")
+        for (name in parts) nameFields(File(more, "$name.dbf"), fieldsOf.getValue(name), encoding)
         out.mkdirs()
         for (file in more.listFiles().orEmpty()) check(file.renameTo(File(out, file.name))) { "cannot move ${file.name} into the export" }
+    }
+
+    // Gives the fields of [dbf], those called [names] in the project, their names cut to whole characters where GDAL has cut them by bytes ([DbfNames]).
+    private fun nameFields(dbf: File, names: List<String>, encoding: String) {
+        val charset = Charset.forName(encoding)
+        if (!dbf.isFile || DbfNames.fit(names, charset)) return
+        RandomAccessFile(dbf, "rw").use { f ->
+            // The header: 32 bytes, its own length in the 9th and 10th, then 32 for each field, whose first 11 are its name, and a byte to end them.
+            f.seek(8)
+            val length = f.read() or (f.read() shl 8)
+            if ((length - 33) / 32 != names.size) return
+            for ((i, name) in DbfNames.of(names, charset).withIndex()) {
+                f.seek(32L + 32 * i)
+                f.write(name.toByteArray(charset).copyOf(DbfNames.MOST + 1))
+            }
+        }
     }
 
     // What a mixed layer's file of [kind] is called after the layer's name.
