@@ -273,15 +273,18 @@ internal object KmzPhotos {
     /**
      * Where [picture], written in the KML at [kml] (its path in the KMZ), is in
      * the KMZ; null for a picture on the web or elsewhere on a device, and for a
-     * path that is absolute or has `..` in it.
+     * path that is absolute or whose `..` leads out of the KMZ.
      */
     fun resolve(kml: String, picture: String): String? {
         val path = picture.trim().replace('\\', '/').substringBefore('#').substringBefore('?')
         if (path.isEmpty() || path.startsWith("/") || SCHEME.containsMatchIn(path)) return null
-        val parts = path.split('/').filter { it.isNotEmpty() && it != "." }
-        if (".." in parts) return null
-        val folder = kml.replace('\\', '/').removePrefix("./").substringBeforeLast('/', "")
-        return (if (folder.isEmpty()) parts else listOf(folder) + parts).joinToString("/")
+        val at = kml.replace('\\', '/').substringBeforeLast('/', "").split('/').filterTo(ArrayList()) { it.isNotEmpty() && it != "." }
+        for (part in path.split('/')) when (part) {
+            "", "." -> {}
+            ".." -> at.removeLastOrNull() ?: return null
+            else -> at += part
+        }
+        return at.joinToString("/")
     }
 
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")

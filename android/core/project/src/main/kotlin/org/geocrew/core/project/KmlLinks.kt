@@ -16,7 +16,7 @@ object KmlLinks {
         /** To the web: not fetched. */
         data class Web(val address: String) : Target
 
-        /** To what the KMZ does not hold, or to nothing that is read: a path with .. in it, one of the device's, another format. */
+        /** To what the KMZ does not hold, or to nothing that is read: a path out of the KMZ, one of the device's, another format. */
         data class Nowhere(val link: String) : Target
 
         /** To the KMZ's KML at [path], its name in the KMZ. */

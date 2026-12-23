@@ -417,7 +417,9 @@ class ImportActionsTest {
         val a = picture(android.graphics.Bitmap.CompressFormat.JPEG, android.graphics.Color.RED)
         val b = picture(android.graphics.Bitmap.CompressFormat.PNG, android.graphics.Color.BLUE)
         val c = picture(android.graphics.Bitmap.CompressFormat.JPEG, android.graphics.Color.GREEN)
-        // The KML is in a folder of the KMZ, not at its top, so its pictures are found next to it; c.jpg sits one up, reached only by ../.
+        val out = picture(android.graphics.Bitmap.CompressFormat.JPEG, android.graphics.Color.YELLOW)
+        // The KML is in a folder of the KMZ, not at its top, so its pictures are found next to it; c.jpg sits one up, reached by ../,
+        // and 外.jpg two up, which is out of the KMZ, though an entry of it has that name.
         // Two placemarks share a name: only the one whose description shows a.jpg gets it. a.jpg is shown twice there, and kept once.
         // B names its picture in ExtendedData, with %20 for the space; D's pictures are on the web or not in the KMZ.
         val kml = """<?xml version="1.0" encoding="UTF-8"?>
@@ -426,7 +428,7 @@ class ImportActionsTest {
               <Point><coordinates>114.30,30.60</coordinates></Point></Placemark>
             <Placemark><name>B 照片点</name><ExtendedData><Data name="照片"><value>files/b%20图.png</value></Data></ExtendedData>
               <Point><coordinates>114.31,30.61</coordinates></Point></Placemark>
-            <Placemark><name>C 往上</name><description><![CDATA[<img src="../c.jpg">]]></description>
+            <Placemark><name>C 往上</name><description><![CDATA[<img src="files/.././../c.jpg"><img src="../../外.jpg">]]></description>
               <Point><coordinates>114.32,30.62</coordinates></Point></Placemark>
             <Placemark><name>D 网上</name><description><![CDATA[<img src="https://example.com/d.jpg"><img src="files/没有.jpg">]]></description>
               <Point><coordinates>114.33,30.63</coordinates></Point></Placemark>
@@ -436,15 +438,15 @@ class ImportActionsTest {
         """
         val file = File(outside, "路线.kmz")
         ZipOutputStream(file.outputStream()).use { zip ->
-            for ((name, bytes) in listOf("路线/doc.kml" to kml.toByteArray(), "路线/files/a.jpg" to a, "路线/files/b 图.png" to b, "c.jpg" to c)) {
+            for ((name, bytes) in listOf("路线/doc.kml" to kml.toByteArray(), "路线/files/a.jpg" to a, "路线/files/b 图.png" to b, "c.jpg" to c, "../外.jpg" to out)) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(bytes)
                 zip.closeEntry()
             }
         }
         val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""") as Outcome.Done
-        assertEquals(2, done.output.jsonObject.getValue("photos").jsonPrimitive.content.toInt(), "a.jpg and b 图.png")
-        assertEquals(2, done.output.jsonObject.getValue("photos_left_out").jsonPrimitive.content.toInt(), "../c.jpg and 没有.jpg; the web picture is not counted")
+        assertEquals(3, done.output.jsonObject.getValue("photos").jsonPrimitive.content.toInt(), "a.jpg, b 图.png and c.jpg")
+        assertEquals(2, done.output.jsonObject.getValue("photos_left_out").jsonPrimitive.content.toInt(), "外.jpg and 没有.jpg; the web picture is not counted")
         assertEquals(5, count("路线"), "every placemark comes, with pictures or without")
         val features = (run(Workspace.FEATURES, """{"layer": "路线"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.map { it.jsonObject }
         fun named(feature: JsonObject) = feature.getValue("properties").jsonObject.entries.first { it.key.equals("name", ignoreCase = true) }.value.jsonPrimitive.content
@@ -456,7 +458,7 @@ class ImportActionsTest {
             listOf(
                 "A 露头" to listOf("a.jpg" to sha256(a)),
                 "B 照片点" to listOf("b 图.png" to sha256(b)),
-                "C 往上" to emptyList(),
+                "C 往上" to listOf("c.jpg" to sha256(c)),
                 "D 网上" to emptyList(),
                 "A 露头" to emptyList(),
             ),
@@ -464,7 +466,7 @@ class ImportActionsTest {
         )
         val folder = File(root, "${org.geocrew.core.project.ProjectFormat.PROJECTS}/导入/${org.geocrew.core.project.ProjectFormat.ATTACHMENTS}")
         kotlin.test.assertTrue(folder.walk().any { it.isFile && it.readBytes().contentEquals(a) }, "the photo is kept as it was in the KMZ")
-        kotlin.test.assertFalse(folder.walk().any { it.isFile && it.readBytes().contentEquals(c) }, "nothing from outside the KML's folder")
+        kotlin.test.assertFalse(folder.walk().any { it.isFile && it.readBytes().contentEquals(out) }, "nothing from outside the KMZ")
         kotlin.test.assertTrue(File(System.getProperty("java.io.tmpdir")!!).listFiles().orEmpty().none { it.name.startsWith("geocrew-kmz") }, "the unpacked KML is cleared away")
     }
 
@@ -797,8 +799,8 @@ class ImportActionsTest {
         assertEquals(1, number(done, "photos"))
         assertEquals(0, number(done, "photos_left_out"))
         assertEquals(2, number(done, "links_on_web"))
-        // ../外面.kml, 没有.kml and 坏.kml; and 一队.kml's way back to doc.kml, written with .. as well.
-        assertEquals(4, number(done, "links_left_out"))
+        // ../外面.kml, 没有.kml and 坏.kml; not 一队.kml's way back to doc.kml, which is read already.
+        assertEquals(3, number(done, "links_left_out"))
         val folder = File(root, "${org.geocrew.core.project.ProjectFormat.PROJECTS}/导入/${org.geocrew.core.project.ProjectFormat.ATTACHMENTS}")
         kotlin.test.assertTrue(folder.walk().any { it.isFile && it.readBytes().contentEquals(red) }, "the picture next to the linked KML")
         assertEquals("项目.kmz: 露头 2", source("露头 2"))
