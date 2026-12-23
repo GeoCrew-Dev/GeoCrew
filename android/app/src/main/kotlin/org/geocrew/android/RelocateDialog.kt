@@ -43,10 +43,11 @@ internal fun RelocateDialog(graph: AppGraph, onDismiss: () -> Unit) {
     var stopping by remember { mutableStateOf<Boolean?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var moved by remember { mutableStateOf<Int?>(null) }
-    val track by graph.tracks.track.collectAsState()
+    val open by graph.tracks.track.collectAsState()
+    val track = open
     val server by LanService.status.collectAsState()
     val busy = when {
-        track != null -> stringResource(R.string.relocate_track)
+        track != null -> stringResource(R.string.relocate_track, track.projectName)
         server is LanState.Running || server is LanState.Starting -> stringResource(R.string.relocate_server)
         else -> null
     }

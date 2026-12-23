@@ -109,7 +109,7 @@
         <item quantity="other">搬好了，%1$d 个工程都在手机存储的 GeoCrew 文件夹里。重新打开同勘就能接着用。</item>
     </plurals>
     <string name="relocate_start_anew">重新打开</string>
-    <string name="relocate_track">轨迹还没结束。先结束或丢弃，再来搬</string>
+    <string name="relocate_track">「%1$s」里有一条轨迹还没结束。先打开它，结束或丢弃这条轨迹，再来搬</string>
     <string name="relocate_server">这台手机正在给团队当服务器。先停下，再来搬</string>
     <string name="relocate_project_open">有工程正开着。先关闭工程，再来搬</string>
     <string name="relocate_no_space">手机剩下的空间不够：搬的时候要先存下一整份。腾出空间再试</string>
