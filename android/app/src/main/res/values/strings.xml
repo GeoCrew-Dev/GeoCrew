@@ -718,6 +718,18 @@
     <string name="attachment_camera">Take a photo</string>
     <string name="camera_failed">The photo was not taken. Try again.</string>
     <string name="camera_denied">The camera is not allowed. Allow it in the system settings.</string>
+    <string name="note_title">Record sound</string>
+    <string name="note_recording">Recording</string>
+    <string name="note_name">Sound</string>
+    <string name="note_stop">Stop</string>
+    <string name="note_keep">Keep</string>
+    <string name="note_drop">Don\'t keep</string>
+    <string name="note_again">Try again</string>
+    <string name="note_play">Play</string>
+    <string name="note_pause">Pause</string>
+    <string name="note_too_short">Too short: nothing was recorded.</string>
+    <string name="note_unplayable">This phone can\'t play this recording.</string>
+    <string name="note_denied">The microphone is not allowed. Allow it in the system settings.</string>
     <string name="camera_flash_off">Flash off</string>
     <string name="camera_flash_auto">Flash auto</string>
     <string name="camera_flash_on">Flash on</string>
@@ -1090,7 +1102,7 @@
     <string name="chat_voice_name">Voice message</string>
     <string name="chat_stays_in_app">Files of this team can only be viewed in GeoCrew</string>
     <string name="permission_mic">Microphone</string>
-    <string name="permission_mic_body">Send voice messages to your team.</string>
+    <string name="permission_mic_body">Record sound for a feature, and send voice messages to your team.</string>
     <string name="web_login_title">Sign in on a computer</string>
     <string name="web_login_how">On the computer, open the address of the team server in a browser. Type the code it shows.</string>
     <string name="web_login_code">Code on the computer</string>

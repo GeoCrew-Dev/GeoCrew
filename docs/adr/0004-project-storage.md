@@ -129,3 +129,5 @@
 - [ADR 0008](0008-sync-and-merge.md)
 
 2026-12-23 补充：导出多一种「GeoPackage（带照片）」（`gpkg-photos`），附件打包进库。导出的那一份里，附件表 `geocrew_attachments` 加两列 `data`（文件的字节）和 `content_type`，`gpkgext_relations` 的 `relation_name` 改成 `media`，符合关联表扩展对媒体表的要求；工程自己的文件不变，附件照旧放在 `附件/`。单个图层也能这样导出。原文件不在手机上的、超过 64 MB 的不打包，有缩略图的放缩略图，动作的结果给出各有几个（`files_missing`、`files_too_big`）。文件一次 2 MB 地写进去，不整个读进内存。导入 GeoPackage 时，按 `gpkgext_relations` 找带 `data`、`content_type` 两列的表（同勘自己的和别的软件写的都认），把文件存进 `附件/`、挂到对应的要素上，附件的 UUID 是新的；空的、超过 64 MB 的和手机放不下的不要，数给用户。
+
+2026-12-23 补充：要素的附件可以在应用里直接录音。存成 `audio/mp4`（AAC 单声道，44.1 kHz、64 kbps），名字是「录音_日期_时间.m4a」，跟手机的语言走；`meta` 只写开始录的时间 `taken`，不写位置。一段最长 1 小时。只在应用开着时录，所以不用前台服务，也不加新权限。
