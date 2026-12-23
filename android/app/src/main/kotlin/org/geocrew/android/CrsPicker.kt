@@ -120,7 +120,6 @@ suspend fun lookUpCrs(graph: AppGraph, srs: List<String>): List<CrsItem> {
     return (found as? Outcome.Done)?.output?.jsonObject?.let(::listedCrs).orEmpty()
 }
 
-/** A CRS's name: from PROJ's database for AUTH:CODE, else as GDAL reads the definition (WKT, PROJ string); null when unknown. */
 /** Whether [srs] is a CRS's code (EPSG:4547), not a definition such as WKT or a PROJ string. */
 fun isCrsCode(srs: String): Boolean = CRS_CODE.matches(srs.trim())
 
@@ -128,12 +127,17 @@ fun isCrsCode(srs: String): Boolean = CRS_CODE.matches(srs.trim())
 @Composable
 fun crsShort(srs: String): String = when {
     isCrsCode(srs) -> srs
-    else -> WKT_NAME.find(srs)?.groupValues?.get(1) ?: stringResource(R.string.crs_custom)
+    else -> crsNamed(WKT_NAME.find(srs)?.groupValues?.get(1)) ?: stringResource(R.string.crs_custom)
 }
 
+/** [name], a CRS's as GDAL gives it, unless it only says that the definition has none, as a MapInfo file's or a PROJ string's. */
+internal fun crsNamed(name: String?): String? = name?.takeIf { it.lowercase() !in NO_NAME }
+
+private val NO_NAME = setOf("unnamed", "unknown")
 private val CRS_CODE = Regex("""[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+""")
 private val WKT_NAME = Regex("""^\s*[A-Z0-9_]+\[\s*"([^"]+)"""")
 
+/** A CRS's name: from PROJ's database for AUTH:CODE, else as GDAL reads the definition (WKT, PROJ string); null when unknown. */
 suspend fun crsName(graph: AppGraph, srs: String): String? =
     lookUpCrs(graph, listOf(srs)).firstOrNull()?.name
         ?: ((graph.invoke(Workspace.CRS_DESCRIBE, buildJsonObject { put("srs", srs) }) as? Outcome.Done)?.output?.jsonObject?.get("name") as? JsonPrimitive)?.contentOrNull
@@ -155,7 +159,7 @@ fun CrsField(
 ) {
     var picking by remember { mutableStateOf(false) }
     var name by remember(srs) { mutableStateOf<String?>(null) }
-    LaunchedEffect(srs) { name = if (srs.isEmpty()) null else crsName(graph, srs) }
+    LaunchedEffect(srs) { name = if (srs.isEmpty()) null else crsNamed(crsName(graph, srs)) }
     Box(modifier.fillMaxWidth()) {
         // A definition (WKT, a PROJ string) is no code to show: its name stands above "custom".
         val code = when {
@@ -210,6 +214,7 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
     var recent by remember { mutableStateOf<List<CrsItem>>(emptyList()) }
     var common by remember { mutableStateOf<List<CrsItem>>(emptyList()) }
     var custom by remember { mutableStateOf<CrsItem?>(null) }
+    val customText = stringResource(R.string.crs_custom)
     var gauss by remember { mutableStateOf(false) }
     var seven by remember { mutableStateOf(false) }
 
@@ -236,7 +241,7 @@ fun CrsPickerDialog(graph: AppGraph, current: String?, near: Pair<Double, Double
         results = (graph.invoke(Workspace.CRS_SEARCH, params) as? Outcome.Done)?.output?.jsonObject?.let(::listedCrs).orEmpty()
         // A definition typed in, such as +proj=tmerc +lon_0=114.5 ... for a local system.
         val typed = text.trim()
-        custom = if (typed.startsWith("+proj") || '[' in typed) crsName(graph, typed)?.let { CrsItem(typed, it, null, null) } else null
+        custom = if (typed.startsWith("+proj") || '[' in typed) crsName(graph, typed)?.let { CrsItem(typed, crsNamed(it) ?: customText, null, null) } else null
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
