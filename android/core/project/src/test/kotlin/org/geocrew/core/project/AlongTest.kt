@@ -32,6 +32,9 @@ class AlongTest {
         // 0.1 steps land on 0.3 with a rounding error of their own; no extra end point is made for it.
         assertEquals(4, Along.every(0.30000000000000004, 0.1, 1000)!!.size)
         assertEquals(listOf(0.0), Along.every(0.0, 5.0, 1000))
+        // A line 300 m long but for a hair, as one comes out of another CRS: no second point on its end.
+        assertEquals(listOf(0.0, 100.0, 200.0, 300.0), Along.every(300.000001, 100.0, 1000))
+        assertEquals(listOf(0.0, 100.0, 200.0, 299.999999), Along.every(299.999999, 100.0, 1000))
         assertNull(Along.every(1000.0, 1.0, 1000))
         assertEquals(1001, Along.every(1000.0, 1.0, 1001)!!.size)
     }
