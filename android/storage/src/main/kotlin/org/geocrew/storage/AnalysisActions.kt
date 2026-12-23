@@ -450,6 +450,8 @@ class AnalysisActions(private val workspace: Workspace) {
             return ActionResult.Failed(TOO_MANY, e.message ?: "too many")
         } catch (e: NoHoles) {
             return ActionResult.Failed(NO_HOLES, e.message ?: "no hole")
+        } catch (e: InvalidShapes) {
+            return ActionResult.Failed(INVALID_SHAPES, e.message ?: "shapes that are not valid")
         } catch (e: NoSmallAreas) {
             return ActionResult.Failed(NO_SMALL, e.message ?: "no small area")
         } catch (e: OneLimb) {
@@ -686,6 +688,9 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The lines are all of one spot, the areas of no width: nothing can be made of them. */
         const val NO_SIZE = "no_size"
 
+        /** An area crosses itself, or is drawn wrong in another way, so it cannot be cut or cut by. */
+        const val INVALID_SHAPES = "invalid_shapes"
+
         /** Fewer points than a line takes. */
         const val TOO_FEW = "too_few"
 
@@ -745,7 +750,7 @@ class AnalysisActions(private val workspace: Workspace) {
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
-            ALL_VALID, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
+            ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
             NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
         )
 

@@ -1346,6 +1346,7 @@
     <string name="tool_failed_all_valid">The lines and areas that have a shape are all fine</string>
     <string name="tool_failed_no_size">These lines and areas have all shrunk to a spot or a line, so they can\'t be repaired. Draw them again</string>
     <string name="tool_failed_no_holes">There\'s no hole to fill</string>
+    <string name="tool_failed_invalid_shapes">The edges of some areas cross themselves, so this can\'t be worked out. Check geometry shows where; Repair geometry saves a repaired copy of the layer to use instead</string>
     <string name="tool_failed_no_small">No area is smaller than this</string>
     <string name="tool_failed_no_duplicates">No feature is the same as another</string>
     <string name="tool_failed_one_limb">Only one limb, so no hinge can be found: these beds all dip about the same way, and both limbs are needed</string>
