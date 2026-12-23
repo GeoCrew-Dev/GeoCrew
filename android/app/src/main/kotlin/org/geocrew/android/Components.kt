@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,10 @@ fun SectionHeader(text: String) {
     )
 }
 
+/** The edge of something translucent over the map, in place of a shadow, which would show through it, eight-cornered as the system draws one. */
+@Composable
+internal fun translucentEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = TRANSLUCENT))
+
 /**
  * A round icon button with a ripple, floating over the map: translucent by
  * default, for the buttons the user will be able to arrange; [solid] for the
@@ -78,7 +83,8 @@ fun RoundButton(
             shape = CircleShape,
             color = if (solid) container else container.copy(alpha = TRANSLUCENT),
             contentColor = content,
-            shadowElevation = if (solid) 3.dp else 1.dp,
+            shadowElevation = if (solid) 3.dp else 0.dp,
+            border = if (solid) null else translucentEdge(),
             modifier = Modifier.size(size),
         ) {
             Box(contentAlignment = Alignment.Center) {
