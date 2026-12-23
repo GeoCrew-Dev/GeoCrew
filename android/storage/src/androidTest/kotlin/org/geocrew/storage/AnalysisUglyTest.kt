@@ -207,6 +207,25 @@ class AnalysisUglyTest : AnalysisBench("analysis-ugly") {
         )
     }
 
+    /** An area drawn like a bow tie: said to be that, whichever layer it is in, and nothing is made; repaired, it works. */
+    @Test
+    fun areasThatCrossThemselvesAreSaidToAndWorkOnceRepaired() {
+        layers("画坏的")
+        val before = workspace.current!!.layers.map { it.name }
+        done(run(AnalysisActions.REPAIR_GEOMETRY, """{"layer": "$UNTIDY", "name": "修好的"}"""))
+        for (id in listOf(AnalysisActions.CLIP, AnalysisActions.ERASE, AnalysisActions.INTERSECT, AnalysisActions.UNION)) {
+            fun over(one: String, two: String) = run(id, """{"layer": "$one", "area": "$two"}""")
+            val o = over(UNTIDY, AREAS) as Outcome.Failed
+            assertEquals(AnalysisActions.INVALID_SHAPES, o.code, "$id ${o.message}")
+            assertEquals(true, o.message.startsWith("$UNTIDY has"), o.message)
+            assertEquals(before + "修好的", workspace.current!!.layers.map { it.name }.sortedBy { (before + "修好的").indexOf(it) }, id)
+            val made = madeBy(over("修好的", AREAS)).single()
+            assertEquals(true, features(made).isNotEmpty(), id)
+            done(run(Workspace.LAYER_DELETE, """{"layer": "$made"}"""))
+        }
+        assertEquals(AnalysisActions.INVALID_SHAPES, (run(AnalysisActions.UNION, """{"layer": "$AREAS", "area": "$UNTIDY"}""") as Outcome.Failed).code)
+    }
+
     companion object {
         // Those that make shapes of a layer's shapes are tested on such layers by themselves.
         val RESHAPING = with(AnalysisActions) {
