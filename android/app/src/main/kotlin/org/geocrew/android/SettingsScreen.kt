@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -219,6 +220,17 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     supportingContent = { Text(stringResource(R.string.track_step_value, settings.trackStep)) },
                     leadingContent = { Icon(Icons.Rounded.Straighten, null) },
                     modifier = Modifier.clickable { askTrackStep = true },
+                )
+            }
+            item { SectionHeader(stringResource(R.string.team_section)) }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_files_wifi)) },
+                    supportingContent = { Text(stringResource(R.string.settings_files_wifi_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Wifi, null) },
+                    trailingContent = { Switch(checked = settings.filesOnWifi, onCheckedChange = settings::changeFilesOnWifi) },
+                    modifier = Modifier.clickable { settings.changeFilesOnWifi(!settings.filesOnWifi) },
                 )
             }
             item { SectionHeader(stringResource(R.string.map_ai)) }

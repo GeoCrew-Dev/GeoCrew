@@ -70,6 +70,8 @@ class SyncActions(
     private val forgetTeam: (projectId: String) -> Unit = {},
     // The registry the actions run in: sync.now and sync.file wait on the server with its lock let go (ADR 0010).
     private val lock: Aside = Aside.DIRECT,
+    // Whether photos and other files may go to [server] now, not their thumbnails alone: the user may keep them for Wi-Fi.
+    private val originals: (server: String) -> Boolean = { true },
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
@@ -181,7 +183,7 @@ class SyncActions(
                 val ended = ArrayList<String>()
                 val sync = ProjectSync(project, client, account, changing(ended))
                 sync.share()
-                val pushed = sync.push(info.maxPushBatch, info.maxFileSize)
+                val pushed = sync.push(info.maxPushBatch, info.maxFileSize, originals(server))
                 ActionResult.Done(
                     buildJsonObject {
                         put("workspace", joined.workspace)
@@ -408,7 +410,7 @@ class SyncActions(
         SyncAction(
             STATUS, "Sync status",
             "Whether the open project syncs with a workspace, which, and how many changes wait to be sent or were refused; " +
-                "files over the server's limit (too_large, with max_file_size) are not among those waiting (files)",
+                "files over the server's limit (too_large, with max_file_size) are not among those waiting (files), which wait for Wi-Fi when the user wants so (for_wifi)",
             Risk.VIEW, NO_PARAMS, "{}",
         ) { _ ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -439,6 +441,7 @@ class SyncActions(
                     put("waiting", waiting)
                     put("rejected", rejected)
                     put("files", files)
+                    if (files > 0 && account != null && !originals(account.server)) put("for_wifi", true)
                     // Files the server refused as over its limit, not counted among those to upload: with that limit.
                     put("too_large", tooLarge)
                     if (tooLarge > 0) put("max_file_size", project.data(Outbox::tooLarge).limit)
@@ -1018,7 +1021,7 @@ class SyncActions(
         if (archived && online) return@remote letGoOnline(project, DISSOLVED, "the team was dissolved")
         val out = try {
             if (!archived && !project.data(Outbox::linked)) sync.share()
-            val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch, info.maxFileSize)
+            val pushed = if (archived) ProjectSync.Pushed(0, 0, 0) else sync.push(info.maxPushBatch, info.maxFileSize, originals(account.server))
             // Rows written into the file under an edit buffer with unsaved edits could clash with them on save.
             val pulled = if (unsaved() == null) sync.pull(info.maxPullBatch) else null
             keepNicknames(sync.project, client, account)

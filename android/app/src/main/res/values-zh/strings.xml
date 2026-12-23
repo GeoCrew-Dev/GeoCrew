@@ -91,6 +91,8 @@
     <string name="key_hint">在天地图官网申请的 Key</string>
     <string name="key_invalid">Key 是 32 位的数字和字母 a–f</string>
     <string name="settings_storage">存储</string>
+    <string name="settings_files_wifi">照片和文件只在 Wi-Fi 下上传</string>
+    <string name="settings_files_wifi_body">用流量时，照片和录像只传小图。连别的手机的热点也算用流量。点、线、面和填的值照常上传。</string>
     <string name="settings_projects_folder">工程文件夹</string>
     <string name="relocate_item">搬到手机存储的 GeoCrew 文件夹</string>
     <string name="relocate_item_body">现在工程放在应用内，卸载同勘会一起删除。搬过去以后卸载也不会删，电脑和文件管理器都能直接拿到</string>
@@ -978,6 +980,7 @@
     </plurals>
     <string name="team_invite_none">只有组长和有邀请权限的人能看到邀请码</string>
     <string name="team_sent_only">已上传 %1$d 处修改；你还有没保存的修改，保存后才能收到队友的</string>
+    <string name="team_files_wifi">连上 Wi-Fi 再传文件</string>
     <string name="team_leave_keeps_own">工程里只留下你自己采的数据，不再和团队同步。</string>
     <string name="team_lease_title">没联网几天后，队员手机上只留自己采的</string>
     <plurals name="team_lease_after">

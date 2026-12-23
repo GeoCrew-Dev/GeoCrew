@@ -129,6 +129,8 @@ When it is done, you see **Synced: n of your changes sent, m from the team recei
 
 Photos go up as small pictures first, then as full-size originals. What does not finish goes on next time. Under **Sync now** on the team page is how many files are still waiting.
 
+To save mobile data, turn on **Upload photos and files on Wi-Fi only** under **Settings** → **Team** on the home page: on mobile data only points, lines, areas, their values and the small pictures go, and the originals, videos and recordings go with the next sync on Wi-Fi; under **Sync now** it says **files go once on Wi-Fi**. Another phone's hotspot counts as mobile data; a LAN workspace (chapter 11) is not held back by this. It is off to start with.
+
 A team server takes files of at most 1 GB. A video on a point that is bigger than that cannot go up; other files go up as usual. The team page shows a separate row, **n files are over the server's limit (1 GB) and can't be uploaded**. These files do not count among those waiting, and are not tried again when syncing; if the server's limit is changed, the next sync tries again once. Do not put very long videos on points of a team project; copy them to a computer and hand them in separately. Projects of **Collaborative**, **Individual** and **Confidential** teams are encrypted as a whole when closed and decrypted when opened, so a video of a few hundred MB can make closing and opening very slow, and GeoCrew may even crash when opening. (To be checked: how big a video does this on a real phone.)
 
 When a teammate's photo has not been downloaded to your phone yet, the form says **Not on this phone**.
