@@ -259,13 +259,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
             onCreate = { name ->
                 creating = false
                 scope.launch {
-                    val language = AppLanguage.speaking(context)
-                    when (val created = graph.invoke(Workspace.CREATE, buildJsonObject { put("name", name); put("language", language) })) {
-                        is Outcome.Done -> {
-                            // A picture left by an earlier project of the same name is not this one's.
-                            withContext(Dispatchers.IO) { graph.thumbnail(name).delete() }
-                            onOpen(name)
-                        }
+                    when (val created = graph.create(name)) {
+                        is Outcome.Done -> onOpen(name)
                         else -> failure = said.of(created)
                     }
                 }
@@ -488,9 +483,10 @@ private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit) {
     }
 }
 
+/** Names a new project, other than the [existing] ones; [initial] is there to begin with. */
 @Composable
-private fun NewProjectDialog(existing: List<String>, onDismiss: () -> Unit, onCreate: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+internal fun NewProjectDialog(existing: List<String>, initial: String = "", onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
     val problem = ProjectFormat.nameProblem(name)
     val taken = existing.any { it.equals(name, ignoreCase = true) } // memory cards ignore case
     AppDialog(
