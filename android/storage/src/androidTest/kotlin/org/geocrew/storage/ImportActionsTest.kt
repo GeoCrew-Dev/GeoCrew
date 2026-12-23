@@ -693,7 +693,8 @@ class ImportActionsTest {
 
     @Test
     fun aKmzPackedWithBackslashesStillHasItsPictures() {
-        val shown = """<description><![CDATA[<img src="files/甲.jpg">]]></description>"""
+        // With a value of its own beside the picture: read through a copy, it still finds which feature is whose.
+        val shown = """<description><![CDATA[<img src="files/甲.jpg">]]></description><ExtendedData><Data name="岩性"><value>砂岩</value></Data></ExtendedData>"""
         // Both in the top folder and in one of their own, as some Windows software packs them.
         for ((name, folder) in listOf("平" to "", "深" to "成果\\")) {
             val file = kmz("$name.kmz", "${folder}doc.kml" to kml(point("A", "114.1,30.1", shown)), "${folder}files\\甲.jpg" to picture(android.graphics.Color.RED))
