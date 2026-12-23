@@ -657,7 +657,7 @@ class SyncPullTest {
     }
 
     @Test
-    fun aPhotoWaitingForAFeatureDeletedOnTheServerWaitsNoLonger() {
+    fun aPhotoWaitingForAFeatureDeletedOnTheServerWaitsForItToComeBack() {
         val layer = """{"id": "L1", "geometry_type": "Point", "crs": "EPSG:4490", "schema_version": 1, "seq": 1,
             "name": ${field("野外点", 1)}, "deleted": null, "fields": [{"id": "f1", "name": "点名", "type": "string"}]}"""
         fun attachment(id: String, row: String, seq: Long) = """{"layer": "attachments", "id": "$id", "conflicted": false, "deleted": null,
@@ -673,12 +673,54 @@ class SyncPullTest {
         fun pending() = project.data { rows(it, "SELECT uuid FROM geocrew_pending_attachments ORDER BY uuid") }.map { it["uuid"] }
         assertEquals(listOf("a2", "a3"), pending())
 
-        // r2 comes deleted: its photo waits no longer; r3's still does.
+        // r2 comes deleted: its photo waits on, as r3's does.
         server.pages[5] = """{"layers": [], "rows": [
             {"layer": "L1", "id": "r2", "conflicted": false, "deleted": {"value": true, "by": "m1", "at": "2026-11-28T10:00:00Z", "seq": 6},
              "fields": {"f1": ${field("D002", 6)}, "geom": ${point(114.4, 6)}}}], "conflicts": [], "seq": 6, "more": false}"""
         output(run(SyncActions.NOW))
+        assertEquals(listOf("a2", "a3"), pending())
+        server.pages[6] = """{"layers": [], "rows": [
+            {"layer": "L1", "id": "r2", "conflicted": false, "deleted": {"value": false, "by": "m1", "at": "2026-11-28T11:00:00Z", "seq": 7},
+             "fields": {"f1": ${field("D002", 6)}, "geom": ${point(114.4, 6)}}}], "conflicts": [], "seq": 7, "more": false}"""
+        output(run(SyncActions.NOW))
         assertEquals(listOf("a3"), pending())
+        assertEquals(listOf<String?>("a2"), attachments())
+    }
+
+    // A feature deleted, by a teammate or here, that comes back: with its photos, though their rows did not change.
+    @Test
+    fun aFeatureThatComesBackHasItsPhotos() {
+        fun row(id: String, seq: Long, deleted: Boolean? = null, name: String = id) = """{"layer": "L1", "id": "$id", "owner": "m1", "conflicted": false,
+            "deleted": ${deleted?.let { """{"value": $it, "by": "m1", "at": "2026-11-28T10:00:00Z", "seq": $seq}""" }}, "fields": {"f1": ${field(name, seq)}, "geom": ${point(114.3, seq)}}}"""
+        fun page(rows: String, seq: Long) = """{"layers": [], "rows": [$rows], "conflicts": [], "seq": $seq, "more": false}"""
+        server.pages[0] = """{"layers": [${shared("L1", "野外点")}], "rows": [${row("r1", 2)}, ${row("r2", 3)},
+            ${photo("a1", "L1", "r1", 4)}, ${photo("a2", "L1", "r2", 4)}, ${photo("a3", "L1", "r2", 4)}], "conflicts": [], "seq": 4, "more": false}"""
+        output(run(SyncActions.JOIN, """{"server": "http://fake", "invite_code": "K7QX2MPA", "nickname": "李四", "device": "test", "language": "zh"}"""))
+        val project = workspace.current!!
+        fun on(row: String) = project.target("野外点").store.attachments(project.data { Outbox.fidOf(it, "L1", row) }!!).map { it.id }.toSet()
+
+        // By a teammate, and brought back by the leader; its photo taken off meanwhile stays off.
+        server.pages[4] = page(row("r2", 5, deleted = true), 5)
+        output(run(SyncActions.NOW))
+        assertFalse(here("L1", "r2"))
+        assertEquals(listOf<String?>("a1"), attachments())
+        val off = photo("a3", "L1", "r2", 4).replace(""""deleted": null""", """"deleted": {"value": true, "by": "m1", "at": "2026-11-28T10:00:00Z", "seq": 6}""")
+        server.pages[5] = page(off, 6)
+        output(run(SyncActions.NOW))
+        server.pages[6] = page(row("r2", 7, deleted = false), 7)
+        output(run(SyncActions.NOW))
+        assertEquals(setOf("a2"), on("r2"))
+
+        // Here, while a teammate changed it: the server keeps the feature, and sends it as it is now.
+        run(Editing.START, """{"layer": "野外点"}""")
+        run(Editing.DELETE, """{"layer": "野外点", "fid": ${project.data { Outbox.fidOf(it, "L1", "r1") }}}""")
+        output(run(Editing.SAVE, """{"layer": "野外点"}"""))
+        assertEquals(listOf<String?>("a2"), attachments())
+        server.pages[7] = page(row("r1", 8, name = "队友改过"), 8)
+        output(run(SyncActions.NOW))
+        assertTrue(here("L1", "r1"))
+        assertEquals(setOf("a1"), on("r1"))
+        assertEquals(setOf("a2"), on("r2"))
     }
 
     @Test
