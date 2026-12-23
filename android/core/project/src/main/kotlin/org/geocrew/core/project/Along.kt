@@ -47,13 +47,13 @@ object Along {
 
     /**
      * The distances from 0 of a point every [step] metres along a line of
-     * [total] metres, the end too when the last step falls short of it; null
+     * [total] metres, the end too when the last step falls short of it by more than [Cuts.LEAST]; null
      * when that would be more than [most] points.
      */
     fun every(total: Double, step: Double, most: Long): List<Double>? {
         require(step > 0) { "step is more than 0" }
         val count = floor(total / step + EPSILON).toLong()
-        val end = total - count * step > EPSILON * maxOf(1.0, total)
+        val end = total - count * step > Cuts.LEAST
         if (count + 1 + (if (end) 1 else 0) > most) return null
         return (0..count).map { it * step } + (if (end) listOf(total) else emptyList())
     }
