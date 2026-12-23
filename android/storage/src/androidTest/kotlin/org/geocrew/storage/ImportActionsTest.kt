@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -598,6 +599,45 @@ class ImportActionsTest {
                 zip.write(content as? ByteArray ?: content.toString().toByteArray())
                 zip.closeEntry()
             }
+        }
+    }
+
+    @Test
+    fun aKmlsFieldsKeepTheirChineseNamesAndEachItsOwnValue() {
+        fun data(name: String, value: String, quote: Char = '"') = "<Data name=$quote$name$quote><value>$value</value></Data>"
+        val text = kml(
+            // Two names of two characters; one with a space and an entity; what only looks like a field, in a comment and in a description.
+            "<!-- <Data name=\"注释\"/> -> --><Folder><name>露头</name>" +
+                point("A", "114.1,30.1", """<description><![CDATA[a > b ]] <Data name="正文">]]></description><ExtendedData>""" + data("岩性", "花岗岩") + data("产状", "30") + data("样品 A&amp;B", "S1", '\'') + data("lith", "granite") + "</ExtendedData>") +
+                point("B", "114.2,30.2", "<ExtendedData>" + data("产状", "45") + "<Data\n  id=\"x\" name = \"&#x5C97;位\"><value>东</value></Data></ExtendedData>") + "</Folder>",
+        )
+        val plain = File(outside, "属性.kml").apply { writeText(text) }
+        // The other in a KMZ, as 奥维 gives them.
+        for (file in listOf(plain, kmz("奥维.kmz", "doc.kml" to text))) {
+            layers(run(ImportActions.IMPORT, """{"path": ${json(file)}}"""))
+            val features = (run(Workspace.FEATURES, """{"layer": "${file.nameWithoutExtension}"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
+                .map { f -> f.jsonObject.getValue("properties").jsonObject.mapValues { (it.value as? JsonPrimitive)?.contentOrNull } }
+            fun of(i: Int, vararg names: String) = names.map { assertTrue(it in features[i], "$it in ${features[i].keys}"); features[i][it] }
+            assertEquals(listOf("花岗岩", "30", "S1", "granite", null), of(0, "岩性", "产状", "样品 A&B", "lith", "岗位"))
+            assertEquals(listOf(null, "45", null, null, "东"), of(1, "岩性", "产状", "样品 A&B", "lith", "岗位"))
+            assertEquals("a > b ]] <Data name=\"正文\">", features[0]["description"])
+            assertEquals(emptyList<String>(), features[0].keys.filter { "gcfield" in it || "___" in it || it == "正文" || it == "注释" })
+        }
+        assertEquals(text, plain.readText(), "the file itself is left as it is")
+    }
+
+    @Test
+    fun whatIsExportedAsKmlComesBackWithItsValues() {
+        val source = File(outside, "往返.geojson").apply {
+            writeText("""{"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [114.3, 30.6]}, "properties": {"岩性": "花岗岩", "产状": 30, "编号": "007"}}]}""")
+        }
+        layers(run(ImportActions.IMPORT, """{"path": ${json(source)}}"""))
+        for (format in listOf("kml", "kmz")) {
+            val file = File((run(Workspace.EXPORT, """{"format": "$format", "layer": "往返"}""") as Outcome.Done).output.jsonObject.getValue("path").jsonPrimitive.content)
+            val back = File(outside, "回来$format.$format").also { file.copyTo(it) }
+            layers(run(ImportActions.IMPORT, """{"path": ${json(back)}}"""))
+            val values = (run(Workspace.FEATURES, """{"layer": "回来$format"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject
+            assertEquals(listOf("花岗岩", "30", "007"), listOf("岩性", "产状", "编号").map { values[it]?.jsonPrimitive?.content }, format)
         }
     }
 
