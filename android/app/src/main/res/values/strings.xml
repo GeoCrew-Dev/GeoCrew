@@ -877,6 +877,10 @@
         <item quantity="one">%1$d feature has no position and was left out</item>
         <item quantity="other">%1$d features have no position and were left out</item>
     </plurals>
+    <plurals name="export_cut_short">
+        <item quantity="one">%1$d value is too long for a Shapefile, which keeps about 250 letters or 80 Chinese characters; the rest was left out. For all of it, use GeoPackage or Excel</item>
+        <item quantity="other">%1$d values are too long for a Shapefile, which keeps about 250 letters or 80 Chinese characters of each; the rest was left out. For all of it, use GeoPackage or Excel</item>
+    </plurals>
     <plurals name="export_files_missing">
         <item quantity="one">%1$d attachment was not packed, as its original is not on this phone. If it has a thumbnail, that was packed instead.</item>
         <item quantity="other">%1$d attachments were not packed, as their originals are not on this phone. Those with a thumbnail have that packed instead.</item>

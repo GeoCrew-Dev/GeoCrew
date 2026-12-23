@@ -839,6 +839,9 @@
     <plurals name="dxf_no_position">
         <item quantity="other">有 %1$d 个要素没有位置，没有导出</item>
     </plurals>
+    <plurals name="export_cut_short">
+        <item quantity="other">有 %1$d 处文字太长，Shapefile 一格大约只存得下 80 到 120 个汉字，后面的没有导出。要完整的，换 GeoPackage 或 Excel</item>
+    </plurals>
     <plurals name="export_files_missing">
         <item quantity="other">有 %1$d 个附件的原文件不在这台手机上，没有打包进去；有缩略图的，放了缩略图</item>
     </plurals>

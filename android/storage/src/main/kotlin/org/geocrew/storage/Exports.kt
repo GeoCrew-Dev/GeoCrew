@@ -285,6 +285,19 @@ internal class Exports(private val dir: File) {
         return Unencodable(count, examples.toList())
     }
 
+    /**
+     * How many text values of the project's layers, or of [layer] alone, are
+     * longer than a Shapefile holds ([SHAPEFILE_TEXT] bytes, 84 Chinese
+     * characters in UTF-8, 127 in GBK when [gbk]): only their start goes.
+     */
+    fun cutShort(project: Project, layer: String?, gbk: Boolean): Int = project.layers.filter { layer == null || it.name == layer }.sumOf { l ->
+        project.target(l.name).store.fields.filter { it.type == FieldType.STRING }.sumOf { f ->
+            // The characters GBK takes have at least as many bytes in UTF-8.
+            val long = project.textOver(l.name, f.name, SHAPEFILE_TEXT)
+            if (gbk) long.count { it.toByteArray(Charset.forName("GBK")).size > SHAPEFILE_TEXT } else long.size
+        }
+    }
+
     // [layers] as Shapefiles in folder [out], their text in [encoding]. Shapefile holds one kind of geometry a file, so a layer of mixed
     // geometry goes as a file for each kind it has, named for it ("断层_线"), through a GeoPackage made for them in [work].
     private fun shapefiles(project: Project, layers: List<Project.Layer>, out: File, language: String, work: File, encoding: String) {
@@ -472,6 +485,9 @@ internal class Exports(private val dir: File) {
 
         // The byte order mark CSV starts with, for Excel.
         const val BOM = "\uFEFF"
+
+        /** The most bytes a text value has in a Shapefile. */
+        const val SHAPEFILE_TEXT = 254
 
         // How much of a value an example of one GBK cannot hold shows.
         const val EXAMPLE_LENGTH = 20
