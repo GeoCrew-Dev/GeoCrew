@@ -303,15 +303,15 @@ internal object KmzPhotos {
         if (path.isEmpty() || path.startsWith("/") || SCHEME.containsMatchIn(path)) return null
         val parts = path.split('/').filter { it.isNotEmpty() && it != "." }
         if (".." in parts) return null
-        val folder = kml.substringBeforeLast('/', "")
+        val folder = kml.replace('\\', '/').removePrefix("./").substringBeforeLast('/', "")
         return (if (folder.isEmpty()) parts else listOf(folder) + parts).joinToString("/")
     }
 
     private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
-    /** The files in [zip] by their names in lower case; none of a zip with more than [MAX_ENTRIES]. */
+    /** The files in [zip] by their names in lower case, with "/" where Windows software wrote "\" and without a "./" before them; none of a zip with more than [MAX_ENTRIES]. */
     fun namesOf(zip: ZipFile): Map<String, ZipEntry> =
-        if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase() }
+        if (zip.size() > MAX_ENTRIES) emptyMap() else zip.entries().asSequence().filter { !it.isDirectory }.associateBy { it.name.lowercase().replace('\\', '/').removePrefix("./") }
 
     /** [path]'s entry in [zip]: as written, with %20 and the like decoded, or in another case. */
     fun entry(zip: ZipFile, path: String, byLowerCase: Map<String, ZipEntry>): ZipEntry? {
