@@ -9,8 +9,10 @@ package org.geocrew.core.project
 object Datums {
     private val ROUGH = listOf("New Beijing", "Beijing 1954", "Xian 1980")
 
-    /** The rough datum a CRS named [name] is on, or null for any other. */
-    fun rough(name: String?): String? = name?.trim()?.let { n -> ROUGH.firstOrNull { n.startsWith(it, ignoreCase = true) } }
+    /** The rough datum a CRS named [name] is on, or null for any other; ArcGIS writes GCS_Beijing_1954 and Xian_1980_3_Degree_GK_CM_117E. */
+    fun rough(name: String?): String? = name?.let(::plain)?.let { n -> ROUGH.firstOrNull { n.startsWith(it, ignoreCase = true) } }
+
+    private fun plain(name: String) = name.replace('_', ' ').trim().let { if (it.startsWith("GCS ", ignoreCase = true)) it.drop(4) else it }
 
     /**
      * Whether going from a CRS named [from] to one named [to] is only an
@@ -31,13 +33,13 @@ object Datums {
      * and WGS 84 are centimetres apart. The [rough] ones stay as they were: what the database has for them is for a few places only.
      */
     fun byWgs84(from: String?, to: String?): Boolean {
-        fun cgcs(name: String) = CGCS.any { name.trim().startsWith(it, ignoreCase = true) }
+        fun cgcs(name: String) = CGCS.any { plain(name).startsWith(it, ignoreCase = true) }
         if (from == null || to == null || cgcs(from) == cgcs(to)) return false
         val other = if (cgcs(from)) to else from
-        return rough(other) == null && !other.trim().startsWith("WGS 84", ignoreCase = true)
+        return rough(other) == null && !plain(other).startsWith("WGS 84", ignoreCase = true)
     }
 
-    private val CGCS = listOf("CGCS2000", "China Geodetic Coordinate System 2000", "GCS_China_Geodetic_Coordinate_System_2000", "China_2000")
+    private val CGCS = listOf("CGCS2000", "China Geodetic Coordinate System 2000", "China 2000")
 }
 
 /**
