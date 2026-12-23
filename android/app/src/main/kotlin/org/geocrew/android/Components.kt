@@ -9,6 +9,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipBox
@@ -24,6 +27,16 @@ import androidx.compose.ui.unit.dp
 
 /** How much of the map shows through the floating buttons. */
 const val TRANSLUCENT = 0.72f
+
+/**
+ * Shows [text]. One of several lines, or with an [action] to tap, stays until
+ * the user puts it away: the four seconds a short one gets are too few to
+ * read what was left out of an import.
+ */
+suspend fun SnackbarHostState.tell(text: String, action: String? = null): SnackbarResult {
+    val stays = '\n' in text || action != null
+    return showSnackbar(text, action, withDismissAction = stays, duration = if (stays) SnackbarDuration.Indefinite else SnackbarDuration.Short)
+}
 
 /** The title of a group of items on a settings screen. */
 @Composable
