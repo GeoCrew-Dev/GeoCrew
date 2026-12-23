@@ -27,6 +27,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.edit.EditTarget
 import org.geocrew.core.edit.Field
+import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FileJournal
 import org.geocrew.core.edit.ValueRange
@@ -1639,7 +1640,7 @@ class Project internal constructor(
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
         val names = freeOfReserved(fields.map { it.name })
         val change = shape(srs)
-        val features = packedFeatures(source.features(sourceLayer)).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
+        val features = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
@@ -1661,6 +1662,10 @@ class Project internal constructor(
         putOnTop(name)
         layers.single { it.name == name }
     }
+
+    // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
+    private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
 
     // Takes new layer [name] away again, what filled it having failed; that failure is what the caller throws, not one of this.
     private fun dropHalfMade(name: String) {
