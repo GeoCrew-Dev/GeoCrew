@@ -27,5 +27,5 @@
 - 仪器测试要连着手机或模拟器：`./gradlew :storage:connectedDebugAndroidTest`。用到原生库的代码放安卓库模块（现在是 `storage`），它们只编译时引用 AAR，由 `app` 打包。
 - 同步客户端和真的服务端联调：在 `server/` 下 `go run ./cmd/geocrew-server -data /tmp/geocrew-live -push=false -tls=off`，再 `GEOCREW_TEST_SERVER=http://127.0.0.1:8080 ./gradlew :core:sync:test --rerun-tasks`；不设这个变量时联调测试跳过。
 - 同步存储在模拟器上和真的服务端联调（照片上传、删除）：服务端同上，加上 `-join-per-minute 1000`（一轮联调里建工作区、加入的次数超过默认的每分钟 10 次，会被限流），再 `./gradlew :storage:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.geocrew.storage.LiveSyncTest -Pandroid.testInstrumentationRunnerArguments.geocrewServer=http://10.0.2.2:8080`；不给 `geocrewServer` 时跳过。
-- 改了同步，再跑一遍两台手机随机乱改的测试：同上，类换成 `LiveConvergenceTest`，`-Pandroid.testInstrumentationRunnerArguments.convergenceSeeds=1..20` 给随机种子的范围（不给是 1..3）；两边不一样时报出种子和每一步。
+- 改了同步，再跑一遍三台手机随机乱改的测试：同上，类换成 `LiveConvergenceTest`，`-Pandroid.testInstrumentationRunnerArguments.convergenceSeeds=1..20` 给随机种子的范围（不给是 1..3）；两边不一样时报出种子和每一步。
 - CI 是根目录的 `.github/workflows/android.yml`，改了 `android/` 或 `protocol/testdata/` 时运行。
