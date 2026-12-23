@@ -243,8 +243,16 @@ class FileActions(
             val room = freeSpace(folder) - unzipReserve
             var skipped = 0
             val into = packing(folder, "unzip", listOf(zip), zip.nameWithoutExtension.ifEmpty { zip.name }, write = { part ->
-                val names = ZipNames.of(zip) ?: refuse(UNREADABLE, "${zip.path} is not a zip that can be read")
-                skipped = Packing.unzip(zip, names, part, room, unzipMaxEntries, watch)
+                val reader = try {
+                    ZipReader(zip)
+                } catch (e: IOException) {
+                    refuse(UNREADABLE, "${zip.path} is not a zip that can be read: ${e.message}")
+                }
+                reader.use { z ->
+                    if (!z.namesRead) refuse(UNREADABLE, "the names in ${zip.path} are in no encoding known here")
+                    z.entries.firstOrNull { !it.readable }?.let { refuse(UNREADABLE, "${it.name} in ${zip.path} has a password, or is packed in a way not known here") }
+                    skipped = Packing.unzip(z, part, room, unzipMaxEntries, watch)
+                }
             }) { free() }
             ActionResult.Done(buildJsonObject { put("path", into.path); put("skipped", skipped) })
         },

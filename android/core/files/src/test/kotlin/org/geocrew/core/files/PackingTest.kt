@@ -66,7 +66,7 @@ class PackingTest {
 
     /** Every file and folder under the storage, but the GeoCrew folder, with what is in it. */
     private fun all(): Map<String, String?> = storage.walkTopDown().drop(1).filter { it.name != "GeoCrew" }
-        .associate { it.relativeTo(storage).path to if (it.isFile) it.readBytes().contentHashCode().toString() else null }
+        .associate { it.relativeTo(storage).invariantSeparatorsPath to if (it.isFile) it.readBytes().contentHashCode().toString() else null }
 
     // Untidy: an empty file, an empty folder, one larger than what is copied at a time, names with spaces and Chinese.
     private fun folder(): File = File(storage, "资料").apply {
@@ -162,7 +162,8 @@ class PackingTest {
         val into = made(during(4, { invoke(FileActions.UNZIP, "path" to zip.path) }) { other = made(invoke(FileActions.UNZIP, "path" to zip.path)) })
         assertEquals("资料 (2)" to "资料 (3)", other!!.name to into.name)
         assertContentEquals(File(folder, "照片/一/大.bin").readBytes(), File(into, "资料/照片/一/大.bin").readBytes())
-        // The folder gone by another app's hand: said, not a crash, and nothing made again.
+        // The folder gone by another app's hand: said, not a crash, and nothing made again. Windows keeps a folder that is read from.
+        if (File.separatorChar == '\\') return
         val away = File(storage, "搬走").apply { mkdirs() }
         val moved = zip.copyTo(File(away, "资料.zip"))
         val gone = during(4, { invoke(FileActions.UNZIP, "path" to moved.path) }) { check(away.renameTo(File(storage, "搬走了"))) }

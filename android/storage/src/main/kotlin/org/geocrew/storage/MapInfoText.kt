@@ -2,13 +2,14 @@ package org.geocrew.storage
 
 import java.io.File
 import java.nio.file.Files
+import org.geocrew.core.files.Gbk
 
 /**
  * The text encoding of MapInfo files that do not say theirs: many programs
  * write `Charset "Neutral"` whatever the text is in, and GDAL then takes it as
  * it is, so Chinese in GBK comes in as nonsense, field names too. A table that
- * says Neutral, or nothing, and whose text is not UTF-8 is taken to be GBK, as
- * a Shapefile is ([ShapefileText]).
+ * says Neutral, or nothing, and whose text does not look like UTF-8 is taken to
+ * be GBK, as a Shapefile is ([ShapefileText]).
  */
 internal object MapInfoText {
     /**
@@ -26,10 +27,9 @@ internal object MapInfoText {
         if (said != null && !said.groupValues[1].equals("Neutral", ignoreCase = true)) return null
         val siblings = file.parentFile?.listFiles().orEmpty().filter { it != file && it.nameWithoutExtension == file.nameWithoutExtension }
         fun sibling(extension: String) = siblings.firstOrNull { it.extension.equals(extension, ignoreCase = true) }
-        val gbk = pieces(start).any(ShapefileText::broken) ||
-            (if (kind == "mif") sibling("mid")?.inputStream()?.use { pieces(ShapefileText.upTo(it, ShapefileText.MOST)).any(ShapefileText::broken) }
-            else sibling("dat")?.inputStream()?.use { ShapefileText.datNotUtf8(it, fieldsOf(header)) }) == true
-        if (!gbk) return null
+        val values = if (kind == "mif") sibling("mid")?.inputStream()?.use { pieces(ShapefileText.upTo(it, ShapefileText.MOST)) }
+        else sibling("dat")?.inputStream()?.use { ShapefileText.ofDat(it, fieldsOf(header)).toList().asSequence() }
+        if (!Gbk.likely(pieces(start) + values.orEmpty())) return null
         val saying = when {
             // A .tab says it up to twice, on a line of its own too.
             said != null -> header.replace(CHARSET, GBK).replace(ALONE, "!charset WindowsSimpChinese")

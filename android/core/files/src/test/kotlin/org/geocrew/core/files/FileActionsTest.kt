@@ -213,7 +213,7 @@ class FileActionsTest {
         val before = storage.list()!!.toSet()
         val unzipped = done(FileActions.UNZIP, """{"path": ${json(zip)}}""")
         val out = File(unzipped.getValue("path").jsonPrimitive.content)
-        assertEquals(setOf("图层", "图层/空", "图层/点.txt", "说明.txt"), out.walkTopDown().drop(1).map { it.relativeTo(out).path }.toSet())
+        assertEquals(setOf("图层", "图层/空", "图层/点.txt", "说明.txt"), out.walkTopDown().drop(1).map { it.relativeTo(out).invariantSeparatorsPath }.toSet())
         assertTrue(File(out, "图层/空").isDirectory)
         assertEquals("a", File(out, "图层/点.txt").readText())
         // One that leads out by backslashes is left out like any other.
