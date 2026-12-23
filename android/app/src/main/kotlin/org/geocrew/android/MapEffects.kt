@@ -51,6 +51,9 @@ internal class ShownMap {
 
     /** The zoom the heading cone is drawn for, in quarter steps, so it keeps its size on screen. */
     var coneZoom by mutableStateOf(0.0)
+
+    /** The map's zoom, rounded down: layers may show only from a zoom on. */
+    var wholeZoom by mutableIntStateOf(0)
 }
 
 /**
@@ -114,7 +117,10 @@ internal fun MapSetup(
             true
         }
         map.addOnCameraIdleListener { shown.center = map.cameraPosition.target?.wrap() }
-        map.addOnCameraMoveListener { shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0 }
+        map.addOnCameraMoveListener {
+            shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
+            shown.wholeZoom = map.cameraPosition.zoom.toInt()
+        }
         // Line names turn with the map; when it has turned far enough to put one upside down, it is turned round.
         var labelBearing = 0L
         map.addOnCameraMoveListener {
@@ -124,6 +130,7 @@ internal fun MapSetup(
             for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
         }
         shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
+        shown.wholeZoom = map.cameraPosition.zoom.toInt()
         // A picture for the home screen only once the map has been drawn in full.
         mapView.addOnDidBecomeIdleListener { shown.drawn = true }
         // While a point is being placed, where the crosshair is.
@@ -294,7 +301,9 @@ internal fun MapContents(
     }
 
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
-    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts) {
+    // Layers that show only closer in come and go as the map passes their zoom.
+    val from = lastChange(data.layers, shown.wholeZoom)
+    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
@@ -306,9 +315,10 @@ internal fun MapContents(
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
         // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
         // starts this effect anew, and what was being worked out goes nowhere.
-        mapPictures(data.layers, data.collections, team.editors, pictures.on(style), density)
+        val layers = atZoom(data.layers, from)
+        mapPictures(layers, data.collections, team.editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(data.layers, data.collections, team.editors, team.conflicts)
+        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)

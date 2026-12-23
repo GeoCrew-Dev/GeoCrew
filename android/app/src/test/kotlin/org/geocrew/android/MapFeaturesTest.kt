@@ -63,6 +63,22 @@ class MapFeaturesTest {
         assertEquals(false, isFilteredOut(json("""{"features": []}"""), 1))
     }
 
+    /** A layer to be drawn only closer in is off the map until then, with its names; the others stay as they are. */
+    @Test
+    fun aLayerCanWaitUntilTheMapIsZoomedIn() {
+        val far = json("""{"name": "井", "geometry": "POINT", "visible": "true"}""")
+        val near = json("""{"name": "样品", "geometry": "POINT", "visible": "true", "style": {"zoom": 11.0}}""")
+        val off = json("""{"name": "关着的", "geometry": "POINT", "visible": "false", "style": {"zoom": 14}}""")
+        val layers = listOf(near, far, off)
+        val all = layers.associate { it["name"]!!.jsonPrimitive.content to json("""{"features": [{"id": 1, "geometry": {"type": "Point", "coordinates": [114, 30]}, "properties": {}}]}""") }
+        fun drawn(zoom: Int) = mapFeatures(atZoom(layers, zoom), all, emptyMap()).count()
+        assertEquals(listOf(1, 1, 2, 2), listOf(3, 10, 11, 20).map(::drawn), "what is switched off stays off")
+        assertSame(far, atZoom(layers, 3)[1])
+        // Worked out anew only as a layer's zoom is passed.
+        assertEquals(listOf(0, 0, 11, 11, 14, 14), listOf(3, 10, 11, 13, 14, 20).map { lastChange(layers, it) })
+        assertEquals(0, lastChange(emptyList(), 9))
+    }
+
     // Nothing changed: the very same is held, and the map is not drawn again.
     @Test
     fun whatIsHeldStaysWhileEachLayerIsTheSameOne() {

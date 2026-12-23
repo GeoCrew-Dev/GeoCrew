@@ -30,6 +30,9 @@ class LayerStyleTest {
         val closer = plain.copy(labelZoom = 11)
         assertEquals(11, closer.json()["label_zoom"]!!.jsonPrimitive.content.toInt())
         assertEquals(11, styleOf(JsonObject(mapOf("style" to closer.json())), Color.Blue).labelZoom)
+        // The layer itself, likewise.
+        assertEquals(0 to null, none.zoom to plain.json()["zoom"])
+        assertEquals(14, styleOf(JsonObject(mapOf("style" to plain.copy(zoom = 14).json())), Color.Blue).zoom)
     }
 
     private fun properties(rock: String): JsonObject = Json.parseToJsonElement("""{"rock": "$rock"}""").jsonObject

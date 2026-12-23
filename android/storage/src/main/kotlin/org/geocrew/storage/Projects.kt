@@ -607,7 +607,7 @@ private val CLASS_SCALES = 0.25..4.0
 private val RULE_KEYS = setOf("where", "color", "scale", "name")
 
 // What a layer's style may say (ADR 0006): one symbol, or a colour for each value of a field.
-private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape")
+private val STYLE_KEYS = setOf("color", "size", "width", "fill", "field", "classes", "ranges", "rules", "method", "label", "attitude", "label_size", "label_color", "label_zoom", "shape", "zoom")
 
 // The shapes a style may draw points in; a circle when it names none.
 private val POINT_SHAPES = setOf("circle", "square", "triangle", "diamond", "cross")
@@ -803,7 +803,8 @@ class Project internal constructor(
      * the feature meets, the rest in the colour, "method" saying how ranges were made (equal, quantile, natural, or manual for bounds typed by hand). "label" names the field whose
      * values label the features, empty for none; without it the name field
      * labels them, in "label_size" (8 to 32) and "label_color" (#rrggbb) when
-     * not the default, shown from map zoom "label_zoom" (0 to 22) on. "shape" (circle unless given, square, triangle,
+     * not the default, shown from map zoom "label_zoom" (0 to 22) on; the
+     * layer itself shows from map zoom "zoom" (0 to 22) on. "shape" (circle unless given, square, triangle,
      * diamond or cross) is what its points are drawn as. "attitude" true draws each feature's attitude as a symbol,
      * for a point layer with dip direction and dip fields (see Attitudes). An
      * empty [style] goes back to the default style. Saved at once, not undone,
@@ -889,6 +890,7 @@ class Project internal constructor(
         require(style["label"] == null || label != null) { "label is a field's name, or empty for none" }
         val labelSize = number("label_size", 8.0..32.0)
         val labelZoom = number("label_zoom", 0.0..22.0)
+        val zoom = number("zoom", 0.0..22.0)
         val labelColor = style["label_color"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         require(style["label_color"] == null || (labelColor != null && STYLE_COLOR.matches(labelColor))) { "label_color is #rrggbb or #rrggbbaa" }
         val shape = style["shape"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
@@ -945,6 +947,7 @@ class Project internal constructor(
             labelZoom?.let { put("label_zoom", it) }
             if (attitude == true) put("attitude", true)
             shape?.let { put("shape", it) }
+            zoom?.let { put("zoom", it) }
         }
         dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(id)}, ${quote(stored.toString())})")
     }
