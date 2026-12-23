@@ -19,6 +19,8 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Saved
 import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.nativelib.VectorDataset
 
 /**
@@ -61,9 +63,16 @@ class VectorLayerStore internal constructor(
 
     override fun feature(fid: Long): Feature? = dataset.feature(layer, fid)?.let { Json.decodeFromString(Feature.serializer(), it) }
 
-    override fun features(): List<Feature> = Json.decodeFromString(ListSerializer(Feature.serializer()), dataset.features(layer))
+    override fun features(): List<Feature> = read { Json.decodeFromString(ListSerializer(Feature.serializer()), it) }
 
-    override fun packed(): List<Feature> = packedFeatures(dataset.features(layer))
+    override fun packed(): List<Feature> = read(::packedFeatures)
+
+    private fun read(parse: (String) -> List<Feature>): List<Feature> =
+        (if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))
+
+    /** How many pages this has read big layers in, for tests. */
+    internal var pages = 0
+        private set
 
     // A GeoPackage's fid is its table's rowid, whatever the column is called;
     // other formats are read through.
@@ -136,4 +145,33 @@ class VectorLayerStore internal constructor(
             changes?.end(false)
         }
     }
+}
+
+// From how many features or vertices a layer is read in pages, and about how many a page has.
+private const val PAGE_FEATURES = 5_000L
+private const val PAGE_VERTICES = 100_000L
+
+/**
+ * Every feature of [layer] of [ds], a GeoPackage, by fid, made by [parse] of
+ * the text GDAL writes them in: read a page of about [PAGE_VERTICES] vertices at
+ * a time, as the text of a big layer whole takes several times the memory its
+ * features do. [read] hears of each page. Null for a layer that needs no pages, or that cannot be read so.
+ */
+internal fun paged(ds: VectorDataset, layer: String, parse: (String) -> List<Feature>, read: () -> Unit = {}): List<Feature>? {
+    val size = sizeOf(ds, layer)
+    if (size.features <= PAGE_FEATURES && size.vertices <= PAGE_VERTICES) return null
+    val key = rows(ds, "SELECT name FROM pragma_table_info(${quote(layer)}) WHERE pk = 1").singleOrNull()?.get("name")
+    if (key != "fid") return null // GDAL takes the fid from a column of that name alone
+    val each = (PAGE_VERTICES * size.features / maxOf(size.vertices, 1)).coerceIn(1, PAGE_FEATURES)
+    val all = ArrayList<Feature>(size.features.toInt())
+    var last = Long.MIN_VALUE
+    while (true) {
+        val page = parse(ds.sql("SELECT * FROM ${ProjectFormat.identifier(layer)} WHERE fid > $last ORDER BY fid LIMIT $each"))
+        // Not the features' own fids, one after the other: whatever this is, it is not the layer.
+        for (f in page) if (f.fid > last) last = f.fid else return null
+        all += page
+        read()
+        if (page.size < each) break
+    }
+    return all.takeIf { it.size.toLong() == size.features && (size.vertices == 0L || it.any { f -> f.geometry != null }) }
 }
