@@ -20,7 +20,7 @@ class MapPdfTest {
     private val ground = Box(500_000.0, 3_000_000.0, 501_000.0, 3_001_000.0)
     private fun point(fid: Int, properties: String, x: Int = 500_100) = """{"id": $fid, "geometry": {"type": "Point", "coordinates": [$x, 3000100]}, "properties": {$properties}}"""
     private fun printed(layer: String, features: List<String>, fields: String = "", zoom: Double = 15.0) =
-        printedLayer(json(layer), json("""{"fields": [$fields], "features": [${features.joinToString()}]}"""), ground, zoom, { "${it.from}-${it.to}" })
+        printedLayer(json(layer), json("""{"fields": [$fields], "features": [${features.joinToString()}]}"""), ground, zoom, { "${it.from}-${it.to}" }, { it.name ?: it.where })
 
     @Test
     fun aPlaceIsDrawnInItsOwnZone() {
@@ -78,6 +78,15 @@ class MapPdfTest {
         val graded = printed("""{"name": "厚度", "geometry": "POINT", "style": {"color": "#757575", "field": "厚", "ranges": [{"from": 0, "to": 5, "color": "#1e88e5"}, {"from": 5, "to": 9, "color": "#e53935"}]}}""", listOf(point(1, """"厚": 7"""), point(2, """"厚": "不详"""")))
         assertEquals(listOf("厚度 · 5.0-9.0", "厚度"), graded.legend.map { it.first })
         assertEquals(emptyList(), printed(layer, emptyList()).legend)
+
+        // By rules: each feature by the one layer.features says it meets.
+        val ruled = printed(
+            """{"name": "点", "geometry": "POINT", "style": {"color": "#757575", "size": 6, "rules": [{"where": "\"厚\" > 5", "color": "#1e88e5", "name": "厚的"}, {"where": "\"厚\" > 2", "color": "#e53935", "scale": 2}]}}""",
+            listOf("""{"id": 1, "rule": 1, "geometry": {"type": "Point", "coordinates": [500100, 3000100]}, "properties": {"厚": 3}}""", point(2, """"厚": 1""")),
+        )
+        assertEquals(listOf("点 · \"厚\" > 2", "点"), ruled.legend.map { it.first })
+        assertEquals(0xffe53935.toInt(), ruled.features[0].look.color)
+        assertEquals(12 * 25.4 / 160, ruled.features[0].look.size, 1e-6)
     }
 
     @Test

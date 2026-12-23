@@ -104,8 +104,9 @@ internal fun MapToolSheets(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
-    val context = LocalContext.current
     val failedText = stringResource(R.string.profile_save_failed)
+    val withoutText = stringResource(R.string.pdf_without)
+    val separator = stringResource(R.string.list_separator)
     val outsideText = stringResource(R.string.go_to_outside)
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
     open.profile?.takeIf { free }?.let { layer ->
@@ -167,7 +168,7 @@ internal fun MapToolSheets(
         PdfDialog(graph, project, mapView, data.layers, onDismiss = { open.pdf = false }) { file, without ->
             open.pdf = false
             open.lostInGbk = null
-            open.leftOut = if (without.isEmpty()) null else context.getString(R.string.pdf_without, without.joinToString(context.getString(R.string.list_separator)))
+            open.leftOut = if (without.isEmpty()) null else withoutText.format(without.joinToString(separator))
             open.exported = file
         }
     }
