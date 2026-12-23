@@ -364,7 +364,7 @@ private fun CrsRow(crs: CrsItem, selected: Boolean, custom: Boolean = false, onC
             }
             Icon(icon, null)
         },
-        trailingContent = if (selected) ({ Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+        trailingContent = if (selected) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = MaterialTheme.colorScheme.primary) }) else null,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
     )

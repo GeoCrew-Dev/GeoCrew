@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -338,11 +340,11 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp).background(Color.Black.copy(alpha = 0.6f)).padding(8.dp),
                     )
                 }
-                val shutter = stringResource(if (film == null) R.string.film_start else R.string.note_stop)
+                val shutter = stringResource(if (!video) R.string.attachment_camera else if (film == null) R.string.film_start else R.string.note_stop)
                 Box(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).size(76.dp).clip(CircleShape)
                         .border(4.dp, Color.White, CircleShape).clickable(enabled = !taking) { if (!video) shoot() else if (film == null) startFilm() else endFilm() }
-                        .semantics { if (video) contentDescription = shutter },
+                        .semantics { contentDescription = shutter; role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (taking) {

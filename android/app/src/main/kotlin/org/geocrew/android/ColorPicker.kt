@@ -66,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -159,13 +160,15 @@ fun ColorPalette(
 
 @Composable
 private fun Swatch(color: Color, ticked: Boolean, size: Dp, onClick: () -> Unit) {
+    val code = "#" + hexCode(color, alpha = true)
     Box(
         Modifier.size(size).clip(CircleShape).background(color)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = code; selected = ticked },
         contentAlignment = Alignment.Center,
     ) {
-        if (ticked) Icon(Icons.Rounded.Check, null, tint = onColor(color))
+        if (ticked) Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = onColor(color))
     }
 }
 

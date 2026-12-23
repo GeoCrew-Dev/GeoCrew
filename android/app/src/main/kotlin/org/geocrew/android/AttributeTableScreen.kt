@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -465,7 +467,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                             sorting?.takeIf { it.column == i }?.let {
                                                 Icon(
                                                     if (it.ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                                    null,
+                                                    stringResource(if (it.ascending) R.string.sorted_up else R.string.sorted_down),
                                                     modifier = Modifier.padding(start = 4.dp).size(16.dp),
                                                 )
                                             }
@@ -485,7 +487,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                                 picked = if (row.fid in picked) picked - row.fid else picked + row.fid
                                             }
                                         },
-                                    ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+                                    ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer).semantics { selected = true } else Modifier)
                                 }
                                 Row(rowModifier) {
                                     row.cells.forEachIndexed { i, value ->

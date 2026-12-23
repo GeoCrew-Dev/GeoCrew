@@ -255,7 +255,7 @@ internal fun KindIcon(kind: String) {
 @Composable
 internal fun PickedIcon() {
     Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+        Icon(Icons.Rounded.Check, stringResource(R.string.chosen), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
     }
 }
 
