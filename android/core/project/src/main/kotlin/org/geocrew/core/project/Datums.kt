@@ -27,16 +27,25 @@ object Datums {
     }
 
     /**
-     * Whether to go from a CRS named [from] to one named [to] by way of WGS 84: one is on CGCS2000 and the other on a
-     * datum that is neither it nor WGS 84. PROJ's database has the shifts of nearly every datum to WGS 84 (Hong Kong
-     * 1980's 300 m, VN-2000's 225 m) but next to none to CGCS2000, and PROJ then leaves them out without a word; CGCS2000
-     * and WGS 84 are centimetres apart. The [rough] ones stay as they were: what the database has for them is for a few places only.
+     * Whether to go from a CRS named [from] to one named [to] by way of WGS 84: they are on two datums, neither of
+     * them WGS 84. PROJ's database has the shifts of nearly every datum to WGS 84 (Hong Kong 1980's 300 m, VN-2000's
+     * 225 m) but few between any other two, next to none to CGCS2000, and PROJ then leaves them out without a word.
+     * The projections in metres that tools make for themselves, on no datum by name, count as WGS 84 this way, so
+     * that two layers come together in them. The [rough] datums stay as they were: what the database has for them is
+     * for a few places only.
      */
     fun byWgs84(from: String?, to: String?): Boolean {
-        fun cgcs(name: String) = CGCS.any { plain(name).startsWith(it, ignoreCase = true) }
-        if (from == null || to == null || cgcs(from) == cgcs(to)) return false
-        val other = if (cgcs(from)) to else from
-        return rough(other) == null && !plain(other).startsWith("WGS 84", ignoreCase = true)
+        if (from == null || to == null || rough(from) != null || rough(to) != null) return false
+        val a = datum(from)
+        val b = datum(to)
+        // "Hong Kong 1980 Grid System" is on Hong Kong 1980.
+        return !a.startsWith(b, ignoreCase = true) && !b.startsWith(a, ignoreCase = true) && listOf(a, b).none { it.startsWith("WGS 84", ignoreCase = true) }
+    }
+
+    /** What stands for the datum in a CRS's name: what is before the slash, and one name for CGCS2000. */
+    private fun datum(name: String): String {
+        val before = plain(name).substringBefore(" / ")
+        return if (CGCS.any { before.startsWith(it, ignoreCase = true) }) CGCS[0] else before
     }
 
     private val CGCS = listOf("CGCS2000", "China Geodetic Coordinate System 2000", "China 2000")
