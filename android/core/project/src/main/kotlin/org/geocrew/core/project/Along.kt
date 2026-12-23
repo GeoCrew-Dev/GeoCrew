@@ -55,7 +55,8 @@ object Along {
         val count = floor(total / step + EPSILON).toLong()
         val end = total - count * step > Cuts.LEAST
         if (count + 1 + (if (end) 1 else 0) > most) return null
-        return (0..count).map { it * step } + (if (end) listOf(total) else emptyList())
+        // The last step may pass the end by a hair: it is the end, not off the line.
+        return (0..count).map { (it * step).coerceAtMost(total) } + (if (end) listOf(total) else emptyList())
     }
 
     /**
