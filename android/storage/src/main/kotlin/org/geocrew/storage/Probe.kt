@@ -103,17 +103,38 @@ object Probe {
      * its layers say which one they are from ("kml", its path in the KMZ) and what
      * they are called there ("in_kml"), and it adds "links_on_web" and
      * "links_left_out", the links to other KMLs not followed ([KmzPhotos.Kmls]).
+     * A zip's Shapefiles say which folder of it they are in ("folder", as GDAL
+     * names it) and what GDAL calls them there ("in_zip", [ZippedShapefiles]).
      * Runs in the probe's process; throws when GDAL cannot read it.
      */
     internal fun summarize(path: String): JsonObject {
         val file = File(path)
-        return if (KmzPhotos.isKmz(file)) KmzPhotos.withKmls(file) { _, kmls, _ -> ofKmls(file, kmls) } else read(file)
+        if (KmzPhotos.isKmz(file)) return KmzPhotos.withKmls(file) { _, kmls, _ -> ofKmls(file, kmls) }
+        val folders = if (ImportActions.isZip(file)) ZippedShapefiles.folders(file) else emptyList()
+        return if (folders.isEmpty()) read(ImportActions.gdalPath(file)) else ofFolders(file, folders)
+    }
+
+    // The Shapefiles in a zip's folders together, no two called alike.
+    private fun ofFolders(file: File, folders: List<ZippedShapefiles.Folder>): JsonObject {
+        val parts = folders.map { folder -> folder to read(folder.gdalPath(file)) }
+        val layers = parts.map { (folder, read) -> (read["layers"] as? JsonArray).orEmpty().map { it.jsonObject }.map { it to it.text("name").orEmpty() }.map { (layer, own) -> Triple(layer, own, folder.layers[own] ?: own) } }
+        val names = KmlLinks.names(parts.zip(layers) { (folder, _), found -> folder.label to found.map { it.third } })
+        return buildJsonObject {
+            for ((key, value) in parts.first().second) if (key != "layers") put(key, value)
+            putJsonArray("layers") {
+                parts.forEachIndexed { i, (folder, _) ->
+                    layers[i].forEachIndexed { j, (layer, own, _) ->
+                        add(JsonObject(layer + mapOf("name" to JsonPrimitive(names[i][j]), "folder" to JsonPrimitive(folder.path), "in_zip" to JsonPrimitive(own))))
+                    }
+                }
+            }
+        }
     }
 
     // The layers of a KMZ's KMLs together. A linked KML GDAL cannot read is left out, as one that is not there.
     private fun ofKmls(file: File, kmls: KmzPhotos.Kmls): JsonObject {
-        val main = read(kmls.all.first().file)
-        val linked = kmls.all.drop(1).map { kml -> kml to runCatching { read(kml.file) }.getOrNull() }
+        val main = read(kmls.all.first().file.path)
+        val linked = kmls.all.drop(1).map { kml -> kml to runCatching { read(kml.file.path) }.getOrNull() }
         val parts = (listOf(kmls.all.first() to main) + linked).mapNotNull { (kml, read) -> read?.let { r -> kml to (r["layers"] as? JsonArray).orEmpty().map { it.jsonObject } } }
         // A KML alone keeps its layers' names as GDAL gives them; of several, no two may be alike.
         val names = if (parts.size == 1) null else KmlLinks.names(parts.mapIndexed { i, (kml, layers) -> (if (i == 0) file.nameWithoutExtension else File(kml.entry.name).nameWithoutExtension) to layers.map { it.text("name").orEmpty() } })
@@ -132,8 +153,9 @@ object Probe {
         }
     }
 
-    private fun read(file: File): JsonObject {
-        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("info", "--format", "json", ImportActions.gdalPath(file)))).jsonObject
+    // What GDAL reads at [path], as it is to open it.
+    private fun read(path: String): JsonObject {
+        val info = Json.parseToJsonElement(GeoCrewNative.run(arrayOf("info", "--format", "json", path))).jsonObject
         val bands = info["bands"] as? JsonArray
         return buildJsonObject {
             put("driver", info.text("driverShortName"))

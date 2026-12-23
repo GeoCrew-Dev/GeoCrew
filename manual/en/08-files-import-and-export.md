@@ -107,6 +107,7 @@ The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` 
 
 Some things to know:
 
+- Shapefiles in a zip may be inside folders, however deep. When several folders have some, all of them are listed for you to pick from.
 - Features, the coordinate system and the fields are copied in together. What comes in is a copy; the original file does not change.
 - Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept. A field called `fid` or `geom` comes in as `fid 2` or `geom 2`, with its values as they were: the layer uses those two names itself.
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
