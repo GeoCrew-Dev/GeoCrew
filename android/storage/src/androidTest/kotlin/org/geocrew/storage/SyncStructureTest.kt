@@ -586,6 +586,27 @@ class SyncStructureTest {
         assertEquals(went, server.pushes.size, "once is enough")
     }
 
+    // A field the team took from this phone, which never got the answer, and a teammate has deleted since: it goes here
+    // too, rather than wait for good; the one added after it goes to the team.
+    @Test
+    fun aFieldTakenAndDeletedBeforeThisPhoneHeardGoes() {
+        shared("回答丢了")
+        addField("化石")
+        addField("厚度")
+        val fossil = ids().getValue("化石")
+        val layer = server.layers.getValue(layerId)
+        layer.gone += fossil
+        edit("野外点") { add("野外点", """{"点名": "D7", "化石": "三叶虫", "厚度": "3"}""") }
+        output(run(SyncActions.NOW))
+        assertEquals(setOf("点名", "描述", "厚度"), ids().keys)
+        assertEquals(setOf("点名", "描述", "厚度"), layer.fields.map { it.text("name") }.toSet())
+        output(run(SyncActions.NOW))
+        val status = output(run(SyncActions.STATUS))
+        assertEquals(0 to 0, structure() to status.getValue("waiting").jsonPrimitive.int)
+        // Its value went, for the team's record of what was put in a deleted field (protocol v1 6.4).
+        assertTrue(server.pushes.any { c -> (c["set"] as? JsonObject)?.containsKey(fossil) == true })
+    }
+
     // A style a teammate set that this phone has not heard of when it changes the field: that is the one that follows.
     @Test
     fun aStyleOnlyTheTeamHasFollowsAFieldChangedHere() {

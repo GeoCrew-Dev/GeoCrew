@@ -772,6 +772,12 @@ internal class ProjectSync(
                 project.records { SharedSchema.put(it, l.id, if (same) l.schemaVersion else known.version, now) }
                 return
             } catch (e: ServerError) {
+                if (e.code == ID_TAKEN) {
+                    known = known.copy(fields = known.fields + overtaken(layer, known, adds))
+                    project.records { SharedSchema.put(it, layer.id, known.version, known.fields) }
+                    queueBackfill(setOf(layer.id))
+                    return@repeat
+                }
                 client.fieldIn(e) ?: return // refused otherwise: they stay here
             }
             val mine = adds.firstOrNull { SharedSchema.sameName(it.name, theirs.name) } ?: return
@@ -789,6 +795,18 @@ internal class ProjectSync(
             }
         }
     }
+
+    // Of [adds] to [layer], refused as id_taken, those the team had from this phone already, the answer that said so lost,
+    // and has deleted or changed since: known to have been there, they follow it once the layer comes in again.
+    private fun overtaken(layer: Project.Layer, known: SharedSchema.Layer, adds: List<FieldDef>): List<FieldDef> =
+        if (adds.size == 1) adds else adds.filter { add ->
+            try {
+                client.addFields(account.workspace, account.token, layer.id, known.version, listOf(add))
+                false
+            } catch (e: ServerError) {
+                e.code == ID_TAKEN
+            }
+        }
 
     // [rows] into their layers, each layer in one transaction; how many were written.
     private fun writeRows(rows: List<PulledRow>, seq: Long): Int {
@@ -951,6 +969,7 @@ internal class ProjectSync(
             rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
 
         // Why a change of a row this member no longer sees stays unsent (protocol v1 4.6), as the server would say it.
+        private const val ID_TAKEN = "id_taken"
         private const val REFUSED_UNSEEN = "forbidden: this member no longer sees the row"
 
         private fun backfilling(ds: org.geocrew.nativelib.VectorDataset): Set<String> =

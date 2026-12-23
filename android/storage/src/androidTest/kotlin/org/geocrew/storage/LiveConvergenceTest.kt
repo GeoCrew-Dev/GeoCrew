@@ -53,6 +53,19 @@ class LiveConvergenceTest {
         private val folders = listOf(context.filesDir to "GeoCrew", context.noBackupFilesDir to "journals", context.noBackupFilesDir to "online", context.noBackupFilesDir to "sync")
             .map { (dir, of) -> File(dir, "$of-$name").apply { deleteRecursively() } }
 
+        // In a sync.now, and in what the user does during it.
+        private var syncing = false
+        private var busy = false
+
+        fun sync(): Outcome {
+            syncing = true
+            try {
+                return invoke(SyncActions.NOW, "{}")
+            } finally {
+                syncing = false
+            }
+        }
+
         /** Whether requests get lost now and then, or their answers. */
         var weak = false
 
@@ -64,15 +77,26 @@ class LiveConvergenceTest {
         private fun start() {
             val (root, journals, online, accounts) = folders
             workspace = Workspace(Projects(root, journals, online))
-            registry = ActionRegistry().apply {
+            registry = ActionRegistry()
+            registry.apply {
                 workspace.actions.forEach(::register)
                 AttachmentActions(workspace, context.filesDir).actions.forEach(::register)
-                SyncActions(workspace, accounts) { server, pin -> Weak(HttpTransport(server, pin)) }.actions.forEach(::register)
+                SyncActions(workspace, accounts, lock = this) { server, pin -> Weak(HttpTransport(server, pin)) }.actions.forEach(::register)
             }
         }
 
         private inner class Weak(private val to: Transport) : Transport {
             private fun <T> maybe(send: () -> T): T {
+                // The user goes on while a sync waits, which lets the others' actions run (ADR 0010).
+                if (weak && syncing && !busy && random.nextInt(4) == 0) {
+                    busy = true
+                    log += "$name meanwhile"
+                    try {
+                        step()
+                    } finally {
+                        busy = false
+                    }
+                }
                 if (weak && random.nextInt(15) == 0) throw IOException("no signal")
                 val answer = send()
                 if (weak && random.nextInt(15) == 0) throw IOException("the answer is lost")
@@ -157,7 +181,7 @@ class LiveConvergenceTest {
                 18 -> if (random.nextInt(3) == 0) newLayer()
                 19 -> {
                     val at = project.name
-                    if (random.nextBoolean()) {
+                    if (busy || random.nextBoolean()) {
                         // Closed and opened again, which what is unsaved keeps from it.
                         if (invoke(Workspace.CLOSE, "{}") is Outcome.Done) run(Workspace.OPEN, """{"name": "$at"}""")
                     } else {
@@ -255,7 +279,7 @@ class LiveConvergenceTest {
                     // The third joins on the way.
                     if (it == 20) c.run(SyncActions.JOIN, """{"server": "$base", "invite_code": "$invite", "nickname": "丙", "device": "c", "language": "zh"}""").also { phones.forEach { p -> p.weak = true } }
                     val phone = if (it < 20) listOf(a, b).random(random) else phones.random(random)
-                    if (random.nextInt(6) == 0) phone.invoke(SyncActions.NOW, "{}") else phone.step()
+                    if (random.nextInt(6) == 0) phone.sync() else phone.step()
                 }
                 // Each has the others' last word after a sync of all; a style that followed a rename goes with one more.
                 phones.forEach { it.weak = false; it.saveAll() }
