@@ -36,6 +36,8 @@ abstract class AnalysisBench(private val name: String) {
 
     @Before
     fun setUp() {
+        // The tools name what they add in the phone's language: here English, whatever the phone.
+        java.util.Locale.setDefault(java.util.Locale.ENGLISH)
         NativeData.setup(context)
         for (folder in listOf(root, journals, outside)) folder.deleteRecursively()
         outside.mkdirs()
