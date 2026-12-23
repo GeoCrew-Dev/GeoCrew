@@ -48,4 +48,20 @@ class ProjectFormatTest {
         assertNull(t.column("dip", listOf("倾角")))
         assertTrue(Templates.all.all { it.fields.isNotEmpty() })
     }
+
+    @Test
+    fun aNewProjectIsNamedAfterWhatItIsToHold() {
+        assertEquals("路线", ProjectFormat.nameFor("路线", listOf("一队")))
+        assertEquals("路线 3", ProjectFormat.nameFor("路线", listOf("路线", "路线 2")))
+        assertEquals("North 2", ProjectFormat.nameFor("North", listOf("NORTH")), "memory cards take them for one")
+        assertEquals("a_b_c", ProjectFormat.nameFor(" a/b:c. ", emptyList()))
+        // 64 characters at most, the number among them, and 𠮷, of two, whole or not at all.
+        assertEquals("长".repeat(64), ProjectFormat.nameFor("长".repeat(80), emptyList()))
+        assertEquals("长".repeat(62) + " 2", ProjectFormat.nameFor("长".repeat(80), listOf("长".repeat(64))))
+        assertEquals("a" + "𠮷".repeat(31), ProjectFormat.nameFor("a" + "𠮷".repeat(40), emptyList()))
+        for (nothing in listOf("", "   ", "...", ". .")) assertEquals("", ProjectFormat.nameFor(nothing, emptyList()))
+        for (from in listOf("路线", " a/b:c. ", "a" + "𠮷".repeat(40), "x\ny", "\u007f", "con?.")) {
+            assertEquals(null, ProjectFormat.nameProblem(ProjectFormat.nameFor(from, listOf("路线", "a_b_c", "x_y"))), from)
+        }
+    }
 }

@@ -120,7 +120,7 @@ Some things to know:
 - A file with no vector data in it says **There is no vector data in it**.
 - The file is first read in a separate process. If the file crashes the reading program then, GeoCrew itself is not affected; you only see that it cannot be read. That first read only looks at the start of the file. For the real import GeoCrew reads the whole file itself, so a file damaged in the middle can still make GeoCrew close at this step.
 
-When no project is open, the file menu says **Import into a project**. First **Choose a project**; after the import, the message has a button to open that project.
+When no project is open, the file menu says **Import into a project**. First **Choose a project**, or tap **New project** at the top: its name is filled in from the file's, and you can change it. After the import, the message has a button to open that project. If the import fails, the new project is still there, without layers from this file.
 
 ### Common things when importing
 

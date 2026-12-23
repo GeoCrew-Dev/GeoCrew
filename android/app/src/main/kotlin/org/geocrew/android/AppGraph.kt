@@ -257,6 +257,14 @@ class AppGraph(private val app: Application) {
         return if (name?.contentOrNull == project) current else invoke(Workspace.OPEN, buildJsonObject { put("name", project) })
     }
 
+    /** Makes project [name] in the language the app speaks and opens it; the outcome is project.create's. */
+    suspend fun create(name: String): Outcome {
+        val created = invoke(Workspace.CREATE, buildJsonObject { put("name", name); put("language", AppLanguage.speaking(app)) })
+        // A picture left by an earlier project of the same name is not this one's.
+        if (created is Outcome.Done) withContext(Dispatchers.IO) { thumbnail(name).delete() }
+        return created
+    }
+
     /** The picture of [project]'s map from when it was last left, for its card on the home screen. */
     fun thumbnail(project: String): File = File(app.filesDir, "thumbnails/$project.jpg")
 
