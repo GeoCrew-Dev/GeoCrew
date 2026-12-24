@@ -129,7 +129,7 @@ internal fun TeamCalls(graph: AppGraph, project: String?, onWay: (Guide) -> Unit
 /** [content], with the strip over it while there is something to say there: tapped, it opens them all. */
 @Composable
 internal fun UnderCallStrip(desk: CallDesk, onOpen: () -> Unit, content: @Composable () -> Unit) {
-    val stripped = callsOnStrip(desk.calls).isNotEmpty() || desk.helpUnsent
+    val stripped = callsOnStrip(desk.calls).isNotEmpty() || desk.helpUnsent || desk.helpFailed != null
     Column(Modifier.fillMaxSize()) {
         CallStrip(desk, onOpen)
         // The strip stands under the status bar when it shows: the page under it needs no room for that any more.
@@ -143,13 +143,21 @@ private fun CallStrip(desk: CallDesk, onOpen: () -> Unit) {
     val shown = callsOnStrip(desk.calls)
     val first = shown.firstOrNull()
     // With its project closed too, a call for help that has not gone must not look as if it had.
-    if (first == null && !desk.helpUnsent) return
+    val failed = desk.helpFailed
+    if (first == null && !desk.helpUnsent && failed == null) return
     val help = first == null || first.text("kind") == "help"
     val colors = MaterialTheme.colorScheme
     Surface(color = if (help) colors.error else colors.tertiaryContainer, contentColor = if (help) colors.onError else colors.onTertiaryContainer, onClick = onOpen, enabled = first != null, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(first?.let(::callIcon) ?: Icons.Rounded.Sos, null)
-            Text(first?.let { callLine(it) } ?: stringResource(R.string.call_help_unsent), style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // What the user said they would do may still wait on this phone: whoever called does not know yet.
+            val waits = first != null && first.text("by_me") != "true" && first.text("unsent") == "true"
+            val line = when {
+                first != null -> callLine(first) + if (waits) " · " + stringResource(R.string.call_answer_unsent) else ""
+                failed != null -> stringResource(R.string.call_help_failed, callFailure(failed))
+                else -> stringResource(R.string.call_help_unsent)
+            }
+            Text(line, style = MaterialTheme.typography.titleSmall, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (shown.size > 1) Text("+${shown.size - 1}", style = MaterialTheme.typography.titleSmall)
         }
     }

@@ -86,6 +86,10 @@ class TaskActions(
                     refresh(c, p.flag("again"))
                 } catch (e: IOException) {
                     offline = true
+                } catch (e: ServerError) {
+                    // Not the server's own word, but a network's that wants a sign-in, say: as without signal.
+                    if (e.own || e.status == 404 || e.status == 405) throw e
+                    offline = true
                 }
             }
             ActionResult.Done(listJson(c, offline))
@@ -109,7 +113,8 @@ class TaskActions(
             } else {
                 Place((p["geometry"] as? JsonObject) ?: return@TaskAction ActionResult.Failed(NOWHERE, "a task is somewhere: give a geometry or a feature"), null)
             }
-            val made = c.tasks.create(c.account.workspace, c.account.token, UUID.randomUUID().toString(), text, p.time("due"), place.geometry, place.ref, p.strings("assignees").orEmpty())
+            // Tried again with the same [id] after an answer that was lost, it is the same task there.
+            val made = c.tasks.create(c.account.workspace, c.account.token, p.text("id") ?: UUID.randomUUID().toString(), text, p.time("due"), place.geometry, place.ref, p.strings("assignees").orEmpty())
             answered(c, made)
         },
         TaskAction(
@@ -243,8 +248,8 @@ class TaskActions(
                 } catch (e: IOException) {
                     break
                 } catch (e: ServerError) {
-                    // The server's own trouble, or the phone's sign-in's: it goes another time.
-                    if (e.status >= 500 || e.status == 429 || e.status == 401) break
+                    // The server's own trouble, the phone's sign-in's, or not the server's word at all (a Wi-Fi to sign in to): it goes another time.
+                    if (!e.own || e.status >= 500 || e.status == 429 || e.status == 401) break
                     refused[r.id] = e
                     putReports(c.project, reports(c.project).map { if (it.id == r.id) it.copy(failed = e.code) else it })
                 }
@@ -417,7 +422,7 @@ class TaskActions(
                     // The path itself is not known there: a server from before tasks (protocol 3.3).
                     e.code == "http_404" || e.code == "http_405" -> ActionResult.Failed(OLD_SERVER, "the server has no tasks yet: update it")
                     e.code == CANNOT_SEE -> ActionResult.Failed(CANNOT_SEE, TaskClient.blindIn(e).map { accounts.nicknames(c.project)[it] ?: it }.joinToString("、"))
-                    else -> ActionResult.Failed(e.code, e.message ?: "the server refused")
+                    else -> ActionResult.Failed(if (e.own) e.code else ChatActions.OFFLINE, e.message ?: "the server refused")
                 }
             } catch (e: Untrusted) {
                 ActionResult.Failed(ChatActions.UNTRUSTED, "the server's certificate is not vouched for")
@@ -465,7 +470,7 @@ class TaskActions(
         private val LIST_PARAMS = obj("", """"cached": {"type": "boolean"}, "again": {"type": "boolean"}""")
         private val CREATE_PARAMS = obj(
             "\"text\", \"assignees\"",
-            """$TEXT, $DUE, $WHO, "geometry": {"type": "object", "required": ["type", "coordinates"], "properties": {"type": {"type": "string"}, "coordinates": {"type": "array"}}},
+            """"id": {"type": "string", "format": "uuid"}, $TEXT, $DUE, $WHO, "geometry": {"type": "object", "required": ["type", "coordinates"], "properties": {"type": {"type": "string"}, "coordinates": {"type": "array"}}},
                 "feature": {"type": "object", "required": ["layer", "fid"], "properties": {"layer": {"type": "string"}, "fid": {"type": "integer"}}}""",
         )
         private val UPDATE_PARAMS = obj("\"task\"", """$TASK, $TEXT, $DUE, $WHO, "version": {"type": "integer"}""")

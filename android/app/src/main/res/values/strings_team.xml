@@ -29,6 +29,7 @@
     <string name="task_failed_large">Photos not sent: over the server’s size limit</string>
     <string name="task_failed_archived">Not sent: the team was ended</string>
     <string name="task_failed_other">Not sent: the server refused it. Tap “Done” again to write it anew</string>
+    <string name="task_not_done_drops">What you wrote and photographed has not gone out yet. It will be dropped.</string>
     <string name="task_drop_report">Do not send</string>
     <string name="task_go">Go there</string>
     <string name="task_done">Done</string>
@@ -88,6 +89,15 @@
     <string name="call_help_hint">Everyone’s phone rings, and shows where you are</string>
     <string name="call_help_text">A few words (optional)</string>
     <string name="call_help_unsent">Your call for help has NOT gone out. It is tried again and again: keep GeoCrew open and move to where there is signal</string>
+    <string name="call_help_failed">Your call for help cannot go out: %1$s</string>
+    <string name="call_help_in_the_way">Your call for help has not gone out: this network does not reach the server. Sign in to the Wi-Fi, or switch to mobile data. Still trying</string>
+    <string name="call_help_old_server">Your call for help has not gone out: the server is too old, or this network wants a sign-in first. Reach them another way; still trying</string>
+    <string name="call_fail_in_the_way">This network does not reach the server: sign in to the Wi-Fi, or switch to mobile data</string>
+    <string name="call_help_no_permission">GeoCrew may not use the location: teammates cannot see where you are</string>
+    <string name="call_allow_location">Allow location</string>
+    <string name="call_no_room">The phone’s storage is full. Do not close GeoCrew, or this will not be sent</string>
+    <string name="call_due_past">This time has passed</string>
+    <string name="call_answer_unsent">your answer has not gone out yet</string>
     <string name="call_help_sent">Your call for help is out</string>
     <string name="call_help_no_one">No one has seen it yet</string>
     <string name="call_help_counts">Seen by %1$d, %2$d on the way</string>
@@ -170,4 +180,40 @@
     <string name="team_news_mention">%1$s mentioned you</string>
     <string name="team_news_direct">%1$s wrote to you</string>
     <string name="team_news_file">[Photo, voice or file]</string>
+
+    <!-- Reviews (protocol v1 15). -->
+    <string name="review_title">Review</string>
+    <string name="review_for_me">Returned to me</string>
+    <string name="review_others">Returned to others</string>
+    <string name="review_pending">To review in %1$s</string>
+    <string name="review_more">%1$d more. Review some of these first, then refresh.</string>
+    <string name="review_none">No layer is under review</string>
+    <string name="review_none_leader">On the layers page, open a layer’s menu and choose Under review.</string>
+    <string name="review_clear">Nothing is waiting</string>
+    <string name="review_offline">No signal: this is what this phone last read.</string>
+    <string name="review_layer">Under review</string>
+    <string name="review_layer_title">%1$s: under review</string>
+    <string name="review_layer_switch">Features are passed or returned one by one</string>
+    <string name="review_layer_hint">Members who may review can pass a feature or return it saying what is missing. One that is changed later is to be reviewed again.</string>
+    <string name="review_state_pending">Not reviewed yet</string>
+    <string name="review_state_again">Changed, to be reviewed again</string>
+    <string name="review_state_passed">Passed</string>
+    <string name="review_state_returned">Returned</string>
+    <string name="review_by">%1$s, %2$s</string>
+    <string name="review_before">Last time returned: %1$s</string>
+    <string name="review_collected">Collected by %1$s</string>
+    <string name="review_pass">Pass</string>
+    <string name="review_return">Return</string>
+    <string name="review_return_title">Return: what is missing?</string>
+    <string name="review_return_hint">For example: no dip measured, photo out of focus</string>
+    <string name="review_undo">Take back</string>
+    <string name="review_unsent">This feature has changes not sent yet. Sync first, then review it.</string>
+    <string name="review_fail_changed">It changed meanwhile. Sync, look at it again, then review it.</string>
+    <string name="review_fail_off">This layer is no longer under review</string>
+    <string name="review_fail_old_server">The server is too old for reviews. Ask whoever runs it to update it</string>
+    <string name="review_fail_forbidden">You may not review</string>
+    <string name="review_fail_reason">Say what is missing</string>
+    <string name="review_fail_offline">No signal: a review needs the server</string>
+    <string name="ai_action_review_mark">Review features</string>
+    <string name="ai_action_review_layer">Put a layer under review</string>
 </resources>

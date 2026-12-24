@@ -47,6 +47,15 @@ class TaskMarksTest {
     }
 
     @Test
+    fun aReportWithSomethingInItIsAskedAboutBeforeItIsDropped() {
+        fun waits(mine: String) = reportWaits(Json.parseToJsonElement("""{"assignees": [{"me": true, "step": "done"$mine}]}""").jsonObject)
+        assertTrue(waits(""", "waiting": true, "note": "量过了""""))
+        assertTrue(waits(""", "waiting": true, "note": "", "files": [{"sha256": "a"}]"""))
+        assertFalse(waits(""", "waiting": true, "note": """""))
+        assertFalse(waits(""", "note": "量过了""""), "the team has it")
+    }
+
+    @Test
     fun aLateOneAndOthersLookDifferentFromMine() {
         val colours = flags(task("mine"), task("others", mine = null), task("late", more = """"due": "2026-12-24T09:59:00Z",""")).associate { it.of(TASK_ID) to it.of("_flag") }
         assertEquals(3, colours.values.toSet().size, "$colours")

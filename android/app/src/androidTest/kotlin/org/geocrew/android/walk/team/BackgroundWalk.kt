@@ -40,7 +40,8 @@ class BackgroundWalk : Walk() {
         waitFor("the call for help gone") { said -> called !in said && wrote in said }
 
         // Its notification tapped opens the page it is about.
-        Phone.shell("am start -n ${Phone.context.packageName}/org.geocrew.android.MainActivity -a team:walk --es org.geocrew.android.TEAM_PROJECT ${sample.project.replace(" ", "\\ ")} --es org.geocrew.android.TEAM_PAGE CALLS")
+        // In the activity that is there (single top, clear top), by the action the test started it with: it loses sight of any other.
+        Phone.shell("am start -n ${Phone.context.packageName}/org.geocrew.android.MainActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x24000000 --es org.geocrew.android.TEAM_PROJECT ${sample.project.replace(" ", "\\ ")} --es org.geocrew.android.TEAM_PAGE CALLS")
         see(R.string.call_help_hold, seconds = 30)
         shot("opened")
         back()

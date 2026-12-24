@@ -73,6 +73,10 @@ private fun stepLabel(step: String?): Int = when (step) {
     else -> R.string.task_step_seen
 }
 
+/** Whether the user's report on [t] waits on this phone with words or photos in it. */
+internal fun reportWaits(t: JsonObject): Boolean =
+    taskMine(t)?.let { it.text("waiting") == "true" && (!it.text("note").isNullOrEmpty() || !(it["files"] as? JsonArray).isNullOrEmpty()) } == true
+
 // Why a report did not go, by the server's code.
 private fun failedLabel(code: String?): Int = when (code) {
     "not_found" -> R.string.task_failed_gone
@@ -90,6 +94,17 @@ internal fun TaskCardContent(t: JsonObject, desk: TaskDesk, ways: TaskWays, away
     val cancelled = t.text("cancelled") == "true"
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val unread = stringResource(R.string.task_photo_unread)
+    // What was said and photographed as done has not gone yet: only the last report counts, so taking it back drops it.
+    var dropping by remember { mutableStateOf(false) }
+    if (dropping) {
+        AppDialog(
+            onDismissRequest = { dropping = false },
+            title = { Text(stringResource(R.string.task_not_done)) },
+            text = { Text(stringResource(R.string.task_not_done_drops)) },
+            confirmButton = { TextButton(onClick = { dropping = false; desk.report(t, "doing") }) { Text(stringResource(R.string.task_not_done)) } },
+            dismissButton = { TextButton(onClick = { dropping = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(t.text("text").orEmpty(), style = MaterialTheme.typography.bodyLarge)
         val given = shownTime(t.text("at"))
@@ -116,7 +131,7 @@ internal fun TaskCardContent(t: JsonObject, desk: TaskDesk, ways: TaskWays, away
                 if (step != "done") {
                     Button(onClick = { desk.finishing = t }, enabled = !desk.busy) { Text(stringResource(R.string.task_done)) }
                 } else {
-                    OutlinedButton(onClick = { desk.report(t, "doing") }, enabled = !desk.busy) { Text(stringResource(R.string.task_not_done)) }
+                    OutlinedButton(onClick = { if (reportWaits(t)) dropping = true else desk.report(t, "doing") }, enabled = !desk.busy) { Text(stringResource(R.string.task_not_done)) }
                 }
             }
             if (t["geometry"] is JsonObject) {
@@ -306,6 +321,14 @@ private fun TaskForm(desk: TaskDesk, place: TaskPlace?, task: JsonObject?, onDis
     )
 }
 
+/** The time the clock starts at for [day], at [now]: six in the evening, or when that is nearer than an hour or past, two hours on, still that day. */
+internal fun usualTime(day: LocalDate, now: ZonedDateTime): LocalTime {
+    val evening = LocalTime.of(18, 0)
+    if (day != now.toLocalDate() || now.toLocalTime().isBefore(LocalTime.of(17, 0))) return evening
+    val on = now.plusHours(2)
+    return if (on.toLocalDate() == day) LocalTime.of(on.hour, on.minute / 5 * 5) else LocalTime.of(23, 55)
+}
+
 /** A moment to choose, shown and changed: a day, then a time of it. [clears]: none may be chosen too. */
 @Composable
 internal fun DueRow(due: Instant?, clears: Boolean, onDue: (Instant?) -> Unit) {
@@ -324,7 +347,7 @@ internal fun DueRow(due: Instant?, clears: Boolean, onDue: (Instant?) -> Unit) {
         }
     }
     day?.let { d ->
-        TimeDialog(due?.atZone(zone)?.toLocalTime() ?: LocalTime.of(18, 0), onDismiss = { day = null }) { time ->
+        TimeDialog(due?.atZone(zone)?.toLocalTime() ?: usualTime(d, ZonedDateTime.now(zone)), onDismiss = { day = null }) { time ->
             day = null
             onDue(ZonedDateTime.of(d, time, zone).toInstant())
         }

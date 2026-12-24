@@ -41,6 +41,7 @@ import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.ReviewActions
 import org.geocrew.storage.TaskActions
 import org.geocrew.storage.TeamLines
 import org.geocrew.storage.TeamNews
@@ -283,10 +284,14 @@ class AppGraph(private val app: Application) {
         // Calls for help, roll calls and outings (protocol v1 11.6).
         val callActions = CallActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
         callActions.actions.forEach(registry::register)
+        // Which features passed the team's review (protocol v1 15).
+        val reviews = ReviewActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry)
+        reviews.actions.forEach(registry::register)
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
             callActions.putAway(id)
+            reviews.putAway(id)
         }
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
@@ -295,6 +300,7 @@ class AppGraph(private val app: Application) {
             chat.forget(id)
             tasks.forget(id)
             callActions.forget(id)
+            reviews.forget(id)
             news.forget(id)
             TeamLineService.refresh(app)
             File(app.cacheDir, "chat-open").deleteRecursively()

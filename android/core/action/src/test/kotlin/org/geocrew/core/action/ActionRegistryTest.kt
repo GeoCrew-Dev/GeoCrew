@@ -386,6 +386,27 @@ class ActionRegistryTest {
     }
 
     @Test
+    fun anUrgentActionRunsBesideAnother() = runBlocking {
+        val registry = ActionRegistry()
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        registry.register(Body("minutes") { started.countDown(); check(finish.waits()); ActionResult.Done() })
+        registry.register(object : Action {
+            override val spec = ActionSpec("help", "Help", "", json("""{"type": "object"}"""), Risk.SEND, Stability.STABLE, urgent = true)
+            // It waits on the server as others do, with no lock to let go.
+            override suspend fun run(caller: Caller, params: JsonObject) = ActionResult.Done(JsonPrimitive(registry.aside { 7 }))
+        })
+        val minutes = async(Dispatchers.IO) { registry.invoke(Caller.USER, "minutes") }
+        check(started.waits())
+        assertEquals(Outcome.Done(JsonPrimitive(7)), withTimeout(2_000) { registry.invoke(Caller.USER, "help") })
+        finish.countDown()
+        assertIs<Outcome.Done>(minutes.await())
+        // The lock is whole after it.
+        assertIs<Outcome.Done>(registry.invoke(Caller.USER, "help"))
+        Unit
+    }
+
+    @Test
     fun asideIsOnlyForARun() {
         val registry = ActionRegistry()
         assertFailsWith<IllegalStateException> { registry.aside { 1 } }

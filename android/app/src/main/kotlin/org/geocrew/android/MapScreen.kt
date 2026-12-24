@@ -100,6 +100,7 @@ fun MapScreen(
     onTeam: () -> Unit,
     onChat: () -> Unit,
     onTasks: () -> Unit,
+    onReviews: () -> Unit,
     onCalls: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
@@ -132,6 +133,7 @@ fun MapScreen(
     val measuring = remember { MeasuringState() }
     // The team's tasks.
     val desk = rememberTaskDesk(graph)
+    val reviews = rememberReviewDesk(graph)
     val givenText = stringResource(R.string.task_given)
     // The sheets and dialogs open over the map.
     val open = remember { OpenSheets() }
@@ -484,6 +486,7 @@ fun MapScreen(
         onTeam = onTeam,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    ReviewsOnMap(mapView, reviews, team.linked, team.reviewReminders, data.layers, data.collections, shown.styleLoads, pictures)
     CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
     TasksOnMap(
         graph, project, mapView, desk, team.linked, team.taskReminders, shown.styleLoads, pictures,
@@ -577,6 +580,7 @@ fun MapScreen(
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
             MapTool.TASKS -> onTasks()
+            MapTool.REVIEWS -> onReviews()
             MapTool.CALLS -> onCalls()
             MapTool.GIVE_TASK -> if (measuring.mode?.picksTask == true) measuring.stop() else measures.start(MeasureMode.TASK_POINT)
             MapTool.WEB_LOGIN -> open.webLogin = true
@@ -717,6 +721,7 @@ fun MapScreen(
             desk.refused = null
             desk.giving = it
         },
+        reviews = reviews,
     )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(open)

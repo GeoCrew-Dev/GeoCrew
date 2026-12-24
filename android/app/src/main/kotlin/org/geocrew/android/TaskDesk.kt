@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +87,16 @@ internal class TaskDesk(private val graph: AppGraph, private val context: Contex
     var editing by mutableStateOf<JsonObject?>(null)
 
     /** A task being given: where. */
-    var giving by mutableStateOf<TaskPlace?>(null)
+    var giving: TaskPlace?
+        get() = place
+        set(value) {
+            place = value
+            givingId = UUID.randomUUID().toString()
+        }
+    private var place by mutableStateOf<TaskPlace?>(null)
+
+    // The id the task being given will have: sent again after an answer that was lost, it is the same task, not a second one.
+    private var givingId = ""
 
     /** The team's members to give it to, once listed. */
     var people by mutableStateOf<List<JsonObject>?>(null)
@@ -202,6 +212,7 @@ internal class TaskDesk(private val graph: AppGraph, private val context: Contex
                 put("version", (task["version"] as? JsonPrimitive)?.longOrNull ?: 0)
                 put("due", due?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
             } else {
+                put("id", givingId)
                 due?.let { put("due", it.toString()) }
                 place?.geometry?.let { put("geometry", it) }
                 place?.feature?.let { (layer, fid) -> putJsonObject("feature") { put("layer", layer); put("fid", fid) } }

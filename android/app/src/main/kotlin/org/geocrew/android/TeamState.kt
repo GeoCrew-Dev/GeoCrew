@@ -50,6 +50,9 @@ class TeamState {
     /** That the team's tasks changed (protocol v1 14.4), true when they are all to be read again. */
     val taskReminders = Channel<Boolean>(Channel.UNLIMITED)
 
+    /** That the team's reviews changed (protocol v1 15.4), true when they are all to be read again. */
+    val reviewReminders = Channel<Boolean>(Channel.UNLIMITED)
+
     /** Whether this member may give tasks (assign_tasks). */
     var mayGiveTasks by mutableStateOf(false)
 

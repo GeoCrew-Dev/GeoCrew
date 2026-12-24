@@ -210,12 +210,17 @@ internal fun TeamLive(
                 "changes", "access_changed", "workspace_changed" -> {
                     reminders.trySend(Unit)
                     // Which tasks a member sees goes by their roles too.
-                    if ((message["type"] as? JsonPrimitive)?.contentOrNull == "access_changed") team.taskReminders.trySend(true)
+                    if ((message["type"] as? JsonPrimitive)?.contentOrNull == "access_changed") {
+                        team.taskReminders.trySend(true)
+                        team.reviewReminders.trySend(true)
+                    }
                 }
                 "tasks_changed" -> team.taskReminders.trySend(false)
+                "reviews_changed" -> team.reviewReminders.trySend(false)
                 "hello" -> {
                     reminders.trySend(Unit)
                     team.taskReminders.trySend(false)
+                    team.reviewReminders.trySend(false)
                     val self = (message["member"] as? JsonPrimitive)?.contentOrNull
                     val got = SystemClock.elapsedRealtime()
                     val seen = message["positions"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> teamPosition(o, got) } }.filter { it.member != self }
