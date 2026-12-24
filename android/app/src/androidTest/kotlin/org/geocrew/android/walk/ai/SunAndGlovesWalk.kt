@@ -35,7 +35,11 @@ class SunAndGlovesWalk : Walk() {
         shot("menu")
         tap(R.string.menu_edit)
         shot("menu-edit")
+        // To the menu's first page, and then to the map.
         back()
+        see(R.string.menu_map)
+        back()
+        gone(R.string.menu_map)
         tapMap(Sample.LONGITUDE, Sample.LATITUDE)
         see(R.string.coordinates)
         shot("form")

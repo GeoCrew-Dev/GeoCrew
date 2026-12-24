@@ -43,12 +43,14 @@ class SpeakingWalk : Walk() {
         tap(R.string.spoken_title)
         see(R.string.spoken_how)
         shot("how")
-        // The first time, where the sound goes is said; the emulator has the permission.
-        tap(R.string.spoken_hold)
-        see(R.string.ai_agree)
-        shot("where-it-goes")
-        tap(R.string.ai_agree)
-        gone(R.string.ai_agree)
+        // The first time, where the sound goes is said; the emulator has the permission. What was agreed to in one look is in the next.
+        if (!graph.speech.ready) {
+            tap(R.string.spoken_hold)
+            see(R.string.ai_agree)
+            shot("where-it-goes")
+            tap(R.string.ai_agree)
+            gone(R.string.ai_agree)
+        }
         // A tap begins, and another ends: as with a screen reader.
         tap(R.string.spoken_hold)
         see(R.string.speech_end)
@@ -59,7 +61,7 @@ class SpeakingWalk : Walk() {
         says("撤销", "undo")
         tap(R.string.spoken_hold)
         tap(R.string.speech_end)
-        until("it to be taken away") { showsPart(words(R.string.spoken_undone, "").trim()) }
+        until("it to be taken away") { showsPart(words(R.string.spoken_undone, "D025")) }
         shot("taken-away")
         says("倾向东南，倾角40", "dip direction southeast, dip 40")
         tap(R.string.spoken_hold)
@@ -80,9 +82,11 @@ class SpeakingWalk : Walk() {
         val sample = Sample(look.chinese).also { it.make(this) }
         open(sample.project)
         tap(R.string.map_ai)
-        tap(R.string.speech_hold)
-        if (shows(words(R.string.ai_agree))) tap(R.string.ai_agree)
-        gone(R.string.ai_agree)
+        if (!graph.speech.ready) {
+            tap(R.string.speech_hold)
+            tap(R.string.ai_agree)
+            gone(R.string.ai_agree)
+        }
         tap(R.string.speech_hold)
         shot("listening")
         tap(R.string.speech_end)

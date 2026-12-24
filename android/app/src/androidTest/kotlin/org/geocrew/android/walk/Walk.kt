@@ -428,8 +428,13 @@ abstract class Walk {
         val wanted = if (only != null) listOf(says(text) and only) else listOf(says(text) and hasClickAction(), says(text))
         var found: SemanticsNodeInteraction? = null
         var scrolled = false
+        val began = System.nanoTime()
         until("\"$text\" to tap") {
+            // What says the same on the page behind is not meant while there is a page in front, unless nothing else comes: a
+            // small menu may not have the phone's attention. The button on the map behind a list with its name, further down.
+            val behind = System.nanoTime() - began > 3_000_000_000L
             found = wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) } ?: scrolledTo(text, wanted, beside, nth)?.also { scrolled = true }
+                ?: if (behind) wanted.firstNotNullOfOrNull { pick(it, text, beside, nth, behind = true) } else null
             found != null
         }
         val node = found!!
@@ -527,9 +532,9 @@ abstract class Walk {
         settle()
     }
 
-    private fun pick(matcher: SemanticsMatcher, text: String, beside: String?, nth: Int?): SemanticsNodeInteraction? {
+    private fun pick(matcher: SemanticsMatcher, text: String, beside: String?, nth: Int?, behind: Boolean = false): SemanticsNodeInteraction? {
         val all = nodes(matcher).withIndex().toList()
-        val here = all.filter { inFront(it.value) }.ifEmpty { all }
+        val here = all.filter { inFront(it.value) }.ifEmpty { if (behind) all else emptyList() }
         if (here.isEmpty()) return null
         val chosen = when {
             beside != null -> {
