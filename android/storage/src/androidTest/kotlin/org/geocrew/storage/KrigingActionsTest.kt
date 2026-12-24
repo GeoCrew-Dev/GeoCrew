@@ -65,7 +65,8 @@ class KrigingActionsTest : AnalysisBench("krige") {
 
     @Test
     fun theRastersHoldTheValuesWhereTheSamplesAre() {
-        val o = done(run(KrigingActions.MAKE, """{"layer": "采样点", "field": "品位", "cell": 5, "errors": true, "name": "品位图"}"""))
+        // With no nugget, the raster goes through the samples: one of its pixels off would show. A fitted one smooths them.
+        val o = done(run(KrigingActions.MAKE, """{"layer": "采样点", "field": "品位", "model": "spherical", "nugget": 0, "rise": 40, "range": 800, "cell": 5, "errors": true, "name": "品位图"}"""))
         assertEquals(listOf("品位图", "品位图 误差"), o.getValue("made").jsonArray.map { it.jsonPrimitive.contentOrNull })
         val project = checkNotNull(workspace.current)
         val (values, errors) = project.rasters.first { it.name == "品位图" } to project.rasters.first { it.name == "品位图 误差" }
@@ -75,7 +76,7 @@ class KrigingActionsTest : AnalysisBench("krige") {
         for ((i, j) in listOf(0 to 0, 3 to 3, 6 to 2, 5 to 6)) {
             val at = pixelsOf(v, Crs.LONGITUDE_LATITUDE, listOf(Shapes.Xy(114.0 + i * 0.001, 30.0 + j * 0.001))).single()!!
             val (column, line) = floor(at.x).toInt() to floor(at.y).toInt()
-            assertEquals(value(i, j), readWindow(values, v, column, line, 1, 1)[column, line], 0.6)
+            assertEquals(value(i, j), readWindow(values, v, column, line, 1, 1)[column, line], 0.3)
             assertTrue(readWindow(errors, e, column, line, 1, 1)[column, line] in 0.0..2.0)
         }
         // The corner beyond the samples is less sure than a place among them.
