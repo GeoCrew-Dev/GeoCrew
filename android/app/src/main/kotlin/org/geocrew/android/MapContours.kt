@@ -76,8 +76,9 @@ internal class MapContours {
 /** The raster of heights contours are drawn from: of those that reach into [view] (west, south, east, north), the top one shown, else the top one hidden. */
 internal fun heightsIn(rasters: List<RasterInfo>, view: List<Double>): RasterInfo? = rasters
     .filter { r -> !r.missing && heights(r.info) && r.extent?.let { (w, s, e, n) -> w < view[2] && e > view[0] && s < view[3] && n > view[1] } == true }
-    // A picture in shades of grey has one band too, and is not to be taken for the ground while there is a raster of heights.
-    .sortedBy { r -> ((r.info["bands"] as? JsonArray)?.singleOrNull() as? JsonObject)?.get("type") == JsonPrimitive("Byte") }
+    // A picture in shades of grey has one band too, and is not taken for the ground while there is a raster of heights, a hidden one even.
+    .partition { r -> ((r.info["bands"] as? JsonArray)?.singleOrNull() as? JsonObject)?.get("type") != JsonPrimitive("Byte") }
+    .let { (ground, pictures) -> ground.ifEmpty { pictures } }
     .let { all -> all.firstOrNull { it.visible } ?: all.firstOrNull() }
 
 /**

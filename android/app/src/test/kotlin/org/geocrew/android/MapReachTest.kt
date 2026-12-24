@@ -33,4 +33,19 @@ class MapReachTest {
         assertEquals(listOf(LatLng(30.0, 114.0), LatLng(31.0, 115.0)), positionsOf(line))
         assertEquals(emptyList(), positionsOf(json("""{"geometry": null}""")))
     }
+
+    // A grey picture has one band as heights do: drawn from only when there is nothing better, and named above the map then.
+    @Test
+    fun contoursAreOfTheHeightsRatherThanOfAGreyPicture() {
+        fun raster(name: String, type: String, visible: Boolean = true) = RasterInfo(
+            id = name, name = name, file = File("/$name.tif"), missing = false, visible = visible, opacity = 1f, info = json("""{"extent": [114, 30, 115, 31], "bands": [{"type": "$type"}]}"""),
+        )
+        val view = listOf(114.2, 30.2, 114.4, 30.4)
+        val picture = raster("全色", "Byte")
+        assertEquals("DEM", heightsIn(listOf(picture, raster("DEM", "Int16")), view)?.name)
+        assertEquals("上面的", heightsIn(listOf(raster("上面的", "Float32"), picture, raster("DEM", "Int16")), view)?.name)
+        assertEquals("DEM", heightsIn(listOf(picture, raster("DEM", "Int16", visible = false)), view)?.name)
+        assertEquals("全色", heightsIn(listOf(picture), view)?.name)
+        assertNull(heightsIn(listOf(raster("DEM", "Int16")), listOf(100.0, 30.0, 101.0, 31.0)))
+    }
 }

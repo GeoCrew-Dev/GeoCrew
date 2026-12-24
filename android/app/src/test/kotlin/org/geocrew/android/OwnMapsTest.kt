@@ -153,6 +153,20 @@ class OwnMapsTest {
         assertEquals(emptyList(), maps.list)
     }
 
+    @Test
+    fun thatAMapIsShiftedIsKeptAndSaidByHand() {
+        val maps = OwnMaps(dir)
+        val registry = registry(maps) { throw AssertionError("nobody is asked") }
+        for (id in 1..2) assertIs<Outcome.Done>(registry.run("basemap.source.add", """{"id":"$id","name":"图$id","url":"https://a/{z}/{x}/{y}","credit":"甲"}"""))
+        assertEquals(listOf(false, false), maps.list.map { it.shifted }, "off until somebody says so")
+        assertIs<Outcome.Done>(registry.run("basemap.source.shifted", """{"id":"2","shifted":true}"""))
+        assertEquals(listOf("1" to false, "2" to true), OwnMaps(dir).list.map { it.id to it.shifted }, "in their order, after a restart")
+        assertEquals(1, Regex("\"gcj02\":true").findAll((registry.run("basemap.source.list", "{}") as Outcome.Done).output.toString()).count())
+        assertEquals("not_found", code(registry.run("basemap.source.shifted", """{"id":"3","shifted":true}""")))
+        assertIs<Outcome.Done>(registry.run("basemap.source.shifted", """{"id":"2","shifted":false}"""))
+        assertEquals(listOf(false, false), OwnMaps(dir).list.map { it.shifted })
+    }
+
     private val wms = """<WMS_Capabilities version="1.3.0"><Service><Title>地质图</Title></Service><Capability><Request><GetMap><Format>image/png</Format><DCPType><HTTP><Get>
         <OnlineResource xlink:href="https://geo.example.org/wms?token=serverOwn&amp;"/></Get></HTTP></DCPType></GetMap></Request><Layer><Title>全国</Title><CRS>EPSG:4490</CRS>
         <Layer><Name>a</Name><Title>地层</Title></Layer><Layer><Name>b</Name><Title>断层</Title></Layer><Layer><Name>c</Name><Title>坏的</Title></Layer></Layer><Layer><Name>x</Name><CRS>EPSG:2383</CRS></Layer></Capability></WMS_Capabilities>"""
