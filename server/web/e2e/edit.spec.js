@@ -107,7 +107,10 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await expect(corners).toHaveCount(was.length)
   await shot('83-shape')
   const at = async (l) => {
-    const b = await l.boundingBox()
+    // The handles are put anew after each change: one that has just gone is looked for again.
+    await settle(page)
+    let b = null
+    await expect.poll(async () => (b = await l.boundingBox())).not.toBeNull()
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
   const first = await at(corners.first())

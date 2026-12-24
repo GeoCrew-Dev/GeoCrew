@@ -52,8 +52,7 @@ test('the lobby is read: names, pictures, voice, a place, a row', async ({ page,
   await expect(page.locator('.card')).toContainText('D012')
   await expect(page.locator('.pin')).toHaveCount(0)
   // In sight, beside its card or above it.
-  const p = await spot(page, team.places['point:11'])
-  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, p)).toBe('CANVAS')
+  await expect.poll(async () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, await spot(page, team.places['point:11']))).toBe('CANVAS')
   await shot('44-row')
   await expect(page.locator('header .warn')).toHaveCount(0)
 
