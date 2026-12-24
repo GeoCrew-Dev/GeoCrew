@@ -161,7 +161,7 @@ When you stray, the panel turns red and says how far off you are and which way t
 - **To be told with the screen locked, tap Record track first**: a phone does not let an app that records no track go on taking positions once it is locked. The panel says so while no track is being recorded.
 - Tap the loudspeaker on the panel to have it only buzz. A phone with no English voice beeps instead.
 - Tap **Go the other way** to turn round, and **×** to stop. The line itself is not changed.
-- What the position itself may be off does not count as straying: with an error of 15 m, you are 30 m off at 45 m from the line. With an error over 50 m nothing is said.
+- What the position itself may be off does not count as straying: with an error of 15 m, you are 30 m off at 45 m from the line. With an error over 50 m nothing is said, and the panel says so. With GeoCrew’s notifications off the phone does not buzz; the panel says that too, tap it to turn them on.
 - On a line that goes out and back the same way, or crosses itself, you are followed on from where you were, not from the other stretch.
 
 ## Common situations

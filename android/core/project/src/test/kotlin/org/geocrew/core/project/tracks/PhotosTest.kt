@@ -84,6 +84,7 @@ class PhotosTest {
         // The camera was a minute slow.
         assertEquals(34.0, tracks.place(at("2026-12-24T01:59:00Z"), 60_000).spot!!.latitude)
         assertEquals(PhotoPlace.Why.NO_TIME, tracks.place(PhotoInfo()).why)
+        assertEquals(PhotoPlace.Why.NO_TIME, PhotoTracks(emptyList()).place(PhotoInfo()).why, "a track would not help it")
         assertEquals(PhotoPlace.Why.NO_POSITION, PhotoTracks(emptyList()).place(at("2026-12-24T02:02:30Z")).why)
         // Its own position goes before the track's, whatever the time.
         val own = tracks.place(PhotoInfo(109.0, 35.0, accuracy = 4.0, taken = ms("2026-12-24T02:02:30Z")))

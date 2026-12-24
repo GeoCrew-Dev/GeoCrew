@@ -3,10 +3,10 @@ package org.geocrew.android
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class SkyScreenTest {
     private val china = ZoneId.of("Asia/Shanghai")
@@ -37,8 +37,8 @@ class SkyScreenTest {
         assertEquals(-4.18, said("declination").toDouble(), 0.011)
         assertEquals("108", said("meridian"))
         assertEquals("111", said("meridian_6"))
-        assertTrue(said("rise"), said("rise").startsWith("2026-12-24T07:47:3"))
-        assertTrue(said("set"), said("set").endsWith("+08:00"))
+        assertTrue(said("rise").startsWith("2026-12-24T07:47:3"), said("rise"))
+        assertTrue(said("set").endsWith("+08:00"), said("set"))
     }
 
     @Test

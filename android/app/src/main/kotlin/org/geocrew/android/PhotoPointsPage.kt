@@ -93,7 +93,10 @@ internal fun PhotoPointsPage(
     layers: List<MapLayer>,
     track: Track?,
     nameOf: (layer: String, fid: Long) -> String?,
-    named: (layer: String) -> Boolean,
+    // The first number the points get in a layer; null when its points have no names.
+    firstOf: (layer: String) -> String?,
+    // Whether there are layers for points that do not show, and so are not listed.
+    hidden: Boolean,
     onNewLayer: () -> Unit,
     onMap: () -> Unit,
     onSave: (List<PhotoFate>) -> Unit,
@@ -198,12 +201,13 @@ internal fun PhotoPointsPage(
                     }
                 }
                 if (state.photos.isEmpty()) return@LazyColumn
-                item { LayerRows(layers, state, onNewLayer) }
+                item { LayerRows(layers, hidden, state, onNewLayer) }
                 item {
-                    if (state.layer?.let(named) == true) Column {
+                    val first = state.layer?.let(firstOf)
+                    if (first != null) Column {
                         Text(stringResource(R.string.photos_names), style = MaterialTheme.typography.titleSmall)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(state.numbered, onClick = { state.numbered = true }, label = { Text(stringResource(R.string.photos_names_on)) })
+                            FilterChip(state.numbered, onClick = { state.numbered = true }, label = { Text(stringResource(R.string.photos_names_on, first)) })
                             FilterChip(!state.numbered, onClick = { state.numbered = false }, label = { Text(stringResource(R.string.photos_names_file)) })
                         }
                     }
@@ -244,9 +248,9 @@ private fun summaryText(fates: List<PhotoFate>, going: Int): String {
 }
 
 @Composable
-private fun LayerRows(layers: List<MapLayer>, state: PhotoPoints, onNew: () -> Unit) = Column {
+private fun LayerRows(layers: List<MapLayer>, hidden: Boolean, state: PhotoPoints, onNew: () -> Unit) = Column {
     Text(stringResource(R.string.photos_layer), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
-    if (layers.isEmpty()) Text(stringResource(R.string.photos_no_layer), style = MaterialTheme.typography.bodyMedium)
+    if (layers.isEmpty() || hidden) Text(stringResource(if (hidden) R.string.photos_hidden_layers else R.string.photos_no_layer), style = MaterialTheme.typography.bodyMedium)
     for (layer in layers) {
         Row(
             Modifier.fillMaxWidth().selectable(state.layer == layer.name, enabled = state.kept == null, role = Role.RadioButton) { state.layer = layer.name }.padding(vertical = 8.dp),

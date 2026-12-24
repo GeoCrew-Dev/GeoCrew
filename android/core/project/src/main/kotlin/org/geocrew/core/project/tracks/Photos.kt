@@ -144,13 +144,13 @@ class PhotoTracks(tracks: List<RecordedTrack>) {
     /** When the tracks begin and end; null with none. */
     val span: LongRange? get() = if (parts.isEmpty()) null else parts.minOf { it.first().time!! }..parts.maxOf { it.last().time!! }
 
-    /** Where the photo [info] goes, when the camera's clock is [shift] milliseconds behind the right time. Its own position goes first. */
+    /** Where the photo [info] goes, when the camera's clock is [shift] milliseconds behind the right time. Its own position goes first, and the time beside it is left as it is: a phone's. */
     fun place(info: PhotoInfo, shift: Long = 0): PhotoPlace {
         if (info.longitude != null && info.latitude != null) {
-            return PhotoPlace(TrackSpot(info.longitude, info.latitude, info.height, info.accuracy, info.taken?.plus(shift)), PhotoPlace.By.PHOTO)
+            return PhotoPlace(TrackSpot(info.longitude, info.latitude, info.height, info.accuracy, info.taken), PhotoPlace.By.PHOTO)
         }
-        if (parts.isEmpty()) return PhotoPlace(why = PhotoPlace.Why.NO_POSITION)
         val at = (info.taken ?: return PhotoPlace(why = PhotoPlace.Why.NO_TIME)) + shift
+        if (parts.isEmpty()) return PhotoPlace(why = PhotoPlace.Why.NO_POSITION)
         for (part in parts) TrackStats.within(part, at)?.let { return PhotoPlace(it, PhotoPlace.By.TRACK) }
         // How far it is from the nearest part, to say whether the clock may be wrong by hours.
         val nearest = parts.map { p -> if (at < p.first().time!!) at - p.first().time!! else if (at > p.last().time!!) at - p.last().time!! else 0 }.minBy { abs(it) }

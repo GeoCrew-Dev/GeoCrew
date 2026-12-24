@@ -79,7 +79,7 @@ import org.geocrew.storage.Workspace
  * One box for finding a place on the map: coordinates, the project's bookmarks
  * and features, and the names in the user's own files ([PlaceNames]). Before
  * anything is typed it lists those files, gone through now if they were not.
- * [layers] are the layers' names and the field that labels each.
+ * [layers] are the layers' names and the field that labels each; [unread] those too big to be read, which are not searched.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +89,7 @@ internal fun SearchPage(
     state: SearchState,
     layers: List<Pair<String, String?>>,
     collections: Map<String, JsonObject>,
+    unread: Set<String>,
     near: Pair<Double, Double>?,
     onPlace: (FoundPlace) -> Unit,
     onBookmark: (MapBookmark) -> Unit,
@@ -107,11 +108,12 @@ internal fun SearchPage(
         going = null
     }
     val copyText = stringResource(R.string.place_files_not_copied)
+    val uselessText = stringResource(R.string.place_files_useless)
     fun take(uris: List<Uri>) {
         if (uris.isEmpty()) return
         scope.launch {
-            val got = withContext(Dispatchers.IO) { receive(context, uris, names.folder) }
-            problem = copyText.takeIf { got.failed > 0 }
+            val (got, useless) = withContext(Dispatchers.IO) { receive(context, uris, names.folder).let { it to names.sort(it.files) } }
+            problem = listOfNotNull(copyText.takeIf { got.failed > 0 }, uselessText.format(useless.joinToString("、")).takeIf { useless.isNotEmpty() }).joinToString("\n").ifEmpty { null }
             looks++
         }
     }
@@ -199,10 +201,13 @@ internal fun SearchPage(
                         more = features.second - features.first.size,
                     )
                     section(R.string.place_names, places.map { p -> FoundRow(Icons.Rounded.Place, p.name, { aboutText(p, near) }) { onPlace(p) } })
+                    if (unread.isNotEmpty()) item(key = "unread") {
+                        Text(stringResource(R.string.place_unread, unread.joinToString("、")), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     if (searched == text && typed.isEmpty() && marks.isEmpty() && features.first.isEmpty() && places.isEmpty()) {
                         item(key = "none") {
                             Text(
-                                stringResource(if (sources.orEmpty().none { it.count != null }) R.string.place_none_no_files else R.string.place_none),
+                                stringResource(if (PlaceTyped.plane(text)) R.string.place_none_plane else if (sources.orEmpty().none { it.count != null }) R.string.place_none_no_files else R.string.place_none),
                                 Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

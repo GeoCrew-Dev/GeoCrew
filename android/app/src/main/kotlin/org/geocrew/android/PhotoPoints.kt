@@ -101,20 +101,22 @@ internal class PhotoPoints(val project: String) {
 
     fun line(): PhotoTracks = PhotoTracks(using.flatMap { lines[it].orEmpty() })
 
-    /** Every photo with what becomes of it. */
+    /** When [info] was taken by the right time: the camera's clock is put right for photos without a position of their own, others being a phone's. */
+    private fun time(info: PhotoInfo?): Long? = info?.taken?.plus(if (info.placed) 0 else behind ?: 0)
+
+    /** Every photo with what becomes of it, in the order they were taken, as their points are numbered; those that do not say when last, by their names. */
     fun fates(line: PhotoTracks): List<PhotoFate> {
         val shift = behind ?: 0
-        return photos.map { p -> read[p.id].let { info -> PhotoFate(p, info, info?.let { line.place(it, shift) }, p.id in there, p.id !in left) } }
+        return photos.sortedWith(compareBy<PhotoFile, Long?>(nullsLast()) { time(read[it.id]) }.thenBy { it.name }).map { p -> read[p.id].let { info -> PhotoFate(p, info, info?.let { line.place(it, shift) }, p.id in there, p.id !in left) } }
     }
 
     /** Puts the files of [going] into the open project, each once; what each point then gets, or null when one could not be kept. */
     suspend fun store(context: Context, graph: AppGraph, going: List<PhotoFate>): List<JsonObject>? {
-        val shift = behind ?: 0
         try {
             return going.mapIndexed { i, fate ->
                 kept = i
                 val file = stored[fate.photo.id] ?: keep(context, graph, fate.photo)?.also { stored[fate.photo.id] = it } ?: return null
-                val note = fate.info?.let { photoNote(it, it.taken?.plus(shift)) }
+                val note = fate.info?.let { photoNote(it, time(it)) }
                 if (note == null) file else JsonObject(file + ("meta" to note))
             }
         } finally {
@@ -171,6 +173,12 @@ internal fun photoValues(collection: JsonObject?, going: List<PhotoFate>, number
         position[PositionField.SOURCE]?.let { field -> fate.place?.by?.let { values[field] = JsonPrimitive(how(it)) } }
         JsonObject(values.filter { (n, v) -> fields.any { it.name == n && it.accepts(v) } })
     }
+}
+
+/** What the first photo's point is named when they are numbered on in the layer of [collection]; null when its points have no names. */
+internal fun firstNumber(collection: JsonObject?): String? {
+    val name = nameField(collection) ?: return null
+    return PointNumbers.next(allFeatures(collection).map { f -> ((f["properties"] as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull })
 }
 
 /** The points of [going], for the map to show before they are saved. */

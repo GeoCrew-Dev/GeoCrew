@@ -788,7 +788,7 @@ fun MapScreen(
         SearchPage(
             graph, project, search,
             layers = data.layers.mapNotNull { l -> l.name()?.let { name -> name to labelField(styleOf(l, layerColor(madeIndex(l))), data.collections[name]) } },
-            collections = data.collections, near = shown.center?.let { it.longitude to it.latitude },
+            collections = data.collections, unread = data.tooBig, near = shown.center?.let { it.longitude to it.latitude },
             onPlace = { place ->
                 search.open = false
                 search.found = place
@@ -811,7 +811,8 @@ fun MapScreen(
             layers = drawables.filter { it.visible && it.geometry == "POINT" },
             track = ownTrack,
             nameOf = { layer, fid -> featureOf(data.collections[layer], fid)?.let { f -> featureName(f["properties"] as? JsonObject, data.collections[layer], null) } },
-            named = { nameField(data.collections[it]) != null },
+            firstOf = { firstNumber(data.collections[it]) },
+            hidden = drawables.any { !it.visible && it.geometry == "POINT" },
             onNewLayer = { photoLayer = true },
             onMap = {
                 batch.onMap = true

@@ -148,23 +148,23 @@ class LineWalk(parts: List<List<Xy>>, private val limit: Double) {
         return Xy(a.x + Math.IEEEremainder(b.x - a.x, 360.0) * share, a.y + (b.y - a.y) * share)
     }
 
-    private companion object {
+    companion object {
         // The WGS 84 ellipsoid: its half width in metres, and the square of its eccentricity.
-        const val A = 6_378_137.0
-        const val E2 = 0.00669437999
+        private const val A = 6_378_137.0
+        private const val E2 = 0.00669437999
 
         // Metres: places this much further off may be meant as well; the end is reached from this near; how far ahead the arrow points.
-        const val SAME = 10.0
-        const val END = 15.0
-        const val AHEAD = 25.0
+        private const val SAME = 10.0
+        private const val END = 15.0
+        private const val AHEAD = 25.0
 
-        const val BACKWARD = 1.5
-        const val NEARER = 3.0
+        private const val BACKWARD = 1.5
+        private const val NEARER = 3.0
 
         // A position worse than this says nothing about having strayed; that takes so many in a row; back is well within the limit.
         const val POOR = 50.0
-        const val SURE = 2
-        const val RETURNED = 0.7
-        const val AGAIN_MS = 60_000L
+        private const val SURE = 2
+        private const val RETURNED = 0.7
+        private const val AGAIN_MS = 60_000L
     }
 }

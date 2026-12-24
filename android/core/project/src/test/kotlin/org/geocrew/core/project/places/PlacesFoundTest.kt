@@ -6,6 +6,7 @@ import java.nio.charset.Charset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlacesFoundTest {
@@ -86,6 +87,8 @@ class PlacesFoundTest {
         // Nothing tells: both.
         assertEquals(listOf(10.0 to 20.0, 20.0 to 10.0), PlaceTyped.read("10,20"))
         for (text in listOf("", "华山", "110.08", "1,2,3", "200,100", "K12+300")) assertEquals(emptyList(), PlaceTyped.read(text), text)
+        for (text in listOf("36500123, 3378123", "500123.4 3378123.5", "X=3378123，Y=36500123")) assertTrue(PlaceTyped.plane(text), text)
+        for (text in listOf("110.08, 34.48", "华山", "13800138000", "1,2,3", "ZK12000 12000")) assertFalse(PlaceTyped.plane(text), text)
     }
 
     @Test

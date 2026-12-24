@@ -21,6 +21,12 @@ object PlaceTyped {
         return emptyList()
     }
 
+    /** Whether [text] is a pair of plane coordinates, as 36500123, 3378123: those need their coordinate system said. */
+    fun plane(text: String): Boolean {
+        val numbers = text.trim().trim('(', ')', '（', '）').split(Regex("[,，;；/\\s]+")).filter { it.isNotEmpty() }.map { it.trimStart('X', 'Y', 'x', 'y', '=').toDoubleOrNull() }
+        return numbers.size == 2 && numbers.all { it != null && abs(it) >= 10_000 && abs(it) < 1e9 }
+    }
+
     private fun place(longitude: String, latitude: String): Pair<Double, Double>? {
         val x = Degrees.parse(longitude, Degrees.Axis.LONGITUDE)?.takeIf { abs(it) <= 180 } ?: return null
         val y = Degrees.parse(latitude, Degrees.Axis.LATITUDE)?.takeIf { abs(it) <= 90 } ?: return null

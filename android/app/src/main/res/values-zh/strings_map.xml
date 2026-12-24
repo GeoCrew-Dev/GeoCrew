@@ -281,7 +281,7 @@
     <string name="photos_new_layer">新建图层</string>
     <string name="photos_pick_layer_first">先选存到哪个图层</string>
     <string name="photos_names">点名</string>
-    <string name="photos_names_on">接着图层里的编号</string>
+    <string name="photos_names_on">接着编号，从 %1$s 起</string>
     <string name="photos_names_file">用照片的文件名</string>
     <string name="photos_tracks">没有位置的照片，按哪条轨迹找</string>
     <string name="photos_no_tracks">这个工程里没有带时间的轨迹。可以选一个 GPX 文件。</string>
@@ -460,4 +460,11 @@
     <string name="sky_to_grid_more">画到方格图上：加 %1$s。</string>
     <string name="sky_already">罗盘自己已经校正过磁偏角的，不要再减、再加。用同勘测的产状、拍的照片，方向已经是真方位角。</string>
     <string name="sky_model_old">磁偏角的数据只管到 2029 年底，以后每年会多差一点。请更新同勘。</string>
+    <string name="photos_hidden_layers">没有显示的点图层不在这里，先到「图层」页把它的眼睛打开。</string>
+    <string name="place_files_useless">「%1$s」里没有能用的地名，没有留下。要 CSV、txt 或 GeoPackage 文件，压缩包里装着它们也行；Excel 的先另存成 CSV</string>
+    <string name="place_none_plane">这是平面坐标，这里不认。到「地图」→「跳到坐标」里选好坐标系再填</string>
+    <string name="place_unread">「%1$s」太大，没有显示，也没有搜</string>
+    <string name="walk_poor">位置误差 %1$d 米，先不判断走偏没有</string>
+    <string name="walk_no_buzz">同勘的通知关着，走偏了不会振动。点这里打开</string>
+    <string name="contours_working">正在画等高线</string>
 </resources>

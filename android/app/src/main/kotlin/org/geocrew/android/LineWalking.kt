@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -49,8 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -249,10 +254,10 @@ private class WalkTeller(private val context: Context) : LineWalker.Teller {
 
     private fun Context.mainThreadHandler() = android.os.Handler(mainLooper)
 
-    private companion object {
+    companion object {
         const val CHANNEL = "walk"
-        const val NOTIFICATION = 7
-        const val BEEP_MS = 600
+        private const val NOTIFICATION = 7
+        private const val BEEP_MS = 600
     }
 }
 
@@ -307,6 +312,14 @@ internal fun WalkPanel(walker: LineWalker, settings: AppSettings, heading: Float
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+    // Turned on or off in the phone's settings while this shows.
+    var buzzes by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            buzzes = NotificationManagerCompat.from(context).areNotificationsEnabled() && context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(WalkTeller.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+            delay(2_000)
+        }
+    }
     val away = place?.strayed == true
     Surface(
         shape = MaterialTheme.shapes.large, shadowElevation = 3.dp, modifier = modifier.widthIn(max = 560.dp),
@@ -337,6 +350,9 @@ internal fun WalkPanel(walker: LineWalker, settings: AppSettings, heading: Float
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    val off = walker.at?.takeIf { it.hasAccuracy() }?.accuracy
+                    if (off != null && off > LineWalk.POOR) Text(stringResource(R.string.walk_poor, off.roundToInt()), style = MaterialTheme.typography.bodySmall)
+                    if (!buzzes) Text(stringResource(R.string.walk_no_buzz), Modifier.clickable { openNotificationSettings(context) }.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, textDecoration = TextDecoration.Underline)
                     if (!tracking) Text(stringResource(R.string.walk_locked_short), style = MaterialTheme.typography.bodySmall)
                 }
             },

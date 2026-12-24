@@ -1,6 +1,8 @@
 package org.geocrew.android
 
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,6 +79,28 @@ class MapSearchTest {
         File(names.folder, "表.csv").delete()
         names.sources()
         assertTrue(keep.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aZipOfNamesIsUnpackedAndWhatIsOfNoUseGoesAgain() = runBlocking {
+        val root = temp.newFolder("GeoCrew")
+        val names = PlaceNames({ root }, File(temp.root, "keep"), said::get)
+        names.folder.mkdirs()
+        fun file(name: String) = File(names.folder, name)
+        file("CN.txt").writeText("名称,经度,纬度\n旧的,110,34")
+        ZipOutputStream(file("CN.zip").outputStream()).use { z ->
+            for ((name, text) in listOf("readme.txt" to "about", "geo/CN.txt" to "名称,经度,纬度\n华山,110.08,34.48", "__MACOSX/._CN.txt" to "x")) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(text.toByteArray())
+            }
+        }
+        ZipOutputStream(file("照片.zip").outputStream()).use { it.putNextEntry(ZipEntry("a.jpg")) }
+        file("坏.zip").writeText("no zip")
+        file("钻孔.xlsx").writeText("x")
+        val came = listOf("CN.txt", "CN.zip", "照片.zip", "坏.zip", "钻孔.xlsx").map(::file)
+        assertEquals(listOf("照片.zip", "坏.zip", "钻孔.xlsx"), names.sort(came))
+        assertEquals(setOf("CN.txt", "CN (2).txt"), names.folder.list().orEmpty().toSet())
+        assertEquals(2, names.sources().sumOf { it.count ?: 0 })
     }
 
     @Test

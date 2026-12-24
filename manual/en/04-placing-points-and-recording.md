@@ -202,7 +202,7 @@ Put a day's photos, from a camera or the phone, on the map at once: each becomes
    - **No position in the photo**: most camera photos. Under **Track to look up photos without a position**, tick the track you recorded that day: the photo goes where you were at that time. It can be a track saved in this project, the one being recorded, or one from other software with **Pick a GPX file**.
    - One that cannot be placed says why, and becomes no point. Untick what you do not want.
 5. **Show on the map**: the orange points are the ones to be added. Check them; **Back to change** goes back.
-6. Tap **Save N points**. They are like points placed by hand: one undo takes them all back, and they go into the project's file when you tap **Save** at the top right of the map.
+6. Tap **Save N points**. They are numbered in the order the photos were taken; those that do not say when come last. They are like points placed by hand: one undo takes them all back, and they go into the project's file when you tap **Save** at the top right of the map.
 
 **When the camera's clock was wrong**: a minute off is sixty or seventy metres on foot. Take a photo of the phone's clock showing seconds, compare it with that photo's time, and say how much it differs under **Was the camera’s clock right?**. If the camera was on another time zone, off by whole hours, the page asks **Camera 8 hours fast?**; tap it to fill that in.
 

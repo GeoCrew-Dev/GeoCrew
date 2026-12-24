@@ -29,6 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.addJsonObject
@@ -58,6 +59,9 @@ internal class MapContours {
     /** The raster they are of now, how far apart they are in metres, and whether any are drawn: null while there are none yet, or none here. */
     var drawn by mutableStateOf<Drawn?>(null)
 
+    /** Whether they are being worked out now. */
+    var working by mutableStateOf(false)
+
     class Drawn(val raster: String, val interval: Double, val any: Boolean)
 }
 
@@ -79,6 +83,7 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
         val map = mapView.awaitMap()
         if (!state.on) {
             state.drawn = null
+            state.working = false
             map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(EMPTY)
             return@LaunchedEffect
         }
@@ -91,8 +96,11 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
                     val bounds = map.projection.visibleRegion.latLngBounds
                     val view = listOf(bounds.longitudeWest, bounds.latitudeSouth, bounds.longitudeEast, bounds.latitudeNorth)
                     val raster = heightsIn(rasters, view)
+                    state.working = raster != null
                     val made = raster?.let { contours(it, view, map.cameraPosition.zoom, context.cacheDir) }
-                    map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(made?.let(::contoursGeoJson) ?: EMPTY)
+                    val lines = made?.let { withContext(Dispatchers.Default) { contoursGeoJson(it) } } ?: EMPTY
+                    map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(lines)
+                    state.working = false
                     state.drawn = raster?.let { MapContours.Drawn(it.name, made?.interval ?: 0.0, made?.lines?.isNotEmpty() == true) }
                 }
             }
@@ -191,7 +199,7 @@ internal fun ContoursPanel(state: MapContours, modifier: Modifier = Modifier) {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Text(
                         when {
-                            drawn == null -> stringResource(R.string.contours_none)
+                            drawn == null -> stringResource(if (state.working) R.string.contours_working else R.string.contours_none)
                             !drawn.any -> stringResource(R.string.contours_flat)
                             else -> stringResource(R.string.contours_interval, plainNumber(drawn.interval))
                         },

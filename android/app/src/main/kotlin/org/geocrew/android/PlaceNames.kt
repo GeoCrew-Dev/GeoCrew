@@ -32,6 +32,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.files.ZipReader
 import org.geocrew.core.project.places.Pinyin
 import org.geocrew.core.project.places.PlaceFiles
 import org.geocrew.core.project.places.PlaceIndex
@@ -78,6 +79,36 @@ class PlaceNames(private val root: () -> File, private val keep: File, say: (Cha
         val count = said.toIntOrNull()
         if (count != null) return if (index(file).isFile) PlaceSource(file, count, null) else null
         return PlaceSource(file, null, PlaceFiles.Wrong.entries.firstOrNull { it.name == said } ?: return null)
+    }
+
+    /**
+     * Looks through [came], files just put into [folder]: a zip, as GeoNames
+     * gives its files, is unpacked as far as there are names in it, and what is
+     * of no use here goes again. The names of those that were.
+     */
+    internal fun sort(came: List<File>): List<String> = came.filterNot { file ->
+        if (file.extension.lowercase() in KINDS) return@filterNot true
+        val some = file.extension.equals("zip", ignoreCase = true) && runCatching { unpack(file) }.getOrDefault(false)
+        file.delete()
+        some
+    }.map { it.name }
+
+    // Whether anything in it was a file of names; what is half unpacked goes again.
+    private fun unpack(zip: File): Boolean = ZipReader(zip).use { z ->
+        val wanted = z.entries.filter { e -> val name = e.name.substringAfterLast('/'); name.substringAfterLast('.', "").lowercase() in KINDS && !name.startsWith(".") && !name.startsWith("readme", ignoreCase = true) }
+        for (e in wanted) {
+            // Under its own name, wherever in the zip it is.
+            val name = e.name.substringAfterLast('/').substringAfterLast('\\')
+            val to = generateSequence(1) { it + 1 }.map { File(folder, numbered(name, it)) }.first { !it.exists() }
+            val part = File(to.path + ".part")
+            try {
+                z.open(e).use { from -> part.outputStream().use { from.copyTo(it) } }
+                if (!part.renameTo(to)) throw IOException("cannot keep $name")
+            } finally {
+                part.delete()
+            }
+        }
+        wanted.isNotEmpty()
     }
 
     /** The files there are, each with its index, made now where it has none; [doing] hears the file being gone through and how many names so far. */

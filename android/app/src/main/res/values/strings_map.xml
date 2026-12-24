@@ -297,7 +297,7 @@
     <string name="photos_new_layer">New layer</string>
     <string name="photos_pick_layer_first">Pick a layer first</string>
     <string name="photos_names">Point names</string>
-    <string name="photos_names_on">Go on from the layer’s numbers</string>
+    <string name="photos_names_on">Number on from %1$s</string>
     <string name="photos_names_file">Use the photo’s file name</string>
     <string name="photos_tracks">Track to look up photos without a position</string>
     <string name="photos_no_tracks">This project has no track with times. You can pick a GPX file.</string>
@@ -487,4 +487,11 @@
     <string name="sky_to_grid_more">To plot it on the map\'s grid: add %1$s.</string>
     <string name="sky_already">Not for a compass already set for declination. Attitudes and photos from GeoCrew already have true azimuths.</string>
     <string name="sky_model_old">The declination data is good until the end of 2029, and off by a little more each year after that. Please update GeoCrew.</string>
+    <string name="photos_hidden_layers">Layers for points that are hidden are not listed. Turn on their eye on the Layers page first.</string>
+    <string name="place_files_useless">Nothing in %1$s can be used for place names, so it was not kept. Use a CSV, txt or GeoPackage file, or a zip with one in it; save an Excel table as CSV first</string>
+    <string name="place_none_plane">These are plane coordinates. Use Map, Go to coordinates, and choose their coordinate system there</string>
+    <string name="place_unread">%1$s: too big, not shown and not searched</string>
+    <string name="walk_poor">Position off by up to %1$d m: not judging whether you strayed</string>
+    <string name="walk_no_buzz">GeoCrew’s notifications are off: no buzz when you stray. Tap to turn them on</string>
+    <string name="contours_working">Drawing contours</string>
 </resources>
