@@ -7,6 +7,14 @@
   --accent: #2f5fa8;
   --on-accent: #ffffff;
   --warn: #c5221f;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-other: #8a8d93;
   font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -17,7 +25,15 @@
     --card: #1e2128;
     --accent: #a9c7ff;
     --on-accent: #0a305f;
-  --warn: #ff897d;
+    --warn: #ff897d;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-other: #85888f;
   }
 }
 html,
@@ -870,6 +886,174 @@ button:disabled {
 .help-box .actions {
   gap: 10px;
 }
+/* Over the map and the table, beside the layers. */
+.stats {
+  grid-column: 2 / -1;
+  grid-row: 2 / -1;
+  z-index: 4;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px 20px 24px;
+  background: var(--bg);
+}
+.talking .stats {
+  grid-column: 2;
+}
+.stats .card-head {
+  margin-bottom: 8px;
+}
+.stats-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.stats-ask select {
+  max-width: 100%;
+}
+.stats-body.old {
+  opacity: 0.5;
+}
+.stats-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px 32px;
+  margin-top: 16px;
+}
+.stats .wide,
+.stats .tiles {
+  grid-column: 1 / -1;
+}
+.stats figure {
+  margin: 0;
+  min-width: 0;
+}
+.stats figcaption {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.stats ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+}
+.tiles li {
+  color: var(--muted);
+}
+.tiles b {
+  color: var(--fg);
+  font-size: 1.7rem;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.9rem;
+}
+.key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+.chart {
+  position: relative;
+}
+.chart svg {
+  display: block;
+}
+.chart text {
+  font-size: 12px;
+  fill: var(--muted);
+}
+.chart .grid {
+  stroke: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.chart .base {
+  stroke: color-mix(in srgb, var(--fg) 35%, transparent);
+}
+.chart .under {
+  fill: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  max-width: 60%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 25%);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.tip p {
+  margin: 3px 0 0;
+}
+.tip .key {
+  height: 3px;
+  width: 12px;
+  vertical-align: middle;
+}
+/* For screen readers alone. */
+.read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 0.9rem;
+}
+.bars .track > span {
+  display: block;
+  height: 16px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--series-1);
+}
+.bars .value {
+  font-variant-numeric: tabular-nums;
+}
+.stats .scroll {
+  overflow: auto;
+  max-height: 60vh;
+}
+.stats table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.stats th,
+.stats td {
+  padding: 5px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.stats th:first-child {
+  position: sticky;
+  left: 0;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: var(--bg);
+}
 @media (max-width: 720px) {
   .login {
     margin: 12px;
@@ -936,6 +1120,12 @@ button:disabled {
   }
   .console.talking {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .stats {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    padding: 12px;
   }
   .talking .card {
     right: 12px;

@@ -14,6 +14,7 @@ import { FRESH_MS, MapView, MINE } from './MapView.jsx'
 import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { among, cellText, daysOf, filtering, timeText } from './rows.js'
 import { dropFiles } from './files.js'
+import { Stats } from './Stats.jsx'
 import { styleOf } from './style.js'
 import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
@@ -77,6 +78,8 @@ export function Console({ session, onSignedOut }) {
     tasks.live(m)
     calls.live(m)
   }
+  const [counting, setCounting] = useState(false)
+  const [mayCount, setMayCount] = useState(false)
   const [channel, setChannel] = useState(null)
   const [placing, setPlacing] = useState(false)
   const [attached, setAttached] = useState(null)
@@ -132,6 +135,7 @@ export function Console({ session, onSignedOut }) {
         })
     }
     api('GET', `/api/v1/workspaces/${ws}`).then(({ data }) => setWorkspace(data)).catch(() => {})
+    api('GET', '/api/v1/info').then(({ data }) => setMayCount(!!data.capabilities?.includes('stats'))).catch(() => {})
     members(ws).then(setNames).catch(() => {})
     update(false)
     const stop = follow(ws, (m) => {
@@ -211,6 +215,7 @@ export function Console({ session, onSignedOut }) {
   const off = (l) => rowsFor(l.id).off
   const cardRow = card && rows[card] && !rows[card].deleted && rows[card]
   const openTable = (id) => {
+    setCounting(false)
     setVisible((v) => ({ ...v, [id]: true }))
     setTable(id)
   }
@@ -229,6 +234,7 @@ export function Console({ session, onSignedOut }) {
     return first ? `${l.name} · ${first}` : l.name
   }
   const goToRef = (ref) => {
+    setCounting(false)
     if (innerWidth <= 720) setSide(null)
     if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
     if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
@@ -247,6 +253,7 @@ export function Console({ session, onSignedOut }) {
 
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
+    setCounting(false)
     if (innerWidth <= 720) setSide(null)
     setAside((all) => [...all, m.id])
     setFocus({ place: [at.lon, at.lat] })
@@ -265,6 +272,7 @@ export function Console({ session, onSignedOut }) {
   const sketch = useMemo(() => (drawing && giving.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [drawing, giving?.points, giving?.kind])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
   const showTask = (x, asked) => {
+    if (asked) setCounting(false)
     if (x.geometry) setFocus({ geometry: x.geometry })
     if (asked && innerWidth <= 720) setSide(null)
   }
@@ -277,6 +285,7 @@ export function Console({ session, onSignedOut }) {
         {lost ? <Lost since={lost} /> : note && <span class="warn" role="status">{note.text ?? note}{note.action && <button class="link" onClick={note.onAct}>{note.action}</button>}</span>}
         {[...help, ...late].map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{callName(m)}</button>)}
         {due.map(({ m, what }) => <button key={m.id} class="due" onClick={() => { setCalling(null); setSide('calls') }}>{t({ here: 'dueHere', missing: 'dueMissing', back: 'dueBack' }[what], { name: names[m.author] ?? t('leftTeam'), n: m.call.waiting?.length })}</button>)}
+        {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => setCounting(!counting)}>{t('stats')}</button>}
         {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
@@ -429,6 +438,7 @@ export function Console({ session, onSignedOut }) {
           onClose={() => setTable(null)}
         />
       )}
+      {counting && <Stats ws={ws} names={names} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
       {alarm && (alarm.call.kind === 'help' ? (
         <Help
           key={alarm.id}

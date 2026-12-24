@@ -25,6 +25,8 @@ export default defineConfig({
     timezoneId: 'Asia/Shanghai',
     trace: 'retain-on-failure',
     launchOptions: {
+      // Without it Chromium on Linux cannot name a file in Chinese.
+      env: { ...process.env, LC_ALL: 'C.UTF-8' },
       // A browser that is already here, where Playwright's own cannot be downloaded.
       executablePath: process.env.GEOCREW_BROWSER || undefined,
       // MapLibre needs WebGL, drawn by the processor where there is no graphics card.

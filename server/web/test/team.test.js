@@ -43,3 +43,14 @@ test('a change to a layer or its rows is counted, others are not', () => {
   assert.equal(stampOf(team, 'a'), 2)
   assert.equal(stampOf(team, 'b'), before)
 })
+
+test('a row knows when it was collected, from the server or as near as its fields tell', () => {
+  const team = emptyTeam()
+  const at = (value, time) => ({ value, at: time })
+  applyChanges(team, { seq: 1, layers: [], rows: [
+    { id: 'told', layer: 'l', owner: 'm', made_at: '2026-12-01T01:00:00Z', fields: { a: at(1, '2026-12-05T00:00:00Z') } },
+    { id: 'guessed', layer: 'l', owner: 'm', fields: { a: at(1, '2026-12-05T00:00:00Z'), b: at(2, '2026-12-03T00:00:00Z') } },
+  ] })
+  assert.equal(team.rows.told.made, Date.parse('2026-12-01T01:00:00Z'))
+  assert.equal(team.rows.guessed.made, Date.parse('2026-12-03T00:00:00Z'))
+})

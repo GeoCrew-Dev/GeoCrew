@@ -4,7 +4,7 @@
 
 Look at the team's data in a browser on a computer: a leader who stays behind sees what everyone has collected and where they are. Only team projects have it. How to sign in is in chapter 9, under "Looking at team data on a computer".
 
-The web page shows the data, has the chat and gives out tasks, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
+The web page shows the data and counts it, has the chat, gives out tasks and calls the roll, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
 
 ## Map and layers
 
@@ -66,7 +66,19 @@ Click **Filter** on the left:
 
 The map and the tables follow together, and a layer then says "3 of 64". **Show all** ends it. Unticking a layer on the map closes its table as well.
 
-**Collected at** is the earliest time any of the row's fields was filled in; if every field has been changed since, it is the time of a change. Days are those of your computer's time zone.
+**Collected at** is when the row was first saved, and does not change however it is edited. Rows from before the server was updated have no such time: for them it is the earliest any field was filled in. Days are those of your computer's time zone.
+
+## Statistics
+
+Click **Statistics** at the top right to count what the team collected: rows by day, by person and by layer, the length of lines and tracks, and at the bottom a table of people and days. It counts what you can see, without what was deleted; a row someone else edited still counts for the one who collected it.
+
+- Choose the time at the top: **Last 7 days**, **Last 30 days**, **All time**, or **Choose days**. Over a long time there is one column a week, or a month.
+- Choose a layer, then a field to divide it by, to see how many rows there are of each rock or each kind.
+- Point at a column to see who collected how many that day; or click the chart and use ← →.
+- **Save as CSV** saves what is shown: each line is one person's rows and kilometres on one layer on one day, for Excel or any spreadsheet. A text that begins with `=`, `+`, `-` or `@` gets a `'` before it, so that it is not taken for a formula.
+- Kilometres are level distances, without going up or down. If the page says that the server does not know the coordinate system of some lines, those are not in them.
+
+While the page is open, new rows are counted in about every half minute.
 
 ## When someone calls for help
 
