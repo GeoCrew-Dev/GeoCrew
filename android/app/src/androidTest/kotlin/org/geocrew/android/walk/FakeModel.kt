@@ -23,7 +23,7 @@ import kotlinx.serialization.json.putJsonObject
  * assistant's pages can be walked through with no model, no key and nothing sent anywhere.
  */
 class FakeModel : AutoCloseable {
-    private val socket = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
+    private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val answers = LinkedBlockingQueue<JsonObject>()
 
     /** The address to set as the model service's. */

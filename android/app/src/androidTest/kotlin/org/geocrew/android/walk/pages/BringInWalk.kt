@@ -49,6 +49,8 @@ class BringInWalk : Walk() {
         until("$zip on the phone", 30) { File(projects, "${Projects.IMPORTS}/$zip").exists() }
         see(zip)
         shot("zipped")
+        // While that is said, the New folder button stands higher; then it comes down over the list's end.
+        gone(words(R.string.files_zipped, zip))
         tap(R.string.files_more, beside = zip)
         tap(R.string.files_unzip)
         until("the folder unzipped", 30) { File(projects, "${Projects.IMPORTS}/${sample.points}").isDirectory }

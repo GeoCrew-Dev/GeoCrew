@@ -156,6 +156,8 @@ abstract class Walk {
     fun tap(text: String, beside: String? = null, nth: Int? = null) {
         val (node, scrolled) = reached(text, beside, nth)
         steps += "tap $text" + (beside?.let { " beside $it" } ?: "") + node.fetchSemanticsNode().boundsInWindow.let { " (%.0f,%.0f)".format(it.center.x, it.center.y) }
+        // A button may wait for something (the camera to come on, a field to be filled in).
+        until("\"$text\" to be tapped: it is greyed out") { SemanticsProperties.Disabled !in node.fetchSemanticsNode().config }
         val before = if (scrolled) said() else null
         node.performClick()
         settle()
@@ -364,7 +366,11 @@ abstract class Walk {
     private fun says(text: String): SemanticsMatcher = hasText(text) or hasContentDescription(text)
 
     private fun nodes(matcher: SemanticsMatcher, unmerged: Boolean = false): List<SemanticsNode> =
-        compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false).filter(::placed)
+
+    // A long list makes the row after the last on the screen ready before it is scrolled to: it has its words already, but
+    // no place, and says it is at the list's top. The user does not see it.
+    private fun placed(node: SemanticsNode): Boolean = generateSequence(node) { it.parent }.all { it.layoutInfo.isPlaced }
 
     // The emulator's own "System UI isn't responding" lies over the app now and then, on a slow computer: it is told to wait.
     // A window of the app's that has just opened or closed takes a moment too.
@@ -422,7 +428,10 @@ abstract class Walk {
         over?.let { throw AssertionError("\"$text\" lies under $it, however far the list is scrolled: a user cannot tap it") }
         if (node.fetchSemanticsNode().positionOnScreen != first) scrolled = true
         // A sheet that does not scroll loses what does not fit, on a phone held sideways or with big letters.
-        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) { !node.fetchSemanticsNode().boundsInWindow.isEmpty }
+        // One that does scroll is scrolled again: its room may have become less meanwhile, as when a keyboard came back.
+        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) {
+            !node.fetchSemanticsNode().boundsInWindow.isEmpty || run { bringIn(node); still(); !node.fetchSemanticsNode().boundsInWindow.isEmpty }
+        }
         // A dialog moves up as the keyboard comes: a moment for that.
         fun under(): String? {
             val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
@@ -510,7 +519,16 @@ abstract class Walk {
         for (list in lists) {
             val there = runCatching { compose.onAllNodes(hasScrollToNodeAction())[list.index].performScrollToNode(says(beside ?: text)) }.isSuccess
             settle()
-            if (there) wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) }?.let { return it }
+            if (!there) continue
+            // Found, but only made ready and not yet on the screen: the list goes on by half of what it shows.
+            repeat(4) {
+                wanted.firstNotNullOfOrNull { pick(it, text, beside, nth) }?.let { return it }
+                val half = list.value.boundsInWindow.height / 2
+                onActivity { list.value.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, half) }
+                settle()
+                compose.mainClock.advanceTimeBy(300)
+                settle()
+            }
         }
         return null
     }

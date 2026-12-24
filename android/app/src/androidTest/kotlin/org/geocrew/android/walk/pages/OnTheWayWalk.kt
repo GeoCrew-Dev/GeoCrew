@@ -32,7 +32,8 @@ class OnTheWayWalk : Walk() {
         see(R.string.way_stop)
         gone(R.string.track_waiting)
         shot("led")
-        Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE - 0.001)
+        // 2 m short of it.
+        Phone.standAt(Sample.LONGITUDE, Sample.LATITUDE - 0.00002)
         see(R.string.way_here)
         shot("there")
         tap(R.string.way_stop)
@@ -45,8 +46,9 @@ class OnTheWayWalk : Walk() {
         tool(R.string.menu_location, R.string.tool_track)
         see(R.string.track_recording)
         for (i in 1..4) {
+            val had = graph.tracks.track.value?.points.orEmpty().size
             Phone.standAt(Sample.LONGITUDE + 0.01 + i * 0.0006, Sample.LATITUDE + 0.01 + (i % 2) * 0.0004)
-            until("point $i of the track") { (graph.tracks.track.value?.points?.size ?: 0) > i }
+            until("a point of the track where the phone stands now, after the $had it had") { graph.tracks.track.value?.points.orEmpty().size > had }
         }
         shot("recording")
         tap(R.string.track_pause)

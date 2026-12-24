@@ -15,9 +15,9 @@ class TwoPhonesWalk : Walk() {
     private val language get() = if (look.chinese) "zh" else "en"
 
     // The sample, a team's now, and its invite code; closed, on its card at home.
-    private fun shared(sample: Sample, at: String, type: String = "shared"): String {
+    private fun shared(sample: Sample, at: String): String {
         act(Workspace.OPEN, """{"name": "${sample.project}"}""")
-        val code = act(SyncActions.SHARE, """{"server": "$at", "nickname": "${if (look.chinese) "老周" else "Zhou"}", "device": "Phone 1", "type": "$type"}""")
+        val code = act(SyncActions.SHARE, """{"server": "$at", "nickname": "${if (look.chinese) "老周" else "Zhou"}", "device": "Phone 1"}""")
             .jsonObject.getValue("invite_code").jsonPrimitive.content
         act(Workspace.CLOSE)
         return code
@@ -121,9 +121,19 @@ class TwoPhonesWalk : Walk() {
     @Test
     fun online() {
         val at = server
-        val sample = Sample(look.chinese).also { it.make(this) }
-        shared(sample, at, "secret")
-        open(sample.project)
+        val chinese = look.chinese
+        val chief = Teammate(at, if (chinese) "老周" else "Zhou")
+        val (project, layer) = if (chinese) "北坡探槽" to "探槽点" else "North trench" to "Trench points"
+        // Of a team that lets nothing stay on its members' phones; the leader's own keeps it all.
+        val code = chief.starts(project, layer, "T1", language, "secret")
+        open()
+        tap(R.string.team_join)
+        type(R.string.team_server_address, at)
+        type(R.string.team_invite, code)
+        type(R.string.team_nickname, if (chinese) "小李" else "Li")
+        hideKeyboard()
+        tap(R.string.team_join_action)
+        see(R.string.map_menu, seconds = 60)
         shot("map")
         tap(R.string.map_menu)
         tap(R.string.menu_data)

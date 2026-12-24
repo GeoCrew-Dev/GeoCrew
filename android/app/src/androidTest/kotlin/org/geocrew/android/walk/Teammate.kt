@@ -42,15 +42,15 @@ class Teammate(private val server: String, private val name: String) {
         return done.output as? JsonObject ?: JsonObject(emptyMap())
     }
 
-    /** Makes a project of one layer, [layer], with a point [point] in it, and a team for it; the invite code. */
-    fun starts(project: String, layer: String, point: String, language: String): String {
+    /** Makes a project of one layer, [layer], with a point [point] in it, and a team of [type] for it; the invite code. */
+    fun starts(project: String, layer: String, point: String, language: String, type: String = "shared"): String {
         act(Workspace.CREATE, """{"name": "$project", "language": "$language"}""")
         act(Workspace.LAYER_CREATE, """{"name": "$layer", "language": "$language"}""")
         act(Editing.START, """{"layer": "$layer"}""")
         val field = if (language == "zh") "点名" else "Name"
         act(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [${Sample.LONGITUDE}, ${Sample.LATITUDE}]}, "properties": {"$field": "$point"}}""")
         act(Editing.SAVE, """{"layer": "$layer"}""")
-        return act(SyncActions.SHARE, """{"server": "$server", "nickname": "$name", "device": "Phone 2"}""").getValue("invite_code").jsonPrimitive.content
+        return act(SyncActions.SHARE, """{"server": "$server", "nickname": "$name", "device": "Phone 2", "type": "$type"}""").getValue("invite_code").jsonPrimitive.content
     }
 
     /** Joins the team of [code]. */

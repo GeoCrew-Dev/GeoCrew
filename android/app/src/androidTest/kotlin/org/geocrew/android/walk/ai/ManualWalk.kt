@@ -33,7 +33,7 @@ class ManualWalk : Walk() {
         shot("a-table")
         tap(R.string.files_search)
         type(R.string.manual_search_hint, if (look.chinese) "产状" else "dip direction")
-        see(title(Help.ATTITUDE))
+        see(manual.chapter(3)!!.title)
         shot("found")
         hideKeyboard()
         tap(title(Help.ATTITUDE))
