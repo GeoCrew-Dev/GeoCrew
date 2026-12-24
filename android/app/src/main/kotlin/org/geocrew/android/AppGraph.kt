@@ -93,8 +93,12 @@ class AppGraph(private val app: Application) {
     /** The maps the user added on this phone, to show under the layers (ADR 0015). */
     val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
 
+    /** How map services are asked what they offer; a test has its own answer in its place. */
+    @Volatile
+    var mapNet: MapNet = OnlineMaps()
+
     /** The maps above as actions. */
-    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = OnlineMaps(), files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = { mapNet }, files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }

@@ -190,6 +190,7 @@ fun MapScreen(
     val credit = ownMap?.credit ?: listOf(MapCredit(attributionText)).takeIf { key != null }.orEmpty()
     // MapTiler lets no picture of its maps be kept (docs/compliance.md, section 4): what is saved goes without the basemap.
     val basemapKept = ownMap?.provider != MapTiler.ID
+    val okText = stringResource(R.string.ok)
     val noBaseText = stringResource(R.string.map_file_gone_shown)
     val withoutBasemapText = stringResource(R.string.screenshot_without_basemap)
     // The GPS track recording or paused; the map shows it when it goes into this project.
@@ -274,7 +275,7 @@ fun MapScreen(
         phone = phone,
         heading = heading,
         inFront = inFront,
-        onNoBase = { gone -> scope.launch { snackbar.tell(noBaseText.format(gone.name)) } },
+        onNoBase = { gone -> scope.launch { snackbar.tell(noBaseText.format(gone.name), okText) } },
     )
 
     val adds = MapAdding(
@@ -507,7 +508,7 @@ fun MapScreen(
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
                 val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit.joinToString(" ") { it.text }.takeIf { it.isNotEmpty() && basemapKept }, density, withBasemap = basemapKept)
-                if (file != null && !basemapKept) scope.launch { snackbar.tell(withoutBasemapText) }
+                if (file != null && !basemapKept) scope.launch { snackbar.tell(withoutBasemapText, okText) }
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }

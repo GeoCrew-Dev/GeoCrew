@@ -102,7 +102,7 @@ class OwnMapsTest {
                 return answer(url).let { read(it.code, it.text.byteInputStream()) }
             }
         }
-        MapSourceActions(maps, r, net, PhoneMaps({ dir }) { probed(it) }).actions.forEach(r::register)
+        MapSourceActions(maps, r, { net }, PhoneMaps({ dir }) { probed(it) }).actions.forEach(r::register)
     }
 
     private var probed: (File) -> JsonObject = { throw IOException("not a raster") }

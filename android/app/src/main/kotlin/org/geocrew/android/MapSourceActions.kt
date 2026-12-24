@@ -37,12 +37,12 @@ import org.geocrew.core.project.maps.readUpTo
  * asked through [net] with the registry's lock let go ([aside]); files on the
  * phone are found and read by [files].
  */
-class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, private val net: MapNet, private val files: MapFiles) {
+class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, private val net: () -> MapNet, private val files: MapFiles) {
     // The service read last, by the address typed, so that picking a layer of it does not ask for it all again.
     @Volatile private var last: Pair<String, MapService>? = null
 
     /** Ends the reading of a service nobody waits for any more. */
-    fun stop() = net.stop()
+    fun stop() = net().stop()
 
     val actions: List<Action> = listOf(
         MapSourceAction(
@@ -152,7 +152,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
             val key = maps.toTry(MapTiler.ID).firstOrNull() ?: return ActionResult.Failed(NO_KEY, "the user has not filled in a MapTiler key")
             if (!MapTiler.isKey(key)) return ActionResult.Failed(KEY_REFUSED, "that is not a MapTiler key")
             val told = try {
-                aside.aside { net.get(MapTiler.about(style, key)) { code, body -> code to String(body.readUpTo(MOST_TOLD), Charsets.UTF_8) } }
+                aside.aside { net().get(MapTiler.about(style, key)) { code, body -> code to String(body.readUpTo(MOST_TOLD), Charsets.UTF_8) } }
             } catch (e: IOException) {
                 return ActionResult.Failed(NO_CONNECTION, "MapTiler did not answer")
             }
@@ -205,7 +205,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         for (address in MapService.addresses(url)) {
             val service = try {
                 aside.aside {
-                    net.get(MapSource.fill(address, keys)) { code, body ->
+                    net().get(MapSource.fill(address, keys)) { code, body ->
                         if (code == 401 || code == 403) throw Answered(KEY_REFUSED)
                         if (code >= 500) throw Answered(NO_ANSWER)
                         if (code !in 200..299) throw Answered(NOT_A_SERVICE)
