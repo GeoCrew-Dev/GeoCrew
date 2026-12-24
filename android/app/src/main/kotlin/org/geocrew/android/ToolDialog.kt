@@ -65,7 +65,8 @@ import org.geocrew.storage.AnalysisActions
  * ([LongWork], which [run] is given as its thread's), but not be closed;
  * afterwards it says what the new layer is
  * called and, when features were left out, how many and why, with what can be
- * done with it [next]. What is [given] was chosen before, and is not asked for
+ * done with it [next]. A [hint] is a line under a parameter, [below] stands under the
+ * form and gets the parameters once it is filled in, and [made] names what was made. What is [given] was chosen before, and is not asked for
  * ([ToolForm]).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,6 +81,9 @@ fun ToolDialog(
     option: @Composable (slot: String, option: String) -> String = { _, o -> o },
     crsField: @Composable (label: String, srs: String, onPick: (String) -> Unit) -> Unit = { l, s, pick -> PlainCrsField(l, s, pick) },
     next: (ToolResult) -> List<ToolStep> = { emptyList() },
+    hint: @Composable (String) -> String? = { null },
+    below: @Composable (JsonObject?) -> Unit = {},
+    @StringRes made: Int = R.string.tool_made,
     given: Map<String, JsonElement?> = emptyMap(),
 ) {
     val form = remember(spec, layers) { ToolForm(spec, layers, given) }
@@ -93,7 +97,7 @@ fun ToolDialog(
     var result by remember { mutableStateOf<ToolResult?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val failures = failures()
-    val failureWords = ToolNames.FAILURES.mapValues { (code, id) ->
+    val failureWords = (ToolNames.FAILURES + RasterToolNames.FAILURES).mapValues { (code, id) ->
         if (code == AnalysisActions.TOO_WIDE) stringResource(id, values["layer"].orEmpty()) else stringResource(id)
     }
     val scope = rememberCoroutineScope()
@@ -126,7 +130,7 @@ fun ToolDialog(
                     if (done.layer != null || done.figures.isEmpty()) {
                         Text(
                             done.layer?.let {
-                                if (done.more > 0) pluralStringResource(R.plurals.tool_made_more, done.more, it, done.more) else stringResource(R.string.tool_made, it)
+                                if (done.more > 0) pluralStringResource(R.plurals.tool_made_more, done.more, it, done.more) else stringResource(made, it)
                             } ?: stringResource(R.string.tool_done),
                         )
                     }
@@ -154,7 +158,9 @@ fun ToolDialog(
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     for (slot in form.shown(values)) {
                         ToolSlot(form, slot, values, label(slot.name), { o -> option(slot.name, o) }, crsField) { filled = form.put(values, slot.name, it) }
+                        hint(slot.name)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
+                    below(params)
                 }
             }
         },
@@ -255,6 +261,17 @@ private fun ToolSlot(
                     layer.filtered?.let { Text(pluralStringResource(R.plurals.tool_filtered, it, it), style = small) }
                     if (layer.badFilter) Text(stringResource(R.string.failure_bad_filter), color = MaterialTheme.colorScheme.error, style = small)
                 }
+            }
+        }
+        is ToolForm.LayersSlot -> {
+            val offered = form.layersFor(slot)
+            val picked = ToolForm.names(text)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(name, style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (o in offered) FilterChip(selected = o in picked, onClick = { change((if (o in picked) picked - o else picked + o).joinToString("\n")) }, label = { Text(o) })
+                }
+                if (offered.size < slot.least) Text(stringResource(R.string.raster_too_few, slot.least), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
         is ToolForm.FieldSlot -> {

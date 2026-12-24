@@ -286,6 +286,9 @@ abstract class Walk {
     /** Whether something says [text] now, without waiting. */
     fun shows(text: String): Boolean = nodes(says(text)).isNotEmpty() || nodes(says(text), unmerged = true).isNotEmpty()
 
+    /** Whether something says more than [text], with that in it: for words still being written. */
+    fun showsPart(text: String): Boolean = nodes(hasText(text, substring = true)).isNotEmpty()
+
     /** Waits until nothing says [text]. */
     fun gone(text: String, seconds: Int = PATIENCE) = until("\"$text\" gone", seconds) { !shows(text) }
 

@@ -84,6 +84,7 @@ import org.geocrew.core.action.FormLayer
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolResult
 import org.geocrew.storage.AnalysisActions
+import org.geocrew.storage.RasterTools
 import org.geocrew.storage.Workspace
 
 private val GROUP_ICONS: Map<String, ImageVector> = mapOf(
@@ -162,7 +163,8 @@ fun toolsByGroup(): List<Pair<String, List<ActionSpec>>> =
 
 /**
  * The analysis tools as the menu lists them: a group each of overlay,
- * shapes, checks, statistics, elevation and geology, in that order, each
+ * shapes, checks, statistics, elevation and geology, in that order, and then
+ * the raster tools ([rasterGroup]), each
  * tool under an icon of its own; a group with no tool yet is left out. A tap
  * on a tool [open]s it.
  */
@@ -174,7 +176,7 @@ fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
             GROUP_ICONS.getValue(group),
             specs.map { spec -> MenuTool(stringResource(ToolNames.TOOLS.getValue(spec.id)), TOOL_ICONS.getValue(spec.id)) { open(spec) } },
         )
-    }
+    } + rasterGroup(open)
 
 /**
  * The form of analysis tool [spec], over the open project's vector layers
@@ -182,7 +184,7 @@ fun analysisGroups(open: (ActionSpec) -> Unit): List<MenuGroup> =
  * layer.info) and its DEMs ([rasters] of a single band whose file is
  * there). When the tool has made its layer, [onRan] gets the project as the
  * tool describes it; then [onTable] and [onZoom] get the layer whose table to
- * open or which to show in full, [onProfile] that of a profile whose chart to show.
+ * open or which to show in full, [onProfile] that of a profile whose chart to show, [onRaster] the raster a raster tool made, to show in full.
  * Opened from elsewhere for something chosen there, that is [given], by the
  * tool's parameters, and [title] says what it does with it.
  */
@@ -199,7 +201,10 @@ fun AnalysisDialog(
     onProfile: (String) -> Unit = {},
     given: Map<String, JsonElement?> = emptyMap(),
     title: String? = null,
+    onRaster: (String) -> Unit = {},
 ) {
+    val raster = isRasterTool(spec)
+    val makesRaster = raster && spec.id != RasterTools.POLYGONIZE
     var formLayers by remember(spec) { mutableStateOf<List<FormLayer>?>(null) }
     LaunchedEffect(spec, layers, rasters) {
         val vectors = layers.mapNotNull { layer ->
@@ -207,24 +212,28 @@ fun AnalysisDialog(
             val info = (graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", name) }) as? Outcome.Done)?.output as? JsonObject
             FormLayer.of(layer, info)
         }
-        formLayers = vectors + rasters.filter { it.single && !it.missing }.map { FormLayer(it.name, FormLayer.Shape.DEM) }
+        formLayers = vectors + rasters.filter { !it.missing }.map { FormLayer(it.name, if (it.single) FormLayer.Shape.DEM else FormLayer.Shape.IMAGE) }
     }
     val shown = formLayers ?: return
     ToolDialog(
         spec = spec,
-        title = title ?: stringResource(ToolNames.TOOLS.getValue(spec.id)),
+        title = title ?: stringResource(ToolNames.TOOLS[spec.id] ?: RasterToolNames.TOOLS.getValue(spec.id)),
         layers = shown,
         run = { params ->
             graph.invoke(spec.id, params).also { if (it is Outcome.Done) onRan(it.output.jsonObject) }
         },
         onDismiss = onDismiss,
-        label = { name -> ToolNames.param(spec.id, name)?.let { stringResource(it) } ?: name },
-        option = { name, value -> ToolNames.option(spec.id, name, value)?.let { stringResource(it) } ?: value },
+        label = { name -> (if (raster) RasterToolNames.param(spec.id, name) else ToolNames.param(spec.id, name))?.let { stringResource(it) } ?: name },
+        option = { name, value -> (if (raster) RasterToolNames.option(name, value) else ToolNames.option(spec.id, name, value))?.let { stringResource(it) } ?: value },
+        hint = { name -> if (raster) RasterToolNames.hint(spec.id, name)?.let { stringResource(it) } else null },
+        below = { params -> if (raster) RasterSizeLine(graph, spec, params) },
+        made = if (makesRaster) R.string.raster_made else R.string.tool_made,
         crsField = { label, srs, pick -> CrsField(graph, srs, pick, label = label) },
         next = { result ->
             // Each closes the dialog first: the map or the table it goes to is under it.
             fun closing(go: (String) -> Unit): (String) -> Unit = { layer -> onDismiss(); go(layer) }
-            nextSteps(spec.id, result, closing(onProfile), closing(onTable), closing(onZoom))
+            if (makesRaster) listOfNotNull(result.layer?.let { made -> ToolStep(R.string.zoom_to_layer) { onDismiss(); onRaster(made) } })
+            else nextSteps(spec.id, result, closing(onProfile), closing(onTable), closing(onZoom))
         },
         given = given,
     )

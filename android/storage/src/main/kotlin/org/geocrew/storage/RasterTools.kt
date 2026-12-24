@@ -98,7 +98,7 @@ class RasterTools(
                 file.delete()
                 throw e
             }
-            said[RASTER] = JsonPrimitive(true)
+            said[RASTER] = said.getValue(ToolResult.LAYER)
         }
         if (estimate) said[ToolResult.ESTIMATE] = JsonPrimitive(true)
         said[ToolResult.LEFT_OUT] = JsonPrimitive(given.leftOut)
@@ -341,8 +341,8 @@ class RasterTools(
         /** How big a tool's raster would be (the action behind the size its form says). */
         const val SIZE = "raster.tool_size"
 
-        /** In a tool's result, true when what it made ([ToolResult.LAYER]) is a raster, not a layer. */
-        const val RASTER = "made_raster"
+        /** In a tool's result, the name of the raster it made ([ToolResult.LAYER] has it too, for the words after); a layer made has only that. */
+        const val RASTER = "raster"
 
         /** The way of working out pixels that goes by what the raster holds. */
         const val AUTO = "auto"

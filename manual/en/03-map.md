@@ -24,7 +24,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
-| **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
+| **Analysis** | **Convert coordinates**, and seven groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation**, **Geology** and **Rasters** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
 
@@ -294,7 +294,7 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 
 ## Analysis tools (experimental)
 
-Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups of analysis tools: **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology**. Tap a group to list its tools; a group with no tools yet doesn't show. These are there now:
+Under **Menu** → **Analysis**, below **Convert coordinates**, are seven groups of analysis tools: **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation**, **Geology** and **Rasters**. Tap a group to list its tools; a group with no tools yet doesn't show. These are there now:
 
 | Group | Tool | What it does |
 |---|---|---|
@@ -353,6 +353,21 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Geology** | **Apparent dip** | Given a section direction, works out each attitude's apparent dip in the section and which way it dips; a level bed (dip 0, dip direction may be empty) has an apparent dip of 0 |
 | **Geology** | **Mean attitude** | The mean dip direction and dip of a set of attitudes, optionally grouped by a field such as the formation, one point per group with the count, the K value and the 95% confidence angle; nearly vertical beds dipping both ways average correctly too |
 | **Geology** | **Fold hinge** | Works out the trend and plunge of a fold's hinge from attitudes on its two limbs, optionally grouped by fold; a group measured on only one limb can't give a hinge, and you're told |
+| **Rasters** | **Clip raster** | Cuts a DEM or a picture along the areas of a layer; outside them it is empty, and pixels the edge touches stay. With **Only cut to the rectangle round them** everything in the rectangle stays |
+| **Rasters** | **Join rasters** | Makes one of several DEMs (or several pictures); where they overlap, the one higher in the layer list shows, and through its gaps the one below |
+| **Rasters** | **Raster to another CRS** | Puts a raster in another coordinate system; a pixel stays about as big on the ground |
+| **Rasters** | **Change pixel size** | Pixels of so many metres: bigger ones make a smaller, quicker file, smaller ones add no detail |
+| **Rasters** | **Raster calculator** | Works pixel by pixel, such as `A - B` for how heights changed between two surveys, or `if(A > 1300, 1, 0)` for what lies above 1300 m; see "The raster calculator" below |
+| **Rasters** | **Raster to areas** | Makes an area of each patch of pixels with the same number, the number in the field **value**; for heights fill in the steps first, 100 m say |
+| **Rasters** | **Layer to raster** | Turns points, lines or areas into pixels, holding a number field or 1 |
+| **Rasters** | **Fill raster gaps** | Fills empty pixels from the edge of the gap; a gap that is too wide keeps a hole |
+| **Rasters** | **Drop small patches** | In a raster of classes, patches of fewer than so many pixels join the biggest patch beside them |
+| **Rasters** | **What can be seen** | Which ground can be seen from the points of a layer (20 at most); the earth's curve is counted in, trees and houses are not |
+| **Rasters** | **Slope map**, **Aspect map** | The slope (degrees or percent) and the aspect (clockwise from north; flat ground is empty) of every pixel |
+| **Rasters** | **Relief map** | How many metres the highest and lowest of each pixel and the 8 around it differ |
+| **Rasters** | **Ridge and gully map** | How much higher each pixel is than the mean of the 8 around it: more than 0 on ridges, less in gullies |
+| **Rasters** | **Ruggedness map** | How big the steps to the 8 pixels around are: the more, the harder to walk |
+| **Rasters** | **Hillshade map** | Saves the ground as it looks lit from a direction and height, for use as a base map; to see it on the map only, change how the DEM is shown on the Layers page |
 
 They all work the same way:
 
@@ -437,6 +452,28 @@ In a team project, each feature's label can have an extra line of small text und
 This switch is remembered for each project.
 
 For now it only shows the last person who changed it, not who collected it. (Later: showing who collected it.)
+
+### Using the raster tools
+
+- The result is a new raster file (GeoTIFF) in the project's own folder, over the other rasters; with no name typed it is called after the one it came from and the tool. The files you started from are not changed. **Raster to areas** makes a layer of areas.
+- Once the form is filled in, a line under it says about how many pixels there will be, how much room they take at most, and how much the phone has. When it does not fit the line is red and **Run** does nothing: take bigger pixels, or clip the raster smaller first.
+- A big raster takes minutes; keep the phone from locking meanwhile. **Cancel** stops it at once, and no half file is left.
+- Sizes are in metres: the tools go by how big a pixel is on the ground, for a DEM in longitude and latitude too. A DEM kept in decimetres or centimetres is taken in its real heights.
+
+**The raster calculator**:
+
+1. Choose **A: raster**, and B and C when the formula needs them. Their pixels need not match: the result goes by A's.
+2. Write the **Formula**: `+ - * / ^`, greater and less than (1 when it holds, 0 when not), `and`, `or`, `not` and brackets.
+3. Functions: `if(condition, then, else)`, `min`, `max`, `abs`, `sqrt`, `round` (`round(A, 1)` keeps one decimal), `floor`, `ceil`, `ln`, `log10`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (angles in degrees), `nodata(A)` (1 where A is empty), `fill(A, 0)` (0 where A is empty).
+
+| What you want | Formula |
+|---|---|
+| How heights changed (A new, B old) | `A - B` |
+| Steeper than 25 degrees and above 2000 m (A a slope map, B a DEM) | `if(A > 25 and B > 2000, 1, 0)` |
+| Heights in steps of 100 m | `floor(A / 100) * 100` |
+| B where A is empty | `if(nodata(A), B, A)` |
+
+Where A, B or C is empty the result is empty too, unless `nodata` or `fill` says otherwise. So it is where something is divided by 0.
 
 ## Editing the toolbar
 

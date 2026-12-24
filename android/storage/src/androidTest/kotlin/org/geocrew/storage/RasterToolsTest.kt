@@ -110,7 +110,7 @@ class RasterToolsTest {
         val all = (0 until grid.height).flatMap { l -> (0 until grid.width).mapNotNull { c -> at(c, l) } }
     }
 
-    private fun tool(id: String, params: String): Read = Read(done(id, params).also { assertEquals(true, it.getValue(RasterTools.RASTER).jsonPrimitive.booleanOrNull) }.getValue(ToolResult.LAYER).jsonPrimitive.content)
+    private fun tool(id: String, params: String): Read = Read(done(id, params).also { assertEquals(it[ToolResult.LAYER], it[RasterTools.RASTER]) }.getValue(ToolResult.LAYER).jsonPrimitive.content)
 
     private fun assertAt(expected: List<Double?>, made: Read, within: Double) =
         listOf(0 to 0, 10 to 10, 60 to 50, 119 to 98, 77 to 31).forEachIndexed { i, (c, l) ->
