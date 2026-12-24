@@ -321,4 +321,6 @@
     <string name="device_code_title">有人生成了你的换机码</string>
     <string name="device_code_own">是在你的另一台设备上生成的，%1$s 前拿到它的人都能用你的身份登录。不是你的话，马上告诉组长</string>
     <string name="device_code_leader">%1$s给你生成的，%2$s 前拿到它的人都能用你的身份登录。你没让组长帮你换手机的话，问一下</string>
+    <string name="conflict_deleted_by">删除：%1$s</string>
+    <string name="conflict_edited_by">修改：%1$s</string>
 </resources>

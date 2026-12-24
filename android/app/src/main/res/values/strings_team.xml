@@ -331,4 +331,6 @@
     <string name="device_code_title">A phone change code was made for you</string>
     <string name="device_code_own">It was made on another device of yours. Until %1$s, whoever has it can sign in as you. If it was not you, ask the leader</string>
     <string name="device_code_leader">%1$s made it for you. Until %2$s, whoever has it can sign in as you. If you did not ask the leader to help you change phones, ask them about it</string>
+    <string name="conflict_deleted_by">Deleted: %1$s</string>
+    <string name="conflict_edited_by">Changed: %1$s</string>
 </resources>

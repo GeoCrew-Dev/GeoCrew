@@ -40,10 +40,10 @@ data class Conflict(val kind: String, val field: String? = null, val kept: Field
         /** The field was removed from the layer; [lost] is the edit. */
         const val DELETED_FIELD = "deleted_field"
 
-        /** Someone else deleted the row and this change edited it: the edit wins and the row comes back. */
+        /** Someone else deleted the row and this change edited it: the edit wins and the row comes back; [kept] is false, and whose edit it was. */
         const val DELETE_OVERRIDDEN = "delete_overridden"
 
-        /** This change deleted the row and someone else edited it meanwhile: the edits win. */
+        /** This change deleted the row and someone else edited it meanwhile: the edits win; [kept] is false, and whose last edit it was. */
         const val DELETE_REJECTED = "delete_rejected"
     }
 }
@@ -92,8 +92,11 @@ object Merge {
             }
         }
 
-        // Fields someone else changed since this client's base.
-        val editedOthers = row?.fields?.values?.any(::concurrent) == true
+        // The last edit someone else made since this client's base, if any. The
+        // fields one change set share its seq, so the later time is taken,
+        // then the first of the ids, as the server does.
+        val edited = row?.fields.orEmpty().entries.filter { concurrent(it.value) }.sortedBy { it.key }
+            .map { it.value }.maxWithOrNull(compareBy<FieldValue> { it.seq }.thenBy { it.at })
         val isDeleted = (deleted?.value as? JsonPrimitive)?.booleanOrNull == true
         val del = change.delete
         val wanted = (del?.value as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
@@ -101,8 +104,8 @@ object Merge {
             del != null && wanted == null -> Unit // not a boolean: ignored here, refused by the request's checks
             wanted == true -> {
                 val incoming = FieldValue(JsonPrimitive(true), change.by, editTime(del!!.editedAt, change.clientNow, serverNow), seq)
-                if (editedOthers && !isDeleted) {
-                    conflicts += Conflict(Conflict.DELETE_REJECTED, lost = incoming)
+                if (edited != null && !isDeleted) {
+                    conflicts += Conflict(Conflict.DELETE_REJECTED, kept = edited.copy(value = JsonPrimitive(false)), lost = incoming)
                 } else if (!isDeleted) {
                     deleted = incoming
                 }
@@ -111,8 +114,9 @@ object Merge {
                 deleted = FieldValue(JsonPrimitive(false), change.by, editTime(del!!.editedAt, change.clientNow, serverNow), seq)
             }
             isDeleted && concurrent(deleted!!) && change.set.isNotEmpty() -> {
-                conflicts += Conflict(Conflict.DELETE_OVERRIDDEN, lost = deleted)
-                deleted = FieldValue(JsonPrimitive(false), change.by, serverNow, seq)
+                val restored = FieldValue(JsonPrimitive(false), change.by, serverNow, seq)
+                conflicts += Conflict(Conflict.DELETE_OVERRIDDEN, kept = restored, lost = deleted)
+                deleted = restored
             }
         }
         return SyncRow(fields, deleted) to conflicts

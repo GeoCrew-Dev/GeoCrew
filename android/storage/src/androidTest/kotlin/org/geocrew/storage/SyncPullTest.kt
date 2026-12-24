@@ -604,6 +604,11 @@ class SyncPullTest {
         workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m2\"', '\"m9\"') WHERE id = 'k1'") }
         val others = output(run(SyncActions.CONFLICTS)).getValue("conflicts").jsonArray.single().jsonObject
         assertFalse(others.getValue("settles").jsonPrimitive.content.toBoolean())
+        // A deletion somebody's edit stopped: the one who edited is a side too (protocol v1 6.5).
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET kept = replace(kept, '\"m1\"', '\"m2\"') WHERE id = 'k1'") }
+        val mineKept = output(run(SyncActions.CONFLICTS)).getValue("conflicts").jsonArray.single().jsonObject
+        assertTrue(mineKept.getValue("settles").jsonPrimitive.content.toBoolean())
+        workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET kept = replace(kept, '\"m2\"', '\"m1\"') WHERE id = 'k1'") }
         workspace.current!!.data { it.sql("UPDATE geocrew_conflicts SET lost = replace(lost, '\"m9\"', '\"m2\"') WHERE id = 'k1'") }
 
         // The lost value back: the server makes the change, and it comes in at once.

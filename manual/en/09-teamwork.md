@@ -193,6 +193,7 @@ Choosing **Use the other change** (or **Delete** again, below) counts as you cha
 There are a few special ones:
 
 - **Not deleted: someone changed it at the same time**: you can **Keep current** (keep it), or **Delete** it again.
+- Under these two it says who deleted it and who changed it. Either of them, or the leader, can settle it.
 - **Someone deleted it, but it was changed again and is back**: likewise, keep it or delete it.
 - **This field was deleted**: the field you changed was deleted by a teammate; you can only tap **OK**.
 

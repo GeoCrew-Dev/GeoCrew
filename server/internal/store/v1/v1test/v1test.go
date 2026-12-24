@@ -1577,12 +1577,25 @@ func resolve(t *testing.T, open Opener) {
 	if k4.Kind != merge.KindDeleteRejected {
 		t.Fatalf("expected a rejected delete, got %+v", k4)
 	}
+	if k4.Kept == nil || k4.Kept.By != b || string(k4.Kept.Value) != "false" || k4.Lost.By != a {
+		t.Fatalf("a rejected delete names both sides: %+v", k4)
+	}
 	if _, res, err := s.ResolveConflict(ctx, tm.ws, a, k4.ID, v1.ChooseLost); err != nil || res.Status != v1.Applied {
 		t.Fatalf("delete again: %v %+v", err, res)
 	}
 	if got, _, _ := s.Row(ctx, tm.ws, row); got.Deleted == nil || string(got.Deleted.Value) != "true" {
 		t.Fatalf("not deleted: %+v", got)
 	}
+
+	// Whoever's edit stopped the delete is a side too, and may keep the row.
+	back := change(l, 0, nil, "false")
+	change(b, back.Seq, map[string]merge.Edit{"f1": edit(`"b3 again"`, t0.Add(5*time.Hour))}, "")
+	stopped := change(a, back.Seq, nil, "true").Conflicts[0]
+	if done, _, err := s.ResolveConflict(ctx, tm.ws, b, stopped.ID, v1.ChooseKept); err != nil || !done.Resolved {
+		t.Fatalf("the one who edited keeps the row: %v %+v", err, done)
+	}
+	got, _, _ = s.Row(ctx, tm.ws, row)
+	change(l, got.Seq, nil, "true")
 
 	// When the change is refused, the conflict stays open and says why.
 	restored := change(l, 0, nil, "false")

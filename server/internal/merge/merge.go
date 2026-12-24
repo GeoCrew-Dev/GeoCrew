@@ -114,12 +114,20 @@ func Apply(row *Row, ch Change, live map[string]bool, seq int64, serverNow time.
 		}
 	}
 
-	editedOthers := false // fields someone else changed since this client's base
+	// The last edit someone else made since this client's base, if any. The
+	// fields one change set share its seq, so the later time is taken, then
+	// the first of the ids: every implementation names the same one.
+	var edited *Field
 	if row != nil {
-		for _, f := range row.Fields {
-			if concurrent(f) {
-				editedOthers = true
-				break
+		names := make([]string, 0, len(row.Fields))
+		for id := range row.Fields {
+			names = append(names, id)
+		}
+		sort.Strings(names)
+		for _, id := range names {
+			f := row.Fields[id]
+			if concurrent(f) && (edited == nil || f.Seq > edited.Seq || f.Seq == edited.Seq && f.At.After(edited.At)) {
+				edited = &f
 			}
 		}
 	}
@@ -133,9 +141,10 @@ func Apply(row *Row, ch Change, live map[string]bool, seq int64, serverNow time.
 		// Not a boolean: ignored here, refused by the request validation.
 	case del == "true":
 		in := Field{Value: json.RawMessage("true"), By: ch.By, At: EditTime(ch.Delete.EditedAt, ch.ClientNow, serverNow), Seq: seq}
-		if editedOthers && !deleted {
+		if edited != nil && !deleted {
 			lost := in
-			conflicts = append(conflicts, Conflict{Kind: KindDeleteRejected, Lost: &lost})
+			kept := Field{Value: json.RawMessage("false"), By: edited.By, At: edited.At, Seq: edited.Seq}
+			conflicts = append(conflicts, Conflict{Kind: KindDeleteRejected, Kept: &kept, Lost: &lost})
 		} else if !deleted {
 			out.Deleted = &in
 		}
@@ -147,8 +156,9 @@ func Apply(row *Row, ch Change, live map[string]bool, seq int64, serverNow time.
 	case deleted && concurrent(*out.Deleted) && len(ch.Set) > 0:
 		lost := *out.Deleted
 		restored := Field{Value: json.RawMessage("false"), By: ch.By, At: serverNow, Seq: seq}
+		kept := restored
 		out.Deleted = &restored
-		conflicts = append(conflicts, Conflict{Kind: KindDeleteOverridden, Lost: &lost})
+		conflicts = append(conflicts, Conflict{Kind: KindDeleteOverridden, Kept: &kept, Lost: &lost})
 	}
 	return out, conflicts
 }

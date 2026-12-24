@@ -193,6 +193,7 @@
         "row": { "fields": { "f1": { "value": "edited", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
         "conflicts": [
           { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
             "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } }
         ]
       }
@@ -214,7 +215,32 @@
         },
         "conflicts": [
           { "kind": "delete_overridden",
+            "kept": { "value": false, "by": "m2", "at": "2026-11-25T12:00:00Z", "seq": 9 },
             "lost": { "value": true, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } }
+        ]
+      }
+    },
+    {
+      "name": "a refused delete names the last edit made since the base: the highest seq, then the later time (6.5)",
+      "row": { "fields": {
+        "f1": { "value": "x", "by": "m1", "at": "2026-11-25T11:20:00Z", "seq": 6 },
+        "f2": { "value": "y", "by": "m3", "at": "2026-11-25T10:50:00Z", "seq": 7 },
+        "geom": { "value": { "type": "Point", "coordinates": [114.0, 30.0] }, "by": "m3", "at": "2026-11-25T11:00:00Z", "seq": 7 }
+      } },
+      "change": {
+        "by": "m2", "base_seq": 5, "client_now": "2026-11-25T12:00:00Z",
+        "delete": { "value": true, "edited_at": "2026-11-25T11:30:00Z" }
+      },
+      "expect": {
+        "row": { "fields": {
+          "f1": { "value": "x", "by": "m1", "at": "2026-11-25T11:20:00Z", "seq": 6 },
+          "f2": { "value": "y", "by": "m3", "at": "2026-11-25T10:50:00Z", "seq": 7 },
+          "geom": { "value": { "type": "Point", "coordinates": [114.0, 30.0] }, "by": "m3", "at": "2026-11-25T11:00:00Z", "seq": 7 }
+        } },
+        "conflicts": [
+          { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m3", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+            "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } }
         ]
       }
     },
@@ -313,6 +339,7 @@
         } },
         "conflicts": [
           { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
             "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 } }
         ]
       }
@@ -344,6 +371,7 @@
             "kept": { "value": "b2", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 },
             "lost": { "value": "b1", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } },
           { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
             "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:40:00Z", "seq": 9 } }
         ]
       }
@@ -532,7 +560,9 @@
       "expect": {
         "row": { "fields": { "f1": { "value": "c", "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 } } },
         "conflicts": [
-          { "kind": "delete_rejected", "lost": { "value": true, "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 } }
+          { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m4", "at": "2026-11-25T11:50:00Z", "seq": 7 },
+            "lost": { "value": true, "by": "m1", "at": "2026-11-25T12:00:00Z", "seq": 9 } }
         ]
       }
     },
@@ -547,7 +577,9 @@
       "expect": {
         "row": { "fields": { "f1": { "value": "x", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 } } },
         "conflicts": [
-          { "kind": "delete_rejected", "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:40:00Z", "seq": 9 } }
+          { "kind": "delete_rejected",
+            "kept": { "value": false, "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 7 },
+            "lost": { "value": true, "by": "m2", "at": "2026-11-25T11:40:00Z", "seq": 9 } }
         ]
       }
     },
@@ -603,7 +635,9 @@
           { "kind": "value", "field": "f1",
             "kept": { "value": "b", "by": "m2", "at": "2026-11-25T11:30:00Z", "seq": 9 },
             "lost": { "value": "a", "by": "m1", "at": "2026-11-25T11:00:00Z", "seq": 6 } },
-          { "kind": "delete_overridden", "lost": { "value": true, "by": "m1", "at": "2026-11-25T11:10:00Z", "seq": 7 } }
+          { "kind": "delete_overridden",
+            "kept": { "value": false, "by": "m2", "at": "2026-11-25T12:00:00Z", "seq": 9 },
+            "lost": { "value": true, "by": "m1", "at": "2026-11-25T11:10:00Z", "seq": 7 } }
         ]
       }
     },
