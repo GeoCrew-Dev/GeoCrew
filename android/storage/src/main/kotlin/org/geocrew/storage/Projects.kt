@@ -557,7 +557,7 @@ private fun readLayers(ds: VectorDataset): List<Project.Layer> {
             val name = it.getValue("table_name")!!
             val srs = (Json.parseToJsonElement(ds.layerInfo(name)).jsonObject["srs"] as? JsonPrimitive)?.contentOrNull
             val id = it.getValue("id")!!
-            Project.Layer(name, id, it["template"], geometry[name], srs, display[id] ?: Project.Display(), made)
+            Project.Layer(name, id, it["template"], geometry[name] ?: NO_SHAPES, srs, display[id] ?: Project.Display(), made)
         }
     val order = LayerTree.drawOrder(treeNodes(layers, readGroups(ds, display))).withIndex().associate { (i, id) -> id to i }
     return layers.sortedBy { order[it.id] ?: Int.MAX_VALUE }
@@ -579,6 +579,9 @@ private fun readGroups(ds: VectorDataset, display: Map<String, Project.Display> 
     }
 }
 
+/** The geometry type of a layer that has none, a table: as VectorDataset.createLayer takes it. */
+const val NO_SHAPES = "NONE"
+
 // What a layer of [geometry] holds, as a part of a vector layer takes it: POINT, LINESTRING or POLYGON (multi types too);
 // null for mixed geometry, which takes every kind.
 internal fun kindOf(geometry: String?): String? = when {
@@ -586,6 +589,7 @@ internal fun kindOf(geometry: String?): String? = when {
     geometry.contains("POLYGON") -> "POLYGON"
     geometry.contains("LINE") -> "LINESTRING"
     geometry.contains("POINT") -> "POINT"
+    geometry == NO_SHAPES -> NO_SHAPES
     else -> null
 }
 
@@ -1869,6 +1873,33 @@ class Project internal constructor(
                     at(i, features.size)
                     val properties = f.properties.filterKeys { it in names }.mapKeys { names.getValue(it.key) }
                     added(f.fid, dataset.add(name, buildJsonObject { put("geometry", f.geometry ?: JsonNull); put("properties", JsonObject(properties)) }.toString()))
+                }
+            }
+        } catch (e: Throwable) {
+            dropHalfMade(name)
+            throw e
+        }
+        layers = readLayers(dataset)
+        putOnTop(name)
+        layers.single { it.name == name }
+    }
+
+    /**
+     * Makes layer [name] without shapes, with [fields] and a feature for each of [rows], of which [values] gives the values
+     * by the field's place; saved at once and not undone, as an import is. One that fails leaves no layer behind.
+     */
+    internal fun <T> addTable(name: String, from: String, fields: List<Field>, rows: List<T>, values: (T) -> Map<Int, JsonElement>): Layer = changes.known {
+        checkNewName(name)
+        // A field called like the layer's own feature id takes a number.
+        val names = freeOfReserved(fields.map { it.name })
+        val called = fields.map { names.getValue(it.name) }
+        addLayer(dataset, name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields.mapIndexed { i, f -> f.copy(name = called[i]) })
+        try {
+            dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
+            dataset.transaction {
+                for ((i, row) in rows.withIndex()) {
+                    LongWork.at(i, rows.size)
+                    dataset.add(name, buildJsonObject { put("geometry", JsonNull); put("properties", JsonObject(values(row).mapKeys { called[it.key] })) }.toString())
                 }
             }
         } catch (e: Throwable) {

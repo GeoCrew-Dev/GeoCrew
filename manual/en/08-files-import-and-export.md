@@ -104,7 +104,7 @@ A Shapefile, KML, GPX or similar file someone gave you can be copied into a proj
 
 Formats you can import: GeoPackage, Shapefile (also inside a zip), GeoJSON, KML, GPX, and other vector formats GDAL can read.
 
-The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` `.geojson` `.geojsonl` `.kml` `.kmz` `.gpx` `.dxf` `.gml` `.tab` `.mif` `.fgb` `.sqlite` `.osm`, FileGDB folders whose names end in `.gdb`, and archives (`.zip` `.7z` `.rar` and so on). `.csv`, `.json` and `.xlsx` count as documents and don't get it; a GeoJSON file named `.json` only needs renaming to `.geojson`. Of the archives, only a `.zip` is read straight from inside. Any other archive says it cannot be read: unzip it first.
+The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` `.geojson` `.geojsonl` `.kml` `.kmz` `.gpx` `.dxf` `.gml` `.tab` `.mif` `.fgb` `.sqlite` `.osm`, FileGDB folders whose names end in `.gdb`, and archives (`.zip` `.7z` `.rar` and so on). Tables (`.csv` `.tsv` `.xlsx` `.dbf`) and GeoJSON files named `.json` get it too. Of the archives, only a `.zip` is read straight from inside. Any other archive says it cannot be read: unzip it first.
 
 Some things to know:
 
@@ -112,7 +112,7 @@ Some things to know:
 - Features, the coordinate system and the fields are copied in together. What comes in is a copy; the original file does not change.
 - Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept. A field called `fid` or `geom` comes in as `fid 2` or `geom 2`, with its values as they were: the layer uses those two names itself.
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
-- A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
+- A table comes in without shapes, see "Importing a table" below. One with only longitude and latitude columns does not become points; for that, turn it into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
 - For a big file, **Importing** comes up, saying **x of y**. Tap **Cancel** and it says **Stopping…**; once it has stopped, none of the layers and photos of this import are left. What was in the project before stays as it was.
 - A failed import leaves nothing behind. When several layers are imported at once and one of them can't come in, none of them do.
 - A KMZ's photos come in with it: pictures shown in a placemark's description, or written in the placemark's extra information, are attached to the matching features, and you see them when you open a feature. Pictures on the web are not downloaded. Paths with `..` in them, or paths pointing elsewhere on the phone, are not taken. When it is done you are told how many photos came and how many were left out. Photos are matched to features by the placemark's name and position; when it isn't clear which one, the photo is left out rather than put on the wrong one.
@@ -168,6 +168,27 @@ One of them couldn't, and then none of them stay, so you are never left with hal
 
 - Importing makes a copy instead of opening the other person's file: that file may be in WeChat or the Downloads folder and can be cleared at any time. Once it is copied into the project, the data goes with the project, and backups, sync and export all treat it the same.
 - A file that does not say its coordinate system always asks, and never guesses for you: with a wrong guess the points land hundreds of kilometres away, or only a hundred metres off and looking fine, which is more dangerous than not importing at all.
+
+## Importing a table (Excel, CSV, DBF)
+
+Assay results, a list of boreholes and other tables without places can be in a project too, kept and synced with its layers.
+
+1. Tap the file in the file manager, then **Import into “project name”**. When an Excel file has several sheets, tick the ones you want and tap **Import**; hidden sheets aren't listed.
+2. When it is done you are told how many rows came in.
+3. On the layers page the table has a table icon, with its number of rows. Tap its name to open the attribute table. Looking, changing, filtering, calculating fields and exporting work as for any layer.
+4. To add a row, tap **Add a row** at the top right of the attribute table, then tap its cells to fill them in.
+
+To bring a table's values to a layer, use **Analysis** → **Overlay** → **Join by field**: pick the sample points and their sample number, then the table and its sample number. The result is a new layer; it does not follow later changes to the table.
+
+Some things to know:
+
+- The first row names the columns. A title or an author above it is skipped. A column without a name is called by its number; a name used twice gets a number added.
+- A column that holds only numbers becomes a number field. Names like `007`, phone numbers and `12.10` stay text, with every digit. A column of dates becomes a date field; dates with a time of day stay text.
+- CSVs saved by Excel in Chinese are in GBK; they are recognised and read properly.
+- Older `.xls` files and Excel files with a password can't be read, and you are told what to do. Of a formula, its result comes in; of merged cells, only the first has the value.
+- 100,000 rows at most, and files up to 40 MB.
+
+A table isn't on the map, so on the layers page it has no switch, **Style** or **Zoom to layer**. It can be exported as CSV, Excel and GeoPackage.
 
 ## Adding a raster
 
@@ -307,7 +328,7 @@ KML, GPX, zipped Shapefiles and GeoTIFFs someone sends you in WeChat can be hand
 
 Some things to know:
 
-- What can be handed to GeoCrew: KML, KMZ, GPX, GeoJSON, GeoPackage, zip archives, GeoTIFF, DXF, CSV, and files whose type the other app can't tell (often the case for `.shp` and `.gpkg`). Photos and documents are not among them. A CSV can be received, but it then has no **Import into** in the file manager (as said under "Importing vector data"); a GeoJSON that arrives named `.json` needs renaming to `.geojson` before importing.
+- What can be handed to GeoCrew: KML, KMZ, GPX, GeoJSON, GeoPackage, zip archives, GeoTIFF, DXF, CSV, and files whose type the other app can't tell (often the case for `.shp` and `.gpkg`). Photos and documents are not among them. Nor are Excel files: save one on the phone, then find it in the file manager and import it.
 - The file is copied over; the original stays as it is. It goes into `导入/` because GIS files are read by their path, and the other app only gives a temporary address.
 - If `导入/` already has a file of the same name, the whole batch gets a number added to its names, for example `路线 (2).shp`, `路线 (2).dbf`, so a Shapefile's files still match.
 - When some files can't be read (the other app already deleted them, or won't let GeoCrew read them), the message says **n files could not be read**.

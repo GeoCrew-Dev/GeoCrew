@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.storage.ExportFormat
+import org.geocrew.storage.NO_SHAPES
 
 /** A format's name in the list. */
 private fun labelOf(format: ExportFormat): Int = when (format) {
@@ -90,7 +91,7 @@ fun ExportSheet(
     filtered: Boolean = false,
 ) {
     val kind = geometry?.uppercase().orEmpty()
-    val formats = ExportFormat.entries.filter { it != ExportFormat.GPX || wholeProject || "POINT" in kind || "LINE" in kind || kind == "GEOMETRY" }
+    val formats = ExportFormat.entries.filter { if (geometry == NO_SHAPES) it in OF_ROWS else it != ExportFormat.GPX || wholeProject || "POINT" in kind || "LINE" in kind || kind == "GEOMETRY" }
     var inView by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -132,3 +133,6 @@ fun ExportSheet(
         }
     }
 }
+
+// What a table without shapes can be written as: a map format would be empty.
+private val OF_ROWS = setOf(ExportFormat.CSV, ExportFormat.XLSX, ExportFormat.GPKG)

@@ -75,6 +75,7 @@ import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LineKind
 import org.geocrew.core.style.PointShape
+import org.geocrew.storage.NO_SHAPES
 
 /**
  * One operation in a row's ⋮ menu (ADR 0017): its name and icon, whether it
@@ -130,7 +131,7 @@ fun LayerRow(
     title: String,
     detail: String?,
     visible: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     swatch: @Composable () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -169,7 +170,7 @@ fun LayerRow(
                 )
             }
         }
-        VisibilityButton(visible, onToggle)
+        if (onToggle != null) VisibilityButton(visible, onToggle)
         if (more != null) more() else Spacer(Modifier.width(48.dp))
     }
 }
@@ -388,6 +389,7 @@ fun LayerPropertiesDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val kind = when {
                     geometry == null -> "—"
+                    geometry == NO_SHAPES -> stringResource(R.string.layer_kind_table)
                     else -> LayerKind.of(geometry)?.let { stringResource(it.label) } ?: stringResource(R.string.layer_kind_mixed)
                 }
                 Property(stringResource(R.string.layer_property_kind), kind)

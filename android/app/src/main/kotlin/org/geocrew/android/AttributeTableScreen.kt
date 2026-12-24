@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Calculate
@@ -90,6 +91,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.Numbers
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
 
 /**
@@ -287,6 +289,13 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         return outcome is Outcome.Done
     }
 
+    // A row with nothing in it, to be filled in here.
+    fun addRow() = scope.launch {
+        if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
+        if (layerEditing && act(Editing.ADD, buildJsonObject { put("layer", layer) })) changing = true
+        loads++
+    }
+
     // A value changes as in the feature's form: the layer starts being edited first, the QGIS way. Then the table reads it again.
     fun change(fid: Long, field: FormField, text: String) = scope.launch {
         // Noted at once, so a second change before the table is read again does not start it twice.
@@ -401,6 +410,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     title = { Text(layer, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
+                        // A table's rows are added here: there is no place on the map to add one at.
+                        if (geometry == NO_SHAPES && rows != null && query == null) IconButton(onClick = ::addRow) { Icon(Icons.Rounded.Add, stringResource(R.string.table_add_row)) }
                         if (changing || acted) {
                             IconButton(onClick = { step(ActionRegistry.UNDO) }, enabled = history.first) {
                                 Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))

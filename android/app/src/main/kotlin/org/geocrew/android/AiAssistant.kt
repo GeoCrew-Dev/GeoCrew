@@ -544,6 +544,7 @@ internal val ACTION_LABELS = mapOf(
     MapActions.TRACK_FINISH to R.string.ai_action_track_finish,
     "layer.field.calculate" to R.string.ai_action_calculate,
     "layer.look" to R.string.ai_action_layer_look,
+    "layer.tables" to R.string.ai_action_layer_tables,
     "layer.style.copy" to R.string.ai_action_style_copy,
     "layer.style.save" to R.string.ai_action_style_save,
     "layer.style.use" to R.string.ai_action_style_use,

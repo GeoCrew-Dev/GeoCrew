@@ -16,6 +16,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.files.Tables
 import org.geocrew.core.files.ZipReader
 import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Datums
@@ -41,6 +42,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 "Copies the layers of the vector file at [path] (GeoPackage, Shapefile or a zip of one, GeoJSON, KML, GPX, CSV with " +
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
+                    "The sheets of an Excel workbook (.xlsx), a DBF and a CSV without shapes come in as layers without shapes, for layer.tables' names; the first full row names the fields. " +
                     "Fields GeoCrew cannot edit stay behind. A layer that does not say its CRS is refused, unless [srs] says which all of those are in, or [places] of one by its name, " +
                     "with swapped when the file has northings (or latitudes) first; layer.look tells which it may be, but ask the user, for the datum cannot be told. Neither is used for a layer that says its CRS. off_map counts features whose place is nowhere on the earth, as when the file says the wrong CRS. A KMZ's pictures, shown in a placemark's " +
                     "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. A description that is a web page (a table, as Google Earth shows it) comes in as text, a line for each row. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
@@ -59,6 +61,11 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 }
                 if (!file.exists()) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
                 val project = workspace.current ?: return ActionResult.Failed(NO_PROJECT, "no project is open")
+                try {
+                    if (isTable(file)) return importTables(file, params, project)
+                } catch (e: Tables.Unreadable) {
+                    return tableProblem(file, e)
+                }
                 val read = try {
                     if (KmzPhotos.isKmz(file) && !KmzPhotos.holdsKml(file)) return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no KML")
                     probe(file)
@@ -74,6 +81,28 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 } catch (e: IOException) {
                     ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
                 }
+            }
+
+            // The tables of [file], those named or all, each a layer without shapes; all of them or none.
+            private fun importTables(file: File, params: JsonObject, project: Project): ActionResult {
+                val found = tablesIn(file)
+                val wanted = (params["layers"] as? JsonArray)?.map { it.jsonPrimitive.content }
+                val unknown = wanted.orEmpty() - found.map { it.name }.toSet()
+                if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no table ${unknown.joinToString()}")
+                val made = ArrayList<String>()
+                try {
+                    for (table in found) {
+                        if (wanted != null && table.name !in wanted) continue
+                        val name = project.freeLayerName(if (found.size == 1) file.nameWithoutExtension else table.name)
+                        project.importTable(table, name, if (found.size == 1) file.name else "${file.name}: ${table.name}")
+                        made += name
+                    }
+                    LongWork.last()
+                } catch (e: Throwable) {
+                    runCatching { project.takeBack(made) }.onFailure(e::addSuppressed)
+                    throw e
+                }
+                return ActionResult.Done(JsonObject(workspace.about() + mapOf(ROWS to JsonPrimitive(found.filter { wanted == null || it.name in wanted }.sumOf { it.rows.size }))))
             }
 
             // What the user says of [layer], which does not say its CRS: the CRS, and whether its coordinates are the other way round.
@@ -235,6 +264,46 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 }
             }
         },
+        object : Action {
+            override val spec = ActionSpec(
+                TABLES, "Look at the tables in a file",
+                "The tables that layer.import would make layers without shapes of, from the Excel workbook (.xlsx), CSV or DBF at [path]: each one's name, how many rows (features) and columns. " +
+                    "None for a file that is not read so: a CSV with shapes in it, or any other, is what file.probe says.",
+                TABLES_PARAMS, Risk.VIEW, Stability.PREVIEW,
+                examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/GeoCrew/导入/化验结果.xlsx"}""").jsonObject),
+            )
+
+            override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+                val file = File((params["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()).canonicalFile
+                if (caller != Caller.USER && !within(file, geocrew.canonicalFile)) return ActionResult.Failed(OUTSIDE, "${file.path} is outside ${geocrew.path}")
+                if (!file.isFile) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
+                return try {
+                    ActionResult.Done(JsonObject(mapOf("tables" to JsonArray(if (isTable(file)) tablesIn(file).map(::aboutTable) else emptyList()))))
+                } catch (e: Tables.Unreadable) {
+                    tableProblem(file, e)
+                } catch (e: IOException) {
+                    ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
+                }
+            }
+        },
+    )
+
+    // Whether [file] is read as tables: Excel, DBF, and a CSV whose rows have no shapes in them, as GDAL would find them.
+    private suspend fun isTable(file: File): Boolean {
+        if (!Tables.reads(file.name)) return false
+        if (file.extension.lowercase() !in setOf("csv", "tsv")) return true
+        val layers = (runCatching { probe(file) }.getOrNull()?.get("layers") as? JsonArray).orEmpty()
+        return layers.none { l -> ((l as? JsonObject)?.get("geometry") as? JsonPrimitive)?.contentOrNull.let { it != null && it != "None" } }
+    }
+
+    private fun tableProblem(file: File, e: Tables.Unreadable) = ActionResult.Failed(
+        when (e.problem) {
+            Tables.Problem.NOT_TABLE -> NOT_TABLE
+            Tables.Problem.TOO_BIG -> TABLE_TOO_BIG
+            Tables.Problem.OLD_EXCEL -> OLD_EXCEL
+            Tables.Problem.LOCKED -> LOCKED
+        },
+        "${file.name} gives no table: ${e.problem.name.lowercase()}",
     )
 
     // A KMZ being imported: open, with its KMLs taken out, and the folder they and its pictures are unpacked in.
@@ -245,6 +314,16 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
     companion object {
         const val IMPORT = "layer.import"
         const val LOOK = "layer.look"
+        const val TABLES = "layer.tables"
+
+        /** Failure codes for a file of tables: none in it, too big for a phone, Excel's older .xls, one with a password. */
+        const val NOT_TABLE = "not_table"
+        const val TABLE_TOO_BIG = "table_too_big"
+        const val OLD_EXCEL = "old_excel"
+        const val LOCKED = "locked"
+
+        /** In the result, when tables came in: how many rows. */
+        const val ROWS = "rows"
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), and what is wrong with the file. */
         const val NO_PROJECT = "no_project"
@@ -285,6 +364,10 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     "srs": {"type": "string"},
                     "places": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["srs"],
                         "properties": {"srs": {"type": "string"}, "swapped": {"type": "boolean"}}}}}}""",
+        ).jsonObject
+
+        private val TABLES_PARAMS = Json.parseToJsonElement(
+            """{"type": "object", "additionalProperties": false, "required": ["path"], "properties": {"path": {"type": "string"}}}""",
         ).jsonObject
 
         private val LOOK_PARAMS = Json.parseToJsonElement(

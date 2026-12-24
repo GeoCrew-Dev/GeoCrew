@@ -242,4 +242,20 @@
     <string name="half_other_layer">Put into another layer</string>
     <string name="half_pick_layer">Into which layer</string>
     <string name="half_homeless">These fields were renamed or deleted, so what you wrote in them has no place. Copy it into another field if you want it:</string>
+    <!-- Tables without shapes -->
+    <string name="layer_kind_table">Table (no shapes)</string>
+    <plurals name="rows_count">
+        <item quantity="one">%1$d row</item>
+        <item quantity="other">%1$d rows</item>
+    </plurals>
+    <plurals name="import_rows">
+        <item quantity="one">%1$d row in all. Tap its name on the layers page to see it.</item>
+        <item quantity="other">%1$d rows in all. Tap its name on the layers page to see them.</item>
+    </plurals>
+    <string name="ai_action_layer_tables">Look at the tables in a file</string>
+    <string name="table_add_row">Add a row</string>
+    <string name="table_none">No table was found in this file. It needs a row of column names and at least one row of values under it.</string>
+    <string name="table_too_big">This table is too big for a phone: %1$d rows at most. Split it on a computer first.</string>
+    <string name="table_old_excel">This is an older Excel file (.xls), which can\'t be read. Save it as .xlsx in Excel or WPS.</string>
+    <string name="table_locked">This Excel file has a password. Save a copy without one first.</string>
 </resources>

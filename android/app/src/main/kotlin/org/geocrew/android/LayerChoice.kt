@@ -50,6 +50,7 @@ import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.style.PointShape
 import org.geocrew.storage.Crs
+import org.geocrew.storage.NO_SHAPES
 
 /** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, its geometry type and its points' shape. */
 data class MapLayer(val name: String, val id: String, val color: Color, val count: Int, val visible: Boolean = true, val geometry: String? = "POINT", val shape: PointShape = PointShape.CIRCLE)
@@ -281,8 +282,8 @@ enum class LayerKind(val template: String, val label: Int, val geometry: String,
     POLYGON("field-polygon", R.string.layer_kind_polygon, "POLYGON", R.string.add_part_polygon),
     ;
 
-    /** Whether a layer of [geometry] takes this kind: its own, or any kind for a layer of mixed geometry (GEOMETRY). */
-    fun takenBy(geometry: String?): Boolean = of(geometry).let { it == null || it == this }
+    /** Whether a layer of [geometry] takes this kind: its own, none for a table, or any kind for a layer of mixed geometry (GEOMETRY). */
+    fun takenBy(geometry: String?): Boolean = geometry != NO_SHAPES && of(geometry).let { it == null || it == this }
 
     companion object {
         /** The kind a layer of [geometry] holds (multi types too); null for mixed geometry, which takes any. */

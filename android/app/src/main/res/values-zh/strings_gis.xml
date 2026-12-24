@@ -231,4 +231,18 @@
     <string name="half_other_layer">放到别的图层</string>
     <string name="half_pick_layer">放到哪个图层</string>
     <string name="half_homeless">这些字段改了名或者删了，上次写在里面的字放不回去。要的话，复制到别的字段里：</string>
+    <!-- 没有图形的表 -->
+    <string name="layer_kind_table">表格（没有图形）</string>
+    <plurals name="rows_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <plurals name="import_rows">
+        <item quantity="other">一共 %1$d 行，在图层页里点它的名字就能看。</item>
+    </plurals>
+    <string name="ai_action_layer_tables">看文件里有哪些表</string>
+    <string name="table_add_row">加一行</string>
+    <string name="table_none">这个文件里没有找到表格：要有一行列名，下面至少有一行数据。</string>
+    <string name="table_too_big">这个表太大，手机装不下：最多 %1$d 行。请先在电脑上拆开。</string>
+    <string name="table_old_excel">这是老格式的 Excel 文件（.xls），读不了。请用 Excel 或 WPS 另存为 .xlsx。</string>
+    <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
 </resources>

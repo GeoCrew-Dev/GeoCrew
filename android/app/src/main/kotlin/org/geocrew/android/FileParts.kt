@@ -112,6 +112,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.ImportActions
+import org.geocrew.storage.MOST_ROWS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Workspace
 
@@ -145,6 +146,8 @@ internal class FileTexts(
     val tooLarge: String,
     val packing: String,
     val changed: String,
+    /** What is wrong with a file of tables, by layer.import's code. */
+    val tables: Map<String, String>,
 ) {
     fun of(outcome: Outcome): String = when (outcome) {
         is Outcome.Failed -> when (outcome.code) {
@@ -161,11 +164,20 @@ internal class FileTexts(
             ImportActions.ONLY_LINKS -> onlyLinks
             RasterActions.NO_CRS -> noCrs
             RasterActions.UNREADABLE -> unreadable
+            in tables -> tables.getValue(outcome.code)
             else -> failed.of(outcome)
         }
         else -> failed.of(outcome)
     }
 }
+
+@Composable
+internal fun tableFailures(): Map<String, String> = mapOf(
+    ImportActions.NOT_TABLE to stringResource(R.string.table_none),
+    ImportActions.TABLE_TOO_BIG to stringResource(R.string.table_too_big, MOST_ROWS),
+    ImportActions.OLD_EXCEL to stringResource(R.string.table_old_excel),
+    ImportActions.LOCKED to stringResource(R.string.table_locked),
+)
 
 /**
  * While [work] zips, unzips or imports: [title] says which, with which of
@@ -470,6 +482,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         "Point" -> stringResource(R.string.layer_kind_point)
                         "LineString" -> stringResource(R.string.layer_kind_line)
                         "Polygon" -> stringResource(R.string.layer_kind_polygon)
+                        "None" -> stringResource(R.string.layer_kind_table)
                         else -> null
                     }
                     Row(
@@ -480,7 +493,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(name, style = MaterialTheme.typography.bodyLarge)
-                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.import_place_later) else null).joinToString(" · ")
+                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(if ("columns" in layer) R.plurals.rows_count else R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.import_place_later) else null).joinToString(" · ")
                             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

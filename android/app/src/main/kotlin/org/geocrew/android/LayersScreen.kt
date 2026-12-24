@@ -126,6 +126,7 @@ import org.geocrew.core.style.valuesFound
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.MAX_BREAKS
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -224,6 +225,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
 fun countOf(geometry: String?): Int = when {
     geometry?.contains("LINE") == true -> R.plurals.lines_count
     geometry?.contains("POLYGON") == true -> R.plurals.areas_count
+    geometry == NO_SHAPES -> R.plurals.rows_count
     else -> R.plurals.points_count
 }
 
@@ -505,7 +507,9 @@ fun LayersScreen(
     // A layer's row, opening to its legend and opacity: [at] its place among the [siblings] beside it, at the top or in group
     // [into], set in by [indent]; faded when its group is hidden. One item, so that it drags as one.
     fun androidx.compose.foundation.lazy.LazyListScope.layerRows(layer: LayerInfo, siblings: Int, at: Int, into: String?, indent: Dp, groupShown: Boolean) {
-        val expanded = open[layer.name] == true
+        // A table has nothing of its own on the map: no switch, no legend, and a tap opens its rows.
+        val table = layer.geometry == NO_SHAPES
+        val expanded = open[layer.name] == true && !table
         val key = layerKey(layer.name)
         item(key = key) {
             Column(reorderable(reorder, key)) {
@@ -521,9 +525,9 @@ fun LayersScreen(
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
                     ).joinToString(" · "),
                     visible = layer.visible,
-                    onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
-                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
-                    onClick = { open[layer.name] = !expanded },
+                    onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) }.takeIf { !table },
+                    swatch = { if (table) Icon(Icons.Rounded.TableChart, null) else LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
+                    onClick = { if (table) onTable(layer.name) else open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
                     indent = indent,
                     handle = { DragHandle(reorder, key) },
@@ -534,16 +538,16 @@ fun LayersScreen(
                             put("index", index)
                         }
                         MoreMenu(
-                            listOf(
-                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) },
+                            listOfNotNull(
+                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) }.takeIf { !table },
                                 MoreItem(R.string.attribute_table, Icons.Rounded.TableChart) { onTable(layer.name) },
                             ) + listOfNotNull(
                                 // Points along a line with their heights, as the profile tool makes them.
                                 MoreItem(R.string.profile_show, Icons.AutoMirrored.Rounded.ShowChart) { onProfile(layer.name) }
                                     .takeIf { layer.point && profileFields(layer.fields) != null },
-                            ) + listOf(
-                                MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
-                                MoreItem(R.string.style_use, Icons.Rounded.FormatPaint) { reusing = layer },
+                            ) + listOfNotNull(
+                                MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer }.takeIf { !table },
+                                MoreItem(R.string.style_use, Icons.Rounded.FormatPaint) { reusing = layer }.takeIf { !table },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
                                 MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = !layer.tooBig) { calculating = layer },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
@@ -552,7 +556,7 @@ fun LayersScreen(
                                     display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", "") })
                                 }.takeIf { layer.filter != null },
                                 MoreItem(R.string.extract_filtered, Icons.Rounded.LibraryAdd) { extracting = layer }.takeIf { layer.filter != null },
-                            ) + listOf(
+                            ) + listOfNotNull(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
                                 MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = Grouping(key, layer.name, layer.group) },
@@ -561,7 +565,7 @@ fun LayersScreen(
                                         graph.settings.setSnapsTo(id, layer.id, layer.id in unsnapped)
                                         unsnapped = graph.settings.unsnapped(id)
                                     }
-                                },
+                                }.takeIf { !table },
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },

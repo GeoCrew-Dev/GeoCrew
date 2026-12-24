@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.project.Templates
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
 import org.maplibre.android.geometry.LatLng
 
@@ -81,7 +82,8 @@ internal class MapAdding(
         return drawables.mapNotNull { layer ->
             val group = groupOf[layer.name]?.let { vectors[it] }
             if (group == null) {
-                if (!layer.visible) return@mapNotNull null
+                // A table takes rows, not places.
+                if (!layer.visible || layer.geometry == NO_SHAPES) return@mapNotNull null
                 return@mapNotNull AddEntry(layer.name, layer.color, layer.count.takeIf { kind.takenBy(layer.geometry) }, layer.name)
             }
             val id = group.text("id") ?: return@mapNotNull null

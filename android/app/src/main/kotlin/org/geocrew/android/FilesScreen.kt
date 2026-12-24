@@ -82,6 +82,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.files.Tables
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
@@ -153,6 +154,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         tooLarge = stringResource(R.string.files_unzip_too_large),
         packing = stringResource(R.string.files_packing),
         changed = stringResource(R.string.files_changed),
+        tables = tableFailures(),
     )
     val addedText = stringResource(R.string.files_added_to)
     val importedText = stringResource(R.string.files_imported_to)
@@ -285,6 +287,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         // The photos and files that came with a GeoPackage's features. From a KMZ: the photos that came with the points and those that could not, and its links to other KMLs not followed.
         fun count(key: String) = ((outcome.output as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
         val more = listOf(
+            R.plurals.import_rows to count(ImportActions.ROWS),
             R.plurals.import_off_map to count(ImportActions.OFF_MAP),
             R.plurals.import_rough to count(ImportActions.ROUGH),
             R.plurals.import_beijing_torn to count(ImportActions.BEIJING_TORN),
@@ -326,6 +329,17 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     // of it too) is imported as layers of its own (ADR 0002), read in the probe's own process and picked from when several.
     suspend fun addFile(entry: FileEntry, into: String) {
         if (entry.kind == "raster") return finish(into, graph.invoke(RasterActions.ADD, buildJsonObject { put("path", entry.path) }), addedText)
+        // Excel, CSV and DBF come in as tables, sheets picked from when there are several; a CSV with shapes in it as any other file does.
+        if (Tables.reads(entry.name)) {
+            val looked = graph.invoke(ImportActions.TABLES, buildJsonObject { put("path", entry.path) })
+            if (looked !is Outcome.Done) return finish(into, looked, importedText)
+            val tables = (looked.output.jsonObject["tables"] as? JsonArray).orEmpty().map { it.jsonObject }
+            if (tables.size == 1) return importFile(entry.path, into)
+            if (tables.isNotEmpty()) {
+                importing = entry.path to tables
+                return
+            }
+        }
         val read = graph.invoke(FileActions.PROBE, buildJsonObject { put("path", entry.path) })
         val layers = ((read as? Outcome.Done)?.output?.jsonObject?.get("layers") as? JsonArray)?.map { it.jsonObject }
             // A table without geometry, like QGIS's styles in a GeoPackage, is no layer to pick.
@@ -593,11 +607,11 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             // Into the open project; with none open (the file manager opened at home), into one picked first.
             addLabel = when {
-                // A CSV with geometry or a GeoJSON named .json counts as a document by its name, yet may import; reading it first
+                // A table or a GeoJSON named .json counts as a document by its name, yet may import; reading it first
                 // tells. A folder named so does not.
                 entry.folder -> null
                 entry.kind != "raster" && entry.kind != "vector" && entry.kind != "archive" &&
-                    entry.name.substringAfterLast('.').lowercase() !in setOf("csv", "json") -> null
+                    entry.name.substringAfterLast('.').lowercase() != "json" && !Tables.reads(entry.name) -> null
                 project != null -> stringResource(if (entry.kind == "raster") R.string.files_add_to else R.string.files_import_to, project.orEmpty())
                 else -> stringResource(if (entry.kind == "raster") R.string.files_add_to_project else R.string.files_import_to_project)
             },
