@@ -36,6 +36,7 @@ internal fun FeatureSheets(
     project: String,
     onGuide: (Guide) -> Unit,
     onTask: (TaskPlace) -> Unit,
+    reviews: ReviewDesk,
 ) {
     val scope = rememberCoroutineScope()
     val existing = data.layers.mapNotNull { it.text("name") }
@@ -116,7 +117,7 @@ internal fun FeatureSheets(
             startKind = graph.settings.addKind,
         )
     }
-    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide, onTask)
+    FeatureForms(graph, data, team, adding, draw, form, edits, adds, formCrs, locate, project, onGuide, onTask, reviews)
     form.wayTo?.let { guide ->
         WayDialog(
             guide,
@@ -153,6 +154,7 @@ private fun FeatureForms(
     project: String,
     onGuide: (Guide) -> Unit,
     onTask: (TaskPlace) -> Unit,
+    reviews: ReviewDesk,
 ) {
     val context = LocalContext.current
     val syncFailures = syncTexts()
@@ -252,6 +254,7 @@ private fun FeatureForms(
                 } else {
                     null
                 },
+                above = if (team.linked) { { ReviewOfFeature(reviews, layer, fid) } } else null,
                 onWay = coordinatesOf(feature)?.let { (longitude, latitude) ->
                     {
                         form.selected = null

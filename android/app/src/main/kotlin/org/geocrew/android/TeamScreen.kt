@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +82,7 @@ fun TeamScreen(
     onConflicts: () -> Unit,
     onRejected: () -> Unit,
     onTasks: () -> Unit,
+    onReviews: () -> Unit,
     // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
     onGone: () -> Unit,
 ) {
@@ -368,6 +370,15 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.Checklist, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onTasks),
+                    )
+                }
+                // Which features passed the team's review (protocol v1 15).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.review_title)) },
+                        leadingContent = { Icon(Icons.Rounded.Verified, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onReviews),
                     )
                 }
                 // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.

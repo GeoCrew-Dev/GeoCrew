@@ -172,6 +172,8 @@ fun FeatureForm(
     onShare: (() -> Unit)? = null,
     // For those who may give tasks: one for it.
     onTask: (() -> Unit)? = null,
+    // What stands above the fields: where a feature under the team's review stands.
+    above: (@Composable () -> Unit)? = null,
     crs: FormCrs? = null,
     locate: (suspend () -> Fix?)? = null,
     area: Boolean? = null,
@@ -359,6 +361,7 @@ fun FeatureForm(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    above?.invoke()
                     if (start != null) {
                         // The header and "my position" on one line, the button's text ending where the fields end.
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
