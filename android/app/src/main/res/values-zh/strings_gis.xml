@@ -119,4 +119,24 @@
     <string name="calculate_not_date">不是日期，要写成 2026-12-24 这样</string>
     <string name="calculate_not_yes_no">这个字段只收 1（是）和 0（否）</string>
     <string name="ai_action_calculate">计算字段</string>
+    <string name="style_line">线型</string>
+    <string name="line_solid">实线</string>
+    <string name="line_dash">虚线</string>
+    <string name="line_dot">点线</string>
+    <string name="line_dash_dot">点划线</string>
+    <string name="style_stroke">轮廓颜色</string>
+    <string name="color_usual">默认</string>
+    <string name="color_none">不要</string>
+    <string name="color_own">自己选</string>
+    <string name="look_of">“%1$s”的大小和样子</string>
+    <string name="look_hint">没改的和图层一样，图层变了跟着变。</string>
+    <string name="look_plain">和图层一样</string>
+    <string name="style_label_field">一个字段</string>
+    <string name="style_label_words">用表达式拼</string>
+    <string name="style_label_which">标注的字段</string>
+    <string name="style_label_expression">标注的内容（SQL）</string>
+    <string name="style_label_words_hint">用 || 把几段连起来，例如 \"点号\" || \' \' || \"岩性\"。只要有一段是空的，整个就不标；可以写 ifnull(\"岩性\", \'\')。</string>
+    <string name="style_label_halo">文字描边</string>
+    <string name="style_label_right">向右移 %1$d</string>
+    <string name="style_label_down">向下移 %1$d</string>
 </resources>

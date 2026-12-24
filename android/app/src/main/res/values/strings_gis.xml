@@ -126,4 +126,24 @@
     <string name="calculate_not_date">not a date: write it as 2026-12-24</string>
     <string name="calculate_not_yes_no">this field takes only 1 (yes) and 0 (no)</string>
     <string name="ai_action_calculate">Calculate field</string>
+    <string name="style_line">Line</string>
+    <string name="line_solid">Solid</string>
+    <string name="line_dash">Dashed</string>
+    <string name="line_dot">Dotted</string>
+    <string name="line_dash_dot">Dash-dot</string>
+    <string name="style_stroke">Outline colour</string>
+    <string name="color_usual">Usual</string>
+    <string name="color_none">None</string>
+    <string name="color_own">Pick one</string>
+    <string name="look_of">Size and look of “%1$s”</string>
+    <string name="look_hint">What you leave alone is as the layer has it, and changes with it.</string>
+    <string name="look_plain">As the layer</string>
+    <string name="style_label_field">One field</string>
+    <string name="style_label_words">An expression</string>
+    <string name="style_label_which">Field to label by</string>
+    <string name="style_label_expression">What labels say (SQL)</string>
+    <string name="style_label_words_hint">Join pieces with ||, such as \"Name\" || \' \' || \"Rock\". When one piece is empty there is no label at all; ifnull(\"Rock\", \'\') gets round that.</string>
+    <string name="style_label_halo">Colour round the letters</string>
+    <string name="style_label_right">Moved right by %1$d</string>
+    <string name="style_label_down">Moved down by %1$d</string>
 </resources>

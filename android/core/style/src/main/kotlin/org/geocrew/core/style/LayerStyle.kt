@@ -18,12 +18,6 @@ import org.geocrew.core.project.Filters
 /** One value of a categorized style's field, the colour it is drawn in, and what else it does not share with its layer. */
 data class StyleClass(val value: String, val color: StyleColor, val scale: Float? = null, val look: Look = Look.PLAIN)
 
-/** The sizes a class can take, as times the layer's own size or width: null for the layer's. */
-val CLASS_SCALES: List<Float?> = listOf(null, 0.6f, 1.5f, 2f)
-
-/** The class size after [scale] in [CLASS_SCALES], round to the first; one not listed goes back to the first too. */
-fun nextScale(scale: Float?): Float? = CLASS_SCALES[(CLASS_SCALES.indexOf(scale) + 1) % CLASS_SCALES.size]
-
 /** One range of a graduated style's field, from [from] up to [to] (the last range takes [to] too), its colour and its own [look]. */
 data class StyleRange(val from: Double, val to: Double, val color: StyleColor, val look: Look = Look.PLAIN)
 
@@ -126,6 +120,9 @@ data class LayerStyle(
         val times = scale ?: 1f
         return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke)
     }
+
+    /** What a class, a range or a rule in [color], [scale] times its layer's size, with [look] of its own, is drawn in. */
+    fun drawnAs(color: StyleColor, scale: Float?, look: Look): Drawn = drawn(Triple(color, scale, look))
 
     /** What a feature with [properties], by rule [rule] ([ruleOf]), is drawn in: its class, range or rule says where it has something of its own, its layer the rest. */
     fun drawnFor(properties: JsonObject?, rule: Int? = null): Drawn = drawn(partFor(properties, rule))

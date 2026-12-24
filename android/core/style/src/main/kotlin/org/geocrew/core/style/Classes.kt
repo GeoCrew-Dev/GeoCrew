@@ -1,7 +1,5 @@
 package org.geocrew.core.style
 
-import java.util.Locale
-import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -55,9 +53,3 @@ fun valuesLeftOut(found: ValuesFound, classes: List<StyleClass>): Int {
 
 // The palette in an order that puts unlike colours next to each other, for classes; no white or black.
 private val CLASS_COLORS = listOf(5, 0, 9, 14, 2, 7, 12, 16, 3, 10, 1, 13, 6, 18, 4, 11, 15, 8, 17).map { PALETTE[it] }
-
-/** A class's size as its row shows it: "×1" for the layer's own, "×1.5" for half as big again. */
-fun scaleText(scale: Float?): String {
-    val s = scale ?: 1f
-    return "×" + if (s == s.roundToInt().toFloat()) s.roundToInt().toString() else String.format(Locale.ROOT, "%.2f", s).trimEnd('0')
-}

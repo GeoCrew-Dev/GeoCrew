@@ -112,17 +112,6 @@ class LayerStyleTest {
     }
 
     @Test
-    fun theClassSizeGoesRoundItsChoices() {
-        // The first choice is null (the layer's own), so the round is walked by hand.
-        val round = mutableListOf(CLASS_SCALES.first())
-        repeat(CLASS_SCALES.size - 1) { round += nextScale(round.last()) }
-        assertEquals(CLASS_SCALES, round)
-        assertEquals(CLASS_SCALES.first(), nextScale(CLASS_SCALES.last()))
-        assertEquals(CLASS_SCALES.first(), nextScale(3.3f), "one not listed starts over")
-        assertEquals(listOf("×1", "×0.6", "×1.5", "×2"), CLASS_SCALES.map(::scaleText))
-    }
-
-    @Test
     fun anAttitudeSymbolIsSavedOnlyWhenOnAndReadBack() {
         assertEquals(null, LayerStyle(StyleColor(0xFF757575)).json()["attitude"], "off by default, and left out")
         val on = LayerStyle(StyleColor(0xFF757575), attitude = true).json()

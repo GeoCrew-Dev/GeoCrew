@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -71,7 +72,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.style.BreakMethod
 import org.geocrew.core.style.DEFAULT_RANGES
+import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.Look
 import org.geocrew.core.style.MAX_CLASSES
 import org.geocrew.core.style.MAX_RANGES
 import org.geocrew.core.style.MAX_RULES
@@ -89,13 +92,11 @@ import org.geocrew.core.style.classesFor
 import org.geocrew.core.style.labelOf
 import org.geocrew.core.style.manualRanges
 import org.geocrew.core.style.nextRuleColor
-import org.geocrew.core.style.nextScale
 import org.geocrew.core.style.presetRamp
 import org.geocrew.core.style.rampOf
 import org.geocrew.core.style.rangesFor
 import org.geocrew.core.style.recolored
 import org.geocrew.core.style.ruleBroken
-import org.geocrew.core.style.scaleText
 import org.geocrew.core.style.valuesLeftOut
 
 /** What the legend and the style dialog call [rule]. */
@@ -190,6 +191,14 @@ fun StyleDialog(
     var labelZoom by remember { mutableIntStateOf(MapLabels.zoomClass(style.labelZoom)) }
     var from by remember { mutableIntStateOf(MapLabels.zoomClass(style.zoom)) }
     var shape by remember { mutableStateOf(style.shape) }
+    var line by remember { mutableStateOf(style.line) }
+    var stroke by remember { mutableStateOf(style.stroke) }
+    // The expression that words the labels; null for a field's values.
+    var words by remember { mutableStateOf(style.labelExpr) }
+    var halo by remember { mutableStateOf(style.labelHalo) }
+    var offset by remember { mutableStateOf(style.labelOffset) }
+    // The class, range or rule whose own size, shape and line are being chosen.
+    var looking by remember { mutableStateOf<Pick?>(null) }
     var rules by remember { mutableStateOf(style.rules.orEmpty()) }
     // The place of the rule being changed, past the last for a new one.
     var ruling by remember { mutableStateOf<Int?>(null) }
@@ -233,6 +242,7 @@ fun StyleDialog(
         classes = classesFor(found.commonest, classes)
     }
     // The symbol as the map will draw it: in the first class's or range's colour when there are some.
+    val whole = LayerStyle(color, size, width, fill, shape = shape, line = line, stroke = stroke)
     val shown = when (mode) {
         StyleMode.CATEGORIZED -> classes.firstOrNull()?.color
         StyleMode.GRADUATED -> ranges.firstOrNull()?.color
@@ -277,13 +287,13 @@ fun StyleDialog(
                         label = { Text(stringResource(R.string.style_rules)) },
                     )
                 }
-                Preview(shown.ui, size, width, fill, shape, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
+                Preview(whole.drawnAs(shown, null, Look.PLAIN), fill, point, area, if (sideBySide) Modifier.weight(1f) else Modifier.height(72.dp))
             }
         },
         confirmButton = {
             TextButton(
                 // A categorized style waits for its field's values, so that none is saved without its class; ranges wait for the features.
-                enabled = when (mode) {
+                enabled = (words == null || (!words.isNullOrBlank() && ';' !in words.orEmpty())) && when (mode) {
                     StyleMode.SINGLE -> true
                     StyleMode.CATEGORIZED -> values?.first == field
                     StyleMode.GRADUATED -> features != null
@@ -309,11 +319,11 @@ fun StyleDialog(
                             shape = shape,
                             rules = rules.takeIf { mode == StyleMode.RULES },
                             zoom = from,
-                            line = style.line,
-                            stroke = style.stroke,
-                            labelExpr = style.labelExpr,
-                            labelHalo = style.labelHalo,
-                            labelOffset = style.labelOffset,
+                            line = line,
+                            stroke = stroke,
+                            labelExpr = words?.trim(),
+                            labelHalo = halo,
+                            labelOffset = offset,
                         ),
                     )
                 },
@@ -332,15 +342,9 @@ fun StyleDialog(
                     val chosen = field
                     StyleField(names, chosen) { if (it != chosen) categorize(it) }
                     classes.forEachIndexed { i, c ->
-                        // A point's or a line's class can be drawn bigger or smaller than the rest; an area's keeps its outline.
-                        val resize: (() -> Unit)? = if (point || !area) {
-                            { classes = classes.mapIndexed { j, k -> if (j == i) k.copy(scale = nextScale(k.scale)) else k } }
-                        } else {
-                            null
-                        }
-                        ClassRow(c.value, c.color, c.scale, resize) { picking = Pick.Class(i) }
+                        ClassRow(c.value, geometry, whole.drawnAs(c.color, c.scale, c.look), { looking = Pick.Class(i) }) { picking = Pick.Class(i) }
                     }
-                    ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    ClassRow(stringResource(R.string.style_other), geometry, whole.drawnAs(color, null, Look.PLAIN)) { picking = Pick.Other }
                     // Values past the most a style lists go to "Other": the user is told how many.
                     val leftOut = values?.takeIf { it.first == chosen }?.second?.let { remember(it, classes) { valuesLeftOut(it, classes) } } ?: 0
                     if (leftOut > 0) {
@@ -428,8 +432,8 @@ fun StyleDialog(
                             )
                         }
                     }
-                    ranges.forEachIndexed { i, r -> ClassRow(rangeText(r), r.color) { picking = Pick.Range(i) } }
-                    ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    ranges.forEachIndexed { i, r -> ClassRow(rangeText(r), geometry, whole.drawnAs(r.color, null, r.look), { looking = Pick.Range(i) }) { picking = Pick.Range(i) } }
+                    ClassRow(stringResource(R.string.style_other), geometry, whole.drawnAs(color, null, Look.PLAIN)) { picking = Pick.Other }
                 }
                 StyleMode.RULES -> {
                     Text(
@@ -441,12 +445,12 @@ fun StyleDialog(
                             r, broken = ruleBroken(r.where, names),
                             onColor = { picking = Pick.Rule(i) },
                             onChange = { ruling = i },
-                            onResize = { rules = rules.mapIndexed { j, k -> if (j == i) k.copy(scale = nextScale(k.scale)) else k } }.takeIf { point || !area },
+                            onLook = { looking = Pick.Rule(i) },
                             onUp = { rules = rules.toMutableList().apply { add(i - 1, removeAt(i)) } }.takeIf { i > 0 },
                             onRemove = { rules = rules.filterIndexed { j, _ -> j != i } },
                         )
                     }
-                    ClassRow(stringResource(R.string.style_other), color) { picking = Pick.Other }
+                    ClassRow(stringResource(R.string.style_other), geometry, whole.drawnAs(color, null, Look.PLAIN)) { picking = Pick.Other }
                     TextButton(enabled = rules.size < MAX_RULES, onClick = { ruling = rules.size }) { Text(stringResource(R.string.style_rule_add)) }
                 }
                 // A colour of the palette keeps the opacity there was.
@@ -454,16 +458,7 @@ fun StyleDialog(
             }
             if (point) {
                 Text(stringResource(R.string.style_shape), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in PointShape.entries) {
-                        FilterChip(
-                            selected = shape == s,
-                            onClick = { shape = s },
-                            label = { Text(stringResource(s.label)) },
-                            leadingIcon = { PointSymbol(s, SolidColor(shown.ui)) },
-                        )
-                    }
-                }
+                ShapeChips(shape, shown) { shape = it }
                 StyleSlider(stringResource(R.string.style_size), size, 2f..16f) { size = it }
             }
             if (attitudes) {
@@ -476,17 +471,37 @@ fun StyleDialog(
                 }
             }
             if (!point) StyleSlider(stringResource(R.string.style_width), width, 1f..10f) { width = it }
+            if (!point || area) LineChips(line) { line = it }
             if (area) StyleSlider(stringResource(R.string.style_fill), fill, 0f..1f, percent = true) { fill = it }
+            if (point || area) ColorChoice(stringResource(R.string.style_stroke), stroke) { stroke = it }
             if (names.isNotEmpty()) {
                 // Which field labels the features: the name field until another is chosen, or none.
                 val labelled = labelField(LayerStyle(color, label = label), names)
-                // "None": no field labels them.
-                Spacer(Modifier.height(12.dp))
-                PickList(
-                    stringResource(R.string.style_label), names, labelled ?: "", required = false,
-                    empty = stringResource(R.string.filter_no_fields), none = stringResource(R.string.style_label_none),
-                ) { label = it }
-                if (labelled != null) {
+                Text(stringResource(R.string.style_label), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = words == null, onClick = { words = null }, label = { Text(stringResource(R.string.style_label_field)) })
+                    // Starts from the field it was labelled by, for something to go on from.
+                    FilterChip(
+                        selected = words != null,
+                        onClick = { if (words == null) words = labelled?.let { "\"" + it.replace("\"", "\"\"") + "\"" }.orEmpty() },
+                        label = { Text(stringResource(R.string.style_label_words)) },
+                    )
+                }
+                val expression = words
+                if (expression != null) {
+                    ExpressionField(
+                        expression, { words = it }, stringResource(R.string.style_label_expression), names,
+                        problem = stringResource(R.string.filter_no_semicolon).takeIf { ';' in expression },
+                    )
+                    Text(stringResource(R.string.style_label_words_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    // "None": no field labels them.
+                    PickList(
+                        stringResource(R.string.style_label_which), names, labelled ?: "", required = false,
+                        empty = stringResource(R.string.filter_no_fields), none = stringResource(R.string.style_label_none),
+                    ) { label = it }
+                }
+                if (labelled != null || words != null) {
                     // How big the labels are, and their colour.
                     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((text, size) in LABEL_SIZES) {
@@ -505,6 +520,8 @@ fun StyleDialog(
                             )
                         }
                     }
+                    ColorChoice(stringResource(R.string.style_label_halo), halo) { halo = it }
+                    OffsetSliders(offset) { offset = it }
                     // From which zoom on the labels show: always, or only once the map is zoomed in.
                     FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((text, zoom) in SHOWN_FROM) {
@@ -543,6 +560,29 @@ fun StyleDialog(
                 Pick.RampEnd -> recolor(ramp.dropLast(1) + picked)
             }
         }
+    }
+    looking?.let { p ->
+        val (title, color, own) = when (p) {
+            is Pick.Class -> classes.getOrNull(p.index)?.let { Triple(it.value, it.color, it.scale to it.look) }
+            is Pick.Range -> ranges.getOrNull(p.index)?.let { Triple(rangeText(it), it.color, null to it.look) }
+            is Pick.Rule -> rules.getOrNull(p.index)?.let { Triple(ruleText(it), it.color, it.scale to it.look) }
+            else -> null
+        } ?: return@let
+        // A class sized by times its layer's keeps that until it is given a size of its own.
+        fun set(look: Look, plain: Boolean = false) {
+            looking = null
+            when (p) {
+                is Pick.Class -> classes = classes.mapIndexed { i, c -> if (i == p.index) c.copy(look = look, scale = c.scale.takeUnless { plain }) else c }
+                is Pick.Range -> ranges = ranges.mapIndexed { i, r -> if (i == p.index) r.copy(look = look) else r }
+                is Pick.Rule -> rules = rules.mapIndexed { i, r -> if (i == p.index) r.copy(look = look, scale = r.scale.takeUnless { plain }) else r }
+                else -> Unit
+            }
+        }
+        LookDialog(
+            title, whole.drawnAs(color, own.first, own.second), own.second, point = point, line = !point, area = area,
+            onDismiss = { looking = null },
+            onPlain = { set(Look.PLAIN, plain = true) }.takeIf { own.second != Look.PLAIN || own.first != null },
+        ) { set(it) }
     }
     ruling?.let { i ->
         RuleDialog(rules.getOrNull(i), fields, onDismiss = { ruling = null }) { where, name ->
@@ -662,28 +702,24 @@ private fun StyleField(fields: List<String>, chosen: String?, onChoose: (String)
     Spacer(Modifier.height(8.dp))
 }
 
-// A value of a categorized style and its colour; a tap chooses another.
+// A value or a range of a style, in a layer of [geometry], and what it is drawn in; a tap chooses another colour, and the button beside it the rest ([onLook]).
 @Composable
-private fun ClassRow(value: String, color: StyleColor, scale: Float? = null, onResize: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun ClassRow(value: String, geometry: String?, drawn: Drawn, onLook: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ColorDot(color.ui, 24.dp)
+        LegendSwatch(geometry, listOf(drawn.color.ui), visible = true, drawn)
         Spacer(Modifier.width(12.dp))
         Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (onResize != null) {
-            val times = scaleText(scale)
-            val described = stringResource(R.string.style_class_size, times)
-            TextButton(onClick = onResize, modifier = Modifier.semantics { contentDescription = described }) { Text(times) }
-        }
+        if (onLook != null) IconButton(onClick = onLook) { Icon(Icons.Rounded.Tune, stringResource(R.string.look_of, value)) }
     }
 }
 
-// A rule of a style: its colour, which a tap changes; what it is called, a tap on which changes the rule; its size, moving
+// A rule of a style: its colour, which a tap changes; what it is called, a tap on which changes the rule; its size and shape, moving
 // it before the one above ([onUp], null for the first), and taking it away. A [broken] one says so.
 @Composable
-private fun RuleRow(rule: StyleRule, broken: Boolean, onColor: () -> Unit, onChange: () -> Unit, onResize: (() -> Unit)?, onUp: (() -> Unit)?, onRemove: () -> Unit) {
+private fun RuleRow(rule: StyleRule, broken: Boolean, onColor: () -> Unit, onChange: () -> Unit, onLook: () -> Unit, onUp: (() -> Unit)?, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         val described = stringResource(R.string.style_rule_color)
         ColorDot(rule.color.ui, 32.dp, Modifier.padding(start = 4.dp).clickable(onClick = onColor).semantics { contentDescription = described })
@@ -691,11 +727,7 @@ private fun RuleRow(rule: StyleRule, broken: Boolean, onColor: () -> Unit, onCha
             Text(ruleText(rule), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (broken) Text(stringResource(R.string.style_rule_broken), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        if (onResize != null) {
-            val times = scaleText(rule.scale)
-            val size = stringResource(R.string.style_class_size, times)
-            TextButton(onClick = onResize, modifier = Modifier.semantics { contentDescription = size }) { Text(times) }
-        }
+        IconButton(onClick = onLook) { Icon(Icons.Rounded.Tune, stringResource(R.string.look_of, ruleText(rule))) }
         if (onUp != null) IconButton(onClick = onUp) { Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up)) }
         IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.style_rule_remove)) }
     }
@@ -710,11 +742,14 @@ private fun StyleSlider(label: String, value: Float, range: ClosedFloatingPointR
 
 // The symbol as the map draws it: a point, a line, or an area with its outline.
 @Composable
-private fun Preview(color: Color, size: Float, width: Float, fill: Float, shape: PointShape, point: Boolean, area: Boolean, modifier: Modifier) {
+private fun Preview(look: Drawn, fill: Float, point: Boolean, area: Boolean, modifier: Modifier) {
     Canvas(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         val d = density
+        val color = look.color.ui
+        val width = look.width * d
+        val broken = dashes(look.line, width)
         when {
-            point -> drawPoint(shape, Offset(this.size.width / 2, this.size.height / 2), size * d, POINT_RIM * d, SolidColor(color))
+            point -> drawPoint(look.shape, Offset(this.size.width / 2, this.size.height / 2), look.size * d, POINT_RIM * d, SolidColor(color), look.stroke?.ui ?: Color.White)
             area -> {
                 val path = Path().apply {
                     moveTo(this@Canvas.size.width * 0.25f, this@Canvas.size.height * 0.2f)
@@ -724,7 +759,7 @@ private fun Preview(color: Color, size: Float, width: Float, fill: Float, shape:
                     close()
                 }
                 drawPath(path, color.copy(alpha = fill))
-                drawPath(path, color, style = Stroke(width * d, join = StrokeJoin.Round))
+                drawPath(path, look.stroke?.ui ?: color, style = Stroke(width, join = StrokeJoin.Round, pathEffect = broken))
             }
             else -> {
                 val path = Path().apply {
@@ -733,7 +768,7 @@ private fun Preview(color: Color, size: Float, width: Float, fill: Float, shape:
                     lineTo(this@Canvas.size.width * 0.6f, this@Canvas.size.height * 0.6f)
                     lineTo(this@Canvas.size.width * 0.85f, this@Canvas.size.height * 0.25f)
                 }
-                drawPath(path, color, style = Stroke(width * d, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, color, style = Stroke(width, cap = if (broken == null) StrokeCap.Round else StrokeCap.Butt, join = StrokeJoin.Round, pathEffect = broken))
             }
         }
     }
