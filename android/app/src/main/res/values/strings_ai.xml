@@ -2,4 +2,12 @@
 <!-- The AI assistant, the manual in the app and the first steps; the Chinese ones are in values-zh/strings_ai.xml. -->
 <resources>
     <string name="ai_model_not_set">Not set: the assistant knows only undo, redo, save and sync</string>
+    <string name="manual">User manual</string>
+    <string name="manual_language">en</string>
+    <string name="manual_help">Help</string>
+    <string name="manual_search_hint">Search the manual</string>
+    <string name="manual_not_found">Nothing in the manual has these words. Try fewer or shorter ones</string>
+    <string name="manual_sections">Sections</string>
+    <string name="manual_next">Next: %1$s</string>
+    <string name="manual_body">Works with no signal</string>
 </resources>

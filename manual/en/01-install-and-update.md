@@ -148,6 +148,15 @@ On the home screen, tap **About** to see:
 - **Coordinate reference systems**: the definitions come from the IOGP's EPSG dataset, which comes with PROJ; tap this line to read the EPSG terms of use in the browser;
 - **Map data**: the basemap comes from Tianditu (China's national public geographic information service).
 
+## Reading the manual in the app
+
+This manual is inside GeoCrew. It can be read and searched with no signal:
+
+- On the home screen, tap **Settings** → **User manual** for the list of chapters; the magnifying glass at the top right searches the whole manual.
+- Most pages have a **?** at the top right, which opens the section of the manual about that page. On the map it is beside the title of the **Menu**. Tap × at the top left to go back to the page; what you had half filled in is still there.
+
+The manual follows the app's language: Chinese when the app is in Chinese, English in any other. It is updated together with GeoCrew.
+
 ## Uninstalling and reinstalling
 
 If you uninstall GeoCrew, or "clear data" for GeoCrew in the phone's settings, all of this goes too:

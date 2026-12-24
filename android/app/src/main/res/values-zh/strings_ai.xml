@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_model_not_set">未填写，助手只听得懂撤销、重做、保存、同步</string>
+    <string name="manual">用户手册</string>
+    <string name="manual_language">zh</string>
+    <string name="manual_help">帮助</string>
+    <string name="manual_search_hint">搜索手册</string>
+    <string name="manual_not_found">手册里没有这些字。换短一点的词试试</string>
+    <string name="manual_sections">小节</string>
+    <string name="manual_next">下一章：%1$s</string>
+    <string name="manual_body">没信号也能看</string>
 </resources>
