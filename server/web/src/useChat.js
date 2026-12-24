@@ -71,6 +71,17 @@ export function useChat(ws, me) {
         await refresh()
         return data.id
       },
+      roles: () => api('GET', `${base}/roles`).then(({ data }) => data),
+      // Makes a channel, or changes [was]; how it is then.
+      putChannel: async (was, what) => {
+        const { data } = await (was ? api('PATCH', `${base}/channels/${was.id}`, what) : api('POST', `${base}/channels`, what))
+        await refresh()
+        return data
+      },
+      dropChannel: async (id) => {
+        await api('DELETE', `${base}/channels/${id}`)
+        await refresh()
+      },
       live: (m) => {
         if (m.type === 'message') {
           const reading = open.current === m.channel && !document.hidden
@@ -104,5 +115,6 @@ export function useChat(ws, me) {
   }, [chat])
 
   const mayDelete = !!access && (access.leader || !!access.permissions?.delete_messages)
-  return { ...chat, on, channels, read, unread: unreadOf(channels), mayDelete, leader: !!access?.leader, keep: mayKeep(access) }
+  const mayManage = !!access && (access.leader || !!access.permissions?.manage_channels)
+  return { ...chat, on, channels, read, unread: unreadOf(channels), mayDelete, mayManage, leader: !!access?.leader, keep: mayKeep(access) }
 }

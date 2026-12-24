@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { ChannelForm } from './Channel.jsx'
 import { badge, breaks, editable, EMOJI, kindOf, mentionsIn, MOST_FILES, MOST_TEXT, pieces, sizeText, sortedChannels } from './chat.js'
 import { thumbOf, upload, useFile } from './files.js'
 import { LANG, t } from './i18n.js'
@@ -10,6 +11,8 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
   const list = sortedChannels(chat.channels, nameOf)
   const here = list.find((c) => c.id === channel)
   const [asking, setAsking] = useState(false)
+  // The channel being changed, by id, or 'new'.
+  const [setting, setSetting] = useState(null)
   const [error, setError] = useState('')
   const drafts = useRef({})
 
@@ -21,7 +24,9 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
           <button class="link" onClick={onClose}>{t('close')}</button>
         </div>
         <div class="talk">
-          {asking ? (
+          {setting === 'new' ? (
+            <ChannelForm chat={chat} onDone={(id) => { setSetting(null); onChannel(id) }} onClose={() => setSetting(null)} />
+          ) : asking ? (
             <>
               <p class="muted small">{t('notPrivate')}</p>
               <ul class="channels">
@@ -47,6 +52,7 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
                 ))}
               </ul>
               <button class="link" onClick={() => setAsking(true)}>{t('messageSomeone')}</button>
+              {chat.mayManage && <button class="link" onClick={() => setSetting('new')}>{t('newChannel')}</button>}
             </>
           )}
           {error && <p class="warn small" role="alert">{error}</p>}
@@ -58,10 +64,16 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
       <div class="card-head">
         <button class="link" onClick={() => onChannel(null)}>{t('back')}</button>
         <strong class="cut">{nameOf(here)}</strong>
+        {chat.mayManage && here.kind !== 'dm' && setting !== here.id && <button class="link" onClick={() => setSetting(here.id)}>{t('channelSettings')}</button>}
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       {here.kind === 'dm' && <p class="muted small">{t('notPrivate')}</p>}
-      <Talk key={here.id} {...{ chat, names, keep, attached, onAttached, placing, onPlacing, onRef, refName, drafts }} here={here} />
+      {setting === here.id && (
+        <div class="talk">
+          <ChannelForm key={here.id} chat={chat} channel={here} onDone={() => setSetting(null)} onGone={() => { setSetting(null); onChannel(null) }} onClose={() => setSetting(null)} />
+        </div>
+      )}
+      {setting !== here.id && <Talk key={here.id} {...{ chat, names, keep, attached, onAttached, placing, onPlacing, onRef, refName, drafts }} here={here} />}
     </section>
   )
 }
