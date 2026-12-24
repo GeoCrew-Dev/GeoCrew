@@ -37,6 +37,7 @@ import org.geocrew.storage.ChatActions
 import org.geocrew.storage.DesktopActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
+import org.geocrew.storage.NewDevices
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
@@ -153,6 +154,9 @@ class AppGraph(private val app: Application) {
 
     /** What the team projects that stay connected in the background have to tell. */
     val news = TeamNews(File(app.noBackupFilesDir, "sync"))
+
+    /** Which devices signed in as the user the app told them of (protocol v1 10.2). */
+    val newDevices = NewDevices(File(app.noBackupFilesDir, "sync"), NewDevices.APP)
 
     /** Whether the app is on the screen, and there, which project and which channel's messages: what is seen is not notified. */
     @Volatile
@@ -291,11 +295,11 @@ class AppGraph(private val app: Application) {
         reviews.actions.forEach(registry::register)
         // What the team collected (protocol v1 16).
         StatsActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
+        DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
         projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
-        DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
             callActions.putAway(id)
             reviews.putAway(id)
         }
@@ -308,6 +312,7 @@ class AppGraph(private val app: Application) {
             callActions.forget(id)
             reviews.forget(id)
             news.forget(id)
+            newDevices.forget(id)
             TeamLineService.refresh(app)
             File(app.cacheDir, "chat-open").deleteRecursively()
         }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }, network = networkOf(app), wakes = wakes, backgroundChanged = { id, _ ->

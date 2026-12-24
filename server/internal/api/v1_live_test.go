@@ -119,3 +119,85 @@ func TestV1Realtime(t *testing.T) {
 		t.Fatalf("presence after removal: %v", p)
 	}
 }
+
+// A code that signs someone in as a member, and each device it or a browser's
+// login adds, is told to that member's other devices, and to nobody else
+// (protocol 5.3, 10.2, 12.1).
+func TestV1NewDevicesAreTold(t *testing.T) {
+	e := newEnv(t)
+	var leader, member, second v1JoinedResp
+	e.call("POST", "/api/v1/workspaces", "", map[string]string{"name": "实时", "nickname": "组长", "device": "S24"}, &leader)
+	e.call("POST", "/api/v1/join", "", map[string]string{"invite_code": leader.Workspace.InviteCode, "nickname": "甲", "device": "旧手机"}, &member)
+	ws := "/api/v1/workspaces/" + leader.Workspace.ID
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	connect := func(token string) *websocket.Conn {
+		t.Helper()
+		c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.srv.URL, "http")+ws+"/ws?access_token="+token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.CloseNow() })
+		return c
+	}
+	// Everything up to and with the first message of type typ.
+	until := func(c *websocket.Conn, typ string) (all []map[string]any) {
+		t.Helper()
+		for {
+			_, data, err := c.Read(ctx)
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", typ, err)
+			}
+			var m map[string]any
+			_ = json.Unmarshal(data, &m)
+			if all = append(all, m); m["type"] == typ {
+				return all
+			}
+		}
+	}
+	lc, mc := connect(leader.Token), connect(member.Token)
+	until(lc, "hello")
+	if h := until(mc, "hello"); h[0]["last_device"] != nil {
+		t.Errorf("one device, and told of another: %v", h[0])
+	}
+	var code struct{ Code string }
+	if st := e.call("POST", ws+"/members/"+member.Member.ID+"/transfer-code", leader.Token, nil, &code); st != 201 {
+		t.Fatalf("code: %d", st)
+	}
+	told := until(mc, "transfer_code")
+	if m := told[len(told)-1]; m["by"] != leader.Member.ID || m["expires_at"] == nil || strings.Contains(strings.ToUpper(string(mustMarshal(m))), code.Code) {
+		t.Errorf("%v", m)
+	}
+	e.call("POST", "/api/v1/join", "", map[string]string{"transfer_code": code.Code, "device": "新手机"}, &second)
+	told = until(mc, "device_added")
+	m := told[len(told)-1]
+	added, _ := m["device"].(map[string]any)
+	if m["via"] != "transfer_code" || added["device"] != "新手机" || added["id"] == nil {
+		t.Errorf("%v", m)
+	}
+	// One that was not connected learns of it on connecting; the new one, of the old.
+	for token, want := range map[string]string{member.Token: "新手机", second.Token: "旧手机"} {
+		h := until(connect(token), "hello")[0]
+		if d, _ := h["last_device"].(map[string]any); d["device"] != want {
+			t.Errorf("last_device %v, want %s", h["last_device"], want)
+		}
+	}
+	// Whoever issued it for themselves is not told by the phone they hold, but the other one is.
+	sc := connect(second.Token)
+	until(sc, "hello")
+	e.call("POST", ws+"/members/"+member.Member.ID+"/transfer-code", member.Token, nil, &code)
+	until(sc, "transfer_code")
+	e.call("PATCH", ws, leader.Token, map[string]string{"name": "改名"}, nil)
+	for who, c := range map[string]*websocket.Conn{"the phone that asked": mc, "the leader": lc} {
+		for _, m := range until(c, "workspace_changed") {
+			if m["type"] == "transfer_code" || m["type"] == "device_added" {
+				t.Errorf("%s is told %v", who, m)
+			}
+		}
+	}
+}
+
+func mustMarshal(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}

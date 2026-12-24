@@ -310,4 +310,15 @@
     <string name="desktop_old_server">这个团队的服务器还不能让 QGIS 直接打开。请管服务器的人升级</string>
     <string name="desktop_too_many">已经有 20 个令牌了。先把不用的作废，再建新的</string>
     <!-- 换机码和新设备（协议 v1 10.2） -->
+    <string name="device_added_title">你的身份在另一台设备上登录了</string>
+    <string name="device_added_news">「%1$s」。不是你的话，点开让它退出</string>
+    <string name="device_added_code">「%1$s」%2$s 用换机码登录了。它能看到、能改你能看能改的一切。</string>
+    <string name="device_added_web">电脑「%1$s」%2$s 登录了网页端。它能看到、能改你能看能改的一切。</string>
+    <string name="device_added_any">「%1$s」%2$s 用你的身份登录了。它能看到、能改你能看能改的一切。</string>
+    <string name="device_mine">是我</string>
+    <string name="device_not_mine">不是我，让它退出</string>
+    <string name="device_out">已经让它退出了。换机码可能被别人看到过，别再发到群里</string>
+    <string name="device_code_title">有人生成了你的换机码</string>
+    <string name="device_code_own">是在你的另一台设备上生成的，%1$s 前拿到它的人都能用你的身份登录。不是你的话，马上告诉组长</string>
+    <string name="device_code_leader">%1$s给你生成的，%2$s 前拿到它的人都能用你的身份登录。你没让组长帮你换手机的话，问一下</string>
 </resources>

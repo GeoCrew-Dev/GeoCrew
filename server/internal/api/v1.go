@@ -238,6 +238,9 @@ func (s *Server) v1Join(w http.ResponseWriter, r *http.Request) {
 	// The team hears of the new member, or of a member's new device (protocol 10.2).
 	if err == nil {
 		s.Live.MembersChanged(j.Workspace.ID)
+		if req.TransferCode != "" {
+			s.v1DeviceAdded(j.Workspace.ID, j.Member.ID, j.Device, "transfer_code", "")
+		}
 	}
 }
 

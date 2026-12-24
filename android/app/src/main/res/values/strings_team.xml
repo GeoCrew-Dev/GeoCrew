@@ -319,4 +319,16 @@
     <string name="desktop_offline">No signal. Tokens can be seen and made once the server is reached</string>
     <string name="desktop_old_server">This team\'s server cannot be opened in QGIS yet. Ask whoever runs it to update it</string>
     <string name="desktop_too_many">There are 20 tokens already. End those not in use, then make a new one</string>
+    <!-- Transfer codes and new devices (protocol v1 10.2) -->
+    <string name="device_added_title">You were signed in on another device</string>
+    <string name="device_added_news">“%1$s”. If it was not you, tap to sign it out</string>
+    <string name="device_added_code">“%1$s” signed in with a phone change code, %2$s. It can see and change everything you can.</string>
+    <string name="device_added_web">The computer “%1$s” signed in to the web page, %2$s. It can see and change everything you can.</string>
+    <string name="device_added_any">“%1$s” signed in as you, %2$s. It can see and change everything you can.</string>
+    <string name="device_mine">It was me</string>
+    <string name="device_not_mine">Not me: sign it out</string>
+    <string name="device_out">It is signed out. Someone else may have seen a phone change code of yours: do not post them to a group</string>
+    <string name="device_code_title">A phone change code was made for you</string>
+    <string name="device_code_own">It was made on another device of yours. Until %1$s, whoever has it can sign in as you. If it was not you, ask the leader</string>
+    <string name="device_code_leader">%1$s made it for you. Until %2$s, whoever has it can sign in as you. If you did not ask the leader to help you change phones, ask them about it</string>
 </resources>

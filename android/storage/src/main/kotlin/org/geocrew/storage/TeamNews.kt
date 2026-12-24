@@ -22,6 +22,7 @@ import org.geocrew.core.sync.ChatEvent
 import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.Message
 import org.geocrew.core.sync.News
+import org.geocrew.core.sync.NewCode
 import org.geocrew.core.sync.Review
 import org.geocrew.core.sync.ReviewClient
 import org.geocrew.core.sync.ReviewState
@@ -42,13 +43,14 @@ sealed interface NewsStep {
  * What a team project that stays connected in the background tells its user
  * (protocol v1 10, 11.6, 11.7, 14.4), open in the app or not: calls for help,
  * roll calls, people late back, messages to them, tasks given to them, what
- * they collected returned to them (15). The
+ * they collected returned to them (15), devices signed in as them (10.2). The
  * realtime channel says what happens; what happened while it was down is
  * read when it is back. How far that goes is kept in [accountsDir], so that
  * nothing is told twice, and nothing from before the user asked for it.
  */
 class TeamNews(private val accountsDir: File, private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) }) {
     private val accounts = SyncAccounts(accountsDir)
+    private val devices = NewDevices(accountsDir, NewDevices.NOTICES)
 
     /** Listens for [project]: one for each time the app starts to follow it. */
     fun of(project: String) = Listener(project)
@@ -56,6 +58,7 @@ class TeamNews(private val accountsDir: File, private val transport: (server: St
     /** For a project no longer kept connected, or no longer a team's: what comes later is news again from then on. */
     fun forget(project: String) {
         file(project).delete()
+        devices.forget(project)
     }
 
     inner class Listener internal constructor(private val project: String) {
@@ -90,8 +93,10 @@ class TeamNews(private val accountsDir: File, private val transport: (server: St
                     connected = type == "hello"
                     connection++
                 }
-                return emptyList()
+                return listOfNotNull(devices.heard(project, m)).map { NewsStep.Tell(News.of(it, account.member), "") }
             }
+            if (type == "device_added") return listOfNotNull(devices.heard(project, m)).map { NewsStep.Tell(News.of(it, account.member), "") }
+            if (type == "transfer_code") return listOfNotNull(NewCode.of(m)).map { NewsStep.Tell(News.of(it), if (it.by == account.member) "" else accounts.nicknames(project)[it.by].orEmpty()) }
             val steps = ArrayList<NewsStep>()
             try {
                 val event = if (type == "call_due") (m["message"] as? JsonObject)?.let { ChatEvent.of(JsonObject(m + ("type" to JsonPrimitive("message_changed")))) } else ChatEvent.of(m)

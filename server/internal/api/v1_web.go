@@ -140,6 +140,7 @@ func (s *Server) v1WebLoginApprove(w http.ResponseWriter, r *http.Request) {
 	s.web.mu.Unlock()
 	// The member's other devices hear of the new one.
 	s.Live.MembersChanged(j.Workspace.ID)
+	s.v1DeviceAdded(j.Workspace.ID, j.Member.ID, j.Device, "web_login", who.Device.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"device": map[string]any{"id": j.Device.ID, "device": j.Device.Name, "created_at": j.Device.CreatedAt.UTC()}})
 }
 

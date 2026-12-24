@@ -30,6 +30,12 @@ enum class NewsKind {
 
     /** What the user collected was returned to them; [News.count] features now wait to be completed. */
     RETURNED,
+
+    /** Someone signed in as the user on another device. */
+    DEVICE,
+
+    /** A code was made that signs whoever has it in as the user. */
+    CODE,
 }
 
 /**
@@ -48,6 +54,12 @@ data class News(val kind: NewsKind, val about: String, val key: String, val by: 
         const val ABOUT_REVIEWS = "reviews"
 
         fun aboutChannel(id: String) = "channel:$id"
+
+        /** That [d] signed in as [me]: it stands until looked at, whatever comes after. */
+        fun of(d: NewDevice, me: String) = News(NewsKind.DEVICE, "device:${d.id}", "device:${d.id}", me, d.name, d.at)
+
+        /** That a code was made; the last one is the only one that works. */
+        fun of(c: NewCode) = News(NewsKind.CODE, "transfer-code", "transfer-code:${c.until}", c.by, "", Instant.now(), due = c.until)
 
         /** What call [c] has to tell [me]; null when it is over, answered, or none of their business. */
         fun of(c: TeamCall, me: String): News? {

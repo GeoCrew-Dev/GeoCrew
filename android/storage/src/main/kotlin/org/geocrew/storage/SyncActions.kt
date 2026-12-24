@@ -74,7 +74,7 @@ import org.geocrew.core.sync.Untrusted
  */
 class SyncActions(
     private val workspace: Workspace,
-    accountsDir: File,
+    private val accountsDir: File,
     private val keyOf: (String) -> ServerKey = { Pins.keyOf(it) },
     // What else the phone keeps of a team, deleted with its sign-in when the phone is no longer in it: its chat (ADR 0022).
     private val forgetTeam: (projectId: String) -> Unit = {},
@@ -550,7 +550,26 @@ class SyncActions(
             val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
             remote {
                 val device = SyncClient(transport(account.server, account.pin)).approveWebLogin(account.workspace, account.token, p.text("code")!!)
-                ActionResult.Done(buildJsonObject { put("device", device) })
+                // The user did this here and now: this phone need not tell them of it.
+                NewDevices.known(accountsDir, project.id, device.at)
+                ActionResult.Done(buildJsonObject { put("device", device.name) })
+            }
+        },
+        SyncAction(
+            SIGN_OUT_DEVICE, "Sign a device out",
+            "Signs device [id] out of the open project's team (protocol v1 5.3): one signed in as the user, that they did not let in. It can " +
+                "read and send nothing more, at once; what it had still to send is lost. Coming back takes a new transfer code or login",
+            Risk.DELETE, DEVICE_PARAMS, """{"id": "7c9e6679-7425-40de-944b-e07fc1f90ae7"}""",
+        ) { p ->
+            val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
+            val account = accounts.of(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
+            remote {
+                try {
+                    SyncClient(transport(account.server, account.pin)).signOut(account.workspace, account.token, p.text("id")!!)
+                } catch (e: ServerError) {
+                    if (e.code != "not_found") throw e // signed out already
+                }
+                ActionResult.Done(buildJsonObject { put("signed_out", p.text("id")!!) })
             }
         },
         SyncAction(
@@ -1290,6 +1309,7 @@ class SyncActions(
         const val REJECTED = "sync.rejected"
         const val LEAVE = "sync.leave"
         const val TRANSFER = "sync.transfer_code"
+        const val SIGN_OUT_DEVICE = "sync.device_sign_out"
         const val TEAM_AI = "sync.team_ai"
         const val TEAM_AI_SET = "sync.team_ai_set"
 
@@ -1471,6 +1491,7 @@ class SyncActions(
 
         private val WEB_LOGIN_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["code"], "properties": {"code": {"type": "string", "minLength": 8, "maxLength": 12}}}""")
         private val TRANSFER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "properties": {"member": {"type": "string"}}}""")
+        private val DEVICE_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string", "minLength": 1}}}""")
         private val MEMBER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["member"], "properties": {"member": {"type": "string"}}}""",
         )

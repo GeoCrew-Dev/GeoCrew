@@ -275,7 +275,7 @@ geocrew://join?server=<URL 编码的根地址>&code=<邀请码>&pin=<公钥指�
 
 - `GET /members/{id}/devices`：`[{id, device, created_at, last_seen_at}]`。本人和能管理他的人可以读。
 - `DELETE /devices/{id}`：吊销一台设备的令牌，本人和能管理设备主人的人可以操作。那台设备的实时连接立即以 `4401` 断开。
-- `POST /members/{id}/transfer-code`：生成一次性的转移码，返回 `{code, expires_at}`。只有本人和组长能生成：本人换手机时在旧手机上生成；手机丢了，由组长代为生成。别人不能生成，否则就能冒充这个成员。转移码 12 位，用的字符和邀请码一样，不区分大小写，输入时可以带空格和 `-`；10 分钟内有效，只能用一次，新生成的会让这个成员之前没用过的作废；生成和使用都记进操作日志，并通知这个成员的其他设备。
+- `POST /members/{id}/transfer-code`：生成一次性的转移码，返回 `{code, expires_at}`。只有本人和组长能生成：本人换手机时在旧手机上生成；手机丢了，由组长代为生成。别人不能生成，否则就能冒充这个成员。转移码 12 位，用的字符和邀请码一样，不区分大小写，输入时可以带空格和 `-`；10 分钟内有效，只能用一次，新生成的会让这个成员之前没用过的作废；生成和使用都记进操作日志，并通知这个成员的其他设备（10.2 的 `transfer_code`、`device_added`）。
 - 新手机拿转移码调用 `POST /api/v1/join` `{transfer_code, device}`，得到同一个成员的新令牌，身份和自己建的行都不变（3.4）。
 
 ### 5.4 身份
@@ -680,12 +680,14 @@ GET /api/v1/workspaces/{ws}/ws
 
 | `type` | 方向 | 内容 |
 |---|---|---|
-| `hello` | 服务端→客户端 | 连上后的第一条：`{member, seq, access_version, online, positions}`。`seq` 是服务端当前的序号，比本地保存的大就去拉取；`access_version` 是这个成员权限的版本，他的实际权限每变一次就变一次，和本地保存的不同就按 10.4 处理；`online` 是在线成员的 ID；`positions` 是最近 15 分钟里每人最后的位置，只发给有 `view_locations` 的人 |
+| `hello` | 服务端→客户端 | 连上后的第一条：`{member, seq, access_version, online, positions}`。`seq` 是服务端当前的序号，比本地保存的大就去拉取；`access_version` 是这个成员权限的版本，他的实际权限每变一次就变一次，和本地保存的不同就按 10.4 处理；`online` 是在线成员的 ID；`positions` 是最近 15 分钟里每人最后的位置，只发给有 `view_locations` 的人；`last_device` 是这个成员除了这台以外最后加上的一台设备 `{id, device, created_at}`，没有是 `null`：没连着时错过的 `device_added` 靠它知道 |
 | `changes` | 服务端→客户端 | `{seq}`：有新的变化，客户端随后拉取。连续的变化可以合并成一条 |
 | `access_changed` | 服务端→客户端 | 收到这条的成员，自己的权限变了（身份、身份的权限或图层覆盖），见 10.4 |
 | `members_changed` | 服务端→客户端 | 成员、身份有变化，客户端重新读取成员和身份列表 |
 | `settings_changed` | 服务端→客户端 | `{version}`：共享设置变了，客户端重新读取 |
 | `workspace_changed` | 服务端→客户端 | `{name, archived_at?}`：工作区改名、归档或重新打开 |
+| `transfer_code` | 服务端→客户端 | `{by, expires_at}`：有人生成了这个成员的转移码（5.3），`by` 是生成的人（本人或组长）。只发给这个成员的其他设备，不带码 |
+| `device_added` | 服务端→客户端 | `{device: {id, device, created_at}, via}`：这个成员多了一台设备，`via` 是 `transfer_code`（5.3）或 `web_login`（12.1）。只发给这个成员的其他设备，同意登录的那台手机自己知道，也不发。客户端告诉用户，不是本人加的可以马上吊销（5.3） |
 | `presence` | 服务端→客户端 | `{member, online}`：成员上线或下线 |
 | `position` | 双向 | 见 10.3 |
 | `position_stop` | 双向 | 停止共享位置，见 10.3 |
@@ -892,7 +894,7 @@ GET /api/v1/workspaces/{ws}/ws
 2. **手机确认**：`POST /web-logins` `{code}`，带手机自己的令牌，路径前缀同第 5 节。
    - 给请求人添一台新设备，名字是网页报的 `device`，返回 `{device: {id, device, created_at}}`。
    - 登录码不对、过期或用过了，返回 `404 bad_code`。
-   - 记进操作日志（`web_login`），并通知这个成员的其他设备。
+   - 记进操作日志（`web_login`），并通知这个成员的其他设备（10.2 的 `device_added`）。
    - 手机上确认前要让用户看清设备名，确认的就是"让这台电脑用我的身份"：先用 `GET /web-logins/{code}` 读出 `{device, expires_at}`，不改变什么；码不对、过期或用过了，同样返回 `404 bad_code`。
 3. **网页取结果**：`POST /api/v1/web/logins/{id}/claim`，不要令牌。
    - 手机还没确认，返回 `202` `{status: "waiting"}`，网页隔 2 秒再问；过期返回 `404 not_found`。

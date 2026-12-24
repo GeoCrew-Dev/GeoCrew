@@ -27,6 +27,8 @@ internal val NewsKind.page: TeamLink.Page
         NewsKind.MENTION, NewsKind.DIRECT -> TeamLink.Page.CHAT
         NewsKind.TASK -> TeamLink.Page.TASKS
         NewsKind.RETURNED -> TeamLink.Page.REVIEWS
+        // There the app asks whether it was the user, and can sign the device out.
+        NewsKind.DEVICE, NewsKind.CODE -> TeamLink.Page.MAP
     }
 
 /** What news [n] from [name] says: a title, and a line under it. */
@@ -44,6 +46,8 @@ internal fun newsWords(context: Context, n: News, name: String): Pair<String, St
         NewsKind.DIRECT -> context.getString(R.string.team_news_direct, who) to n.text.ifEmpty { context.getString(R.string.team_news_file) }
         NewsKind.TASK -> context.getString(R.string.task_news, who, n.text) to ""
         NewsKind.RETURNED -> context.resources.getQuantityString(R.plurals.review_news, n.count, n.count) to context.getString(R.string.review_news_by, who, n.text)
+        NewsKind.DEVICE -> context.getString(R.string.device_added_title) to context.getString(R.string.device_added_news, n.text)
+        NewsKind.CODE -> context.getString(R.string.device_code_title) to codeWords(context, name, due)
     }
 }
 

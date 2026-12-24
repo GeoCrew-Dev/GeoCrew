@@ -333,6 +333,15 @@ This depends on whoever runs the server having time, so as the leader:
 1. Before changing phones, always tap **Switch phones** on the old phone and note the code first.
 2. The code is only valid for 10 minutes, so it cannot be noted down in advance. Before a long trip where something might happen to the phone, hand the leader role to a trusted teammate, and take it back when you return.
 
+### Someone signed in as you
+
+A phone change code, and signing in to the web page, both add a device of yours, which can see and change everything you can. So your phone tells you:
+
+- That a phone change code was made for you, by yourself on another device or by the leader, and until when it is good.
+- That there is a new device, asking whether it was you. **It was me** settles it; **Not me: sign it out** cuts it off at once, and what it had not sent yet cannot be sent any more.
+
+One added while the phone was not connected is told the next time you open the project and it connects. A web page login you agreed to on this phone is not asked about. With **Stay connected in the background** on, a notification comes while the screen is off; tap it to deal with it.
+
 ## Handing over the lead, leaving and dissolving
 
 ### Handing over the lead
