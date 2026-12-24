@@ -27,7 +27,8 @@ class CutWalk : Walk() {
         tapMap(Sample.LONGITUDE + 0.02, Sample.LATITUDE + 0.012)
         tapMap(Sample.LONGITUDE + 0.026, Sample.LATITUDE + 0.018)
         tap(R.string.draw_finish)
-        tap(R.string.close)
+        // The new line's form: closed without saving, the drawing would go on.
+        tap(R.string.save)
         page()
         see(R.string.geo_cut_unsaved)
         shot("not-saved")
