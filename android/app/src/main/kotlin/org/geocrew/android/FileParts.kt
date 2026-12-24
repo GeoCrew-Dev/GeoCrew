@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -341,7 +343,7 @@ internal fun FileSheet(
     val context = LocalContext.current
     val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             ListItem(
                 headlineContent = { Text(entry.name, style = MaterialTheme.typography.titleMedium) },
                 supportingContent = { Text(detailOf(context, entry)) },
@@ -472,7 +474,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         else -> null
                     }
                     Row(
-                        Modifier.fillMaxWidth().clickable { ticked = if (name in ticked) ticked - name else ticked + name }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().toggleable(name in ticked, role = Role.Checkbox) { on -> ticked = if (on) ticked + name else ticked - name }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = name in ticked, onCheckedChange = null)

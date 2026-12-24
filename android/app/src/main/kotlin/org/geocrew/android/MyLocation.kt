@@ -73,6 +73,40 @@ fun rememberPhonePosition(enabled: Boolean): State<Location?> {
 }
 
 /**
+ * Which way the phone points by its rotation vector [values], in degrees from magnetic north: the screen's top when the
+ * phone lies flat, its back when it is held up.
+ */
+internal fun headingOf(context: Context, values: FloatArray): Float {
+    val rotation = FloatArray(9)
+    val turned = FloatArray(9)
+    val orientation = FloatArray(3)
+    SensorManager.getRotationMatrixFromVector(rotation, values)
+    // The screen's own rotation, so the heading is that of the screen's top in landscape too.
+    @Suppress("DEPRECATION")
+    val screen = context.getSystemService(WindowManager::class.java)?.defaultDisplay?.rotation
+    val (x, y) = when (screen) {
+        Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+        Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+        Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+        else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+    }
+    SensorManager.remapCoordinateSystem(rotation, x, y, turned)
+    SensorManager.getOrientation(turned, orientation)
+    // Held up rather than flat, the heading is where the back of the phone looks, as a compass app takes it.
+    if (abs(orientation[1]) > Math.toRadians(45.0)) {
+        val (ux, uy) = when (screen) {
+            Surface.ROTATION_90 -> SensorManager.AXIS_Z to SensorManager.AXIS_MINUS_X
+            Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Z
+            Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Z to SensorManager.AXIS_X
+            else -> SensorManager.AXIS_X to SensorManager.AXIS_Z
+        }
+        SensorManager.remapCoordinateSystem(rotation, ux, uy, turned)
+        SensorManager.getOrientation(turned, orientation)
+    }
+    return ((Math.toDegrees(orientation[0].toDouble()) + 360) % 360).toFloat()
+}
+
+/**
  * Where the phone points while [enabled], in degrees clockwise from magnetic
  * north, as the rotation-vector sensor gives it: the top of the screen when
  * the phone lies flat, its back when it is held up. Null without the sensor.
@@ -85,35 +119,9 @@ fun rememberHeading(enabled: Boolean): State<Float?> {
         val sensors = context.getSystemService(SensorManager::class.java)
         val sensor = sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if (!enabled || sensor == null) return@DisposableEffect onDispose {}
-        val rotation = FloatArray(9)
-        val turned = FloatArray(9)
-        val orientation = FloatArray(3)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                SensorManager.getRotationMatrixFromVector(rotation, event.values)
-                // The screen's own rotation, so the heading is that of the screen's top in landscape too.
-                @Suppress("DEPRECATION")
-                val screen = context.getSystemService(WindowManager::class.java)?.defaultDisplay?.rotation
-                val (x, y) = when (screen) {
-                    Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
-                    Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
-                    Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
-                    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
-                }
-                SensorManager.remapCoordinateSystem(rotation, x, y, turned)
-                SensorManager.getOrientation(turned, orientation)
-                // Held up rather than flat, the heading is where the back of the phone looks, as a compass app takes it.
-                if (abs(orientation[1]) > Math.toRadians(45.0)) {
-                    val (ux, uy) = when (screen) {
-                        Surface.ROTATION_90 -> SensorManager.AXIS_Z to SensorManager.AXIS_MINUS_X
-                        Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Z
-                        Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Z to SensorManager.AXIS_X
-                        else -> SensorManager.AXIS_X to SensorManager.AXIS_Z
-                    }
-                    SensorManager.remapCoordinateSystem(rotation, ux, uy, turned)
-                    SensorManager.getOrientation(turned, orientation)
-                }
-                val degrees = ((Math.toDegrees(orientation[0].toDouble()) + 360) % 360).toFloat()
+                val degrees = headingOf(context, event.values)
                 // Small turns are left out, so the map is not redrawn many times a second for nothing.
                 val last = heading.value
                 if (last == null || abs(((degrees - last + 540) % 360) - 180) >= 2f) heading.value = degrees

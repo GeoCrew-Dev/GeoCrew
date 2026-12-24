@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import android.text.format.Formatter
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,18 +15,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Rule
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FrontHand
+import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
@@ -55,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,10 +73,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 
 /** The app's settings: appearance, language, the map's key and where projects are. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +88,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val settings = graph.settings
     var askKey by remember { mutableStateOf(false) }
     var relocating by remember { mutableStateOf(false) }
-    var askAi by remember { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
     // How much the map's tile cache holds; read again after it is cleared.
@@ -85,6 +97,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var cacheReads by remember { mutableIntStateOf(0) }
     LaunchedEffect(cacheReads) { cacheUsed = withContext(Dispatchers.IO) { MapCache.used(context) } }
     val scope = rememberCoroutineScope()
+    var ruling by rememberSaveable { mutableStateOf(false) }
+    var trusting by rememberSaveable { mutableStateOf(false) }
     var cacheFailed by remember { mutableStateOf(false) }
     var askLanguage by remember { mutableStateOf(false) }
     var askSnap by remember { mutableStateOf(false) }
@@ -101,6 +115,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.SETTINGS) },
             )
         },
     ) { padding ->
@@ -134,8 +149,33 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
                     supportingContent = { Text(stringResource(R.string.settings_dynamic_color_body)) },
                     leadingContent = { Icon(Icons.Rounded.Palette, null) },
-                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = settings::setDynamic) },
-                    modifier = Modifier.clickable { settings.setDynamic(!settings.dynamicColor) },
+                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.dynamicColor, onChange = settings::setDynamic),
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_contrast)) },
+                    supportingContent = { Text(stringResource(R.string.settings_contrast_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Contrast, null) },
+                    trailingContent = { Switch(checked = settings.highContrast, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.highContrast, onChange = settings::changeHighContrast),
+                )
+            }
+            item {
+                val activity = LocalActivity.current
+                fun wear(on: Boolean) {
+                    settings.changeGloves(on)
+                    activity?.recreate()
+                }
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_gloves)) },
+                    supportingContent = { Text(stringResource(R.string.settings_gloves_body)) },
+                    leadingContent = { Icon(Icons.Rounded.FrontHand, null) },
+                    trailingContent = { Switch(checked = settings.gloves, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.gloves, onChange = ::wear),
                 )
             }
             if (graph.updates.checks) {
@@ -145,8 +185,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         headlineContent = { Text(stringResource(R.string.update_auto)) },
                         supportingContent = { Text(stringResource(R.string.update_auto_body)) },
                         leadingContent = { Icon(Icons.Rounded.SystemUpdate, null) },
-                        trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = graph.updates::changeAuto) },
-                        modifier = Modifier.clickable { graph.updates.changeAuto(!graph.updates.auto) },
+                        trailingContent = { Switch(checked = graph.updates.auto, onCheckedChange = null) },
+                        modifier = Modifier.switched(graph.updates.auto, onChange = graph.updates::changeAuto),
                     )
                 }
                 item {
@@ -155,8 +195,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                         headlineContent = { Text(stringResource(R.string.update_nightly)) },
                         supportingContent = { Text(stringResource(R.string.update_nightly_body)) },
                         leadingContent = { Icon(Icons.Rounded.Science, null) },
-                        trailingContent = { Switch(checked = graph.updates.nightly, onCheckedChange = graph.updates::changeNightly) },
-                        modifier = Modifier.clickable { graph.updates.changeNightly(!graph.updates.nightly) },
+                        trailingContent = { Switch(checked = graph.updates.nightly, onCheckedChange = null) },
+                        modifier = Modifier.switched(graph.updates.nightly, onChange = graph.updates::changeNightly),
                     )
                 }
             }
@@ -229,8 +269,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     headlineContent = { Text(stringResource(R.string.settings_files_wifi)) },
                     supportingContent = { Text(stringResource(R.string.settings_files_wifi_body)) },
                     leadingContent = { Icon(Icons.Rounded.Wifi, null) },
-                    trailingContent = { Switch(checked = settings.filesOnWifi, onCheckedChange = settings::changeFilesOnWifi) },
-                    modifier = Modifier.clickable { settings.changeFilesOnWifi(!settings.filesOnWifi) },
+                    trailingContent = { Switch(checked = settings.filesOnWifi, onCheckedChange = null) },
+                    modifier = Modifier.switched(settings.filesOnWifi, onChange = settings::changeFilesOnWifi),
                 )
             }
             item { SectionHeader(stringResource(R.string.map_ai)) }
@@ -241,12 +281,40 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     supportingContent = {
                         val (_, calls, tokens) = graph.ai.monthUse
                         Text(
-                            if (graph.ai.model.isEmpty()) stringResource(R.string.key_not_set)
+                            if (graph.ai.model.isEmpty()) stringResource(R.string.ai_model_not_set)
                             else graph.ai.model + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens),
                         )
                     },
                     leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
-                    modifier = Modifier.clickable { askAi = true },
+                    modifier = Modifier.clickable { graph.ai.asking = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.ai_trust)) },
+                    supportingContent = { Text(trustName(settings.trust)) },
+                    leadingContent = { Icon(Icons.Rounded.HowToReg, null) },
+                    modifier = Modifier.clickable { trusting = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.speech)) },
+                    supportingContent = { Text(stringResource(if (graph.speech.service != null) R.string.speech_service else R.string.speech_phone) + " · " + stringResource(when (graph.speech.aloud) { Aloud.NOTHING -> R.string.speech_aloud_nothing; Aloud.RESULT -> R.string.speech_aloud_result; Aloud.ALL -> R.string.speech_aloud_all })) },
+                    leadingContent = { Icon(Icons.Rounded.RecordVoiceOver, null) },
+                    modifier = Modifier.clickable { graph.speech.asking = true },
+                )
+            }
+            item {
+                val rules = graph.rules.rules
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.rules)) },
+                    supportingContent = { Text(if (rules.isEmpty()) stringResource(R.string.rules_about) else rules.joinToString(stringResource(R.string.list_separator)) { it.text }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.Rule, null) },
+                    modifier = Modifier.clickable { ruling = true },
                 )
             }
             item { SectionHeader(stringResource(R.string.settings_storage)) }
@@ -282,6 +350,26 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             item {
                 ListItem(
                     colors = clear,
+                    headlineContent = { Text(stringResource(R.string.manual)) },
+                    supportingContent = { Text(stringResource(R.string.manual_body)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) },
+                    modifier = Modifier.clickable { reading = true },
+                )
+            }
+            item {
+                val sample = graph.firstSteps.project
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.first_sample)) },
+                    supportingContent = { Text(sample?.let { stringResource(R.string.first_sample_there, it) } ?: stringResource(R.string.first_sample_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Checklist, null) },
+                    // One at a time: it is on the home screen already.
+                    modifier = if (sample == null) Modifier.clickable { sampling = true } else Modifier,
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
                     headlineContent = { Text(stringResource(R.string.about)) },
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
                     modifier = Modifier.clickable(onClick = onAbout),
@@ -291,6 +379,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     }
 
     if (relocating) RelocateDialog(graph) { relocating = false }
+    if (reading) ManualDialog { reading = false }
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false }
 
     if (askSnap) {
         AppDialog(
@@ -301,7 +391,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     Text(stringResource(R.string.snap_reach_body), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                     for (dp in SNAP_REACHES) {
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().choice(settings.snapReach == dp) {
                                 askSnap = false
                                 settings.changeSnapReach(dp)
                             }.padding(vertical = 4.dp),
@@ -345,7 +435,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 Column {
                     for (mb in MapCache.CHOICES) {
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().choice(settings.mapCacheMb == mb) {
                                 askCache = false
                                 settings.changeMapCache(mb)
                                 MapCache.limit(context, mb)
@@ -385,7 +475,10 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             confirmButton = { TextButton(onClick = { cacheFailed = false }) { Text(stringResource(R.string.ok)) } },
         )
     }
-    if (askAi) AiModelDialog(graph.ai) { askAi = false }
+    if (graph.ai.asking) AiModelsDialog(graph.ai)
+    if (ruling) RulesDialog(graph) { ruling = false }
+    if (graph.speech.asking) SpeechDialog(graph) { graph.speech.asking = false }
+    if (trusting) TrustDialog(settings) { trusting = false }
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {
             TiandituKey.write(context, it)
@@ -465,7 +558,7 @@ private fun ChoiceDialog(title: String, body: String, choices: List<Int>, chosen
                 Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                 for (choice in choices) {
                     Row(
-                        Modifier.fillMaxWidth().clickable {
+                        Modifier.fillMaxWidth().choice(chosen == choice) {
                             onDismiss()
                             onChoose(choice)
                         }.padding(vertical = 4.dp),

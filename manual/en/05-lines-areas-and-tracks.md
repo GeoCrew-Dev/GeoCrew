@@ -19,7 +19,7 @@ Lines are for routes, boundaries, faults and streams; areas are for geological b
 6. When you are done, tap **Finish** (the tick).
 7. The form opens, titled **New line · layer name** or **New area · layer name**. Fill in the values and tap **Save**.
 
-<!-- Screenshot: the cross, Add vertex and Finish while drawing a line -->
+<!-- Screenshot drawing: the cross, Add vertex and Finish while drawing a line -->
 
 A line needs at least two vertices, an area at least three. The last vertex of an area does not need to go back to the first; GeoCrew joins them for you.
 
@@ -90,7 +90,7 @@ Which field the labels use is chosen in the layer's **Style**; see chapter 6.
 
 Track recording uses the phone's GPS to record as you walk, and goes on with the screen locked.
 
-<!-- Screenshot: the track recording bar on the map -->
+<!-- Screenshot track: the track recording bar on the map -->
 
 ### Starting
 

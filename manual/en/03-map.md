@@ -6,7 +6,7 @@ Opening a project takes you to the map. Most field work happens on this page: lo
 
 ## What's on the map page
 
-<!-- Screenshot: the whole map page, marking Leave, the title, Save, the toolbar, Menu, Place point and the AI assistant -->
+<!-- Screenshot map: the whole map page, marking Leave, the title, Save, the toolbar, Menu, Place point and the AI assistant -->
 
 - **Top left**: the **Leave project** button, the project's name and the **Save** button. When there are unsaved changes, the project name is followed by **Unsaved**, and only then can **Save** be tapped.
 - **Right-hand column**: the toolbar, see-through round buttons. To start with they are **Layers**, **Undo**, **Redo** and **My position**; you can change them; see "Editing the toolbar" below.
@@ -177,7 +177,7 @@ Notes:
 - Taps while measuring don't snap to existing points or lines; the point is exactly where you tap. To measure between existing points, zoom in and tap carefully.
 - Units: distances under 1 km are written in metres, to 0.1 m, such as "856.2 m"; from 1 km up in kilometres, such as "12.345 km". Areas under 1 hectare (10,000 m²) are in square metres; under 1 km² in hectares (ha), such as "2.35 ha"; larger in square kilometres (km²). One hectare is 15 mu. The length and area in the top bar while drawing lines and areas, and the length while recording a track, are written the same way.
 
-<!-- Screenshot: the result bar while measuring a distance -->
+<!-- Screenshot distance: the result bar while measuring a distance -->
 
 For **Measure attitude** and **Measure lineation**, see chapter 4.
 
@@ -367,9 +367,15 @@ The toolbar column on the right can be set up the way you like:
 1. In the **Menu**, tap **Map** → **Edit toolbar**.
 2. The **On the toolbar** section has the buttons there now; you can **Move up**, **Move down** or **Take off** each one.
 3. The other tools are listed below by kind; tap **Put on** to add one to the toolbar.
-4. To go back to the default, tap **Default** at the top right.
+4. To go back to the default, tap **Default** at the top right. Your own buttons stay.
 
-When one column isn't enough, a second column goes to its left, two at most. Buttons that don't fit in two columns aren't shown; the editing page still lists them under **On the toolbar** and says nothing about it. Use those tools from the menu, or move the ones you use often up. How many fit in a column depends on the screen's height; fewer fit in landscape. The button of a tool in use (measuring, locked rotation, a track being recorded) lights up. The toolbar is set on the phone and is the same in every project.
+**Buttons of your own**: tap **Add a button of your own**, give it a name and write a sentence. Tapped on the map, it says that to the AI assistant, for example "how many points did I collect today". The button shows the beginning of its name; hold it to see all of it.
+
+What the assistant has just done can become a button too: in the assistant, tap **Make it a button on the map** under it and pick **Do these steps again**. From then on one tap does the same again, with no model asked and without a signal; the layers, places and numbers in the steps are the same every time. If the steps delete or send something, which cannot be undone, they are shown first and done only when you tap **Do it**.
+
+Under **Edit toolbar**, tap a button of your own to change it; **Take off** deletes it.
+
+When one column isn't enough, a second column goes to its left, two at most. When two are not enough either, slide the left one up to see the rest of its buttons; move the ones you use often up. How many fit in a column depends on the screen's height; fewer fit in landscape. The button of a tool in use (measuring, locked rotation, a track being recorded) lights up. The toolbar is set on the phone and is the same in every project.
 
 ## Rasters and heights
 

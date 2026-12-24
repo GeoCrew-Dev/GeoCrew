@@ -198,6 +198,9 @@ class EditBuffer(private val store: LayerStore, private val journal: Journal, pr
         return stored + newOnes().mapNotNull { slots[it]?.added }
     }
 
+    /** The features added and not saved yet, each with when it was (milliseconds, phone's clock), as far as its edits still tell. */
+    fun addedAt(): Map<Long, Long> = newOnes().mapNotNull { fid -> slots.getValue(fid).let { it.times.values + listOfNotNull(it.geometryTime) }.minOrNull()?.let { fid to it } }.toMap()
+
     /** Adds a new feature, with [attachments] if any; fields left out of [properties] are null. */
     fun add(geometry: JsonObject?, properties: JsonObject = NO_VALUES, attachments: List<Attachment> = emptyList()): Edit {
         if (!store.capabilities.add) throw ReadOnlyLayer("this layer does not take new features")

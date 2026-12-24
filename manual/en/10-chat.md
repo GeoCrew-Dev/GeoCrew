@@ -10,7 +10,7 @@ Only team projects have chat. For a project not yet shared, see chapter 9.
 
 On the map of a team project, tap **Menu** → **Project** → **Chat**. You can also put **Chat** on the toolbar (chapter 3).
 
-<!-- Screenshot: the chat list, with the lobby, a channel and a private chat, with unread counts -->
+<!-- Screenshot chat: the chat list, with the lobby, a channel and a private chat, with unread counts -->
 
 The chat list has:
 

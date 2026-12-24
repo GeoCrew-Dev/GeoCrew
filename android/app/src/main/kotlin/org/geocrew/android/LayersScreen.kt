@@ -115,6 +115,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
@@ -693,6 +694,7 @@ fun LayersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.LAYERS) },
             )
         },
     ) { padding ->
@@ -1560,7 +1562,7 @@ private fun legendColors(layer: LayerInfo): List<Color> =
 private fun OpacitySlider(opacity: Float, onSet: (Float) -> Unit) {
     var value by remember(opacity) { mutableFloatStateOf(opacity) }
     Text(stringResource(R.string.layer_opacity, Math.round(value * 100)), style = MaterialTheme.typography.bodyMedium)
-    Slider(value = value, onValueChange = { value = it }, onValueChangeFinished = { onSet(value) }, valueRange = 0f..1f)
+    Slider(value = value, onValueChange = { value = it }, onValueChangeFinished = { onSet(value) }, valueRange = 0f..1f, modifier = Modifier.named(stringResource(R.string.layer_opacity, Math.round(value * 100))))
 }
 
 // A field's type at a glance.

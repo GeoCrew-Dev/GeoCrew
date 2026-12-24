@@ -46,6 +46,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 
@@ -158,7 +159,10 @@ fun MembersScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
-                actions = { if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp) },
+                actions = {
+                    if (busy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp)
+                    HelpButton(Help.MEMBERS)
+                },
             )
         },
     ) { padding ->

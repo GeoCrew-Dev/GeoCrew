@@ -181,6 +181,13 @@ object ProjectFormat {
     const val PENDING_ATTACHMENTS_TABLE = "geocrew_pending_attachments"
     const val PENDING_ATTACHMENTS_SCHEMA = "CREATE TABLE IF NOT EXISTS $PENDING_ATTACHMENTS_TABLE (uuid TEXT PRIMARY KEY NOT NULL, row TEXT NOT NULL, seq INTEGER NOT NULL)"
 
+    /**
+     * When each feature added on this phone was first there (milliseconds since 1970), by its layer's id and its fid: a layer
+     * has no field for it, and "how many today" is asked (ADR 0028). One imported, made by a tool or a teammate's has none.
+     */
+    const val MADE_TABLE = "geocrew_made"
+    const val MADE_SCHEMA = "CREATE TABLE IF NOT EXISTS $MADE_TABLE (layer_id TEXT NOT NULL, fid INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (layer_id, fid))"
+
     /** The project's key in its own table for the seq its last pull reached (protocol v1 8.2): where the next one starts. */
     const val PULLED_KEY = "pulled_seq"
 

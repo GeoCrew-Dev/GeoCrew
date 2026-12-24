@@ -60,7 +60,7 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
                     leadingContent = { Icon(icon, null) },
                     trailingContent = { RadioButton(selected = kind == chosen, onClick = null) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().clickable { onPick(kind) },
+                    modifier = Modifier.fillMaxWidth().choice(kind == chosen) { onPick(kind) },
                 )
             }
             for (map in own) {
@@ -74,7 +74,7 @@ fun BasemapSheet(chosen: String, own: List<OwnMap>, onOwn: (List<OwnMap>) -> Uni
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.fillMaxWidth().clickable { onPick(map.kind) },
+                    modifier = Modifier.fillMaxWidth().choice(map.kind == chosen) { onPick(map.kind) },
                 )
             }
             ListItem(

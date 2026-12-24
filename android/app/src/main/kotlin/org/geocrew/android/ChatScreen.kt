@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Image
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -130,6 +132,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
@@ -243,6 +246,7 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                         }
                     }) { Icon(Icons.Rounded.PersonAdd, stringResource(R.string.chat_new_direct)) }
                     IconButton(onClick = { making = true }) { Icon(Icons.Rounded.AddComment, stringResource(R.string.chat_new_channel)) }
+                    HelpButton(Help.CHAT)
                 },
             )
         },
@@ -333,8 +337,8 @@ fun ChatListScreen(graph: AppGraph, project: String, onBack: () -> Unit, onOpen:
                 Column {
                     OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(R.string.chat_channel_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     if (renaming == null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { leaderOnly = !leaderOnly }) {
-                            Checkbox(leaderOnly, { leaderOnly = it })
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleable(leaderOnly, role = Role.Checkbox) { leaderOnly = it }) {
+                            Checkbox(leaderOnly, onCheckedChange = null)
                             Text(stringResource(R.string.chat_leader_only))
                         }
                     }
@@ -598,6 +602,7 @@ fun ConversationScreen(
             TopAppBar(
                 title = { Text(if (channel == "lobby") stringResource(R.string.chat_lobby) else title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                actions = { HelpButton(Help.CONVERSATION) },
             )
         },
         bottomBar = {

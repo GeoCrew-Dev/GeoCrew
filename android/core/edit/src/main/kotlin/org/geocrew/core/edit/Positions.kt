@@ -97,14 +97,14 @@ class Positions private constructor(private val numbers: DoubleArray, private va
 /** This feature with its lines and rings packed ([Positions]). */
 fun Feature.packed(): Feature = geometry?.let { copy(geometry = Positions.pack(it)) } ?: this
 
-/** The features [json] lists, as VectorDataset gives a layer's, each packed as it is read, so that they are never all held as JSON. */
-fun packedFeatures(json: String): List<Feature> = Json.decodeFromString(ListSerializer(PackedFeature), json)
+/** The features [json] lists, as VectorDataset gives a layer's, each packed as it is read ([packer]), so that they are never all held as JSON. */
+fun packedFeatures(json: String, packer: Packer = Packer()): List<Feature> = Json.decodeFromString(ListSerializer(PackedFeature(packer)), json)
 
-private object PackedFeature : KSerializer<Feature> {
+private class PackedFeature(private val packer: Packer) : KSerializer<Feature> {
     private val plain = Feature.serializer()
     override val descriptor get() = plain.descriptor
     override fun serialize(encoder: Encoder, value: Feature) = plain.serialize(encoder, value)
-    override fun deserialize(decoder: Decoder): Feature = plain.deserialize(decoder).packed()
+    override fun deserialize(decoder: Decoder): Feature = packer.pack(plain.deserialize(decoder))
 }
 
 /**

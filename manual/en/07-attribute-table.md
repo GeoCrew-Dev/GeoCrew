@@ -9,7 +9,7 @@ The attribute table lists all of a layer's features as a table: one row per feat
 1. On the map, open the **Layers** page.
 2. Tap the ⋮ to the right of a layer, then **Attribute table**.
 
-<!-- Screenshot: the attribute table, with the header, a few rows, and the search and edit buttons in the top bar -->
+<!-- Screenshot table: the attribute table, with the header, a few rows, and the search and edit buttons in the top bar -->
 
 The table shows things as they are with unsaved changes: points you just added and values you just changed are already in it. A layer with no features at all says **No features**.
 

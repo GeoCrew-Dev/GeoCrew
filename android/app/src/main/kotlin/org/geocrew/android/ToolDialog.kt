@@ -51,6 +51,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.core.action.ToolForm
 import org.geocrew.core.action.ToolForm.Problem
 import org.geocrew.core.action.ToolResult
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 
@@ -102,7 +103,7 @@ fun ToolDialog(
         onDismissRequest = { if (running == null) onDismiss() },
         twoPane = true,
         properties = DialogProperties(dismissOnBackPress = running == null, dismissOnClickOutside = false),
-        title = { Text(title) },
+        title = { TitleWithHelp(title, Help.ANALYSIS) },
         text = {
             when {
                 running != null -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -288,7 +289,7 @@ private fun ToolSlot(
         )
         is ToolForm.SwitchSlot -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.weight(1f))
-            Switch(checked = text == "true", onCheckedChange = { change(it.toString()) })
+            Switch(checked = text == "true", onCheckedChange = { change(it.toString()) }, modifier = Modifier.named(name))
         }
         is ToolForm.CrsSlot -> Column {
             crsField(name, text, change)

@@ -1,6 +1,8 @@
 package org.geocrew.storage
 
+import java.lang.ref.SoftReference
 import java.util.concurrent.atomic.AtomicLong
+import org.geocrew.core.edit.Feature
 import org.geocrew.nativelib.VectorDataset
 
 /**
@@ -27,6 +29,26 @@ internal class Changes(private val dataset: VectorDataset) {
     fun of(id: String): String {
         settle()
         return "$opening.$all.${layers[id] ?: 0}"
+    }
+
+    // The saved features of a layer as they were last read, by its id, with what they stood for then; let go of when memory is short.
+    private class Kept(val what: String, features: List<Feature>) {
+        val features = SoftReference(features)
+    }
+
+    private val kept = HashMap<String, Kept>()
+
+    /**
+     * The saved features of layer [id], whose [fields] are these, as [read] gives them: read once, and given again while they
+     * stay the same. One point changed in a layer of a hundred thousand would else have all of it read from the file again.
+     */
+    fun features(id: String, fields: String, read: () -> List<Feature>): List<Feature> {
+        // In the middle of writing, what is there may yet be taken back.
+        if (depth > 0) return read()
+        val what = of(id) + " " + fields
+        kept[id]?.takeIf { it.what == what }?.features?.get()?.let { return it }
+        kept.remove(id)
+        return read().also { kept[id] = Kept(what, it) }
     }
 
     /** A feature of layer [id] was written. */

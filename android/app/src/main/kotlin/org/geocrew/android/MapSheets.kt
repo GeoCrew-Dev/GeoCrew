@@ -1,7 +1,11 @@
 package org.geocrew.android
 
 import android.hardware.GeomagneticField
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,8 +19,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.Crs
@@ -51,11 +58,12 @@ internal class OpenSheets {
     /** What a ring drawn on the map took in of several layers, to say which layer's to go on with. */
     var circled by mutableStateOf<List<Pair<String, Set<Long>>>>(emptyList())
 
+    /** Points noted by speaking. */
+    var speaking by mutableStateOf(false)
+
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)
-    var ai by mutableStateOf(false)
-    var aiModel by mutableStateOf(false)
 
     /** Leaving with edits not saved: saved, dropped or stayed with. */
     var leaving by mutableStateOf(false)
@@ -149,7 +157,7 @@ internal fun MapToolSheets(
         )
     }
     if (open.editingToolbar) {
-        ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onDismiss = { open.editingToolbar = false })
+        ToolbarEditor(graph.settings.toolbar, onChange = graph.settings::changeToolbar, onButton = graph.settings::putButton, onDismiss = { open.editingToolbar = false })
     }
     if (open.choosingBasemap) {
         BasemapSheet(
@@ -163,6 +171,16 @@ internal fun MapToolSheets(
             onDismiss = { open.choosingBasemap = false },
         )
     }
+    if (open.speaking) SpokenPointsDialog(
+        graph, layers = data.layers.filter { "POINT" in it.text("geometry").orEmpty().uppercase() }.mapNotNull { it.text("name") }, first = data.id?.let(graph.settings::placingLayer)?.let { id -> data.layers.firstOrNull { it.text("id") == id }?.text("name") },
+        namesOf = { layer ->
+            val collection = data.collections[layer]
+            val field = nameField(collection)
+            allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
+        },
+        onAdd = edits::addSpoken, onUndo = { edits.act(ActionRegistry.UNDO, buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) }) },
+        onDismiss = { open.speaking = false },
+    )
     if (open.lan) LanDialog(graph, project) { open.lan = false }
     if (open.webLogin) WebLoginDialog(graph, open.webLoginCode.orEmpty()) {
         open.webLogin = false
@@ -269,18 +287,45 @@ internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> 
     }
 }
 
-/** The AI assistant and the choice of its model; [onRan] is given the project as it is once an action of the AI's has run. */
+/** The AI assistant, about what is [selected]; [onRan] is given the project as it is once an action of the AI's has run. */
 @Composable
-internal fun AiSheets(graph: AppGraph, open: OpenSheets, onRan: suspend (JsonObject) -> Unit) {
-    if (open.ai) {
-        AiSheet(
-            graph,
-            onSettings = { open.aiModel = true },
-            onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { onRan(it.output.jsonObject) } },
-            onDismiss = { open.ai = false },
+internal fun AiSheets(graph: AppGraph, selected: Pair<String, Long>?, onRan: suspend (JsonObject) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit, onSay: (String) -> Unit) {
+    val talk = graph.assistant
+    val reasons = failures()
+    val activity = LocalActivity.current
+    val seen = remember { talk.ran }
+    LaunchedEffect(talk.ran) { if (talk.ran != seen) ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject)?.let { onRan(it) } }
+    // It stays open while the phone turns, not when the user goes to another page or project.
+    talk.toConfirm?.let { b -> OwnButtonAsks(b, onDismiss = { talk.toConfirm = null }) { talk.play(b, reasons::of) } }
+    talk.elsewhere?.let { b ->
+        val said = stringResource(R.string.quick_elsewhere, b.name)
+        LaunchedEffect(b) {
+            talk.elsewhere = null
+            onSay(said)
+        }
+    }
+    talk.played?.let { (b, results) ->
+        val wrong = results.lastOrNull()?.takeIf { !it.done }
+        val step = b.steps.getOrNull(results.size - 1)
+        val said = if (wrong == null || step == null) stringResource(R.string.quick_done, b.name) else stringResource(R.string.quick_failed, b.name, results.size, stepName(step), wrong.said.orEmpty())
+        LaunchedEffect(b, results) {
+            talk.played = null
+            onSay(said)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) talk.open = false } }
+    SideEffect {
+        talk.chosen = selected
+        talk.reason = reasons::of
+    }
+    if (talk.open) {
+        AiScreen(
+            graph, whereTold(selected),
+            onFeature = { layer, fid -> talk.open = false; onFeature(layer, fid) },
+            onTable = { layer, fids -> talk.open = false; onTable(layer, fids) },
+            onDismiss = { talk.open = false },
         )
     }
-    if (open.aiModel) AiModelDialog(graph.ai) { open.aiModel = false }
 }
 
 /** Exporting the whole project: its format, for one DXF its CRS, then the file to share. */

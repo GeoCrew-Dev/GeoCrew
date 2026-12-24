@@ -26,7 +26,7 @@ To make sure the file you downloaded is not broken and has not been changed, com
 
 The first time you open GeoCrew, you see the **A few permissions** page. Each item has an **Allow** button on the right; tapping it opens the system's permission box or settings page. An item you have allowed shows **Allowed**.
 
-<!-- Screenshot: the permissions page, with the six permissions and the buttons at the bottom -->
+<!-- Screenshot permissions: the permissions page, with the six permissions and the buttons at the bottom -->
 
 There are six:
 
@@ -135,6 +135,8 @@ On the home screen, tap **Settings**. At the top is the **Appearance** section:
 
 1. For **Theme**, choose **System**, **Light** or **Dark**. The default follows the system. If you cannot see well in strong sunlight in the field, set it to **Light**.
 2. **Dynamic colour** (colours made from your wallpaper) is on by default. Turn it off to use GeoCrew's own colours.
+3. **High contrast** (experimental): black words on white (white on black in the dark theme), black edges, and no see-through buttons or panels on the map. Turn it on when the sun washes the screen out. The colours of your wallpaper are not used then.
+4. **Gloves** (experimental): buttons, fields and the gaps between them are a fifth bigger; the letters stay as they were. Less fits on the screen, so you scroll a little more. The screen is drawn anew when you turn it on or off.
 
 In the **Language** section you can choose **System**, **中文** or **English**. Phones below Android 13 cannot set a language for GeoCrew alone; there it says **Follows the system on this version of Android**, and you change the phone's own language instead.
 
@@ -147,6 +149,15 @@ On the home screen, tap **About** to see:
 - **Open-source licences**: the libraries GeoCrew uses, such as GDAL, PROJ, GEOS, SQLite and MapLibre Native, each used under its own open-source licence;
 - **Coordinate reference systems**: the definitions come from the IOGP's EPSG dataset, which comes with PROJ; tap this line to read the EPSG terms of use in the browser;
 - **Map data**: the basemap comes from Tianditu (China's national public geographic information service).
+
+## Reading the manual in the app
+
+This manual is inside GeoCrew. It can be read and searched with no signal:
+
+- On the home screen, tap **Settings** → **User manual** for the list of chapters; the magnifying glass at the top right searches the whole manual.
+- Most pages have a **?** at the top right, which opens the section of the manual about that page. On the map it is beside the title of the **Menu**. Tap × at the top left to go back to the page; what you had half filled in is still there.
+
+The manual follows the app's language: Chinese when the app is in Chinese, English in any other. It is updated together with GeoCrew.
 
 ## Uninstalling and reinstalling
 

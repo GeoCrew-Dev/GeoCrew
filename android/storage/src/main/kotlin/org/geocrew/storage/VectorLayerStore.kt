@@ -18,6 +18,7 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Saved
+import org.geocrew.core.edit.Packer
 import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
@@ -66,7 +67,10 @@ class VectorLayerStore internal constructor(
 
     override fun features(): List<Feature> = read { Json.decodeFromString(ListSerializer(Feature.serializer()), it) }
 
-    override fun packed(): List<Feature> = read(::packedFeatures)
+    override fun packed(): List<Feature> {
+        val anew = { Packer().let { packer -> read { packedFeatures(it, packer) } } }
+        return if (layerId == null || changes == null) anew() else changes.features(layerId, plain.joinToString { "${it.name}:${it.type}" }, anew)
+    }
 
     private fun read(parse: (String) -> List<Feature>): List<Feature> =
         ((if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))).map(Feature::straight)
@@ -119,6 +123,7 @@ class VectorLayerStore internal constructor(
     // What sync is to send, for a project linked to a workspace (Outbox); a layer outside a project has nothing to send.
     override fun saved(changes: List<Saved>) {
         val id = layerId ?: return
+        MadeTimes.record(dataset, id, changes)
         Outbox.record(dataset, layer, id, changes, whole = { feature(it) }, attachmentsOf = { attachments(it) })
     }
 
@@ -145,6 +150,24 @@ class VectorLayerStore internal constructor(
         } finally {
             changes?.end(false)
         }
+    }
+}
+
+/**
+ * Hands [take] every feature of [layer] of [ds], a GeoPackage, by fid, a page at a time and not kept: a layer of any size takes the
+ * memory of one page.
+ */
+internal fun eachPage(ds: VectorDataset, layer: String, take: (List<Feature>) -> Unit) {
+    val size = sizeOf(ds, layer)
+    val each = (PAGE_VERTICES * size.features / maxOf(size.vertices, 1)).coerceIn(1, PAGE_FEATURES)
+    val key = rows(ds, "SELECT name FROM pragma_table_info(${quote(layer)}) WHERE pk = 1").singleOrNull()?.get("name")
+    if (key != "fid" || size.features <= each) return take(packedFeatures(ds.features(layer)).map(Feature::straight))
+    var last = Long.MIN_VALUE
+    while (true) {
+        val page = packedFeatures(ds.sql("SELECT * FROM ${ProjectFormat.identifier(layer)} WHERE fid > $last ORDER BY fid LIMIT $each"))
+        take(page.map(Feature::straight))
+        if (page.size < each) return
+        last = page.last().fid
     }
 }
 

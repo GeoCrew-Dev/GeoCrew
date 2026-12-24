@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -52,7 +57,7 @@ fun SectionHeader(text: String) {
 
 /** The edge of something translucent over the map, in place of a shadow, which would show through it, eight-cornered as the system draws one. */
 @Composable
-internal fun translucentEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = TRANSLUCENT))
+internal fun translucentEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = translucency))
 
 /**
  * A round icon button with a ripple, floating over the map: translucent by
@@ -81,7 +86,7 @@ fun RoundButton(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (solid) container else container.copy(alpha = TRANSLUCENT),
+            color = if (solid) container else container.copy(alpha = translucency),
             contentColor = content,
             shadowElevation = if (solid) 3.dp else 0.dp,
             border = if (solid) null else translucentEdge(),
@@ -100,3 +105,12 @@ fun RoundButton(
         }
     }
 }
+
+/** A row of a list that is one of several to choose from: read out with whether it is the one chosen, which a RadioButton in it (onClick = null) only shows. */
+internal fun Modifier.choice(chosen: Boolean, enabled: Boolean = true, onClick: () -> Unit): Modifier = selectable(chosen, enabled, Role.RadioButton, onClick = onClick)
+
+/** A row that a Switch in it (onCheckedChange = null) belongs to: the whole of it turns it, and it is read out with its words and whether it is on. */
+internal fun Modifier.switched(on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit): Modifier = toggleable(on, enabled, Role.Switch, onValueChange = onChange)
+
+/** What a screen reader calls a switch or a slider that stands beside its words. */
+internal fun Modifier.named(name: String): Modifier = semantics { contentDescription = name }

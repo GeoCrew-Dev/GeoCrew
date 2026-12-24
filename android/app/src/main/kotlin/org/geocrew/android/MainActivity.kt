@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -67,6 +68,12 @@ class MainActivity : ComponentActivity() {
     // Files another app opened with GeoCrew or shared to it, until the app has taken them in.
     private var received by mutableStateOf<List<Uri>>(emptyList())
 
+    // Bigger buttons for gloves are set before anything is measured: changing it makes the screen anew.
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        if ((base.applicationContext as? GeoCrewApplication)?.graph?.settings?.gloves == true) applyOverrideConfiguration(gloved(base.resources.configuration))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -114,6 +121,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Another day may have come while the app was away.
+        graph.rules.turn()
         resumed++
     }
 }

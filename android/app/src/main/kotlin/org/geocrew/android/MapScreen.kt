@@ -193,7 +193,7 @@ fun MapScreen(
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
-    val drawables = drawLayers(readable) { name -> allFeatures(data.collections[name]).size }
+    val drawables = drawLayers(readable) { name -> countIn(data.collections[name]) }
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
@@ -440,6 +440,8 @@ fun MapScreen(
 
             override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
 
+            override suspend fun at() = withContext(Dispatchers.Main) { mapView.awaitMap().cameraPosition.let { c -> c.target?.let { Triple(it.longitude, it.latitude, c.zoom) } } }
+
             override suspend fun northUp() = turnNorth().join()
 
             override suspend fun track(step: TrackStep): String? = withContext(Dispatchers.Main) { stepTrack(step) }
@@ -493,6 +495,7 @@ fun MapScreen(
             MapTool.UNDO -> edits.once { edits.act(ActionRegistry.UNDO, projectScope) }
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> adds.pickLayer()
+            MapTool.SPEAK -> open.speaking = true
             MapTool.SHOW_ALL -> showAll()
             MapTool.GO_TO -> open.goingTo = true
             MapTool.NORTH_UP -> northUp()
@@ -588,8 +591,8 @@ fun MapScreen(
             // title and the bottom buttons (few in landscape), so none is hidden.
             val toolbar = graph.settings.toolbar
             val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
-            // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
-            val toolColumns = toolbar.chunked(perColumn).take(2)
+            // At most two columns, the second scrolled when it holds more than fits: the user's own buttons are in no menu.
+            val toolColumns = listOf(toolbar.take(perColumn), toolbar.drop(perColumn)).filter { it.isNotEmpty() }
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
                 MapTitleRow(project, modified, team, onLeave = ::requestLeave, onSave = { edits.save() })
                 // Clear of the toolbar on the right.
@@ -606,6 +609,9 @@ fun MapScreen(
                     onFinishTrack = tracks::finish,
                     onDiscardTrack = { saving.discarding = true },
                 )
+                if (!adding.placing && draw.drawing == null && measuring.mode == null) {
+                    FirstStepsOnMap(graph, project, Modifier.padding(top = 8.dp), onGone = onBack)
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,
@@ -616,7 +622,7 @@ fun MapScreen(
             }
 
             Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
-                MapToolbar(toolColumns, stateOf, ::runTool)
+                MapToolbar(toolColumns, stateOf, ::runTool, onOwn = { graph.assistant.press(it, texts::of) })
             }
 
             MapBottomButtons(
@@ -631,7 +637,7 @@ fun MapScreen(
                 onReshaped = { edits.reshape(it) },
                 onMenu = { open.menu = true },
                 onAdd = adds::requestPlace,
-                onAi = { open.ai = true },
+                onAi = { graph.assistant.open = true },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
             if (credit != null) Credit(credit, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
@@ -685,7 +691,12 @@ fun MapScreen(
         onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )
-    AiSheets(graph, open, onRan = { edits.show(it) })
+    AiSheets(graph, form.selected, onRan = { edits.show(it) }, onFeature = { layer, fid ->
+        scope.launch {
+            fit(mapView.awaitMap(), JsonArray(listOfNotNull(featureOf(data.collections[layer], fid))), density)
+            form.selected = layer to fid
+        }
+    }, onTable = ::openCircled, onSay = { scope.launch { snackbar.tell(it) } })
     ExportSheets(graph, project, data, open, near = shown.center?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
     data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }

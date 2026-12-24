@@ -78,7 +78,7 @@ class BigLayersTest {
         assertEquals(3, size.features)
         // 4002 and 4 vertices, and the little GeoPackage writes before each geometry's.
         assertTrue(size.vertices in 4006..4030, size.toString())
-        assertEquals(3 * 1536 + size.vertices * 16, size.memory)
+        assertEquals(3 * 800 + size.vertices * 16, size.memory)
         done(run(Workspace.CLOSE))
 
         // Room for exactly this much: read. For a byte less: not.

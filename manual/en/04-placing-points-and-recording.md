@@ -8,7 +8,7 @@ How to draw lines and areas is in chapter 5.
 
 ## How to place a point
 
-<!-- Screenshot: the cross and the Place here button while placing a point -->
+<!-- Screenshot placing: the cross and the Place here button while placing a point -->
 
 1. On the map, tap **Place point**.
 2. **Add to which layer** opens. Along the top are **Point**, **Line** and **Area**. Choose **Point**, then tap a layer.
@@ -59,7 +59,7 @@ A new point layer has only two fields: the point name and a description. Add oth
 
 Tap a point on the map, or place one, and this full-screen form opens.
 
-<!-- Screenshot: the point's form, with the coordinates at the top and the values and Photos and files below -->
+<!-- Screenshot point-form: the point's form, with the coordinates at the top and the values and Photos and files below -->
 
 From top to bottom:
 
@@ -177,7 +177,7 @@ Fields named 倾向 and 倾角 in Chinese, or dip direction and dip in English (
 4. The page shows **Dip direction**, **Dip** and strike.
 5. Tap the round **Record** button at the bottom. The dip direction and dip are filled into the form in whole degrees. If the layer has a strike field, the strike is filled in by the right-hand rule (dip direction minus 90°).
 
-<!-- Screenshot: the measure attitude page, with dip direction, dip, strike and the round button at the bottom -->
+<!-- Screenshot attitude: the measure attitude page, with dip direction, dip, strike and the round button at the bottom -->
 
 A few notes:
 

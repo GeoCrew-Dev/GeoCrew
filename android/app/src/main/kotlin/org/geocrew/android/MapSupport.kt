@@ -111,6 +111,7 @@ internal fun failures() = Failures(
         "same-layer" to stringResource(R.string.failure_same_layer),
         "not-editing" to stringResource(R.string.failure_not_editing),
         "nothing" to stringResource(R.string.failure_nothing),
+        NO_ROOM to stringResource(R.string.first_no_space),
     ),
     stringResource(R.string.action_failed),
 )
@@ -210,7 +211,20 @@ internal fun positionsOf(feature: JsonObject): List<LatLng> = buildList {
 }
 
 /** Moves the camera to show the features: one point close up, several (or a line, an area) all at once. */
-internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) {
+internal suspend fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) {
+    // Off the main thread: a big layer takes a second to go through.
+    val (first, box) = withContext(Dispatchers.Default) { boundsOf(features) } ?: return
+    // Points that span no distance (all in one place) are shown like a single one:
+    // a box of no size would zoom in past the basemap's last level.
+    if (box.latitudeNorth - box.latitudeSouth + box.longitudeEast - box.longitudeWest < 1e-6) {
+        map.cameraPosition = CameraPosition.Builder().target(first).zoom(15.0).build()
+    } else {
+        map.moveCamera(CameraUpdateFactory.newLatLngBounds(box, (64 * density).toInt()))
+    }
+}
+
+/** The first position of [features], and the box round all of them; null when they have none. */
+private fun boundsOf(features: List<JsonElement>): Pair<LatLng, LatLngBounds>? {
     // A feature at a time: a layer of contours has hundreds of thousands of positions, too many to list.
     var first: LatLng? = null
     var north = Double.NEGATIVE_INFINITY
@@ -224,14 +238,7 @@ internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) 
         east = maxOf(east, p.longitude)
         west = minOf(west, p.longitude)
     }
-    if (first == null) return
-    // Points that span no distance (all in one place) are shown like a single one:
-    // a box of no size would zoom in past the basemap's last level.
-    if (north - south + east - west < 1e-6) {
-        map.cameraPosition = CameraPosition.Builder().target(first).zoom(15.0).build()
-    } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (64 * density).toInt()))
-    }
+    return first?.let { it to LatLngBounds.from(north, east, south, west) }
 }
 
 /** Hands a file to another app through the system's share sheet. */

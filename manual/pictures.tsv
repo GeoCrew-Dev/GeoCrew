@@ -1,0 +1,21 @@
+# 手册里的图从哪里来：名字、界面走查里的哪一张（类.测试/图名，见 android/app/src/androidTest/）。
+# 手册里写 <!-- 截图 名字：说明 -->（英文 <!-- Screenshot name: caption -->），拿到图以后由 pictures.py 换成图。
+home	ProjectsWalk.makeAProjectAndPlaceAPoint/home-one-project
+new-project	ProjectsWalk.makeAProjectAndPlaceAPoint/new-project-typing
+project-settings	MapMenuWalk.dataAndProject/project-settings
+map	ProjectsWalk.openTheSample/map
+distance	MapMenuWalk.measuring/distance
+placing	ProjectsWalk.makeAProjectAndPlaceAPoint/placing
+point-form	FeatureWalk.aPoint/form
+attitude	FeatureWalk.aPoint/measure-attitude
+drawing	FeatureWalk.aLine/draw-three
+track	OnTheWayWalk.aTrack/recording
+layers	LayersWalk.layerMenu/layers
+style	LayersWalk.layerMenu/style-categorized
+table	LayersWalk.table/table
+files	FilesWalk.files/folder
+team	TeamWalk.leader/team
+conflict	TwoPhonesWalk.conflict/conflict
+chat	TeamWalk.leader/channels
+assistant	AssistantWalk.makesALayer/card
+permissions	AFirstRunWalk.permissions/nothing-granted

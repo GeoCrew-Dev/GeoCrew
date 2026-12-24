@@ -208,6 +208,15 @@ internal class MapEdits(
         if (!attachments.isNullOrEmpty()) put("attachments", JsonArray(attachments))
     }
 
+    /** Adds a point at once, with nothing said about it on the map: its fid, or null when it could not be. */
+    suspend fun addSpoken(layer: String, values: JsonObject, at: Position): Long? {
+        if (!startEditing(layer)) return null
+        val geometry = inLayer(layer, at) ?: return null
+        val added = invoke(Editing.ADD, featureParams(layer, geometry, values, null))
+        reload()
+        return ((added as? Outcome.Done)?.output?.jsonObject?.get("fid") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+    }
+
     /** After adding, the snackbar names the layer and offers to change it: the quick way back from the wrong one. */
     fun add(layer: String, values: JsonObject, at: Position, attachments: List<JsonObject>? = null) = once {
         if (!startEditing(layer)) return@once

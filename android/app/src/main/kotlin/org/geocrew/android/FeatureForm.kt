@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -101,6 +102,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 
@@ -166,6 +168,8 @@ fun FeatureForm(
     onReshape: (() -> Unit)? = null,
     // The way to it, for a point already there.
     onWay: (() -> Unit)? = null,
+    // To the assistant, about this feature.
+    onAsk: (() -> Unit)? = null,
     // A team project's feature: it can go into the team's chat.
     onShare: (() -> Unit)? = null,
     crs: FormCrs? = null,
@@ -342,6 +346,8 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        onAsk?.let { IconButton(onClick = it) { Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.map_ai)) } }
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }
@@ -663,7 +669,7 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
     if (field.type == "boolean") {
         Row(modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(field.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = text == "true" || text == "1", onCheckedChange = { onChange(it.toString()) })
+            Switch(checked = text == "true" || text == "1", onCheckedChange = { onChange(it.toString()) }, modifier = Modifier.named(field.name))
         }
         return
     }

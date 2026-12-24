@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.geocrew.core.files.manual.Help
 
 /**
  * The permissions GeoCrew asks for, on one screen: before anything else, and
@@ -235,6 +236,7 @@ fun PermissionScreen(graph: AppGraph, resumed: Int, onDone: () -> Unit, onBack: 
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                     },
+                    actions = { HelpButton(Help.PERMISSIONS) },
                 )
             }
         },

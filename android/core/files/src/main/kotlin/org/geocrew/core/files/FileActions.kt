@@ -46,6 +46,8 @@ class FileActions(
     private val freeSpace: (File) -> Long = { it.usableSpace },
     private val aside: Aside = Aside.DIRECT,
     private val watch: PackWatch = PackWatch.NONE,
+    // Told that a project's file, or any GeoPackage renamed by itself, is somewhere else now: its unsaved edits go by where it is.
+    private val renamed: (from: File, to: File) -> Unit = { _, _ -> },
 ) {
     // A zip being written or taken out: the [part] it goes into, and the files it [reads]. Looked at with the lock held.
     private class Job(val part: File, val reads: List<File>)
@@ -140,24 +142,20 @@ class FileActions(
             ActionResult.Done(buildJsonObject { put("path", made.path) })
         },
         FileAction(
-            RENAME, "Rename file", "Renames the file or folder at [path] to [name], in the same folder; a name already there is refused",
+            RENAME, "Rename file",
+            "Renames the file or folder at [path] to [name], in the same folder; a name already there is refused. A project's " +
+                "folder takes its file along (name/name.gpkg), so the project goes by the new name",
             Risk.EDIT, NAMED_PARAMS, """{"path": "/storage/emulated/0/GeoCrew/导出/a.kml", "name": "b.kml"}""",
         ) { caller, p ->
             val file = changeable(caller, p.text("path"))
             val name = checkName(p.text("name"))
-            val renamed = File(file.parentFile, name)
+            val to = File(file.parentFile, name)
             if (name == file.name) return@FileAction ActionResult.Done(buildJsonObject { put("path", file.path) })
-            // Shared storage ignores case: a name that differs only in case is the same file, renamed by way of another name.
-            val caseOnly = name.equals(file.name, ignoreCase = true)
-            if (!caseOnly && renamed.exists()) refuse(EXISTS, "${renamed.path} is there already")
-            val moved = if (caseOnly) {
-                val between = free(file.parentFile, ".$name.renaming")
-                file.renameTo(between) && between.renameTo(renamed)
-            } else {
-                file.renameTo(renamed)
-            }
-            if (!moved) refuse(FAILED, "${file.path} could not be renamed")
-            ActionResult.Done(buildJsonObject { put("path", renamed.path) })
+            if (!sameFile(file, to) && to.exists()) refuse(EXISTS, "${to.path} is there already")
+            val packages = packagesIn(file)
+            if (!renameWhole(file, to)) refuse(FAILED, "${file.path} could not be renamed")
+            tell(packages, file, to)
+            ActionResult.Done(buildJsonObject { put("path", to.path) })
         },
         FileAction(
             COPY, "Copy file", "Copies the file or folder at [path] into folder [to]; a name already there gets a number, as a (2).kml. The open project's files are not copied while it is open",
@@ -182,11 +180,15 @@ class FileActions(
             val into = destination(caller, file, p.text("to"))
             if (into == file.parentFile) return@FileAction ActionResult.Done(buildJsonObject { put("path", file.path) })
             val moved = free(into, file.name)
+            val packages = packagesIn(file)
             // Within one storage a rename moves it at once; across storages it is copied, then the original deleted.
-            if (!file.renameTo(moved)) {
-                if (!file.copyRecursively(moved)) refuse(FAILED, "${file.path} could not be moved")
-                if (!file.deleteRecursively()) refuse(FAILED, "${file.path} was copied to ${moved.path} but could not be deleted")
+            if (!renameWhole(file, moved)) {
+                val beside = beside(file, moved)
+                if (!file.copyRecursively(moved) || beside.any { (from, to) -> !from.copyRecursively(to) }) refuse(FAILED, "${file.path} could not be moved")
+                if (!projectFileTakesName(moved, file.name)) refuse(FAILED, "${file.path} was copied to ${moved.path}, but the project in it could not be renamed")
+                if (!file.deleteRecursively() || beside.any { (from, _) -> !from.delete() }) refuse(FAILED, "${file.path} was copied to ${moved.path} but could not be deleted")
             }
+            tell(packages, file, moved)
             ActionResult.Done(buildJsonObject { put("path", moved.path) })
         },
         FileAction(
@@ -338,6 +340,79 @@ class FileActions(
 
     private fun within(file: File, folder: File) = Packing.within(file, folder)
 
+    // Shared storage ignores case: a name that differs only in case is the same file.
+    private fun sameFile(a: File, b: File) = a.parentFile == b.parentFile && a.name.equals(b.name, ignoreCase = true)
+
+    // [file] as [to]; a change of case alone goes by way of another name.
+    private fun renameOne(file: File, to: File): Boolean {
+        if (!sameFile(file, to)) return file.renameTo(to)
+        val between = free(file.parentFile, ".${to.name}.renaming")
+        if (!file.renameTo(between)) return false
+        if (between.renameTo(to)) return true
+        between.renameTo(file)
+        return false
+    }
+
+    // What SQLite keeps beside a GeoPackage, with the last edits in it when it was not closed properly: it goes by the file's name.
+    private fun beside(file: File, to: File): List<Pair<File, File>> = if (!file.isFile || !isPackage(file)) {
+        emptyList()
+    } else {
+        BESIDE.map { File(file.path + it) to File(to.path + it) }.filter { it.first.exists() }
+    }
+
+    private fun isPackage(file: File) = file.name.endsWith(PACKAGE, ignoreCase = true)
+
+    // All of [renames], or none.
+    private fun renameAll(renames: List<Pair<File, File>>): Boolean {
+        val done = ArrayList<Pair<File, File>>()
+        for ((from, to) in renames) {
+            if (renameOne(from, to)) {
+                done += from to to
+            } else {
+                done.asReversed().forEach { (a, b) -> renameOne(b, a) }
+                return false
+            }
+        }
+        return true
+    }
+
+    // A project is a folder with a file named like it (home lists no other): in [folder], which was named [was], that file takes
+    // the folder's name, with what is beside it.
+    private fun projectFileTakesName(folder: File, was: String, name: String = folder.name): Boolean {
+        val file = File(folder, was + PACKAGE)
+        if (was == name || !file.isFile) return true
+        val to = File(folder, name + PACKAGE)
+        if (!sameFile(file, to) && (to.exists() || BESIDE.any { File(to.path + it).exists() })) refuse(EXISTS, "${to.path} is there already")
+        return renameAll(beside(file, to) + (file to to))
+    }
+
+    // [file] as [to], with what goes by its name. A project's file first, then its folder: stopped in between, the same rename again finishes it.
+    private fun renameWhole(file: File, to: File): Boolean {
+        val beside = beside(file, to)
+        if (!sameFile(file, to)) beside.firstOrNull { it.second.exists() }?.let { refuse(EXISTS, "${it.second.path} is there already") }
+        if (!file.isDirectory) return renameAll(beside + (file to to))
+        if (!projectFileTakesName(file, file.name, to.name)) return false
+        if (renameOne(file, to)) return true
+        projectFileTakesName(file, to.name, file.name)
+        return false
+    }
+
+    // The GeoPackages whose place a move of [file] changes: itself, or those of the projects in it, as paths from it.
+    private fun packagesIn(file: File): List<String> = when {
+        file.isFile -> if (isPackage(file)) listOf("") else emptyList()
+        else -> file.walk().maxDepth(3).filter { it.isFile && it.name == it.parentFile.name + PACKAGE }.map { it.relativeTo(file).path }.toList()
+    }
+
+    private fun tell(packages: List<String>, from: File, to: File) {
+        for (p in packages) {
+            if (p.isEmpty()) {
+                renamed(from, to)
+            } else {
+                renamed(File(from, p), if (p == from.name + PACKAGE) File(to, to.name + PACKAGE) else File(to, p))
+            }
+        }
+    }
+
     // A name a file may have: something, no slash, not . or .., no space at either end, at most 255 characters.
     private fun checkName(name: String?): String {
         if (name.isNullOrEmpty() || name != name.trim() || name == "." || name == ".." || name.length > 255 || name.any { it == '/' || it == '\u0000' }) {
@@ -378,6 +453,11 @@ class FileActions(
     }
 
     companion object {
+        private const val PACKAGE = ".gpkg"
+
+        // The -shm is only an index of the -wal, but one left behind would be taken for another file's.
+        private val BESIDE = listOf("-wal", "-shm", "-journal")
+
         const val LIST = "file.list"
         const val INFO = "file.info"
         const val PROBE = "file.probe"

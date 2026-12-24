@@ -84,7 +84,7 @@ fun ReadOnlyLayerDialog(graph: AppGraph, layer: String, onDismiss: () -> Unit, o
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.layer_read_only_switch), modifier = Modifier.weight(1f))
-                        Switch(on, { on = it }, enabled = !busy)
+                        Switch(on, { on = it }, Modifier.named(stringResource(R.string.layer_read_only_switch)), enabled = !busy)
                     }
                 }
             }

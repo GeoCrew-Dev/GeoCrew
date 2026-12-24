@@ -317,17 +317,18 @@ private fun NoKey(onSettings: () -> Unit) {
     // A colour with alpha matches no theme colour, so the text colour is given: it would be black on dark.
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = TRANSLUCENT),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = translucency),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = translucentEdge(),
         modifier = Modifier.widthIn(max = 560.dp),
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Key, null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.map_no_key), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onSettings) { Text(stringResource(R.string.map_set_key)) }
-        }
+        PanelRow(
+            icon = { Icon(Icons.Rounded.Key, null, Modifier.padding(end = 12.dp).size(20.dp)) },
+            words = { Text(stringResource(R.string.map_no_key), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium) },
+            buttons = { TextButton(onClick = onSettings) { Text(stringResource(R.string.map_set_key)) } },
+            close = {},
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
+        )
     }
 }
 

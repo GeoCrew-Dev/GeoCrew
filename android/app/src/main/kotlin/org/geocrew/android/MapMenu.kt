@@ -3,6 +3,8 @@ package org.geocrew.android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -18,9 +20,12 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.action.ActionSpec
+import org.geocrew.core.ai.QuickButton
+import org.geocrew.core.files.manual.Help
 
 /** How map tool [tool] shows now: some change name and icon, some cannot be used, and a measuring tool in use is on. */
 @Composable
@@ -37,7 +42,7 @@ fun mapToolState(
     return when (tool) {
         MapTool.UNDO -> plain.copy(enabled = history.first)
         MapTool.REDO -> plain.copy(enabled = history.second)
-        MapTool.ADD_FEATURE -> plain.copy(enabled = opened)
+        MapTool.ADD_FEATURE, MapTool.SPEAK -> plain.copy(enabled = opened)
         MapTool.SNAP -> plain.copy(on = settings.snapping)
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
@@ -60,15 +65,21 @@ fun mapToolState(
 }
 
 /**
- * The map's toolbar: the tools the user put there ([MapTool]), translucent, in
- * [columns], the first at the right edge. A tool in use is shown on.
+ * The map's toolbar: the tools the user put there ([MapTool]) and buttons of
+ * their own, translucent, in [columns], the first at the right edge; one that
+ * is too long is scrolled. A tool in use is shown on.
  */
 @Composable
-fun MapToolbar(columns: List<List<MapTool>>, stateOf: @Composable (MapTool) -> ToolState, onTool: (MapTool) -> Unit) {
+fun MapToolbar(columns: List<List<BarItem>>, stateOf: @Composable (MapTool) -> ToolState, onTool: (MapTool) -> Unit, onOwn: (QuickButton) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(TOOL_GAP), verticalAlignment = Alignment.Top) {
         for (column in columns.reversed()) {
-            Column(verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
-                for (tool in column) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(TOOL_GAP)) {
+                for (item in column) {
+                    if (item is BarItem.Own) {
+                        OwnButton(item.button) { onOwn(item.button) }
+                        continue
+                    }
+                    val tool = (item as BarItem.Tool).tool
                     val shown = stateOf(tool)
                     RoundButton(
                         shown.icon, shown.label, onClick = { onTool(tool) }, enabled = shown.enabled,
@@ -122,6 +133,17 @@ fun MapMenu(
                 else -> emptyList()
             }
             MenuGroup(stringResource(group), groupIcons.getValue(group), tools + extra)
+        },
+        help = { group ->
+            when (group?.icon) {
+                Icons.Rounded.EditLocationAlt -> Help.DRAWING
+                Icons.Rounded.Straighten -> Help.MEASURING
+                Icons.Rounded.GpsFixed -> Help.POSITION
+                Icons.Rounded.Calculate -> Help.ANALYSIS
+                Icons.Rounded.Storage -> Help.FILES
+                Icons.Rounded.Folder -> Help.PROJECT_SETTINGS
+                else -> Help.MENU
+            }
         },
         onDismiss = onDismiss,
     )

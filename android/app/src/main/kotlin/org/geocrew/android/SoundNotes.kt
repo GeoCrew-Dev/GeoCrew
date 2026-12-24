@@ -342,7 +342,7 @@ private fun PlayBar(playing: Boolean, at: Long, length: Long, onToggle: () -> Un
                 value = at.toFloat().coerceIn(0f, length.toFloat()),
                 onValueChange = { onSeek(it.toLong()) },
                 valueRange = 0f..length.toFloat(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).named("${clockText(at)} / ${clockText(length)}"),
             )
         }
         Text("${clockText(at)} / ${clockText(length)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

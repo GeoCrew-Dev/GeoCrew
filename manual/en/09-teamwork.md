@@ -4,7 +4,7 @@
 
 A group of people can share one project: the leader shares the project with a server, members join with an invite code, everyone collects in the field, and whenever there is internet it all comes together. The server can be one your organisation runs itself (see "Running your own server" on the website), or one the leader starts on their own phone for a while (chapter 11).
 
-<!-- Screenshot: the team page, with the server, Sync now, members and invite code rows -->
+<!-- Screenshot team: the team page, with the server, Sync now, members and invite code rows -->
 
 ## The team page
 
@@ -170,7 +170,7 @@ Which value it takes first: the one changed later wins; if they were changed at 
 - Or on the team page, tap **Conflicting changes**.
 - On the map, a feature with a conflict has a white "!" on an orange circle above it. For a point whose position is in conflict, the other position is drawn as a hollow orange circle, joined to it by an orange line.
 
-<!-- Screenshot: the conflict list, with one conflict showing Current and The other change -->
+<!-- Screenshot conflict: the conflict list, with one conflict showing Current and The other change -->
 
 ### Settling conflicts
 
@@ -213,7 +213,7 @@ Some changes the server does not take, for example when you do not have permissi
    - Tapping the entry (not a button) goes back to the map, moves it to the point and opens its form. If the layer was deleted, or the point is no longer on your phone, it only goes back to the map, which does not move.
 3. Choose:
    - **Send again**: for example after the leader gives you permission. It syncs at once, and any refused again come back to the list.
-   - **Send all again**: at the top right.
+   - **Send all again**: above the list.
    - **Discard**: confirm **Stop sending this change?**. It only stops sending it to the server; **the data on the phone does not change**.
 
 Notes:

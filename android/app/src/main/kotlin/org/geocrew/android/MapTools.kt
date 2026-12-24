@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -58,14 +60,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.ai.QuickButton
+import org.geocrew.core.files.manual.Help
 
 /**
  * A tool of the map: in the menu, under its [group] (a menu group's name;
@@ -77,6 +86,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     UNDO("undo", R.string.menu_edit, R.string.map_undo, Icons.AutoMirrored.Rounded.Undo),
     REDO("redo", R.string.menu_edit, R.string.map_redo, Icons.AutoMirrored.Rounded.Redo),
     ADD_FEATURE("add_feature", R.string.menu_edit, R.string.tool_add_feature, Icons.Rounded.AddCircleOutline),
+    SPEAK("speak", R.string.menu_edit, R.string.spoken_title, Icons.Rounded.RecordVoiceOver),
     CIRCLE("circle", R.string.menu_edit, R.string.tool_circle, Icons.Rounded.HighlightAlt),
     SNAP("snap", R.string.menu_edit, R.string.tool_snap, Icons.Rounded.FilterCenterFocus),
     SHOW_ALL("show_all", R.string.menu_map, R.string.tool_show_all, Icons.Rounded.ZoomOutMap),
@@ -132,11 +142,15 @@ data class ToolState(val label: String, val icon: ImageVector, val enabled: Bool
 /**
  * The map's toolbar to put together: the tools on it, in order, to move up
  * or down or take off; and every other tool, by menu group, to put on. The
- * default comes back with one tap.
+ * default comes back with one tap, and leaves the user's own buttons there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDismiss: () -> Unit) {
+fun ToolbarEditor(items: List<BarItem>, onChange: (List<BarItem>) -> Unit, onButton: (QuickButton) -> Unit, onDismiss: () -> Unit) {
+    // The user's own button being changed, by its id; empty for a new one.
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val standard = MapTool.DEFAULT.map(BarItem::Tool)
     val clear = ListItemDefaults.colors(containerColor = Color.Transparent)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
@@ -146,14 +160,15 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                     title = { Text(stringResource(R.string.toolbar_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
-                        TextButton(onClick = { onChange(MapTool.DEFAULT) }, enabled = tools != MapTool.DEFAULT) { Text(stringResource(R.string.toolbar_default)) }
+                        TextButton(onClick = { onChange(standard + items.filterIsInstance<BarItem.Own>()) }, enabled = items.filterIsInstance<BarItem.Tool>() != standard) { Text(stringResource(R.string.toolbar_default)) }
+                        HelpButton(Help.TOOLBAR)
                     },
                 )
             },
         ) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 item { SectionHeader(stringResource(R.string.toolbar_on)) }
-                if (tools.isEmpty()) {
+                if (items.isEmpty()) {
                     item {
                         Text(
                             stringResource(R.string.toolbar_empty),
@@ -163,32 +178,44 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                         )
                     }
                 }
-                for ((at, tool) in tools.withIndex()) {
-                    item(key = "on:${tool.id}") {
+                for ((at, one) in items.withIndex()) {
+                    val own = (one as? BarItem.Own)?.button
+                    val tool = (one as? BarItem.Tool)?.tool
+                    item(key = "on:${one.id}") {
                         ListItem(
-                            headlineContent = { Text(stringResource(tool.label)) },
-                            leadingContent = { Icon(tool.icon, null) },
+                            headlineContent = { Text(own?.name ?: stringResource(tool!!.label)) },
+                            supportingContent = own?.let { b -> { Text(b.said ?: b.steps.map { s -> stepName(s) }.joinToString(stringResource(R.string.list_separator)), maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+                            leadingContent = { if (tool != null) Icon(tool.icon, null) else Text(shortName(own!!.name), style = MaterialTheme.typography.labelMedium) },
                             trailingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onChange(tools.toMutableList().apply { add(at - 1, removeAt(at)) }) }, enabled = at > 0) {
+                                    IconButton(onClick = { onChange(items.toMutableList().apply { add(at - 1, removeAt(at)) }) }, enabled = at > 0) {
                                         Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.move_up))
                                     }
-                                    IconButton(onClick = { onChange(tools.toMutableList().apply { add(at + 1, removeAt(at)) }) }, enabled = at < tools.size - 1) {
+                                    IconButton(onClick = { onChange(items.toMutableList().apply { add(at + 1, removeAt(at)) }) }, enabled = at < items.size - 1) {
                                         Icon(Icons.Rounded.ArrowDownward, stringResource(R.string.move_down))
                                     }
-                                    IconButton(onClick = { onChange(tools - tool) }) {
+                                    IconButton(onClick = { if (own != null) deleting = own.id else onChange(items - one) }) {
                                         Icon(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.toolbar_remove), tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             },
                             colors = clear,
-                            modifier = Modifier.animateItem(),
+                            modifier = if (own != null) Modifier.animateItem().clickable { changing = own.id } else Modifier.animateItem(),
                         )
                     }
                 }
+                item(key = "make") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.quick_make)) },
+                        supportingContent = { Text(stringResource(R.string.quick_make_how)) },
+                        leadingContent = { Icon(Icons.Rounded.AddCircleOutline, null) },
+                        colors = clear,
+                        modifier = Modifier.animateItem().clickable { changing = "" },
+                    )
+                }
                 // What is not on it yet, under the menu's groups.
                 for (group in listOf<Int?>(null) + MapTool.GROUPS) {
-                    val off = MapTool.entries.filter { it.group == group && it !in tools }
+                    val off = MapTool.entries.filter { it.group == group && BarItem.Tool(it) !in items }
                     if (off.isEmpty()) continue
                     item(key = "group:$group") { SectionHeader(stringResource(group ?: R.string.toolbar_more)) }
                     for (tool in off) {
@@ -197,7 +224,7 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                                 headlineContent = { Text(stringResource(tool.label)) },
                                 leadingContent = { Icon(tool.icon, null) },
                                 trailingContent = {
-                                    IconButton(onClick = { onChange(tools + tool) }) {
+                                    IconButton(onClick = { onChange(items + BarItem.Tool(tool)) }) {
                                         Icon(Icons.Rounded.AddCircle, stringResource(R.string.toolbar_add), tint = MaterialTheme.colorScheme.primary)
                                     }
                                 },
@@ -209,6 +236,26 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }
+        }
+        val own = items.mapNotNull { (it as? BarItem.Own)?.button }
+        changing?.let { id ->
+            OwnButtonDialog(own.firstOrNull { it.id == id }, onDismiss = { changing = null }) { b ->
+                changing = null
+                onButton(b)
+            }
+        }
+        own.firstOrNull { it.id == deleting }?.let { b ->
+            AppDialog(
+                onDismissRequest = { deleting = null },
+                title = { Text(stringResource(R.string.quick_delete_title, b.name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        deleting = null
+                        onChange(items.filterNot { it is BarItem.Own && it.button.id == b.id })
+                    }) { Text(stringResource(R.string.delete)) }
+                },
+                dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
     }
 }

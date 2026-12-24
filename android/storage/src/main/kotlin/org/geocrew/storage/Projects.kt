@@ -31,6 +31,7 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.FileJournal
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.edit.Packer
 import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.edit.transaction
 import org.geocrew.core.layers.LayerTree
@@ -149,6 +150,17 @@ class Projects(private val root: File, private val journals: File, online: File?
 
     /** The id project [name] was given when made, read without opening it; null when it cannot be read. */
     fun idOf(name: String): String? = idIn(gpkg(name))
+
+    /** The project's file that was [from] is [to] now, renamed or moved among the files: its unsaved edits, which go by where it is, go along. */
+    fun renamed(from: File, to: File) {
+        val id = idIn(to) ?: return
+        val edits = File(journals, journalName(id, from))
+        if (!edits.isDirectory) return
+        val now = File(journals, journalName(id, to))
+        // What is there already is of a file that was here before, and is no more.
+        now.deleteRecursively()
+        if (!edits.renameTo(now)) Log.w("GeoCrew", "the unsaved edits of $from stay behind")
+    }
 
     /**
      * [project] made a project of its own (ADR 0008, 19th supplement): a new
@@ -707,8 +719,8 @@ internal fun rowCount(ds: VectorDataset, layer: String): Long {
 
 /** How big a layer is: how many [features] it has and, of their geometries, about how many [vertices] (never fewer than there are). */
 internal data class Size(val features: Long, val vertices: Long) {
-    /** About what its features take in memory once read, in bytes: 1.5 KB a feature, its values and names, and 16 a vertex. */
-    val memory: Long get() = features * 1536 + vertices * 16
+    /** About what its features take in memory once read, in bytes: 800 a feature, its values and names (HundredThousandTest measures them), and 16 a vertex. */
+    val memory: Long get() = features * 800 + vertices * 16
 }
 
 /** The [Size] of [layer] of [ds]: counted by the query, with no feature read. */
@@ -1732,7 +1744,7 @@ class Project internal constructor(
 
     // A big layer of another GeoPackage, read in pages; null for a small one, and for any other format, which has no such tables.
     private fun pagedFrom(source: VectorDataset, layer: String): List<Feature>? =
-        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else paged(source, layer, ::packedFeatures)
+        if (runCatching { rows(source, "SELECT table_name FROM gpkg_geometry_columns WHERE table_name = ${quote(layer)}") }.getOrNull().isNullOrEmpty()) null else Packer().let { packer -> paged(source, layer, { packedFeatures(it, packer) }) }
 
     /** Takes layers [names] away again, just imported by an import that is not to be after all. */
     internal fun takeBack(names: List<String>) = changes.known {
@@ -1916,6 +1928,7 @@ class Project internal constructor(
         dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         dataset.sql(ProjectFormat.FILTER_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
+        MadeTimes.forgetLayer(dataset, found.id)
         Outbox.forgetLayer(dataset, found.id)
         File(journals, "${found.id}.jsonl").delete()
     }

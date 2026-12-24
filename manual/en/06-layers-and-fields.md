@@ -8,7 +8,7 @@ A layer holds one kind of feature, such as "field points", "routes" or "sample p
 
 On the map, tap **Layers** in the toolbar, or tap **Layers** in the **Menu**.
 
-<!-- Screenshot: the Layers page, with a few folded layers, a group and the Basemaps section -->
+<!-- Screenshot layers: the Layers page, with a few folded layers, a group and the Basemaps section -->
 
 From top to bottom the page has:
 
@@ -161,7 +161,7 @@ To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered
 
 Tap **Style** in the layer's ⋮ menu to open **Style of layer name**.
 
-<!-- Screenshot: the style page, with Single, By value, Ranges and Rules and a preview -->
+<!-- Screenshot style: the style page, with Single, By value, Ranges and Rules and a preview -->
 
 At the top, pick how to colour it:
 

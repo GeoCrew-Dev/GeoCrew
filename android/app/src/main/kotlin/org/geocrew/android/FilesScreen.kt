@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -64,6 +66,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -81,6 +87,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
@@ -187,10 +194,19 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         query = null
     }
 
+    // What is new in the folder since it was last read (made, renamed, zipped, unzipped): the list goes to it, which it
+    // would otherwise keep above its first row on the screen, with nothing to be seen of it.
+    val list = rememberLazyListState()
+    var fresh by remember { mutableStateOf<String?>(null) }
+    var readOf by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(path, loads, hidden) {
         when (val listed = graph.invoke(FileActions.LIST, buildJsonObject { put("path", path); put("hidden", hidden) })) {
             is Outcome.Done -> {
                 val read = listingOf(listed.output.jsonObject)
+                val before = listing?.entries.orEmpty().map { it.path }.toSet()
+                fresh = if (readOf == "$path $hidden") read.entries.firstOrNull { it.path !in before }?.path else null
+                readOf = "$path $hidden"
                 listing = read
                 unreadable = false
                 // What has gone (renamed, moved, deleted) is no longer picked.
@@ -369,6 +385,13 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         }
     }
     val shown = query?.trim()?.takeIf { it.isNotEmpty() }?.let { q -> sorted.filter { it.name.contains(q, ignoreCase = true) } } ?: sorted
+    LaunchedEffect(fresh) {
+        val at = shown.indexOfFirst { it.path == fresh }
+        if (at < 0) return@LaunchedEffect
+        // Once the list has been laid out with it.
+        withFrameNanos {}
+        if (list.layoutInfo.visibleItemsInfo.none { it.key == fresh }) list.animateScrollToItem(at)
+    }
     // Only what is shown counts as picked: a search that hides a picked file leaves it alone.
     val pickedEntries = shown.filter { it.path in picked }
 
@@ -405,6 +428,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                     DropdownMenuItem(
                                         text = { Text(stringResource(label)) },
                                         leadingIcon = { RadioButton(selected = sort == s, onClick = null) },
+                                        modifier = Modifier.semantics { selected = sort == s },
                                         onClick = {
                                             sorting = false
                                             graph.settings.sortFilesBy(s)
@@ -415,6 +439,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.files_hidden)) },
                                     leadingIcon = { Checkbox(checked = hidden, onCheckedChange = null) },
+                                    modifier = Modifier.semantics { toggleableState = ToggleableState(hidden) },
                                     onClick = {
                                         sorting = false
                                         hidden = !hidden
@@ -422,6 +447,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                 )
                             }
                         }
+                        HelpButton(Help.FILES)
                     },
                 )
             }
@@ -499,7 +525,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 unreadable -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_unreadable))
                 listing != null && sorted.isEmpty() -> Empty(Icons.Rounded.FolderOpen, stringResource(R.string.files_empty))
                 listing != null && shown.isEmpty() -> Empty(Icons.Rounded.SearchOff, stringResource(R.string.files_not_found))
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = list) {
                     items(shown, key = { it.path }) { entry ->
                         val isPicked = entry.path in picked
                         ListItem(

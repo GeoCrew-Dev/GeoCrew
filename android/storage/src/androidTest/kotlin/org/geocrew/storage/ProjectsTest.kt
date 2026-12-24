@@ -8,14 +8,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.ActionResult
+import org.geocrew.core.action.Caller
 import org.geocrew.core.edit.EditBuffer
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.files.FileActions
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.TemplateField
 import org.geocrew.core.project.Templates
@@ -168,6 +174,24 @@ class ProjectsTest {
             assertEquals(org.geocrew.core.edit.Recovery.NOTHING, EditBuffer(target.store, target.journal).recover())
         }
         projects.open("原件").use { p ->
+            val target = p.target("野外点")
+            assertEquals(org.geocrew.core.edit.Recovery.RESTORED, EditBuffer(target.store, target.journal).recover())
+        }
+    }
+
+    @Test
+    fun aProjectRenamedAmongTheFilesIsStillThereWithItsUnsavedEdits() {
+        projects.create("旧名", listOf(Templates.FIELD_POINT), "zh").use { p ->
+            val target = p.target("野外点")
+            EditBuffer(target.store, target.journal).add(null) // unsaved when the app is killed
+        }
+        val files = FileActions(root, top = { root }, busy = { null }, renamed = projects::renamed)
+        val done = runBlocking {
+            files.actions.single { it.spec.id == FileActions.RENAME }.run(Caller.USER, buildJsonObject { put("path", File(root, "工程/旧名").path); put("name", "新名") })
+        }
+        assertTrue(done is ActionResult.Done, "$done")
+        assertEquals(listOf("新名"), projects.list())
+        projects.open("新名").use { p ->
             val target = p.target("野外点")
             assertEquals(org.geocrew.core.edit.Recovery.RESTORED, EditBuffer(target.store, target.journal).recover())
         }
