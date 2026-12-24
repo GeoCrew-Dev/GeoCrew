@@ -192,6 +192,8 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
+        org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
