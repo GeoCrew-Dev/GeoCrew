@@ -25,6 +25,7 @@
 | 任务：指派、进度、做完了（第 14 节） | 已写 |
 | 审核：要审核的图层、通过和退回、改过变回待审（第 15 节） | 已写 |
 | 统计：每人每天、每个图层和类别的条数和长度（第 16 节） | 已写 |
+| 桌面 GIS 直接连：OGC API – Features（第 17 节） | 已写 |
 
 ## 3. 基本约定
 
@@ -65,6 +66,8 @@
 | 409 | `offset_mismatch` | 分块上传的位置不对；`offset` 写明服务端已经收到多少字节（9.2） |
 | 413 | `batch_too_large` | 一次提交的条数超过 `max_push_batch` |
 | 413 | `too_large` | 请求体或文件超过上限 |
+| 409 | `too_many` | 个数到了上限（17.1） |
+| 501 | `unknown_crs` | 服务端不认识图层的坐标系，换算不了（17.4） |
 | 429 | `rate_limited` | 请求太频繁；`Retry-After` 头写明多少秒后再试 |
 
 提交里单条修改被拒，不按整个请求出错，见 8.1。
@@ -106,6 +109,7 @@ GET /api/v1/info
 | `calls` | 紧急求助、点名、外出报备（11.6） |
 | `review` | 审核（第 15 节） |
 | `stats` | 统计（第 16 节），以及行里的 `made_at`（8.2） |
+| `ogc` | 桌面 GIS 用标准接口直接读（第 17 节） |
 | `gdal` | 服务端带 GDAL 辅助程序（[ADR 0013](../../docs/adr/0013-server-gdal-helper.md)），可以做坐标转换和多格式导出。某个平台上辅助程序不可用时，服务端不声明这一项，依赖它的功能隐藏 |
 
 其余能力随对应的章节补上。
@@ -1108,3 +1112,67 @@ GET /api/v1/workspaces/{ws}/stats?tz=Asia/Shanghai&from=2026-12-01&to=2026-12-24
   - 不同的值超过 50 个时，只分条数最多的 50 个（一样多的按值排），其余的合成一格，写 `"other": true`、`"value": null`；回答里 `values` 是一共有多少种不同的值（没填的不算一种）。
   - 图层没有这个字段返回 `404 not_found`；`json` 类型的字段不能分，返回 `400 invalid`。
 - `tz`、`from`、`to` 写得不对，只给 `field` 不给 `layer`，返回 `400 invalid`。
+
+## 17. 桌面 GIS 直接连：OGC API – Features
+
+QGIS、ArcGIS、GDAL 这些桌面软件用标准接口直接读团队的数据（[ADR 0020](../../docs/adr/0020-web-console.md) 第 4 节）。只读。服务端声明能力 `ogc`（3.3）才有这一节。
+
+### 17.1 令牌
+
+桌面软件不用手机的令牌：手机的令牌能改数据，丢在电脑的配置文件里不合适。每个连接用一枚单独的只读令牌，由本人建，随时能作废。
+
+- `POST /ogc-tokens` `{name}`：建一枚，`201`，返回 `{id, name, created_at, token}`。`name` 是给人看的，比如"办公室的 QGIS"，1 到 64 个字。`token` 只在这里返回一次，服务端只存哈希。
+  - 要有 `export_data`（4.2），否则 `403 forbidden`：接上桌面软件，数据就能存走。
+  - 每人最多 20 枚有效的，再建返回 `409 too_many`；工作区已归档返回 `409 archived`。
+- `GET /ogc-tokens`：`[{id, name, member, created_at, last_used_at}]`，没作废的，先建的在前。每个人看到自己的，组长看到全组的。`last_used_at` 是最近用它的时间，精确到分钟，没用过是 `null`。
+- `DELETE /ogc-tokens/{id}`：作废，马上生效，`204`。本人和组长可以。别人的、没有的都是 `404 not_found`。
+- 令牌是 `XXXXX-XXXXX-XXXXX-XXXXX`，用的字符和邀请码一样：可能要照着手机屏幕敲进电脑，所以不分大小写，空格和 `-` 可有可无。
+- 这枚令牌在 `/api/v1/` 下没有用（`401`），手机的令牌在 `/ogc` 下也没有用。成员离开或被移出，他的令牌一起失效。
+- 建和作废记进操作日志：`create_ogc_token`、`revoke_ogc_token`，`target` 是令牌的 `id`，`detail` 带 `name` 和 `member`。
+
+### 17.2 怎么连
+
+地址是 `<根地址>/ogc`，所有团队都一样，是哪个团队看令牌。令牌放在请求头里，两种写法都行：
+
+- `Authorization: Bearer <令牌>`；
+- HTTP 基本认证，密码填令牌，用户名填什么都行。QGIS 新建连接时选「基本」就是这种。
+
+没带令牌或令牌不对，返回 `401`，带 `WWW-Authenticate: Basic realm="GeoCrew"`。令牌不能写在地址里。
+
+### 17.3 看得到什么
+
+等于这个人此刻能导出的（4.9），每次请求都重新算：
+
+- 没有 `export_data` 的，一律 `403 forbidden`（令牌是有权限时建的，后来收回了也一样）。
+- `view_layer`、`view_rows` 照常；在这之上，`keep_rows` 是 `none` 的图层不出现，是 `own`、`team` 的只有自己采的行。组长是全部。
+- 看不到的图层和没有的一样，`404`。条数（`numberMatched`）、范围（`extent`）、单个要素都只按看得到的行算，不会漏出别人的。
+- 已归档的工作区照常能读。
+
+### 17.4 接口
+
+按 OGC API – Features 第 1 部分（核心，OGC 17-069r4）的 Core、GeoJSON、OpenAPI 3.0 三个一致性类，和第 2 部分（坐标系，OGC 18-058r1）。只给 JSON；可以带 `f=json`，别的格式返回 `400`。
+
+| 路径 | 内容 |
+|---|---|
+| `/ogc` | 首页：各处的链接 |
+| `/ogc/api` | OpenAPI 3.0 文档，按这枚令牌看得到的图层写，桌面软件从里面读每个图层能按哪些属性筛选 |
+| `/ogc/conformance` | 符合哪些一致性类 |
+| `/ogc/collections` | 看得到的图层，一个图层一个集合 |
+| `/ogc/collections/{id}` | 一个集合。`id` 是图层的 UUID，`title` 是图层名，带范围、`crs`、`storageCrs` |
+| `/ogc/collections/{id}/schema` | 这个集合的字段和类型（JSON Schema）；集合里用 `describedby` 链接指过来 |
+| `/ogc/collections/{id}/items` | 要素 |
+| `/ogc/collections/{id}/items/{行 id}` | 一个要素 |
+
+- 要素的 `id` 是行的 UUID，属性名是字段名，值的类型照 7.2。另外多两个属性：`collected_by`（采的人的名字）、`collected_at`（采的时间，`made_at`，8.2）。图层自己有同名的字段时，加的这个叫 `collected_by_2`。
+- 没有几何的图层也是一个集合，要素的 `geometry` 是 `null`。附件不在里面。
+- **坐标系**：默认 `http://www.opengis.net/def/crs/OGC/1.3/CRS84`（经度在前）。`crs=` 可以选 CRS84、`EPSG/0/4326`、`EPSG/0/4490`、`EPSG/0/3857`，以及图层自己的坐标系（`storageCrs`，图层的 `crs` 写成 `EPSG:代码` 时才有）；图层自己的坐标系给出的是存着的原数。坐标顺序按各自的定义：4326、4490 和国内的高斯投影都是北在前。回答带 `Content-Crs` 头。
+  - 高程照原样放在第三位。
+  - 服务端不认识图层的坐标系（认识的同第 16 节，除了只写明单位是米的那种）、换算不了时，集合照样列出，`description` 里说明，要它的要素返回 `501 unknown_crs`。
+- **`items` 的参数**：
+  - `limit`：一页最多几个，默认 1000，最多 10000，超过的按 10000 算。要素很大时一页会更少，跟着 `next` 走就是全部。
+  - `bbox`：`西,南,东,北`（或者带高程的六个数，高程不看），`bbox-crs` 说是哪个坐标系，默认 CRS84，可以选的和 `crs` 一样，数的顺序也按那个坐标系。西大于东表示跨过 180°。给的是图形真的碰到这个框的，不是外包框碰到就算；没有几何的不给。
+  - `datetime`：按 `collected_at`，一个时刻，或者 `开始/结束`，一头可以写 `..`。
+  - `字段名=值`：等于这个值的，几个一起带就是都要满足。数字按数比，`boolean` 写 `true`、`false`；`json` 类型的不能筛。也能用 `collected_by`。字段名和上面这些参数重名的不能筛。
+  - 不认识的参数、写错的值返回 `400 invalid`。
+- **分页**：还有时带 `next` 链接，跟着它读，直到没有。按行的 UUID 排，边读边有人改也不会漏掉或重复没动过的行。第一页在没有筛选时带 `numberMatched`；每页都带 `numberReturned`。
+- 回答都带 `Cache-Control: no-store`。出错时的格式同 3.2。
