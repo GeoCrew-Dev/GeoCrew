@@ -35,11 +35,12 @@ enum class ReviewState(val wire: String) {
 /** What the last reviewer said of a row. */
 data class Verdict(val state: ReviewState, val note: String, val by: String, val at: Instant)
 
-/** Where row [row] of layer [layer] stands now; [verdict] stays when it changed since. */
-data class Review(val layer: String, val row: String, val seq: Long, val state: ReviewState, val verdict: Verdict?) {
+/** Where row [row] of layer [layer] stands now; [verdict] stays when it changed since. [owner] collected it, null when the server does not say. */
+data class Review(val layer: String, val row: String, val seq: Long, val state: ReviewState, val verdict: Verdict?, val owner: String? = null) {
     fun json(): JsonObject = buildJsonObject {
         put("layer", layer)
         put("row", row)
+        owner?.let { put("owner", it) }
         put("seq", seq)
         put("state", state.wire)
         verdict?.let { v -> put("verdict", buildJsonObject { put("state", v.state.wire); put("note", v.note); put("by", v.by); put("at", v.at.toString()) }) }
@@ -51,6 +52,7 @@ data class Review(val layer: String, val row: String, val seq: Long, val state: 
             return Review(
                 o.text("layer") ?: return null, o.text("row") ?: return null, o.long("seq"), ReviewState.of(o.text("state")),
                 v?.let { Verdict(ReviewState.of(it.text("state")), it.text("note").orEmpty(), it.text("by").orEmpty(), time(it.text("at")) ?: Instant.EPOCH) },
+                o.text("owner"),
             )
         }
     }

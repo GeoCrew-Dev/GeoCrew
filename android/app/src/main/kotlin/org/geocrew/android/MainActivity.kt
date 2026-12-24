@@ -283,6 +283,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 TeamLink.Page.MAP -> null
                 TeamLink.Page.CALLS -> Screen.Calls(link.project).key
                 TeamLink.Page.TASKS -> Screen.Tasks(link.project).key
+                TeamLink.Page.REVIEWS -> Screen.Reviews(link.project).key
                 TeamLink.Page.CHAT -> Screen.Chat(link.project).key
             },
         )

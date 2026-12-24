@@ -165,15 +165,21 @@
         <item quantity="other">有 %1$d 个新任务</item>
     </plurals>
     <string name="team_background">后台也保持连接</string>
-    <string name="team_background_about">锁屏、切到别的应用时，也收得到求助、点名、@我、私信和任务，共享位置也不断。会多费一些电</string>
+    <string name="team_background_about">锁屏、切到别的应用时，也收得到求助、点名、@我、私信和任务，共享位置也不断。会多费一些电。手机重启以后要打开一次同勘</string>
     <string name="team_background_muted">通知没开，收不到提醒。点这里去打开</string>
+    <string name="team_background_help_muted">「求助、超时没回来」这类通知关着，收不到求助。点这里去打开</string>
+    <string name="team_background_asleep">手机省电时会断开同勘，锁屏后可能收不到求助。点这里去改成不限制</string>
     <string name="team_background_channel">和团队保持连接</string>
     <string name="team_background_help_channel">求助、超时没回来</string>
     <string name="team_background_news_channel">点名、消息和任务</string>
     <string name="team_background_on">%1$s：已连上团队</string>
     <string name="team_background_off">%1$s：没连上，正在重试</string>
+    <string name="team_background_reading">%1$s：连上了，断开时错过的还没读到，正在重试</string>
+    <string name="team_background_not_sharing">队友看不到我现在的位置：打开一次同勘才接着共享</string>
+    <string name="team_background_gap">%1$s 到 %2$s 没连着团队</string>
+    <string name="team_background_gap_text">这段时间没有提醒。现在连上，会把错过的补上</string>
     <string name="team_background_sharing">正在共享我的位置</string>
-    <string name="team_background_text">有人求助、点名、@我、发私信、派任务时，在这里提醒</string>
+    <string name="team_background_text">有人求助、点名、@我、发私信、派任务、退回你采的要素时，在这里提醒</string>
     <string name="team_news_help_text">点开看在哪、怎么去</string>
     <string name="team_news_roll_text">点开回应</string>
     <string name="team_news_mention">%1$s 提到了你</string>
@@ -181,6 +187,10 @@
     <string name="team_news_file">［照片、语音或文件］</string>
 
     <!-- Reviews (protocol v1 15). -->
+    <plurals name="review_news">
+        <item quantity="other">你采的有 %1$d 条被退回，要补充</item>
+    </plurals>
+    <string name="review_news_by">%1$s：%2$s</string>
     <string name="review_title">审核</string>
     <string name="review_for_me">退回给我的</string>
     <string name="review_others">退回给别人的</string>

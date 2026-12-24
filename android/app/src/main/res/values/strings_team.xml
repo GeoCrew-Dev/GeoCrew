@@ -166,15 +166,21 @@
         <item quantity="other">%1$d new tasks</item>
     </plurals>
     <string name="team_background">Stay connected in the background</string>
-    <string name="team_background_about">Calls for help, roll calls, messages to you and tasks reach you with the screen off or in another app, and sharing your location goes on. Uses more battery</string>
+    <string name="team_background_about">Calls for help, roll calls, messages to you and tasks reach you with the screen off or in another app, and sharing your location goes on. Uses more battery. After the phone restarts, open GeoCrew once</string>
     <string name="team_background_muted">Notifications are off: nothing will reach you. Tap to turn them on</string>
+    <string name="team_background_help_muted">Notifications of calls for help are off: none will reach you. Tap to turn them on</string>
+    <string name="team_background_asleep">To save power the phone may cut GeoCrew off with the screen off, and a call for help may not reach you. Tap to let it run</string>
     <string name="team_background_channel">Connected to the team</string>
     <string name="team_background_help_channel">Calls for help and people late back</string>
     <string name="team_background_news_channel">Roll calls, messages and tasks</string>
     <string name="team_background_on">%1$s: connected to the team</string>
     <string name="team_background_off">%1$s: no connection, trying again</string>
+    <string name="team_background_reading">%1$s: connected, but what was missed is not read yet; trying again</string>
+    <string name="team_background_not_sharing">Your team cannot see where you are now: open GeoCrew once to go on sharing</string>
+    <string name="team_background_gap">Not connected to the team from %1$s to %2$s</string>
+    <string name="team_background_gap_text">Nothing reached you in that time. Now connected, you will be told of what you missed</string>
     <string name="team_background_sharing">Sharing my location</string>
-    <string name="team_background_text">You are told here of calls for help, roll calls, messages and tasks</string>
+    <string name="team_background_text">You are told here of calls for help, roll calls, messages, tasks and features returned to you</string>
     <string name="team_news_help_text">Tap to see where they are and how to get there</string>
     <string name="team_news_roll_text">Tap to answer</string>
     <string name="team_news_mention">%1$s mentioned you</string>
@@ -182,6 +188,11 @@
     <string name="team_news_file">[Photo, voice or file]</string>
 
     <!-- Reviews (protocol v1 15). -->
+    <plurals name="review_news">
+        <item quantity="one">%1$d feature you collected was returned to complete</item>
+        <item quantity="other">%1$d features you collected were returned to complete</item>
+    </plurals>
+    <string name="review_news_by">%1$s: %2$s</string>
     <string name="review_title">Review</string>
     <string name="review_for_me">Returned to me</string>
     <string name="review_others">Returned to others</string>

@@ -44,7 +44,7 @@ class NewsTest {
         assertEquals(first.about, due.about)
         assertNull(kind(call(CallKind.ROLL, waiting = listOf("b"))))
         assertNull(kind(call(CallKind.ROLL, by = "me", waiting = listOf("b"))))
-        assertEquals(1, News.of(call(CallKind.ROLL, by = "me", waiting = listOf("b"), late = at), "me")!!.waiting)
+        assertEquals(1, News.of(call(CallKind.ROLL, by = "me", waiting = listOf("b"), late = at), "me")!!.count)
         assertNull(kind(call(CallKind.ROLL, by = "me", late = at)))
     }
 

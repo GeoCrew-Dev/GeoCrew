@@ -528,17 +528,17 @@ Normally you hear from the team only while GeoCrew is open in front. With this o
 
 1. Open the team page (**Menu** → **Project** → **Team**).
 2. Turn on **Stay connected in the background**.
-3. The phone asks two things; allow both: **notifications** (without them you see nothing; a red line under the switch then says so, tap it to turn them on), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps).
+3. The phone asks two things; allow both: **notifications** (without them you see nothing; nothing may reach you), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps). A red line under the switch says what is still missing; tap it to change that.
 
-From then on a notification stays in the shade with the project's name and **connected to the team**, or **no connection, trying again** without signal. Pull the shade down to see how it stands.
+From then on a notification stays in the shade with the project's name and **connected to the team**, or **no connection, trying again** without signal. **Connected, but what was missed is not read yet** means the signal is too weak: only **connected to the team** means you have it all. Pull the shade down to see how it stands.
 
 ### What you are told of
 
 | What | Sound |
 |---|---|
-| Someone calls for help; someone out is late back | The alarm sound, with the ringer off too, for a minute or until you tap it |
+| Someone calls for help; someone out is late back | The alarm sound, with the ringer off too, for a minute or until you tap it or swipe it away |
 | A roll call (again when its time is up and you have not answered); you are late back yourself; your own roll call is due and someone has not answered | An ordinary notification |
-| Someone mentions you, writes to you, or gives you a task | An ordinary notification |
+| Someone mentions you, writes to you, or gives you a task; a feature you collected is returned | An ordinary notification |
 
 Tap a notification to open its page. One about a call for help that is over, or a roll call you answered, goes away by itself. What you missed without signal comes once you are connected. Of several direct messages from one person only the last stays.
 
@@ -546,7 +546,8 @@ Tap a notification to open its page. One about a call for help that is over, or 
 
 - **Sharing your position goes on too.** For a project with **Share my location** on, it is sent with the screen off as well; the notification says **Sharing my location**, and **Stop sharing my location** on it stops it at once.
 - **It uses more battery**: the phone cannot sleep fully and stays connected. For a whole day out, take a power bank.
-- **After restarting the phone, open GeoCrew once** for it to connect again.
+- **After restarting the phone, open GeoCrew once** for it to connect again. If it was cut off for more than 20 minutes, a notification says from when to when, and what you missed in that time comes then.
+- If the phone ended GeoCrew and started it again by itself, the team is connected but your position is not sent; the notification says **Your team cannot see where you are now**. Open GeoCrew once and it goes on.
 - Some phones close apps in the background by themselves. Lock the screen for a while and see whether the notification is still there; if not, allow GeoCrew to start by itself and run in the background in the phone's settings.
 - After another network, no network, or the phone's sleep, it connects again by itself.
 

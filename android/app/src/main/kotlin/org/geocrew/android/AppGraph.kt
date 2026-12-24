@@ -66,7 +66,7 @@ data class WebLink(val server: String, val code: String)
 
 /** What a team's notification is about: project [project], and there its [page]. */
 data class TeamLink(val project: String, val page: Page) {
-    enum class Page { MAP, CALLS, TASKS, CHAT }
+    enum class Page { MAP, CALLS, TASKS, REVIEWS, CHAT }
 }
 
 /** An invite's QR code (protocol v1 3.4): the server, the invite code, and the key to pin when it has one. */

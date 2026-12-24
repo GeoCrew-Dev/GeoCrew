@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.sync.NewsKind
@@ -21,6 +22,9 @@ import org.junit.runner.RunWith
 class TeamNewsTest {
     private class FakeServer : Transport {
         var offline = false
+        var failing = emptySet<String>() // the first words of paths the signal goes at
+        val reviews = mutableListOf<Pair<Int, String>>()
+        var reviewed = "\"L\""
         var old = false // from before calls and tasks
         val messages = mutableListOf<Triple<Int, String, String>>() // seq, channel, as the server writes it
         val calls = LinkedHashMap<String, String>()
@@ -39,9 +43,15 @@ class TeamNewsTest {
             tasks += seq to """{"id": "t1", "seq": $seq, "version": $version, "by": "a", "at": "2026-12-24T08:00:05Z", "text": "拍照", "cancelled_at": null, "assignees": [{"member": "me", "state": "$state", "at": null}]}"""
         }
 
+        // Row [row], [owner]'s, as a reviewer left it; as the server, only the last word on a row is there.
+        fun review(seq: Int, row: String, state: String, note: String = "", owner: String = "me", by: String = "a") {
+            reviews.removeAll { it.second.contains("\"$row\"") }
+            reviews += seq to """{"layer": "L", "row": "$row", "owner": "$owner", "seq": $seq, "state": "$state", "verdict": {"state": "returned", "note": "$note", "by": "$by", "at": "2026-12-24T08:00:05Z"}}"""
+        }
+
         override fun send(method: String, path: String, token: String?, body: String?): Reply {
-            if (offline) throw IOException("no signal")
             val what = path.substringAfter("/w1/")
+            if (offline || failing.any(what::startsWith)) throw IOException("no signal")
             fun query(name: String) = Regex("[?&]$name=(\\d+)").find(what)?.groupValues?.get(1)?.toInt() ?: 0
             return when {
                 what == "channels" -> Reply(200, listOf("lobby" to "channel", "work" to "channel", "d1" to "dm").joinToString(prefix = "[", postfix = "]") { (id, kind) ->
@@ -60,6 +70,12 @@ class TeamNewsTest {
                 what.startsWith("tasks") -> {
                     val now = tasks.filter { it.first > query("after") }
                     Reply(200, """{"tasks": [${now.joinToString { it.second }}], "gone": [], "seq": ${maxOf(query("after"), now.maxOfOrNull { it.first } ?: 0)}, "more": false}""")
+                }
+                what.startsWith("reviews") -> {
+                    val all = reviews.filter { it.first > query("after") }
+                    // Two to a page.
+                    val now = all.take(2)
+                    Reply(200, """{"layers": [$reviewed], "reviews": [${now.joinToString { it.second }}], "seq": ${maxOf(query("after"), now.maxOfOrNull { it.first } ?: 0)}, "more": ${all.size > 2}}""")
                 }
                 else -> error(path)
             }
@@ -81,7 +97,20 @@ class TeamNewsTest {
         listener = TeamNews(dir) { _, _ -> server }.of("p")
     }
 
-    private fun heard(m: String) = listener.heard(Json.parseToJsonElement(m).jsonObject)
+    private class Enough : Exception()
+
+    // What came, and then one reading of what was missed before, when there is any.
+    private fun heard(m: String) = listener.heard(Json.parseToJsonElement(m).jsonObject) + missed { throw Enough() }
+
+    private fun missed(wait: (Long) -> Unit): List<NewsStep> {
+        val steps = ArrayList<NewsStep>()
+        try {
+            runBlocking { listener.keepUp({ wait(it) }) { read, _ -> steps += read } }
+        } catch (_: Enough) {
+        }
+        return steps
+    }
+
     private fun hello() = heard("""{"type": "hello", "member": "me", "online": []}""")
     private fun live(type: String, message: String) = heard("""{"type": "$type", "channel": "lobby", "message": $message}""")
     private fun List<NewsStep>.told() = filterIsInstance<NewsStep.Tell>().map { it.news.kind to it.news.text }
@@ -128,19 +157,99 @@ class TeamNewsTest {
         server.call("c1", 8, "rollcall", """, "waiting": ["me"], "due": "2026-12-24T09:00:00Z"""")
         val told = hello().told()
         // Every page of it, but not what the user read on another device meanwhile.
-        assertEquals(listOf(NewsKind.MENTION to "@我") + (1..5).map { NewsKind.DIRECT to "$it" } + (NewsKind.ROLL to "") + (NewsKind.TASK to "拍照"), told)
+        assertEquals(listOf(NewsKind.ROLL to "", NewsKind.MENTION to "@我") + (1..5).map { NewsKind.DIRECT to "$it" } + (NewsKind.TASK to "拍照"), told)
         assertEquals(emptyList(), hello().told())
     }
 
     @Test
-    fun whatCouldNotBeReadForWantOfSignalIsReadWithTheNextThatComes() {
+    fun whatCouldNotBeReadForWantOfSignalIsTriedAgainByItself() {
         hello()
         server.message(1, "d1", "a", "一")
+        server.message(2, "work", "a", "@我", mentions = "\"me\"")
+        server.call("c1", 3, "help")
         server.offline = true
         assertEquals(emptyList(), hello().told())
+        assertTrue(listener.behind)
+        // Nothing comes over the channel all night: it is asked for again, less and less often.
+        val pauses = ArrayList<Long>()
+        val told = missed { pauses += it; if (pauses.size == 6) server.offline = false }.told()
+        assertEquals(listOf(NewsKind.HELP to "", NewsKind.MENTION to "@我", NewsKind.DIRECT to "一"), told)
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), pauses)
+        assertFalse(listener.behind)
+        assertEquals(emptyList(), hello().told())
+    }
+
+    @Test
+    fun aCallForHelpReadBeforeTheSignalWentAgainIsToldAllTheSame() {
+        hello()
+        heard("""{"type": "${SyncActions.LIVE_LOST}"}""")
+        server.call("c1", 3, "help")
+        server.message(1, "d1", "a", "你在哪")
+        server.task(1)
+        server.failing = setOf("tasks")
+        assertEquals(listOf(NewsKind.HELP to "", NewsKind.DIRECT to "你在哪"), hello().told())
+        assertTrue(listener.behind)
+        // What was not read comes the next time, what was is not told twice.
+        server.failing = emptySet()
+        assertEquals(listOf(NewsKind.TASK to "拍照"), missed { throw Enough() }.told())
+    }
+
+    @Test
+    fun whatComesWhileTheOldIsUnreadIsToldAtOnceAndTheOldIsNotShownOverIt() {
+        hello()
+        server.message(1, "d1", "a", "一")
+        server.message(2, "work", "a", "@我", mentions = "\"me\"")
+        server.offline = true
+        hello()
+        // The second's coming must not pass for having told what is in the other channel.
+        assertEquals(listOf(NewsKind.DIRECT to "二"), live("message", server.message(3, "d1", "a", "二")).told())
         server.offline = false
-        // The second's coming must not pass for having told the first.
-        assertEquals(listOf(NewsKind.DIRECT to "一", NewsKind.DIRECT to "二"), live("message", server.message(2, "d1", "a", "二")).told())
+        // Of a channel the last message stands in the notification: the first is not put in its place.
+        assertEquals(listOf(NewsKind.MENTION to "@我"), missed { throw Enough() }.told())
+        assertEquals(emptyList(), hello().told())
+    }
+
+    @Test
+    fun aReadingFromBeforeItWasDownAgainDoesNotCountForWhatCameSince() {
+        hello()
+        server.offline = true
+        hello()
+        // Down and up again while the reading waits: that is still to be read then.
+        missed {
+            server.offline = false
+            listener.heard(Json.parseToJsonElement("""{"type": "${SyncActions.LIVE_LOST}"}""").jsonObject)
+        }
+        assertFalse(listener.behind)
+        server.call("c1", 3, "help")
+        assertEquals(listOf(NewsKind.HELP to ""), hello().told())
+    }
+
+    @Test
+    fun whatIsReturnedToTheUserIsToldAsOneUntilAllIsDone() {
+        server.review(1, "r0", "returned", "以前的")
+        assertEquals(emptyList(), hello().told())
+        // Three at once, one of them another's, over two pages; with the one from before three wait.
+        server.review(2, "r1", "returned", "没量产状")
+        server.review(3, "x1", "returned", "别人的", owner = "b")
+        server.review(4, "r2", "returned", "照片糊了")
+        val changed = """{"type": "reviews_changed", "seq": 4}"""
+        val step = heard(changed).single() as NewsStep.Tell
+        assertEquals(listOf(NewsKind.RETURNED, "照片糊了", 3, "甲"), listOf(step.news.kind, step.news.text, step.news.count, step.name))
+        assertEquals(emptyList(), heard(changed).told())
+        // The user's own word on their own, and one that was passed, are no news.
+        server.review(5, "r3", "returned", "自己退的", by = "me")
+        server.review(6, "r1", "passed")
+        assertEquals(emptyList(), heard(changed).told())
+        // Completed, they wait for the reviewer; the layer no longer under review, for nobody.
+        server.review(7, "r0", "pending")
+        server.review(8, "r3", "pending")
+        assertEquals(emptyList(), heard(changed).over())
+        server.reviewed = ""
+        assertEquals(listOf("reviews"), heard(changed).over())
+        server.reviewed = "\"L\""
+        server.review(9, "r2", "pending")
+        assertEquals(listOf("reviews"), heard(changed).over())
+        assertEquals(emptyList(), heard(changed))
     }
 
     @Test

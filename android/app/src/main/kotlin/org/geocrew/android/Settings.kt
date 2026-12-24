@@ -188,6 +188,11 @@ class AppSettings(context: Context) {
     /** Whether this phone shares its position with team project [projectId]'s members (protocol v1 10.3); off unless turned on. */
     fun sharingPosition(projectId: String): Boolean = prefs.getBoolean(SHARING_POSITION + projectId, false)
 
+    /** When the background connection to the teams was last seen to be there ([TeamLineService]), by the phone's clock; null once the user turned it off. */
+    var lineAlive: Long?
+        get() = prefs.getLong(LINE_ALIVE, 0).takeIf { it > 0 }
+        set(at) = prefs.edit { if (at == null) remove(LINE_ALIVE) else putLong(LINE_ALIVE, at) }
+
     /** Goes up each time sharing is turned on or off, for the map to look again. */
     var sharingTurns by mutableIntStateOf(0)
         private set
@@ -269,6 +274,7 @@ class AppSettings(context: Context) {
         const val NOTIFICATIONS_ASKED = "notifications_asked"
         const val ADD_KIND = "add_kind"
         const val BATTERY_ASKED = "battery_asked"
+        const val LINE_ALIVE = "team_line_alive"
         const val BATTERY_PROMPTED = "battery_prompted"
         const val BASEMAP_KIND = "basemap_kind:"
         const val EDITORS_SHOWN = "editors_shown:"
