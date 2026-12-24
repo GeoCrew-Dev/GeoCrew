@@ -1,6 +1,5 @@
-package org.geocrew.android
+package org.geocrew.core.style
 
-import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,8 +18,8 @@ class GraduatedStyleTest {
         depths.joinToString(",", "[", "]") { d -> """{"type": "Feature", "properties": {"depth": ${if (d is String) "\"$d\"" else d.toString()}}}""" },
     ).jsonArray
 
-    private val red = Color(0xFFE53935)
-    private val blue = Color(0xFF1E88E5)
+    private val red = StyleColor(0xFFE53935)
+    private val blue = StyleColor(0xFF1E88E5)
 
     @Test
     fun equalRangesSpanTheValues() {
@@ -71,7 +70,7 @@ class GraduatedStyleTest {
 
     @Test
     fun featuresTakeTheirRangesColour() {
-        val style = LayerStyle(Color(0xFF757575), field = "depth", ranges = listOf(StyleRange(0.0, 5.0, red), StyleRange(5.0, 10.0, blue)))
+        val style = LayerStyle(StyleColor(0xFF757575), field = "depth", ranges = listOf(StyleRange(0.0, 5.0, red), StyleRange(5.0, 10.0, blue)))
         assertEquals(StyleMode.GRADUATED, style.mode)
         assertEquals("#e53935", style.mapColorFor(properties("""{"depth": 2.5}""")))
         assertEquals("#1e88e5", style.mapColorFor(properties("""{"depth": "7"}""")), "numbers kept as text too")
@@ -81,7 +80,7 @@ class GraduatedStyleTest {
 
     @Test
     fun aGraduatedStyleIsSavedWithItsRanges() {
-        val json = LayerStyle(Color.Black, field = "depth", ranges = listOf(StyleRange(0.0, 5.5, red))).json()
+        val json = LayerStyle(StyleColor.Black, field = "depth", ranges = listOf(StyleRange(0.0, 5.5, red))).json()
         val range = json.getValue("ranges").jsonArray.single().jsonObject
         assertEquals("5.5", range.getValue("to").toString())
         assertNull(json["classes"])
@@ -93,10 +92,10 @@ class GraduatedStyleTest {
 
     @Test
     fun howTheRangesWereMadeIsKept() {
-        val saved = LayerStyle(Color.Black, field = "depth", ranges = listOf(StyleRange(0.0, 5.5, red)), method = BreakMethod.NATURAL).json()
+        val saved = LayerStyle(StyleColor.Black, field = "depth", ranges = listOf(StyleRange(0.0, 5.5, red)), method = BreakMethod.NATURAL).json()
         assertEquals("natural", saved.getValue("method").jsonPrimitive.content)
-        assertEquals(BreakMethod.NATURAL, styleOf(buildJsonObject { put("style", saved) }, Color.Black).method)
-        assertNull(styleOf(buildJsonObject { put("style", LayerStyle(Color.Black).json()) }, Color.Black).method, "a style of one colour says none")
+        assertEquals(BreakMethod.NATURAL, styleOf(buildJsonObject { put("style", saved) }, StyleColor.Black).method)
+        assertNull(styleOf(buildJsonObject { put("style", LayerStyle(StyleColor.Black).json()) }, StyleColor.Black).method, "a style of one colour says none")
     }
     @Test
     fun boundsTypedByHandMakeRangesWhenEachIsBigger() {
@@ -120,7 +119,7 @@ class GraduatedStyleTest {
 
     @Test
     fun aSavedStyleOpensWithTheRampItWasColouredAlong() {
-        val plain = (0..4).map { StyleRange(it.toDouble(), it + 1.0, Color.Unspecified) }
+        val plain = (0..4).map { StyleRange(it.toDouble(), it + 1.0, StyleColor.Unspecified) }
         for (preset in RampPreset.entries) {
             val ramp = presetRamp(preset, red)
             assertEquals(ramp.size, rampOf(recolored(plain, ramp), red).size, "$preset")
@@ -131,7 +130,7 @@ class GraduatedStyleTest {
 
     @Test
     fun aRampColoursAlongAllItsColours() {
-        val green = Color(0xFF00FF00)
+        val green = StyleColor(0xFF00FF00)
         val ramp = listOf(red, green, blue)
         assertEquals(red, rampColor(ramp, 0f))
         assertEquals(green, rampColor(ramp, 0.5f))
@@ -150,17 +149,17 @@ class GraduatedStyleTest {
     fun readyMadeRampsGoFromTheirFirstColourToTheirLast() {
         val yellowMiddle = presetRamp(RampPreset.GREEN_YELLOW_RED, red)
         assertEquals(3, yellowMiddle.size)
-        assertEquals(Color(0xFFFFEB3B), yellowMiddle[1])
+        assertEquals(StyleColor(0xFFFFEB3B), yellowMiddle[1])
         val shades = presetRamp(RampPreset.SHADES, blue.copy(alpha = 0.5f))
         // From light to dark of the layer's own colour, without its see-through.
         assertEquals(listOf(1f, 1f), shades.map { it.alpha })
         assertTrue(luminance(shades.first()) > luminance(blue) && luminance(shades.last()) < luminance(blue))
         assertTrue(luminance(presetRamp(RampPreset.WHITE_BLACK, red).first()) > luminance(presetRamp(RampPreset.WHITE_BLACK, red).last()))
         // A style whose bounds were typed by hand says so, and reads back so.
-        val style = LayerStyle(Color(0xFF757575), field = "depth", ranges = listOf(StyleRange(0.0, 5.0, red), StyleRange(5.0, 10.0, blue)), method = BreakMethod.MANUAL)
+        val style = LayerStyle(StyleColor(0xFF757575), field = "depth", ranges = listOf(StyleRange(0.0, 5.0, red), StyleRange(5.0, 10.0, blue)), method = BreakMethod.MANUAL)
         assertEquals("manual", style.json().getValue("method").jsonPrimitive.content)
-        assertEquals(BreakMethod.MANUAL, styleOf(buildJsonObject { put("style", style.json()) }, Color.Gray).method)
+        assertEquals(BreakMethod.MANUAL, styleOf(buildJsonObject { put("style", style.json()) }, StyleColor.Gray).method)
     }
 
-    private fun luminance(c: Color) = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+    private fun luminance(c: StyleColor) = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
 }

@@ -119,6 +119,9 @@ import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.StyleMode
+import org.geocrew.core.style.valuesFound
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -142,7 +145,7 @@ data class LayerInfo(
     val visible: Boolean = true,
     val opacity: Float = 1f,
     val geometry: String? = null,
-    val style: LayerStyle = LayerStyle(color),
+    val style: LayerStyle = LayerStyle(color.ofStyle),
     val group: String? = null,
     val shown: Boolean = visible,
     /** Its filter (ADR 0007), an SQLite expression; null for none. */
@@ -194,7 +197,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         (listed["srs"] as? JsonPrimitive)?.contentOrNull,
         (listed["id"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
         (listed["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT",
-        styleOf(listed, layerColor(madeIndex(listed))).color,
+        styleOf(listed, layerColor(madeIndex(listed))).color.ui,
         geometry = (listed["geometry"] as? JsonPrimitive)?.contentOrNull,
         style = styleOf(listed, layerColor(madeIndex(listed))),
         // Its own switch; whether it shows also takes its group's.
@@ -589,7 +592,7 @@ fun LayersScreen(
                                 ?: layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
                             for ((text, shown) in legend + (stringResource(R.string.style_other) to layer.style.color)) {
                                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ColorDot(shown, 16.dp)
+                                    ColorDot(shown.ui, 16.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -1566,7 +1569,7 @@ private fun legendColors(layer: LayerInfo): List<Color> =
     if (layer.style.mode == StyleMode.SINGLE) {
         listOf(layer.color)
     } else {
-        (layer.style.rules?.map { it.color } ?: layer.style.ranges?.map { it.color } ?: layer.style.classes.map { it.color }).take(3).ifEmpty { listOf(layer.color) }
+        (layer.style.rules?.map { it.color.ui } ?: layer.style.ranges?.map { it.color.ui } ?: layer.style.classes.map { it.color.ui }).take(3).ifEmpty { listOf(layer.color) }
     }
 
 @Composable

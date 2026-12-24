@@ -18,6 +18,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.edit.toGeoJson
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.RULE
+import org.geocrew.core.style.ruleOf
 
 // What the map draws of the project's [layers] (as the layer list gives them), from [collections] (each layer as
 // layer.features gives it, by name): worked out here, put in the map's sources by the map screen.

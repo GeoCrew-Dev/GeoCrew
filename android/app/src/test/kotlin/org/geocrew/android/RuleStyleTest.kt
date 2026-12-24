@@ -1,7 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -10,6 +8,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.MAX_RULES
+import org.geocrew.core.style.StyleColor as Color
+import org.geocrew.core.style.StyleMode
+import org.geocrew.core.style.StyleRule
+import org.geocrew.core.style.nextRuleColor
+import org.geocrew.core.style.ruleBroken
+import org.geocrew.core.style.styleOf
 import org.junit.Test
 
 // A style by rules (ADR 0006): which rule a feature meets the project says, and here it is drawn by it.

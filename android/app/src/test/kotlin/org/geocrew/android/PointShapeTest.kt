@@ -1,7 +1,5 @@
 package org.geocrew.android
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.test.assertEquals
@@ -12,6 +10,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.PointShape
+import org.geocrew.core.style.StyleColor as Color
+import org.geocrew.core.style.styleOf
 import org.junit.Test
 
 // The shapes of a layer's points (ADR 0006): kept in its style, and drawn from it.

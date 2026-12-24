@@ -15,49 +15,22 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.core.graphics.createBitmap
 import kotlin.math.ceil
-import kotlin.math.sqrt
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.PointShape
 
-/**
- * The shape a layer's points are drawn in, the same on the map, in the layer
- * list and in the style's preview. [outline] is its corners for a point of
- * size 1, x to the right and y down, none for a circle; each covers about as
- * much as the circle of that size, so that no layer looks bigger for its
- * shape alone. [key] names it in a style.
- */
-enum class PointShape(val key: String, @StringRes val label: Int, val outline: List<Pair<Float, Float>>) {
-    CIRCLE("circle", R.string.shape_circle, emptyList()),
-    SQUARE("square", R.string.shape_square, listOf(-0.89f to -0.89f, 0.89f to -0.89f, 0.89f to 0.89f, -0.89f to 0.89f)),
-
-    // Its middle, where the heights to its sides meet, is on the point.
-    TRIANGLE("triangle", R.string.shape_triangle, listOf(0f to -TRIANGLE_UP, TRIANGLE_UP * sqrt(3f) / 2 to TRIANGLE_UP / 2, -TRIANGLE_UP * sqrt(3f) / 2 to TRIANGLE_UP / 2)),
-    DIAMOND("diamond", R.string.shape_diamond, listOf(0f to -1.25f, 1.25f to 0f, 0f to 1.25f, -1.25f to 0f)),
-    CROSS(
-        "cross", R.string.shape_cross,
-        listOf(
-            -CROSS_HALF to -CROSS_REACH, CROSS_HALF to -CROSS_REACH, CROSS_HALF to -CROSS_HALF, CROSS_REACH to -CROSS_HALF, CROSS_REACH to CROSS_HALF, CROSS_HALF to CROSS_HALF,
-            CROSS_HALF to CROSS_REACH, -CROSS_HALF to CROSS_REACH, -CROSS_HALF to CROSS_HALF, -CROSS_REACH to CROSS_HALF, -CROSS_REACH to -CROSS_HALF, -CROSS_HALF to -CROSS_HALF,
-        ),
-    ),
-    ;
-
-    /** How far right of the point it reaches, for a size of 1: where a label may start. */
-    val right: Float = outline.maxOfOrNull { it.first } ?: 1f
-
-    /** How far above the point it reaches, for a size of 1. */
-    val up: Float = -(outline.minOfOrNull { it.second } ?: -1f)
-
-    companion object {
-        /** The shape a style names [key]: a circle for a style from before there were others, or one this app does not know. */
-        fun of(key: String?): PointShape = entries.firstOrNull { it.key == key } ?: CIRCLE
+/** What the style's page calls it. */
+@get:StringRes
+val PointShape.label: Int
+    get() = when (this) {
+        PointShape.CIRCLE -> R.string.shape_circle
+        PointShape.SQUARE -> R.string.shape_square
+        PointShape.TRIANGLE -> R.string.shape_triangle
+        PointShape.DIAMOND -> R.string.shape_diamond
+        PointShape.CROSS -> R.string.shape_cross
     }
-}
-
-private const val TRIANGLE_UP = 1.4f
-private const val CROSS_REACH = 1.3f
-private const val CROSS_HALF = 0.45f
 
 /** The white rim round a point, in dp. */
 internal const val POINT_RIM = 2f

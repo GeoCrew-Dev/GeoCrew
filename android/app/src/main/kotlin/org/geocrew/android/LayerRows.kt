@@ -68,6 +68,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.style.PointShape
 
 /**
  * One operation in a row's ⋮ menu (ADR 0017): its name and icon, whether it

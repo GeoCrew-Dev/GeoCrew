@@ -57,6 +57,12 @@ import org.geocrew.core.project.PrintWords
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.StyleRange
+import org.geocrew.core.style.StyleRule
+import org.geocrew.core.style.boundText
+import org.geocrew.core.style.rangeOf
+import org.geocrew.core.style.ruleOf
 import org.geocrew.storage.Crs
 import org.geocrew.storage.Projects
 import org.geocrew.storage.Workspace

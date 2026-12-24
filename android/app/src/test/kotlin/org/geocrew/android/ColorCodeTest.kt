@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.StyleClass
 
 class ColorCodeTest {
     private val translucent = Color(0x801E88E5)
@@ -34,7 +36,7 @@ class ColorCodeTest {
 
     @Test
     fun aStyleKeepsItsColoursOpacity() {
-        val style = LayerStyle(translucent, field = "rock", classes = listOf(StyleClass("砂岩", Color(0x40E53935))))
+        val style = LayerStyle(translucent.ofStyle, field = "rock", classes = listOf(StyleClass("砂岩", Color(0x40E53935).ofStyle)))
         assertEquals("#1e88e580", style.json()["color"].toString().trim('"'))
         assertEquals("rgba(229, 57, 53, 0.251)", style.mapColorFor(kotlinx.serialization.json.Json.parseToJsonElement("""{"rock": "砂岩"}""") as kotlinx.serialization.json.JsonObject))
     }
