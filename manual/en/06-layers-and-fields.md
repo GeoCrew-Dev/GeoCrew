@@ -14,7 +14,7 @@ From top to bottom the page has:
 
 1. **Vector layers**: the project's point, line and area layers, and groups.
 2. **Rasters**: imagery, DEMs and the like you added (if any).
-3. **Basemaps**: the Tianditu basemap and labels.
+3. **Basemaps**: the basemaps this project uses, those higher in the list on top.
 4. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
 
 With no layers yet, it says **No layers**.
@@ -374,7 +374,12 @@ For adding rasters, see chapter 8.
 
 ## Basemaps
 
-The **Basemaps** section has two rows, the Tianditu basemap (imagery, vector or terrain, whichever you picked) and **Tianditu labels**. Each can be shown or hidden and has its own opacity.
+The **Basemaps** section lists the basemaps this project uses; those higher in the list are drawn on top. A project where nothing was changed has two rows, **Tianditu labels** and the imagery. Each can be shown or hidden and has its own opacity. Tap ⋮ for:
+
+- **Move up** and **Move down**: change the order.
+- **Remove**: take it off this project. The basemap itself stays on the phone; add it again from **Menu** → **Map** → **Basemap**.
+
+One marked **(not on this phone)** was added on another phone, or was deleted from this phone's list of basemaps, and does not show. To add one more, see "Several basemaps at once" in chapter 3.
 
 ## Read-only layers
 

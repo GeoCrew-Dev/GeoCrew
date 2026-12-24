@@ -32,6 +32,7 @@ import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
@@ -91,6 +92,24 @@ class AppGraph(private val app: Application) {
 
     /** The map's view tools as actions, reaching the map while it shows. */
     val mapActions = MapActions()
+
+    /** The maps the user added on this phone, to show under the layers (ADR 0015). */
+    val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
+
+    private val receiverActions by lazy { ReceiverActions({ receiver }, android.os.SystemClock::elapsedRealtimeNanos) }
+
+    /** The outside GNSS receiver positions come from while the user has it so. */
+    val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
+
+    /** How map services are asked what they offer; a test has its own answer in its place. */
+    @Volatile
+    var mapNet: MapNet = OnlineMaps()
+
+    /** The maps above as actions. */
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = { mapNet }, files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
+
+    /** The maps above handed to teammates as a file, and taken from one. */
+    private val mapListActions by lazy { MapListActions(ownMaps, { root }) { ownMaps.allKeys() + listOfNotNull(TiandituKey.read(app)) } }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
@@ -191,6 +210,9 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        mapSourceActions.actions.forEach(registry::register)
+        mapListActions.actions.forEach(registry::register)
+        receiverActions.actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
@@ -205,6 +227,7 @@ class AppGraph(private val app: Application) {
         FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
             .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
+        BasemapActions(ws).actions.forEach(registry::register)
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)

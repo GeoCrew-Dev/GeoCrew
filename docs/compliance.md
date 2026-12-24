@@ -22,7 +22,7 @@
 | 相机 | 拍照、扫码 | 权限页上授权；跳过的话第一次拍照或扫码时再问 |
 | 麦克风 | 聊天里的语音消息；录音、口述、语音助手以后再说 | 权限页上授权；跳过的话第一次在聊天里按住说话时再问 |
 | 所有文件访问 | 读写 `/sdcard/GeoCrew`，就地编辑外部数据 | 首次启动引导时；拒绝也能用，但只能导入 |
-| 蓝牙（扫描、连接） | 连接外接 RTK 接收机等仪器 | 以后：现在还没有连仪器的功能，清单里也没有这项权限 |
+| 蓝牙（连接、扫描） | 连接在系统设置里配对过的外接 RTK 接收机（[ADR 0025](adr/0025-external-receivers.md)）。应用自己不搜索设备；“扫描”只用来停掉别的应用正在做的搜索，清单里标了 `neverForLocation`，不用来定位（2026-12-24） | 第一次选接收机时 |
 | 通知 | 记录轨迹时的常驻通知；同步、下载、长任务的进度，组内提醒 | 权限页上授权；跳过的话第一次用到时再问（现在是第一次记录轨迹时；不授权也照样记，记录条上提示） |
 | 安装应用 | 应用内更新 | 第一次安装更新时 |
 | 前台服务 | "定位"类用于轨迹；"特殊用途"类用于局域网工作组：组长的手机上跑同步服务器，给同一个 Wi-Fi 或热点下的组员用（见 [ADR 0021](adr/0021-lan-workspaces.md)）。"数据同步"类（同步、下载和长时间处理，安卓 15 起每天累计最多 6 小时）以后再说，现在清单里没有 | 声明即可 |
@@ -57,7 +57,11 @@
 | Copernicus DEM | 免费使用，须按规定署名 | GLO-30 按《Licence for the use of the Copernicus WorldDEM-30》第 6 条：原样分发时写"© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"；改动过（比如重采样、做成阴影）时前面加"produced using Copernicus WorldDEM-30"。第 4、5 条允许免费复制、分发、改编。2026-12-08 duet 读了 Copernicus 数据空间站点上的许可 PDF；GLO-90 另有一份许可，没核对 |
 | AWS Terrain Tiles | 按各数据来源的要求署名 | 署名清单在 tilezen/joerd 仓库的 `docs/attribution.md`：要整段列出用到的各来源（美国 3DEP、GMTED2010、SRTM 由 USGS 提供，ETOPO1 来自 NOAA，欧洲 EU-DEM、加拿大、澳大利亚、奥地利、墨西哥、新西兰、挪威、英国各一句，ArcticDEM 一句），没有给一句话的短署名，各来源的许可还要自己查。2026-12-08 duet 读了这份文件；只用到中国境内时具体要列哪几句没定 |
 | 天地图 | 遵守服务条款，显示审图号。服务端 Key 实测没有水印；负责人之前用安卓端 Key 见过影像水印，2026-11-26 复测时安卓端 Key 也没有，推荐哪种随条款一起定 | 待查条款：离线缓存是否允许；服务端 Key 用在手机应用里是否允许 |
-| MapTiler、Mapbox、ArcGIS、Azure Maps、谷歌地图平台 | 显示提供方的署名；各家对缓存和离线下载有限制 | 各家条款待核实 |
+| MapTiler Cloud | **做了预设**，用户填自己的 Key。只在手机上临时缓存；显示「© MapTiler」「© OpenStreetMap contributors」两个能点的署名，再放 MapTiler 的 logo（免费账号必须有，付费的有也不违反）；不存成图片（截图、工程卡片的缩略图里不带它）；界面上写明免费账号只能非商业使用、不能照着它描图做商业数据 | [条款](https://www.maptiler.com/terms/cloud/)：3.2 只用自己的 Key；5.1、5.2 可以在应用里显示；5.7 可以存在手机应用的临时缓存里，只给一个人用；6.3 不许批量下载；7.2 不许用截图或静态图片代替直接请求；7.3、5.5 不许照着描，非商业或给 OSM 的除外；1.2 免费套餐只能非商业使用。[署名](https://docs.maptiler.com/guides/map-design/attribution/add-attribution/)：文字要带链接，免费账号还要放 logo。2026-12-24 duet 读 |
+| Mapbox | **不做预设** | [产品条款 2026-10-20 版](https://www.mapbox.com/legal/product-terms)（PDF）：2.9.1 手机应用只能用 Mapbox 自己的 SDK 访问它的服务，同勘用的是 MapLibre；2.3 地图不许在中国使用，应用还要做到让中国的用户打不开。2026-12-24 duet 读 |
+| ArcGIS（Esri） | **先不做预设**，待负责人决定 | [ArcGIS Location Platform 协议，2025-11-21 修订](https://www.esri.com/content/dam/esrisites/en-us/media/legal/platform/platform-legal.pdf)：3.1(b)(5) 不许把平台的任何部分放进和 Esri 产品竞争、给第三方用的产品里；同勘的目标是完整的移动 GIS，和 ArcGIS Field Maps 是一类东西，算不算竞争要问 Esri。其余的能做到：署名「Powered by Esri」和数据来源、按缓存头缓存、不离线。2026-12-24 duet 读 |
+| Azure Maps | **不做预设** | [微软产品条款里 Azure Maps 一节](https://www.microsoft.com/licensing/terms/productoffering/MicrosoftAzureServices/MCA)：Imagery Content 一段不许客户、也不许客户让用户把 Azure Maps 的地图换成别家的地图；Database restrictions 一段不许和第三方的数据库合起来用。同勘的「底图」就是让人在几家之间换、叠着看，合不上。2026-12-24 duet 读 |
+| 谷歌地图平台（Map Tiles API） | **不做预设** | [服务条款](https://cloud.google.com/maps-platform/terms)：3.2.3(e) 不许在同一个应用里和非谷歌的地图一起用或放在旁边用；3.2.3(c) 不许照着它描图做数据；3.2.1(c)(v) 不许在[禁止的地区](https://cloud.google.com/maps-platform/terms/maps-prohibited-territories)分发用了它的应用，名单里第一个就是中国。[Map Tiles API 政策](https://developers.google.com/maps/documentation/tile/policies)：不许预取、存储、离线用。2026-12-24 duet 读 |
 
 ## 5. 其他
 

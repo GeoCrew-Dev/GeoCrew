@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -69,6 +71,9 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.maps.Credit as MapCredit
+import org.geocrew.core.project.maps.MapSource
+import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
@@ -138,7 +143,6 @@ fun MapScreen(
         form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
     // The phone's position: the system asks for permission the first time; no fix is said plainly.
-    val noFixText = stringResource(R.string.no_fix)
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
     val attributionText = stringResource(R.string.attribution_tianditu)
     // Whether the map may show where the phone is; granted later, it shows from then on.
@@ -161,11 +165,11 @@ fun MapScreen(
     val phone by rememberPhonePosition(located && inFront)
     val heading by rememberHeading(located && inFront)
     val locate: suspend () -> Fix? = {
-        if (!mayLocate(context)) {
+        if (receiverOf(context) == null && !mayLocate(context)) {
             askForLocation()
             null
         } else {
-            currentFix(context).also { if (it == null) data.failure = noFixText }
+            currentFix(context).also { if (it == null) data.failure = noFixReason(context) }
         }
     }
     // Taken by this project's map only, whether it was showing already or opens for it; nothing suspends before it
@@ -177,15 +181,15 @@ fun MapScreen(
         open.webLoginCode = code
         open.webLogin = true
     }
-    // Which Tianditu map shows: imagery, the vector map or terrain, kept per project on this phone.
-    // Null until the project says which: no basemap shows (or loads) before then.
-    var basemapKind by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(data.id) { data.id?.let { basemapKind = graph.settings.basemapKind(it) } }
-    // The maps the user added; one taken off leaves the project with Tianditu's imagery.
-    var ownMaps by remember { mutableStateOf(OwnMaps.read(context)) }
-    val ownMap = ownMaps.firstOrNull { it.kind == basemapKind }
-    val shownKind = if (ownMap == null && basemapKind?.startsWith(OwnMap.PREFIX) == true) "img" else basemapKind
-    val credit = ownMap?.credit ?: attributionText.takeIf { key != null }
+    // Which maps show under the layers is in the project; one from before that has it put there first.
+    val credit = creditsOf(data.basemaps, graph.ownMaps.list, MapCredit(attributionText).takeIf { key != null })
+    // MapTiler lets no picture of its maps be kept (docs/compliance.md, section 4): what is saved goes without the basemap.
+    val byMapTiler = byMapTiler(data.basemaps, graph.ownMaps.list)
+    val unkept = graph.ownMaps.list.filter { it.provider == MapTiler.ID }.map { it.id }
+    val okText = stringResource(R.string.ok)
+    val noBaseText = stringResource(R.string.map_file_gone_shown)
+    val notHereText = stringResource(R.string.basemap_not_here_shown)
+    val withoutBasemapText = stringResource(R.string.screenshot_without_basemap)
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
@@ -209,6 +213,7 @@ fun MapScreen(
         editorsShown = graph.settings::editorsShown,
         sharingPosition = graph.settings::sharingPosition,
         data, team, form, scope, snackbar, texts, mapEditTexts(),
+        adopt = graph::adoptBasemap,
     )
     // One per layer, kept while the layers stay: the form keys its state on it.
     val formCrs = remember(data.projected) { data.projected.mapValues { (_, srs) -> FormCrs(srs, edits::convert) } }
@@ -257,17 +262,17 @@ fun MapScreen(
         }
     }
 
-    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onFeature = { layer, fid -> form.selected = layer to fid })
+    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, snapFeatures = ::snapFeatures, onFeature = { layer, fid -> form.selected = layer to fid })
     val pictures = remember { StylePictures() }
     MapContents(
         graph, project, mapView, shown, data, team, draw, measuring, edits, pictures,
         snapFeatures = ::snapFeatures,
-        basemap = shownKind,
-        ownMap = ownMap,
+        tianditu = key,
         track = ownTrack,
         phone = phone,
         heading = heading,
         inFront = inFront,
+        onNoBase = { name, onPhone -> scope.launch { snackbar.tell((if (onPhone) noBaseText else notHereText).format(name), okText) } },
     )
 
     val adds = MapAdding(
@@ -295,13 +300,13 @@ fun MapScreen(
     // the map has been drawn and gives one in time; then the project closes, its layers stopping.
     suspend fun close() {
         try {
-            if (shown.drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project)) }
+            if (shown.drawn && !team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) { saveThumbnail(mapView.awaitMap(), graph.thumbnail(project), unkept) }
             // A team's project in the app keeps its picture sealed, and only if the member keeps rows of every layer once it
             // is closed: putting it away decides (ADR 0018, 2026-11-29).
             if (shown.drawn && team.online) withTimeoutOrNull(THUMBNAIL_WAIT_MS) {
                 val plain = File(context.noBackupFilesDir, "card-${UUID.randomUUID()}.jpg")
                 try {
-                    saveThumbnail(mapView.awaitMap(), plain)
+                    saveThumbnail(mapView.awaitMap(), plain, unkept)
                     if (plain.isFile) withContext(Dispatchers.IO) { graph.keepCardPicture(project, plain) }
                 } finally {
                     plain.delete()
@@ -351,7 +356,7 @@ fun MapScreen(
 
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
-        if (!mayLocate(context)) {
+        if (receiverOf(context) == null && !mayLocate(context)) {
             askForLocation()
             return
         }
@@ -499,7 +504,8 @@ fun MapScreen(
             MapTool.BASEMAP -> open.choosingBasemap = true
             MapTool.SCREENSHOT -> scope.launch {
                 // The map alone, without the buttons; saved with the exports, then offered to share.
-                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit, density)
+                val file = saveScreenshot(mapView.awaitMap(), File(graph.root, Projects.EXPORTS), project, credit.filter { it !in MapTiler.CREDIT || !byMapTiler }.joinToString(" ") { it.text }.ifEmpty { null }, density, unkept)
+                if (file != null && byMapTiler) scope.launch { snackbar.tell(withoutBasemapText, okText) }
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
@@ -515,6 +521,7 @@ fun MapScreen(
             MapTool.CLINOMETER -> open.clinometer = true
             MapTool.LINEATION -> open.lineation = true
             MapTool.GNSS -> open.satellites = true
+            MapTool.RECEIVER -> open.receiver = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) tracks.request() else tracks.finish()
             MapTool.SHARE_POSITION -> {
@@ -587,7 +594,10 @@ fun MapScreen(
             // The toolbar's tools stand in columns from the right edge: as many to a column as fit between the
             // title and the bottom buttons (few in landscape), so none is hidden.
             val toolbar = graph.settings.toolbar
-            val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
+            // The credit has the line under the buttons; in large letters, or with several basemaps, it takes more, and they go up by that.
+            var creditHeight by remember { mutableIntStateOf(0) }
+            val lift = if (credit.isEmpty()) 0.dp else (with(LocalDensity.current) { creditHeight.toDp() } + CREDIT_BOTTOM - BOTTOM_MARGIN).coerceAtLeast(0.dp)
+            val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM - lift + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
             // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
             val toolColumns = toolbar.chunked(perColumn).take(2)
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
@@ -595,7 +605,7 @@ fun MapScreen(
                 // Clear of the toolbar on the right.
                 MapToolPanels(
                     adding, draw, measuring, ownTrack,
-                    keyed = key != null || ownMap != null,
+                    keyed = key != null || data.basemaps.none { it.visible && it.source.startsWith(TIANDITU) },
                     modifier = Modifier.padding(end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                     onLocate = ::placeAtMe,
                     onMoveVertex = ::moveVertex,
@@ -615,12 +625,12 @@ fun MapScreen(
                 }
             }
 
-            Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM + lift, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
                 MapToolbar(toolColumns, stateOf, ::runTool)
             }
 
             MapBottomButtons(
-                adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter),
+                adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift),
                 onPlace = { adds.place() },
                 onAddVertex = {
                     scope.launch {
@@ -633,8 +643,8 @@ fun MapScreen(
                 onAdd = adds::requestPlace,
                 onAi = { open.ai = true },
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-            if (credit != null) Credit(credit, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp + lift))
+            MapCredits(credit, byMapTiler, Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp).padding(bottom = CREDIT_BOTTOM).onSizeChanged { creditHeight = it.height })
         }
     }
 
@@ -642,16 +652,7 @@ fun MapScreen(
         graph, project, mapView, data, team, open, edits,
         free = !adding.placing && draw.drawing == null,
         near = shown.center?.let { it.longitude to it.latitude },
-        basemap = shownKind ?: "img",
-        onBasemap = { kind ->
-            basemapKind = kind
-            data.id?.let { graph.settings.setBasemapKind(it, kind) }
-        },
-        ownMaps = ownMaps,
-        onOwnMaps = { maps ->
-            ownMaps = maps
-            OwnMaps.write(context, maps)
-        },
+        onBasemaps = { action, params -> scope.launch { edits.basemaps(action, params) } },
         onGoTo = { longitude, latitude -> goTo(longitude, latitude) },
         onBookmark = ::goToBookmark,
         onAddBookmark = ::addBookmark,
@@ -669,7 +670,7 @@ fun MapScreen(
         onGuide = ::leadTo,
     )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
-    MeterSheets(open)
+    MeterSheets(graph, open)
     TrackSheets(
         saving, data, ownTrack, lines, handOut = !team.online,
         onCreate = { name ->
@@ -699,6 +700,10 @@ private val NONE = JsonObject(emptyMap())
 // The toolbar's place: below the title row, above the bottom buttons.
 private val TOOLBAR_TOP = 76.dp
 private val TOOLBAR_BOTTOM = 100.dp
+
+// The credit's place: at the very bottom, in the margin the bottom buttons leave (MapBottomButtons).
+private val CREDIT_BOTTOM = 2.dp
+private val BOTTOM_MARGIN = 16.dp
 
 // How long leaving waits for the map's picture.
 private const val THUMBNAIL_WAIT_MS = 2_000L

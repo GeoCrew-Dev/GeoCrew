@@ -592,7 +592,7 @@ private fun treeNodes(layers: List<Project.Layer>, groups: List<Project.Group>):
         groups.map { TreeNode(Project.groupKey(it.id), group = true, sort = it.display.sort) }
 
 // Each layer's, basemap's and group's display by id; nothing for a project whose table was never made.
-private fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
+internal fun readDisplay(ds: VectorDataset): Map<String, Project.Display> {
     val made = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.DISPLAY_TABLE}'").isNotEmpty()
     if (!made) return emptyMap()
     // Older projects have no parent column until a layer first goes into a group.
@@ -1404,22 +1404,18 @@ class Project internal constructor(
         layers = readLayers(dataset)
     }
 
-    /** The basemaps a project can show, under the layers: imagery, and its annotation above it. */
-    val basemaps: Map<String, Display>
-        get() {
-            val display = readDisplay(dataset)
-            return BASEMAPS.associateWith { display["basemap:$it"] ?: Display() }
-        }
+    /** The maps shown under the layers. */
+    val basemaps = Basemaps(dataset)
 
     /**
-     * Shows or hides layer [layer] or basemap [basemap] (one of [BASEMAPS]) and sets
+     * Shows or hides layer [layer] or basemap [basemap] (by its id) and sets
      * its opacity; saved in the project at once. Not part of editing: it is not
      * undone and needs no save.
      */
     fun setDisplay(layer: String? = null, basemap: String? = null, visible: Boolean? = null, opacity: Double? = null, raster: String? = null) {
         val id = when {
             layer != null -> layers.firstOrNull { it.name == layer }?.id ?: throw IllegalArgumentException("there is no layer $layer")
-            basemap != null -> basemap.takeIf { it in BASEMAPS }?.let { "basemap:$it" } ?: throw IllegalArgumentException("there is no basemap $basemap")
+            basemap != null -> basemaps.list.firstOrNull { it.id == basemap }?.let { Basemaps.key(it.id) } ?: throw IllegalArgumentException("there is no basemap $basemap")
             raster != null -> rasters.firstOrNull { it.name == raster }?.id ?: throw IllegalArgumentException("there is no raster $raster")
             else -> throw IllegalArgumentException("a layer, a basemap or a raster")
         }
@@ -2335,9 +2331,6 @@ class Project internal constructor(
             if (ProjectFormat.startsWithSymbol(base) || RESERVED_PREFIXES.any { base.startsWith(it, ignoreCase = true) }) base = "_$base"
             return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> taken.none { it.equals(n, ignoreCase = true) } }
         }
-
-        /** Tianditu imagery and its annotation (ADR 0015). */
-        val BASEMAPS = listOf("img", "cia")
 
         /** A group's key in the display table, where its layers name it as their parent. */
         fun groupKey(id: String) = "group:$id"
