@@ -101,7 +101,7 @@ func TestV1Info(t *testing.T) {
 	}
 	// Every section the server serves is declared, or a client following
 	// protocol 3.3 hides it.
-	for _, want := range []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls"} {
+	for _, want := range []string{"sync", "files", "realtime", "chat", "web", "ai", "tasks", "calls", "stats"} {
 		if !slices.Contains(info.Capabilities, want) {
 			t.Fatalf("capability %q missing: %v", want, info.Capabilities)
 		}

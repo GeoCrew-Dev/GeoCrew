@@ -391,14 +391,7 @@ For a Shared team, the whole project stays on the phone.
   4. Confirm **Let "computer" use your account?** and tap **Allow**. **Only allow it on your own computer.**
   5. It says you are signed in, and the computer can show the team's data.
 
-  The web page can only look, not change, for now:
-
-  - The map shows the team's layers, which you can turn on and off one by one. Layers whose coordinate system is not longitude and latitude cannot be drawn on the web page yet; it says which coordinate system they are in. The web map has no basemap (the basemap service's key is the team's own, and the web page is not connected to it yet, ADR 0015): only points, lines and areas on a grey background. Each layer is drawn in its one colour; colouring by category or by class, and labels, are not on the web page; and which layer is on top of which does not follow the layer order on the phone.
-  - Each layer can open its **Table**. Tap a row and the map moves there. The table and an opened feature list each field by name, with **Collected by** as the last column.
-  - Photos and files, conflicts and chat are not on the web page yet; look at them on the phone.
-  - It shows who is online, and teammates sharing their position are marked with their names on the map.
-  - Changes teammates sync up refresh on the web page by themselves.
-  - When you are done, tap **Sign out**.
+  What the web page can do is in chapter 14, "The web console".
 
   Things to watch:
 

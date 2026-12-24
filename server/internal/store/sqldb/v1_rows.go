@@ -18,13 +18,13 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-const rowCols = `layer_id, id, owner, fields, deleted, conflicted, seq`
+const rowCols = `layer_id, id, owner, fields, deleted, conflicted, seq, made_at`
 
 func scanRow(r rowScanner) (v1.Row, error) {
 	var row v1.Row
-	var fields, deleted string
+	var fields, deleted, made string
 	var conflicted int
-	err := r.Scan(&row.Layer, &row.ID, &row.Owner, &fields, &deleted, &conflicted, &row.Seq)
+	err := r.Scan(&row.Layer, &row.ID, &row.Owner, &fields, &deleted, &conflicted, &row.Seq, &made)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, store.ErrNotFound
 	}
@@ -41,7 +41,22 @@ func scanRow(r rowScanner) (v1.Row, error) {
 		}
 	}
 	row.Conflicted = conflicted != 0
+	if row.MadeAt = parseTime(made); made == "" {
+		row.MadeAt = earliest(row.Fields)
+	}
 	return row, nil
+}
+
+// earliest is the first time any of fields was written: when a row was made,
+// as near as a row from before made_at was kept can tell.
+func earliest(fields map[string]merge.Field) time.Time {
+	var at time.Time
+	for _, f := range fields {
+		if at.IsZero() || f.At.Before(at) {
+			at = f.At
+		}
+	}
+	return at
 }
 
 const conflictCols = `id, layer_id, row_id, seq, kind, field, kept, lost, resolved`
@@ -256,8 +271,8 @@ func (p *push) apply(ctx context.Context, c v1.Change, row v1.Row, cur *merge.Ro
 	}
 	conflicted := b2i(len(cs) > 0 || row.Conflicted)
 	if cur == nil {
-		_, err = p.tx.ExecContext(ctx, `INSERT INTO v1_rows (workspace_id, `+rowCols+`) VALUES (?,?,?,?,?,?,?,?)`,
-			p.ws.ID, c.Layer, c.Row, owner, string(fields), deleted, conflicted, seq)
+		_, err = p.tx.ExecContext(ctx, `INSERT INTO v1_rows (workspace_id, `+rowCols+`) VALUES (?,?,?,?,?,?,?,?,?)`,
+			p.ws.ID, c.Layer, c.Row, owner, string(fields), deleted, conflicted, seq, fmtV1Time(p.madeAt(c)))
 	} else {
 		_, err = p.tx.ExecContext(ctx, `UPDATE v1_rows SET fields = ?, deleted = ?, conflicted = ?, seq = ? WHERE workspace_id = ? AND id = ?`,
 			string(fields), deleted, conflicted, seq, p.ws.ID, c.Row)
@@ -273,6 +288,18 @@ func (p *push) apply(ctx context.Context, c v1.Change, row v1.Row, cur *merge.Ro
 		return v1.Result{}, err
 	}
 	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(ctx, c, seq)
+}
+
+// madeAt is when the row change c makes was collected: its earliest edit, on
+// the server's clock (protocol 6.3).
+func (p *push) madeAt(c v1.Change) time.Time {
+	at := p.serverNow
+	for _, e := range c.Set {
+		if t := merge.EditTime(e.EditedAt, p.clientNow, p.serverNow); t.Before(at) {
+			at = t
+		}
+	}
+	return at
 }
 
 // layerProps merges a change to a layer's name, style, form or order

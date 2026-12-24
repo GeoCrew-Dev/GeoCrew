@@ -235,6 +235,9 @@ type Row struct {
 	Deleted    *merge.Field
 	Conflicted bool
 	Seq        int64
+	// MadeAt is when it was collected: the earliest edit time of the change
+	// that made it, on the server's clock (protocol 8.2).
+	MadeAt time.Time
 }
 
 // MaxPull bounds a pull (protocol 3.3, max_pull_batch).
@@ -379,6 +382,8 @@ type Store interface {
 	Tasks
 	// Reviews is protocol section 15.
 	Reviews
+	// Stats is protocol section 16.
+	Stats
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first

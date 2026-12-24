@@ -49,6 +49,7 @@ type v1RowJSON struct {
 	Layer      string                 `json:"layer"`
 	ID         string                 `json:"id"`
 	Owner      string                 `json:"owner"`
+	MadeAt     time.Time              `json:"made_at"`
 	Conflicted bool                   `json:"conflicted"`
 	Fields     map[string]merge.Field `json:"fields"`
 	Deleted    *merge.Field           `json:"deleted"`
@@ -274,7 +275,7 @@ func (s *Server) v1Pull(w http.ResponseWriter, r *http.Request) {
 		if fields == nil {
 			fields = map[string]merge.Field{}
 		}
-		rows = append(rows, v1RowJSON{row.Layer, row.ID, row.Owner, row.Conflicted, fields, row.Deleted, row.Seq})
+		rows = append(rows, v1RowJSON{row.Layer, row.ID, row.Owner, row.MadeAt.UTC(), row.Conflicted, fields, row.Deleted, row.Seq})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"layers": layers, "rows": rows, "conflicts": v1Conflicts(p.Conflicts), "seq": p.Seq, "more": p.More})
 }

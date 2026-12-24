@@ -1,0 +1,146 @@
+{
+  "comment": "How layers are drawn (ADR 0006), read alike by the phone (StyleCasesTest.kt) and the web console (server/web/test/style.test.js). Each case: a style as phones share it (null for none), its layer's fields, the how-manieth layer made it is, what the style says of the whole layer, and rows with the colour, the size of a point, the width of a line and the label each gets. Under rules, rule is the first of them the row meets, which on the phone the project works out. Worked out by hand.",
+  "cases": [
+    {"name": "no style: the colour of the third layer made, labelled by its name field", "made": 2,
+      "style": null,
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"点名": "D001"}, "color": "#43a047", "size": 6, "width": 3, "label": "D001"},
+        {"properties": {}, "color": "#43a047", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "the ninth layer made takes the first colour again", "made": 8,
+      "style": null,
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"点名": " "}, "color": "#e53935", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "one colour", "made": 0,
+      "style": {"kind": "single", "color": "#1E88E5", "size": 9, "width": 1.5, "fill": 0.6, "shape": "diamond", "zoom": 11},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.6, "shape": "diamond", "zoom": 11, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"点名": "D1"}, "color": "#1e88e5", "size": 9, "width": 1.5, "label": "D1"}
+      ]},
+    {"name": "a colour with its opacity; an opaque one is written without", "made": 0,
+      "style": {"color": "#1e88e580", "label": ""},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"点名": "D1"}, "color": "#1e88e580", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "an opaque alpha", "made": 0,
+      "style": {"color": "#1E88E5FF", "label": ""},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {}, "color": "#1e88e5", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "a colour that cannot be read gives the layer's own, a shape not known a circle", "made": 1,
+      "style": {"color": "red", "shape": "star", "label": ""},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {}, "color": "#1e88e5", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "by the values of a field, some of them bigger; a size past what the phone takes is the layer's", "made": 0,
+      "style": {"kind": "categorized", "color": "#757575", "field": "岩性", "label": "备注", "classes": [{"value": "灰岩", "color": "#1e88e5", "scale": 2}, {"value": "", "color": "#00897b"}, {"value": "砂岩", "color": "#fdd835", "scale": 9}, {"value": "页岩", "color": "blue"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"岩性": "灰岩", "备注": "\n  第一行 \n第二行"}, "color": "#1e88e5", "size": 12, "width": 6, "label": "第一行"},
+        {"properties": {"岩性": "砂岩"}, "color": "#fdd835", "size": 6, "width": 3, "label": null},
+        {"properties": {"岩性": ""}, "color": "#00897b", "size": 6, "width": 3, "label": null},
+        {"properties": {"岩性": "灰岩 "}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {"岩性": null}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {"岩性": "页岩"}, "color": "#757575", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "by the values of a number field", "made": 0,
+      "style": {"color": "#757575", "field": "编号", "label": "编号", "classes": [{"value": "7", "color": "#e53935"}, {"value": "-3", "color": "#43a047"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"编号": 7}, "color": "#e53935", "size": 6, "width": 3, "label": "7"},
+        {"properties": {"编号": -3}, "color": "#43a047", "size": 6, "width": 3, "label": "-3"},
+        {"properties": {"编号": 70}, "color": "#757575", "size": 6, "width": 3, "label": "70"}
+      ]},
+    {"name": "a field that has gone: all as the rest, and no label", "made": 0,
+      "style": {"color": "#757575", "field": "没有了", "label": "也没有了", "classes": [{"value": "1", "color": "#e53935"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"编号": 1, "点名": "D1"}, "color": "#757575", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "by ranges: each takes its lower end, the last its upper end too", "made": 0,
+      "style": {"kind": "graduated", "color": "#757575", "field": "深度", "label": "", "ranges": [{"from": 0, "to": 10, "color": "#fff59d"}, {"from": 10, "to": 20.5, "color": "#ffb74d"}, {"from": 20.5, "to": 50, "color": "#c62828"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"深度": 0}, "color": "#fff59d", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": 9.999}, "color": "#fff59d", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": 10}, "color": "#ffb74d", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": 20.5}, "color": "#c62828", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": 50}, "color": "#c62828", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": 50.1}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": -0.1}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {"深度": null}, "color": "#757575", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "by ranges of a text field: only what reads as a number counts", "made": 0,
+      "style": {"kind": "graduated", "color": "#757575", "field": "备注", "label": "", "ranges": [{"from": 0, "to": 10, "color": "#fff59d"}, {"from": 10, "to": 20.5, "color": "#ffb74d"}, {"from": 20.5, "to": 50, "color": "#c62828"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"备注": "12.5"}, "color": "#ffb74d", "size": 6, "width": 3, "label": null},
+        {"properties": {"备注": "<0.05"}, "color": "#757575", "size": 6, "width": 3, "label": null},
+        {"properties": {"备注": ""}, "color": "#757575", "size": 6, "width": 3, "label": null}
+      ]},
+    {"name": "by rules: the first that holds; one that names a field that has gone is skipped", "made": 0,
+      "style": {"kind": "rules", "color": "#757575", "label": "", "size": 4, "rules": [{"where": "\"深度\" > 10", "color": "#e53935", "scale": 2, "name": "深"}, {"where": "\"没有了\" = 1", "color": "#1e88e5"}, {"where": "\"岩性\" = '灰岩' OR \"深度\" > 5", "color": "#43a047"}]},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"深度": 12, "岩性": "灰岩"}, "color": "#e53935", "size": 8, "width": 6, "label": null, "rule": 0},
+        {"properties": {"深度": 6}, "color": "#43a047", "size": 4, "width": 3, "label": null, "rule": 2},
+        {"properties": {"岩性": "灰岩"}, "color": "#43a047", "size": 4, "width": 3, "label": null, "rule": 2},
+        {"properties": {"深度": null}, "color": "#757575", "size": 4, "width": 3, "label": null}
+      ]},
+    {"name": "labels: big, black, only closer in", "made": 0,
+      "style": {"color": "#1e88e5", "label": "备注", "label_size": 17, "label_color": "#000000", "label_zoom": 12},
+      "fields": [{"id": "f0", "name": "点名", "type": "string"}, {"id": "f1", "name": "岩性", "type": "string"}, {"id": "f2", "name": "深度", "type": "real"}, {"id": "f3", "name": "编号", "type": "integer"}, {"id": "f4", "name": "倾向", "type": "integer"}, {"id": "f5", "name": "倾角", "type": "real"}, {"id": "f6", "name": "备注", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 17, "label_color": "#000000", "label_zoom": 11},
+      "rows": [
+        {"properties": {"备注": "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十多"}, "color": "#1e88e5", "size": 6, "width": 3, "label": "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九…"},
+        {"properties": {"备注": "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"}, "color": "#1e88e5", "size": 6, "width": 3, "label": "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"}
+      ]},
+    {"name": "attitude symbols, in whole degrees", "made": 0,
+      "style": {"color": "#1e88e5", "label": "", "attitude": true},
+      "fields": [{"id": "f0", "name": "倾向", "type": "real"}, {"id": "f1", "name": "倾角", "type": "real"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"倾向": 120, "倾角": 35.4}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [120, 35]},
+        {"properties": {"倾向": 359.6, "倾角": 30}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [0, 30]},
+        {"properties": {"倾向": -90, "倾角": 10.5}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [270, 11]},
+        {"properties": {"倾向": 45, "倾角": 0.2}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [null, 0]},
+        {"properties": {"倾向": null, "倾角": 0}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [null, 0]},
+        {"properties": {"倾向": null, "倾角": 30}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": null},
+        {"properties": {"倾向": 30, "倾角": null}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": null},
+        {"properties": {"倾向": 30, "倾角": 95}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [30, 90]}
+      ]},
+    {"name": "attitude fields in English", "made": 0,
+      "style": {"color": "#1e88e5", "label": "", "attitude": true},
+      "fields": [{"id": "f0", "name": "Dip direction", "type": "integer"}, {"id": "f1", "name": "dip", "type": "integer"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"Dip direction": 10, "dip": 20}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": [10, 20]}
+      ]},
+    {"name": "no attitude without number fields for it", "made": 0,
+      "style": {"color": "#1e88e5", "label": "", "attitude": true},
+      "fields": [{"id": "f0", "name": "倾向", "type": "string"}, {"id": "f1", "name": "倾角", "type": "string"}],
+      "layer": {"fill": 0.25, "shape": "circle", "zoom": 0, "label_size": 13, "label_color": "#ffffff", "label_zoom": 0},
+      "rows": [
+        {"properties": {"倾向": "120", "倾角": "35"}, "color": "#1e88e5", "size": 6, "width": 3, "label": null, "attitude": null}
+      ]}
+  ]
+}

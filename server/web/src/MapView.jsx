@@ -1,105 +1,107 @@
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { drawable } from './data.js'
+import { boxOf, join, mainBox } from './bounds.js'
+import { Drawing } from './drawing.js'
+import { drawable, placeOf } from './places.js'
+import { Shaping } from './shaping.js'
+import { flagAt } from './tasks.js'
+import { t } from './i18n.js'
+import { ago } from './calls.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
 maplibregl.setWorkerUrl(workerUrl)
 
-// Colours for layers without one of their own, in order.
-const PALETTE = ['#e8710a', '#1a73e8', '#188038', '#d93025', '#9334e6', '#12b5cb', '#f9ab00', '#e52592']
 // A row that just came in stands out this long.
 export const FRESH_MS = 10000
 
-export function colorOf(layer, index) {
-  const s = layer.style
-  const own = s && typeof s === 'object' && (s.color || s.stroke || s.fill)
-  return typeof own === 'string' && /^#[0-9a-f]{3,8}$/i.test(own) ? own : PALETTE[index % PALETTE.length]
-}
-
-// The team's layers on a map of its own: no basemap yet (a map service's key is the team's to bring, ADR 0015).
-export function MapView({ layers, rows, visible, fresh, positions, names, focus, onPick }) {
+// The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
+// layers, the top one first, with their [styles] and the [rows] to draw by id; [onPick] hears the row
+// clicked, null for none, and answers false when it is not to be looked at now; [onZoom] hears the whole zoom levels the
+// map comes to. With [onPlace], a click gives a place instead of picking a row, and a double click is the last one ([onPlaced]).
+// [tasks] are { id, geometry, color, text, alarm } to flag, with [alarm] the sign of a call for help or of someone not back; [sketch] is what is being drawn: { points, geometry };
+// [shaping] is a row's shape being changed, { shape, corner } (shape.js), whose changes [onShape] hears.
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, onPlaced, tasks, sketch, onTask, shaping, onShape, onCorner, onMany }) {
   const box = useRef(null)
   const map = useRef(null)
-  const ready = useRef(false)
+  const drawing = useRef(null)
+  const shaper = useRef(null)
   const fitted = useRef(false)
   const markers = useRef({})
+  const [ready, setReady] = useState(false)
+  // Asked for when they happen: the map outlives the functions it was made with.
+  const heard = useRef({})
+  heard.current = { onPick, onZoom, onPlace, onPlaced, onTask, onShape, onCorner, onMany }
 
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches
-    map.current = new maplibregl.Map({
+    const m = (map.current = new maplibregl.Map({
       container: box.current,
       style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': dark ? '#1b1d22' : '#eef1f4' } }] },
       center: [105, 35],
       zoom: 3,
       attributionControl: false,
+    }))
+    m.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
+    m.addControl(new maplibregl.ScaleControl(), 'bottom-left')
+    // For the browser walks (e2e/), which ask the map what it has drawn.
+    box.current.map = m
+    m.on('load', () => {
+      drawing.current = new Drawing(m)
+      m.addSource('tasks', { type: 'geojson', data: collection([]) })
+      m.addLayer({ id: 'tasks-area', type: 'fill', source: 'tasks', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
+      m.addLayer({ id: 'tasks-line', type: 'line', source: 'tasks', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] } })
+      m.addLayer({ id: 'tasks-corner', type: 'circle', source: 'tasks', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': ['get', 'color'], 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
+      shaper.current = new Shaping(m, MINE, () => heard.current)
+      setReady(true)
     })
-    map.current.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
-    map.current.addControl(new maplibregl.ScaleControl(), 'bottom-left')
-    map.current.on('load', () => {
-      ready.current = true
-      map.current.fire('geocrew:data')
+    m.on('click', (e) => {
+      if (heard.current.onPlace) {
+        // The second click of a double one is no second corner.
+        if (e.originalEvent.detail > 1) return
+        return heard.current.onPlace(e.lngLat.wrap())
+      }
+      const row = drawing.current?.rowAt(e.point) ?? null
+      if (heard.current.onPick(row) === false) return
+      // On a narrow page the row's card covers the lower half of the map: what was picked moves above it.
+      if (row && innerWidth <= 720) m.easeTo({ center: e.lngLat, offset: [0, -box.current.clientHeight / 4] })
     })
-    return () => map.current.remove()
+    m.on('dblclick', (e) => {
+      if (!heard.current.onPlace) return
+      e.preventDefault()
+      heard.current.onPlaced?.()
+    })
+    m.on('mousemove', (e) => (m.getCanvas().style.cursor = heard.current.onPlace ? 'crosshair' : drawing.current?.rowAt(e.point) ? 'pointer' : ''))
+    m.on('zoom', () => heard.current.onZoom(Math.floor(m.getZoom())))
+    return () => m.remove()
   }, [])
 
-  // The layers as sources, redrawn when the data or what is shown changes.
   useEffect(() => {
-    const m = map.current
-    const draw = () => {
-      if (!ready.current) return
-      const shown = Object.values(layers).filter((l) => !l.deleted && drawable(l))
-      const bounds = new maplibregl.LngLatBounds()
-      shown.forEach((l, i) => {
-        const now = Date.now()
-        const features = Object.values(rows)
-          .filter((r) => r.layer === l.id && !r.deleted && r.fields.geom)
-          .map((r) => ({ type: 'Feature', id: undefined, geometry: r.fields.geom, properties: { row: r.id, fresh: (fresh[r.id] || 0) > now ? 1 : 0 } }))
-        features.forEach((f) => extend(bounds, f.geometry))
-        const data = { type: 'FeatureCollection', features }
-        const src = `layer-${l.id}`
-        const color = colorOf(l, i)
-        if (m.getSource(src)) m.getSource(src).setData(data)
-        else {
-          m.addSource(src, { type: 'geojson', data })
-          m.addLayer({ id: `${src}-fill`, type: 'fill', source: src, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': color, 'fill-opacity': 0.25 } })
-          m.addLayer({ id: `${src}-line`, type: 'line', source: src, filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': color, 'line-width': 2 } })
-          m.addLayer({
-            id: `${src}-point`, type: 'circle', source: src, filter: ['==', ['geometry-type'], 'Point'],
-            paint: {
-              'circle-color': ['case', ['==', ['get', 'fresh'], 1], '#ffeb3b', color],
-              'circle-radius': ['case', ['==', ['get', 'fresh'], 1], 9, 5],
-              'circle-stroke-color': '#ffffff',
-              'circle-stroke-width': 1.5,
-            },
-          })
-          for (const kind of ['fill', 'line', 'point']) {
-            m.on('click', `${src}-${kind}`, (e) => e.features[0] && onPick(e.features[0].properties.row))
-            m.on('mouseenter', `${src}-${kind}`, () => (m.getCanvas().style.cursor = 'pointer'))
-            m.on('mouseleave', `${src}-${kind}`, () => (m.getCanvas().style.cursor = ''))
-          }
-        }
-        for (const kind of ['fill', 'line', 'point']) m.setLayoutProperty(`${src}-${kind}`, 'visibility', visible[l.id] === false ? 'none' : 'visible')
-      })
-      // Layers gone (deleted, or no longer this member's to see) leave the map.
-      const keep = new Set(shown.map((l) => `layer-${l.id}`))
-      for (const src of Object.keys(m.getStyle().sources)) {
-        if (keep.has(src)) continue
-        for (const kind of ['fill', 'line', 'point']) if (m.getLayer(`${src}-${kind}`)) m.removeLayer(`${src}-${kind}`)
-        m.removeSource(src)
-      }
-      if (!fitted.current && !bounds.isEmpty()) {
-        fitted.current = true
-        m.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 })
-      }
-    }
-    draw()
-    m.on('geocrew:data', draw)
-    return () => m.off('geocrew:data', draw)
-  }, [layers, rows, visible, fresh])
+    if (!ready) return
+    drawing.current.update(shown, styles, rows, visible)
+    if (fitted.current) return
+    const all = mainBox(shown.filter(drawable).flatMap((l) => rows[l.id].map((r) => boxOf(placeOf(l, r)))))
+    if (!all) return
+    fitted.current = true
+    map.current.fitBounds(all, { padding: Math.min(60, roomAround(box.current)), maxZoom: 15, duration: 0 })
+  }, [ready, version, visible, ...drawnOf(shown, rows)])
 
-  // Teammates where they last shared their position (protocol v1 10.3), with their names.
+  useEffect(() => {
+    if (!ready) return
+    const now = Date.now()
+    drawing.current.mark('fresh', team, fresh.filter((id) => until[id] > now), styles, visible)
+    drawing.current.mark('picked', team, picks, styles, visible)
+  }, [ready, team, version, visible, fresh.join(), picks.join()])
+
+  // A teammate without signal sends nothing, not even that they stopped: how old each place is, is looked at now and then.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 30e3)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Teammates where they last shared their position (protocol v1 10.3), with their names, and since when if that is a while ago.
   useEffect(() => {
     const m = map.current
     const seen = new Set()
@@ -113,8 +115,10 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
         mk = markers.current[p.member] = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-7, 0] }).setLngLat([p.lon, p.lat]).addTo(m)
       }
       mk.setLngLat([p.lon, p.lat])
-      mk.getElement().querySelector('.name').textContent = names[p.member] || p.nickname || ''
-      mk.getElement().classList.toggle('stale', Date.now() - Date.parse(p.at) > 5 * 60000)
+      const old = Date.now() - Date.parse(p.at) > 5 * 60000
+      const since = ago(p.at)
+      mk.getElement().querySelector('.name').textContent = (names[p.member] || p.nickname || '') + (old ? ` · ${t(since.unit, { n: since.n })}` : '')
+      mk.getElement().classList.toggle('stale', old)
     }
     for (const [member, mk] of Object.entries(markers.current)) {
       if (!seen.has(member)) {
@@ -122,26 +126,99 @@ export function MapView({ layers, rows, visible, fresh, positions, names, focus,
         delete markers.current[member]
       }
     }
-  }, [positions, names])
+  }, [positions, names, minute])
 
-  // A row chosen in the table: shown on the map.
+  // Tasks: a flag on each, and its line or area; what is being drawn, with its corners.
   useEffect(() => {
-    const r = focus && rows[focus]
-    if (!r || !r.fields.geom || !drawable(layers[r.layer] || {})) return
-    const b = new maplibregl.LngLatBounds()
-    extend(b, r.fields.geom)
-    if (!b.isEmpty()) map.current.fitBounds(b, { padding: 120, maxZoom: 17 })
+    if (!ready) return
+    const shapes = tasks.filter((x) => x.geometry && !/Point$/.test(x.geometry.type)).map((x) => ({ type: 'Feature', properties: { color: x.color }, geometry: x.geometry }))
+    if (sketch) {
+      const properties = { color: MINE }
+      if (sketch.geometry && sketch.geometry.type !== 'Point') shapes.push({ type: 'Feature', properties, geometry: sketch.geometry })
+      else if (sketch.points.length > 1) shapes.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: sketch.points } })
+      for (const p of sketch.points) shapes.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: p } })
+    }
+    map.current.getSource('tasks').setData(collection(shapes))
+    const flags = tasks.map((x) => {
+      const at = flagAt(x.geometry)
+      if (!at) return null
+      const el = document.createElement('button')
+      el.className = x.alarm ? 'flag sos-pin' : 'flag'
+      if (!x.alarm) el.style.color = x.color
+      el.title = x.text
+      el.setAttribute('aria-label', x.text)
+      el.innerHTML = x.alarm ? x.alarm : '<svg viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><path d="M5 27V2" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="cloth" d="M5 2.5h15l-4 5 4 5H5z" fill="currentColor" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/><path d="M5 27V2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'
+      el.addEventListener('click', (e) => {
+        // While a place is being chosen, a flag is no more than the map under it.
+        if (heard.current.onPlace || heard.current.onShape) return
+        e.stopPropagation()
+        heard.current.onTask(x.id)
+      })
+      return new maplibregl.Marker(x.alarm ? { element: el } : { element: el, anchor: 'bottom-left', offset: [-5, 1] }).setLngLat(at).addTo(map.current)
+    })
+    return () => flags.forEach((f) => f?.remove())
+  }, [ready, tasks, sketch])
+
+  useEffect(() => {
+    if (ready) shaper.current.show(shaping?.shape ?? null, shaping?.corner ?? null)
+  }, [ready, shaping?.shape, shaping?.corner])
+
+  // A place from a message: marked until the map goes somewhere else.
+  useEffect(() => {
+    if (!focus?.place) return
+    const pin = new maplibregl.Marker({ color: '#d93025' }).setLngLat(focus.place).addTo(map.current)
+    pin.getElement().classList.add('pin')
+    map.current.easeTo({ center: focus.place, zoom: Math.max(map.current.getZoom(), 14) })
+    return () => pin.remove()
+  }, [focus])
+
+  // A task: all of its place.
+  useEffect(() => {
+    const b = focus?.geometry && boxOf(focus.geometry)
+    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 16 })
+  }, [focus])
+
+  // Rows chosen in the table: shown on the map, all of them.
+  useEffect(() => {
+    const boxes = (focus?.rows ?? []).map((id) => {
+      const r = team.rows[id]
+      const l = r && team.layers[r.layer]
+      return l && drawable(l) ? boxOf(placeOf(l, r)) : null
+    })
+    const b = boxes.reduce(join, null)
+    // Above the row's card on a narrow page, as after a click.
+    if (!b) return
+    // Going from row to row, what lies around each is wanted too, unless one has gone nearer oneself.
+    const maxZoom = focus.around ? Math.max(15, map.current.getZoom()) : 17
+    // What is being reviewed takes the lower part of a narrow page: all of the row goes above it.
+    const panel = innerWidth <= 720 && document.querySelector('.review')
+    if (panel) {
+      const here = box.current.getBoundingClientRect()
+      const covered = Math.max(0, here.bottom - panel.getBoundingClientRect().top)
+      const room = Math.max(0, Math.min(60, (here.height - covered) / 4))
+      return void map.current.fitBounds(b, { padding: { top: room, bottom: covered + room, left: 40, right: 40 }, maxZoom })
+    }
+    const offset = focus?.card && innerWidth <= 720 ? [0, -box.current.clientHeight / 4] : [0, 0]
+    map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom, offset })
   }, [focus])
 
   return <div ref={box} class="map" />
 }
 
-function extend(bounds, g) {
-  const walk = (c) => {
-    if (typeof c[0] === 'number') {
-      if (Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90) bounds.extend([c[0], c[1]])
-    } else c.forEach(walk)
-  }
-  if (g && g.coordinates) walk(g.coordinates)
-  if (g && g.geometries) g.geometries.forEach((x) => extend(bounds, x))
+// The colour of what is mine to do, and of what is being drawn.
+export const MINE = '#7b1fa2'
+const collection = (features) => ({ type: 'FeatureCollection', features })
+
+// The margin kept around what the map goes to: with a fixed one, a map as small as a phone's has no room left inside it,
+// and MapLibre then does not move at all.
+function roomAround(el) {
+  return Math.min(120, Math.min(el.clientWidth, el.clientHeight) / 4)
+}
+
+// What of [rows] the map has to be drawn again for: a list of one length, as an effect's needs to be.
+function drawnOf(shown, rows) {
+  const seen = useRef({ list: [], turn: 0 })
+  const list = shown.map((l) => rows[l.id])
+  if (list.length !== seen.current.list.length || list.some((r, i) => r !== seen.current.list[i])) seen.current = { list, turn: seen.current.turn + 1 }
+  return [seen.current.turn]
 }

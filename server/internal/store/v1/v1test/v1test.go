@@ -67,6 +67,8 @@ func Run(t *testing.T, open Opener) {
 		{"CallsForHelp", callsForHelp},
 		{"RollCalls", rollCalls},
 		{"Outings", outings},
+		{"Stats", stats},
+		{"StatsManyValues", statsManyValues},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}
@@ -651,6 +653,20 @@ func auditLog(t *testing.T, open Opener) {
 		if e.Action != w.action || e.By != w.by || e.Target != w.target || e.At.IsZero() || len(e.Detail) == 0 {
 			t.Fatalf("entry %d: %+v, want %+v", i, e, w)
 		}
+	}
+	// Someone who is gone is in no list any more: the log says who it was.
+	if !strings.Contains(string(log[1].Detail), `"nickname":"`+tm.b.Member.Nickname+`"`) || !strings.Contains(string(log[0].Detail), `"nickname":"`+tm.a.Member.Nickname+`"`) {
+		t.Fatalf("who left: %s, %s", log[0].Detail, log[1].Detail)
+	}
+	role, err := s.CreateRole(ctx, tm.ws, l, "Sampler", 5, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteRole(ctx, tm.ws, l, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := s.Audit(ctx, tm.ws, l, 0, 1); err != nil || !strings.Contains(string(gone[0].Detail), `"name":"Sampler"`) {
+		t.Fatalf("a deleted role's name: %v %+v", err, gone)
 	}
 	if !log[0].At.After(log[1].At) || log[0].ID <= log[1].ID {
 		t.Fatalf("newest first: %+v", log)
