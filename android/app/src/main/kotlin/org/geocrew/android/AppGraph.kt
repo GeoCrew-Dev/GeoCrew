@@ -94,7 +94,7 @@ class AppGraph(private val app: Application) {
     val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
 
     /** The maps above as actions. */
-    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = OnlineMaps()) }
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = OnlineMaps(), files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }

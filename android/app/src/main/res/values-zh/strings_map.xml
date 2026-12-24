@@ -44,4 +44,17 @@
     <string name="map_service_broken">服务器给的图层列表不完整，或者坏了。再试一次；还是这样，就告诉管这个服务的人</string>
     <string name="map_service_empty">这个服务里没有图层</string>
     <string name="map_service_not_shown">这个图层的瓦片写得不对，显示不了。换一个</string>
+    <string name="map_file_add">用手机里的离线底图</string>
+    <string name="map_file_kinds">MBTiles、PMTiles、GeoPackage、GeoTIFF 文件</string>
+    <string name="map_file_looking">正在 GeoCrew 文件夹里找…</string>
+    <string name="map_file_none">GeoCrew 文件夹里没有离线底图。把 MBTiles、PMTiles、GeoPackage（里面是瓦片的）或 GeoTIFF 文件拷进去再来。\n文件夹在：%1$s</string>
+    <string name="map_file_more">文件太多，只列了一部分。把底图文件单独放一个文件夹。</string>
+    <string name="map_file_about">文件放在原处直接用，加了以后别挪走、别改名。</string>
+    <string name="map_file_damaged">这个文件坏了，或者没拷完。重新拷一份</string>
+    <string name="map_file_no_tiles">这个文件里没有地图瓦片</string>
+    <string name="map_file_kind">这种瓦片显示不了。换成 PNG、JPEG、WebP 图片的，或者矢量瓦片的</string>
+    <string name="map_file_grid">这个文件的坐标系还不能当底图显示</string>
+    <string name="map_file_gone">文件不在了，或者读不了</string>
+    <string name="map_file_gone_shown">底图「%1$s」的文件找不到了：可能挪走了、改名了，或者删了。放回原处，或者换一个底图。</string>
+    <string name="map_file_remove_body">只从这个列表里去掉，文件和工程里的东西都不动。用着它的工程换回天地图影像。</string>
 </resources>

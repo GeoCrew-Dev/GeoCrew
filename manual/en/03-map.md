@@ -54,6 +54,18 @@ Each basemap comes with labels (place names). The basemap you pick is remembered
 
 Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
 
+### Offline basemaps from files
+
+A basemap with no signal: put a map file in the phone's GeoCrew folder and use it as it is (experimental). MBTiles, PMTiles, GeoPackage (with tiles) and GeoTIFF files work. GeoCrew provides no map files; you bring your own.
+
+1. Copy the file into the GeoCrew folder, by cable or with a file manager; a folder inside it is fine too.
+2. In **Basemap**, tap **Offline basemap from a file**. It lists the files it finds. Choose one, change its name if you like, and tap **Save**.
+
+- The file is used where it is: not copied, and never changed. Don't move or rename it afterwards; the map tells you when it can't be found.
+- A big GeoTIFF is slow zoomed out. Make its pyramids on a computer first, or turn it into MBTiles.
+- Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries. The names of places and roads can't be written yet; a dot stands for each.
+- To take one off, tap the bin beside it. That only takes it off the list; the file stays.
+
 ### MapTiler basemaps
 
 MapTiler has satellite, outdoor, topographic and street maps (experimental). You need a key of your own, from cloud.maptiler.com.

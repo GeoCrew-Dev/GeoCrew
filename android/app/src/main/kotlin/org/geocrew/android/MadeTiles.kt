@@ -14,6 +14,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.TileGrid
+import org.geocrew.core.project.maps.TilePack
 import org.geocrew.core.project.maps.Warp
 
 /**
@@ -80,16 +81,27 @@ internal object MadeTiles {
 
     private fun tile(map: MapSource, keys: List<String>, z: Int, x: Int, y: Int): Pair<ByteArray?, Int?> {
         val grid = map.grid
-        val warp = Warp(grid?.crs ?: map.crs ?: return null to 0, z, x, y, SIZE)
         if (grid == null) {
+            val warp = Warp(map.crs ?: return null to 0, z, x, y, SIZE)
             val (box, width, height) = warp.picture() ?: return null to null
             val piece = piece(map.picture(box, width, height, keys))
             val drawn = piece.pixels?.let { warp.draw(it, piece.width, piece.height, box.west, box.north, (box.east - box.west) / piece.width, (box.north - box.south) / piece.height) }
             return drawn?.let(::picture) to piece.age
         }
+        return draw(grid, z, x, y) { level, column, row -> piece(map.tile(level, column, row, keys), level) }
+    }
+
+    /** The map's tile made from the tiles of [pack], cut by a [grid] of its own; null where it has none. */
+    fun fromPack(pack: TilePack, grid: TileGrid, z: Int, x: Int, y: Int): ByteArray? = draw(grid, z, x, y) { level, column, row ->
+        // One the phone cannot make a picture of leaves a gap, not the whole map blank.
+        pack.tile(level.id.toInt(), column, row)?.let { decode(it, level, null) } ?: Piece(null, level.width, level.height, null)
+    }.first
+
+    private fun draw(grid: TileGrid, z: Int, x: Int, y: Int, piece: (TileGrid.Level, column: Int, row: Int) -> Piece): Pair<ByteArray?, Int?> {
+        val warp = Warp(grid.crs, z, x, y, SIZE)
         val block = grid.covering(warp) ?: return null to null
         val level = block.level
-        val pieces = (block.top..block.bottom).flatMap { row -> (block.left..block.right).map { column -> piece(map.tile(level, column, row, keys), level) } }
+        val pieces = (block.top..block.bottom).flatMap { row -> (block.left..block.right).map { column -> piece(level, column, row) } }
         // As long as the one of them that may be kept shortest; not said if none says.
         val age = pieces.mapNotNull { it.age }.minOrNull()
         if (pieces.all { it.pixels == null }) return null to age
@@ -134,12 +146,16 @@ internal object MadeTiles {
         val age = if (said.noStore) 0 else said.maxAgeSeconds.takeIf { it >= 0 }
         val bytes = response.body?.bytes() ?: throw IOException("no answer")
         // What is no picture is a word from the service on why there is none (outside its box, say): asked again another time.
-        val read = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
-            ?: return Piece(null, clear.width, clear.height, 0)
+        decode(bytes, level, age) ?: Piece(null, clear.width, clear.height, 0)
+    }
+
+    // The picture in [bytes], made the size [level] says; null when it is none.
+    private fun decode(bytes: ByteArray, level: TileGrid.Level?, age: Int?): Piece? {
+        val read = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }) ?: return null
         val sized = if (level != null && (read.width != level.width || read.height != level.height)) Bitmap.createScaledBitmap(read, level.width, level.height, true) else read
         val pixels = IntArray(sized.width * sized.height)
         sized.getPixels(pixels, 0, sized.width, 0, 0, sized.width, sized.height)
-        Piece(pixels, sized.width, sized.height, age)
+        return Piece(pixels, sized.width, sized.height, age)
     }
 
     // A clear pixel anywhere makes it a PNG; imagery, with none, goes faster and smaller as a JPEG.

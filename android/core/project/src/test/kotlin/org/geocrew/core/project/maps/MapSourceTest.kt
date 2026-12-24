@@ -6,6 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.geocrew.core.project.maps.MapSource.Problem
 
 class MapSourceTest {
@@ -68,6 +70,8 @@ class MapSourceTest {
             MapSource("1", "带\"引号\"的", "https://a.example.org/{z}/{x}/{y}.png?k=1&l=2", 16, by("甲")),
             MapSource("2", "乙", "https://api.maptiler.com/{z}/{x}/{-y}", 22, listOf(Credit("© 乙", "https://b.example.org/"), Credit("丙")), minZoom = 3, tileSize = 512, provider = "maptiler"),
             MapSource("3", "没写来源", "https://a/{z}/{x}/{y}", 18, emptyList()),
+            MapSource("f", "离线的", "", 14, emptyList(), file = "底图/全国.gpkg", table = "影像 1"),
+            MapSource("g", "", "", 14, emptyList(), file = "/storage/1234/影像.tif", raster = JsonObject(mapOf("bands" to JsonArray(emptyList())))),
         )
         assertEquals(maps, MapSource.list(MapSource.text(maps)))
         // As an earlier version of the app wrote one, and others that are not whole.

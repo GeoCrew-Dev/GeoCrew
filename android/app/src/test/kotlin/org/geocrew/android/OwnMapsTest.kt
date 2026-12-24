@@ -102,8 +102,10 @@ class OwnMapsTest {
                 return answer(url).let { read(it.code, it.text.byteInputStream()) }
             }
         }
-        MapSourceActions(maps, r, net).actions.forEach(r::register)
+        MapSourceActions(maps, r, net, PhoneMaps({ dir }) { probed(it) }).actions.forEach(r::register)
     }
+
+    private var probed: (File) -> JsonObject = { throw IOException("not a raster") }
 
     private fun ActionRegistry.run(action: String, params: String): Outcome = runBlocking { invoke(Caller.AI, action, Json.parseToJsonElement(params).jsonObject) }
     private fun code(outcome: Outcome) = (outcome as? Outcome.Failed)?.code
@@ -212,5 +214,39 @@ class OwnMapsTest {
             override fun read() = 'x'.code
         }
         assertEquals(100, runCatching { OnlineMaps.Limited(endless, 100).use { s -> var n = 0; try { while (s.read() >= 0) n++ } catch (e: IOException) { return@use n }; n } }.getOrThrow())
+    }
+
+    @Test
+    fun filesInTheGeoCrewFolderAreFoundAndAddedWhereTheyAre() {
+        val registry = registry(OwnMaps(File(dir, "keys"))) { throw AssertionError("nobody is asked") }
+        fun list() = ((registry.run("basemap.file.list", "{}") as Outcome.Done).output as JsonObject).toString()
+        assertEquals("""{"files":[]}""", list())
+        File("../core/project/src/test/resources/maps/deep.pmtiles").copyTo(File(dir, "底图/全国 1.PMTILES"))
+        File(dir, "影像.tif").writeText("x")
+        File(dir, ".hidden").mkdirs()
+        File(dir, ".hidden/a.pmtiles").writeText("x")
+        File(dir, "说明.txt").writeText("x")
+        val listed = listedMapFiles(Json.parseToJsonElement(list()).jsonObject)
+        assertEquals(listOf("底图/全国 1.PMTILES" to "全国 1", "影像.tif" to "影像"), listed.map { it.path to it.name })
+        val maps = OwnMaps(File(dir, "keys"))
+        val again = registry(maps) { throw AssertionError("nobody is asked") }
+        assertIs<Outcome.Done>(again.run("basemap.source.add", """{"id":"1","name":"全国","file":"底图/全国 1.PMTILES"}"""))
+        val map = maps.list.single()
+        assertEquals(listOf("底图/全国 1.PMTILES", 7, "© 甲"), listOf(map.file, map.maxZoom, map.creditText))
+        assertEquals(maps.list, OwnMaps(File(dir, "keys")).list)
+        for ((name, body, code) in listOf(Triple("坏.pmtiles", "x", "file_damaged"), Triple("影像.tif", "x", "file_damaged"))) {
+            File(dir, name).writeText(body)
+            assertEquals(code, code(again.run("basemap.source.add", """{"name":"图","file":"$name"}""")), name)
+        }
+        assertEquals("file_gone", code(again.run("basemap.source.add", """{"name":"图","file":"没有.pmtiles"}""")))
+        // A raster with no system says where it is nowhere; one with is taken as the probe has it.
+        probed = { Json.parseToJsonElement("""{"bands":[{"type":"Byte"}],"pixel":[1,1]}""").jsonObject }
+        assertEquals("file_grid", code(again.run("basemap.source.add", """{"name":"图","file":"影像.tif"}""")))
+        probed = { Json.parseToJsonElement("""{"bands":[{"type":"Byte"}],"pixel":[1,1],"crs":{"name":"x"},"extent":[113,29,114,30]}""").jsonObject }
+        assertIs<Outcome.Done>(again.run("basemap.source.add", """{"name":"图","file":"影像.tif"}"""))
+        assertEquals(listOf(113.0, 29.0, 114.0, 30.0), maps.list.last().bounds)
+        // Taken off the list, the file stays.
+        assertIs<Outcome.Done>(again.run("basemap.source.remove", """{"id":"1"}"""))
+        assertTrue(File(dir, "底图/全国 1.PMTILES").isFile)
     }
 }

@@ -310,6 +310,7 @@ object RasterTiles : Interceptor {
             // raster/<id>/<version>/<z>/<x>/<y>.png, or map/ for one made from an online service's
             val parts = request.url.pathSegments
             if (parts.firstOrNull() == MadeTiles.PATH) return MadeTiles.answer(request, parts)
+            if (parts.firstOrNull() == BaseFiles.PATH) return BaseFiles.tile(parts).let { if (it == null) answer(204) else answer(200, it) }
             val file = drawn[parts.getOrNull(1)] ?: return answer(404)
             val z = parts.getOrNull(3)?.toIntOrNull() ?: return answer(404)
             val x = parts.getOrNull(4)?.toIntOrNull() ?: return answer(404)
@@ -429,7 +430,7 @@ object RasterTiles : Interceptor {
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where
 // a tile's pixel is as fine as its own (MapLibre stretches those beyond); 0 to 22 without a pixel size.
-private fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
+internal fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
     val pixel = (raster.info["pixel"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.minOrNull()
     val extent = raster.extent
     if (pixel == null || pixel <= 0 || extent == null) return 0f to 22f

@@ -188,6 +188,7 @@ internal fun MapContents(
     phone: Location?,
     heading: Float?,
     inFront: Boolean,
+    onNoBase: (MapSource) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -270,11 +271,18 @@ internal fun MapContents(
     // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
     val keys = ownMap?.let { graph.ownMaps.keysOf(it.keyName) }.orEmpty()
-    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, ownMap, keys, basemapOff) {
+    // One in a file is opened off the main thread; one that is not there any more is said once.
+    var base by remember { mutableStateOf<ShownBase?>(null) }
+    LaunchedEffect(ownMap, keys) {
+        val opened = ownMap?.let { m -> withContext(Dispatchers.IO) { runCatching { graph.start(); baseOf(context, graph.root, m, keys) } } }
+        base = opened?.getOrNull()
+        if (ownMap != null && opened?.isFailure == true) onNoBase(ownMap)
+    }
+    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, base, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val display = data.basemaps.associateBy { it.id }
         // The user's own map stands in the base's place, and has no labels of its own.
-        showOwnMap(style, ownMap, keys, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
+        showBase(style, base, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
         for (t in MapStyles.Tianditu.entries) {
             for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
                 val layer = style.getLayer(layerId) ?: continue

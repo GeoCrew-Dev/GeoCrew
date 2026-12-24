@@ -58,3 +58,10 @@
 - **能换的坐标系**：WGS84 和 CGCS2000 经纬度（EPSG:4326、4490、CRS:84）、CGCS2000 的高斯分带（EPSG:4491–4554）、UTM（EPSG:32601–32660、32701–32760）。西安 80、北京 54 差几百米，要各地的参数，不画，说明是哪个坐标系。
 - **没用 GDAL**：ADR 0006 写的是先用 GDAL 重投影。原生库里的 GDAL 没带网络，而且要先有文件；在线瓦片只有几张小图，在 Kotlin 里换更简单，电脑上也能测（位置和 PROJ 对过，差不到五十分之一个像素）。
 - 几处服务常见的毛病顺手纠正：比例尺按 96 dpi 写的（天地图）、左上角坐标的前后次序写反的、地址写成内网或 http 的。
+
+2026-12-24 再补充（duet 第三路）：离线底图文件。
+- **放在原处用**：GeoCrew 文件夹里的 MBTiles、PMTiles（第 3 版）、GeoPackage 里的瓦片表和 GeoTIFF 直接当底图，不复制、只读。记的是相对 GeoCrew 文件夹的路径，搬文件夹以后还找得到。
+- **读法**：MBTiles、GeoPackage 用系统的 SQLite 只读打开，PMTiles 自己解析（`core/project` 的 `maps/PmTiles`，和 Protomaps 的 Python 包、GDAL 写的文件对过），瓦片都经现有的 OkHttp 拦截器交给 MapLibre；GeoTIFF 走栅格图层那一套（GDAL 现场出瓦片）。没用 MapLibre 自带的 `pmtiles://`：坏文件的原因说不清，电脑上也测不了。
+- **系统的 SQLite 碰到坏的数据库会把文件删掉**（`DefaultDatabaseErrorHandler`），打开用户的文件时一律换掉这个处理。
+- GeoPackage 的瓦片不是 Web 墨卡托时，照在线的那一套换网格。
+- **矢量瓦片的默认样式**（`maps/VectorStyle`）：按图层名认出 OpenMapTiles、Protomaps、Shortbread 的水、路、房屋、地类、境界，别的图层各给一种颜色，所以自己做的矢量瓦片也看得见。地名、路名还画不出字（MapLibre 要字体文件），先画一个点。

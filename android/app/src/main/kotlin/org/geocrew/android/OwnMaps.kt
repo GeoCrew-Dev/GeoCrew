@@ -164,33 +164,6 @@ internal data class OwnMapForm(val name: String = "", val url: String = "", val 
     }
 }
 
-internal const val OWN_MAP = "own-map"
-
-/**
- * Has the map show [map] as its base, under everything of the project's, [opacity]
- * opaque and [visible] or not; none with null. Its tiles are asked for anew only when it is another map.
- */
-internal fun showOwnMap(style: Style, map: MapSource?, keys: List<String>, visible: Boolean, opacity: Float) {
-    val id = map?.let { "$OWN_MAP-${it.id}-${keys.hashCode()}" }
-    for (layer in style.layers.filter { it.id.startsWith(OWN_MAP) && it.id != id }) style.removeLayer(layer)
-    for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id != id }) style.removeSource(source)
-    if (map == null || id == null) return
-    if (style.getSource(id) == null) {
-        // One in another grid, or drawn by the server for a box, has its tiles made by this app.
-        val addresses = if (map.made) listOf(MadeTiles.url(map, keys)) else map.tiles(keys)
-        val tiles = TileSet("2.2.0", *addresses.toTypedArray()).apply {
-            map.bounds?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
-            setMinZoom(map.minZoom.toFloat())
-            setMaxZoom(map.maxZoom.toFloat())
-            if (map.fromSouth) scheme = "tms"
-        }
-        style.addSource(RasterSource(id, tiles, map.tileSize))
-    }
-    val properties = arrayOf(PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE), PropertyFactory.rasterOpacity(opacity))
-    val shown = style.getLayer(id)
-    if (shown != null) shown.setProperties(*properties) else style.addLayerAbove(RasterLayer(id, id).withProperties(*properties), "bg")
-}
-
 /** Adds a map by its address; [onAdd] gets it once it is whole. */
 @Composable
 internal fun OwnMapDialog(onDismiss: () -> Unit, onAdd: (MapSource, keys: List<String>) -> Unit) {

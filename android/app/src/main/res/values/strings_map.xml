@@ -44,4 +44,17 @@
     <string name="map_service_broken">The server\'s list of layers breaks off or is damaged. Try again; if it stays so, tell whoever runs the service</string>
     <string name="map_service_empty">The service has no layers</string>
     <string name="map_service_not_shown">This layer\'s tiles are described wrongly, so it can\'t be shown. Choose another</string>
+    <string name="map_file_add">Offline basemap from a file</string>
+    <string name="map_file_kinds">MBTiles, PMTiles, GeoPackage or GeoTIFF</string>
+    <string name="map_file_looking">Looking through the GeoCrew folder…</string>
+    <string name="map_file_none">There are no offline maps in the GeoCrew folder. Copy an MBTiles, PMTiles, GeoPackage (with tiles) or GeoTIFF file into it, then come back.\nFolder: %1$s</string>
+    <string name="map_file_more">Too many files; only some are listed. Put the map files in a folder of their own.</string>
+    <string name="map_file_about">The file is used where it is. Don\'t move or rename it afterwards.</string>
+    <string name="map_file_damaged">This file is damaged or wasn\'t copied to the end. Copy it again</string>
+    <string name="map_file_no_tiles">There are no map tiles in this file</string>
+    <string name="map_file_kind">This kind of tiles can\'t be shown. Convert them to PNG, JPEG or WebP pictures, or to vector tiles</string>
+    <string name="map_file_grid">This file\'s coordinate system can\'t be shown as a basemap yet</string>
+    <string name="map_file_gone">The file isn\'t there any more, or can\'t be read</string>
+    <string name="map_file_gone_shown">The file of basemap “%1$s” can\'t be found: it was moved, renamed or deleted. Put it back, or choose another basemap.</string>
+    <string name="map_file_remove_body">Only taken off this list. The file and your projects stay as they are. Projects that use it go back to Tianditu imagery.</string>
 </resources>

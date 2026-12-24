@@ -26,6 +26,7 @@ import org.geocrew.core.project.maps.MapService
 import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.maps.TileJson
+import org.geocrew.core.project.maps.TilePack
 import org.geocrew.core.project.maps.readUpTo
 
 /**
@@ -33,9 +34,10 @@ import org.geocrew.core.project.maps.readUpTo
  * actions: listed, added and taken off. A key never goes through one: the
  * screen where it is typed offers it to [maps], and an address with a key in it
  * is refused, so that none ends in a log or with the AI's model. Services are
- * asked through [net] with the registry's lock let go ([aside]).
+ * asked through [net] with the registry's lock let go ([aside]); files on the
+ * phone are found and read by [files].
  */
-class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, private val net: MapNet) {
+class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, private val net: MapNet, private val files: MapFiles) {
     // The service read last, by the address typed, so that picking a layer of it does not ask for it all again.
     @Volatile private var last: Pair<String, MapService>? = null
 
@@ -69,17 +71,41 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         MapSourceAction(
             ADD, "Add basemap source",
             "Adds a map to show under the layers, on this phone only. Either a layer of a WMTS or WMS server: service its address, layer the layer's name " +
-                "as $LAYERS lists them, credit only if the server says none; or one of a provider's, with the key the user filled in for it: " +
+                "as $LAYERS lists them, credit only if the server says none; or a file on this phone: file and table as $FILES lists them; or one of a provider's, with the key the user filled in for it: " +
                 "provider maptiler, map satellite, hybrid (satellite with names), outdoor, topo or streets; or one by its address, https only: url with {z}, {x} and {y} " +
                 "(or {-y}, rows from the south) for a tile's numbers, or {bbox-epsg-3857} in a WMS GetMap address, max_zoom (1 to 22) and " +
                 "credit, who the map is by, as its provider wants it written. Put {key} where the address needs a key, never the key: the user types that in the app",
             Risk.SETTINGS,
             """{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"},
-                "provider": {"enum": ["maptiler"]}, "service": {"type": "string"}, "layer": {"type": "string"}, "map": {"enum": ["satellite", "hybrid", "outdoor", "topo", "streets"]},
+                "provider": {"enum": ["maptiler"]}, "service": {"type": "string"}, "layer": {"type": "string"},
+                "file": {"type": "string"}, "table": {"type": "string"}, "map": {"enum": ["satellite", "hybrid", "outdoor", "topo", "streets"]},
                 "url": {"type": "string"}, "max_zoom": {"type": "integer", "minimum": 1, "maximum": 22}, "credit": {"type": "string"}}}""",
             """{"name": "MapTiler", "provider": "maptiler", "map": "satellite"}""",
             ::add,
         ),
+        MapSourceAction(
+            FILES, "Offline basemap files",
+            "Lists the files of map tiles in the GeoCrew folder that can be shown under the layers where they are: MBTiles, PMTiles, tables of tiles in a GeoPackage, " +
+                "and GeoTIFFs, each with its path, its table for a GeoPackage, its name and size in bytes. Add one with $ADD, giving file (and table)",
+            Risk.VIEW, """{"type": "object", "additionalProperties": false, "properties": {}}""", "{}",
+        ) {
+            val found = aside.aside { files.found() }
+            ActionResult.Done(
+                buildJsonObject {
+                    putJsonArray("files") {
+                        for (f in found.files) add(
+                            buildJsonObject {
+                                put("file", f.path)
+                                f.table?.let { put("table", it) }
+                                put("name", f.name)
+                                put("bytes", f.bytes)
+                            },
+                        )
+                    }
+                    if (found.more) put("more", true)
+                },
+            )
+        },
         MapSourceAction(
             LAYERS, "Layers of a map service",
             "Reads what a WMTS or WMS server offers and lists its layers: name, title, the groups it stands under, who it is by, and whether it can be shown " +
@@ -102,12 +128,26 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         },
     )
 
-    private fun add(p: JsonObject): ActionResult {
+    private suspend fun add(p: JsonObject): ActionResult {
         val name = p.text("name")?.trim().orEmpty()
         if (name.isEmpty()) return ActionResult.Failed(INCOMPLETE, "name is empty")
         val id = p.text("id") ?: UUID.randomUUID().toString()
         if (id == MapTiler.ID || maps.list.any { it.id == id }) return ActionResult.Failed(TAKEN, "there is a map $id already: leave id out")
-        val map = if (p.text("provider") == MapTiler.ID) {
+        val map = if (p.text("file") != null) {
+            try {
+                files.map(id, name, p.text("file")!!, p.text("table"))
+            } catch (e: TilePack.Unusable) {
+                val why = when (e.wrong) {
+                    TilePack.Wrong.DAMAGED -> FILE_DAMAGED
+                    TilePack.Wrong.NO_TILES -> FILE_NO_TILES
+                    TilePack.Wrong.KIND -> FILE_KIND
+                    TilePack.Wrong.GRID -> FILE_GRID
+                }
+                return ActionResult.Failed(why, e.message.orEmpty())
+            } catch (e: IOException) {
+                return ActionResult.Failed(FILE_GONE, "the file is not there, or cannot be read")
+            }
+        } else if (p.text("provider") == MapTiler.ID) {
             val style = MapTiler.Style.of(p.text("map")) ?: return ActionResult.Failed(INCOMPLETE, "map says which of MapTiler's maps")
             val key = maps.toTry(MapTiler.ID).firstOrNull() ?: return ActionResult.Failed(NO_KEY, "the user has not filled in a MapTiler key")
             if (!MapTiler.isKey(key)) return ActionResult.Failed(KEY_REFUSED, "that is not a MapTiler key")
@@ -245,6 +285,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         const val LIST = "basemap.source.list"
         const val ADD = "basemap.source.add"
         const val LAYERS = "basemap.service.layers"
+        const val FILES = "basemap.file.list"
         const val REMOVE = "basemap.source.remove"
 
         const val INCOMPLETE = "incomplete"
@@ -261,6 +302,12 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         const val BROKEN = "broken"
         const val EMPTY = "no_layers"
         const val NOT_SHOWN = "not_shown"
+
+        const val FILE_DAMAGED = "file_damaged"
+        const val FILE_NO_TILES = "file_no_tiles"
+        const val FILE_KIND = "file_kind"
+        const val FILE_GRID = "file_grid"
+        const val FILE_GONE = "file_gone"
 
         private const val USUAL_LIMIT = 100
 

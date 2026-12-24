@@ -43,6 +43,15 @@ data class MapSource(
     val northFirst: Boolean = false,
     /** Where it has anything: west, south, east, north in degrees; null when nobody said. */
     val bounds: List<Double>? = null,
+    /**
+     * For a map in a file on the phone: where the file is, from the GeoCrew folder when it is inside. It has no [url]; what it
+     * holds is read from it each time, but for [raster].
+     */
+    val file: String? = null,
+    /** Which table of tiles, for a GeoPackage. */
+    val table: String? = null,
+    /** What the probe made of a raster (GeoTIFF): how it is drawn depends on its bands. */
+    val raster: JsonObject? = null,
 ) {
     /** Whether this app makes the map's tiles from what the service gives, rather than showing its tiles as they are. */
     val made: Boolean get() = grid != null || crs != null
@@ -96,6 +105,9 @@ data class MapSource(
         crs?.let { put("crs", it.code) }
         if (northFirst) put("north_first", true)
         bounds?.let { put("bounds", JsonArray(it.map(::JsonPrimitive))) }
+        file?.let { put("file", it) }
+        table?.let { put("table", it) }
+        raster?.let { put("raster", it) }
     }
 
     /** What may be wrong with an address: one thing at a time, the one to put right first. */
@@ -158,7 +170,8 @@ data class MapSource(
             fun text(key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
             val grid = o["grid"]?.let { TileGrid.read(it) ?: return null }
             val crs = text("crs")?.let { MapCrs.of(it) ?: return null }
-            val url = text("url")?.takeIf { problem(it, crs != null) == null } ?: return null
+            val file = text("file")?.takeIf { it.isNotBlank() }
+            val url = if (file != null) "" else text("url")?.takeIf { problem(it, crs != null) == null } ?: return null
             val max = text("max_zoom")?.toIntOrNull()?.takeIf { it in ZOOMS } ?: USUAL_ZOOM
             return MapSource(
                 id = text("id")?.takeIf { it.isNotBlank() } ?: return null,
@@ -181,6 +194,9 @@ data class MapSource(
                 crs = crs,
                 northFirst = text("north_first") == "true",
                 bounds = (o["bounds"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 }?.let { bounds(it.take(2), it.drop(2)) },
+                file = file,
+                table = text("table"),
+                raster = o["raster"] as? JsonObject,
             )
         }
 

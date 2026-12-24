@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Satellite
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,6 +58,7 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
     val failures = failures()
     var adding by remember { mutableStateOf(false) }
     var addingMapTiler by remember { mutableStateOf(false) }
+    var addingFile by remember { mutableStateOf(false) }
     var addingService by remember { mutableStateOf(false) }
     var changingKey by remember { mutableStateOf<MapSource?>(null) }
     var removing by remember { mutableStateOf<MapSource?>(null) }
@@ -80,7 +82,7 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
             for (map in own.list) {
                 ListItem(
                     headlineContent = { Text(map.name) },
-                    leadingContent = { Icon(Icons.Rounded.Public, null) },
+                    leadingContent = { Icon(if (map.file != null) Icons.Rounded.SdStorage else Icons.Rounded.Public, null) },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (map.keyed) IconButton(onClick = { changingKey = map }) { Icon(Icons.Rounded.Key, stringResource(R.string.map_key_change)) }
@@ -92,6 +94,13 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
                     modifier = Modifier.fillMaxWidth().clickable { onPick(map.kind) },
                 )
             }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.map_file_add)) },
+                supportingContent = { Text(stringResource(R.string.map_file_kinds)) },
+                leadingContent = { Icon(Icons.Rounded.Add, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth().clickable { addingFile = true },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.maptiler_add)) },
                 supportingContent = { Text(stringResource(R.string.maptiler_needs_key)) },
@@ -133,6 +142,12 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
             onPick(kind)
         }
     }
+    if (addingFile) {
+        MapFileDialog(graph, onDismiss = { addingFile = false }) { kind ->
+            addingFile = false
+            onPick(kind)
+        }
+    }
     if (addingService) {
         MapServicePage(graph, onDismiss = { addingService = false }) { kind ->
             addingService = false
@@ -145,7 +160,7 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
         AppDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.own_map_remove, map.name)) },
-            text = { Text(stringResource(R.string.own_map_remove_body)) },
+            text = { Text(stringResource(if (map.file != null) R.string.map_file_remove_body else R.string.own_map_remove_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     removing = null
