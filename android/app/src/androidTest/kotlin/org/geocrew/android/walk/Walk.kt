@@ -482,13 +482,13 @@ abstract class Walk {
         until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) {
             !node.fetchSemanticsNode().boundsInWindow.isEmpty || run { bringIn(node); still(); !node.fetchSemanticsNode().boundsInWindow.isEmpty }
         }
-        // A dialog moves up as the keyboard comes: a moment for that.
+        // A dialog moves up as the keyboard comes, and a page that is left puts it away: a moment for that.
         fun under(): String? {
             val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
             return Phone.keyboard()?.takeIf { middle >= it.top }?.let { "at $middle, the keyboard at $it" }
         }
         var tries = 0
-        while (under() != null && tries++ < 20) {
+        while (under() != null && tries++ < 50) {
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(100)
         }

@@ -719,7 +719,7 @@ internal fun rowCount(ds: VectorDataset, layer: String): Long {
 
 /** How big a layer is: how many [features] it has and, of their geometries, about how many [vertices] (never fewer than there are). */
 internal data class Size(val features: Long, val vertices: Long) {
-    /** About what its features take in memory once read, in bytes: 800 a feature, its values and names (HundredThousandTest measures less), and 16 a vertex. */
+    /** About what its features take in memory once read, in bytes: 800 a feature, its values and names (HundredThousandTest measures them), and 16 a vertex. */
     val memory: Long get() = features * 800 + vertices * 16
 }
 

@@ -23,6 +23,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.edit.packed
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,7 +80,10 @@ class LayerRevisionsTest {
         }
         unchanged = same
         // What is kept of the saved features since they were last read is what the file has now.
-        for (name in names) workspace.current!!.target(name).store.let { store -> assertEquals(store.features(), store.packed(), "after $step: $name, as saved") }
+        for (name in names) workspace.current!!.target(name).store.let { store ->
+            for ((now, kept) in store.features().map { it.packed() }.zip(store.packed())) assertEquals(now.toString(), kept.toString(), "after $step: $name, as saved")
+            assertEquals(store.features().size, store.packed().size, "after $step: $name")
+        }
         // But for the revision, which is another each time under a filter that asks what day it is.
         for (name in names) assertEquals(JsonObject(read(name) - "revision"), JsonObject(held.getValue(name) - "revision"), "after $step: $name")
     }
