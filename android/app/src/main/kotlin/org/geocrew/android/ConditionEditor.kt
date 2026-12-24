@@ -77,6 +77,21 @@ class ConditionState(start: String, val fields: List<String>, private val number
         asText = true
     }
 
+    /** Whether the list of functions opens with the text ([toFunctions]). */
+    var listFunctions = false
+        private set
+
+    /**
+     * As [toText], with the functions listed at once: they are for an
+     * expression written as text. A condition with no value yet is not taken
+     * along: the function would land behind the nothing it compares with.
+     */
+    fun toFunctions() {
+        listFunctions = true
+        conditions.removeAll { it.op != Filters.Op.EMPTY && it.value.isBlank() }
+        toText()
+    }
+
     /** The expression, or null while something is still missing in it or it cannot be one. */
     val result: String?
         get() = if (asText) text.trim().takeIf { it.isNotEmpty() && ';' !in it } else simple()?.takeIf { conditions.all(::complete) }
@@ -91,14 +106,10 @@ fun ConditionEditor(state: ConditionState) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.asText) {
             if (state.fixedText) Text(stringResource(R.string.filter_text_only), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = state.text,
-                onValueChange = { state.text = it },
-                label = { Text(stringResource(R.string.filter_text)) },
-                isError = ';' in state.text,
-                supportingText = if (';' in state.text) ({ Text(stringResource(R.string.filter_no_semicolon)) }) else null,
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth(),
+            ExpressionField(
+                state.text, { state.text = it }, stringResource(R.string.filter_text), state.fields,
+                problem = stringResource(R.string.filter_no_semicolon).takeIf { ';' in state.text },
+                openList = state.listFunctions,
             )
             return@Column
         }
@@ -136,6 +147,9 @@ fun ConditionEditor(state: ConditionState) {
                 FilterChip(selected = !state.all, onClick = { state.all = false }, label = { Text(stringResource(R.string.filter_any)) })
             }
         }
-        TextButton(onClick = state::toText, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.filter_as_text)) }
+        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = state::toText) { Text(stringResource(R.string.filter_as_text)) }
+            TextButton(onClick = state::toFunctions) { Text(stringResource(R.string.functions)) }
+        }
     }
 }

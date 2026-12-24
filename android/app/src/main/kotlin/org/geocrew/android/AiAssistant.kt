@@ -35,6 +35,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,6 +52,7 @@ import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /**
@@ -234,7 +236,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                 } else {
                     ModelClient(own!!)
                 }
-                val planner = Planner(client)
+                // Sums, units and dates are worked out on the phone at once, for the model to go on with.
+                val planner = Planner(client, look = { action, params -> runBlocking { lookedUp(graph.invokeAs(Caller.AI, action, params)) } })
                 planner.plan(said.trim(), graph.registry.specs(), where).also {
                     // The team's use is counted by its server; the user's own here.
                     if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
@@ -320,7 +323,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         onDismissRequest = onDismiss,
         twoPane = true,
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-        title = { Text(stringResource(R.string.map_ai)) },
+        title = { TitleWithHelp(stringResource(R.string.map_ai), Help.ASSISTANT) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
@@ -370,6 +373,14 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             }
         },
     )
+}
+
+// What a sum, a unit or a date came to, as the model reads it.
+private fun lookedUp(o: Outcome): String = when (o) {
+    is Outcome.Done -> o.output.toString()
+    is Outcome.Failed -> "Failed: ${o.message}"
+    is Outcome.Invalid -> "Invalid: ${o.reason}"
+    else -> "Not done"
 }
 
 /**
@@ -542,7 +553,36 @@ internal val ACTION_LABELS = mapOf(
     MapActions.TRACK_PAUSE to R.string.ai_action_track_pause,
     MapActions.TRACK_RESUME to R.string.ai_action_track_resume,
     MapActions.TRACK_FINISH to R.string.ai_action_track_finish,
-    "basemap.display" to R.string.ai_action_basemap_display,
+    "layer.field.calculate" to R.string.ai_action_calculate,
+    "layer.look" to R.string.ai_action_layer_look,
+    "layer.tables" to R.string.ai_action_layer_tables,
+    "layer.field.rule" to R.string.ai_action_layer_field_rule,
+    "form.defaults" to R.string.ai_action_form_defaults,
+    "form.check" to R.string.ai_action_form_check,
+    "child.create" to R.string.ai_action_child_create,
+    "child.list" to R.string.ai_action_child_list,
+    "child.add" to R.string.ai_action_child_add,
+    "child.owners" to R.string.ai_action_child_owners,
+    "layer.original.open" to R.string.original_edit,
+    "layer.original.write" to R.string.original_write,
+    "layer.original.leave" to R.string.original_leave,
+    "feature.delete.whole" to R.string.ai_action_feature_delete_whole,
+    "layer.style.copy" to R.string.ai_action_style_copy,
+    "layer.style.save" to R.string.ai_action_style_save,
+    "layer.style.use" to R.string.ai_action_style_use,
+    "basemap.display" to R.string.ai_action_basemap_look,
+    "basemap.replace" to R.string.ai_action_basemap_display,
+    "basemap.add" to R.string.ai_action_basemap_add,
+    "basemap.move" to R.string.ai_action_basemap_move,
+    "basemap.remove" to R.string.ai_action_basemap_remove,
+    MapSourceActions.ADD to R.string.ai_action_basemap_source_add,
+    MapSourceActions.REMOVE to R.string.ai_action_basemap_source_remove,
+    MapListActions.EXPORT to R.string.ai_action_basemap_source_export,
+    MapListActions.IMPORT to R.string.ai_action_basemap_source_import,
+    ReceiverActions.CONNECT to R.string.ai_action_receiver_connect,
+    ReceiverActions.DISCONNECT to R.string.ai_action_receiver_disconnect,
+    ReceiverActions.SETTINGS to R.string.ai_action_receiver_settings,
+    ReceiverActions.CORRECTIONS to R.string.ai_action_receiver_corrections,
     "project.export" to R.string.ai_action_project_export,
     "project.create" to R.string.ai_action_project_create,
     "project.open" to R.string.ai_action_project_open,

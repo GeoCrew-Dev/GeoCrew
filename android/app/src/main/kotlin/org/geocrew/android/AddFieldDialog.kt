@@ -42,7 +42,7 @@ data class FieldLimits(val min: Double? = null, val max: Double? = null, val opt
  * the basic fields, and every field worker adds what their work needs. A
  * number field can get its range and a text field its dropdown list here too,
  * as the field menu sets them later; [rangeOnlyHere] on a team's shared layer,
- * whose range stays on this phone.
+ * whose range stays on this phone. It may be of one of [types].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,10 +50,11 @@ fun AddFieldDialog(
     existing: List<String>,
     onDismiss: () -> Unit,
     rangeOnlyHere: Boolean = false,
+    types: List<String> = TYPES,
     onAdd: (name: String, type: String, limits: FieldLimits) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(TYPES.first()) }
+    var type by remember { mutableStateOf(types.first()) }
     var min by remember { mutableStateOf("") }
     var max by remember { mutableStateOf("") }
     var lines by remember { mutableStateOf("") }
@@ -99,7 +100,7 @@ fun AddFieldDialog(
                 )
                 Text(stringResource(R.string.field_type), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in TYPES) {
+                    for (t in types) {
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeName(t)) })
                     }
                 }

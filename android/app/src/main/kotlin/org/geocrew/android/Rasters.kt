@@ -38,12 +38,6 @@ import org.geocrew.storage.NativeData
 import org.geocrew.storage.Pyramids
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.fileVersion
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.sources.RasterSource
-import org.maplibre.android.style.sources.TileSet
 
 /**
  * A raster of the open project as project.current lists it: its id and name,
@@ -70,6 +64,8 @@ data class RasterInfo(
     val shade: Boolean = false,
     /** How big the smaller copies it lacks may get, in bytes, when it is slow to draw zoomed out without them; null when it is not. */
     val pyramid: Long? = null,
+    /** Its own switch: on in a hidden group too, where it is not [visible]. */
+    val switched: Boolean = visible,
 ) {
     /**
      * Where it is: west, south, east, north in WGS84 degrees; null when the probe did not say. A grid of the whole world with
@@ -232,6 +228,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
         breaks = (o["breaks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty(),
         shade = (o["shade"] as? JsonPrimitive)?.booleanOrNull == true,
         pyramid = text("wants_pyramid")?.toLongOrNull(),
+        switched = (text("ownVisible") ?: text("visible")) != "false",
     )
 }
 
@@ -243,7 +240,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
  * show an old one.
  */
 object RasterTiles : Interceptor {
-    private const val HOST = "geocrew.tiles"
+    internal const val HOST = "geocrew.tiles"
 
     /** The client MapLibre makes all its requests with: one for the app, answering raster tiles itself. */
     val client: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(CONNECT_S, TimeUnit.SECONDS).addInterceptor(this).build() }
@@ -307,8 +304,10 @@ object RasterTiles : Interceptor {
             .body((png ?: ByteArray(0)).toResponseBody("image/png".toMediaType()))
             .build()
         return try {
-            // raster/<id>/<version>/<z>/<x>/<y>.png
+            // raster/<id>/<version>/<z>/<x>/<y>.png, or map/ for one made from an online service's
             val parts = request.url.pathSegments
+            if (parts.firstOrNull() == MadeTiles.PATH) return MadeTiles.answer(request, parts)
+            if (parts.firstOrNull() == BaseFiles.PATH) return BaseFiles.tile(parts).let { if (it == null) answer(204) else answer(200, it) }
             val file = drawn[parts.getOrNull(1)] ?: return answer(404)
             val z = parts.getOrNull(3)?.toIntOrNull() ?: return answer(404)
             val x = parts.getOrNull(4)?.toIntOrNull() ?: return answer(404)
@@ -428,7 +427,7 @@ object RasterTiles : Interceptor {
 
 // The zoom levels where a raster of this pixel size shows: from where it is a few pixels across to where
 // a tile's pixel is as fine as its own (MapLibre stretches those beyond); 0 to 22 without a pixel size.
-private fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
+internal fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
     val pixel = (raster.info["pixel"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.minOrNull()
     val extent = raster.extent
     if (pixel == null || pixel <= 0 || extent == null) return 0f to 22f
@@ -441,61 +440,3 @@ private fun zoomsOf(raster: RasterInfo): Pair<Float, Float> {
     val min = (floor(native) - 8).coerceIn(0.0, max)
     return min.toFloat() to max.toFloat()
 }
-
-/**
- * Puts [rasters] on the map under the layer [below] (the project's lines and
- * areas), the first on top, each from the file [files] gives for it, shown or
- * hidden and as opaque as the project says; sources of rasters no longer
- * listed go. A raster shown already only has its display changed.
- */
-fun showRasters(style: Style, rasters: List<RasterInfo>, files: Map<String, File>, below: String) {
-    val wanted = rasters.filter { files.containsKey(it.id) }.map { it to "$RASTER_PREFIX${it.id}-${RasterTiles.version(files.getValue(it.id))}" }
-    val keep = wanted.map { it.second }.toSet()
-    for (layer in style.layers.filter { it.id.startsWith(RASTER_PREFIX) && it.id !in keep }) {
-        style.removeLayer(layer)
-    }
-    for (source in style.sources.filter { it.id.startsWith(RASTER_PREFIX) && it.id !in keep }) {
-        style.removeSource(source)
-    }
-    // Rasters moved into another order: their layers go and come back in the new one; their sources (and tiles) stay.
-    if (outOfOrder(style.layers.map { it.id }.filter { it.startsWith(RASTER_PREFIX) }, wanted.map { it.second })) {
-        for (layer in style.layers.filter { it.id.startsWith(RASTER_PREFIX) }) style.removeLayer(layer)
-    }
-    // From the bottom up, each new one just under [below], so the first ends on top.
-    for ((raster, id) in wanted.reversed()) {
-        val properties = arrayOf(
-            PropertyFactory.rasterOpacity(raster.opacity),
-            PropertyFactory.visibility(if (raster.visible) Property.VISIBLE else Property.NONE),
-        )
-        val shown = style.getLayer(id)
-        if (shown != null) {
-            shown.setProperties(*properties)
-            continue
-        }
-        if (style.getSource(id) == null) {
-            val file = files.getValue(raster.id)
-            RasterTiles.draw(raster.id, file)
-            val (min, max) = zoomsOf(raster)
-            val tiles = TileSet("2.2.0", RasterTiles.url(raster.id, RasterTiles.version(file))).apply {
-                raster.extent?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
-                setMinZoom(min)
-                setMaxZoom(max)
-            }
-            style.addSource(RasterSource(id, tiles, 256))
-        }
-        style.addLayerBelow(RasterLayer(id, id).withProperties(*properties), below)
-    }
-}
-
-/**
- * Whether the map's raster layers [shown], bottom up as the style lists them,
- * are in another order than [wanted] (top first) asks; ones not in both are
- * left out of the reckoning.
- */
-fun outOfOrder(shown: List<String>, wanted: List<String>): Boolean {
-    val bottomUp = wanted.reversed().filter { it in shown }
-    return shown.filter { it in bottomUp } != bottomUp
-}
-
-// Map sources and layers of rasters: the prefix, then the raster's id and its file's version.
-private const val RASTER_PREFIX = "geocrew-raster-"

@@ -1,41 +1,41 @@
 package org.geocrew.android
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.ZoomInMap
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,27 +51,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.text.Collator
 import java.text.Normalizer
 import java.time.Instant
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -88,7 +90,18 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Numbers
+import org.geocrew.core.project.TableLines
+import org.geocrew.core.project.TableLook
+import org.geocrew.core.project.TableSort
+import org.geocrew.core.project.TableTotal
+import org.geocrew.core.project.sample.FirstStep
+import org.geocrew.core.project.tableText
+import org.geocrew.storage.ChildActions
+import org.geocrew.storage.FormActions
+import org.geocrew.storage.NO_SHAPES
+import org.geocrew.storage.TableActions
 import org.geocrew.storage.Workspace
 
 /**
@@ -104,11 +117,14 @@ private data class TableRow(
     val properties: JsonObject = JsonObject(emptyMap()),
 )
 
-/** Rows picked to move to layer [to], or to [copy] there: the values its fields do not take ([lost]), and whether it is being edited. */
-private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean, val copy: Boolean)
+/** Rows picked to move to layer [to], or to [copy] there: the values its fields do not take ([lost]), whether it is being edited, and how many records under them stay ([staying], ADR 0026). */
+private data class RowsMove(val to: String, val fids: List<Long>, val lost: List<String>, val toEditing: Boolean, val copy: Boolean, val staying: Int)
 
 // The fid column's header, the name GeoPackage gives it.
 private const val FID = "fid"
+
+// The type of the column that says whose a record is, which is no field of the layer.
+private const val OWNER = "owner"
 
 /**
  * Whether a row's [cells] hold [query] (trimmed): in any column, whatever the
@@ -166,24 +182,69 @@ private val CONDITION = Regex("""([^:=<>《》≤≥]+?)\s*([<>《》]=|[:=<>《
 // Text as compared in a search: full-width forms as plain ones (NFKC), lower case.
 private fun folded(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
 
-/** A column sorted by, ascending or not. */
-private data class Sorting(val column: Int, val ascending: Boolean)
+/** The rows of a table as they are shown: which of [rows] in what order and groups, under the heads of [fields], how wide each column is for what is in it ([natural]), and what their numbers come to. */
+private class Arranged(val rows: List<TableRow>, val fields: List<FormField>, val natural: List<Dp>, val table: TableLines, val group: String?, val totals: GridTotals?, val groupTotals: List<GridTotals>, val order: Any) {
+    val fids: List<Long> = table.rows.map { rows[it].fid }
+
+    /** What the groups have in common: as many as rows when no two are alike, so worked out once. */
+    val groupTexts: Set<String> = table.groups.mapTo(HashSet()) { it.text }
+}
+
+/**
+ * [rows] that hold [query], in the order [look] has, those in [first] before
+ * the others; a hundred thousand of them take a while, so off the screen's
+ * thread: [check] is called now and then and may throw to stop.
+ */
+private fun arranged(rows: List<TableRow>, fields: List<FormField>, natural: List<Dp>, look: TableLook, query: String, first: Set<Long>, check: () -> Unit): Arranged {
+    val names = fields.map(FormField::name)
+    val numbers = fields.indices.filter { fields[it].type in NUMBER_TYPES }.toSet()
+    val held = if (query.isBlank()) IntArray(rows.size) { it } else rows.indices.filter { if (it and 0xFFF == 0) check(); matches(rows[it].cells, query, names, numbers) }.toIntArray()
+    val columns = HashMap<String, TableLines.Companion.Column>()
+    fun column(name: String) = names.indexOf(name).takeIf { it >= 0 }?.let { i ->
+        columns.getOrPut(name) { TableLines.Companion.Column(if (fields[i].type == "datetime") ({ r -> rows[r].moments[i] }) else null) { r -> rows[r].cells[i] } }
+    }
+    val group = look.group?.takeIf { it in names }
+    val sorted = TableLines.of(held, look.sorts.mapNotNull { s -> column(s.column)?.let { it to s.ascending } }, group?.let(::column), check = check)
+    val table = if (first.isEmpty() || group != null) sorted else sorted.rows.partition { rows[it].fid in first }.let { (a, b) -> TableLines((a + b).toIntArray()) }
+    fun totals(from: Int, to: Int): GridTotals = fields.mapIndexed { i, f ->
+        if (i !in numbers || i == 0 || !TableTotal.adds(f.name)) null else TableTotal.of((from until to).asSequence().map { rows[table.rows[it]].values[i] }.asIterable(), check)
+    }
+    return Arranged(
+        rows, fields, natural, table, group,
+        if (look.totals) totals(0, table.rows.size) else null,
+        if (look.totals) table.groups.map { totals(it.from, it.to) } else emptyList(),
+        look.sorts to group,
+    )
+}
+
+/** How many characters are put on the clipboard at most: Android hands them over in one piece of a megabyte, and stops an app that gives it more. */
+private const val MOST_COPIED = 200_000
 
 /**
  * A layer's features as a table, one column per field, as edited (layer.features,
- * ADR 0010). A tap on a header sorts by it; a tap on a row shows the feature on the map.
+ * ADR 0010). A tap on a header sorts by it, a long press opens what else is done with its column, and how the table is laid out is
+ * kept with the project (layer.table); a tap on a row shows the feature on the map.
  * The search in the top bar keeps the rows that hold what is typed. With values
  * being changed, a tap on a cell changes its value as the feature's form does
  * (feature.values, ADR 0005), and the project's undo and redo are at hand.
  * A long press on a row starts picking rows, to delete them (feature.delete) or
  * move or copy them to another layer of the same kind (feature.move, feature.copy), each in one step of undo.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack: () -> Unit, onFeature: (Long) -> Unit, onTable: (String) -> Unit, onZoom: (String) -> Unit) {
     var fields by remember { mutableStateOf<List<FormField>>(emptyList()) }
     var rows by remember { mutableStateOf<List<TableRow>?>(null) }
-    var sorting by remember { mutableStateOf<Sorting?>(null) }
+    // How wide each column is for what is in it.
+    var natural by remember { mutableStateOf<List<Dp>>(emptyList()) }
+    var look by remember { mutableStateOf(TableLook()) }
+    // Whether that was read: a table that could not be read the first time is laid out as it was left once it can.
+    var laid by remember { mutableStateOf(false) }
+    // The groups closed, by what they have in common.
+    var closed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var columnsOpen by rememberSaveable { mutableStateOf(false) }
+    // Finding and replacing: the column it was opened from, none for the user to choose, and the rows picked.
+    var replacing by remember { mutableStateOf<Pair<String, List<Long>>?>(null) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     var failure by remember { mutableStateOf<String?>(null) }
@@ -213,6 +274,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var dropping by remember { mutableStateOf<RowsMove?>(null) }
     // Rows picked to export, the layer's kind of geometry for the formats, and the file written.
     var exportingRows by remember { mutableStateOf<List<Long>?>(null) }
+    // Rows picked to set a field of, none for all or those the filter shows.
+    var calculating by remember { mutableStateOf<List<Long>?>(null) }
     // Rows picked to save as a layer of their own.
     var extracting by remember { mutableStateOf<List<Long>?>(null) }
     var geometry by remember { mutableStateOf<String?>(null) }
@@ -220,6 +283,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     var lostInGbk by remember { mutableStateOf<Pair<Int, List<String>>?>(null) }
     var leftOut by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     // After rows were deleted or moved here, undo and redo stay at hand.
     var acted by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -228,12 +292,15 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     val yes = stringResource(R.string.yes)
     val no = stringResource(R.string.no)
     val tooBig = stringResource(R.string.layer_too_big)
+    val ownerGone = stringResource(R.string.records_gone)
+    val tooMuch = stringResource(R.string.table_copy_too_much)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),
         failed = failures(),
         start = stringResource(R.string.start_failed),
     )
 
+    LaunchedEffect(project) { if (project == graph.firstSteps.project) graph.firstSteps.tick(FirstStep.TABLE) }
     LaunchedEffect(project, layer, loads) {
         failure = null
         val opened = graph.open(project)
@@ -251,24 +318,38 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         layerEditing = (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true
         filter = (collection["filter"] as? JsonPrimitive)?.contentOrNull
         filterBroken = collection["filter_broken"] == JsonPrimitive(true)
-        total = collection["features"]?.jsonArray.orEmpty().size + collection["hidden"]?.jsonArray.orEmpty().size
+        total = countIn(collection)
         history = graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE)
-        val read = formFields(collection)
+        val read = shownFields(collection)
+        // Laid out as it was left. While it is open here nothing else changes that.
+        if (!laid) look = TableLook.of(((graph.invoke(TableActions.LOOK, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("look"))
+        laid = true
         // The fid first, as QGIS shows it: a layer without fields still lists its features.
-        fields = listOf(FormField(FID, "integer64")) + read
-        rows = collection["features"]?.jsonArray.orEmpty().mapNotNull { f ->
-            val feature = f.jsonObject
-            val fid = (feature["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
-            val properties = feature["properties"] as? JsonObject
-            val raw = read.map { fieldText(properties?.get(it.name)) }
-            TableRow(
-                fid,
-                listOf(fid.toString()) + read.mapIndexed { i, f -> cell(raw[i], f.type, yes, no, locale) },
-                listOf(fid.toString()) + raw,
-                listOf<Instant?>(null) + read.mapIndexed { i, f -> if (f.type == "datetime") instantOf(raw[i]) else null },
-                properties ?: JsonObject(emptyMap()),
-            )
+        // A table of records says beside each whose it is, in a column called as the layer they are under.
+        val owners = ((graph.invoke(ChildActions.OWNERS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.let(::recordOwners)
+        val ownerHead = owners?.let { (of, _) -> FormField(generateSequence(1) { it + 1 }.map { if (it == 1) of else "$of $it" }.first { n -> n != FID && read.none { it.name == n } }, OWNER) }
+        val heads = listOfNotNull(FormField(FID, "integer64"), ownerHead) + read
+        val (made, wide) = withContext(Dispatchers.Default) {
+            val made = collection["features"]?.jsonArray.orEmpty().mapNotNull { f ->
+                val feature = f.jsonObject
+                val fid = (feature["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+                val properties = feature["properties"] as? JsonObject
+                val raw = read.map { fieldText(properties?.get(it.name)) }
+                // The owner's place: nothing where the layer holds no records.
+                val whose = if (owners == null) emptyList() else listOf(owners.second[fid]?.let { it.feature ?: ownerGone }.orEmpty())
+                TableRow(
+                    fid,
+                    listOf(fid.toString()) + whose + read.mapIndexed { i, f -> cell(raw[i], f.type, yes, no, locale) },
+                    listOf(fid.toString()) + whose + raw,
+                    listOf<Instant?>(null) + whose.map { null } + read.mapIndexed { i, f -> if (f.type == "datetime") instantOf(raw[i]) else null },
+                    properties ?: JsonObject(emptyMap()),
+                )
+            }
+            made to heads.mapIndexed { i, f -> columnWidth(f.name, made.asSequence().map { it.cells[i] }) }
         }
+        natural = wide
+        fields = heads
+        rows = made
         graph.picked?.takeIf { it.project == project && it.layer == layer }?.let { from ->
             val here = rows.orEmpty().map { it.fid }.toSet()
             picked = from.fids.filter { it in here }.toSet()
@@ -282,6 +363,14 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         val outcome = graph.invoke(action, params)
         if (outcome !is Outcome.Done) problem = texts.of(outcome)
         return outcome is Outcome.Done
+    }
+
+    // A row with nothing in it but what the layer fills in, for the rest to be written here.
+    fun addRow() = scope.launch {
+        if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
+        val given = ((graph.invoke(FormActions.DEFAULTS, buildJsonObject { put("layer", layer) }) as? Outcome.Done)?.output as? JsonObject)?.get("values")
+        if (layerEditing && act(Editing.ADD, buildJsonObject { put("layer", layer); given?.let { put("properties", it) } })) changing = true
+        loads++
     }
 
     // A value changes as in the feature's form: the layer starts being edited first, the QGIS way. Then the table reads it again.
@@ -298,7 +387,15 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     // The rows picked go in one step; the layer starts being edited first, as for a value.
     fun delete(fids: List<Long>) = scope.launch {
         if (!layerEditing) layerEditing = act(Editing.START, buildJsonObject { put("layer", layer) })
-        if (layerEditing && act(Editing.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { fids.forEach { add(JsonPrimitive(it)) } } })) {
+        // The records under them go too: their tables are edited with it.
+        val under = if (layerEditing) recordsUnder(graph, layer, fids).keys else emptySet()
+        for (table in under) {
+            val started = graph.invoke(Editing.START, buildJsonObject { put("layer", table) })
+            if (started is Outcome.Done || (started as? Outcome.Failed)?.code == "editing") continue
+            problem = texts.of(started)
+            return@launch
+        }
+        if (layerEditing && act(if (under.isEmpty()) Editing.DELETE else ChildActions.DELETE, buildJsonObject { put("layer", layer); putJsonArray("fids") { fids.forEach { add(JsonPrimitive(it)) } } })) {
             picked = emptySet()
             acted = true
         }
@@ -327,11 +424,21 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         }
         val collection = listed.output.jsonObject
         val takes = formFields(collection).associate { it.name to it.field() }
+        val own = fields.map { it.name }.toSet()
         val lost = rows.orEmpty().filter { it.fid in fids }
-            .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && takes[name]?.accepts(value) != true }.keys }
+            .flatMap { row -> row.properties.filter { (name, value) -> value !is JsonNull && name in own && takes[name]?.accepts(value) != true }.keys }
             .distinct()
-        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true, copy)
-        if (lost.isEmpty()) move(m) else dropping = m
+        val m = RowsMove(to, fids, lost, (collection["editing"] as? JsonPrimitive)?.booleanOrNull == true, copy, if (copy) 0 else recordsUnder(graph, layer, fids).values.sum())
+        if (lost.isEmpty() && m.staying == 0) move(m) else dropping = m
+    }
+
+    // How the table is laid out, here at once and kept with the project.
+    fun lay(to: TableLook) {
+        if (to.group != look.group) closed = emptySet()
+        // The rows that came picked from the map stand first only until the user says otherwise.
+        if (to.sorts != look.sorts || to.group != look.group) first = emptySet()
+        look = to
+        scope.launch { graph.invoke(TableActions.LOOK, buildJsonObject { put("layer", layer); put("look", to.json()) }) }
     }
 
     // The project's undo or redo, as on the map.
@@ -343,15 +450,63 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     BackHandler(enabled = query != null) { query = null }
     BackHandler(enabled = changing && query == null) { changing = false }
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
-    val shown = remember(rows, fields, sorting, query, first) {
-        val names = fields.map(FormField::name)
-        val numbers = fields.indices.filter { fields[it].type in NUMBER_TYPES }.toSet()
-        val kept = sorted(rows.orEmpty(), sorting).filter { matches(it.cells, query.orEmpty(), names, numbers) }
-        if (first.isEmpty() || sorting != null) kept else kept.sortedBy { it.fid !in first }
+    // What is shown stays until the rows are in their new order.
+    val now by produceState<Arranged?>(null, rows, natural, look.sorts, look.group, look.totals, query, first) {
+        val all = rows ?: return@produceState
+        value = withContext(Dispatchers.Default) { arranged(all, fields, natural, look, query.orEmpty(), first) { ensureActive() } }
     }
+    val shown = now?.fids.orEmpty()
     // Only rows shown count as picked: a search that hides a picked row leaves it alone.
-    val pickedRows = shown.filter { it.fid in picked }.map { it.fid }
-    val widths = remember(fields, rows) { fields.mapIndexed { i, f -> columnWidth(listOf(f.name) + rows.orEmpty().map { it.cells[i] }) } }
+    val pickedRows = remember(now, picked) { if (picked.isEmpty()) emptyList() else shown.filter { it in picked } }
+
+    // Puts rows [fids] on the clipboard as they are shown, the columns' names first; of a team's online project only what may leave it (protocol v1 4.9).
+    fun copyText(fids: List<Long>?) = scope.launch {
+        val from = now ?: return@launch
+        val columns = look.places(from.fields.map(FormField::name))
+        val (text, count, left) = withContext(Dispatchers.Default) {
+            val kept = graph.notTaken(project, layer)
+            val wanted = fids?.toSet()
+            val taken = from.table.rows.map { from.rows[it] }.filter { wanted == null || it.fid in wanted }.partition { kept != null && it.fid !in kept }
+            val out = StringBuilder()
+            val lines = tableText(sequenceOf(columns.map { from.fields[it].name }) + taken.first.asSequence().map { r -> columns.map { r.cells[it] } })
+            for (line in lines) {
+                if (out.length + line.length > MOST_COPIED) return@withContext Triple(null, 0, 0)
+                if (out.isNotEmpty()) out.append('\n')
+                out.append(line)
+            }
+            Triple(out.toString(), taken.first.size, taken.second.size)
+        }
+        if (text == null) {
+            problem = tooMuch
+            return@launch
+        }
+        if (count > 0) clipboard.setText(AnnotatedString(text))
+        val said = listOfNotNull(
+            context.resources.getQuantityString(R.plurals.table_copied, count, count).takeIf { count > 0 },
+            context.resources.getQuantityString(R.plurals.table_copy_left, left, left).takeIf { left > 0 },
+        )
+        picked = emptySet()
+        if (left > 0) problem = said.joinToString("\n") else snackbar.showSnackbar(said.joinToString())
+    }
+
+    // What is done with a column, from its head.
+    fun menuOf(c: GridColumn): List<MoreItem?> {
+        val sorted = look.sorts.firstOrNull { it.column == c.name }
+        // Its own width, not with what the last column of a narrow table gets besides.
+        val wide = look.widths[c.name] ?: now?.natural?.getOrNull(c.place)?.value?.toInt() ?: c.width.value.toInt()
+        fun wider(by: Int) = lay(look.copy(widths = look.widths + (c.name to (wide + by).coerceIn(TableLook.WIDTHS))))
+        return listOfNotNull(
+            MoreItem(R.string.sorted_up, Icons.Rounded.ArrowUpward, checked = sorted?.ascending == true) { lay(look.copy(sorts = listOf(TableSort(c.name)))) },
+            MoreItem(R.string.sorted_down, Icons.Rounded.ArrowDownward, checked = sorted?.ascending == false) { lay(look.copy(sorts = listOf(TableSort(c.name, false)))) },
+            MoreItem(R.string.table_sort_then, Icons.AutoMirrored.Rounded.Sort) { lay(look.then(c.name)) }.takeIf { sorted == null && look.sorts.isNotEmpty() },
+            MoreItem(if (look.group == c.name) R.string.table_ungroup else R.string.table_group, Icons.Rounded.AccountTree) { lay(look.copy(group = if (look.group == c.name) null else c.name)) },
+        ) + null + listOf(
+            MoreItem(R.string.table_pin, Icons.Rounded.PushPin, checked = c.pinned) { lay(look.copy(pinned = if (c.pinned) look.pinned - c.name else look.pinned + c.name)) },
+            MoreItem(R.string.table_hide, Icons.Rounded.VisibilityOff, enabled = look.places(fields.map(FormField::name)).size > 1) { lay(look.copy(hidden = look.hidden + c.name)) },
+            MoreItem(R.string.table_wider, Icons.Rounded.ZoomOutMap, enabled = wide < TableLook.WIDTHS.last) { wider(48) },
+            MoreItem(R.string.table_narrower, Icons.Rounded.ZoomInMap, enabled = wide > TableLook.WIDTHS.first) { wider(-48) },
+        ) + if (fields.firstOrNull { it.name == c.name }?.let(::replaceable) == true && c.place > 0) listOf(null, MoreItem(R.string.table_replace, Icons.Rounded.FindReplace) { replacing = c.name to emptyList() }) else emptyList()
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -361,7 +516,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     title = { Text(pluralStringResource(R.plurals.files_picked, pickedRows.size, pickedRows.size)) },
                     navigationIcon = { IconButton(onClick = { picked = emptySet() }) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
-                        val all = shown.map { it.fid }.toSet()
+                        val all = shown.toSet()
                         IconButton(onClick = { picked = if (picked.containsAll(all)) emptySet() else all }) {
                             Icon(Icons.Rounded.SelectAll, stringResource(R.string.files_pick_all))
                         }
@@ -375,6 +530,9 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                         MoreMenu(
                             listOf(
                                 MoreItem(R.string.copy_to_layer, Icons.Rounded.ContentCopy, enabled = pickedRows.isNotEmpty()) { copying = true; moving = pickedRows },
+                                MoreItem(R.string.table_copy_text, Icons.Rounded.ContentPaste, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { copyText(pickedRows) },
+                                MoreItem(R.string.table_replace, Icons.Rounded.FindReplace, enabled = pickedRows.isNotEmpty()) { replacing = "" to pickedRows },
+                                MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = pickedRows.isNotEmpty()) { calculating = pickedRows },
                                 MoreItem(R.string.extract_picked, Icons.Rounded.LibraryAdd, enabled = pickedRows.isNotEmpty()) { extracting = pickedRows },
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { exportingRows = pickedRows },
                             ),
@@ -397,6 +555,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     title = { Text(layer, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
+                        // A table's rows are added here: there is no place on the map to add one at.
+                        if (geometry == NO_SHAPES && rows != null && query == null) IconButton(onClick = { addRow() }) { Icon(Icons.Rounded.Add, stringResource(R.string.table_add_row)) }
                         if (changing || acted) {
                             IconButton(onClick = { step(ActionRegistry.UNDO) }, enabled = history.first) {
                                 Icon(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.map_undo))
@@ -414,7 +574,23 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                     Icon(Icons.Rounded.Edit, stringResource(R.string.table_change_values))
                                 }
                             }
+                            if (!changing) MoreMenu(
+                                listOf(
+                                    MoreItem(R.string.table_replace, Icons.Rounded.FindReplace) { replacing = "" to emptyList() },
+                                    MoreItem(R.string.calculate, Icons.Rounded.Calculate) { calculating = emptyList() },
+                                    MoreItem(R.string.table_copy_text, Icons.Rounded.ContentPaste, enabled = shown.isNotEmpty() && graph.exportable(project)) { copyText(null) },
+                                    null,
+                                    MoreItem(R.string.table_columns, Icons.Rounded.ViewColumn) { columnsOpen = true },
+                                    MoreItem(R.string.table_totals, Icons.Rounded.Functions, checked = look.totals) { lay(look.copy(totals = !look.totals)) },
+                                ) + if (now?.group == null) emptyList() else listOf(
+                                    now!!.groupTexts.let { all ->
+                                        if (closed.containsAll(all)) MoreItem(R.string.table_open_all, Icons.Rounded.UnfoldMore) { closed = emptySet() } else MoreItem(R.string.table_close_all, Icons.Rounded.UnfoldLess) { closed = all }
+                                    },
+                                    MoreItem(R.string.table_ungroup, Icons.Rounded.AccountTree) { lay(look.copy(group = null)) },
+                                ),
+                            )
                         }
+                        if (!changing) HelpButton(Help.TABLE)
                     },
                 )
             }
@@ -432,83 +608,36 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                // A table narrower than the screen gives its last column the rest.
-                val spare = maxWidth - widths.fold(0.dp) { a, b -> a + b }
-                val widths = if (spare > 0.dp && widths.isNotEmpty()) widths.dropLast(1) + (widths.last() + spare) else widths
-                when {
-                    failure != null -> Message(failure!!)
-                    rows == null -> Unit
-                    rows!!.isEmpty() -> Message(stringResource(R.string.no_features))
-                    shown.isEmpty() -> Message(stringResource(R.string.table_no_matches))
-                    else -> Column(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) {
-                        LazyColumn(Modifier.width(widths.fold(0.dp) { a, b -> a + b })) {
-                            stickyHeader {
-                                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                    fields.forEachIndexed { i, f ->
-                                        Row(
-                                            Modifier.width(widths[i]).clickable {
-                                                sorting = when {
-                                                    sorting?.column != i -> Sorting(i, true)
-                                                    sorting!!.ascending -> Sorting(i, false)
-                                                    else -> null
-                                                }
-                                            }.padding(horizontal = 12.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                f.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            sorting?.takeIf { it.column == i }?.let {
-                                                Icon(
-                                                    if (it.ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                                    stringResource(if (it.ascending) R.string.sorted_up else R.string.sorted_down),
-                                                    modifier = Modifier.padding(start = 4.dp).size(16.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            items(shown, key = { it.fid }) { row ->
-                                val rowModifier = when {
-                                    changing -> Modifier
-                                    else -> Modifier.combinedClickable(
-                                        onLongClick = { picked = picked + row.fid },
-                                        onClick = {
-                                            if (picked.isEmpty()) {
-                                                onFeature(row.fid)
-                                            } else {
-                                                picked = if (row.fid in picked) picked - row.fid else picked + row.fid
-                                            }
-                                        },
-                                    ).then(if (row.fid in picked) Modifier.background(MaterialTheme.colorScheme.secondaryContainer).semantics { selected = true } else Modifier)
-                                }
-                                Row(rowModifier) {
-                                    row.cells.forEachIndexed { i, value ->
-                                        // Not the fid, which is GeoPackage's, nor values a form does not set either.
-                                        val tappable = changing && i > 0 && settable(fields[i].type)
-                                        Text(
-                                            value,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.width(widths[i])
-                                                .then(if (tappable) Modifier.clickable { changed = row.fid to i } else Modifier)
-                                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                                        )
-                                    }
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                        }
-                    }
-                }
+            val table = now
+            when {
+                failure != null -> Message(failure!!)
+                rows == null || table == null -> Unit
+                rows!!.isEmpty() -> Message(stringResource(R.string.no_features))
+                shown.isEmpty() -> Message(stringResource(R.string.table_no_matches))
+                else -> TableGrid(
+                    columns = { page -> gridColumns(table.fields.map(FormField::name), table.natural, look, page) },
+                    table = table.table,
+                    order = table.order,
+                    lines = remember(table, closed) { table.table.lines(closed, table.totals != null) },
+                    cells = { table.rows[it].cells },
+                    fid = { table.rows[it].fid },
+                    picked = picked,
+                    grouped = table.group,
+                    closed = closed,
+                    totals = table.totals,
+                    groupTotals = table.groupTotals,
+                    onGroup = { closed = if (it in closed) closed - it else closed + it },
+                    onSort = { lay(look.tapped(it.name)) },
+                    onWidth = { c, width -> lay(look.copy(widths = look.widths + (c.name to width))) },
+                    menu = ::menuOf,
+                    // Not the fid, which is GeoPackage's, nor values a form does not set either.
+                    cellTap = if (changing) ({ row, i -> if (i > 0 && settable(table.fields[i].type)) ({ changed = table.rows[row].fid to i }) else null }) else null,
+                    onRow = { row ->
+                        val fid = table.rows[row].fid
+                        if (picked.isEmpty()) onFeature(fid) else picked = if (fid in picked) picked - fid else picked + fid
+                    },
+                    onHold = { picked = picked + table.rows[it].fid },
+                )
             }
         }
     }
@@ -523,12 +652,13 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
         }
     }
     deleting?.let { fids ->
+        val under by produceState<Int?>(null, fids) { value = recordsUnder(graph, layer, fids).values.sum() }
         AppDialog(
             onDismissRequest = { deleting = null },
             title = { Text(pluralStringResource(R.plurals.table_delete_title, fids.size, fids.size)) },
-            text = { Text(stringResource(R.string.feature_delete_body)) },
+            text = { Text(listOfNotNull(under?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.records_go_too, it, it) }, stringResource(R.string.feature_delete_body)).joinToString("\n")) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = under != null, onClick = {
                     deleting = null
                     delete(fids)
                 }) { Text(stringResource(R.string.delete)) }
@@ -557,8 +687,8 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
     dropping?.let { m ->
         AppDialog(
             onDismissRequest = { dropping = null },
-            title = { Text(stringResource(if (m.copy) R.string.copy_drops_title else R.string.move_drops_title)) },
-            text = { Text(stringResource(R.string.move_drops_body, m.to, m.lost.joinToString("、"))) },
+            title = { Text(stringResource(if (m.copy) R.string.copy_drops_title else if (m.lost.isEmpty()) R.string.records_stay_title else R.string.move_drops_title)) },
+            text = { MoveDropsText(m.to, m.lost, m.staying) },
             confirmButton = {
                 TextButton(onClick = {
                     dropping = null
@@ -566,6 +696,29 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                 }) { Text(stringResource(if (m.copy) R.string.copy_anyway else R.string.move_anyway)) }
             },
             dismissButton = { TextButton(onClick = { dropping = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    // The layer's own fields, without the columns made for the table.
+    val own = fields.filter { it.type != OWNER }.drop(1)
+    if (columnsOpen) TableColumnsDialog(fields.map(FormField::name), look, onLook = ::lay, onDismiss = { columnsOpen = false })
+    replacing?.let { (field, fids) ->
+        ReplaceDialog(
+            graph, layer, own, field, filtered = filter != null, shown = shown.takeIf { !query.isNullOrBlank() }, picked = fids,
+            onChanged = {
+                acted = true
+                loads++
+            },
+            onDismiss = { replacing = null },
+        )
+    }
+    calculating?.let { fids ->
+        CalculateDialog(
+            graph, layer, own, filtered = filter != null, picked = fids,
+            onChanged = {
+                acted = true
+                loads++
+            },
+            onDismiss = { calculating = null },
         )
     }
     extracting?.let { fids ->
@@ -673,24 +826,8 @@ private fun cell(text: String, type: String, yes: String, no: String, locale: Lo
     }
 }
 
-// Dates and times sort by their moments, numbers as numbers, the rest as text; empty cells go last either way.
-private fun sorted(rows: List<TableRow>, sorting: Sorting?): List<TableRow> {
-    sorting ?: return rows
-    val i = sorting.column
-    val (empty, filled) = rows.partition { it.cells[i].isEmpty() }
-    val numeric = filled.all { it.cells[i].toDoubleOrNull() != null }
-    val timed = filled.all { it.moments[i] != null }
-    val collator = Collator.getInstance()
-    val ordered = when {
-        timed -> filled.sortedBy { it.moments[i] }
-        numeric -> filled.sortedBy { it.cells[i].toDouble() }
-        else -> filled.sortedWith { a, b -> collator.compare(a.cells[i], b.cells[i]) }
-    }
-    return (if (sorting.ascending) ordered else ordered.reversed()) + empty
-}
-
 // Wide enough for a column's longest text and the header's sort arrow, within limits; wide characters such as Chinese count double.
-private fun columnWidth(texts: List<String>): Dp {
-    val longest = texts.maxOfOrNull { t -> t.sumOf { c -> if (c.code > 0x2E80) 2 else 1 } } ?: 0
+private fun columnWidth(name: String, cells: Sequence<String>): Dp {
+    val longest = (sequenceOf(name) + cells).maxOf { t -> t.sumOf { c -> if (c.code > 0x2E80) 2 else 1 } }
     return (longest * 8 + 52).coerceIn(88, 260).dp
 }

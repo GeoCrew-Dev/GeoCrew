@@ -382,6 +382,13 @@ class ToolFormTest {
         assertEquals(false, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "saved_only": "true"}"""), JsonObject(emptyMap())).savedOnly)
     }
 
+    @Test
+    fun whatATeamKeepsIsCountedBesideWhatElseWasLeftOut() {
+        val said = ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "left_out": 2, "why": "empty", "teammates_left_out": 5}"""), JsonObject(emptyMap()))
+        assertEquals(Triple(2, ToolResult.EMPTY, 5), Triple(said.leftOut, said.why, said.teammates))
+        assertEquals(0, ToolResult.of(Json.parseToJsonElement("""{"layer": "新的", "teammates_left_out": "5"}"""), JsonObject(emptyMap())).teammates)
+    }
+
     private val conditional = """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
         "layer": {"type": "string", "x-layer": "point"},
         "how": {"type": "string", "enum": ["length", "points", "field"], "default": "length"},
@@ -465,5 +472,40 @@ class ToolFormTest {
         // A raster is no layer of the other kind, whatever its name.
         val named = listOf(FormLayer("一", Shape.POINT), FormLayer("一", Shape.DEM))
         assertEquals(mapOf("layer" to "一", "other" to "一"), opens("point", "dem", named))
+    }
+
+    @Test
+    fun severalLayersArePickedInTheirOrderAndNoneForTheUser() {
+        val rasters = layers + FormLayer("影像", Shape.IMAGE) + FormLayer("dem 2", Shape.DEM)
+        val form = ToolForm(spec("""{"type": "object", "required": ["rasters"], "properties": {"rasters": {"type": "array", "items": {"type": "string"}, "x-layers": "raster", "minItems": 2}}}"""), rasters)
+        val slot = form.slots.single() as ToolForm.LayersSlot
+        assertEquals(listOf("dem", "影像", "dem 2"), form.layersFor(slot))
+        assertEquals(emptyMap(), form.start())
+        assertNull(form.params(form.start()))
+        assertNull(form.params(form.put(form.start(), "rasters", "影像")), "one is too few")
+        val two = form.put(form.start(), "rasters", "影像\ndem")
+        assertEquals("""{"rasters":["影像","dem"]}""", form.params(two).toString())
+        // One taken out of the project meanwhile is no longer picked, the other still is.
+        assertEquals(mapOf("rasters" to "dem"), ToolForm(form.spec, layers).keep(two))
+        assertNull(form.params(form.put(two, "rasters", "影像\n没有的")))
+        // A picture is offered where any raster goes, not where heights are wanted.
+        fun offered(kind: String) = ToolForm(spec("""{"type": "object", "properties": {"l": {"type": "string", "x-layer": "$kind"}}}"""), rasters).let { f -> f.layersFor(f.slots.single() as ToolForm.LayerSlot) }
+        assertEquals(listOf("dem", "dem 2"), offered("dem"))
+        assertEquals(listOf("dem", "影像", "dem 2"), offered("raster"))
+    }
+
+    // As GDAL 3.12 prints them for gdal raster hillshade and viewshed.
+    @Test
+    fun aParameterIsAsGdalDescribesIt() {
+        val gdal = GdalArguments(Json.parseToJsonElement("""{"name": "raster hillshade", "args": [
+            {"name": "zfactor", "type": "real", "min_value": 0.0, "min_value_is_included": false},
+            {"name": "altitude", "type": "real", "default": 45.0, "min_value": 0.0, "max_value": 90.0},
+            {"name": "variant", "type": "string", "choices": ["regular", "combined", "Igor"], "default": "regular"},
+            {"name": "no-edges", "type": "boolean"}, {"name": "position", "type": "real_list"}]}""").jsonObject)
+        assertEquals("""{"type":"number","exclusiveMinimum":0.0}""", gdal.property("zfactor").toString())
+        assertEquals("""{"type":"number","default":45.0,"minimum":0.0,"maximum":90.0,"x-unit":"deg"}""", gdal.property("altitude", Json.parseToJsonElement("""{"x-unit": "deg"}""").jsonObject).toString())
+        assertEquals("""{"type":"string","enum":["combined","regular"],"default":"regular"}""", gdal.property("variant", choices = listOf("combined", "regular")).toString())
+        assertEquals("""{"type":"boolean"}""", gdal.property("no-edges").toString())
+        for (wrong in listOf<() -> Any>({ gdal.property("none") }, { gdal.property("position") }, { gdal.property("variant", choices = listOf("other")) })) assertTrue(runCatching { wrong() }.isFailure)
     }
 }

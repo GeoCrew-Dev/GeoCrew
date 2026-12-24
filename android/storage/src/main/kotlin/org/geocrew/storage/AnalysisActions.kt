@@ -20,6 +20,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.BadFunction
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
@@ -48,7 +49,8 @@ private fun named(of: String, tool: String, english: String): String =
  * is drawn from the spec's parameters (with the x- keys [ToolForm] reads)
  * and its menu group is in [GROUPS]. Each gives the project as
  * project.current describes it, with the new layer's name, how many features
- * were left out of it and why ([ToolResult]). Each can be stopped part way
+ * were left out of it and why ([ToolResult]). In a team's online project it is
+ * made of what this member may keep a copy of alone ([Kept]). Each can be stopped part way
  * ([LongWork]), which leaves the project as it was.
  */
 class AnalysisActions(private val workspace: Workspace) {
@@ -70,11 +72,28 @@ class AnalysisActions(private val workspace: Workspace) {
             if (project.rasters.none { it.name == raster }) return ActionResult.Failed(NO_LAYER, "there is no raster $raster")
         }
         val layers = LAYER_KEYS.mapNotNull { (p[it] as? JsonPrimitive)?.contentOrNull }
-        return Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        val (result, teammates) = Kept.within(project, workspace.isOnline(project.name) && makesLayer(id, p)) {
+            Across180.within(project, layers) { made(project, id, p, savedOnly) }
+        }
+        return if (teammates > 0 && result is ActionResult.Done) result.copy(output = withoutTeammates(result.output, teammates)) else result
+    }
+
+    // Whether tool [id] run with [p] makes a layer; the others give only figures to look at.
+    private fun makesLayer(id: String, p: JsonObject) = id != FIELD_STATS && !(id == SUMMARIZE && p.text("how") == BY_FIELD)
+
+    // [output] of a tool that was not given [count] features of teammates' ([Kept]): beside what else it left out, if anything.
+    private fun withoutTeammates(output: JsonElement?, count: Int): JsonObject {
+        val o = output as? JsonObject ?: JsonObject(emptyMap())
+        val others = (o[ToolResult.LEFT_OUT] as? JsonPrimitive)?.intOrNull ?: 0
+        return JsonObject(
+            o + if (others > 0) mapOf(ToolResult.TEAMMATES to JsonPrimitive(count))
+            else mapOf(ToolResult.LEFT_OUT to JsonPrimitive(count), ToolResult.WHY to JsonPrimitive(ToolResult.TEAMMATE)),
+        )
     }
 
     private fun made(project: Project, id: String, p: JsonObject, savedOnly: Boolean): ActionResult {
         var estimate = false
+        var torn = false
         val made = try {
             when (id) {
                 BUFFER -> {
@@ -329,14 +348,14 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
-                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate }.made
+                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate; torn = it.torn }.made
                 }
                 EXTRACT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val fids = (p["fids"] as? JsonArray)?.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
                     val condition = p.text("filter")
                     if (condition == null && fids == null) return ActionResult.Failed(NO_CONDITION, "filter or fids says which features")
-                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"), workspace.isOnline(project.name))
+                    extractLayer(project, layer, condition, fids, p.text("name") ?: named(layer, id, "extract"))
                 }
                 SPLIT_BY_FIELD -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -427,7 +446,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: BadFilter) {
             return ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
         } catch (e: BadCondition) {
-            return ActionResult.Failed(BAD_CONDITION, e.message ?: "bad condition")
+            return ActionResult.Failed(e.code, e.message ?: "bad condition")
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
@@ -483,7 +502,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
-        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
+        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.TORN.takeIf { torn }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
         return ActionResult.Done(JsonObject(workspace.about() + result(made) + said))
     }
 
@@ -745,14 +764,23 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The team lets this member keep only their own features, and these are all teammates'. */
         const val TEAMMATES = "teammates"
 
+        /** A field that an expression names is not there. */
+        const val EXPRESSION_FIELD = "expression_field"
+
+        /** What can be wrong with an expression, a code each: anything else SQLite refuses is [BAD_CONDITION]. */
+        val EXPRESSION_FAILURES: List<String> = listOf(
+            BAD_CONDITION, EXPRESSION_FIELD, BadFunction.ARGUMENTS, BadFunction.OPEN, BadFunction.SELECT, BadFunction.PATTERN, BadFunction.UNIT,
+            BadFunction.LAYER, BadFunction.AREAS, BadFunction.CRS, BadFunction.METRES, BadFunction.DEGREES, BadFunction.ORDER, BadFunction.WIDE,
+        )
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
             ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
-            NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
-        )
+            NO_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
+        ) + EXPRESSION_FAILURES
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other", "points", "samples")
@@ -1077,7 +1105,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "old datum whose local seven parameters are known; the layer's own unless given. " +
                     "Features with no position go along; those PROJ cannot take to srs are left out (not_transformed). The result " +
                     "says estimate: true when the layer's CRS or srs is on Beijing 1954, New Beijing or Xian 1980 and the other is " +
-                    "not on the same one: PROJ mostly only estimates there, so tell the user. Refused (unknown_crs) for a CRS GDAL " +
+                    "not on the same one: PROJ mostly only estimates there, so tell the user; and torn: true when a layer on Beijing 1954 lies across the edge of a place PROJ knows it in (Ordos, the Tarim, the Pearl River mouth, the Beibu Gulf, the Yellow Sea), with a step of 45 to 75 m there. Refused (unknown_crs) for a CRS GDAL " +
                     "does not read and (same_crs) for the layer's own",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},

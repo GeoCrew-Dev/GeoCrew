@@ -73,6 +73,14 @@ From top to bottom:
 
 When you are done, tap **Save** (the tick) at the top right. Fields you did not change are left alone. Tap **Close** at the top left to drop what you changed this time.
 
+### Interrupted half-way through a form
+
+- Tap **Close** at the top left or go back: when you have written something, added a photo or changed the coordinates, you are asked **Close without saving?** first, and **Go on with it** takes you back to the form. A form you did not touch just closes.
+- As you type, a copy is kept on the phone (in the app's own place, not in the project's folder); a line or an area half drawn is kept too. After a call, a change of language or letter size, a flat battery, or the phone closing GeoCrew, open the project again and you are told **Something was not saved**. Tap **Go on with it** and what you wrote, the photos and the coordinates are all there; tap **Discard it** to drop them. Once you save, or tap **Close, don't save**, the copy is gone as well.
+- If a field was renamed or deleted meanwhile, what you wrote in it is listed at the top of the form, to copy into another field. If the layer is gone, **Put into another layer**. If a teammate deleted the feature, you can copy what you wrote.
+- An online project's copy goes with the project: nothing stays once you leave it.
+- A project keeps only the latest one.
+
 ### Deleting a point
 
 1. Open the point's form and tap **Delete point**.
@@ -114,6 +122,30 @@ A text field can have a set of choices (set as in chapter 6). Once set:
 
 - In the form, tap the field and pick from the list, or clear it.
 - A value filled in before that is not in the list still shows, marked **Not in the list** underneath.
+
+## Filled in and checked
+
+A field can be filled in for a new feature (the time, your nickname, the same as the last one, a value worked out), and can be set to **Must be filled in**, **No repeats** or a condition of your own; see “Default and checks” in chapter 6. When a value isn't right there are red words under the field, and saving asks once more; you can save anyway.
+
+## Several records at one point
+
+(Experimental: not tried on a phone yet)
+
+Several attitudes measured or samples taken at one outcrop can all go under that one point.
+
+1. Save the point, then tap it to open its form, and scroll to **Records under it**.
+2. The first time, tap **New kind of records**, choose **Attitudes**, **Samples**, **Beds** or **Notes**, change the name if you like, and tap **Create**. Every point of the layer can have this kind from then on.
+3. Tap **Add to Attitudes**, fill it in, and tap the tick at the top. Attitudes can be measured with the phone here too.
+4. Tap a record to change or delete it. **Photos and files** in its form adds photos to that record.
+
+- As with other edits, tap **Save** on the map to keep them in the project; until then you can undo.
+- Each kind is a table, shown in the layer list: it has an attribute table, filters and export, and you can add fields to it.
+- Deleting the point deletes the records under it, in the attribute table too. It says how many first.
+- Moving the point to another layer leaves its records behind. It says how many before it moves.
+- If the app closes with a record half filled in, you are asked when you open the project again; **Go on with it** takes you back to that record.
+- The attribute table of the records has a column that says whose each one is. You can search, sort and group by it, but not change it. Exports have this column too.
+- Save your edits before you make a new kind of records.
+- In a team where members may only change their own features, a teammate's point that has no records yet can't get any: the first one writes a record number on the point.
 
 ## Photos and files
 

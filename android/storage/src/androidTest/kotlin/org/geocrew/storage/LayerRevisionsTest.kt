@@ -72,7 +72,7 @@ class LayerRevisionsTest {
         held = names.associateWith { name ->
             val given = read(name, held[name]?.get("revision")?.jsonPrimitive?.content)
             if (given["unchanged"] != null) {
-                assertTrue("features" !in given && "hidden" !in given, "$step: $name")
+                assertTrue("features" !in given, "$step: $name")
                 same += name
             }
             Workspace.current(held[name], given)
@@ -119,7 +119,7 @@ class LayerRevisionsTest {
         var kept = 0
 
         fun pick() = workspace.current!!.layers.random(random)
-        fun fids(layer: String) = (held.getValue(layer).getValue("features").jsonArray + held.getValue(layer)["hidden"]?.jsonArray.orEmpty()).map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        fun fids(layer: String) = held.getValue(layer).getValue("features").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
         fun texts(layer: String) = held.getValue(layer).getValue("fields").jsonArray.map { it.jsonObject }.filter { it["type"] == JsonPrimitive("string") }.map { it.getValue("name").jsonPrimitive.content }
         fun edit(layer: String) = run(Editing.START, """{"layer": "$layer"}""")
         val scope = """{"scope": "${Workspace.PROJECT_SCOPE}"}"""
@@ -226,7 +226,7 @@ class LayerRevisionsTest {
         // Written behind everybody's back: what changed is not known, so all of it is read.
         changed("a write in the file", "点", "线", "面", "点_copy") { workspace.current!!.data { it.sql("UPDATE \"点\" SET \"样号\" = '9'") } }
         val point = held.getValue("点")
-        assertEquals("9", point.getValue("hidden").jsonArray.single().jsonObject.getValue("properties").jsonObject.getValue("样号").jsonPrimitive.contentOrNull)
+        assertEquals("1", point.getValue("hidden").jsonPrimitive.contentOrNull, "no longer the filter's 8")
 
         // The same revision asked another way is not the same answer.
         val revision = point.getValue("revision").jsonPrimitive.content

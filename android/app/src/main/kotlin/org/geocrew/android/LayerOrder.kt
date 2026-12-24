@@ -7,21 +7,28 @@ import kotlinx.serialization.json.put
 /** The layer list's key for a layer's row. */
 fun layerKey(name: String): String = "layer:$name"
 
+/** The name of the layer whose row [key] is; null for another row. */
+fun layerOf(key: String): String? = key.removePrefix("layer:").takeIf { it.length < key.length }
+
+/** The layer list's key for a raster's row, by its name, and for a basemap's, by its id. */
+fun rasterKey(name: String): String = "raster:$name"
+fun basemapKey(id: String): String = "basemap:$id"
+
 /** The layer list's key for a group's row. */
 fun groupKey(id: String): String = "group:$id"
 
 /**
  * Where row [key] is in [tree]: the group it is in ("" at the top) and its
- * place among the rows beside it; null for a row that does not move (a
- * raster, a basemap, a heading).
+ * place among the rows beside it; null for what is no row of it (the buttons
+ * at the foot).
  */
 fun placeOf(tree: List<TopNode>, key: Any): Pair<String, Int>? {
     for ((i, node) in tree.withIndex()) {
         when (node) {
-            is TopNode.Single -> if (key == layerKey(node.layer)) return "" to i
+            is TopNode.Single -> if (key == node.row) return "" to i
             is TopNode.Group -> {
                 if (key == groupKey(node.group.id)) return "" to i
-                val at = node.group.layers.indexOfFirst { key == layerKey(it) }
+                val at = node.group.rows.indexOf(key)
                 if (at >= 0) return node.group.id to at
             }
         }
@@ -44,7 +51,7 @@ fun movedRow(tree: List<TopNode>, key: Any, to: Any): List<TopNode> {
     fun <T> List<T>.moved(): List<T> = toMutableList().apply { add(at, removeAt(from)) }
     if (parent == "") return tree.moved()
     return tree.map { node ->
-        if (node is TopNode.Group && node.group.id == parent) TopNode.Group(node.group.copy(layers = node.group.layers.moved())) else node
+        if (node is TopNode.Group && node.group.id == parent) TopNode.Group(node.group.copy(rows = node.group.rows.moved())) else node
     }
 }
 
@@ -55,14 +62,12 @@ fun movedRow(tree: List<TopNode>, key: Any, to: Any): List<TopNode> {
 fun moveParams(tree: List<TopNode>, draft: List<TopNode>, key: Any): JsonObject? {
     val (parent, at) = placeOf(draft, key) ?: return null
     if (placeOf(tree, key) == parent to at) return null
-    val name = key.toString()
-    return buildJsonObject {
-        if (name.startsWith("group:")) {
-            put("group", name.removePrefix("group:"))
-        } else {
-            put("layer", name.removePrefix("layer:"))
-            if (parent != "") put("into", parent)
-        }
-        put("index", at)
-    }
+    return placeParams(key.toString(), parent.ifEmpty { null }, at)
+}
+
+/** The layer.move parameters that put row [key] at place [at] in group [into], or at the top. */
+fun placeParams(key: String, into: String?, at: Int): JsonObject = buildJsonObject {
+    put(key.substringBefore(':'), key.substringAfter(':'))
+    if (into != null) put("into", into)
+    put("index", at)
 }

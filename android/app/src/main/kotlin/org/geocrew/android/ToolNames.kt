@@ -222,12 +222,11 @@ object ToolNames {
         AnalysisActions.BAD_FILTER to R.string.failure_bad_filter,
         AnalysisActions.FILTERED_OUT to R.string.tool_failed_filtered_out,
         AnalysisActions.NO_CONDITION to R.string.tool_failed_no_condition,
-        AnalysisActions.BAD_CONDITION to R.string.tool_failed_bad_condition,
         AnalysisActions.NONE_MEET to R.string.tool_failed_none_meet,
         AnalysisActions.NONE_SAVED to R.string.tool_failed_none_saved,
         AnalysisActions.NOT_KEPT to R.string.tool_failed_not_kept,
         AnalysisActions.TEAMMATES to R.string.tool_failed_teammates,
-    )
+    ) + FunctionNames.FAILURES
 
     /** The names of the figures a tool gives with no layer ([org.geocrew.core.action.ToolResult.figures]). */
     val FIGURES: Map<String, Int> = mapOf(

@@ -30,15 +30,26 @@ import org.geocrew.core.files.FileActions
 import org.geocrew.core.files.PackWatch
 import org.geocrew.core.project.LongWork
 import org.geocrew.storage.AnalysisActions
+import org.geocrew.storage.CalculateActions
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.ChildActions
+import org.geocrew.storage.OriginalActions
+import org.geocrew.storage.DraftActions
+import org.geocrew.storage.CoordinateTool
+import org.geocrew.storage.FormActions
+import org.geocrew.storage.GdalProcess
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
+import org.geocrew.storage.RasterTools
 import org.geocrew.storage.Relocation
+import org.geocrew.storage.StyleActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.TableActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -85,10 +96,31 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+
+    /** The sample project, and what a newcomer tried on it. */
+    val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
 
     /** The map's view tools as actions, reaching the map while it shows. */
     val mapActions = MapActions()
+
+    /** The maps the user added on this phone, to show under the layers (ADR 0015). */
+    val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
+
+    private val receiverActions by lazy { ReceiverActions({ receiver }, android.os.SystemClock::elapsedRealtimeNanos) }
+
+    /** The outside GNSS receiver positions come from while the user has it so. */
+    val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
+
+    /** How map services are asked what they offer; a test has its own answer in its place. */
+    @Volatile
+    var mapNet: MapNet = OnlineMaps()
+
+    /** The maps above as actions. */
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = { mapNet }, files = PhoneMaps({ root }) { Probe.inspect(app, it.path) }) }
+
+    /** The maps above handed to teammates as a file, and taken from one. */
+    private val mapListActions by lazy { MapListActions(ownMaps, { root }) { ownMaps.allKeys() + listOfNotNull(TiandituKey.read(app)) } }
 
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
@@ -189,6 +221,12 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
+        mapSourceActions.actions.forEach(registry::register)
+        mapListActions.actions.forEach(registry::register)
+        receiverActions.actions.forEach(registry::register)
+        // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
+        org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
+        registry.register(CoordinateTool)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.
@@ -203,11 +241,21 @@ class AppGraph(private val app: Application) {
         FileActions(folder, top = storage, busy = { ws.current?.folder }, probe = { Probe.inspect(app, it.path) }, aside = registry, watch = watch)
             .actions.forEach(registry::register)
         // Rasters go under a project's layers, probed the same way first; a big one's smaller copies are made with the lock let go.
+        BasemapActions(ws).actions.forEach(registry::register)
         RasterActions(ws, folder, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
+        // GDAL's algorithms on them run in a process of their own, which a tool the user stops can end.
+        RasterTools(ws, GdalProcess(app), aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // Vector files are imported into the open project the same way (ADR 0002).
         ImportActions(ws, folder) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         // The analysis tools, each a new layer made from saved features (ADR 0017).
         AnalysisActions(ws).actions.forEach(registry::register)
+        CalculateActions(ws).actions.forEach(registry::register)
+        TableActions(ws).actions.forEach(registry::register)
+        DraftActions(ws).actions.forEach(registry::register)
+        FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)
+        ChildActions(ws).actions.forEach(registry::register)
+        OriginalActions(ws, folder, File(app.cacheDir, "originals")).actions.forEach(registry::register)
+        StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online
@@ -259,7 +307,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params)
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.id, action, params) }
         }
 
     /**
@@ -308,11 +356,17 @@ class AppGraph(private val app: Application) {
         workspace?.keepCardPicture(project, jpeg) ?: jpeg.delete()
     }
 
+    /** The id of [project], by which it is known under another name too; null for none that can be read. Blocking. */
+    fun projectId(project: String): String? = workspace?.projectId(project)
+
     /** Whether [project] is a team's online project (ADR 0018), shown only with screenshots off; false until the workspace starts. */
     fun isOnline(project: String): Boolean = workspace?.isOnline(project) == true
 
     /** Whether [project] may be exported: not an online project, or a team's that lets what may stay out (protocol v1 4.9). */
     fun exportable(project: String): Boolean = workspace?.exportable(project) != false
+
+    /** Of layer [layer] of [project], the rows that may not be taken out of it, as an export leaves them out (protocol v1 4.9): none unless it is a team's online project; null when nothing of it may. */
+    fun notTaken(project: String, layer: String): Set<Long>? = workspace?.notTaken(project, layer)
 
     /** Goes up each time a project moved in or out of the online ones while shown, for pages that depend on it to look again. */
     var storageMoves by mutableIntStateOf(0)

@@ -22,6 +22,9 @@ class MapProject {
     /** Each layer as layer.features gives it, by name. */
     var collections by mutableStateOf<Map<String, JsonObject>>(emptyMap())
 
+    /** A feature its layer's filter leaves out, asked for by name all the same: its layer and fid, and the feature. */
+    var apart by mutableStateOf<Pair<Pair<String, Long>, JsonObject>?>(null)
+
     /** The layers too big for this phone's memory: not drawn, and so nothing is added to them either. */
     var tooBig by mutableStateOf<Set<String>>(emptySet())
 
@@ -29,7 +32,13 @@ class MapProject {
     var projected by mutableStateOf<Map<String, String>>(emptyMap())
     var basemaps by mutableStateOf<List<BasemapInfo>>(emptyList())
 
-    /** The project's rasters, under its layers. */
+    /** The whole layer list, layers, rasters and basemaps, in its order. */
+    var tree by mutableStateOf<List<TopNode>>(emptyList())
+
+    /** What the map draws of it, from the top down. */
+    internal val stack: MapStack by derivedStateOf { MapStack.of(tree) }
+
+    /** The project's rasters. */
     var rasters by mutableStateOf<List<RasterInfo>>(emptyList())
 
     /** Whether there is a step to undo, and one to redo. */

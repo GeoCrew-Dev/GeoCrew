@@ -14,6 +14,8 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.project.Columns
+import org.geocrew.core.project.HtmlText
 import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
@@ -31,7 +33,7 @@ internal object KmlFields {
 
     /** The KML to read in place of the one it was made from, and what its placemarks are called and have. */
     class Marked(val file: File, private val marks: List<Mark>) {
-        /** [features], with [fields], as GDAL reads them from [file]: with their own names, and the values they have as fields of text. */
+        /** [features], with [fields], as GDAL reads them from [file]: with their own names, and the values they have as fields: numbers where all of a field's are ([Columns]), text otherwise. */
         fun dressed(fields: List<Field>, features: List<Feature>): Pair<List<Field>, List<Feature>> {
             val nameField = fields.firstOrNull { it.name.equals("name", ignoreCase = true) }?.name ?: return fields to features
             val own = features.map { f ->
@@ -43,11 +45,28 @@ internal object KmlFields {
             for (m in own) for (key in m?.values?.keys.orEmpty()) {
                 if (key !in called) called[key] = generateSequence(1) { it + 1 }.map { if (it == 1) key else "$key $it" }.first { taken.add(it.lowercase()) }
             }
-            return fields + called.values.map { Field(it, FieldType.STRING) } to features.zip(own) { f, m ->
+            val types = called.keys.associateWith { key -> Columns.typeOf(own.mapNotNull { it?.values?.get(key) }) }
+            fun valueOf(key: String, value: String): JsonPrimitive = when (types.getValue(key)) {
+                FieldType.REAL -> JsonPrimitive(value.trim().toDouble())
+                FieldType.INTEGER, FieldType.INTEGER64 -> JsonPrimitive(value.trim().toLong())
+                else -> JsonPrimitive(value)
+            }
+            return fields + called.map { (key, name) -> Field(name, types.getValue(key)) } to features.zip(own) { f, m ->
                 if (m == null) f else f.copy(
-                    properties = JsonObject(f.properties + (nameField to (m.name?.let(::JsonPrimitive) ?: JsonNull)) + m.values.map { (key, value) -> called.getValue(key) to JsonPrimitive(value) }),
+                    properties = JsonObject(f.properties + (nameField to (m.name?.let(::JsonPrimitive) ?: JsonNull)) + m.values.map { (key, value) -> called.getValue(key) to valueOf(key, value) }),
                 )
             }
+        }
+    }
+
+    /** What was read, with the descriptions that are web pages, as Google Earth shows them, made text to read ([HtmlText]). */
+    fun readable(read: Pair<List<Field>, List<Feature>>): Pair<List<Field>, List<Feature>> {
+        val (fields, features) = read
+        val field = fields.firstOrNull { it.name.equals("description", ignoreCase = true) }?.name ?: return read
+        return fields to features.map { f ->
+            val was = (f.properties[field] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@map f
+            val now = HtmlText.plain(was)
+            if (now == was) f else f.copy(properties = JsonObject(f.properties + (field to if (now.isEmpty()) JsonNull else JsonPrimitive(now))))
         }
     }
 

@@ -18,6 +18,9 @@ object ProjectFormat {
     const val SNAPSHOTS = "快照"
 
     const val PROJECT_TABLE = "geocrew_project"
+
+    /** The key in it that says rasters and basemaps have places among the layers (ADR 0017): their sort in the display table is one numbering with the layers'. */
+    const val TREE_KEY = "tree"
     const val LAYERS_TABLE = "geocrew_layers"
     const val FIELDS_TABLE = "geocrew_fields"
 
@@ -65,6 +68,10 @@ object ProjectFormat {
     const val STYLE_TABLE = "geocrew_layer_style"
     const val STYLE_SCHEMA = "CREATE TABLE IF NOT EXISTS $STYLE_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, style TEXT NOT NULL)"
 
+    /** What each layer's form fills in and asks for (ADR 0004), as JSON ([LayerForm]). Made with the first one set. */
+    const val FORMS_TABLE = "geocrew_forms"
+    const val FORMS_SCHEMA = "CREATE TABLE IF NOT EXISTS $FORMS_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, form TEXT NOT NULL)"
+
     /**
      * Each layer's filter (ADR 0007): one SQLite expression on its table,
      * true for the features shown. Like the display, kept on this phone and
@@ -72,6 +79,32 @@ object ProjectFormat {
      */
     const val FILTER_TABLE = "geocrew_layer_filter"
     const val FILTER_SCHEMA = "CREATE TABLE IF NOT EXISTS $FILTER_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, expression TEXT NOT NULL)"
+
+    /**
+     * How each layer's attribute table is laid out ([TableLook]), as JSON:
+     * columns pinned, hidden and made wider, sums, groups and what it is sorted
+     * by. Like the display, kept on this phone and not synced; made when a
+     * table is first changed.
+     */
+    const val TABLES_TABLE = "geocrew_layer_table"
+    const val TABLES_SCHEMA = "CREATE TABLE IF NOT EXISTS $TABLES_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, look TEXT NOT NULL)"
+
+    /**
+     * The layers that are of a file of the user's, which is changed with them
+     * (ADR 0005): the file, its layer, what each field is called there, what
+     * the file was when it was last read or written, the copy kept of it, and
+     * what a write in the middle is to end with ([ORIGINALS_TABLE]); each
+     * feature's number there ([ORIGINAL_ROWS_TABLE]); and what was changed
+     * since ([ORIGINAL_EDITS_TABLE]). On this phone alone, in no export.
+     */
+    const val ORIGINALS_TABLE = "geocrew_originals"
+    const val ORIGINAL_ROWS_TABLE = "geocrew_original_rows"
+    const val ORIGINAL_EDITS_TABLE = "geocrew_original_edits"
+    val ORIGINALS_SCHEMA = listOf(
+        "CREATE TABLE IF NOT EXISTS $ORIGINALS_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, path TEXT NOT NULL, source TEXT NOT NULL, fields TEXT NOT NULL, stamps TEXT NOT NULL, kept TEXT, next TEXT)",
+        "CREATE TABLE IF NOT EXISTS $ORIGINAL_ROWS_TABLE (layer_id TEXT NOT NULL, fid INTEGER NOT NULL, source_fid INTEGER NOT NULL, PRIMARY KEY (layer_id, fid))",
+        "CREATE TABLE IF NOT EXISTS $ORIGINAL_EDITS_TABLE (seq INTEGER PRIMARY KEY AUTOINCREMENT, layer_id TEXT NOT NULL, fid INTEGER NOT NULL, fields TEXT NOT NULL, geometry INTEGER NOT NULL, gone INTEGER NOT NULL)",
+    )
 
     /**
      * Rasters shown under the layers (GeoTIFF and the like), kept where they
@@ -84,6 +117,16 @@ object ProjectFormat {
     const val RASTERS_TABLE = "geocrew_rasters"
     const val RASTERS_SCHEMA = "CREATE TABLE IF NOT EXISTS $RASTERS_TABLE " +
         "(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, path TEXT NOT NULL, added TEXT NOT NULL, info TEXT NOT NULL)"
+
+    /**
+     * The maps shown under the layers (ADR 0015, 0017): which each is (a
+     * source, as Basemaps in storage has it: never an address or a key) and
+     * its name. Their places and display are in the display table, as
+     * basemap:<id>. Like the display kept on this phone and not synced; made
+     * when they are first changed.
+     */
+    const val BASEMAPS_TABLE = "geocrew_basemaps"
+    const val BASEMAPS_SCHEMA = "CREATE TABLE IF NOT EXISTS $BASEMAPS_TABLE (id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL)"
 
     /**
      * Saved map views, by name: where the map looked (WGS84 / CGCS2000), how far

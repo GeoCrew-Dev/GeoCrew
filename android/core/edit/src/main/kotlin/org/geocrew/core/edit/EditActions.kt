@@ -66,6 +66,12 @@ class Editing(
     /** [layer]'s features as edited, or null when it is not being edited. Inside an action only. */
     fun features(layer: String): List<Feature>? = buffers[layer]?.features()
 
+    /** What [layer]'s unsaved edits make of it ([EditBuffer.unsaved]), or null when there are none. Inside an action only. */
+    fun unsaved(layer: String): Unsaved? = buffers[layer]?.takeIf { it.isModified }?.unsaved()
+
+    /** Feature [fid] of [layer] as edited; null when [layer] is not being edited, or has no such feature now. Inside an action only. */
+    fun feature(layer: String, fid: Long): Feature? = buffers[layer]?.feature(fid)
+
     /** Whether [layer] has edits to save. Inside an action only. */
     fun isModified(layer: String): Boolean = buffers[layer]?.isModified == true
 
@@ -74,6 +80,60 @@ class Editing(
 
     /** Feature [fid]'s attachments as edited, or null when [layer] is not being edited. Inside an action only. */
     fun attachments(layer: String, fid: Long): List<Attachment>? = buffers[layer]?.attachments(fid)
+
+    /**
+     * Sets fields of several features of [layer], which is being edited, by
+     * their fids, and gives the step that takes all of it back: for an action
+     * outside this module, inside which alone it is called, having just read
+     * them. A value a field does not take is refused, with nothing changed.
+     */
+    fun setValues(layer: String, values: Map<Long, JsonObject>): Undo {
+        val buffer = buffers[layer] ?: throw IllegalStateException("layer $layer is not being edited")
+        val edits = buffer.changeValues(values, there = true)
+        return Undo(scopeOf(layer), redo = { live(layer, buffer).reapply(edits) }) { live(layer, buffer).revert(edits) }
+    }
+
+    /** One change of several made together ([together]): of [layer], which is being edited. */
+    sealed interface Step {
+        val layer: String
+
+        class Add(override val layer: String, val geometry: JsonObject?, val properties: JsonObject, val attachments: List<Attachment> = emptyList()) : Step
+
+        class Change(override val layer: String, val fid: Long, val values: JsonObject) : Step
+
+        class Delete(override val layer: String, val fid: Long) : Step
+    }
+
+    /**
+     * Makes [steps], in their order and in whichever layers they are, all of
+     * them or, when one cannot be made, none: the fid of each and the undo of
+     * them all in one step, for an action to return. Inside an action only; the
+     * layers share an undo history.
+     */
+    fun together(steps: List<Step>): Pair<List<Long>, Undo> {
+        val done = ArrayList<Triple<String, EditBuffer, Edit>>()
+        try {
+            for (s in steps) {
+                val buffer = buffers[s.layer] ?: throw IllegalStateException("layer ${s.layer} is not being edited")
+                check(scopeOf(s.layer) == scopeOf(steps.first().layer)) { "changes made together need one undo history" }
+                val edit = when (s) {
+                    is Step.Add -> buffer.add(s.geometry, s.properties, s.attachments)
+                    is Step.Change -> buffer.changeValues(s.fid, s.values)
+                    is Step.Delete -> buffer.delete(s.fid)
+                }
+                done += Triple(s.layer, buffer, edit)
+            }
+        } catch (e: Throwable) {
+            runCatching { done.asReversed().forEach { (_, buffer, edit) -> buffer.revert(edit) } }.exceptionOrNull()?.let(e::addSuppressed)
+            throw e
+        }
+        // All of the layers still being edited, or none of it goes back.
+        fun whole() = done.forEach { (layer, buffer, _) -> live(layer, buffer) }
+        return done.map { it.third.fid } to Undo(
+            scopeOf(steps.first().layer),
+            redo = { whole(); done.forEach { (_, buffer, edit) -> buffer.reapply(edit) } },
+        ) { whole(); done.asReversed().forEach { (_, buffer, edit) -> buffer.revert(edit) } }
+    }
 
     /**
      * Stops editing [layer] when it has nothing to save, as when its file must be
@@ -441,10 +501,12 @@ class Editing(
         // New features' temporary fids and the fids the store gave them.
         private fun fids(ids: Map<Long, Long>) = JsonObject(ids.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) })
 
-        // Attachments as actions give them for a feature that has those of [own]: one without an id, or with one it does
-        // not have (another feature's, listed there), is new and gets an id of its own, as an attachment never changes
-        // the row it is on (protocol v1 9.1). An id given twice stays one id, so it is still refused as twice.
-        private fun attachments(json: JsonElement?, own: Set<String>): List<Attachment> {
+        /**
+         * Attachments as actions give them for a feature that has those of [own]: one without an id, or with one it does
+         * not have (another feature's, listed there), is new and gets an id of its own, as an attachment never changes
+         * the row it is on (protocol v1 9.1). An id given twice stays one id, so it is still refused as twice.
+         */
+        fun attachments(json: JsonElement?, own: Set<String>): List<Attachment> {
             val fresh = HashMap<String, String>()
             return (json as? JsonArray).orEmpty().map { a -> attachment(a.jsonObject, own, fresh) }
         }

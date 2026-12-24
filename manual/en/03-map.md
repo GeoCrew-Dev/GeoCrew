@@ -23,8 +23,8 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
 | **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
-| **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
-| **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
+| **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
+| **Analysis** | **Convert coordinates**, and seven groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation**, **Geology** and **Rasters** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
 
@@ -48,11 +48,57 @@ The key is kept only on this phone.
 1. In the **Menu**, tap **Map** → **Basemap**.
 2. Pick **Imagery**, **Map** or **Terrain**.
 
-Each basemap comes with labels (place names). The basemap you pick is remembered on the phone for each project.
+Each basemap comes with labels (place names). Each project keeps which basemaps it uses and how they lie over each other, in the project itself; this stays on this phone and is not synced to teammates.
 
 **Terrain** only goes down to level 14; **Imagery** and **Map** go to level 18. Zooming the terrain map past level 14 just enlarges the level-14 map, so it gets blurry and the place names don't get any denser; for detail, switch to **Imagery** or **Map**.
 
-Showing, hiding and the opacity of the basemap are set in the **Basemaps** section of the **Layers** page; see chapter 6.
+### Several basemaps at once
+
+Basemaps can lie over each other, such as a see-through geological map over imagery (experimental).
+
+1. First pick the one at the bottom, such as **Imagery**.
+2. Open **Basemap** again and tap **Put it over the others** (the icon of sheets with a plus) to the right of another. Up to 10 at once.
+3. In the **Basemaps** section of the **Layers** page, lower the opacity of the one on top, and the one below shows through.
+
+Tapping a basemap's name uses only that one: the others are taken off. Showing, hiding, opacity, order and removing are all in the **Basemaps** section of the **Layers** page; see chapter 6.
+
+### Offline basemaps from files
+
+A basemap with no signal: put a map file in the phone's GeoCrew folder and use it as it is (experimental). MBTiles, PMTiles, GeoPackage (with tiles) and GeoTIFF files work. GeoCrew provides no map files; you bring your own.
+
+1. Copy the file into the GeoCrew folder, by cable or with a file manager; a folder inside it is fine too.
+2. In **Basemap**, tap **Offline basemap from a file**. It lists the files it finds. Choose one, change its name if you like, and tap **Save**.
+
+- The file is used where it is: not copied, and never changed. Don't move or rename it afterwards; the map tells you when it can't be found.
+- A big GeoTIFF is slow zoomed out. Make its pyramids on a computer first, or turn it into MBTiles.
+- Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries, with the names of places and roads. English names come first where the file has them, then the local ones.
+- To take one off, tap the bin beside it. That only takes it off the list; the file stays.
+
+### MapTiler basemaps
+
+MapTiler has satellite, outdoor, topographic and street maps (experimental). You need a key of your own, from cloud.maptiler.com.
+
+1. In **Basemap**, tap **Add a MapTiler basemap**.
+2. Choose a map, type the key and tap **Save**. GeoCrew asks MapTiler whether the key is good, and adds the map only if it is; the map then changes to it.
+
+- The key is typed once: more MapTiler basemaps use the same one. To change it, tap the key to the right of the basemap. It is kept on this phone only: not synced, and not in the project file. While you type it shows as dots, so nobody sees it.
+- MapTiler's terms: a free account is for non-commercial use only; you may not trace its maps to make data for commercial use; and you may not keep pictures of them, so screenshots and the small pictures on the home page leave this basemap out.
+- Its credit and logo are at the bottom right of the map; tap one to open its web page.
+
+There are no Mapbox, Azure or Google maps, as their terms don't allow an app like GeoCrew to use them.
+
+### Choosing from a map service
+
+Map services of an institute or a province are often WMTS or WMS: one address with many layers (experimental).
+
+1. In **Basemap**, tap **Choose from a map service**.
+2. Fill in **Service address** and tap **Read layers**. The address begins with `https://`, such as `https://…/wmts` or `https://…/wms`. If it has a key, type the whole of it: the key is kept apart, on this phone.
+3. With many layers, type a few words in **Find a layer**. The grey ones can't be shown; under each it says why. Tap a layer.
+4. The name and the credit are filled in as the server gives them; change them if you like. Tap **Save**, and the map changes to it.
+
+- Tiles cut in longitude and latitude (WGS 84, CGCS2000), in the CGCS2000 Gauss-Krüger zones or in UTM show too: GeoCrew puts them where they belong on the map. Those in Xian 1980 or Beijing 1954 can't be shown yet.
+- Tianditu's longitude and latitude tiles (`https://t0.tianditu.gov.cn/img_c/wmts?tk=your key`) are added this way too.
+- A long list of layers takes a while to read; tap **Stop** if you don't want to wait.
 
 ### Adding a basemap of your own
 
@@ -61,12 +107,25 @@ If you have the tile address of another map service, you can add it (experimenta
 1. In **Basemap**, tap **Add a basemap of your own**.
 2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
 
-- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself.
-- A WMS server works too: put the whole address of its GetMap request, with `EPSG:3857` as the CRS, 256 as both `WIDTH` and `HEIGHT`, and `{bbox-epsg-3857}` after `BBOX=`.
-- Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
+- The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself: GeoCrew keeps it apart from the address. Or write `{key}` there and type the key under **Key** below.
+- For a WMTS or WMS address, use **Choose from a map service** above instead.
+- Only Web Mercator tiles work here. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
-- It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.
-- To take it off, tap the bin beside it. Projects that use it go back to Tianditu imagery.
+- It is kept on this phone only: not synced, and not in the project file. A project only keeps which one it uses and its name; opened on another phone, the **Layers** page says **(not on this phone)**.
+- To delete it, tap the bin beside it. It is taken off the open project too, which goes back to Tianditu imagery if it had no other; other projects no longer show it.
+
+### Sending basemaps to teammates
+
+Basemaps you added yourself can be saved as a file that teammates add on their phones, without typing the address again (experimental). Keys are not written to the file.
+
+1. Under **Basemap**, tap **Send basemaps to teammates**, tick the ones to send, tap **Save as a file**, then **Share**.
+2. Your teammate taps **Add from a teammate's file** under **Basemap** and picks that file.
+3. Where it says **No key yet**, they tap it and fill in a key of their own.
+
+- Offline basemaps from files on your phone can't go along: send the file itself.
+- Any basemap with one of your keys in its name or address is left out, and you are told which. Some services hide the key in the middle of the address, where GeoCrew can't be sure: those are marked in red and not ticked. Tick one only after checking that it isn't a key.
+- A basemap your teammate already has is not added twice.
+- Tianditu needn't be sent: it's there once they fill in their own key.
 
 ### Map cache
 
@@ -114,7 +173,23 @@ In the **Menu**, tap **Location** → **Satellites** to see how well the phone i
 
 Right after location is turned on it takes a while, and the page says **Listening for satellites**. Indoors, between buildings or under trees, fewer satellites are used and the error is bigger. This page only shows; it doesn't record anything.
 
-(Later: external RTK receivers.)
+### External RTK receivers
+
+A phone by itself is metres off. For centimetres, use an external RTK receiver (experimental; not tried with a real receiver yet).
+
+First set it up in the receiver's own software: turn on NMEA output with GGA and GST, once a second.
+
+1. Turn the receiver on. For Bluetooth, pair it in the phone's Bluetooth settings first; for USB, plug in the cable.
+2. In the **Menu**, tap **Location** → **External receiver** and pick the receiver.
+3. Choose which datum its coordinates are in: the same as your correction account's. If you're not sure, ask whoever bought the account.
+4. Tap **Use its position**. The page shows whether the solution is fixed, float or single, how far off it may be, and how old the corrections are.
+
+- **While it's in use, points, tracks, the blue dot and the camera all use its position. If it disconnects there is no position; GeoCrew never quietly goes back to the phone's**, so you are never metres off without knowing. To use the phone, tap **Stop using it, use the phone**.
+- **Antenna height** is from the ground to the antenna, measured with a tape. It only affects heights; keep the pole upright.
+- **Only place points with a fixed solution**: until it's fixed, **My position** doesn't move the crosshair and says what the solution is now.
+- **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone.
+- Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
+- Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
 
 ### Going to a point
 
@@ -209,6 +284,9 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 2. Choose **Xian 1980** or **Beijing 1954**, then **Gauss-Krüger (X, Y)** or **Longitude and latitude**. For Gauss-Krüger, fill in the central meridian; where eastings begin with the zone number, **False easting (m)** does too: 39500000 for zone 39.
 3. Fill in the seven parameters and tap **OK**. Use the set that goes from the old system to CGCS2000 or WGS 84, with shifts in metres, rotations in seconds and scale in ppm. With only three shifts, fill in 0 for the rotations and the scale.
 
+- In five places Beijing 1954 converts well with nothing filled in, by the parameters PROJ has: the Ordos basin (107° to 110° E, 35° to 39° N) and the Tarim basin (77.5° to 88° E, 37° to 42° N) within 1 m; the Pearl River mouth, the Beibu Gulf and the Yellow Sea within 10 to 15 m. Elsewhere there are none, and it may still be tens of metres off.
+  - When a layer is partly inside one of them and partly outside, the two sides are 45 to 75 m apart at the edge, and a line across it bends there. You are told so when importing and converting. To bring them together, fill in the place's seven parameters.
+  - Versions before December 2026 did not use these. In these five places, points you put into a Beijing 1954 layer at the phone's position move about 50 m on the map after the update (75 m in the Yellow Sea). Beijing 1954 layers others gave you are right only after it.
 - The set for the other way gives a result too, but one farther off. Check with a point whose coordinates you know in both: in **Convert coordinates**, from this system to CGCS2000.
 - Next time, tap **Fill in the parameters used last** instead of typing them again.
 - Seven parameters are usually good only for the area they were made for; elsewhere you need another set.
@@ -216,7 +294,7 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 
 ## Analysis tools (experimental)
 
-Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups of analysis tools: **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology**. Tap a group to list its tools; a group with no tools yet doesn't show. These are there now:
+Under **Menu** → **Analysis**, below **Convert coordinates**, are seven groups of analysis tools: **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation**, **Geology** and **Rasters**. Tap a group to list its tools; a group with no tools yet doesn't show. These are there now:
 
 | Group | Tool | What it does |
 |---|---|---|
@@ -275,6 +353,21 @@ Under **Menu** → **Analysis**, below **Convert coordinates**, are six groups o
 | **Geology** | **Apparent dip** | Given a section direction, works out each attitude's apparent dip in the section and which way it dips; a level bed (dip 0, dip direction may be empty) has an apparent dip of 0 |
 | **Geology** | **Mean attitude** | The mean dip direction and dip of a set of attitudes, optionally grouped by a field such as the formation, one point per group with the count, the K value and the 95% confidence angle; nearly vertical beds dipping both ways average correctly too |
 | **Geology** | **Fold hinge** | Works out the trend and plunge of a fold's hinge from attitudes on its two limbs, optionally grouped by fold; a group measured on only one limb can't give a hinge, and you're told |
+| **Rasters** | **Clip raster** | Cuts a DEM or a picture along the areas of a layer; outside them it is empty, and pixels the edge touches stay. With **Only cut to the rectangle round them** everything in the rectangle stays |
+| **Rasters** | **Join rasters** | Makes one of several DEMs (or several pictures); where they overlap, the one higher in the layer list shows, and through its gaps the one below |
+| **Rasters** | **Raster to another CRS** | Puts a raster in another coordinate system; a pixel stays about as big on the ground |
+| **Rasters** | **Change pixel size** | Pixels of so many metres: bigger ones make a smaller, quicker file, smaller ones add no detail |
+| **Rasters** | **Raster calculator** | Works pixel by pixel, such as `A - B` for how heights changed between two surveys, or `if(A > 1300, 1, 0)` for what lies above 1300 m; see "The raster calculator" below |
+| **Rasters** | **Raster to areas** | Makes an area of each patch of pixels with the same number, the number in the field **value**; for heights fill in the steps first, 100 m say |
+| **Rasters** | **Layer to raster** | Turns points, lines or areas into pixels, holding a number field or 1 |
+| **Rasters** | **Fill raster gaps** | Fills empty pixels from the edge of the gap; a gap that is too wide keeps a hole |
+| **Rasters** | **Drop small patches** | In a raster of classes, patches of fewer than so many pixels join the biggest patch beside them |
+| **Rasters** | **What can be seen** | Which ground can be seen from the points of a layer (20 at most); the earth's curve is counted in, trees and houses are not |
+| **Rasters** | **Slope map**, **Aspect map** | The slope (degrees or percent) and the aspect (clockwise from north; flat ground is empty) of every pixel |
+| **Rasters** | **Relief map** | How many metres the highest and lowest of each pixel and the 8 around it differ |
+| **Rasters** | **Ridge and gully map** | How much higher each pixel is than the mean of the 8 around it: more than 0 on ridges, less in gullies |
+| **Rasters** | **Ruggedness map** | How big the steps to the 8 pixels around are: the more, the harder to walk |
+| **Rasters** | **Hillshade map** | Saves the ground as it looks lit from a direction and height, for use as a base map; to see it on the map only, change how the DEM is shown on the Layers page |
 
 They all work the same way:
 
@@ -359,6 +452,28 @@ In a team project, each feature's label can have an extra line of small text und
 This switch is remembered for each project.
 
 For now it only shows the last person who changed it, not who collected it. (Later: showing who collected it.)
+
+### Using the raster tools
+
+- The result is a new raster file (GeoTIFF) in the project's own folder, over the other rasters; with no name typed it is called after the one it came from and the tool. The files you started from are not changed. **Raster to areas** makes a layer of areas.
+- Once the form is filled in, a line under it says about how many pixels there will be, how much room they take at most, and how much the phone has. When it does not fit the line is red and **Run** does nothing: take bigger pixels, or clip the raster smaller first.
+- A big raster takes minutes; keep the phone from locking meanwhile. **Cancel** stops it at once, and no half file is left.
+- Sizes are in metres: the tools go by how big a pixel is on the ground, for a DEM in longitude and latitude too. A DEM kept in decimetres or centimetres is taken in its real heights.
+
+**The raster calculator**:
+
+1. Choose **A: raster**, and B and C when the formula needs them. Their pixels need not match: the result goes by A's.
+2. Write the **Formula**: `+ - * / ^`, greater and less than (1 when it holds, 0 when not), `and`, `or`, `not` and brackets.
+3. Functions: `if(condition, then, else)`, `min`, `max`, `abs`, `sqrt`, `round` (`round(A, 1)` keeps one decimal), `floor`, `ceil`, `ln`, `log10`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (angles in degrees), `nodata(A)` (1 where A is empty), `fill(A, 0)` (0 where A is empty).
+
+| What you want | Formula |
+|---|---|
+| How heights changed (A new, B old) | `A - B` |
+| Steeper than 25 degrees and above 2000 m (A a slope map, B a DEM) | `if(A > 25 and B > 2000, 1, 0)` |
+| Heights in steps of 100 m | `floor(A / 100) * 100` |
+| B where A is empty | `if(nodata(A), B, A)` |
+
+Where A, B or C is empty the result is empty too, unless `nodata` or `fill` says otherwise. So it is where something is divided by 0.
 
 ## Editing the toolbar
 

@@ -24,11 +24,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDownCircle
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Numbers
@@ -84,6 +88,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,13 +120,20 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.StyleMode
+import org.geocrew.core.style.valuesFound
 import org.geocrew.storage.AnalysisActions
+import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.MAX_BREAKS
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.OriginalActions
 import org.geocrew.storage.Workspace
 
 /** A layer of the open project, in its colour on the map, with its fields and how many features it has once read. */
@@ -142,35 +154,45 @@ data class LayerInfo(
     val visible: Boolean = true,
     val opacity: Float = 1f,
     val geometry: String? = null,
-    val style: LayerStyle = LayerStyle(color),
+    val style: LayerStyle = LayerStyle(color.ofStyle),
     val group: String? = null,
     val shown: Boolean = visible,
     /** Its filter (ADR 0007), an SQLite expression; null for none. */
     val filter: String? = null,
     /** Too big for this phone's memory: not on the map nor in a table. */
     val tooBig: Boolean = false,
+    /** The file of the user's it is changed with (ADR 0005); null for none. */
+    val original: OriginalInfo? = null,
 )
 
-/** A group in the layer list (ADR 0017): its id, name, whether it is a vector layer, whether it shows, and its layers in order. */
-data class GroupInfo(val id: String, val name: String, val vector: Boolean, val visible: Boolean, val layers: List<String>)
+/** A group in the layer list (ADR 0017): its id, name, whether it is a vector layer, whether it shows, and what is in it in order, by the keys of its [rows]. */
+data class GroupInfo(val id: String, val name: String, val vector: Boolean, val visible: Boolean, val rows: List<String>) {
+    /** The layers in it, by name. */
+    val layers: List<String> get() = rows.mapNotNull(::layerOf)
+}
 
-/** A node at the top of the layer list: a layer, or a group with its layers. */
+/** A node at the top of the layer list: a layer, a raster or a basemap by its row's key ([layerKey], [rasterKey], [basemapKey]), or a group with what is in it. */
 sealed interface TopNode {
-    data class Single(val layer: String) : TopNode
+    data class Single(val row: String) : TopNode
     data class Group(val group: GroupInfo) : TopNode
 }
 
 /** The layer list's top nodes in order, as project.current gives them (ADR 0017); the layers alone for a project without a tree. */
 fun listedTree(about: JsonObject): List<TopNode> {
+    fun rowOf(node: JsonObject): String? {
+        fun text(key: String) = (node[key] as? JsonPrimitive)?.contentOrNull
+        return text("layer")?.let(::layerKey) ?: text("raster")?.let(::rasterKey) ?: text("basemap")?.let(::basemapKey)
+    }
+
     val groups = about["groups"]?.jsonArray.orEmpty().mapNotNull { g ->
         val o = g.jsonObject
         val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         id to o
     }.toMap()
-    val tree = about["tree"]?.jsonArray ?: return listedLayers(about).map { TopNode.Single(it.name) }
+    val tree = about["tree"]?.jsonArray ?: return listedLayers(about).map { TopNode.Single(layerKey(it.name)) }
     return tree.mapNotNull { n ->
         val node = n.jsonObject
-        (node["layer"] as? JsonPrimitive)?.contentOrNull?.let { return@mapNotNull TopNode.Single(it) }
+        rowOf(node)?.let { return@mapNotNull TopNode.Single(it) }
         val id = (node["group"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         val g = groups[id] ?: return@mapNotNull null
         TopNode.Group(
@@ -179,7 +201,7 @@ fun listedTree(about: JsonObject): List<TopNode> {
                 (g["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 (g["vector"] as? JsonPrimitive)?.contentOrNull == "true",
                 (g["visible"] as? JsonPrimitive)?.contentOrNull != "false",
-                node["layers"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                node["nodes"]?.jsonArray?.mapNotNull { rowOf(it.jsonObject) } ?: node["layers"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::layerKey) },
             ),
         )
     }
@@ -194,7 +216,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         (listed["srs"] as? JsonPrimitive)?.contentOrNull,
         (listed["id"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
         (listed["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT",
-        styleOf(listed, layerColor(madeIndex(listed))).color,
+        styleOf(listed, layerColor(madeIndex(listed))).color.ui,
         geometry = (listed["geometry"] as? JsonPrimitive)?.contentOrNull,
         style = styleOf(listed, layerColor(madeIndex(listed))),
         // Its own switch; whether it shows also takes its group's.
@@ -203,6 +225,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
         group = (listed["group"] as? JsonPrimitive)?.contentOrNull,
         shown = (listed["visible"] as? JsonPrimitive)?.contentOrNull != "false",
         filter = (listed["filter"] as? JsonPrimitive)?.contentOrNull,
+        original = OriginalInfo.of(listed),
     )
 }
 
@@ -210,6 +233,7 @@ fun listedLayers(about: JsonObject): List<LayerInfo> = about["layers"]?.jsonArra
 fun countOf(geometry: String?): Int = when {
     geometry?.contains("LINE") == true -> R.plurals.lines_count
     geometry?.contains("POLYGON") == true -> R.plurals.areas_count
+    geometry == NO_SHAPES -> R.plurals.rows_count
     else -> R.plurals.points_count
 }
 
@@ -269,22 +293,8 @@ private fun rasterDetail(raster: RasterInfo, slow: String): String {
     return listOfNotNull(text("format") ?: text("driver"), size, slow.takeIf { raster.pyramid != null }).joinToString(" · ")
 }
 
-/** A basemap row's name: the labels (cia), or the base of the Tianditu map [kind] (img, vec, ter). */
-fun basemapName(id: String, kind: String): Int = when {
-    id == "cia" -> R.string.basemap_cia
-    kind == "vec" -> R.string.basemap_vec
-    kind == "ter" -> R.string.basemap_ter
-    else -> R.string.basemap_img
-}
-
-/** A basemap under the layers, as project.current lists it. */
-data class BasemapInfo(val id: String, val visible: Boolean, val opacity: Float)
-
-fun listedBasemaps(about: JsonObject): List<BasemapInfo> = about["basemaps"]?.jsonArray.orEmpty().mapNotNull { b ->
-    val listed = b.jsonObject
-    val id = (listed["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-    BasemapInfo(id, (listed["visible"] as? JsonPrimitive)?.contentOrNull != "false", (listed["opacity"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: 1f)
-}
+/** A row of the layer list being put in a group: its [key], what it is called, and the group it is in now. */
+private class Grouping(val key: String, val name: String, val group: String?)
 
 /** A change to a layer's fields, made in a project with nothing unsaved: tried again once the edits are saved. */
 private sealed interface FieldChange {
@@ -324,16 +334,13 @@ fun LayersScreen(
     // Groups are open until folded.
     val folded = remember { mutableStateMapOf<String, Boolean>() }
     var renamingGroup by remember { mutableStateOf<GroupInfo?>(null) }
-    var grouping by remember { mutableStateOf<LayerInfo?>(null) }
-    var newGroupFor by remember { mutableStateOf<LayerInfo?>(null) }
+    var grouping by remember { mutableStateOf<Grouping?>(null) }
+    var newGroupFor by remember { mutableStateOf<Grouping?>(null) }
     var basemaps by remember { mutableStateOf<List<BasemapInfo>>(emptyList()) }
     var rasters by remember { mutableStateOf<List<RasterInfo>>(emptyList()) }
     var removing by remember { mutableStateOf<RasterInfo?>(null) }
     var breaking by remember { mutableStateOf<RasterInfo?>(null) }
     var speeding by remember { mutableStateOf<RasterInfo?>(null) }
-    // Which Tianditu map the base row is: imagery, vector or terrain.
-    var kind by remember { mutableStateOf("img") }
-    var ownMap by remember { mutableStateOf<OwnMap?>(null) }
     // The project's id, and the layers (by id) the crosshair does not snap to on this phone.
     var projectId by remember { mutableStateOf<String?>(null) }
     var unsnapped by remember { mutableStateOf(emptySet<String>()) }
@@ -343,6 +350,7 @@ fun LayersScreen(
     var fieldsOf by remember { mutableStateOf<String?>(null) }
     var describing by remember { mutableStateOf<LayerInfo?>(null) }
     var filtering by remember { mutableStateOf<LayerInfo?>(null) }
+    var calculating by remember { mutableStateOf<LayerInfo?>(null) }
     // The layer whose filtered features to save as a layer of their own.
     var extracting by remember { mutableStateOf<LayerInfo?>(null) }
     // Whether this phone leads the team the project shares with: then it may make a shared layer read-only (ADR 0009).
@@ -369,11 +377,14 @@ fun LayersScreen(
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LayerInfo?>(null) }
     var styling by remember { mutableStateOf<LayerInfo?>(null) }
+    var reusing by remember { mutableStateOf<LayerInfo?>(null) }
     var deleting by remember { mutableStateOf<LayerInfo?>(null) }
     var adding by remember { mutableStateOf<LayerInfo?>(null) }
     var renamingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var deletingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var rangingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
+    // The layer and field whose rule in the form is being set, by their names, for the page may be made anew meanwhile.
+    var ruling by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var optionsField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var saveFirst by remember { mutableStateOf<FieldChange?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -425,8 +436,6 @@ fun LayersScreen(
         rasters = listedRasters(opened.output.jsonObject)
         projectId = (opened.output.jsonObject["id"] as? JsonPrimitive)?.contentOrNull
         unsnapped = projectId?.let(graph.settings::unsnapped).orEmpty()
-        kind = projectId?.let(graph.settings::basemapKind) ?: "img"
-        ownMap = OwnMaps.read(context).firstOrNull { it.kind == kind }
         layers = listedLayers(opened.output.jsonObject).mapNotNull { layer ->
             when (val info = graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", layer.name) })) {
                 is Outcome.Done -> {
@@ -434,7 +443,7 @@ fun LayersScreen(
                     layer.copy(
                         count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
                         filtered = described["filtered"]?.jsonPrimitive?.intOrNull,
-                        fields = formFields(described),
+                        fields = shownFields(described),
                         unsent = described["unsent"] == JsonPrimitive(true),
                         modified = described["modified"] == JsonPrimitive(true),
                         tooBig = described["too_big"] == JsonPrimitive(true),
@@ -476,12 +485,19 @@ fun LayersScreen(
         }
     }
 
+    // Tries again to write what was changed in [layer] into its file; what came of it is said until it is tapped away.
+    fun writeOriginal(layer: LayerInfo) = scope.launch {
+        val done = graph.invoke(OriginalActions.WRITE, buildJsonObject { put("layer", layer.name); put("language", AppLanguage.speaking(context)) })
+        loads++
+        failure = if (done is Outcome.Done) writtenText(context.resources, done.output.jsonObject)?.first else texts.of(done)
+    }
+
     // Rows drag among the rows beside them; a group's open layers go with it. The drop saves where the row ended up.
     reorder.canMove = { key, to -> besides(draft ?: tree, key, to) }
     reorder.onMove = { key, to -> draft = movedRow(draft ?: tree, key, to) }
     reorder.blockOf = { key ->
         val group = (draft ?: tree).firstNotNullOfOrNull { node -> (node as? TopNode.Group)?.group?.takeIf { groupKey(it.id) == key } }
-        if (group == null || folded[group.id] == true) listOf(key) else listOf(key) + group.layers.map(::layerKey)
+        if (group == null || folded[group.id] == true) listOf(key) else listOf(key) + group.rows
     }
     reorder.onDrop = { key ->
         unfoldAfter?.let { folded.remove(it) }
@@ -508,7 +524,9 @@ fun LayersScreen(
     // A layer's row, opening to its legend and opacity: [at] its place among the [siblings] beside it, at the top or in group
     // [into], set in by [indent]; faded when its group is hidden. One item, so that it drags as one.
     fun androidx.compose.foundation.lazy.LazyListScope.layerRows(layer: LayerInfo, siblings: Int, at: Int, into: String?, indent: Dp, groupShown: Boolean) {
-        val expanded = open[layer.name] == true
+        // A table has nothing of its own on the map: no switch, no legend, and a tap opens its rows.
+        val table = layer.geometry == NO_SHAPES
+        val expanded = open[layer.name] == true && !table
         val key = layerKey(layer.name)
         item(key = key) {
             Column(reorderable(reorder, key)) {
@@ -522,11 +540,12 @@ fun LayersScreen(
                         unsentText.takeIf { layer.unsent },
                         stringResource(R.string.layer_shown_closer).takeIf { layer.style.zoom > 0 },
                         layer.filter?.let { stringResource(R.string.layer_filter_shown, filterSummary(it)) },
+                        layer.original?.let { if (it.waiting == 0) stringResource(R.string.original_of, it.name) else pluralStringResource(R.plurals.original_waiting, it.waiting, it.name, it.waiting) },
                     ).joinToString(" · "),
                     visible = layer.visible,
-                    onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
-                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.shape) },
-                    onClick = { open[layer.name] = !expanded },
+                    onToggle = if (table) null else ({ display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) }),
+                    swatch = { if (table) Icon(Icons.Rounded.TableChart, null) else LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
+                    onClick = { if (table) onTable(layer.name) else open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
                     indent = indent,
                     handle = { DragHandle(reorder, key) },
@@ -537,34 +556,40 @@ fun LayersScreen(
                             put("index", index)
                         }
                         MoreMenu(
-                            listOf(
-                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) },
+                            listOfNotNull(
+                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = !layer.tooBig) { onZoom(layer.name) }.takeIf { !table },
                                 MoreItem(R.string.attribute_table, Icons.Rounded.TableChart) { onTable(layer.name) },
                             ) + listOfNotNull(
                                 // Points along a line with their heights, as the profile tool makes them.
                                 MoreItem(R.string.profile_show, Icons.AutoMirrored.Rounded.ShowChart) { onProfile(layer.name) }
                                     .takeIf { layer.point && profileFields(layer.fields) != null },
-                            ) + listOf(
-                                MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
+                            ) + listOfNotNull(
+                                MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer }.takeIf { !table },
+                                MoreItem(R.string.style_use, Icons.Rounded.FormatPaint) { reusing = layer }.takeIf { !table },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
+                                MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = !layer.tooBig) { calculating = layer },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
                             ) + listOfNotNull(
                                 MoreItem(R.string.layer_filter_clear, Icons.Rounded.FilterAltOff) {
                                     display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", "") })
                                 }.takeIf { layer.filter != null },
                                 MoreItem(R.string.extract_filtered, Icons.Rounded.LibraryAdd) { extracting = layer }.takeIf { layer.filter != null },
-                            ) + listOf(
+                            ) + listOfNotNull(
                                 MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) { display(Workspace.LAYER_MOVE, place(at - 1)) },
                                 MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) { display(Workspace.LAYER_MOVE, place(at + 1)) },
-                                MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = layer },
+                                MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = Grouping(key, layer.name, layer.group) },
                                 MoreItem(R.string.layer_snap, Icons.Rounded.FilterCenterFocus, checked = layer.id !in unsnapped) {
                                     projectId?.let { id ->
                                         graph.settings.setSnapsTo(id, layer.id, layer.id in unsnapped)
                                         unsnapped = graph.settings.unsnapped(id)
                                     }
-                                },
+                                }.takeIf { !table },
                                 // An online project's data does not leave the app (ADR 0018).
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = graph.exportable(project)) { exporting = layer },
+                            ) + listOfNotNull(
+                                MoreItem(R.string.original_write, Icons.Rounded.Save) { writeOriginal(layer) }.takeIf { (layer.original?.waiting ?: 0) > 0 },
+                                MoreItem(R.string.original_leave, Icons.Rounded.LinkOff) { display(OriginalActions.LEAVE, buildJsonObject { put("layer", layer.name) }) }.takeIf { layer.original != null },
+                            ) + listOf(
                                 MoreItem(R.string.layer_like, Icons.Rounded.ContentCopy) { liking = layer },
                                 MoreItem(R.string.layer_copy, Icons.Rounded.FileCopy) { copying = layer },
                                 MoreItem(R.string.layer_rename, Icons.Rounded.Edit) { renaming = layer },
@@ -581,13 +606,13 @@ fun LayersScreen(
                 )
                 AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column(Modifier.padding(start = ROW_TEXT + indent, end = 16.dp, bottom = 8.dp)) {
-                        // The legend of a style by values, ranges or rules: each colour and what it stands for, then the rest.
+                        // The legend of a style by values, ranges or rules: each symbol and what it stands for, then the rest.
                         if (layer.style.mode != StyleMode.SINGLE) {
-                            val legend = layer.style.rules?.map { ruleText(it) to it.color }
-                                ?: layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
-                            for ((text, shown) in legend + (stringResource(R.string.style_other) to layer.style.color)) {
+                            val names = layer.style.rules?.map { ruleText(it) } ?: layer.style.ranges?.map { rangeText(it) } ?: layer.style.classes.map { it.value }
+                            val looks = layer.style.looks()
+                            for ((text, look) in (names + stringResource(R.string.style_other)).zip(looks.drop(1) + looks.first())) {
                                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ColorDot(shown, 16.dp)
+                                    LegendSwatch(layer.geometry, listOf(look.color.ui), visible = true, look)
                                     Spacer(Modifier.width(12.dp))
                                     Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -595,6 +620,160 @@ fun LayersScreen(
                         }
                         OpacitySlider(layer.opacity) { opacity ->
                             display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("opacity", opacity.toDouble()) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A raster's row, among the layers as they are ([layerRows]), opening to how it is drawn.
+    fun androidx.compose.foundation.lazy.LazyListScope.rasterRows(raster: RasterInfo, siblings: Int, at: Int, into: String?, indent: Dp, groupShown: Boolean) {
+        val key = rasterKey(raster.name)
+        val expanded = folds[key] == true
+        item(key = key) {
+            Column(reorderable(reorder, key)) {
+                LayerRow(
+                    title = raster.name,
+                    detail = if (raster.missing) stringResource(R.string.raster_missing) else rasterDetail(raster, stringResource(R.string.pyramid_slow)),
+                    detailError = raster.missing,
+                    visible = raster.switched,
+                    onToggle = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("visible", !raster.switched) }) },
+                    swatch = { Icon(Icons.Rounded.Terrain, null, modifier = Modifier.alpha(if (raster.visible) 1f else 0.38f)) },
+                    onClick = { folds[key] = !expanded },
+                    modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
+                    indent = indent,
+                    handle = { DragHandle(reorder, key) },
+                    more = {
+                        // A single band (a DEM) can be drawn in grey, shaded, or coloured by height.
+                        val renders = if (raster.single && !raster.missing) {
+                            listOf(
+                                Triple(RENDER_DEFAULT, R.string.raster_grey, Icons.Rounded.Contrast),
+                                Triple(RENDER_HILLSHADE, R.string.raster_hillshade, Icons.Rounded.Landscape),
+                                Triple(RENDER_RELIEF, R.string.raster_relief, Icons.Rounded.Palette),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        MoreMenu(
+                            listOf(
+                                MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = raster.extent != null && !raster.missing) {
+                                    raster.extent?.let(onZoomTo)
+                                },
+                            ) + renders.map { (render, label, icon) ->
+                                MoreItem(label, icon, checked = raster.render == render) {
+                                    display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("render", render) })
+                                }
+                            } + listOf(
+                                // The raster on top is drawn over the others.
+                                MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
+                                    display(Workspace.LAYER_MOVE, placeParams(key, into, at - 1))
+                                },
+                                MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) {
+                                    display(Workspace.LAYER_MOVE, placeParams(key, into, at + 1))
+                                },
+                                MoreItem(R.string.layer_move_to_group, Icons.Rounded.DriveFileMove) { grouping = Grouping(key, raster.name, into) },
+                            ) + listOfNotNull(
+                                // Big, with no smaller copies to draw from.
+                                raster.pyramid?.let { MoreItem(R.string.pyramid_item, Icons.Rounded.Speed) { speeding = raster } },
+                            ) + listOf(
+                                null,
+                                MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster },
+                            ),
+                        )
+                    },
+                )
+                AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column(Modifier.padding(start = ROW_TEXT + indent, end = 16.dp, bottom = 8.dp)) {
+                        OpacitySlider(raster.opacity) { opacity ->
+                            display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("opacity", opacity.toDouble()) })
+                        }
+                        // A hillshade (alone, or shading a relief) is lit from all sides, or from one, which brings out what runs
+                        // across that light.
+                        val lit = raster.render == RENDER_HILLSHADE || (raster.render == RENDER_RELIEF && raster.shade)
+                        if (raster.single && lit && !raster.missing) {
+                            Text(stringResource(R.string.raster_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((light, label) in LIGHT_LABELS) {
+                                    FilterChip(
+                                        selected = raster.light == light,
+                                        onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("light", light) }) },
+                                        label = { Text(stringResource(label)) },
+                                    )
+                                }
+                            }
+                        }
+                        // A relief runs through one of a few sets of colours, lowest to highest.
+                        if (raster.single && raster.render == RENDER_RELIEF && !raster.missing) {
+                            Text(stringResource(R.string.raster_ramp), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for ((ramp, label) in RAMP_LABELS) {
+                                    FilterChip(
+                                        selected = raster.ramp == ramp,
+                                        onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("ramp", ramp) }) },
+                                        label = { Text(stringResource(label)) },
+                                    )
+                                }
+                            }
+                            // Or in bands, one colour each, broken at heights the user types.
+                            Text(stringResource(R.string.raster_breaks), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (raster.breaks.isEmpty()) stringResource(R.string.raster_breaks_none) else raster.breaks.joinToString(", ", transform = ::breakText),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { breaking = raster }) { Text(stringResource(R.string.raster_breaks_set)) }
+                            }
+                            // And shaded by its hillshade, so the slopes show through the colours.
+                            FilterChip(
+                                selected = raster.shade,
+                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("shade", !raster.shade) }) },
+                                label = { Text(stringResource(R.string.raster_shade)) },
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A basemap's row.
+    fun androidx.compose.foundation.lazy.LazyListScope.basemapRows(basemap: BasemapInfo, siblings: Int, at: Int) {
+        val key = basemapKey(basemap.id)
+        val expanded = folds[key] == true
+        item(key = key) {
+            Column(reorderable(reorder, key)) {
+                LayerRow(
+                    title = tiandituName(basemap.source)?.let { stringResource(it) } ?: graph.ownMaps.list.firstOrNull { it.kind == basemap.source }?.name ?: stringResource(R.string.basemap_not_here, basemap.name),
+                    detail = stringResource(R.string.basemap_row),
+                    visible = basemap.visible,
+                    onToggle = { display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("visible", !basemap.visible) }) },
+                    swatch = { Icon(Icons.Rounded.Public, null, modifier = Modifier.alpha(if (basemap.visible) 1f else 0.38f)) },
+                    onClick = { folds[key] = !expanded },
+                    handle = { DragHandle(reorder, key) },
+                    more = {
+                        MoreMenu(
+                            listOf(
+                                MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
+                                    display(Workspace.LAYER_MOVE, placeParams(key, null, at - 1))
+                                },
+                                MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < siblings - 1) {
+                                    display(Workspace.LAYER_MOVE, placeParams(key, null, at + 1))
+                                },
+                                null,
+                                MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) {
+                                    display(BasemapActions.REMOVE, buildJsonObject { put("basemap", basemap.id) })
+                                },
+                            ),
+                        )
+                    },
+                )
+                AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column(Modifier.padding(start = ROW_TEXT, end = 16.dp, bottom = 8.dp)) {
+                        OpacitySlider(basemap.opacity) { opacity ->
+                            display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("opacity", opacity.toDouble()) })
                         }
                     }
                 }
@@ -693,6 +872,7 @@ fun LayersScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.LAYERS) },
             )
         },
     ) { padding ->
@@ -713,11 +893,15 @@ fun LayersScreen(
             // everything else. Opened, the row shows the full legend and how opaque the layer is. A group's layers come
             // under it, set in, unless it is folded.
             val byName = layers.associateBy { it.name }
+            fun row(key: String, siblings: Int, at: Int, group: GroupInfo?) {
+                val indent = if (group == null) 0.dp else GROUP_INDENT
+                layerOf(key)?.let(byName::get)?.let { layerRows(it, siblings, at, group?.id, indent, groupShown = group?.visible != false) }
+                rasters.firstOrNull { rasterKey(it.name) == key }?.let { rasterRows(it, siblings, at, group?.id, indent, groupShown = group?.visible != false) }
+                basemaps.firstOrNull { basemapKey(it.id) == key }?.let { basemapRows(it, siblings, at) }
+            }
             for ((top, node) in (draft ?: tree).withIndex()) {
                 when (node) {
-                    is TopNode.Single -> byName[node.layer]?.let { layer ->
-                        layerRows(layer, siblings = tree.size, at = top, into = null, indent = 0.dp, groupShown = true)
-                    }
+                    is TopNode.Single -> row(node.row, siblings = tree.size, at = top, group = null)
                     is TopNode.Group -> {
                         val group = node.group
                         val open = folded[group.id] != true
@@ -725,7 +909,7 @@ fun LayersScreen(
                         item(key = key) {
                             LayerRow(
                                 title = group.name,
-                                detail = pluralStringResource(R.plurals.layers_count, group.layers.size, group.layers.size),
+                                detail = pluralStringResource(R.plurals.layers_count, group.rows.size, group.rows.size),
                                 visible = group.visible,
                                 onToggle = { display(Workspace.GROUP_DISPLAY, buildJsonObject { put("group", group.id); put("visible", !group.visible) }) },
                                 // A vector layer's group (its points, lines and areas) apart from a folder of layers.
@@ -762,147 +946,7 @@ fun LayersScreen(
                             )
                         }
                         if (open) {
-                            for ((i, name) in group.layers.withIndex()) {
-                                byName[name]?.let { layer ->
-                                    layerRows(layer, siblings = group.layers.size, at = i, into = group.id, indent = GROUP_INDENT, groupShown = group.visible)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (rasters.isNotEmpty()) {
-                item(key = "rasters") { SectionHeader(stringResource(R.string.raster_section)) }
-                for ((at, raster) in rasters.withIndex()) {
-                    val expanded = folds["raster:${raster.id}"] == true
-                    item(key = "raster:${raster.id}") {
-                        LayerRow(
-                            title = raster.name,
-                            detail = if (raster.missing) stringResource(R.string.raster_missing) else rasterDetail(raster, stringResource(R.string.pyramid_slow)),
-                            detailError = raster.missing,
-                            visible = raster.visible,
-                            onToggle = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("visible", !raster.visible) }) },
-                            swatch = { Icon(Icons.Rounded.Terrain, null, modifier = Modifier.alpha(if (raster.visible) 1f else 0.38f)) },
-                            onClick = { folds["raster:${raster.id}"] = !expanded },
-                            modifier = Modifier.animateItem(),
-                            more = {
-                                // A single band (a DEM) can be drawn in grey, shaded, or coloured by height.
-                                val renders = if (raster.single && !raster.missing) {
-                                    listOf(
-                                        Triple(RENDER_DEFAULT, R.string.raster_grey, Icons.Rounded.Contrast),
-                                        Triple(RENDER_HILLSHADE, R.string.raster_hillshade, Icons.Rounded.Landscape),
-                                        Triple(RENDER_RELIEF, R.string.raster_relief, Icons.Rounded.Palette),
-                                    )
-                                } else {
-                                    emptyList()
-                                }
-                                MoreMenu(
-                                    listOf(
-                                        MoreItem(R.string.zoom_to_layer, Icons.Rounded.ZoomIn, enabled = raster.extent != null && !raster.missing) {
-                                            raster.extent?.let(onZoomTo)
-                                        },
-                                    ) + renders.map { (render, label, icon) ->
-                                        MoreItem(label, icon, checked = raster.render == render) {
-                                            display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("render", render) })
-                                        }
-                                    } + listOf(
-                                        // The raster on top is drawn over the others.
-                                        MoreItem(R.string.move_up, Icons.Rounded.ArrowUpward, enabled = at > 0) {
-                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at - 1) })
-                                        },
-                                        MoreItem(R.string.move_down, Icons.Rounded.ArrowDownward, enabled = at < rasters.size - 1) {
-                                            display(RasterActions.MOVE, buildJsonObject { put("name", raster.name); put("to", at + 1) })
-                                        },
-                                    ) + listOfNotNull(
-                                        // Big, with no smaller copies to draw from.
-                                        raster.pyramid?.let { MoreItem(R.string.pyramid_item, Icons.Rounded.Speed) { speeding = raster } },
-                                    ) + listOf(
-                                        null,
-                                        MoreItem(R.string.raster_remove, Icons.Rounded.DeleteOutline, danger = true) { removing = raster },
-                                    ),
-                                )
-                            },
-                        )
-                    }
-                    if (expanded) {
-                        item(key = "raster-display:${raster.id}") {
-                            Column(Modifier.animateItem().padding(start = ROW_TEXT, end = 16.dp, bottom = 8.dp)) {
-                                OpacitySlider(raster.opacity) { opacity ->
-                                    display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("opacity", opacity.toDouble()) })
-                                }
-                                // A hillshade (alone, or shading a relief) is lit from all sides, or from one, which brings out what runs
-                                // across that light.
-                                val lit = raster.render == RENDER_HILLSHADE || (raster.render == RENDER_RELIEF && raster.shade)
-                                if (raster.single && lit && !raster.missing) {
-                                    Text(stringResource(R.string.raster_light), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        for ((light, label) in LIGHT_LABELS) {
-                                            FilterChip(
-                                                selected = raster.light == light,
-                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("light", light) }) },
-                                                label = { Text(stringResource(label)) },
-                                            )
-                                        }
-                                    }
-                                }
-                                // A relief runs through one of a few sets of colours, lowest to highest.
-                                if (raster.single && raster.render == RENDER_RELIEF && !raster.missing) {
-                                    Text(stringResource(R.string.raster_ramp), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        for ((ramp, label) in RAMP_LABELS) {
-                                            FilterChip(
-                                                selected = raster.ramp == ramp,
-                                                onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("ramp", ramp) }) },
-                                                label = { Text(stringResource(label)) },
-                                            )
-                                        }
-                                    }
-                                    // Or in bands, one colour each, broken at heights the user types.
-                                    Text(stringResource(R.string.raster_breaks), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            if (raster.breaks.isEmpty()) stringResource(R.string.raster_breaks_none) else raster.breaks.joinToString(", ", transform = ::breakText),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = { breaking = raster }) { Text(stringResource(R.string.raster_breaks_set)) }
-                                    }
-                                    // And shaded by its hillshade, so the slopes show through the colours.
-                                    FilterChip(
-                                        selected = raster.shade,
-                                        onClick = { display(RasterActions.DISPLAY, buildJsonObject { put("name", raster.name); put("shade", !raster.shade) }) },
-                                        label = { Text(stringResource(R.string.raster_shade)) },
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (basemaps.isNotEmpty()) {
-                item(key = "basemaps") { SectionHeader(stringResource(R.string.basemap_section)) }
-                // The user's own map has no labels of its own.
-                for (basemap in basemaps.reversed().filter { ownMap == null || it.id == "img" }) {
-                    val expanded = folds["basemap:${basemap.id}"] == true
-                    item(key = "basemap:${basemap.id}") {
-                        LayerRow(
-                            title = ownMap?.name ?: stringResource(basemapName(basemap.id, kind)),
-                            detail = null,
-                            visible = basemap.visible,
-                            onToggle = { display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("visible", !basemap.visible) }) },
-                            swatch = { Icon(Icons.Rounded.Public, null, modifier = Modifier.alpha(if (basemap.visible) 1f else 0.38f)) },
-                            onClick = { folds["basemap:${basemap.id}"] = !expanded },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                    if (expanded) {
-                        item(key = "basemap-display:${basemap.id}") {
-                            Column(Modifier.animateItem().padding(start = ROW_TEXT, end = 16.dp, bottom = 8.dp)) {
-                                OpacitySlider(basemap.opacity) { opacity ->
-                                    display(Workspace.BASEMAP_DISPLAY, buildJsonObject { put("basemap", basemap.id); put("opacity", opacity.toDouble()) })
-                                }
-                            }
+                            for ((i, key) in group.rows.withIndex()) row(key, siblings = group.rows.size, at = i, group = group)
                         }
                     }
                 }
@@ -981,7 +1025,8 @@ fun LayersScreen(
                 detail = { field ->
                     val kind = field.range?.let { stringResource(R.string.field_type_range, typeName(field.type), rangeText(it)) } ?: typeName(field.type)
                     val options = field.options?.let { pluralStringResource(R.plurals.field_options_count, it.size, it.size) }
-                    listOfNotNull(kind, options, unsentText.takeIf { field.unsent }).joinToString(" · ")
+                    val rule = field.rule?.let { ruleSummary(it) }
+                    listOfNotNull(kind, options, rule, stringResource(R.string.rule_summary_broken).takeIf { field.ruleBroken }, unsentText.takeIf { field.unsent }).joinToString(" · ")
                 },
                 icon = { fieldIcon(it.type) },
                 menu = { field ->
@@ -989,6 +1034,7 @@ fun LayersScreen(
                         onRename = { renamingField = layer to field },
                         onRange = if (field.type in NUMBER_TYPES) ({ rangingField = layer to field }) else null,
                         onOptions = if (field.type == "string") ({ optionsField = layer to field }) else null,
+                        onRule = if (settable(field.type)) ({ ruling = layer.name to field.name }) else null,
                         onDelete = { deletingField = layer to field },
                     )
                 },
@@ -997,30 +1043,30 @@ fun LayersScreen(
             )
         }
     }
-    grouping?.let { layer ->
-        // Into a group, a new one, or out of the one it is in, just under it.
-        val groups = tree.mapNotNull { (it as? TopNode.Group)?.group }
+    grouping?.let { row ->
+        // Into a group, a new one, or out of the one it is in, just under it. A vector layer takes only its own parts.
+        val groups = tree.mapNotNull { (it as? TopNode.Group)?.group }.filter { layerOf(row.key) != null || !it.vector }
         GroupPicker(
-            layer = layer.name,
-            groups = groups.filter { it.id != layer.group }.map { it.id to it.name },
-            inGroup = layer.group != null,
+            layer = row.name,
+            groups = groups.filter { it.id != row.group }.map { it.id to it.name },
+            inGroup = row.group != null,
             onPick = { id ->
                 grouping = null
-                display(Workspace.LAYER_MOVE, buildJsonObject { put("layer", layer.name); put("into", id); put("index", Int.MAX_VALUE / 2) })
+                display(Workspace.LAYER_MOVE, placeParams(row.key, id, Int.MAX_VALUE / 2))
             },
             onNew = {
                 grouping = null
-                newGroupFor = layer
+                newGroupFor = row
             },
             onOut = {
                 grouping = null
-                val at = tree.indexOfFirst { (it as? TopNode.Group)?.group?.id == layer.group }
-                display(Workspace.LAYER_MOVE, buildJsonObject { put("layer", layer.name); put("index", at + 1) })
+                val at = tree.indexOfFirst { (it as? TopNode.Group)?.group?.id == row.group }
+                display(Workspace.LAYER_MOVE, placeParams(row.key, null, at + 1))
             },
             onDismiss = { grouping = null },
         )
     }
-    newGroupFor?.let { layer ->
+    newGroupFor?.let { row ->
         GroupNameDialog(
             title = stringResource(R.string.layer_group_new),
             current = "",
@@ -1028,7 +1074,23 @@ fun LayersScreen(
             onDismiss = { newGroupFor = null },
             onDone = { name ->
                 newGroupFor = null
-                display(Workspace.GROUP_CREATE, buildJsonObject { put("name", name); putJsonArray("layers") { add(layer.name) } })
+                val layer = layerOf(row.key)
+                if (layer != null) {
+                    display(Workspace.GROUP_CREATE, buildJsonObject { put("name", name); putJsonArray("layers") { add(layer) } })
+                } else {
+                    // Made where the raster is, and the raster put in it.
+                    val at = placeOf(tree, row.key)?.takeIf { it.first == "" }?.second ?: 0
+                    scope.launch {
+                        val made = graph.invoke(Workspace.GROUP_CREATE, buildJsonObject { put("name", name) })
+                        val id = (made as? Outcome.Done)?.let { d -> listedTree(d.output.jsonObject).firstNotNullOfOrNull { (it as? TopNode.Group)?.group?.takeIf { g -> g.name == name.trim() }?.id } }
+                        if (id == null) {
+                            failure = texts.of(made)
+                            return@launch
+                        }
+                        graph.invoke(Workspace.LAYER_MOVE, buildJsonObject { put("group", id); put("index", at) })
+                        display(Workspace.LAYER_MOVE, placeParams(row.key, id, 0))
+                    }
+                }
             },
         )
     }
@@ -1126,16 +1188,29 @@ fun LayersScreen(
         )
     }
     filtering?.let { layer ->
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         LayerFilterDialog(layer, onDismiss = { filtering = null }) { filter ->
-            filtering = null
-            display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            val done = graph.invoke(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            if (done is Outcome.Done) {
+                filtering = null
+                loads++
+                null
+            } else {
+                (done as? Outcome.Failed)?.code?.let(wrong::get) ?: texts.of(done)
+            }
         }
+    }
+    calculating?.let { layer ->
+        CalculateDialog(graph, layer.name, layer.fields, filtered = layer.filter != null, onChanged = { loads++ }, onDismiss = { calculating = null })
     }
     extracting?.let { layer ->
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
     }
+    reusing?.let { layer ->
+        StyleShareDialog(graph, project, layer.name, layers.filter { it.name != layer.name }, onChanged = { loads++ }, onDismiss = { reusing = null })
+    }
     styling?.let { layer ->
-        val badCondition = stringResource(R.string.tool_failed_bad_condition)
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         // What [action] says of the layer; nothing, once said why, when it fails.
         suspend fun ask(action: String, field: String? = null): JsonObject {
             val answered = graph.invoke(action, buildJsonObject { put("layer", layer.name); if (field != null) put("field", field) })
@@ -1153,7 +1228,8 @@ fun LayersScreen(
             onSave = { style ->
                 scope.launch {
                     val done = withTeam(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style.json()) })
-                    if ((done as? Outcome.Failed)?.code == AnalysisActions.BAD_CONDITION) {
+                    val badCondition = (done as? Outcome.Failed)?.code?.let(wrong::get)
+                    if (badCondition != null) {
                         // A rule written by hand that the layer cannot use: the dialog stays, for it to be put right.
                         failure = badCondition
                         return@launch
@@ -1221,6 +1297,12 @@ fun LayersScreen(
                 changeField(FieldChange.Add(layer.name, name, type, limits))
             },
         )
+    }
+    ruling?.let { (layer, name) ->
+        val fields = layers.firstOrNull { it.name == layer }?.fields.orEmpty()
+        fields.firstOrNull { it.name == name }?.let { field ->
+            FieldRuleDialog(graph, layer, field, fields, linked = linked, onSaved = { ruling = null; loads++ }, onDismiss = { ruling = null })
+        }
     }
     rangingField?.let { (layer, field) ->
         RangeDialog(field, onlyHere = linked, onDismiss = { rangingField = null }) { min, max ->
@@ -1319,10 +1401,10 @@ fun LayersScreen(
 /**
  * What can be done to a field from its row: rename it, set the numbers it takes
  * ([onRange], for number fields) or the texts to pick from ([onOptions], for
- * text fields), delete it.
+ * text fields), what the form fills in and asks for ([onRule]), delete it.
  */
 @Composable
-private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (() -> Unit)?, onDelete: () -> Unit) {
+private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (() -> Unit)?, onRule: (() -> Unit)?, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.files_more)) }
@@ -1352,6 +1434,16 @@ private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (
                     onClick = {
                         open = false
                         onOptions()
+                    },
+                )
+            }
+            if (onRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.rule_item)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Rule, null) },
+                    onClick = {
+                        open = false
+                        onRule()
                     },
                 )
             }
@@ -1553,7 +1645,7 @@ private fun legendColors(layer: LayerInfo): List<Color> =
     if (layer.style.mode == StyleMode.SINGLE) {
         listOf(layer.color)
     } else {
-        (layer.style.rules?.map { it.color } ?: layer.style.ranges?.map { it.color } ?: layer.style.classes.map { it.color }).take(3).ifEmpty { listOf(layer.color) }
+        (layer.style.rules?.map { it.color.ui } ?: layer.style.ranges?.map { it.color.ui } ?: layer.style.classes.map { it.color.ui }).take(3).ifEmpty { listOf(layer.color) }
     }
 
 @Composable

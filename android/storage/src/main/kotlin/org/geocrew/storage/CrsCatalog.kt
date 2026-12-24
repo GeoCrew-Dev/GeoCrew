@@ -29,6 +29,9 @@ object CrsCatalog {
 
     private const val AUTHORITIES = "'EPSG', 'ESRI', 'IGNF', 'OGC', 'NKG'"
 
+    // CGCS2000 as a search word.
+    private const val CHINA_2000 = "cgcs2000"
+
     // A CRS's name in lower case without spaces, hyphens and underscores, so "WGS84" finds "WGS 84" and "gauss kruger" finds "Gauss-Kruger".
     private const val FLAT_NAME = "replace(replace(replace(lower(c.name), ' ', ''), '-', ''), '_', '')"
 
@@ -59,7 +62,10 @@ object CrsCatalog {
         val codes = words.filterNot { it.length == 4 && it.toIntOrNull() in 1900..2100 }
         for (w in words) {
             val like = "%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            if (w in codes) {
+            if (w == CHINA_2000) {
+                // Longitude and latitude on it go by the long name, the projections by the short one.
+                where += "($FLAT_NAME LIKE '%$CHINA_2000%' OR $FLAT_NAME LIKE '%chinageodeticcoordinatesystem2000%')"
+            } else if (w in codes) {
                 where += "($FLAT_NAME LIKE ? ESCAPE '\\' OR CAST(c.code AS TEXT) = ? OR lower(c.auth_name || ':' || c.code) = ?)"
                 args += listOf(like, w, w)
             } else {
@@ -117,13 +123,15 @@ object CrsCatalog {
     internal fun words(text: String): List<String> {
         var t = text.lowercase()
         for ((pattern, replacement) in ALIASES) t = pattern.replace(t, " $replacement ")
-        return t.split(Regex("[\\s/,，、;；()（）]+"))
+        return t.split(Regex("[\\s/,，、;；()（）·]+"))
             .map { it.replace("-", "").replace("_", "") }
             .filter { it.isNotEmpty() }
     }
 
     // Longest first, so 西安80 is not read as 西安 and 80.
     private val ALIASES = listOf(
+        // A zone as ChineseCrs calls it: its meridian is not in the English name.
+        "(\\d+)\\s*带\\s*[（(]\\s*中央经线[^）)]*[）)]?" to "zone$1",
         "第?\\s*(\\d+)\\s*号?\\s*带" to "zone$1",
         "中央经线\\s*(\\d+)\\s*°?\\s*e?" to "cm$1e",
         "(?:国家|中国|cgcs)\\s*2000|2000\\s*国家" to "cgcs2000",

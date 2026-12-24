@@ -19,6 +19,7 @@ import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Saved
 import org.geocrew.core.edit.packedFeatures
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Shapes
@@ -34,12 +35,15 @@ import org.geocrew.nativelib.VectorDataset
  * follows random writes: both or neither for GeoPackage and Shapefile.
  */
 class VectorLayerStore internal constructor(
-    private val dataset: VectorDataset,
+    // Asked for each time: a project opens its file anew under a layer being edited when it makes a table (Project.relearn).
+    private val from: () -> VectorDataset,
     private val layer: String,
     private val layerId: String?,
     private val changes: Changes?,
 ) : LayerStore {
-    constructor(dataset: VectorDataset, layer: String, layerId: String? = null) : this(dataset, layer, layerId, null)
+    constructor(dataset: VectorDataset, layer: String, layerId: String? = null) : this({ dataset }, layer, layerId, null)
+
+    private val dataset: VectorDataset get() = from()
 
     private val info = Json.parseToJsonElement(dataset.layerInfo(layer)).jsonObject
 
@@ -68,8 +72,18 @@ class VectorLayerStore internal constructor(
 
     override fun packed(): List<Feature> = read(::packedFeatures)
 
+    /**
+     * The features that meet [where], an SQLite expression, alone: the others are not read. Packed when [packed] says so. Null when
+     * this layer cannot be read by a query, which the caller does without.
+     */
+    internal fun meeting(where: String, packed: Boolean): List<Feature>? {
+        if (layerId == null) return null
+        val parse: (String) -> List<Feature> = if (packed) ::packedFeatures else { it -> Json.decodeFromString(ListSerializer(Feature.serializer()), it) }
+        return paged(dataset, layer, parse, where) { pages++ }?.map(Feature::straight)
+    }
+
     private fun read(parse: (String) -> List<Feature>): List<Feature> =
-        ((if (layerId != null) paged(dataset, layer, parse) { pages++ } else null) ?: parse(dataset.features(layer))).map(Feature::straight)
+        ((if (layerId != null) paged(dataset, layer, parse, null) { pages++ } else null) ?: parse(dataset.features(layer))).map(Feature::straight)
 
     /** How many pages this has read big layers in, for tests. */
     internal var pages = 0
@@ -119,6 +133,7 @@ class VectorLayerStore internal constructor(
     // What sync is to send, for a project linked to a workspace (Outbox); a layer outside a project has nothing to send.
     override fun saved(changes: List<Saved>) {
         val id = layerId ?: return
+        Originals.record(dataset, layer, id, changes)
         Outbox.record(dataset, layer, id, changes, whole = { feature(it) }, attachmentsOf = { attachments(it) })
     }
 
@@ -157,25 +172,41 @@ private const val PAGE_VERTICES = 100_000L
 
 /**
  * Every feature of [layer] of [ds], a GeoPackage, by fid, made by [parse] of
- * the text GDAL writes them in: read a page of about [PAGE_VERTICES] vertices at
- * a time, as the text of a big layer whole takes several times the memory its
- * features do. [read] hears of each page. Null for a layer that needs no pages, or that cannot be read so.
+ * the text GDAL writes them in: read a page at a time ([eachPage]), as the
+ * text of a big layer whole takes several times the memory its features do.
+ * With [where], an SQLite expression, only those that meet it. [read] hears of
+ * each page. Null for a layer that cannot be read so, or that, whole, needs no pages.
  */
-internal fun paged(ds: VectorDataset, layer: String, parse: (String) -> List<Feature>, read: () -> Unit = {}): List<Feature>? {
-    val size = sizeOf(ds, layer)
-    if (size.features <= PAGE_FEATURES && size.vertices <= PAGE_VERTICES) return null
-    val key = rows(ds, "SELECT name FROM pragma_table_info(${quote(layer)}) WHERE pk = 1").singleOrNull()?.get("name")
-    if (key != "fid") return null // GDAL takes the fid from a column of that name alone
-    val each = (PAGE_VERTICES * size.features / maxOf(size.vertices, 1)).coerceIn(1, PAGE_FEATURES)
+internal fun paged(ds: VectorDataset, layer: String, parse: (String) -> List<Feature>, where: String?, read: () -> Unit = {}): List<Feature>? {
+    val size = sizeOf(ds, layer, where)
+    if (where == null && size.features <= PAGE_FEATURES && size.vertices <= PAGE_VERTICES) return null
     val all = ArrayList<Feature>(size.features.toInt())
+    val whole = eachPage(ds, layer, parse, where, size) {
+        all += it
+        read()
+    }
+    // An expression that asks for chance may let others through than were counted.
+    return all.takeIf { whole && (where != null || it.size.toLong() == size.features) && (size.vertices == 0L || it.any { f -> f.geometry != null }) }
+}
+
+/**
+ * Gives [take] the features of [layer] of [ds] that meet [where] (all of them
+ * when it is null), of [size], by fid, a page of about [PAGE_VERTICES] vertices
+ * at a time, with the columns [columns] of the table. False, once it has given
+ * some or none, when the layer cannot be read so.
+ */
+internal fun eachPage(ds: VectorDataset, layer: String, parse: (String) -> List<Feature>, where: String?, size: Size = sizeOf(ds, layer, where), columns: String = "*", take: (List<Feature>) -> Unit): Boolean {
+    val key = rows(ds, "SELECT name FROM pragma_table_info(${quote(layer)}) WHERE pk = 1").singleOrNull()?.get("name")
+    if (key != "fid") return false // GDAL takes the fid from a column of that name alone
+    val each = (PAGE_VERTICES * size.features / maxOf(size.vertices, 1)).coerceIn(1, PAGE_FEATURES)
+    val also = if (where == null) "" else " AND ($where)"
     var last = Long.MIN_VALUE
     while (true) {
-        val page = parse(ds.sql("SELECT * FROM ${ProjectFormat.identifier(layer)} WHERE fid > $last ORDER BY fid LIMIT $each"))
+        LongWork.check()
+        val page = parse(ds.sql("SELECT $columns FROM ${ProjectFormat.identifier(layer)} WHERE fid > $last$also ORDER BY fid LIMIT $each"))
         // Not the features' own fids, one after the other: whatever this is, it is not the layer.
-        for (f in page) if (f.fid > last) last = f.fid else return null
-        all += page
-        read()
-        if (page.size < each) break
+        for (f in page) if (f.fid > last) last = f.fid else return false
+        take(page)
+        if (page.size < each) return true
     }
-    return all.takeIf { it.size.toLong() == size.features && (size.vertices == 0L || it.any { f -> f.geometry != null }) }
 }

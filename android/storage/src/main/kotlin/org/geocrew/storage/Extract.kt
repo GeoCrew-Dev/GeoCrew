@@ -1,6 +1,5 @@
 package org.geocrew.storage
 
-import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.LongWork
 
 /**
@@ -11,16 +10,13 @@ import org.geocrew.core.project.LongWork
  * ([Project.copyFeatures]). [layer] stays as it is, and may have unsaved
  * edits: the features go as they were saved.
  *
- * In an [online] project only what this member may keep goes
- * ([Project.notKept]): the new layer is this phone's own, and would hold
- * teammates' rows after theirs were put away. Those are left out and
- * counted.
+ * In a team's online project only what this member may keep goes ([Kept]).
  *
  * Refused, with nothing made: a filter ([BadFilter]) or a condition
  * ([BadCondition]) that cannot be used, and nothing to take
  * ([NothingToMeasure], with a code for each reason).
  */
-internal fun extractLayer(project: Project, layer: String, condition: String?, fids: Set<Long>?, name: String, online: Boolean): Made {
+internal fun extractLayer(project: Project, layer: String, condition: String?, fids: Set<Long>?, name: String): Made {
     LongWork.check()
     val shown = LayerFilters.savedFids(project, layer)
     LongWork.check()
@@ -33,10 +29,5 @@ internal fun extractLayer(project: Project, layer: String, condition: String?, f
     if (picked.isEmpty()) throw NothingToMeasure("none of those features of $layer is saved", AnalysisActions.NONE_SAVED)
     val meeting = if (condition == null) picked else picked.intersect(LayerFilters.meeting(project, layer, condition))
     if (meeting.isEmpty()) throw NothingToMeasure("no feature of $layer meets the condition", AnalysisActions.NONE_MEET)
-    val notKept = if (online) project.notKept(layer) ?: throw NothingToMeasure("the team lets no phone keep $layer", AnalysisActions.NOT_KEPT) else emptySet()
-    val taken = meeting - notKept
-    if (taken.isEmpty()) throw NothingToMeasure("each of those features of $layer is a teammate's", AnalysisActions.TEAMMATES)
-    val made = project.copyFeatures(layer, taken, project.freeLayerName(name))
-    val leftOut = meeting.size - taken.size
-    return Made(made, leftOut, if (leftOut > 0) ToolResult.TEAMMATE else null)
+    return Made(project.copyFeatures(layer, Kept.of(project, layer, meeting), project.freeLayerName(name)))
 }

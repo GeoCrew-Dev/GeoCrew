@@ -64,7 +64,7 @@ class StyleRulesTest {
 
     // The rule of each feature by its name; null for one drawn as the rest.
     private fun drawn(params: String = ""): Map<String, Int?> = features(params).let { o ->
-        listOf("features", "hidden").flatMap { o[it]?.jsonArray.orEmpty() }.associate { f ->
+        o.getValue("features").jsonArray.associate { f ->
             f.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content to (f.jsonObject["rule"] as? JsonPrimitive)?.content?.toInt()
         }.toSortedMap()
     }
@@ -91,14 +91,23 @@ class StyleRulesTest {
         assertEquals("rules", kept().getValue("kind").jsonPrimitive.content)
         // D001 meets the first and the second: the first it is.
         assertEquals(mapOf("D001" to 0, "D002" to 1, "D003" to 2, "D004" to 1), drawn())
-        // Unsaved edits go by the same rules, and so do features the filter hides, and other coordinates.
+        // Unsaved edits go by the same rules, also under a filter, and in other coordinates.
         add(""""点名": "D005", "深度": 11""", """"点名": "D006", "深度": 9""")
         val edited = mapOf("D001" to 0, "D002" to 1, "D003" to 2, "D004" to 1, "D005" to 0, "D006" to null)
         assertEquals(edited, drawn())
         run(Editing.SAVE_ALL)
         assertEquals(edited, drawn())
         done(run(Workspace.LAYER_FILTER, """{"layer": "$LAYER", "filter": "\"深度\" < 10"}"""))
-        assertEquals(edited, drawn(""", "filtered": true, "srs": "EPSG:4326""""))
+        val under = mapOf("D002" to 1, "D006" to null)
+        assertEquals(under, drawn(""", "filtered": true, "srs": "EPSG:4326""""))
+        // D002 as it is edited now meets the first, and shows no more; D004 does.
+        fun fid(name: String) = features().getValue("features").jsonArray.map { it.jsonObject }.single { it.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content == name }.getValue("id")
+        run(Editing.START, """{"layer": "$LAYER"}""")
+        run(Editing.VALUES, """{"layer": "$LAYER", "fid": ${fid("D002")}, "values": {"深度": 11}}""")
+        run(Editing.VALUES, """{"layer": "$LAYER", "fid": ${fid("D004")}, "values": {"深度": 3, "Au \"ppm\"": "<0.05"}}""")
+        assertEquals(mapOf("D004" to 1, "D006" to null), drawn(""", "filtered": true"""))
+        run(Editing.DISCARD_ALL)
+        assertEquals(under, drawn(""", "filtered": true"""))
         done(run(Workspace.LAYER_STYLE, """{"layer": "$LAYER", "style": {"color": "#9e9e9e"}}"""))
         assertTrue(drawn().values.all { it == null })
     }
@@ -156,7 +165,8 @@ class StyleRulesTest {
         rocks()
         done(rules("\"深度\" > 10"))
         val before = kept()
-        for (bad in listOf("\"没有\" > 1", "\"深度\" >", "1; DROP TABLE \"$LAYER\"")) assertEquals("bad_condition", assertIs<Outcome.Failed>(rules(bad), bad).code)
+        assertEquals("expression_field", assertIs<Outcome.Failed>(rules("\"没有\" > 1")).code)
+        for (bad in listOf("\"深度\" >", "1; DROP TABLE \"$LAYER\"")) assertEquals("bad_condition", assertIs<Outcome.Failed>(rules(bad), bad).code)
         assertIs<Outcome.Failed>(rules(""), "a rule that says nothing")
         assertIs<Outcome.Failed>(rules(), "no rule at all")
         assertIs<Outcome.Failed>(run(Workspace.LAYER_STYLE, """{"layer": "$LAYER", "style": {"field": "点名", "classes": [], "rules": [{"where": "1", "color": "#000000"}]}}"""))

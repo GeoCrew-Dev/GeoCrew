@@ -75,6 +75,9 @@ class SyncActions(
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
+
+    /** This phone's member in the team of project [project] (its id): what the team calls them, once a sync has said, and their id there; null for a project of no team. */
+    fun me(project: String): Pair<String?, String>? = accounts.of(project)?.let { accounts.nicknames(project)[it.member] to it.member }
     private val going = ConcurrentHashMap.newKeySet<String>() // the projects a sync.now of is going
 
     init {
@@ -83,6 +86,11 @@ class SyncActions(
         workspace.denies = { project, layer, permission ->
             val access = accounts.teamOf(project.id)?.access
             access != null && !access.leader && layer in access.layers && access.level(permission, layer) == Level.NONE
+        }
+        workspace.notMine = { project, layer ->
+            val access = accounts.teamOf(project.id)?.access
+            val me = accounts.of(project.id)?.member
+            if (access == null || access.leader || me == null || layer !in access.layers || access.level(Rules.EDIT_ROWS, layer) != Level.OWN) emptySet() else project.teammates(layer, me)
         }
     }
 
@@ -872,6 +880,7 @@ class SyncActions(
         val account = accounts.of(project.id) ?: return ActionResult.Failed(NOT_LINKED, "the project syncs with no workspace")
         unsaved()?.let { return it }
         if (to == null) project.checkFieldDelete(layer, field) else project.checkFieldRename(layer, field, to)
+        if (to == null) Children.held(project, layer, field)?.let { return it }
         val ended = ArrayList<String>()
         val done = remote {
             val sync = ProjectSync(project, SyncClient(transport(account.server, account.pin)), account, changing(ended))

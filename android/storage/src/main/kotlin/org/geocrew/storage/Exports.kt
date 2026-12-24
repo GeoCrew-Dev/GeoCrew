@@ -19,9 +19,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.packedFeatures
 import org.geocrew.core.project.DbfNames
 import org.geocrew.core.project.Dxf
 import org.geocrew.core.project.LayerColors
+import org.geocrew.core.project.Rings
 import org.geocrew.core.project.Shapes
 import org.geocrew.nativelib.GeoCrewNative
 import org.geocrew.nativelib.VectorDataset
@@ -74,6 +76,8 @@ internal class Exports(private val dir: File) {
         try {
             VectorDataset.open(part.path, update = true).use {
                 it.sql("PRAGMA journal_mode=DELETE")
+                // SQLite leaves what is taken out in the file's free pages.
+                if (Originals.strip(it)) it.sql("VACUUM")
                 more(it)
             }
             check(part.renameTo(out)) { "cannot name the export $out" }
@@ -90,12 +94,22 @@ internal class Exports(private val dir: File) {
     var unpacked: Unpacked? = null
         private set
 
-    // [layer] alone as a GeoPackage at [out], with what its features have attached.
+    // [layer] as a GeoPackage at [out], with the tables of records under its features (ADR 0026) and what says whose they are.
+    private fun withRecords(project: Project, layer: Project.Layer, out: File) {
+        val relations = Children.of(project, layer.name)
+        convert(project.file, listOf(layer.name) + relations.map { it.child }, "GPKG", out)
+        if (relations.isNotEmpty()) VectorDataset.open(out.path, update = true).use { ds -> ds.transaction { Children.tell(ds, relations) } }
+    }
+
+    // [layer] as [withRecords], with what its features and their records have attached.
     private fun withPhotos(project: Project, layer: Project.Layer, out: File) {
-        convert(project.file, listOf(layer.name), "GPKG", out)
-        val held = project.data { ds -> AttachmentTables.holders(ds, layer.id).associateWith { AttachmentTables.of(ds, layer.id, it) } }
+        withRecords(project, layer, out)
+        val layers = listOf(layer.name to layer.id) + Children.of(project, layer.name).map { it.child to it.childId }
         VectorDataset.open(out.path, update = true).use { ds ->
-            ds.transaction { for ((fid, attachments) in held) AttachmentTables.set(ds, layer.name, layer.id, fid, attachments) }
+            for ((name, id) in layers) {
+                val held = project.data { from -> AttachmentTables.holders(from, id).associateWith { AttachmentTables.of(from, id, it) } }
+                ds.transaction { for ((fid, attachments) in held) AttachmentTables.set(ds, name, id, fid, attachments) }
+            }
             unpacked = AttachmentTables.pack(ds, project.attachments)
         }
     }
@@ -132,7 +146,7 @@ internal class Exports(private val dir: File) {
         try {
             val names = layers.map { it.name }
             val written: File = when (format) {
-                ExportFormat.GPKG -> File(work, "out.gpkg").also { convert(project.file, names, "GPKG", it) }
+                ExportFormat.GPKG -> File(work, "out.gpkg").also { withRecords(project, layers.single(), it) }
                 ExportFormat.GPKG_PHOTOS -> File(work, "out.gpkg").also { withPhotos(project, layers.single(), it) }
                 ExportFormat.SHP -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "UTF-8") }
                 ExportFormat.SHP_GBK -> File(work, "shp").also { shapefiles(project, layers, it, language, work, "GBK") }
@@ -147,7 +161,9 @@ internal class Exports(private val dir: File) {
                         val file = File(work, base + "." + format.extension)
                         when (format) {
                             ExportFormat.GEOJSON -> convert(project.file, listOf(l.name), "GeoJSON", file, "RFC7946=YES")
-                            ExportFormat.DXF -> convert(project.file, listOf(l.name), "DXF", file)
+                            ExportFormat.DXF ->
+                                if (rank(l) == 0) convert(withEdges(project, l, File(work, "$n-${taken.size}.gpkg")), listOf(WORK_LAYER), "DXF", file).also { File(work, "$n-${taken.size}.gpkg").delete() }
+                                else convert(project.file, listOf(l.name), "DXF", file)
                             else -> csv(project, l, file, language, forExcel = false)
                         }
                         file
@@ -173,16 +189,19 @@ internal class Exports(private val dir: File) {
 
     /**
      * The project's layers as one DXF in [srs]: a layer of the drawing for
-     * each, named and coloured as it is ([Dxf]), and at each point its name.
-     * Areas come first, then lines, then points, so nothing lies under a fill.
-     * Refused ([NothingDrawn]) when no feature is left to draw.
+     * each, named and coloured as it is ([Dxf]), and at each point its name,
+     * in a layer of its own ("野外点_名称", in [language]) of the same colour.
+     * Areas come first, then lines, then points, so nothing lies under a fill;
+     * an area has its edges as lines over it. Refused ([NothingDrawn]) when no
+     * feature is left to draw.
      */
-    fun oneDxf(project: Project, srs: String): OneDxf {
+    fun oneDxf(project: Project, srs: String, language: String = "en"): OneDxf {
         val layers = project.layers
         val styles = project.styles
-        val described = layers.zip(Dxf.layerNames(layers.map { it.name })).map { (l, name) ->
-            Dxf.Layer(name, (styles[l.id]?.get("color") as? JsonPrimitive)?.contentOrNull ?: LayerColors.of(l.made))
-        }
+        val (own, texts) = Dxf.namesWithTexts(layers.map { it.name }, if (language == "zh") "_名称" else "_names")
+        val colors = layers.map { l -> (styles[l.id]?.get("color") as? JsonPrimitive)?.contentOrNull ?: LayerColors.of(l.made) }
+        // The layers' own first, then those of their names, in the same order.
+        val described = (own + texts).mapIndexed { i, name -> Dxf.Layer(name, colors[i % colors.size]) }
         val out = next(project, "dxf")
         val work = File(dir, ".export-${System.nanoTime()}")
         work.deleteRecursively()
@@ -210,6 +229,8 @@ internal class Exports(private val dir: File) {
                     val features = store.packed()
                     val rgb = "#" + described[i].color.removePrefix("#").take(6)
                     val moved = Crs.transform(features.map { it.geometry }, layer.srs ?: srs, srs)
+                    // After the layer's fills, or the next area's would cover half of them.
+                    val edges = ArrayList<JsonObject>()
                     for ((feature, geometry) in features.zip(moved)) {
                         if (Shapes.box(feature.geometry) == null) {
                             placeless++
@@ -221,10 +242,12 @@ internal class Exports(private val dir: File) {
                         }
                         drawn++
                         draw(geometry, i, "PEN(c:$rgb);BRUSH(fc:${rgb}66)")
+                        if (isArea(geometry)) edges += Rings.edges(geometry) ?: continue
                         val at = Shapes.points(geometry).firstOrNull() ?: continue
                         val name = (feature.properties[nameField ?: continue] as? JsonPrimitive)?.contentOrNull?.let(Dxf::text).orEmpty()
                         if (name.isNotEmpty()) names += Name(i, at, name)
                     }
+                    for (edge in edges) draw(edge, i, "PEN(c:$rgb)")
                 }
                 if (drawn == 0) throw NothingDrawn(lost)
                 val height = Dxf.textHeight(names.map { it.at })
@@ -235,7 +258,7 @@ internal class Exports(private val dir: File) {
                     }
                     // Lower left at the point, half a letter to its right. SimSun is on every Windows, and has Chinese.
                     val size = BigDecimal(height).round(MathContext(3)).stripTrailingZeros()
-                    draw(point, name.layer, "LABEL(f:\"SimSun\",t:\"${Dxf.textMark(n)}\",s:${size.toPlainString()}g,p:1,dx:${(size / BigDecimal(2)).toPlainString()}g)")
+                    draw(point, layers.size + name.layer, "LABEL(f:\"SimSun\",t:\"${Dxf.textMark(n)}\",s:${size.toPlainString()}g,p:1,dx:${(size / BigDecimal(2)).toPlainString()}g)")
                 }
                 ds.commit()
             }
@@ -252,6 +275,24 @@ internal class Exports(private val dir: File) {
 
     // A point's name in the drawing: of layer [layer], next to [at].
     private class Name(val layer: Int, val at: Shapes.Xy, val text: String)
+
+    // The shapes of [layer] in a new GeoPackage [out], and after them the edges of its areas as lines: GDAL's DXF has of an area only
+    // its fill, which CAD cannot snap to, nor show where two of a colour meet. Read a page at a time.
+    private fun withEdges(project: Project, layer: Project.Layer, out: File): File {
+        VectorDataset.create(out.path, "GPKG").use { ds ->
+            ds.createLayer(WORK_LAYER, "GEOMETRY Z", layer.srs, "[]")
+            fun add(geometry: JsonObject) = ds.add(WORK_LAYER, buildJsonObject { put("geometry", geometry); put("properties", JsonObject(emptyMap())) }.toString())
+            fun each(take: (JsonObject) -> Unit) = project.data { from ->
+                val read = eachPage(from, layer.name, ::packedFeatures, null) { page -> page.forEach { f -> f.straight().geometry?.let(take) } }
+                if (!read) project.target(layer.name).store.packed().forEach { f -> f.geometry?.let(take) }
+            }
+            ds.begin()
+            each { add(it) }
+            each { if (isArea(it)) Rings.edges(it)?.let(::add) }
+            ds.commit()
+        }
+        return out
+    }
 
     // Areas under lines under points; a layer of mixed geometry with the areas.
     private fun rank(layer: Project.Layer): Int {
