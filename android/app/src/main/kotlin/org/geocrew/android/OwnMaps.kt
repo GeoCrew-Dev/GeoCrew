@@ -28,12 +28,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.maps.Credit
 import org.geocrew.core.project.maps.MapSource
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.sources.RasterSource
-import org.maplibre.android.style.sources.TileSet
 
 /**
  * The maps the user added on this phone and the keys they need, in [dir], each
@@ -115,6 +109,21 @@ class OwnMaps(private val dir: File) {
             list = before
             throw e
         }
+    }
+
+    /** The map [id] is in GCJ-02, or is not after all ([shifted]); whether there is such a map. */
+    @Synchronized
+    fun shift(id: String, shifted: Boolean): Boolean {
+        val before = list
+        if (before.none { it.id == id }) return false
+        list = before.map { if (it.id == id) it.copy(shifted = shifted) else it }
+        try {
+            writeMaps()
+        } catch (e: IOException) {
+            list = before
+            throw e
+        }
+        return true
     }
 
     /** Every key kept here, whatever it is for: what must be in nothing that leaves the phone. */

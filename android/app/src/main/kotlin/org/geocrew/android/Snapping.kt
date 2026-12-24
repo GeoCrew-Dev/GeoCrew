@@ -100,7 +100,7 @@ internal fun snap(
     val edges = ArrayList<Pair<Int, Int>>()
     // Only the vertices and sides inside the box, in degrees, are put on the screen: a big shape has many more.
     val corners = listOf(PointF(box.left, box.top), PointF(box.right, box.top), PointF(box.right, box.bottom), PointF(box.left, box.bottom))
-        .map { map.projection.fromScreenLocation(it) }
+        .map(map::place)
     val west = corners.minOf { it.longitude }
     val east = corners.maxOf { it.longitude }
     val south = corners.minOf { it.latitude }
@@ -130,10 +130,10 @@ internal fun snap(
     val sides = own.indices.zipWithNext() + if (drawing.area && own.size >= 3) listOf(own.size - 1 to 0) else emptyList()
     for ((a, b) in sides) edges += (ownPlace[a] ?: continue) to (ownPlace[b] ?: continue)
     if (places.isEmpty()) return null
-    val screen = places.map { map.projection.toScreenLocation(it).let { p -> Px(p.x.toDouble(), p.y.toDouble()) } }
+    val screen = places.map { map.pixel(it).let { p -> Px(p.x.toDouble(), p.y.toDouble()) } }
     return when (val hit = snapOnScreen(Px(at.x.toDouble(), at.y.toDouble()), screen, edges, reach.toDouble())) {
         null -> null
         is SnapHit.Vertex -> places[hit.index]
-        is SnapHit.Edge -> map.projection.fromScreenLocation(PointF(hit.at.x.toFloat(), hit.at.y.toFloat())).wrap()
+        is SnapHit.Edge -> map.place(PointF(hit.at.x.toFloat(), hit.at.y.toFloat())).wrap()
     }
 }

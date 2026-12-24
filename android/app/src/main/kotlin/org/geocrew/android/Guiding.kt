@@ -199,7 +199,7 @@ internal fun Location.trueHeading(magnetic: Float?): Double? =
 internal fun GuideLine(mapView: MapView, styleLoads: Int, guide: Guide?, position: Location?) {
     LaunchedEffect(styleLoads, guide, position) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(GUIDE_SOURCE)?.setGeoJson(guideGeoJson(guide, position?.let { LatLng(it.latitude, it.longitude) }))
+        style.draw(GUIDE_SOURCE, guideGeoJson(guide, position?.let { LatLng(it.latitude, it.longitude) }))
     }
 }
 

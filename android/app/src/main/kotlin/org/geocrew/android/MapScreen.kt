@@ -72,7 +72,6 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.maps.Credit as MapCredit
-import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.tracks.PhotoPlace
 import org.geocrew.core.project.Templates
@@ -82,7 +81,6 @@ import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 
 /**
  * A project's main screen: its map (ADR 0006). The map fills the screen and the
@@ -246,7 +244,7 @@ fun MapScreen(
                     if (bounds != null && bounds.size == 4) {
                         // A raster's extent, from the layers page.
                         val (west, south, east, north) = bounds
-                        mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (48 * density).toInt()))
+                        mapView.awaitMap().animateCamera(lookAt(north, east, south, west, (48 * density).toInt()))
                     } else {
                         // A layer's features, or those of a group's layers together.
                         val shown = if (zoom.fid == null) {
@@ -284,7 +282,7 @@ fun MapScreen(
         rememberedLayer = graph.settings::placingLayer,
         rememberLayer = graph.settings::setPlacingLayer,
         language = { AppLanguage.speaking(context) },
-        crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
+        crosshair = { mapView.awaitMap().middle },
         onTrackLayer = { saving.layer = it },
     )
 
@@ -293,7 +291,7 @@ fun MapScreen(
         val d = draw.drawing ?: return
         val at = d.picked?.let { d.vertices.getOrNull(it) } ?: return
         scope.launch {
-            mapView.awaitMap().moveCamera(CameraUpdateFactory.newLatLng(at))
+            mapView.awaitMap().moveCamera(lookAt(at))
             draw.center = at
             draw.drawing = draw.drawing?.copy(moving = true)
         }
@@ -362,7 +360,7 @@ fun MapScreen(
 
     fun goTo(longitude: Double, latitude: Double, zoom: Double? = null) = scope.launch {
         val map = mapView.awaitMap()
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), zoom ?: maxOf(map.cameraPosition.zoom, 15.0)))
+        map.animateCamera(lookAt(LatLng(latitude, longitude), zoom ?: maxOf(map.cameraPosition.zoom, 15.0)))
     }
 
     // To where the phone is: the map's last position at once, else one asked for.
@@ -374,7 +372,7 @@ fun MapScreen(
         scope.launch {
             val map = mapView.awaitMap()
             val at = phone?.let { LatLng(it.latitude, it.longitude) } ?: locate()?.let { LatLng(it.latitude, it.longitude) } ?: return@launch
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(at, maxOf(map.cameraPosition.zoom, 16.0)))
+            map.animateCamera(lookAt(at, maxOf(map.cameraPosition.zoom, 16.0)))
         }
     }
 
@@ -387,7 +385,7 @@ fun MapScreen(
     }
 
     fun addBookmark(name: String) = scope.launch {
-        val camera = mapView.awaitMap().cameraPosition
+        val camera = mapView.awaitMap().look
         val at = camera.target?.wrap() ?: return@launch
         bookmarkAction(
             Workspace.BOOKMARK_ADD,
@@ -404,7 +402,7 @@ fun MapScreen(
     fun goToBookmark(b: MapBookmark) = scope.launch {
         open.bookmarks = null
         val position = CameraPosition.Builder().target(LatLng(b.latitude, b.longitude)).zoom(b.zoom).bearing(if (graph.settings.rotationLocked) 0.0 else b.bearing).build()
-        mapView.awaitMap().animateCamera(CameraUpdateFactory.newCameraPosition(position))
+        mapView.awaitMap().animateCamera(CameraUpdateFactory.newCameraPosition(MapShift.shown(position)))
     }
 
     val lines = trackLines(data.layers, drawables)
@@ -628,7 +626,7 @@ fun MapScreen(
     suspend fun placeAt(fix: Fix) {
         adding.fix = fix
         val map = mapView.awaitMap()
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
+        map.animateCamera(lookAt(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
     }
 
     // The crosshair goes to where the phone is.
@@ -736,7 +734,7 @@ fun MapScreen(
                 onPlace = { adds.place() },
                 onAddVertex = {
                     scope.launch {
-                        val at = draw.snapped ?: mapView.awaitMap().cameraPosition.target?.wrap() ?: return@launch
+                        val at = draw.snapped ?: mapView.awaitMap().middle ?: return@launch
                         draw.addVertex(at)
                     }
                 },

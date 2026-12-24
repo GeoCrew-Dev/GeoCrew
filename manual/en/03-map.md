@@ -74,6 +74,19 @@ A basemap with no signal: put a map file in the phone's GeoCrew folder and use i
 - Vector tiles are drawn in a ready-made look: water, roads, buildings, land cover and boundaries, with the names of places and roads. English names come first where the file has them, then the local ones.
 - To take one off, tap the bin beside it. That only takes it off the list; the file stays.
 
+### A basemap that does not fit your points (GCJ-02)
+
+Some online maps of China (Amap, Tencent and the like) have every place some hundred metres off on purpose, as the rules there ask: these shifted coordinates are called GCJ-02. On such a basemap your points lie beside the road. GeoCrew can draw them shifted along with it (experimental, off unless you turn it on):
+
+1. Use the basemap first, and make sure that it really does not fit: stand at a crossing and look at the blue dot, or compare with Tianditu's imagery.
+2. Tap **Map** → **Basemap** in the **Menu**, find **Points don't fit … : shift them with it** further down, and turn it on.
+
+- Points, lines, areas, tracks, contours, teammates and your own blue dot are then drawn where that map has them. Tianditu, imagery and DEMs shown with it are moved too. Offline basemaps of vector tiles cannot be moved, and do not fit it.
+- **Only the drawing is shifted.** What is saved, sent to your team and exported keeps its true coordinates, and a point placed on this map is turned back to its true place before it is saved. Forms and **Go to coordinates** always show true coordinates.
+- The switch goes with the basemap: with another one, or with this one hidden, everything is drawn where it truly is.
+- Leave it off for maps that fit already (Tianditu, MapTiler, your organisation's WMTS): they would be some hundred metres off.
+- The formula is one found in public, never officially published, so there is no official figure for how good it is. Baidu's maps use another one (BD-09), which is not supported yet.
+
 ### MapTiler basemaps
 
 MapTiler has satellite, outdoor, topographic and street maps (experimental). You need a key of your own, from cloud.maptiler.com.

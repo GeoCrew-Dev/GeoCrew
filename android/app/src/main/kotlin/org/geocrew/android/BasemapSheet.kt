@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -31,6 +32,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.launch
@@ -112,6 +115,23 @@ internal fun BasemapSheet(graph: AppGraph, shown: List<BasemapInfo>, onPick: (St
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.fillMaxWidth().clickable { if (map.keyed && !own.hasKey(map.keyName)) changingKey = map else onPick(map.kind) },
+                )
+            }
+            // For those that show: a map beside its places is seen on the map first.
+            for (map in own.list.filter { it.kind in sources }) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.map_shifted, map.name)) },
+                    supportingContent = {
+                        Text(stringResource(R.string.map_shifted_about) + if (map.shifted && own.list.any { it.kind in sources && !it.shifted && it.file != null && it.raster == null }) "\n" + stringResource(R.string.map_shifted_vector) else "")
+                    },
+                    trailingContent = { Switch(map.shifted, onCheckedChange = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.fillMaxWidth().toggleable(map.shifted, role = Role.Switch) { on ->
+                        scope.launch {
+                            val done = graph.invoke(MapSourceActions.SHIFTED, buildJsonObject { put("id", map.id); put("shifted", on) })
+                            if (done !is Outcome.Done) failure = failures.of(done)
+                        }
+                    },
                 )
             }
             ListItem(

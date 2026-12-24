@@ -47,7 +47,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
     val actions: List<Action> = listOf(
         MapSourceAction(
             LIST, "Basemap sources", "Lists the maps the user added on this phone to show under the layers: each one's id, name, credit, " +
-                "highest zoom and whether its key is filled in. Tianditu's maps are always there and are not listed",
+                "highest zoom, whether its key is filled in, and whether it is taken to be in GCJ-02 ($SHIFTED). Tianditu's maps are always there and are not listed",
             Risk.VIEW, """{"type": "object", "additionalProperties": false, "properties": {}}""", "{}",
         ) {
             ActionResult.Done(
@@ -61,6 +61,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
                                 put("max_zoom", m.maxZoom)
                                 m.provider?.let { put("provider", it) }
                                 if (m.keyed) put("has_key", maps.hasKey(m.keyName))
+                                if (m.shifted) put("gcj02", true)
                             },
                         )
                     }
@@ -126,7 +127,20 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
             maps.remove(id!!)
             ActionResult.Done()
         },
+        MapSourceAction(
+            SHIFTED, "Basemap in GCJ-02",
+            "Says whether a map the user added is one in GCJ-02, the shifted coordinates of Chinese providers, so that points lie some hundred metres beside its roads. While such a map shows, " +
+                "the app draws everything else where that map has it. Only the picture changes: what is kept, sent and exported has true coordinates all the same. Never do this for a map that fits already",
+            Risk.SETTINGS, """{"type": "object", "additionalProperties": false, "required": ["id", "shifted"], "properties": {"id": {"type": "string"}, "shifted": {"type": "boolean"}}}""",
+            """{"id": "3f0c", "shifted": true}""",
+        ) { p -> shift(p) },
     )
+
+    private fun shift(p: JsonObject): ActionResult = try {
+        if (maps.shift(p.text("id")!!, p.text("shifted") == "true")) ActionResult.Done() else ActionResult.Failed("not_found", "there is no such map")
+    } catch (e: IOException) {
+        ActionResult.Failed(NOT_KEPT, "the list of maps could not be written")
+    }
 
     private suspend fun add(p: JsonObject): ActionResult {
         val name = p.text("name")?.trim().orEmpty()
@@ -287,6 +301,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
         const val LAYERS = "basemap.service.layers"
         const val FILES = "basemap.file.list"
         const val REMOVE = "basemap.source.remove"
+        const val SHIFTED = "basemap.source.shifted"
 
         const val INCOMPLETE = "incomplete"
         const val TAKEN = "taken"

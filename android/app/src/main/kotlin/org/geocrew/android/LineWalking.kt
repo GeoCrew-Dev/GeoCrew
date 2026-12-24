@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -371,8 +370,8 @@ internal fun WalkPanel(walker: LineWalker, settings: AppSettings, heading: Float
 @Composable
 internal fun WalkLine(mapView: MapView, styleLoads: Int, line: LineToWalk?, place: WalkPlace?, at: Location?) {
     val back = place?.takeIf { it.strayed }?.let { p -> at?.let { listOf(Xy(it.longitude, it.latitude), p.place) } }
-    LaunchedEffect(styleLoads, line) { mapView.awaitMap().style?.getSourceAs<GeoJsonSource>(WALK_SOURCE)?.setGeoJson(linesGeoJson(line?.parts.orEmpty())) }
-    LaunchedEffect(styleLoads, back) { mapView.awaitMap().style?.getSourceAs<GeoJsonSource>(WALK_BACK)?.setGeoJson(linesGeoJson(listOfNotNull(back))) }
+    LaunchedEffect(styleLoads, line) { mapView.awaitMap().style?.draw(WALK_SOURCE, linesGeoJson(line?.parts.orEmpty())) }
+    LaunchedEffect(styleLoads, back) { mapView.awaitMap().style?.draw(WALK_BACK, linesGeoJson(listOfNotNull(back))) }
 }
 
 internal fun linesGeoJson(lines: List<List<Xy>>): String = buildJsonObject {

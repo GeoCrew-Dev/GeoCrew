@@ -54,11 +54,8 @@ import org.geocrew.core.project.tracks.TrackGpx
 import org.geocrew.core.project.tracks.TrackStats
 import org.geocrew.core.project.tracks.TrackSummary
 import org.geocrew.core.project.tracks.TrackTimeline
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.style.sources.GeoJsonSource
 
 /** The first track in the GPX file at [path]; null when it cannot be read or holds none. */
 internal suspend fun readTrack(path: String): RecordedTrack? = withContext(Dispatchers.IO) {
@@ -170,7 +167,7 @@ internal fun ReplayPanel(mapView: MapView, styleLoads: Int, track: RecordedTrack
         val spots = track.parts.flatten()
         val (west, east) = spots.minOf { it.longitude } to spots.maxOf { it.longitude }
         val (south, north) = spots.minOf { it.latitude } to spots.maxOf { it.latitude }
-        if (north - south + east - west > 1e-6) mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), margin))
+        if (north - south + east - west > 1e-6) mapView.awaitMap().animateCamera(lookAt(north, east, south, west, margin))
     }
     LaunchedEffect(playing, rate, line) {
         while (playing) {
@@ -181,13 +178,13 @@ internal fun ReplayPanel(mapView: MapView, styleLoads: Int, track: RecordedTrack
     }
     LaunchedEffect(now, styleLoads) {
         val map = mapView.awaitMap()
-        map.style?.getSourceAs<GeoJsonSource>(PROFILE_MARK)?.setGeoJson(profileMark(now.spot.longitude to now.spot.latitude))
+        map.style?.draw(PROFILE_MARK, profileMark(now.spot.longitude to now.spot.latitude))
         val place = LatLng(now.spot.latitude, now.spot.longitude)
         // Zoomed in by the user, the map goes along once the mark leaves it.
-        if (playing && at > 0 && !map.projection.visibleRegion.latLngBounds.contains(place)) map.moveCamera(CameraUpdateFactory.newLatLng(place))
+        if (playing && at > 0 && !map.box().contains(place)) map.moveCamera(lookAt(place))
     }
     DisposableEffect(mapView) {
-        onDispose { mapView.getMapAsync { it.style?.getSourceAs<GeoJsonSource>(PROFILE_MARK)?.setGeoJson(profileMark(null)) } }
+        onDispose { mapView.getMapAsync { it.style?.draw(PROFILE_MARK, profileMark(null)) } }
     }
     Surface(
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

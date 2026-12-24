@@ -564,6 +564,7 @@ internal val ACTION_LABELS = mapOf(
     "basemap.remove" to R.string.ai_action_basemap_remove,
     MapSourceActions.ADD to R.string.ai_action_basemap_source_add,
     MapSourceActions.REMOVE to R.string.ai_action_basemap_source_remove,
+    MapSourceActions.SHIFTED to R.string.ai_action_basemap_source_shifted,
     MapListActions.EXPORT to R.string.ai_action_basemap_source_export,
     MapListActions.IMPORT to R.string.ai_action_basemap_source_import,
     ReceiverActions.CONNECT to R.string.ai_action_receiver_connect,

@@ -566,7 +566,7 @@ fun addTrackLayers(style: Style) {
 
 /** Shows [points] as the track's line on the map; none for null. */
 fun showTrack(style: Style, points: List<TrackPoint>?) {
-    style.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(trackGeoJson(points))
+    style.draw(TRACK_SOURCE, trackGeoJson(points))
 }
 
 // [points] as the track's source wants them: a line once there are two.

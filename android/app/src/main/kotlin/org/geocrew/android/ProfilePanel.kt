@@ -86,10 +86,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.ProfileChart
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.style.sources.GeoJsonSource
 
 /** A layer's profile (ADR 0017): its parts, each a chart of its own, and where its points lie on the map, by [ProfileChart.Point.index]. */
 internal class LayerProfile(val sections: List<List<ProfileChart.Point>>, val places: List<Pair<Double, Double>?>)
@@ -313,10 +310,10 @@ internal fun ProfilePanel(mapView: MapView, layer: String, collection: JsonObjec
     // The same place on the map as under the finger.
     LaunchedEffect(finger) {
         val at = finger?.let { profile?.places?.getOrNull(it.index) }
-        mapView.awaitMap().style?.getSourceAs<GeoJsonSource>(PROFILE_MARK)?.setGeoJson(profileMark(at))
+        mapView.awaitMap().style?.draw(PROFILE_MARK, profileMark(at))
     }
     DisposableEffect(mapView) {
-        onDispose { mapView.getMapAsync { it.style?.getSourceAs<GeoJsonSource>(PROFILE_MARK)?.setGeoJson(profileMark(null)) } }
+        onDispose { mapView.getMapAsync { it.style?.draw(PROFILE_MARK, profileMark(null)) } }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -335,7 +332,7 @@ internal fun ProfilePanel(mapView: MapView, layer: String, collection: JsonObjec
             val right = if (wide) panel.width else 0
             val bottom = if (wide) 0 else panel.height
             if (north - south + east - west < 1e-6 || right + 2 * clear >= whole.width || bottom + 2 * clear >= whole.height) return@LaunchedEffect
-            mapView.awaitMap().animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), clear, clear, right + clear, bottom + clear))
+            mapView.awaitMap().animateCamera(lookAt(north, east, south, west, clear, clear, right + clear, bottom + clear))
         }
         Surface(
             Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter)

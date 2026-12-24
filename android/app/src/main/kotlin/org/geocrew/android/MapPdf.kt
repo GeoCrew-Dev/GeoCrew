@@ -285,7 +285,7 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
     LaunchedEffect(Unit) {
         val map = mapView.awaitMap()
         val region = map.projection.visibleRegion
-        val corners = listOfNotNull(region.farLeft, region.farRight, region.nearLeft, region.nearRight).map { it.longitude to it.latitude }
+        val corners = listOfNotNull(region.farLeft, region.farRight, region.nearLeft, region.nearRight).map(MapShift::real).map { it.longitude to it.latitude }
         if (corners.isEmpty()) {
             problem = R.string.pdf_outside
             return@LaunchedEffect

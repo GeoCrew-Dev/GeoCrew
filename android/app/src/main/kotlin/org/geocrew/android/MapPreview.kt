@@ -23,7 +23,7 @@ internal fun MapPreview(mapView: MapView, styleLoads: Int, places: List<Pair<Dou
             put("type", "FeatureCollection")
             putJsonArray("features") { for ((x, y) in places) add(previewPoint(x, y)) }
         }
-        style.getSourceAs<GeoJsonSource>(PREVIEW_SOURCE)?.setGeoJson(features.toString())
+        style.draw(PREVIEW_SOURCE, features.toString())
     }
 }
 

@@ -38,11 +38,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
@@ -52,9 +50,7 @@ import org.geocrew.core.project.Templates
 import org.geocrew.storage.SyncActions
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -232,9 +228,9 @@ internal fun fit(map: MapLibreMap, features: List<JsonElement>, density: Float) 
     // Points that span no distance (all in one place) are shown like a single one:
     // a box of no size would zoom in past the basemap's last level.
     if (north - south + east - west < 1e-6) {
-        map.cameraPosition = CameraPosition.Builder().target(first).zoom(15.0).build()
+        map.look = CameraPosition.Builder().target(first).zoom(15.0).build()
     } else {
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), (64 * density).toInt()))
+        map.moveCamera(lookAt(north, east, south, west, (64 * density).toInt()))
     }
 }
 
@@ -435,7 +431,7 @@ internal fun round7(degrees: Double): Double = (degrees * 1e7).roundToLong() / 1
 internal fun viewOf(map: org.maplibre.android.maps.MapLibreMap, width: Int, height: Int): List<Double>? {
     if (width <= 0 || height <= 0) return null
     val corners = listOf(0f to 0f, width.toFloat() to 0f, 0f to height.toFloat(), width.toFloat() to height.toFloat())
-        .map { (x, y) -> map.projection.fromScreenLocation(android.graphics.PointF(x, y)) }
+        .map { (x, y) -> map.place(android.graphics.PointF(x, y)) }
         .filter { it.longitude.isFinite() && it.latitude.isFinite() }
     if (corners.size < 4) return null
     return listOf(corners.minOf { it.longitude }, corners.minOf { it.latitude }, corners.maxOf { it.longitude }, corners.maxOf { it.latitude })

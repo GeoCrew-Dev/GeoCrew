@@ -467,6 +467,10 @@
     <string name="walk_poor">位置误差 %1$d 米，先不判断走偏没有</string>
     <string name="walk_no_buzz">同勘的通知关着，走偏了不会振动。点这里打开</string>
     <string name="contours_working">正在画等高线</string>
+    <string name="map_shifted">点和「%1$s」对不上，跟着它偏</string>
+    <string name="map_shifted_about">国内有些网上地图故意偏了几百米（GCJ-02），点会落在路的一边。打开以后，点、线和你的位置跟着偏过去画。只是画的时候偏，存的、导出的还是真实坐标。换算的办法不是官方公布的。本来就对得上的图不要打开。</string>
+    <string name="map_shifted_vector">叠着的矢量底图不会跟着偏，和这张图对不上。</string>
+    <string name="ai_action_basemap_source_shifted">底图偏移（GCJ-02）</string>
     <string name="contours_slow">这张高程很大，画得慢。到「图层」页点它的 ⋮，选「%1$s」，以后就快了</string>
     <string name="sky_off_grid">方格图上量的方位角</string>
     <string name="sky_to_compass_less">拿罗盘去走：减 %1$s。</string>

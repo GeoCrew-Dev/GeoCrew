@@ -34,7 +34,6 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 
@@ -77,10 +76,11 @@ internal fun MapSetup(
     val density = LocalDensity.current.density
     // The basemap, then the points and their names on top.
     LaunchedEffect(mapView) {
+        MapShift.on = false // until the project says what it shows
         val map = mapView.awaitMap()
         map.uiSettings.isLogoEnabled = false // MapLibre's licence does not ask for it; we credit the data ourselves
         map.uiSettings.isAttributionEnabled = false
-        map.cameraPosition = graph.cameras[project] ?: CameraPosition.Builder().target(LatLng(35.0, 105.0)).zoom(3.5).build()
+        map.look = graph.cameras[project] ?: CameraPosition.Builder().target(LatLng(35.0, 105.0)).zoom(3.5).build()
         map.addOnMapClickListener { point ->
             if (adding.placing) return@addOnMapClickListener false
             // While drawing, a tap on a vertex picks it (or puts it down), a tap on the middle of a side puts a vertex
@@ -88,20 +88,20 @@ internal fun MapSetup(
             draw.drawing?.let { d ->
                 if (d.moving) return@addOnMapClickListener true
                 val at = map.projection.toScreenLocation(point)
-                fun away(p: LatLng) = map.projection.toScreenLocation(p).let { s -> hypot(s.x - at.x, s.y - at.y) }
+                fun away(p: LatLng) = map.pixel(p).let { s -> hypot(s.x - at.x, s.y - at.y) }
                 val reach = 24 * density
                 val vertex = d.vertices.indices.minByOrNull { away(d.vertices[it]) }?.takeIf { away(d.vertices[it]) <= reach }
                 val middle = d.middles().minByOrNull { away(it.second) }?.takeIf { away(it.second) <= reach }
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
                 draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: MapShift.real(point).wrap()
                 }
                 return@addOnMapClickListener true
             }
             // While measuring, a tap adds a point to the measurement.
             if (measuring.mode != null) {
-                measuring.tap(point.wrap())
+                measuring.tap(MapShift.real(point).wrap())
                 return@addOnMapClickListener true
             }
             val at = map.projection.toScreenLocation(point)
@@ -115,7 +115,7 @@ internal fun MapSetup(
             namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { onFeature(it, fid) } }
             true
         }
-        map.addOnCameraIdleListener { shown.center = map.cameraPosition.target?.wrap() }
+        map.addOnCameraIdleListener { shown.center = map.middle }
         map.addOnCameraMoveListener {
             shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
             shown.wholeZoom = map.cameraPosition.zoom.toInt()
@@ -133,7 +133,7 @@ internal fun MapSetup(
         // A picture for the home screen only once the map has been drawn in full.
         mapView.addOnDidBecomeIdleListener { shown.drawn = true }
         // While a point is being placed, where the crosshair is.
-        map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
+        map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.middle }
         map.setStyle(Style.Builder().fromJson(MapStyles.BLANK)) { style ->
             addMapLayers(style, map.cameraPosition.bearing)
             shown.styleLoads++
@@ -155,7 +155,7 @@ internal fun MapSetup(
     DisposableEffect(mapView) {
         onDispose {
             mapView.getMapAsync {
-                graph.cameras[project] = it.cameraPosition
+                graph.cameras[project] = it.look
                 viewOf(it, mapView.width, mapView.height)?.let { v -> graph.views[project] = v }
             }
         }
@@ -190,6 +190,17 @@ internal fun MapContents(
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val reprobed = remember { HashSet<String>() } // rasters read again, by id and file version
+    // Over a basemap in GCJ-02 all that is drawn goes with it: everything is drawn again, and the map looks where it did.
+    val shift = shifted(data.basemaps, graph.ownMaps.list)
+    LaunchedEffect(mapView, shift) {
+        val map = mapView.awaitMap()
+        if (MapShift.on == shift) return@LaunchedEffect
+        val look = map.look
+        MapShift.on = shift
+        map.look = look
+        if (map.style != null) shown.styleLoads++
+    }
+
     // While drawing, the crosshair snaps to a vertex or an edge near it. Placing a point does not snap (owner, 2026-12-08).
     LaunchedEffect(draw.drawing, draw.center, data.featuresById, graph.settings.snapping) {
         val d = draw.drawing
@@ -199,7 +210,7 @@ internal fun MapContents(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        draw.snapped = snap(map, map.pixel(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
     }
 
     LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
@@ -212,7 +223,7 @@ internal fun MapContents(
             mode == null -> measureGeoJson(MeasureMode.DISTANCE, emptyList())
             else -> measureGeoJson(mode, measuring.points)
         }
-        style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(drawing.toString())
+        style.draw(MEASURE_SOURCE, drawing.toString())
     }
 
     // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
@@ -254,7 +265,7 @@ internal fun MapContents(
         val at = phone
         val north = if (at == null || heading == null) heading else
             (heading!! + declinationAt(at.longitude, at.latitude) + 360) % 360
-        style.getSourceAs<GeoJsonSource>(ME_SOURCE)?.setGeoJson(myLocationGeoJson(at, north, shown.coneZoom).toString())
+        style.draw(ME_SOURCE, myLocationGeoJson(at, north, shown.coneZoom).toString())
     }
 
     // Rotation locked: north stays up and two fingers no longer turn the map.
@@ -289,7 +300,9 @@ internal fun MapContents(
     }
     LaunchedEffect(shown.styleLoads, data.basemaps, bases, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        showBases(style, data.basemaps.mapNotNull { b -> bases[b.source]?.let { Triple(it, b.visible && !basemapOff, b.opacity) } })
+        // One that has things where they are goes with one that has not.
+        val stay = graph.ownMaps.list.filter { it.shifted }.map { it.kind }.toSet()
+        showBases(style, data.basemaps.mapNotNull { b -> bases[b.source]?.let { Triple(if (MapShift.on && b.source !in stay) MadeTiles.over(it) else it, b.visible && !basemapOff, b.opacity) } })
     }
 
     // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment
@@ -317,7 +330,7 @@ internal fun MapContents(
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
         if (data.collections.isEmpty()) {
-            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
+            for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.draw(source, EMPTY_COLLECTION)
             return@LaunchedEffect
         }
         // Every layer in one source (points, lines, areas), each feature with its layer's colour and an id that names its layer.

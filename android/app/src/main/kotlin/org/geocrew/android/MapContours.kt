@@ -94,7 +94,7 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
         if (!state.on) {
             state.drawn = null
             state.working = false
-            map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(EMPTY)
+            map.style?.draw(CONTOURS, EMPTY)
             return@LaunchedEffect
         }
         coroutineScope {
@@ -106,14 +106,14 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
                 job?.cancel()
                 job = launch {
                     delay(REST_MS) // a fling or a pinch stops for a moment in between
-                    val bounds = map.projection.visibleRegion.latLngBounds
+                    val bounds = map.box()
                     val view = listOf(bounds.longitudeWest, bounds.latitudeSouth, bounds.longitudeEast, bounds.latitudeNorth)
                     val raster = heightsIn(rasters, view)
                     state.slow = raster?.pyramid != null
                     state.working = raster != null
                     val made = raster?.let { turn.withLock { contours(it, view, map.cameraPosition.zoom, context.cacheDir) } }
-                    val lines = made?.let { withContext(Dispatchers.Default) { contoursGeoJson(it) } } ?: EMPTY
-                    map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(lines)
+                    val lines = made?.let { withContext(Dispatchers.Default) { MapShift.shown(contoursGeoJson(it)) } } ?: EMPTY
+                    map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(lines) // moved already
                     state.working = false
                     state.drawn = raster?.let { MapContours.Drawn(it.name, made?.interval ?: 0.0, made?.lines?.isNotEmpty() == true) }
                 }

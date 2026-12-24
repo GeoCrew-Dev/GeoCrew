@@ -494,6 +494,10 @@
     <string name="walk_poor">Position off by up to %1$d m: not judging whether you strayed</string>
     <string name="walk_no_buzz">GeoCrew’s notifications are off: no buzz when you stray. Tap to turn them on</string>
     <string name="contours_working">Drawing contours</string>
+    <string name="map_shifted">Points don’t fit %1$s: shift them with it</string>
+    <string name="map_shifted_about">Some online maps of China are some hundred metres off on purpose (GCJ-02), so that points lie beside the road. With this on, points, lines and your position are drawn shifted along with the map. Only the drawing is shifted: what is saved and exported keeps its true coordinates. The formula was never officially published. Leave this off for a map that fits already.</string>
+    <string name="map_shifted_vector">A vector basemap shown with it is not shifted, and does not fit this one.</string>
+    <string name="ai_action_basemap_source_shifted">Basemap shift (GCJ-02)</string>
     <string name="contours_slow">This raster of heights is big, so this is slow. On the Layers page, tap its ⋮ and choose “%1$s” to speed it up</string>
     <string name="sky_off_grid">An azimuth measured on the map\'s grid</string>
     <string name="sky_to_compass_less">To walk it by the compass: take off %1$s.</string>

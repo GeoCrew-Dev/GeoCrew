@@ -28,6 +28,9 @@ internal object MadeTiles {
     /** What the addresses of these tiles begin with. */
     const val PATH = "map"
 
+    /** And those of tiles moved to go with a basemap in GCJ-02. */
+    const val MOVED = "moved"
+
     private const val SIZE = 256
 
     // Each map with its keys, by what its tiles' addresses say.
@@ -40,6 +43,9 @@ internal object MadeTiles {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Piece>?) = size > KEPT
     }
     private val asking = ConcurrentHashMap<String, Any>()
+
+    // What the app draws itself is asked not to be kept, as its files change; but their version is in the address.
+    private const val OWN = "https://${RasterTiles.HOST}/"
 
     // Each takes some megabytes while it is put together: a few at a time.
     private val drawing = Semaphore(3)
@@ -56,7 +62,28 @@ internal object MadeTiles {
         return "https://${RasterTiles.HOST}/$PATH/${map.id}/$version/{z}/{x}/{y}"
     }
 
-    /** Answers [request] for map/<id>/<version>/<z>/<x>/<y>. */
+    // Pictures that are where they truly are, moved to go with a map that is not, by what their tiles' addresses say.
+    private class Over(val tiles: List<String>, val size: Int, val fromSouth: Boolean)
+
+    private val overs = ConcurrentHashMap<String, Over>()
+
+    /** Where the tiles at [tiles] (with {z}, {x} and {y}, or {bbox-epsg-3857}), [size] pixels a side, are asked for as a map in GCJ-02 has their places. */
+    fun over(tiles: List<String>, size: Int, fromSouth: Boolean): String {
+        val name = (tiles.joinToString("\n") + size + fromSouth).hashCode().toUInt().toString(16)
+        overs[name] = Over(tiles, size, fromSouth)
+        return "https://${RasterTiles.HOST}/$MOVED/$name/{z}/{x}/{y}"
+    }
+
+    /** [base] as a map in GCJ-02 has its places; vector tiles cannot be moved and stay. */
+    fun over(base: ShownBase): ShownBase = if (base.rules != null) base else base.copy(
+        id = "${base.id}-$MOVED", tiles = listOf(over(base.tiles, base.tileSize, base.fromSouth)), bounds = wider(base.bounds), fromSouth = false,
+    )
+
+    /** [bounds] with room for what is moved: GCJ-02 moves nothing by as much as a fiftieth of a degree. */
+    fun wider(bounds: List<Double>?): List<Double>? =
+        bounds?.let { (west, south, east, north) -> listOf(maxOf(west - 0.02, -180.0), maxOf(south - 0.02, -90.0), minOf(east + 0.02, 180.0), minOf(north + 0.02, 90.0)) }
+
+    /** Answers [request] for moved/<name>/<z>/<x>/<y>, or map/<id>/<version>/<z>/<x>/<y>. */
     fun answer(request: Request, parts: List<String>): Response {
         fun answer(code: Int, picture: ByteArray? = null, age: Int? = 0) = Response.Builder()
             .request(request)
@@ -66,10 +93,17 @@ internal object MadeTiles {
             .apply { if (age != null) header("Cache-Control", if (age > 0) "max-age=$age" else "no-store") }
             .body((picture ?: ByteArray(0)).toResponseBody("image/png".toMediaType()))
             .build()
-        val (map, keys) = maps[parts.getOrNull(1) + "/" + parts.getOrNull(2)] ?: return answer(404)
-        val (z, x, y) = (3..5).map { parts.getOrNull(it)?.toIntOrNull() ?: return answer(404) }
+        val moved = parts.firstOrNull() == MOVED
+        val (z, x, y) = (if (moved) 2..4 else 3..5).map { parts.getOrNull(it)?.toIntOrNull() ?: return answer(404) }
+        val made: () -> Pair<ByteArray?, Int?> = if (moved) {
+            val over = overs[parts.getOrNull(1)] ?: return answer(404)
+            ({ tile(over, z, x, y) })
+        } else {
+            val (map, keys) = maps[parts.getOrNull(1) + "/" + parts.getOrNull(2)] ?: return answer(404)
+            ({ tile(map, keys, z, x, y) })
+        }
         return try {
-            val (picture, age) = tile(map, keys, z, x, y)
+            val (picture, age) = made()
             if (picture == null) answer(204, age = age) else answer(200, picture, age)
         } catch (e: Refused) {
             answer(e.code)
@@ -79,6 +113,11 @@ internal object MadeTiles {
         }
     }
 
+    private fun tile(over: Over, z: Int, x: Int, y: Int): Pair<ByteArray?, Int?> {
+        val grid = TileGrid.world(z, over.size)
+        return draw(grid, Warp(grid.crs, z, x, y, over.size, shifted = true)) { level, column, row -> piece(grid.address(level, over.tiles, column, row, over.fromSouth), level) }
+    }
+
     private fun tile(map: MapSource, keys: List<String>, z: Int, x: Int, y: Int): Pair<ByteArray?, Int?> {
         val grid = map.grid
         if (grid == null) {
@@ -86,19 +125,19 @@ internal object MadeTiles {
             val (box, width, height) = warp.picture() ?: return null to null
             val piece = piece(map.picture(box, width, height, keys))
             val drawn = piece.pixels?.let { warp.draw(it, piece.width, piece.height, box.west, box.north, (box.east - box.west) / piece.width, (box.north - box.south) / piece.height) }
-            return drawn?.let(::picture) to piece.age
+            return drawn?.let { picture(it, SIZE) } to piece.age
         }
-        return draw(grid, z, x, y) { level, column, row -> piece(map.tile(level, column, row, keys), level) }
+        return draw(grid, Warp(grid.crs, z, x, y, SIZE)) { level, column, row -> piece(map.tile(level, column, row, keys), level) }
     }
 
     /** The map's tile made from the tiles of [pack], cut by a [grid] of its own; null where it has none. */
-    fun fromPack(pack: TilePack, grid: TileGrid, z: Int, x: Int, y: Int): ByteArray? = draw(grid, z, x, y) { level, column, row ->
+    fun fromPack(pack: TilePack, grid: TileGrid, z: Int, x: Int, y: Int): ByteArray? = draw(grid, Warp(grid.crs, z, x, y, SIZE)) { level, column, row ->
         // One the phone cannot make a picture of leaves a gap, not the whole map blank.
         pack.tile(level.id.toInt(), column, row)?.let { decode(it, level, null) } ?: Piece(null, level.width, level.height, null)
     }.first
 
-    private fun draw(grid: TileGrid, z: Int, x: Int, y: Int, piece: (TileGrid.Level, column: Int, row: Int) -> Piece): Pair<ByteArray?, Int?> {
-        val warp = Warp(grid.crs, z, x, y, SIZE)
+    // The tile [warp] stands for, from the pieces of [grid] that cover it.
+    private fun draw(grid: TileGrid, warp: Warp, piece: (TileGrid.Level, column: Int, row: Int) -> Piece): Pair<ByteArray?, Int?> {
         val block = grid.covering(warp) ?: return null to null
         val level = block.level
         val pieces = (block.top..block.bottom).flatMap { row -> (block.left..block.right).map { column -> piece(level, column, row) } }
@@ -117,7 +156,7 @@ internal object MadeTiles {
             }
             val left = level.left + block.left * level.width * level.pixel
             val top = level.top - block.top * level.height * level.pixel
-            return warp.draw(whole, width, whole.size / width, left, top, level.pixel, level.pixel)?.let(::picture) to age
+            return warp.draw(whole, width, whole.size / width, left, top, level.pixel, level.pixel)?.let { picture(it, warp.size) } to age
         } finally {
             drawing.release()
         }
@@ -130,7 +169,7 @@ internal object MadeTiles {
         try {
             synchronized(lock) {
                 synchronized(kept) { kept[url] }?.let { return it }
-                return fetch(url, level).also { if (it.age != 0) synchronized(kept) { kept[url] = it } }
+                return fetch(url, level).also { if (it.age != 0 || url.startsWith(OWN)) synchronized(kept) { kept[url] = it } }
             }
         } finally {
             asking.remove(url, lock)
@@ -159,8 +198,8 @@ internal object MadeTiles {
     }
 
     // A clear pixel anywhere makes it a PNG; imagery, with none, goes faster and smaller as a JPEG.
-    private fun picture(pixels: IntArray): ByteArray {
-        val bitmap = Bitmap.createBitmap(pixels, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+    private fun picture(pixels: IntArray, size: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
         val out = ByteArrayOutputStream(64 * 1024)
         if (pixels.all { it ushr 24 == 255 }) bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out) else bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         bitmap.recycle()
