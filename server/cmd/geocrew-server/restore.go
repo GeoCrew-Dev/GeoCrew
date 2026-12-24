@@ -64,7 +64,7 @@ func restoreCommand(ctx context.Context, cfg config.Config, args []string, out i
 		fmt.Fprintln(out, "  服务器密钥：备份里没有。启动后会做一把新的，每台手机都要和组长核对新的「服务器身份码」。原来的数据目录还在的话，先停下，把里面的 tls/ 复制过来再启动")
 	}
 	if !got.At.IsZero() {
-		fmt.Fprintf(out, "  这是 %s 的样子。以后才传上来的，服务器上没有了，还在传过它、拉过它的手机上：先别删手机上的工程\n", got.At.Local().Format("2006-01-02 15:04"))
+		fmt.Fprintf(out, "  这是 %s 的样子。以后才传上来的，服务器上没有了，只在传过它、拉过它的手机上。\n  **启动之前**，先让每台手机不联网打开工程，把整个工程导出成 GeoPackage 留一份：接着同步以后，队友再改到的那几条会退回备份时的样子\n", got.At.Local().Format("2006-01-02 15:04"))
 	}
 	fmt.Fprintln(out, "接下来：启动服务端。地址变了的，组员在手机的团队页点「服务器」，换成新地址。")
 	return nil

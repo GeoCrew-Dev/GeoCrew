@@ -646,6 +646,11 @@ class SyncActions(
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
             if (accounts.of(project.id) != null) return@SyncAction ActionResult.Failed(LINKED, "the project already syncs with a workspace")
             val (account, _) = accounts.left(project.id) ?: return@SyncAction ActionResult.Failed(NOT_LINKED, "the project let go of no team it could come back to")
+            // Given up for good, and cut off before that was written down: there is nothing to come back with.
+            if (!project.records(Outbox::linked)) {
+                accounts.forgetLeft(project.id)
+                return@SyncAction ActionResult.Failed(NOT_LINKED, "the project was given up as the team's")
+            }
             remote {
                 val client = SyncClient(AsideTransport(transport(account.server, account.pin), lock))
                 val ws = client.workspace(account.workspace, account.token)

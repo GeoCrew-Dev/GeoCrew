@@ -76,9 +76,10 @@ internal class SyncAccounts(private val dir: File) {
      */
     fun leave(project: String, dissolved: Boolean) {
         val was = of(project) ?: return
-        remove(project)
-        // Under the account's own shape, with whether the team was dissolved from here.
+        // Under the account's own shape, with whether the team was dissolved from here. Written before the other goes: cut off
+        // in between, the project still has its team, and no token is lost.
         put(LEFT + project, was.copy(background = dissolved))
+        remove(project)
     }
 
     /** The team let go of from here, which this phone is still a member of as far as it knows, and whether it was dissolved. */
