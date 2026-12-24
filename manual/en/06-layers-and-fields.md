@@ -185,7 +185,7 @@ At the top, pick how to colour it:
 
 Further down:
 
-- Point layers have **Shape of points**: **Circle** (to start with), **Square**, **Triangle**, **Diamond** or **Cross**. The map, the legend in the layer list and the preview at the top all draw it. Colouring by value or by ranges only changes the colour; the shape stays the same for the whole layer.
+- Point layers have **Shape of points**: **Circle** (to start with), **Square**, **Triangle**, **Diamond** or **Cross**. The map, the legend in the layer list and the preview at the top all draw it. Classes, ranges and rules with no shape of their own take this one.
 - **Point size**, **Line width**, **Fill** (how see-through an area's fill is).
 - Lines and areas have a **Line**: **Solid**, **Dashed**, **Dotted** or **Dash-dot**, for areas along the edge. A wider line has longer strokes and gaps. Broken lines are drawn over solid ones.
 - Points and areas have an **Outline colour**: **Usual** (white round a point, an area's own colour round an area), **None**, or **Pick one**.
