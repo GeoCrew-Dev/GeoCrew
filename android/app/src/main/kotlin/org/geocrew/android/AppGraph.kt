@@ -133,6 +133,13 @@ class AppGraph(private val app: Application) {
     /** Photos on their way to becoming points, until they are in or the user gives them up. */
     internal var photoPoints by mutableStateOf<PhotoPoints?>(null)
 
+    /** The place names on the phone, and the map's search in them and in the project. */
+    internal val placeNames by lazy { PlaceNames({ root }, File(app.noBackupFilesDir, "places")) }
+    internal val search = SearchState()
+
+    /** A walk through the app has files of its own here, in place of the system's picker. */
+    internal var placePicker: (() -> List<android.net.Uri>)? = null
+
     /** A walk through the app has photos of its own here, in place of the system's picker. */
     internal var photoPicker: (() -> List<android.net.Uri>)? = null
 
@@ -221,6 +228,7 @@ class AppGraph(private val app: Application) {
         mapListActions.actions.forEach(registry::register)
         receiverActions.actions.forEach(registry::register)
         PhotoActions { root }.actions.forEach(registry::register)
+        PlaceActions(placeNames).actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.

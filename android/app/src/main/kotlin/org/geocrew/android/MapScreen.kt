@@ -322,6 +322,8 @@ fun MapScreen(
             is Outcome.Done -> {
                 // Nobody could stop it from elsewhere.
                 if (graph.walker.line?.project == project) graph.walker.stop()
+                graph.search.found = null
+                graph.search.text = ""
                 onBack()
             }
             else -> data.failure = texts.of(closed)
@@ -528,6 +530,7 @@ fun MapScreen(
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> adds.pickLayer()
             MapTool.SHOW_ALL -> showAll()
+            MapTool.SEARCH -> graph.search.open = true
             MapTool.GO_TO -> open.goingTo = true
             MapTool.NORTH_UP -> northUp()
             MapTool.BASEMAP -> open.choosingBasemap = true
@@ -586,7 +589,10 @@ fun MapScreen(
     // Photos on their way to becoming points: on their page, or shown on the map.
     val photos = graph.photoPoints?.takeIf { it.project == project && data.id != null }
     val going = photos?.takeIf { it.onMap }?.let { batch -> batch.fates(remember(batch.using, batch.lines.toMap()) { batch.line() }).filter { it.goes } }.orEmpty()
-    MapPreview(mapView, shown.styleLoads, going)
+    // A place searched for, marked until the user takes the mark away.
+    val search = graph.search
+    val sought = search.found?.takeIf { it.project == project }
+    MapPreview(mapView, shown.styleLoads, going.mapNotNull { it.place?.spot }.map { it.longitude to it.latitude } + listOfNotNull(sought?.let { it.longitude to it.latitude }))
     var photoLayer by remember { mutableStateOf(false) }
     val notKeptText = stringResource(R.string.photos_not_kept)
     val photoHow = mapOf(PhotoPlace.By.PHOTO to stringResource(R.string.photos_by_photo_value), PhotoPlace.By.TRACK to stringResource(R.string.photos_by_track_value))
@@ -685,6 +691,13 @@ fun MapScreen(
                         onBack = { batch.onMap = false }, onSave = { savePhotos(batch, going) },
                     )
                 }
+                if (sought != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
+                    FoundPanel(
+                        sought, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
+                        onWay = { leadTo(Guide(project, sought.name, sought.longitude, sought.latitude)); search.found = null },
+                        onSearch = { search.open = true }, onClose = { search.found = null },
+                    )
+                }
                 if (walked != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     WalkPanel(walker, graph.settings, heading, tracking = track?.recording == true, modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size))
                 }
@@ -754,6 +767,27 @@ fun MapScreen(
                 scope.launch { placeAt(fix) }
             }
         }
+    }
+    if (search.open) {
+        SearchPage(
+            graph, project, search,
+            layers = data.layers.mapNotNull { l -> l.name()?.let { name -> name to labelField(styleOf(l, layerColor(madeIndex(l))), data.collections[name]) } },
+            collections = data.collections, near = shown.center?.let { it.longitude to it.latitude },
+            onPlace = { place ->
+                search.open = false
+                search.found = place
+                goTo(place.longitude, place.latitude)
+            },
+            onBookmark = { search.open = false; goToBookmark(it) },
+            onFeature = { layer, fid ->
+                search.open = false
+                scope.launch {
+                    fit(mapView.awaitMap(), JsonArray(listOfNotNull(featureOf(data.collections[layer], fid))), density)
+                    form.selected = layer to fid
+                }
+            },
+            onDismiss = { search.open = false },
+        )
     }
     photos?.takeIf { !it.onMap }?.let { batch ->
         PhotoPointsPage(

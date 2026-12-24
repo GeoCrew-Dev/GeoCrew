@@ -376,4 +376,36 @@
     <string name="walk_turn">反着走</string>
     <string name="walk_stop">不走了</string>
     <string name="walk_channel">偏出路线的提醒</string>
+    <!-- 搜地点。 -->
+    <string name="place_search">搜索</string>
+    <string name="place_search_hint">地名、坐标、书签、要素</string>
+    <string name="ai_action_place_find">搜地名</string>
+    <string name="place_files_about">能搜坐标（比如 110.08, 34.48）、这个工程的书签和要素。要搜地名，先放进地名文件：第一行写着名称、经度、纬度的 CSV，GeoPackage，或者 GeoNames 的 txt。文件在 GeoCrew 文件夹的「%1$s」里，搜索不用网。中文地名能用拼音首字母搜。</string>
+    <string name="place_files_add">添加地名文件</string>
+    <string name="place_files_not_copied">有文件没有复制过来：可能手机满了，或者那个应用不让读。</string>
+    <string name="place_files_going">正在整理「%1$s」，已有 %2$d 个地名</string>
+    <plurals name="place_file_names">
+        <item quantity="other">%1$d 个地名</item>
+    </plurals>
+    <string name="place_file_no_name">找不到名称这一列：第一行要写列名，比如「名称」「地名」或 name</string>
+    <string name="place_file_no_place">找不到位置：要有「经度」「纬度」两列</string>
+    <string name="place_file_nothing">里面没有能用的地名：经纬度要用度，不能是平面坐标</string>
+    <string name="place_coordinates">坐标</string>
+    <string name="place_in_project">工程里的要素</string>
+    <string name="place_names">地名</string>
+    <string name="place_away">离地图中心 %1$s</string>
+    <plurals name="place_more">
+        <item quantity="other">还有 %1$d 个，再多打几个字</item>
+    </plurals>
+    <string name="place_none">没有找到</string>
+    <string name="place_none_no_files">没有找到。还没有地名文件：清空搜索框就能添加</string>
+    <string name="place_way">去这里</string>
+    <string name="place_mark_off">去掉标记</string>
+    <string name="place_kind_settlement">居民点</string>
+    <string name="place_kind_district">行政区</string>
+    <string name="place_kind_mountain">山</string>
+    <string name="place_kind_river">河</string>
+    <string name="place_kind_lake">湖泊、水库</string>
+    <string name="place_kind_pass">山口</string>
+    <string name="place_kind_valley">山谷</string>
 </resources>

@@ -14,10 +14,9 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/** Shows on the map the points that [going] would become; again on each new style ([styleLoads]), and none once there are none. */
+/** Shows [places], longitude and latitude, on the map: what [PhotoFate]s would become, or what was searched for; again on each new style ([styleLoads]), and none once there are none. */
 @Composable
-internal fun MapPreview(mapView: MapView, styleLoads: Int, going: List<PhotoFate>) {
-    val places = going.mapNotNull { it.place?.spot }.map { it.longitude to it.latitude }
+internal fun MapPreview(mapView: MapView, styleLoads: Int, places: List<Pair<Double, Double>>) {
     LaunchedEffect(styleLoads, places) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         val features = buildJsonObject {
@@ -37,7 +36,7 @@ internal fun previewPoint(longitude: Double, latitude: Double): JsonObject = bui
     }
 }
 
-/** Adds the layer of what is not saved yet to [style]: in the measuring tool's colour, unlike any layer's points. */
+/** Adds the layer of what is not saved, or no part of the project, to [style]: in the measuring tool's colour, unlike any layer's points. */
 internal fun addPreviewLayer(style: Style) {
     style.addSource(GeoJsonSource(PREVIEW_SOURCE))
     style.addLayer(

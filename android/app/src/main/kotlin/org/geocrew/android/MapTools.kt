@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
@@ -83,6 +84,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     CIRCLE("circle", R.string.menu_edit, R.string.tool_circle, Icons.Rounded.HighlightAlt),
     SNAP("snap", R.string.menu_edit, R.string.tool_snap, Icons.Rounded.FilterCenterFocus),
     SHOW_ALL("show_all", R.string.menu_map, R.string.tool_show_all, Icons.Rounded.ZoomOutMap),
+    SEARCH("search", R.string.menu_map, R.string.place_search, Icons.Rounded.Search),
     GO_TO("go_to", R.string.menu_map, R.string.tool_go_to, Icons.Rounded.NearMe),
     NORTH_UP("north_up", R.string.menu_map, R.string.tool_north_up, Icons.Rounded.Explore),
     BASEMAP("basemap", R.string.menu_map, R.string.tool_basemap, Icons.Rounded.Satellite),

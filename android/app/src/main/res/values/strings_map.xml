@@ -401,4 +401,38 @@
     <string name="walk_turn">Go the other way</string>
     <string name="walk_stop">Stop following</string>
     <string name="walk_channel">Off the route</string>
+    <!-- Searching for a place. -->
+    <string name="place_search">Search</string>
+    <string name="place_search_hint">Place, coordinates, bookmark, feature</string>
+    <string name="ai_action_place_find">Search place names</string>
+    <string name="place_files_about">Search for coordinates (such as 34.48, 110.08) and this project’s bookmarks and features. To search place names, first add a file of them: a CSV whose first line names the columns (name, longitude, latitude), a GeoPackage, or a GeoNames txt. The files are kept in “%1$s” in the GeoCrew folder, and searching needs no network.</string>
+    <string name="place_files_add">Add a file of place names</string>
+    <string name="place_files_not_copied">Some files were not copied: the phone may be full, or the other app may not let them be read.</string>
+    <string name="place_files_going">Going through “%1$s”: %2$d names so far</string>
+    <plurals name="place_file_names">
+        <item quantity="one">%1$d name</item>
+        <item quantity="other">%1$d names</item>
+    </plurals>
+    <string name="place_file_no_name">No column of names: the first line must name the columns, one of them “name”</string>
+    <string name="place_file_no_place">No positions: there must be columns “longitude” and “latitude”</string>
+    <string name="place_file_nothing">No usable names: longitude and latitude must be in degrees, not projected coordinates</string>
+    <string name="place_coordinates">Coordinates</string>
+    <string name="place_in_project">Features in this project</string>
+    <string name="place_names">Place names</string>
+    <string name="place_away">%1$s from the middle of the map</string>
+    <plurals name="place_more">
+        <item quantity="one">%1$d more: type more of the name</item>
+        <item quantity="other">%1$d more: type more of the name</item>
+    </plurals>
+    <string name="place_none">Nothing found</string>
+    <string name="place_none_no_files">Nothing found. There are no files of place names yet: clear the box to add one</string>
+    <string name="place_way">Go there</string>
+    <string name="place_mark_off">Remove the mark</string>
+    <string name="place_kind_settlement">Settlement</string>
+    <string name="place_kind_district">Administrative area</string>
+    <string name="place_kind_mountain">Mountain</string>
+    <string name="place_kind_river">River</string>
+    <string name="place_kind_lake">Lake or reservoir</string>
+    <string name="place_kind_pass">Pass</string>
+    <string name="place_kind_valley">Valley</string>
 </resources>

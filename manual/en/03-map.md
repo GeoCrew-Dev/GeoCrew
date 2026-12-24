@@ -21,7 +21,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | Kind | Tools in it |
 |---|---|
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
-| **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
+| **Map** | **Show all**, **Search**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
@@ -206,6 +206,31 @@ To walk back to a point you placed before, or to one marked at the desk:
 4. Tap the cross on the right to stop.
 
 It points in a straight line and doesn't know about rivers, cliffs or walls, so watch your way. On a phone without a compass the arrow is drawn as on a map with north up. In a team project kept inside the app (such as a confidential one), only walking is offered: its coordinates aren't handed to other map apps.
+
+## Searching: place names, coordinates, bookmarks, features
+
+In the **Menu**, tap **Map** → **Search** (add it to the toolbar if you use it often). One box searches:
+
+- **Coordinates**: `34.48, 110.08`, `110.08 34.48` or `34°29′N 110°5′E`, longitude or latitude first. For projected coordinates, use **Go to coordinates**.
+- **Bookmarks** of this project, by name.
+- **Features in this project**: by name first, then by any other text of theirs. Those hidden by a filter are found too.
+- **Place names** in files you put on the phone yourself; no network is needed.
+
+Chinese names can be typed by the first letters of their pinyin (`hs`) or the whole of it (`huashan`). Among names that fit as well, the ones nearest the middle of the map come first.
+
+Tap a place name and the map goes there and marks it with an orange dot, with its name and coordinates above: the arrow takes you there (on foot or by car), the magnifying glass goes back to the list, and **×** removes the mark. The dot is not saved in the project.
+
+### Adding files of place names
+
+GeoCrew comes with no place names; you find your own. With the search box empty, tap **Add a file of place names**, or put the file in the folder `地名` in the GeoCrew folder. What can be used:
+
+| File | What it needs |
+|---|---|
+| A table as CSV or txt | A first line with the columns' names: one for the name (name, 名称, 地名), longitude (lon) and latitude (lat) in degrees; a kind (type) and other names (alias) are used when there. In UTF-8, or as Excel in Chinese saves it |
+| GeoPackage | Layers with a field for the name, in any CRS; for areas and lines the middle is taken |
+| GeoNames txt | A country's file from geonames.org, such as CN.zip, unzipped (the data is under CC BY: name the source where you use it) |
+
+The first time a file is gone through, which shows how many names so far; after that only when it changes. Delete those you no longer want in **Files**.
 
 ## Going to coordinates
 
