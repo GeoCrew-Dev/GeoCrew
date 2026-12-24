@@ -56,7 +56,7 @@ class TableImportTest {
 
     private fun run(action: String, params: String): Outcome = runBlocking { registry.invoke(Caller.USER, action, Json.parseToJsonElement(params).jsonObject) }
 
-    private fun done(o: Outcome): JsonObject = assertIs<Outcome.Done>(o, o.toString()).output?.jsonObject ?: JsonObject(emptyMap())
+    private fun done(o: Outcome): JsonObject = assertIs<Outcome.Done>(o, o.toString()).output as? JsonObject ?: JsonObject(emptyMap())
 
     private fun code(o: Outcome) = assertIs<Outcome.Failed>(o, o.toString()).code
 
