@@ -161,11 +161,13 @@ abstract class Walk {
         // A button may wait for something (the camera to come on, a field to be filled in).
         until("\"$text\" to be tapped: it is greyed out") { SemanticsProperties.Disabled !in node.fetchSemanticsNode().config }
         val before = if (scrolled && !once) said() else null
+        // A second tap on a switch turns it back: it is given longer to show the first, as it may be kept in a file before.
+        val turns = node.fetchSemanticsNode().config.let { SemanticsProperties.ToggleableState in it || SemanticsProperties.Selected in it }
         node.performClick()
         settle()
         // A tap on a list just scrolled may only stop it, as on a phone, where the user taps again: so when nothing came of it.
         if (before == null) return
-        repeat(10) {
+        repeat(if (turns) 60 else 10) {
             if (said() != before) return
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(30)
@@ -609,7 +611,9 @@ abstract class Walk {
             (if (inFront(window.first())) "in front:" else "behind:") + window.mapNotNull { node ->
                 val said = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.EditableText)?.let { "[$it]" } +
                     node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                val words = said.filterNotNull().joinToString(" | ")
+                // What is ticked, switched on or chosen, too: a switch says no more than that.
+                val state = node.config.getOrNull(SemanticsProperties.ToggleableState)?.let { "<$it>" } ?: node.config.getOrNull(SemanticsProperties.Selected)?.let { if (it) "<chosen>" else "<not chosen>" }
+                val words = (said.filterNotNull() + listOfNotNull(state)).joinToString(" | ")
                 if (words.isEmpty()) return@mapNotNull null
                 val at = node.boundsInWindow.let { b -> if (b.isEmpty) "off the screen" else "${b.left.toInt()},${b.top.toInt()} ${b.right.toInt()},${b.bottom.toInt()}" }
                 "\n  ${if (SemanticsActions.OnClick in node.config) "*" else " "} $words  ($at)"
