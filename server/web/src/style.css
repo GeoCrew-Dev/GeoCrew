@@ -235,15 +235,15 @@ button.link {
 .card-head button:last-child {
   margin-left: auto;
 }
-.card dl {
+.fields {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 12px;
 }
-.card dt {
+.fields dt {
   color: var(--muted);
 }
-.card dd {
+.fields dd {
   margin: 0;
   word-break: break-word;
 }
@@ -827,6 +827,48 @@ button:disabled {
   color: #1a1c1e;
   font-weight: 700;
 }
+.review {
+  gap: 8px;
+}
+.review .pair b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.review .when {
+  flex: none;
+  width: auto;
+}
+.said {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 3px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.photos .photo {
+  padding: 0;
+  background: none;
+}
+.photos .photo img {
+  display: block;
+  max-height: 170px;
+  border-radius: 10px;
+}
+.verdicts {
+  gap: 8px;
+}
+.verdicts button:not(.link) {
+  flex: 1;
+}
+.verdicts .back {
+  background: var(--card);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
 .call {
   padding: 10px 12px;
   margin: 8px 0;
@@ -1216,6 +1258,19 @@ button:disabled {
     max-height: 45dvh;
   }
   .placing .chat .talk {
+    display: none;
+  }
+  /* The map stays in view above what is being reviewed. */
+  .chat.review {
+    top: auto;
+    height: 58dvh;
+    border-top: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  }
+  .console.reviewing {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .reviewing aside,
+  .review .keys {
     display: none;
   }
 }

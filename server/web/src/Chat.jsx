@@ -242,10 +242,11 @@ function summary(m) {
 
 const seconds = (f) => Math.max(1, Math.round(f.duration_ms / 1000))
 
-export function File({ ws, file, keep, onLarge }) {
+// With [listen], any sound is for playing here, not only a voice message.
+export function File({ ws, file, keep, listen, onLarge }) {
   const kind = kindOf(file)
   if (kind === 'image') return <Picture ws={ws} file={file} onLarge={onLarge} />
-  if (kind === 'voice' || kind === 'video') return <Playable ws={ws} file={file} kind={kind} />
+  if (kind === 'voice' || kind === 'video' || (listen && /^audio\//.test(file.type))) return <Playable ws={ws} file={file} kind={kind === 'file' ? 'voice' : kind} />
   return <Kept ws={ws} file={file} keep={keep} />
 }
 
@@ -275,7 +276,7 @@ function Playable({ ws, file, kind }) {
   const { url, error } = useFile(ws, on ? file.sha256 : null, file.type)
   const thumb = useFile(ws, kind === 'video' ? file.thumb : null, 'image/jpeg')
   if (url) return kind === 'voice' ? <audio src={url} controls autoPlay /> : <video src={url} controls autoPlay />
-  const label = kind === 'voice' ? t('voice', { n: seconds(file) }) : `${file.name || t('video')} · ${sizeText(file.size)}`
+  const label = kind === 'voice' && file.duration_ms ? t('voice', { n: seconds(file) }) : `${file.name || t('video')} · ${sizeText(file.size)}`
   return (
     <button class={kind === 'video' ? 'photo' : 'where'} onClick={() => setOn(true)}>
       {thumb.url && <img src={thumb.url} alt="" />}

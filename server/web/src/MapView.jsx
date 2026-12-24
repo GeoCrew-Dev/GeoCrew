@@ -187,8 +187,19 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     })
     const b = boxes.reduce(join, null)
     // Above the row's card on a narrow page, as after a click.
+    if (!b) return
+    // Going from row to row, what lies around each is wanted too, unless one has gone nearer oneself.
+    const maxZoom = focus.around ? Math.max(15, map.current.getZoom()) : 17
+    // What is being reviewed takes the lower part of a narrow page: all of the row goes above it.
+    const panel = innerWidth <= 720 && document.querySelector('.review')
+    if (panel) {
+      const here = box.current.getBoundingClientRect()
+      const covered = Math.max(0, here.bottom - panel.getBoundingClientRect().top)
+      const room = Math.max(0, Math.min(60, (here.height - covered) / 4))
+      return void map.current.fitBounds(b, { padding: { top: room, bottom: covered + room, left: 40, right: 40 }, maxZoom })
+    }
     const offset = focus?.card && innerWidth <= 720 ? [0, -box.current.clientHeight / 4] : [0, 0]
-    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 17, offset })
+    map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom, offset })
   }, [focus])
 
   return <div ref={box} class="map" />

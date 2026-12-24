@@ -72,6 +72,25 @@ What you may change is up to the leader, as on the phone (chapter 9); without th
 
 Photos and JSON fields cannot be changed on the web page yet.
 
+## Review
+
+The team leader clicks **Review** at the top and ticks the layers to review. Everything in them is then **To review**; the number on the button is how many are left.
+
+Whoever has the permission to review (the leader always does) goes through them one by one: the map goes to each, with its photos and fields beside it. In a window as narrow as a phone, the map is the upper half.
+
+- **Pass** goes on to the next one.
+- **Return** asks what is to be changed, such as "no attitude, please measure one". Whoever collected it sees that on the phone and on the web page.
+- **Take back** undoes the last one.
+- Keys work too: `P` passes, `R` returns, `J` is the next, `K` the previous; `Ctrl` + Enter sends the reason.
+- To start from a certain one, click it on the map.
+- **Filter** on the left counts here too: only yesterday's, or only one person's.
+
+What was returned comes back to **To review** once it is changed, with the reason of last time above it. So does something that had passed. If the one you are looking at has just been changed, the new version is shown first and you are asked to look again; it does not pass unseen.
+
+For those without the permission, the number on **Review** is how many came back to them; open it to see why.
+
+A review is only a mark and locks nothing: what has passed can still be changed. It is not a field of the layer either, so tables and exported files do not have it.
+
 ## By person and by time
 
 Click **Filter** on the left:

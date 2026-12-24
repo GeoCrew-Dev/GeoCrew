@@ -7,8 +7,8 @@ import { cellText } from './rows.js'
 export const shownText = (field, value) => (field.type === 'boolean' && typeof value === 'boolean' ? t(value ? 'yes' : 'no') : cellText(value, field.type))
 
 // Everything about one row, and [children]: what can be done with it. [conflicts] are those of its changes that nobody
-// has settled yet, [onSettle] settles one.
-export function Card({ layer, row, names, conflicts, onSettle, onClose, children }) {
+// has settled yet, [onSettle] settles one; [review] is what to say of its review, { text, warn }.
+export function Card({ layer, row, names, conflicts, review, onSettle, onClose, children }) {
   return (
     <div class="card">
       <div class="card-head">
@@ -16,20 +16,27 @@ export function Card({ layer, row, names, conflicts, onSettle, onClose, children
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       {conflicts.map((c) => <Conflict key={c.id} {...{ conflict: c, layer, names, onSettle }} />)}
-      <dl>
-        {layer.fields.map((f) => (
-          <Fragment key={f.id}>
-            <dt>{f.name}</dt>
-            <dd>{shownText(f, row.fields[f.id])}</dd>
-          </Fragment>
-        ))}
-        <dt>{t('collectedBy')}</dt>
-        <dd>{names[row.owner] || ''}</dd>
-        <dt>{t('collectedAt')}</dt>
-        <dd>{cellText(row.made, 'time')}</dd>
-      </dl>
+      {review && <p class={review.warn ? 'said warn' : 'said'}>{review.text}</p>}
+      <Fields layer={layer} row={row} names={names} />
       <div class="actions">{children}</div>
     </div>
+  )
+}
+
+export function Fields({ layer, row, names }) {
+  return (
+    <dl class="fields">
+      {layer.fields.map((f) => (
+        <Fragment key={f.id}>
+          <dt>{f.name}</dt>
+          <dd>{shownText(f, row.fields[f.id])}</dd>
+        </Fragment>
+      ))}
+      <dt>{t('collectedBy')}</dt>
+      <dd>{names[row.owner] || ''}</dd>
+      <dt>{t('collectedAt')}</dt>
+      <dd>{cellText(row.made, 'time')}</dd>
+    </dl>
   )
 }
 

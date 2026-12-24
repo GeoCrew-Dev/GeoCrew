@@ -27,6 +27,9 @@ import { Tasks } from './Tasks.jsx'
 import { useCalls } from './useCalls.js'
 import { useChat } from './useChat.js'
 import { useEdits } from './useEdits.js'
+import { queues, reviewOf, stateOf } from './reviews.js'
+import { Review, REVIEW_STATES, verdictText } from './Review.jsx'
+import { useReviews } from './useReviews.js'
 import { useTasks } from './useTasks.js'
 
 // The console (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and where teammates
@@ -63,6 +66,9 @@ export function Console({ session, onSignedOut }) {
   const tasks = useTasks(ws)
   const calls = useCalls(ws)
   const edits = useEdits(ws)
+  const review = useReviews(ws)
+  // The row being reviewed.
+  const [reviewing, setReviewing] = useState(null)
   // The row being changed or made (Editing.jsx), and what was done last: { text, undo }, undo null when it cannot be taken back.
   const [editing, setEditing] = useState(null)
   const [last, setLast] = useState(null)
@@ -89,6 +95,7 @@ export function Console({ session, onSignedOut }) {
     tasks.live(m)
     calls.live(m)
     edits.live(m)
+    review.live(m)
   }
   const [counting, setCounting] = useState(false)
   const [mayCount, setMayCount] = useState(false)
@@ -324,6 +331,33 @@ export function Console({ session, onSignedOut }) {
   const settle = (id, choose) => edits.settle(id, choose).then(() => refresh.current())
   const conflicts = Object.values(team.current.conflicts).filter((c) => layers[c.layer] && !layers[c.layer].deleted && rows[c.row])
 
+  // What is to be reviewed of what the filters let through, and how much there is in all.
+  const mayReview = review.on && !!(edits.access?.leader || edits.access?.permissions?.review)
+  const reviewed = shown.filter((l) => review.reviews.layers.includes(l.id)).map((l) => ({ id: l.id, ...rowsFor(l.id) }))
+  const lists = useMemo(() => queues(review.reviews, reviewed), [review.reviews, ...sameOf(reviewed.flatMap((l) => [l.id, l.rows]))])
+  // For a reviewer what is still to be looked at, for anyone else what came back to them.
+  const waiting = useMemo(() => {
+    const counts = (r) => (mayReview ? stateOf(review.reviews, r.id) === 'pending' : r.owner === session.member && stateOf(review.reviews, r.id) === 'returned')
+    return reviewed.reduce((n, l) => n + l.all.filter(counts).length, 0)
+  }, [mayReview, review.reviews, ...sameOf(reviewed.map((l) => l.all))])
+  const reviewRow = (id) => {
+    setReviewing(id)
+    setCard(null)
+    setSide('review')
+  }
+  const showReviewed = (id) => {
+    const r = team.current.rows[id]
+    if (!r) return
+    show(r.layer, true)
+    setPicks([id])
+    setFocus({ rows: [id], card: true, around: true })
+  }
+  const saidOf = (row) => {
+    const r = review.on && reviewOf(review.reviews, row)
+    if (!r) return null
+    return { warn: r.state === 'returned' || (r.state === 'pending' && r.verdict?.state === 'returned'), text: r.verdict ? verdictText(r.state, r.verdict, names) : t(REVIEW_STATES[r.state]) }
+  }
+
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
     setCounting(false)
@@ -351,7 +385,7 @@ export function Console({ session, onSignedOut }) {
   }
 
   return (
-    <div class={`console${side ? ' talking' : ''}${placing || drawing ? ' placing' : ''}`}>
+    <div class={`console${side ? ' talking' : ''}${placing || drawing ? ' placing' : ''}${side === 'review' ? ' reviewing' : ''}`}>
       <header>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
@@ -359,6 +393,12 @@ export function Console({ session, onSignedOut }) {
         {[...help, ...late].map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{callName(m)}</button>)}
         {conflicts.length > 0 && <button class="due" aria-expanded={side === 'conflicts'} onClick={() => setSide(side === 'conflicts' ? null : 'conflicts')}>{t('conflictsOpen', { n: conflicts.length })}</button>}
         {due.map(({ m, what }) => <button key={m.id} class="due" onClick={() => { setCalling(null); setSide('calls') }}>{t({ here: 'dueHere', missing: 'dueMissing', back: 'dueBack' }[what], { name: names[m.author] ?? t('leftTeam'), n: m.call.waiting?.length })}</button>)}
+        {review.on && (review.reviews.layers.length > 0 || edits.access?.leader) && (
+          <button class="open-review" aria-expanded={side === 'review'} onClick={() => setSide(side === 'review' ? null : 'review')}>
+            {t('review')}
+            {waiting > 0 && <span class="badge" aria-label={t(mayReview ? 'leftToReview' : 'returnedToMe', { n: waiting })}>{badge(waiting)}</span>}
+          </button>
+        )}
         {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => setCounting(!counting)}>{t('stats')}</button>}
         {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
@@ -441,6 +481,11 @@ export function Console({ session, onSignedOut }) {
           // While a row is being changed, a click beside it does not leave it.
           if (editing) return false
           setPicks(id ? [id] : [])
+          // Beside the map, the row clicked is the one to review next.
+          if (side === 'review') {
+            if (id && review.reviews.layers.includes(rows[id]?.layer)) return setReviewing(id)
+            if (!id) return
+          }
           setCard(id)
         }}
         onZoom={setZoom}
@@ -473,7 +518,7 @@ export function Console({ session, onSignedOut }) {
       />
       {editing && <Editing key={editing.id} editing={editing} onEditing={setEditing} onSave={saveRow} onClose={() => setEditing(null)} />}
       {!editing && cardRow && layers[cardRow.layer] && (
-        <Card layer={layers[cardRow.layer]} row={cardRow} names={names} conflicts={conflicts.filter((c) => c.row === cardRow.id)} onSettle={settle} onClose={() => setCard(null)}>
+        <Card layer={layers[cardRow.layer]} row={cardRow} names={names} conflicts={conflicts.filter((c) => c.row === cardRow.id)} review={saidOf(cardRow)} onSettle={settle} onClose={() => setCard(null)}>
           {may(edits.access, 'edit_rows', cardRow.layer, session.member, cardRow.owner) && (
             <>
               <button class="link" onClick={() => startFields(layers[cardRow.layer], cardRow)}>{t('changeFields')}</button>
@@ -481,6 +526,7 @@ export function Console({ session, onSignedOut }) {
             </>
           )}
           {may(edits.access, 'delete_rows', cardRow.layer, session.member, cardRow.owner) && <Remove key={cardRow.id} onRemove={() => removeRow(cardRow)} />}
+          {mayReview && side !== 'review' && review.reviews.layers.includes(cardRow.layer) && <button class="link" onClick={() => reviewRow(cardRow.id)}>{t('reviewThis')}</button>}
           {chat.on && <button class="link" onClick={() => {
             setAttached({ kind: 'feature', layer: cardRow.layer, row: cardRow.id })
             setSide('chat')
@@ -556,6 +602,25 @@ export function Console({ session, onSignedOut }) {
           </div>
         </section>
       )}
+      {side === 'review' && review.on && (
+        <Review
+          ws={ws}
+          team={team.current}
+          layers={shown}
+          names={names}
+          reviews={review}
+          lists={lists}
+          narrowed={filtering(filter)}
+          mayReview={mayReview}
+          leader={!!edits.access?.leader}
+          keep={chat.keep}
+          chosen={reviewing}
+          onChosen={(id) => { setReviewing(id); if (id) setCard(null) }}
+          onShow={showReviewed}
+          onUpdate={() => refresh.current()}
+          onClose={() => { setSide(null); setReviewing(null) }}
+        />
+      )}
       {side === 'chat' && chat.on && (
         <Chat
           chat={chat}
@@ -596,6 +661,13 @@ export function Console({ session, onSignedOut }) {
       )}
     </div>
   )
+}
+
+// The same list as long as its items are, of one length whatever theirs, as an effect or a memo needs its own.
+function sameOf(items) {
+  const seen = useRef({ items: [], turn: 0 })
+  if (items.length !== seen.current.items.length || items.some((x, i) => x !== seen.current.items[i])) seen.current = { items, turn: seen.current.turn + 1 }
+  return [seen.current.turn]
 }
 
 // Deleting is asked for once more: everyone loses sight of the row.
