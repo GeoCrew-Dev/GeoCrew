@@ -81,6 +81,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.files.NaturalOrder
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Filters
 
 /** One value of a categorized style's field and the colour it is drawn in. */
@@ -669,7 +670,7 @@ fun StyleDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Palette, null) },
-        title = { Text(stringResource(R.string.style_title, layer)) },
+        title = { TitleWithHelp(stringResource(R.string.style_title, layer), Help.STYLE) },
         // How the features are coloured, and the preview: on the left on a phone in landscape.
         side = { sideBySide ->
             Column(if (sideBySide) Modifier.fillMaxHeight() else Modifier) {

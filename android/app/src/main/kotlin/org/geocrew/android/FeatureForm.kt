@@ -101,6 +101,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.PositionField
@@ -371,6 +372,7 @@ fun FeatureForm(
                     title = { Text(title) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }

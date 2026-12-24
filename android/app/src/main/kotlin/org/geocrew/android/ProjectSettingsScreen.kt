@@ -45,6 +45,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 
@@ -103,6 +104,7 @@ fun ProjectSettingsScreen(graph: AppGraph, project: String, onBack: () -> Unit, 
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.PROJECT_SETTINGS) },
             )
         },
     ) { padding ->

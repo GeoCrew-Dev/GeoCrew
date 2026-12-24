@@ -84,6 +84,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.ProfileChart
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLngBounds
@@ -358,6 +359,7 @@ internal fun ProfilePanel(mapView: MapView, layer: String, collection: JsonObjec
                             },
                         ) { Icon(Icons.Rounded.Image, stringResource(R.string.profile_save)) }
                     }
+                    HelpButton(Help.PROFILE)
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
                 }
                 val parts = profile?.sections.orEmpty()

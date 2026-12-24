@@ -76,7 +76,7 @@ class LayersWalk : Walk() {
         tap(R.string.files_more, beside = sample.dem)
         shot("raster-menu")
         tap(R.string.raster_relief)
-        tap(sample.dem)
+        tap(sample.dem, once = true) // a second tap would fold up again what the first unfolded, below the screen
         shot("raster-relief")
         tap(R.string.raster_breaks_set)
         shot("raster-breaks")

@@ -714,6 +714,9 @@ fun MapScreen(
                 if (walked != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     WalkPanel(walker, graph.settings, heading, tracking = track?.recording == true, modifier = Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size))
                 }
+                if (!adding.placing && draw.drawing == null && measuring.mode == null) {
+                    FirstStepsOnMap(graph, project, Modifier.padding(top = 8.dp), onGone = onBack)
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,

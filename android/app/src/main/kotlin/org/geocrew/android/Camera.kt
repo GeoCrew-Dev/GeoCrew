@@ -170,6 +170,8 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
     // Closed while a photo was being written: that photo is not wanted.
     var closed by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // Whether the camera is on: it takes a second or more on a slow phone, and asked for a photo before that, CameraX throws.
+    var ready by remember { mutableStateOf(false) }
     val controller = remember {
         LifecycleCameraController(context).apply {
             if (video) {
@@ -197,6 +199,7 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
         }, context.mainExecutor)
         // Told once a camera is on, the first time and after a change of camera, and at every step of a pinch.
         val zoomed = Observer<ZoomState> {
+            ready = true
             zoom = it.zoomRatio
             hasFlash = controller.cameraInfo?.hasFlashUnit() == true
         }
@@ -230,22 +233,25 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
         val file = cameraFile(context, "IMG", "jpg")
         val metadata = ImageCapture.Metadata().apply { location = at }
         val meta = metaAt(at)
-        controller.takePicture(
-            ImageCapture.OutputFileOptions.Builder(file).setMetadata(metadata).build(),
-            context.mainExecutor,
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    taking = false
-                    if (closed) file.delete() else onTaken(Shot(file, meta))
-                }
+        fun notTaken() {
+            taking = false
+            failed = true
+            file.delete()
+        }
+        runCatching {
+            controller.takePicture(
+                ImageCapture.OutputFileOptions.Builder(file).setMetadata(metadata).build(),
+                context.mainExecutor,
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                        taking = false
+                        if (closed) file.delete() else onTaken(Shot(file, meta))
+                    }
 
-                override fun onError(exception: ImageCaptureException) {
-                    taking = false
-                    failed = true
-                    file.delete()
-                }
-            },
-        )
+                    override fun onError(exception: ImageCaptureException) = notTaken()
+                },
+            )
+        }.onFailure { notTaken() }
     }
 
     // Without the permission it is not asked for sound.
@@ -342,11 +348,11 @@ fun CameraScreen(video: Boolean = false, onTaken: (Shot) -> Unit, onDismiss: () 
                 val shutter = stringResource(if (!video) R.string.attachment_camera else if (film == null) R.string.film_start else R.string.note_stop)
                 Box(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).size(76.dp).clip(CircleShape)
-                        .border(4.dp, Color.White, CircleShape).clickable(enabled = !taking) { if (!video) shoot() else if (film == null) startFilm() else endFilm() }
+                        .border(4.dp, Color.White, CircleShape).clickable(enabled = ready && !taking) { if (!video) shoot() else if (film == null) startFilm() else endFilm() }
                         .semantics { contentDescription = shutter; role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (taking) {
+                    if (taking || !ready) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(32.dp))
                     } else if (video) {
                         // As cameras have it: red to begin, a square to stop.
