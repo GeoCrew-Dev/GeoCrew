@@ -159,6 +159,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		LANOnly:        cfg.LANOnly,
 		AIAllowPrivate: cfg.AIAllowPrivate,
 		JoinPerMinute:  cfg.JoinPerMinute,
+		MaxFileSize:    cfg.MaxUploadMB << 20,
 	}
 	var metricsSrv *http.Server
 	if cfg.MetricsAddr != "" {

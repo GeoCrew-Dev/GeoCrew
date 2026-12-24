@@ -15,6 +15,10 @@ func TestLoad(t *testing.T) {
 	if c.Addr != ":9000" || c.Name != "env-name" || c.MaxUploadMB != 8 || c.LogLevel != slog.LevelDebug {
 		t.Fatalf("unexpected %+v", c)
 	}
+	t.Setenv("GEOCREW_MAX_UPLOAD_MB", "")
+	if c, err := Load(nil); err != nil || c.MaxUploadMB != 1024 {
+		t.Fatalf("a gigabyte when nothing is said: %+v %v", c, err)
+	}
 	if _, err := Load([]string{"-log-format", "xml"}); err == nil {
 		t.Fatal("bad format accepted")
 	}

@@ -262,7 +262,7 @@ const (
 
 // File uploads (protocol 9.2).
 const (
-	MaxFileSize  = 1 << 30            // bytes; max_file_size
+	MaxFileSize  = 1 << 30            // bytes; max_file_size unless the operator sets another
 	ChunkSize    = 1 << 20            // bytes the server takes per chunk
 	UploadExpiry = 7 * 24 * time.Hour // an upload untouched this long is dropped
 )
@@ -281,7 +281,7 @@ type NameTakenError struct{ Field FieldDef }
 func (e *NameTakenError) Error() string { return "field name taken by " + e.Field.ID }
 
 var (
-	// ErrTooLarge means a file is over MaxFileSize.
+	// ErrTooLarge means a file is over max_file_size.
 	ErrTooLarge = errors.New("file too large")
 	// ErrOffsetMismatch means a chunk does not start where the upload stands;
 	// the current offset comes with it.
@@ -519,7 +519,7 @@ type Store interface {
 	// StartUpload begins, or picks up, actor's upload of a file. exists is
 	// true when the workspace already has the file and nothing is to be sent.
 	// Actor needs edit_rows on some layer; an archived workspace refuses
-	// with store.ErrArchived, a file over MaxFileSize with ErrTooLarge.
+	// with store.ErrArchived.
 	StartUpload(ctx context.Context, workspaceID, actor, sha256 string, size int64, mimeType string) (u Upload, exists bool, err error)
 	// Received records n bytes that actor added at offset and returns the new
 	// offset. An offset other than the current one returns that one and

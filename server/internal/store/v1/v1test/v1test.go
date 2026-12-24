@@ -1739,9 +1739,6 @@ func uploads(t *testing.T, open Opener) {
 			t.Fatalf("upload %+v: %v", bad, err)
 		}
 	}
-	if _, _, err := s.StartUpload(ctx, tm.ws, a, photoSHA, v1.MaxFileSize+1, "video/mp4"); !errors.Is(err, v1.ErrTooLarge) {
-		t.Fatalf("too large: %v", err)
-	}
 	u, exists, err := s.StartUpload(ctx, tm.ws, a, photoSHA, size, "image/jpeg")
 	if err != nil || exists || u.ID == "" || u.Offset != 0 || u.Size != size {
 		t.Fatalf("start: %v %v %+v", err, exists, u)

@@ -74,7 +74,7 @@ func (s *Server) v1Info(w http.ResponseWriter, r *http.Request) {
 	if !s.DisableCreate {
 		caps = append(caps, "create")
 	}
-	writeJSON(w, http.StatusOK, v1InfoResp{1, "geocrew-server", s.Version, caps, v1Limits{s.MaxPushFeatures, v1.MaxPull, v1.MaxFileSize}})
+	writeJSON(w, http.StatusOK, v1InfoResp{1, "geocrew-server", s.Version, caps, v1Limits{s.MaxPushFeatures, v1.MaxPull, s.MaxFileSize}})
 }
 
 type v1WorkspaceJSON struct {

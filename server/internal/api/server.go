@@ -55,6 +55,8 @@ type Server struct {
 	MaxPushFeatures int
 	// MaxPullFeatures bounds one pull page.
 	MaxPullFeatures int
+	// MaxFileSize bounds an attachment of protocol v1, in bytes (max_file_size); v1.MaxFileSize when 0.
+	MaxFileSize int64
 	// DisableCreate rejects new workspaces, e.g. once a team is set up.
 	DisableCreate bool
 	// TrustProxy keys rate limits on X-Forwarded-For (set behind a reverse proxy).
@@ -98,6 +100,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.MaxPullFeatures == 0 {
 		s.MaxPullFeatures = 500
+	}
+	if s.MaxFileSize == 0 {
+		s.MaxFileSize = v1.MaxFileSize
 	}
 	if s.Hub == nil {
 		s.Hub = realtime.NewHub()
