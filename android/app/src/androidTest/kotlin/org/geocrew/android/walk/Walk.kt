@@ -361,6 +361,8 @@ abstract class Walk {
         val node = found!!
         runCatching { node.performScrollTo() }
         settle()
+        // A sheet that does not scroll loses what does not fit, on a phone held sideways or with big letters.
+        until("\"$text\" to be on the screen: it lies off it, and nothing scrolls to it", seconds = 3) { !node.fetchSemanticsNode().boundsInWindow.isEmpty }
         // A dialog moves up as the keyboard comes: a moment for that.
         fun under(): String? {
             val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
