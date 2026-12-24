@@ -32,7 +32,7 @@ class HalfDoneWalk : Walk() {
         open()
         open(sample.project)
         see(R.string.half_title, seconds = 30)
-        see(written)
+        see("$note：$written")
         shot("asked")
         tap(R.string.half_go_on)
         see(written)

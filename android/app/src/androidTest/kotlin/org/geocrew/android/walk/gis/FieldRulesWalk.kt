@@ -69,7 +69,7 @@ class FieldRulesWalk : Walk() {
         type(dip, "95")
         see(message)
         type(name, "D001")
-        see(words(R.string.rule_repeated, "#1"))
+        see(R.string.rule_repeated_other)
         shot("said")
         tap(R.string.save)
         see(counted(R.plurals.rule_warn_title, 2))

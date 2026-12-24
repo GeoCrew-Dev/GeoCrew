@@ -113,6 +113,7 @@ object LayerFilters {
     // What [e], met while running expression [text] on [layer], says of it.
     private fun cannot(layer: String, e: Exception, text: String) =
         if (Calls.wide(text)) BadCondition(layer, "a bracket, a comma, a quotation mark or a sign is a full-width one, which SQL does not know", BadFunction.WIDE)
+        else if (e !is BadFunction && Calls.open(text)) BadCondition(layer, "a bracket is left open", BadFunction.OPEN)
         else BadCondition(layer, if (e is BadFunction) e.message!! else "$layer cannot use this condition: ${e.message}", (e as? BadFunction)?.code ?: AnalysisActions.BAD_CONDITION)
 
     /** Refuses ([BadCondition]) condition [where] of a rule of layer [layer]'s style, where [set] would a filter. */

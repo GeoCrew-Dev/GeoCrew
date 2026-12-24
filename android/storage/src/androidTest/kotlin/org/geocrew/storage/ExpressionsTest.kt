@@ -212,7 +212,7 @@ class ExpressionsTest : AnalysisBench("expressions") {
         for ((filter, code) in listOf(
             "area(5) > 1" to BadFunction.ARGUMENTS, "sqrt(area() > 1" to BadFunction.OPEN, "regex_match(\"样号\", '(') = 1" to BadFunction.PATTERN, "in_area('没有这层') = 1" to BadFunction.LAYER,
             "in_area(\"样号\") = 1" to BadFunction.ARGUMENTS, "date_add(\"日期\", 1, '旬') = ''" to BadFunction.UNIT, "sqrt(\"没有这个字段\") > 1" to AnalysisActions.EXPRESSION_FIELD,
-            "in_area('散点') = 1" to BadFunction.AREAS, "(SELECT 1) = area()" to BadFunction.SELECT, "\"深度\" >" to AnalysisActions.BAD_CONDITION, "arae() > 1" to AnalysisActions.BAD_CONDITION,
+            "in_area('散点') = 1" to BadFunction.AREAS, "(SELECT 1) = area()" to BadFunction.SELECT, "\"深度\" >" to AnalysisActions.BAD_CONDITION, "(\"深度\" > 1" to BadFunction.OPEN, "\"样号\" = '(' >" to AnalysisActions.BAD_CONDITION, "arae() > 1" to AnalysisActions.BAD_CONDITION,
             // As a Chinese keyboard gives them; within a text they are only text.
             "sqrt（\"深度\"） > 2" to BadFunction.WIDE, "power(\"深度\"，2) > 1" to BadFunction.WIDE, "\"深度\" ＞ 2" to BadFunction.WIDE, "“深度” > 2" to BadFunction.WIDE, "\"样号\" = '（1，2）' >" to AnalysisActions.BAD_CONDITION,
             // The latitude first; metres.

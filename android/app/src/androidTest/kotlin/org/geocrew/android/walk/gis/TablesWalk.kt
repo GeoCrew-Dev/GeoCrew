@@ -22,7 +22,7 @@ class TablesWalk : Walk() {
         tap(R.string.files_more, beside = "assays.csv")
         tap(R.string.files_import_to_project)
         tap(sample.project)
-        see(counted(R.plurals.import_rows, 2), seconds = 30)
+        see(words(R.string.files_imported_to, sample.project) + "\n" + counted(R.plurals.import_rows, 2), seconds = 30)
         shot("imported")
         tap(R.string.files_open)
 

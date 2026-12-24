@@ -39,18 +39,23 @@ class Calls private constructor(private val whole: Template, val calls: List<Cal
          * Whether [sql] has, outside any quoted piece, a bracket, a comma, a quotation mark or a sign as a Chinese
          * keyboard gives it, which SQL reads as part of a name.
          */
-        fun wide(sql: String): Boolean {
+        fun wide(sql: String): Boolean = plain(sql).any { it in WIDE }
+
+        /** Whether a bracket of [sql], outside any quoted piece, is left open. */
+        fun open(sql: String): Boolean = plain(sql).fold(0) { depth, c -> if (c == '(') depth + 1 else if (c == ')') depth - 1 else depth } > 0
+
+        // The characters of [sql] outside its quoted pieces.
+        private fun plain(sql: String): Sequence<Char> = sequence {
             var i = 0
             while (i < sql.length) {
                 val c = sql[i]
                 if (c == '\'' || c == '"' || c == '`' || c == '[') {
                     i = quoted(sql, i)
-                    continue
+                } else {
+                    yield(c)
+                    i++
                 }
-                if (c in WIDE) return true
-                i++
             }
-            return false
         }
 
         private const val WIDE = "（），；‘’“”＞＜＝！＋－＊／％｜《》"
