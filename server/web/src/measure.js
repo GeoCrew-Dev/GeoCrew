@@ -60,6 +60,22 @@ export function ringArea(ring) {
   return Math.abs(excess) * R2
 }
 
+// Whether the way round [ring] crosses itself: the area of such a one says nothing. Corners that only touch do not cross.
+export function crosses(ring) {
+  const near = ring[0]?.[0] ?? 0
+  const all = ring.map(([x, y]) => [((((x - near + 540) % 360) + 360) % 360) - 180, y])
+  const p = all.filter((c, i) => { const q = all[(i + 1) % all.length]; return c[0] !== q[0] || c[1] !== q[1] })
+  const side = ([ax, ay], [bx, by], [cx, cy]) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+  for (let i = 0; i < p.length; i++) {
+    const [a, b] = [p[i], p[(i + 1) % p.length]]
+    for (let j = i + 2; j < p.length; j++) {
+      const [c, d] = [p[j], p[(j + 1) % p.length]]
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true
+    }
+  }
+  return false
+}
+
 const round = (n, digits) => Number(n.toFixed(digits))
 // Whole and half things as people say them: { n, unit } with the unit a word's name.
 export function lengthIn(metres) {

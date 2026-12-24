@@ -3,6 +3,7 @@ import { api } from './api.js'
 import { Bars, colourOf, Columns, MOST_COLOURS } from './Charts.jsx'
 import { whyNot } from './Chat.jsx'
 import { LANG, t } from './i18n.js'
+import { mayTake } from './take.js'
 import { columnsOver, csvOf, inOrder, rangeOf, stacked, sumBy, valueKey } from './stats.js'
 
 const RANGES = [['7', 'week'], ['30', 'month30'], ['all', 'allDays']]
@@ -21,7 +22,7 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60e3)
 
 // What the team collected (protocol v1 16), over the map: by day, by person, by layer or by the values of one of a layer's
 // fields, and how far the lines go. [stamp] changes when rows come in. [layers] are those there are, [styles] by id.
-export function Stats({ ws, names, layers, styles, stamp, onClose }) {
+export function Stats({ ws, names, access, layers, styles, stamp, onClose }) {
   const [days, setDays] = useState('7')
   const [layer, setLayer] = useState('')
   const [field, setField] = useState('')
@@ -78,6 +79,8 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
     [...sums].filter(([, s]) => value(s) > 0).sort((a, b) => value(b[1]) - value(a[1])).map(([key, s]) => ({ key, text: text(key), value: value(s), shown: shown(s), title: `${text(key)}: ${shown(s)}` }))
   const more = (n) => t('showAll', { n })
 
+  // By the values of a field, the file has what is in the rows: only for who may take them all (protocol v1 4.9, as 18.3).
+  const barred = byField && mayTake(access, layer) !== 'all'
   const save = () => {
     const head = [t('dayWord'), t('collectedBy'), t('layerWord'), ...(byField ? [fieldName] : []), t('rowsWord'), t('kmWord')]
     const file = csvOf([head, ...cells.map((c) => [c.day, nameOf(c.member), layerName(c.layer), ...(byField ? [c.other || c.value === null ? valueName(valueKey(c)) : typeof c.value === 'number' ? c.value : valueName(valueKey(c))] : []), c.rows, c.metres === undefined ? null : Number((c.metres / 1000).toFixed(4))])])
@@ -92,7 +95,7 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
     <section class="stats" aria-label={t('stats')}>
       <div class="card-head">
         <strong>{t('stats')}</strong>
-        <button class="link" disabled={!cells.length || reversed} onClick={save}>{t('saveCsv')}</button>
+        <button class="link" disabled={!cells.length || reversed || barred} onClick={save}>{t('saveCsv')}</button>
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       <div class="stats-ask">
@@ -124,6 +127,7 @@ export function Stats({ ws, names, layers, styles, stamp, onClose }) {
         )}
       </div>
       {error && <p class="warn" role="alert">{error}</p>}
+      {barred && cells.length > 0 && <p class="muted small">{t('statsNotSaved')}</p>}
       {!got && !error && <p class="muted">{t('loading')}</p>}
       {reversed && <p class="warn" role="alert">{t('daysReversed')}</p>}
       {!reversed && got && cells.length === 0 && <p class="muted">{t('nothingThen')}</p>}

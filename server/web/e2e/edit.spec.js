@@ -116,6 +116,13 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   const first = await at(corners.first())
   await drag(page, first, { x: first.x + 25, y: first.y - 20 })
   const middle = await at(page.locator('.handle.middle').last())
+  // What the mouse did and to what, said when the corner does not come: it has not come twice in CI, never elsewhere.
+  await page.evaluate(({ x, y }) => {
+    const name = (el) => `${el?.tagName}.${el?.className?.baseVal ?? el?.className}`
+    const box = (el) => el && [el.getBoundingClientRect()].map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '))[0]
+    window.seen = [`at ${Math.round(x)},${Math.round(y)} is ${name(document.elementFromPoint(x, y))}; card ${box(document.querySelector('.card'))}; map ${box(document.querySelector('.map'))}; handles ${[...document.querySelectorAll('.handle')].map((h) => `${name(h)} ${box(h)}`).join(', ')}`]
+    for (const e of ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click', 'resize', 'blur']) window.addEventListener(e, (x) => window.seen.push(`${Math.round(performance.now())} ${e} ${x.clientX},${x.clientY} ${name(x.target)}`), true)
+  }, middle)
   // The page is drawn anew while it is held, as it is when something comes in: it comes along all the same.
   await page.mouse.move(middle.x, middle.y)
   await page.mouse.down()
@@ -126,7 +133,9 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await page.mouse.move(middle.x + 10, middle.y + 25, { steps: 4 })
   await page.mouse.up()
   await page.setViewportSize({ width, height })
-  await expect(corners).toHaveCount(was.length + 1)
+  await expect(corners).toHaveCount(was.length + 1).catch(async (e) => {
+    throw new Error(`${e.message}\n${(await page.evaluate(() => window.seen)).join('\n')}`)
+  })
   await expect(page.locator('.handle.on')).toHaveCount(1)
   await button('dropCorner').click()
   await expect(corners).toHaveCount(was.length)
@@ -252,6 +261,26 @@ test('an area drawn anew, one that crosses itself refused, and one row of a tabl
   await button('save').click()
   await expect(page.locator('.last')).toContainText(words('rowMade'))
   expect((await all()).find((r) => r.fields.no?.value === 'YP-99').fields.sent.value).toBe(true)
+})
+
+test('a delete meets a change: the card says whose each was, and who changed it may settle it', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '删和改' })
+  const { leader, li } = team.people
+  const id = team.id('point:11')
+  const layer = team.layers.points.id
+  const { seq } = await rowOf(li, id)
+  await li.push([{ layer, row: id, base_seq: seq, set: { note: '李工补的' } }])
+  // The leader deletes what they last saw before that.
+  await leader.push([{ layer, row: id, base_seq: seq, delete: true }])
+  await signIn(page, li)
+  await page.locator('header .due').click()
+  const box = page.locator('.chat .theirs')
+  await expect(box).toContainText(`${words('conflictDeletedBy')}${leader.nickname}`)
+  await expect(box).toContainText(`${words('conflictChangedBy')}${li.nickname}`)
+  await shot('87a-delete-conflict')
+  await box.getByRole('button', { name: words('conflictLeave') }).click()
+  await expect(page.locator('header .due')).toHaveCount(0)
+  expect((await rowOf(li, id)).fields.note.value).toBe('李工补的')
 })
 
 test('two people change the same thing: the page asks which; one who may only change their own gets no buttons', async ({ page, baseURL, words, shot }) => {

@@ -63,7 +63,7 @@ Click **Table** beside a layer to list its rows under the map; the last two colu
 
 Click **Save as file** at the top right of the table:
 
-- **Save as CSV table**: for Excel or WPS. A layer of points has two more columns, longitude and latitude; lines and areas have no shape in it.
+- **Save as CSV table**: for Excel or WPS. A layer of points has two more columns, longitude and latitude, and a third for the height when any was recorded with one; lines and areas have no shape in it.
 - **Save as GeoJSON**: with the shapes, for QGIS or ArcGIS Pro.
 - What the table shows now is saved; what a search or filter hides is not. With rows chosen, tick **Only the … chosen** to save just those.
 - What you may save is what you may export on the phone (chapter 9, "Team types"): everything in a Shared team; only your own in Collaborative and Individual ones, with how many were left out written below; nothing in a Confidential one. The leader can save everything.
@@ -74,7 +74,7 @@ Click **Save as file** at the top right of the table:
 Click **Tools** at the top. What you measure or work out stays on your page, changes nobody's data, and is gone when you close it.
 
 - **Distance**: click along the way and double-click to finish. You see the whole length, and how long the last leg is and which way it goes.
-- **Area**: click round the edge; from the third corner on there is an area and a length all round.
+- **Area**: click the corners in order round the edge; from the third on there is an area and a length all round. When the edges cross there is no area: click **Undo last point** and go on in order.
 - **Buffer**: choose a layer to start from (or choose some features first, on the map or in a table), write how many metres, and click **Work it out**. The map shows how far that reaches; below are the features of other layers it touches. **Choose and show** selects them in the table and on the map, and from there they can be saved as a file. It cannot be kept as a layer; for that, use the analysis on the phone.
 - **Heat map**: choose a layer of points to see where they are close together, or a number field to see where it is large. Drag **Each point reaches** to make it coarser or finer. It is for a rough look only: places nobody sampled get a colour too, so do not read it as a map of grades.
 - **Print**: choose A4 or A3, landscape or portrait, a scale and a title. The sheet has the map, a legend, a north arrow, the scale and the longitude and latitude at its corners, and no base map.
@@ -93,7 +93,7 @@ What you may change is up to the leader, as on the phone (chapter 9); without th
 - **Delete**: click **Delete** on the card, then once more.
 - **Undo**: after each change a strip says **Saved**; **Undo** takes it back. Only the last change can be undone, and a field someone else has changed since stays as it is: the strip says which.
 
-**Two people changing the same row**: if they changed different fields, both stay. If it was the same field, the later one counts, and the card shows what each wrote for you to choose **Keep current** or **Use the other change**; the yellow strip at the top lists them all. The leader, or one of the two, can choose.
+**Two people changing the same row**: if they changed different fields, both stay. If it was the same field, the later one counts, and the card shows what each wrote for you to choose **Keep current** or **Use the other change**; the yellow strip at the top lists them all. When one person deleted a row while another changed it, the row stays for now, with who did which, and you choose **Fine, leave it** or **Delete it anyway**. The leader, or one of the two, can choose.
 
 Photos and JSON fields cannot be changed on the web page yet.
 
@@ -142,7 +142,7 @@ Click **Statistics** at the top right to count what the team collected: rows by 
 - Choose the time at the top: **Last 7 days**, **Last 30 days**, **All time**, or **Choose days**. Over a long time there is one column a week, or a month.
 - Choose a layer, then a field to divide it by, to see how many rows there are of each rock or each kind.
 - Point at a column to see who collected how many that day; or click the chart and use ← →.
-- **Save as CSV** saves what is shown: each line is one person's rows and kilometres on one layer on one day, for Excel or any spreadsheet. A text that begins with `=`, `+`, `-` or `@` gets a `'` before it, so that it is not taken for a formula.
+- **Save as CSV** saves what is shown: each line is one person's rows and kilometres on one layer on one day, for Excel or any spreadsheet. A text that begins with `=`, `+`, `-` or `@` gets a `'` before it, so that it is not taken for a formula. Divided by a field, it can be saved only by someone who may take all of that layer away.
 - Kilometres are level distances, without going up or down. If the page says that the server does not know the coordinate system of some lines, those are not in them.
 
 While the page is open, new rows are counted in about every half minute.
@@ -233,7 +233,8 @@ Phones that are online follow at once. When two people change the same role, the
 **Devices**: click **Devices** under someone to see the phones and computers signed in as them, and when each last connected. You can see your own, and those of people you manage.
 
 - **Sign out**: that device loses the team at once, and what it has not sent can no longer come. For a lost phone, do this first.
-- **Make a phone change code**: for yourself, or by the leader for anyone. A new phone that joins with it is the same person, and what they collected is still theirs (chapter 9). It works for 10 minutes, once.
+- **Make a phone change code**: for yourself, or by the leader for anyone. A new phone that joins with it is the same person, and what they collected is still theirs (chapter 9). It works for 10 minutes, once; when it has been used or has run out, it says so here.
+- When another device signs in as you, or a phone change code is made for you, a yellow strip says so at the top of an open page. If it was not you, click **Not me, sign it out**.
 
 **Layer access**: every layer goes by the roles unless it is told otherwise. Click **Open** beside a layer, then **Change** beside **Everyone** or a role.
 

@@ -17,6 +17,7 @@ import { LicensesButton } from './Licenses.jsx'
 import { FRESH_MS, MapView, MINE } from './MapView.jsx'
 import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { among, cellText, daysOf, filtering, timeText } from './rows.js'
+import { OwnNews } from './Devices.jsx'
 import { dropFiles } from './files.js'
 import { projection } from './crs.js'
 import { blank, inserted, moved, shapeOf } from './shape.js'
@@ -111,6 +112,9 @@ export function Console({ session, onSignedOut }) {
   const [printing, setPrinting] = useState(null)
   // Counts the changes to members and roles.
   const [people, setPeople] = useState(0)
+  // Devices that signed in as this member, and codes made for them, as OwnNews says them; and the last device known of.
+  const [ownNews, setOwnNews] = useState([])
+  const newest = useRef(undefined)
   const [mayCount, setMayCount] = useState(false)
   const [channel, setChannel] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -179,6 +183,13 @@ export function Console({ session, onSignedOut }) {
     api('GET', '/api/v1/info').then(({ data }) => setMayCount(!!data.capabilities?.includes('stats'))).catch(() => {})
     members(ws).then(setNames).catch(() => {})
     update(false)
+    const tell = (news) => setOwnNews((all) => [...all.filter((x) => x.key !== news.key), news])
+    const deviceCame = (device) => {
+      newest.current = device.id
+      // Whoever has the list of devices open sees it there.
+      setPeople((n) => n + 1)
+      tell({ key: device.id, device })
+    }
     const stop = follow(ws, (m) => {
       live.current(m)
       switch (m.type) {
@@ -187,6 +198,9 @@ export function Console({ session, onSignedOut }) {
           break
         case 'hello':
           setLost(null)
+          // One that came while the line was gone; the first word only says how things are.
+          if (newest.current !== undefined && m.last_device && m.last_device.id !== newest.current) deviceCame(m.last_device)
+          newest.current = m.last_device?.id ?? newest.current ?? null
           setOnline(m.online || [])
           setPositions(Object.fromEntries((m.positions || []).filter((p) => p.member !== m.member).map((p) => [p.member, p])))
           update(true)
@@ -199,6 +213,12 @@ export function Console({ session, onSignedOut }) {
           // so the console reads everything anew.
           stale++
           update(false)
+          break
+        case 'device_added':
+          deviceCame(m.device)
+          break
+        case 'transfer_code':
+          tell({ key: 'code', by: m.by, until: m.expires_at })
           break
         case 'members_changed':
           members(ws).then(setNames).catch(() => {})
@@ -479,6 +499,7 @@ export function Console({ session, onSignedOut }) {
           <button class="open-admin" aria-expanded={managing} onClick={() => { uncover(); setManaging(!managing) }}>{t('manage')}</button>
           <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
         </Doors>
+        {ownNews.map((n) => <OwnNews key={n.key} news={n} base={`/api/v1/workspaces/${ws}`} me={session.member} names={names} onClose={() => setOwnNews(ownNews.filter((x) => x !== n))} />)}
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
       <aside aria-label={t('layersAndMembers')}>
@@ -571,7 +592,7 @@ export function Console({ session, onSignedOut }) {
         onPlaced={drawing ? () => setGiving((g) => {
           const geometry = sketched(g.kind, g.points)
           return geometry ? { ...g, geometry, step: 'what' } : g
-        }) : measuring ? () => setTool((x) => (x.points.length > 1 ? { ...x, done: true } : x)) : null}
+        }) : measuring ? () => setTool((x) => (x.points.length > (x.kind === 'measureArea' ? 2 : 1) ? { ...x, done: true } : x)) : null}
         reach={tool?.kind === 'reach' ? tool.shown : null}
         heated={tool?.kind === 'heat' ? tool.shown : null}
         shaping={editing?.mode === 'shape' ? editing : null}
@@ -636,7 +657,7 @@ export function Console({ session, onSignedOut }) {
           onClose={() => setTable(null)}
         />
       )}
-      {counting && <Stats ws={ws} names={names} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
+      {counting && <Stats ws={ws} names={names} access={edits.access} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
       {walling && <Photos ws={ws} team={team.current} version={version} layers={shown} names={names} nameOf={(p) => refName({ kind: 'feature', layer: p.layer, row: p.row })} onGo={(p) => goToRef({ kind: 'feature', layer: p.layer, row: p.row })} onClose={() => setWalling(false)} />}
       {managing && <Admin ws={ws} me={session.member} access={edits.access} names={names} layers={shown} workspace={workspace} stamp={people} onClose={() => setManaging(false)} />}
       {alarm && (alarm.call.kind === 'help' ? (

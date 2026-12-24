@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { crsName, drawable, placeOf } from './places.js'
+import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { fileName, geoJsonOf, mayTake, saveAs, tableOf, taken } from './take.js'
 import { t } from './i18n.js'
 import { arranged, asks, cellText, columnsOf, sortedBy, timeText, valuesOf, widthsOf } from './rows.js'
@@ -260,7 +260,7 @@ function Save({ layer, access, me, names, rows, narrowed, picks, onClose }) {
   const level = mayTake(access, layer.id)
   const asked = only && some.length ? some : rows
   const mine = taken(access, layer.id, asked, me)
-  const words = { owner: t('collectedBy'), made: t('collectedAt'), lon: t('longitude'), lat: t('latitude'), yes: t('yes'), no: t('no') }
+  const words = { owner: t('collectedBy'), made: t('collectedAt'), lon: t('longitude'), lat: t('latitude'), height: t('height'), yes: t('yes'), no: t('no') }
   if (level === 'none') return <div class="saving"><p class="warn small">{t(access?.permissions?.export_data ? 'takeNoneKept' : 'takeNone')}</p><button class="link" onClick={onClose}>{t('close')}</button></div>
   const save = (kind) => {
     const how = { placeOf, words, names, timeText }
@@ -268,13 +268,15 @@ function Save({ layer, access, me, names, rows, narrowed, picks, onClose }) {
     else saveAs(geoJsonOf(layer, mine, how), 'application/geo+json', fileName(layer.name, 'geojson'))
   }
   const map = drawable(layer)
+  const lost = offEarth(layer, mine)
   return (
     <div class="saving">
       {some.length > 0 && some.length < rows.length && <label class="check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.currentTarget.checked)} />{t('onlyChosen', { n: some.length })}</label>}
       <button disabled={!mine.length} onClick={() => save('csv')}>{t('saveAsCsv')}</button>
       <button disabled={!mine.length || !map} onClick={() => save('geojson')}>{t('saveAsGeoJson')}</button>
       <button class="link" onClick={onClose}>{t('close')}</button>
-      <p class="muted small">{t('willSave', { n: mine.length })}{narrowed && !only ? ` ${t('savesShown')}` : ''} {layer.geometry === 'None' ? '' : map ? t('geoJsonIs') : t('geoJsonNot', { crs: crsName(layer.crs) })}</p>
+      <p class="muted small">{t('willSave', { n: mine.length })}{narrowed && !only ? ` ${t('savesShown')}` : ''} {layer.geometry === 'None' ? '' : /^Point$/.test(layer.geometry) ? '' : `${t('csvNoShapes')} `}{layer.geometry === 'None' ? '' : map ? t('geoJsonIs') : t('geoJsonNot', { crs: crsName(layer.crs) })}</p>
+      {lost > 0 && <p class="warn small">{t('savedLost', { n: lost })}</p>}
       {mine.length < asked.length && <p class="warn small">{t('takeOwn', { n: asked.length - mine.length })}</p>}
     </div>
   )

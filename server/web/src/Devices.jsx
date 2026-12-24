@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
 import { when, whyNot } from './Chat.jsx'
 import { t } from './i18n.js'
@@ -12,14 +12,42 @@ export function Devices({ base, m, team, stamp }) {
   const [sure, setSure] = useState(null)
   const [code, setCode] = useState(null)
   const { busy, error, run } = useRun()
-  const load = () => api('GET', `${base}/members/${m.id}/devices`).then(({ data }) => { setList(data ?? []); setFailed('') }, (e) => setFailed(whyNot(e)))
+  // Those that were there when the code was made: one that is not among them came by it. What became of the code: 'over', or
+  // that device.
+  const had = useRef(null)
+  const [end, setEnd] = useState(null)
+  const load = () => api('GET', `${base}/members/${m.id}/devices`).then(({ data }) => {
+    setList(data ?? [])
+    setFailed('')
+    const came = had.current && data?.find((d) => !had.current.has(d.id))
+    if (!came) return
+    had.current = null
+    setEnd(came)
+  }, (e) => setFailed(whyNot(e)))
   useEffect(() => void load(), [base, m.id, stamp])
+  // Only the member's own devices are told when a code is used: whoever made it for them looks now and then.
+  useEffect(() => {
+    if (!code || end) return
+    const timer = setInterval(() => {
+      if (Date.now() < Date.parse(code.expires_at)) return load()
+      had.current = null
+      setEnd('over')
+    }, 5e3)
+    return () => clearInterval(timer)
+  }, [code, end])
   const signOut = (d) => run(async () => {
     await api('DELETE', `${base}/devices/${d.id}`)
     setSure(null)
     await load()
   })
-  const issue = () => run(async () => setCode((await api('POST', `${base}/members/${m.id}/transfer-code`)).data))
+  const issue = () => run(async () => {
+    const now = (await api('GET', `${base}/members/${m.id}/devices`)).data ?? []
+    const made = (await api('POST', `${base}/members/${m.id}/transfer-code`)).data
+    setList(now)
+    had.current = new Set(now.map((d) => d.id))
+    setEnd(null)
+    setCode(made)
+  })
   const mine = m.id === team.me
   return (
     <div class="devices">
@@ -38,8 +66,9 @@ export function Devices({ base, m, team, stamp }) {
           </li>
         ))}
       </ul>
-      {(mine || team.me === team.leader) && !code && <button class="link" disabled={busy} onClick={issue}>{t('makeTransfer')}</button>}
-      {code && (
+      {(mine || team.me === team.leader) && (!code || end) && <button class="link" disabled={busy} onClick={issue}>{t(end ? 'transferAgain' : 'makeTransfer')}</button>}
+      {end && <p class="small" role="status">{end === 'over' ? t('transferOver') : t('transferUsed', { device: end.device || t('unnamedDevice') })}</p>}
+      {code && !end && (
         <div class="theirs plain">
           <p class="code">{code.code.match(/.{1,4}/g).join('-')}</p>
           <p class="small">{t('transferUntil', { at: when(code.expires_at) })}</p>
@@ -48,6 +77,22 @@ export function Devices({ base, m, team, stamp }) {
         </div>
       )}
       <Wrong>{error}</Wrong>
+    </div>
+  )
+}
+
+// What happened to one's own name while the page was open (protocol v1 10.2): [news] is { device }, one that signed in as
+// this member, or { by, until }, a phone change code made for them. It stays until it is answered.
+export function OwnNews({ news, base, me, names, onClose }) {
+  const { busy, error, run } = useRun()
+  const [out, setOut] = useState(false)
+  const said = out ? t('deviceOut') : news.device ? t('deviceAdded', { device: news.device.device || t('unnamedDevice') })
+    : t(news.by === me ? 'codeMadeOwn' : 'codeMadeLeader', { name: names[news.by] ?? t('leader'), at: when(news.until) })
+  return (
+    <div class="news" role="alert">
+      <span>{error || said}</span>
+      {news.device && !out && <button class="link" disabled={busy} onClick={() => run(async () => { await api('DELETE', `${base}/devices/${news.device.id}`); setOut(true) })}>{t('deviceNotMine')}</button>}
+      <button class="link" onClick={onClose}>{t(news.device && !out ? 'deviceMine' : 'close')}</button>
     </div>
   )
 }

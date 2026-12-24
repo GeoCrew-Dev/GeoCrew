@@ -1811,3 +1811,24 @@ button.danger {
   color: var(--accent);
   pointer-events: none;
 }
+/* What happened to one's own name: across the page, under the rest of its head, until it is answered. */
+.console header:has(.news) {
+  flex-wrap: wrap;
+}
+.news {
+  order: 10;
+  flex: 1 1 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f9ab00;
+  color: #1a1c1e;
+}
+.news button.link {
+  color: inherit;
+  font-weight: 700;
+}

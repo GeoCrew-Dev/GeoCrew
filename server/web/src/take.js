@@ -27,6 +27,14 @@ export function namesOf(fields, more) {
 
 const time = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null)
 
+// A row's place in degrees with the heights it was collected with, which the map leaves out.
+function risen(layer, row, placeOf) {
+  const place = placeOf(layer, row)
+  const lift = (to, from) => (typeof to[0] === 'number' ? (Number.isFinite(from?.[2]) ? [to[0], to[1], from[2]] : to) : to.map((c, i) => lift(c, from?.[i])))
+  const turn = (g, from) => (g.geometries ? { ...g, geometries: g.geometries.map((x, i) => turn(x, from?.geometries?.[i])) } : { ...g, coordinates: lift(g.coordinates, from?.coordinates) })
+  return place && turn(place, row.fields.geom)
+}
+
 // Rows as GeoJSON (RFC 7946: longitude and latitude, outlines against the clock), a value of each field under its name.
 // [placeOf] gives a row's geometry in degrees, [words] the names of who collected it and when, [names] the members.
 export function geoJsonOf(layer, rows, { placeOf, words, names }) {
@@ -37,7 +45,7 @@ export function geoJsonOf(layer, rows, { placeOf, words, names }) {
     features: rows.map((r) => ({
       type: 'Feature',
       id: r.id,
-      geometry: rightHanded(placeOf(layer, r)),
+      geometry: rightHanded(risen(layer, r, placeOf)),
       properties: { ...Object.fromEntries(layer.fields.map((f) => [called[f.id], r.fields[f.id] ?? null])), [words.owner]: names[r.owner] ?? null, [words.made]: time(r.made) },
     })),
   })
@@ -53,17 +61,19 @@ function rightHanded(g) {
 // Counted from a corner, as the products are large and their differences small.
 const area = (ring) => ring.reduce((sum, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; const [a, b] = ring[0]; return sum + (x - a) * (v - b) - (u - a) * (y - b) }, 0)
 
-// Rows as a table for a spreadsheet: every field, who and when, and for points their longitude and latitude.
+// Rows as a table for a spreadsheet: every field, who and when, and for points their longitude and latitude,
+// and height when any has one.
 export function tableOf(layer, rows, { placeOf, words, names, timeText }) {
   const points = /^Point$/.test(layer.geometry)
-  const more = [words.owner, words.made, ...(points ? [words.lon, words.lat] : [])]
+  const high = points && rows.some((r) => risen(layer, r, placeOf)?.coordinates.length > 2)
+  const more = [words.owner, words.made, ...(points ? [words.lon, words.lat] : []), ...(high ? [words.height] : [])]
   const called = namesOf(layer.fields, more)
   const cell = (f, v) => (v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? words.yes : words.no) : f.type === 'datetime' && !Number.isNaN(Date.parse(v)) ? timeText(Date.parse(v)) : v)
   return csvOf([
     [...layer.fields.map((f) => called[f.id]), ...more],
     ...rows.map((r) => {
-      const at = points ? placeOf(layer, r)?.coordinates : null
-      return [...layer.fields.map((f) => cell(f, r.fields[f.id])), names[r.owner] ?? null, timeText(r.made), ...(points ? [at?.[0] ?? null, at?.[1] ?? null] : [])]
+      const at = points ? risen(layer, r, placeOf)?.coordinates : null
+      return [...layer.fields.map((f) => cell(f, r.fields[f.id])), names[r.owner] ?? null, timeText(r.made), ...(points ? [at?.[0] ?? null, at?.[1] ?? null] : []), ...(high ? [at?.[2] ?? null] : [])]
     }),
   ])
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { t } from './i18n.js'
-import { areaIn, lengthIn, pathLength, ringArea, wayTo } from './measure.js'
+import { areaIn, crosses, lengthIn, pathLength, ringArea, wayTo } from './measure.js'
 import { MOST, within } from './near.js'
 import { HEAT } from './overlays.js'
 import { drawable, placeOf } from './places.js'
@@ -37,13 +37,15 @@ export function Tools({ tool, onTool, layers, rows, picks, team, onFound, onPrin
 function Measure({ tool, onTool }) {
   const { points, kind, done } = tool
   const area = kind === 'measureArea'
+  const crossed = area && points.length > 3 && crosses(points)
   const last = points.length > 1 ? wayTo(points.at(-2), points.at(-1)) : null
   return (
     <>
       {!done && <p class="muted small">{t(area ? 'pickArea' : 'pickLine')} {t('measureEnd')}</p>}
       <div aria-live="polite">
         {!area && points.length > 1 && <p class="measured"><b>{said(lengthIn(pathLength(points)))}</b></p>}
-        {area && points.length > 2 && <p class="measured">{areaIn(ringArea(points)).map((a, i) => (i ? <span class="muted"> {said(a)}</span> : <b>{said(a)}</b>))}</p>}
+        {crossed && <p class="warn">{t('areaCrossed')}</p>}
+        {area && points.length > 2 && !crossed && <p class="measured">{areaIn(ringArea(points)).map((a, i) => (i ? <span class="muted"> {said(a)}</span> : <b>{said(a)}</b>))}</p>}
         {area && points.length > 2 && <p class="muted">{t('allRound', { length: said(lengthIn(pathLength([...points, points[0]]))) })}</p>}
         {last && <p class="muted">{t('lastLeg', { length: said(lengthIn(last.metres)), way: t(COMPASS[Math.round(last.bearing / 45) % 8]), degrees: Math.round(last.bearing) % 360 })}</p>}
       </div>
