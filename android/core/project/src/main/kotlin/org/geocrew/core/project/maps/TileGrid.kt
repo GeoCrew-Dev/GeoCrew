@@ -1,5 +1,7 @@
 package org.geocrew.core.project.maps
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -24,6 +26,14 @@ import kotlinx.serialization.json.put
 data class TileGrid(val crs: MapCrs, val levels: List<Level>) {
     /** One level: the service's name for it, how many units of the system a pixel is, its top left corner, and how many tiles of what size it has. */
     data class Level(val id: String, val pixel: Double, val left: Double, val top: Double, val width: Int, val height: Int, val columns: Int, val rows: Int)
+
+    /** The address among [tiles] ({z}, {x} and {y}, or {bbox-epsg-3857}) of this level's tile in [column] and [row]; [fromSouth]: rows are counted from there. */
+    fun address(level: Level, tiles: List<String>, column: Int, row: Int, fromSouth: Boolean): String = tiles[(column + row) % tiles.size]
+        .replace("{z}", level.id).replace("{x}", column.toString()).replace("{y}", (if (fromSouth) level.rows - 1 - row else row).toString())
+        .replace("{bbox-epsg-3857}", listOf(column, row + 1, column + 1, row).withIndex().joinToString(",") { (i, n) ->
+            val at = if (i % 2 == 0) level.left + n * level.width * level.pixel else level.top - n * level.height * level.pixel
+            BigDecimal(at).setScale(6, RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString()
+        })
 
     /** Tiles of [level] from column [left] to [right] and row [top] to [bottom], all inclusive. */
     data class Block(val level: Level, val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -71,6 +81,12 @@ data class TileGrid(val crs: MapCrs, val levels: List<Level>) {
         const val MOST_TILES = 16
 
         private const val MOST_LEVELS = 60
+
+        /** The map's own grid at [zoom], its tiles [size] pixels a side. */
+        fun world(zoom: Int, size: Int): TileGrid {
+            val half = PI * MapCrs.RADIUS
+            return TileGrid(MapCrs.MERCATOR, listOf(Level(zoom.toString(), 2 * half / size / (1L shl zoom), -half, half, size, size, 1 shl zoom, 1 shl zoom)))
+        }
 
         /** The pixel size of Web Mercator's zoom 0, in metres. */
         const val WORLD_PIXEL = 2 * PI * MapCrs.RADIUS / 256

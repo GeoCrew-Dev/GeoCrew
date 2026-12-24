@@ -52,6 +52,8 @@ data class MapSource(
     val table: String? = null,
     /** What the probe made of a raster (GeoTIFF): how it is drawn depends on its bands. */
     val raster: JsonObject? = null,
+    /** Whether what it shows is where GCJ-02 has it, some hundred metres off ([Gcj02]), as the user said: what is drawn over it goes with it. */
+    val shifted: Boolean = false,
 ) {
     /** Whether this app makes the map's tiles from what the service gives, rather than showing its tiles as they are. */
     val made: Boolean get() = grid != null || crs != null
@@ -108,6 +110,7 @@ data class MapSource(
         file?.let { put("file", it) }
         table?.let { put("table", it) }
         raster?.let { put("raster", it) }
+        if (shifted) put("gcj02", true)
     }
 
     /** What may be wrong with an address: one thing at a time, the one to put right first. */
@@ -197,6 +200,7 @@ data class MapSource(
                 file = file,
                 table = text("table"),
                 raster = o["raster"] as? JsonObject,
+                shifted = text("gcj02") == "true",
             )
         }
 

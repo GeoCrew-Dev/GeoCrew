@@ -5,11 +5,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.doubleOrNull
 
 /**
  * GCJ-02, the shifted coordinates Chinese providers draw their maps in (ADR
@@ -49,26 +44,91 @@ object Gcj02 {
         return x to y
     }
 
-    /** [geoJson], a geometry, a feature or a collection of them, with every position [moved]; all else in it as it is. */
-    fun moved(geoJson: JsonObject, moved: (Double, Double) -> Pair<Double, Double>): JsonObject = JsonObject(
-        geoJson.mapValues { (key, value) ->
-            when {
-                key == "coordinates" -> positions(value, moved)
-                value is JsonObject && key == "geometry" -> moved(value, moved)
-                value is JsonArray && (key == "features" || key == "geometries") -> JsonArray(value.map { if (it is JsonObject) moved(it, moved) else it })
-                else -> value
+    /**
+     * The GeoJSON [text] with every position [moved]; all else in it as it is. Written over as it is read, without taking it
+     * apart first: a layer of contours is tens of megabytes of it.
+     */
+    fun moved(text: String, moved: (Double, Double) -> Pair<Double, Double> = ::shown): String {
+        val out = StringBuilder(text.length + text.length / 8)
+        var i = 0
+        // Of each object or array open: whether it is one of a feature's properties, or in one.
+        val own = ArrayList<Boolean>()
+        var key: String? = null
+        while (i < text.length) {
+            when (val c = text[i]) {
+                '"' -> {
+                    val end = quoted(text, i)
+                    key = text.substring(i + 1, end - 1)
+                    out.append(text, i, end)
+                    i = end
+                }
+                '{', '[' -> {
+                    val properties = own.lastOrNull() == true || key == "properties"
+                    if (c == '[' && key == "coordinates" && !properties) {
+                        i = positions(text, i, out, moved)
+                    } else {
+                        own += properties
+                        out.append(c)
+                        i++
+                    }
+                    key = null
+                }
+                else -> {
+                    if (c == '}' || c == ']') own.removeLastOrNull()
+                    if (c == ',' || c == '}' || c == ']') key = null
+                    out.append(c)
+                    i++
+                }
             }
-        },
-    )
+        }
+        return out.toString()
+    }
 
-    private fun positions(value: JsonElement, moved: (Double, Double) -> Pair<Double, Double>): JsonElement {
-        if (value !is JsonArray) return value
-        if (value.firstOrNull() !is JsonPrimitive) return JsonArray(value.map { positions(it, moved) })
-        val x = (value[0] as JsonPrimitive).doubleOrNull ?: return value
-        val y = (value.getOrNull(1) as? JsonPrimitive)?.doubleOrNull ?: return value
-        val (east, north) = moved(x, y)
-        // The height, if any, stays.
-        return JsonArray(listOf(JsonPrimitive(east), JsonPrimitive(north)) + value.drop(2))
+    // Where the text in quotes that begins at [from] ends: behind its last quote.
+    private fun quoted(text: String, from: Int): Int {
+        var i = from + 1
+        while (i < text.length && text[i] != '"') i += if (text[i] == '\\') 2 else 1
+        return minOf(i + 1, text.length)
+    }
+
+    // Writes the coordinates that begin at [from] into [out], moved; where they end.
+    private fun positions(text: String, from: Int, out: StringBuilder, moved: (Double, Double) -> Pair<Double, Double>): Int {
+        var depth = 0
+        var i = from
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '-' || c.isDigit()) {
+                // The two first numbers in a pair of brackets are a position; the height, if any, stays.
+                val first = number(text, i)
+                var next = first
+                while (next < text.length && (text[next] == ',' || text[next].isWhitespace())) next++
+                val second = number(text, next)
+                val x = text.substring(i, first).toDoubleOrNull()
+                val y = if (second > next) text.substring(next, second).toDoubleOrNull() else null
+                if (x != null && y != null) {
+                    val (east, north) = moved(x, y)
+                    out.append(east).append(',').append(north)
+                    i = second
+                } else {
+                    out.append(text, i, first)
+                    i = first
+                }
+                while (i < text.length && text[i] != ']') out.append(text[i++])
+                continue
+            }
+            out.append(c)
+            i++
+            if (c == '[') depth++
+            if (c == ']' && --depth == 0) break
+        }
+        return i
+    }
+
+    // Where the number that begins at [from] ends; [from] when there is none.
+    private fun number(text: String, from: Int): Int {
+        var i = from
+        while (i < text.length && (text[i].isDigit() || text[i] in "+-.eE")) i++
+        return i
     }
 
     private const val AXIS = 6_378_245.0
