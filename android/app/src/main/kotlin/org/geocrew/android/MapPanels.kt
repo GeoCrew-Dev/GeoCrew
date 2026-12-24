@@ -70,7 +70,7 @@ internal fun Credit(text: String, modifier: Modifier = Modifier) {
 internal fun MapCredits(credit: List<MapCredit>, byMapTiler: Boolean, modifier: Modifier = Modifier) {
     if (credit.isEmpty()) return
     val context = LocalContext.current
-    FlowRow(modifier.widthIn(max = 320.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
         if (byMapTiler) MapTilerLogo(Modifier.size(width = 67.dp, height = 20.dp))
         for (one in credit) Credit(one.text, one.link?.let { link -> Modifier.clickable { openPage(context, link) } } ?: Modifier)
     }

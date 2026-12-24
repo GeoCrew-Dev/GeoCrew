@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -592,7 +594,10 @@ fun MapScreen(
             // The toolbar's tools stand in columns from the right edge: as many to a column as fit between the
             // title and the bottom buttons (few in landscape), so none is hidden.
             val toolbar = graph.settings.toolbar
-            val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
+            // The credit has the line under the buttons; in large letters, or with several basemaps, it takes more, and they go up by that.
+            var creditHeight by remember { mutableIntStateOf(0) }
+            val lift = if (credit.isEmpty()) 0.dp else (with(LocalDensity.current) { creditHeight.toDp() } + CREDIT_BOTTOM - BOTTOM_MARGIN).coerceAtLeast(0.dp)
+            val perColumn = ((maxHeight - TOOLBAR_TOP - TOOLBAR_BOTTOM - lift + TOOL_GAP) / (TOOL_SIZE + TOOL_GAP)).toInt().coerceAtLeast(1)
             // At most two columns: the toolbar holds the user's everyday tools; the menu holds them all.
             val toolColumns = toolbar.chunked(perColumn).take(2)
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp)) {
@@ -620,12 +625,12 @@ fun MapScreen(
                 }
             }
 
-            Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.fillMaxSize().padding(top = TOOLBAR_TOP, bottom = TOOLBAR_BOTTOM + lift, end = 12.dp), contentAlignment = Alignment.CenterEnd) {
                 MapToolbar(toolColumns, stateOf, ::runTool)
             }
 
             MapBottomButtons(
-                adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter),
+                adding, draw, opened = data.id != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift),
                 onPlace = { adds.place() },
                 onAddVertex = {
                     scope.launch {
@@ -638,8 +643,8 @@ fun MapScreen(
                 onAdd = adds::requestPlace,
                 onAi = { open.ai = true },
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
-            MapCredits(credit, byMapTiler, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 2.dp))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp + lift))
+            MapCredits(credit, byMapTiler, Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp).padding(bottom = CREDIT_BOTTOM).onSizeChanged { creditHeight = it.height })
         }
     }
 
@@ -695,6 +700,10 @@ private val NONE = JsonObject(emptyMap())
 // The toolbar's place: below the title row, above the bottom buttons.
 private val TOOLBAR_TOP = 76.dp
 private val TOOLBAR_BOTTOM = 100.dp
+
+// The credit's place: at the very bottom, in the margin the bottom buttons leave (MapBottomButtons).
+private val CREDIT_BOTTOM = 2.dp
+private val BOTTOM_MARGIN = 16.dp
 
 // How long leaving waits for the map's picture.
 private const val THUMBNAIL_WAIT_MS = 2_000L
