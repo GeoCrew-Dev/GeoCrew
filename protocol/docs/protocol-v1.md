@@ -1041,10 +1041,11 @@ GET /api/v1/workspaces/{ws}/ws
 ### 15.1 审核记录
 
 ```json
-{ "layer": "4f0e…", "row": "8d3c…", "seq": 12, "state": "returned",
+{ "layer": "4f0e…", "row": "8d3c…", "owner": "m2", "seq": 12, "state": "returned",
   "verdict": { "state": "returned", "note": "缺产状，补量一个", "by": "m1", "at": "2026-12-24T03:00:00Z" } }
 ```
 
+- `owner` 是采这一行的成员（8.2）：手机没打开工程、手上没有这一行时，也认得出退回的是不是自己采的。
 - `state` 是现在的状态：`pending` 待审、`passed` 通过、`returned` 退回。
 - `verdict` 是最近一次审的结果：谁、什么时候、标成什么、写了什么。改过以后 `state` 变回 `pending`，`verdict` 留着，再审的人看得到上次为什么退回；从来没审过、或者审的人自己收回了，是 `null`。
 - `seq` 是服务端给的序号，整个工作区的审核记录共用一个递增序号，状态一变就换成新的。

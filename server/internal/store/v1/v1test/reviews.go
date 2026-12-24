@@ -108,7 +108,7 @@ func reviews(t *testing.T, open Opener) {
 		return done, strings.Join(why, ",")
 	}
 	done, why := mark(v1.ReviewReturned, " 缺产状 ", seq(), ofA, uuid(50))
-	if len(done) != 1 || why != "unknown_row" || done[0].Row != ofA || done[0].State != v1.ReviewReturned || done[0].Verdict.Note != "缺产状" || done[0].Verdict.By != l || !done[0].Verdict.At.Equal(c.at) {
+	if len(done) != 1 || why != "unknown_row" || done[0].Row != ofA || done[0].State != v1.ReviewReturned || done[0].Verdict.Note != "缺产状" || done[0].Verdict.By != l || done[0].Owner != a || !done[0].Verdict.At.Equal(c.at) {
 		t.Fatalf("return: %+v %s", done, why)
 	}
 	_, refused, err := s.Review(ctx, ws, l, v1.ReviewInput{State: v1.ReviewPassed, BaseSeq: seq(), Rows: []v1.ReviewRow{{Layer: layerB, Row: elsewhere}, {Layer: layerB, Row: ofB}}})
@@ -140,7 +140,7 @@ func reviews(t *testing.T, open Opener) {
 		}
 		return "none"
 	}
-	if p := page(a, 0); len(p.Layers) != 1 || len(p.Reviews) != 1 || p.Reviews[0].Verdict.Note != "缺产状" || p.More || page(a, p.Seq).Reviews == nil || len(page(a, p.Seq).Reviews) != 0 {
+	if p := page(a, 0); len(p.Layers) != 1 || len(p.Reviews) != 1 || p.Reviews[0].Owner != a || p.Reviews[0].Verdict.Note != "缺产状" || p.More || page(a, p.Seq).Reviews == nil || len(page(a, p.Seq).Reviews) != 0 {
 		t.Fatalf("a reads: %+v", p)
 	}
 

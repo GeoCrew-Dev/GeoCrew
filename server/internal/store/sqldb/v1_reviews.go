@@ -174,6 +174,7 @@ func (v *V1) Review(ctx context.Context, workspaceID, actor string, in v1.Review
 		if err != nil {
 			return nil, nil, err
 		}
+		review.Owner = row.Owner
 		done = append(done, review)
 	}
 	return done, refused, tx.Commit()
@@ -286,6 +287,7 @@ func (v *V1) Reviews(ctx context.Context, workspaceID, actor string, after int64
 	for n := 0; rows.Next(); n++ {
 		var owner string
 		r, err := scanReview(rows, &owner)
+		r.Owner = owner
 		if err != nil {
 			return page, err
 		}

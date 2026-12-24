@@ -3374,10 +3374,11 @@ components:
 
     V1Review:
       type: object
-      required: [layer, row, seq, state, verdict]
+      required: [layer, row, owner, seq, state, verdict]
       properties:
         layer: { type: string }
         row: { type: string }
+        owner: { type: string, description: "The member who collected the row" }
         seq: { type: integer, format: int64 }
         state: { type: string, enum: [pending, passed, returned], description: "As it is now; a row without a review is pending" }
         verdict:
