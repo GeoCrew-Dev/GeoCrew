@@ -94,6 +94,9 @@ class AppGraph(private val app: Application) {
     /** The maps the user added on this phone, to show under the layers (ADR 0015). */
     val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
 
+    /** The outside GNSS receiver positions come from while the user has it so. */
+    val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
+
     /** How map services are asked what they offer; a test has its own answer in its place. */
     @Volatile
     var mapNet: MapNet = OnlineMaps()

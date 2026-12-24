@@ -13,6 +13,7 @@ import android.view.Surface
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
@@ -48,7 +50,19 @@ import org.maplibre.android.style.sources.GeoJsonSource
 fun rememberPhonePosition(enabled: Boolean): State<Location?> {
     val context = LocalContext.current
     val position = remember { mutableStateOf<Location?>(null) }
-    DisposableEffect(enabled) {
+    val receiver = (context.applicationContext as? GeoCrewApplication)?.graph?.receiver
+    val outside = receiver?.settings?.on == true
+    // The outside receiver's, and nothing once it falls silent: a dot that stays where it was looks like one that is right.
+    LaunchedEffect(outside) {
+        position.value = null
+        while (outside) {
+            val now = receiver?.location()
+            if (now?.elapsedRealtimeNanos != position.value?.elapsedRealtimeNanos) position.value = now
+            delay(200)
+        }
+    }
+    DisposableEffect(enabled, outside) {
+        if (outside) return@DisposableEffect onDispose {}
         val manager = context.getSystemService(LocationManager::class.java)
         if (!enabled || manager == null) return@DisposableEffect onDispose {}
         val listener = LocationListener { location ->
