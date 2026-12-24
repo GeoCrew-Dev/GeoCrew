@@ -12,11 +12,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -62,10 +64,10 @@ internal enum class SampleOutput(val label: Int) { LABELS(R.string.geo_sample_la
 /** How many places [text] says are used on a sheet of [count]; blank is none, null for what no sheet has. */
 internal fun usedPlaces(text: String, count: Int): Int? = if (text.isBlank()) 0 else text.trim().toIntOrNull()?.takeIf { it in 0 until count }
 
-/** The samples of [project] (ADR 0027): labels with QR codes for them, and the form for the laboratory. */
+/** The samples of [project] (ADR 0027): labels with QR codes for them, the form for the laboratory, and one found by its label ([onFeature]). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
+fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeature: (layer: String, fid: Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var layers by remember { mutableStateOf<List<Pair<String, List<FormField>>>?>(null) }
@@ -82,6 +84,7 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     var laboratory by rememberSaveable { mutableStateOf("") }
     var work by remember { mutableStateOf<LongWork?>(null) }
     var made by remember { mutableStateOf<JsonObject?>(null) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
     val nothing = stringResource(R.string.geo_book_nothing)
     val noNumbers = stringResource(R.string.geo_sample_no_numbers)
     val texts = FailureTexts(unsaved = stringResource(R.string.geo_book_unsaved), failed = failures(), start = stringResource(R.string.start_failed))
@@ -156,6 +159,12 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (!layers.isNullOrEmpty()) {
+                    OutlinedButton(onClick = { scanning = true }) {
+                        Icon(Icons.Rounded.QrCodeScanner, null)
+                        Text(stringResource(R.string.geo_scan), Modifier.padding(start = 8.dp))
+                    }
+                }
                 if (!exportable) Text(stringResource(R.string.failure_online_project), color = MaterialTheme.colorScheme.error)
                 if (layers?.isEmpty() == true && failure == null) Text(stringResource(R.string.geo_sample_no_layer))
                 Choices(stringResource(R.string.geo_sample_layer), layers.orEmpty().map { (n, _) -> Triple(n, n == layer) { layer = n } })
@@ -179,6 +188,12 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
         }
     }
 
+    if (scanning) {
+        SampleScan(graph, onFound = { l, fid ->
+            scanning = false
+            onFeature(l, fid)
+        }, onDismiss = { scanning = false })
+    }
     work?.let { PackingDialog(stringResource(R.string.geo_sample_making), it, null) }
     made?.let { m ->
         fun count(key: String) = (m[key] as? JsonPrimitive)?.intOrNull ?: 0

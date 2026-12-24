@@ -236,6 +236,16 @@
     <plurals name="geo_sample_unnumbered">
         <item quantity="other">有 %1$d 个没填编号，编号那一格是空的</item>
     </plurals>
+    <string name="geo_scan">扫标签找样品</string>
+    <string name="geo_scan_how">把标签上的二维码放进画面里，找到了会跳到地图上</string>
+    <string name="geo_scan_no_camera">没有摄像头权限，扫不了。可以在系统设置里打开，或者在下面输编号</string>
+    <string name="geo_scan_no_lens">这台设备没有能用的摄像头，在下面输编号</string>
+    <string name="geo_scan_number">编号</string>
+    <string name="geo_scan_find">找</string>
+    <string name="geo_scan_none">这个工程里没有编号是「%1$s」的样品。看看是不是在别的工程里，或者还没同步过来</string>
+    <string name="geo_scan_several">编号是「%1$s」的有 %2$d 个，点一个：</string>
+    <string name="geo_scan_light_on">开灯</string>
+    <string name="geo_scan_light_off">关灯</string>
     <string name="geo_sample_do_labels">生成样品标签</string>
     <string name="geo_sample_do_form">生成送样单</string>
     <string name="geo_layer_plain">普通点</string>

@@ -86,6 +86,7 @@ The other choices:
 2. **Numbers by themselves**: the first is S001. Change it to your own (24TY-001, say) and the next goes on from the last: 24TY-002. The time is filled in as now, and can be changed.
 3. **Labels**: **Menu** → **Data** → **Sample labels and form**, choose **Labels** and 10, 24 or 40 to an A4 page, then **Make**. It is a PDF; print it at actual size, not scaled. With 24 each is 70 × 37 mm, as common label paper has them; on plain paper cut along the dashes. Say how many places of the first sheet are used already to go on from the next.
 4. **Form for the laboratory**: on the same page, as Excel, Word or PDF. Who sends them and to whom may stay empty, to be written in by hand.
+5. **Finding a sample by its label**: at the top of the same page tap **Scan a label to find its sample** and hold the label's QR code in the picture; the map then goes to that sample and opens its form. **Light on** helps in the dark, and two fingers zoom in on a small label. When the label is wet or torn, or the camera is not allowed, type the number below and tap **Find**. Of several with one number you tap one. The names of points in other layers are found so too.
 
 - A label's QR code holds the sample's number only, so a laboratory's scanner reads it too.
 - Samples without a number get no label; numbers used twice are printed, and listed for you.

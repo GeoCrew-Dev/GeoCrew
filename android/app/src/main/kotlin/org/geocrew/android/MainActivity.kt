@@ -396,7 +396,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoom = { backToMap(Zoom(it)) },
                 onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
-            is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop) }
+            is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
             is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }
             // What was chosen on it is there again when the user comes back from the map.
             is Screen.Chart -> charts.SaveableStateProvider(screen.key) {

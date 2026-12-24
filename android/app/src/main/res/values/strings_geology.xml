@@ -256,6 +256,16 @@
         <item quantity="one">%1$d has no number; its cell is empty</item>
         <item quantity="other">%1$d have no number; their cells are empty</item>
     </plurals>
+    <string name="geo_scan">Scan a label to find its sample</string>
+    <string name="geo_scan_how">Hold the label\'s QR code in the picture. When its sample is found, the map goes there</string>
+    <string name="geo_scan_no_camera">The camera is not allowed. Allow it in the system settings, or type the number below</string>
+    <string name="geo_scan_no_lens">This device has no camera to use. Type the number below</string>
+    <string name="geo_scan_number">Number</string>
+    <string name="geo_scan_find">Find</string>
+    <string name="geo_scan_none">This project has no sample numbered \"%1$s\". It may be in another project, or not synced yet</string>
+    <string name="geo_scan_several">%2$d have the number \"%1$s\". Tap one:</string>
+    <string name="geo_scan_light_on">Light on</string>
+    <string name="geo_scan_light_off">Light off</string>
     <string name="geo_sample_do_labels">Make sample labels</string>
     <string name="geo_sample_do_form">Make the form for the laboratory</string>
     <string name="geo_layer_plain">Plain points</string>
