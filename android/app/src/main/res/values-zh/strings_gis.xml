@@ -80,6 +80,7 @@
     </plurals>
     <string name="calculate_expression">算式</string>
     <string name="calculate_look">先看结果</string>
+    <string name="calculate_back">回去改</string>
     <plurals name="calculate_set">
         <item quantity="other">改这 %1$d 个</item>
     </plurals>

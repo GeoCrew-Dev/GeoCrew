@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -138,6 +137,8 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
     val form = remember { CalculateForm(layer, filtered, picked) }
     var added by remember { mutableStateOf<List<FormField>>(emptyList()) }
     val all = fields.filter { settable(it.type) } + added.filter { a -> fields.none { it.name == a.name } }
+    // The result is a page of its own: put into the form, it would be scrolled out of sight of whoever just wrote the expression.
+    var reading by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf<LongWork?>(null) }
     var stopping by remember { mutableStateOf(false) }
@@ -174,6 +175,7 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
     fun look(asked: JsonObject) = work {
         val outcome = graph.invoke(CalculateActions.PREVIEW, asked)
         if (outcome is Outcome.Done) form.looked(asked, outcome.output as JsonObject) else problem = asked to why(outcome)
+        reading = outcome is Outcome.Done
     }
 
     fun calculate(asked: JsonObject) = work {
@@ -185,6 +187,7 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
             started
         }
         onChanged()
+        reading = false
         if (outcome is Outcome.Done) done = CalculateLook.of(outcome.output as JsonObject) else problem = asked to why(outcome)
     }
 
@@ -214,10 +217,11 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
     }
 
     val asked = form.asked
-    val look = form.look
+    val look = form.look?.takeIf { reading }
     val now = done
     AppDialog(
-        onDismissRequest = { if (running == null) onDismiss() },
+        // Back from the result goes to the form, not away with what was written.
+        onDismissRequest = { if (running == null) { if (look != null) reading = false else onDismiss() } },
         twoPane = true,
         properties = DialogProperties(dismissOnBackPress = running == null, dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.calculate_title, layer)) },
@@ -232,18 +236,16 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
                     LeftOut(now, cleared = clear)
                     Text(stringResource(R.string.calculate_unsaved))
                 }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    problem?.takeIf { it.first == asked }?.let { Text(it.second, color = MaterialTheme.colorScheme.error) }
-                    if (look != null) {
-                        Look(look, type = all.firstOrNull { it.name == form.field }?.type.orEmpty())
-                        if (look.clearable > 0) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.calculate_clear), Modifier.weight(1f))
-                                Switch(checked = clear, onCheckedChange = { clear = it })
-                            }
+                look != null -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Look(look, type = all.firstOrNull { it.name == form.field }?.type.orEmpty())
+                    if (look.clearable > 0) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.calculate_clear), Modifier.weight(1f))
+                            Switch(checked = clear, onCheckedChange = { clear = it })
                         }
-                        HorizontalDivider()
                     }
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column {
                         PickList(stringResource(R.string.calculate_field), all.map { it.name }, form.field, required = true, empty = stringResource(R.string.calculate_no_field)) { form.field = it }
                         TextButton(onClick = { newField = true }) { Text(stringResource(R.string.calculate_new_field)) }
@@ -268,7 +270,7 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
                             }
                         }
                     }
-                    ExpressionField(form.expression, { form.expression = it }, stringResource(R.string.calculate_expression), all.map { it.name })
+                    ExpressionField(form.expression, { form.expression = it }, stringResource(R.string.calculate_expression), fields.map { it.name } + added.map { it.name }.filter { a -> fields.none { it.name == a } }, problem = problem?.takeIf { it.first == asked }?.second)
                 }
             }
         },
@@ -286,7 +288,11 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
         },
         dismissButton = if (now != null) null else ({
             val work = running
-            TextButton(enabled = !stopping || work == null, onClick = { if (work == null) onDismiss() else stopping = work.stop() }) { Text(stringResource(R.string.cancel)) }
+            if (work == null && look != null) {
+                TextButton(onClick = { reading = false }) { Text(stringResource(R.string.calculate_back)) }
+            } else {
+                TextButton(enabled = !stopping || work == null, onClick = { if (work == null) onDismiss() else stopping = work.stop() }) { Text(stringResource(R.string.cancel)) }
+            }
         }),
     )
     if (newField) {

@@ -285,7 +285,7 @@ Values that can be worked out need no typing one by one: the area of each area, 
    - `"Pebbles" * 100.0 / "Total"`: a percentage. Write `100.0`, not `100`: dividing two whole numbers loses the decimals;
    - `'D' || "Name"`: the name with a D before it.
 5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many have a result, and how many have none and why.
-6. If it looks right, tap **Change these N**. After any change to the expression or the rest, look again first.
+6. If it looks right, tap **Change these N**. To change the expression, tap **Back to the form**, then look again.
 
 - Features with no result keep the value they have, unless you turn on **Empty those with no result**.
 - The result is not saved yet, as with values typed in a form: go back to the map and tap **Save**. **Undo** takes all of it back in one step.

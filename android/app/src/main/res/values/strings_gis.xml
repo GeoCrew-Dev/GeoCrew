@@ -81,6 +81,7 @@
     </plurals>
     <string name="calculate_expression">Expression</string>
     <string name="calculate_look">See the result first</string>
+    <string name="calculate_back">Back to the form</string>
     <plurals name="calculate_set">
         <item quantity="one">Change this %1$d</item>
         <item quantity="other">Change these %1$d</item>
