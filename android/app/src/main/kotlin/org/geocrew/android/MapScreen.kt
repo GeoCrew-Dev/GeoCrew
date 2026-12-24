@@ -141,7 +141,6 @@ fun MapScreen(
         form.files = ((listed as? Outcome.Done)?.output as? JsonObject)?.get("attachments")?.jsonArray?.map { it.jsonObject }
     }
     // The phone's position: the system asks for permission the first time; no fix is said plainly.
-    val noFixText = stringResource(R.string.no_fix)
     val screenshotFailedText = stringResource(R.string.map_screenshot_failed)
     val attributionText = stringResource(R.string.attribution_tianditu)
     // Whether the map may show where the phone is; granted later, it shows from then on.
@@ -164,11 +163,11 @@ fun MapScreen(
     val phone by rememberPhonePosition(located && inFront)
     val heading by rememberHeading(located && inFront)
     val locate: suspend () -> Fix? = {
-        if (!mayLocate(context)) {
+        if (receiverOf(context) == null && !mayLocate(context)) {
             askForLocation()
             null
         } else {
-            currentFix(context).also { if (it == null) data.failure = noFixText }
+            currentFix(context).also { if (it == null) data.failure = noFixReason(context) }
         }
     }
     // Taken by this project's map only, whether it was showing already or opens for it; nothing suspends before it
@@ -355,7 +354,7 @@ fun MapScreen(
 
     // To where the phone is: the map's last position at once, else one asked for.
     fun showMe() {
-        if (!mayLocate(context)) {
+        if (receiverOf(context) == null && !mayLocate(context)) {
             askForLocation()
             return
         }
@@ -520,6 +519,7 @@ fun MapScreen(
             MapTool.CLINOMETER -> open.clinometer = true
             MapTool.LINEATION -> open.lineation = true
             MapTool.GNSS -> open.satellites = true
+            MapTool.RECEIVER -> open.receiver = true
             MapTool.MY_LOCATION -> showMe()
             MapTool.TRACK -> if (ownTrack == null) tracks.request() else tracks.finish()
             MapTool.SHARE_POSITION -> {
@@ -665,7 +665,7 @@ fun MapScreen(
         onGuide = ::leadTo,
     )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
-    MeterSheets(open)
+    MeterSheets(graph, open)
     TrackSheets(
         saving, data, ownTrack, lines, handOut = !team.online,
         onCreate = { name ->

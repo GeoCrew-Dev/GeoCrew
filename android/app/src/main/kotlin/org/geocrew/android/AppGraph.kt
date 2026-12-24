@@ -94,6 +94,8 @@ class AppGraph(private val app: Application) {
     /** The maps the user added on this phone, to show under the layers (ADR 0015). */
     val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
 
+    private val receiverActions by lazy { ReceiverActions({ receiver }, android.os.SystemClock::elapsedRealtimeNanos) }
+
     /** The outside GNSS receiver positions come from while the user has it so. */
     val receiver by lazy { Receiver(app, OwnMaps.folder(app)).also { it.start() } }
 
@@ -208,6 +210,7 @@ class AppGraph(private val app: Application) {
         mapActions.actions.forEach(registry::register)
         mapSourceActions.actions.forEach(registry::register)
         mapListActions.actions.forEach(registry::register)
+        receiverActions.actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.

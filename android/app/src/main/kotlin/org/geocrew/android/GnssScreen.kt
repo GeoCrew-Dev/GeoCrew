@@ -136,7 +136,7 @@ fun GnssScreen(onDismiss: () -> Unit) {
                             Text(stringResource(R.string.gnss_no_fix), style = MaterialTheme.typography.titleMedium)
                         } else {
                             val fromGnss = fix.provider == LocationManager.GPS_PROVIDER
-                            Text(stringResource(if (fromGnss) R.string.gnss_from_satellites else R.string.gnss_from_network), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(if (fix.provider == Receiver.PROVIDER) R.string.gnss_from_receiver else if (fromGnss) R.string.gnss_from_satellites else R.string.gnss_from_network), style = MaterialTheme.typography.titleMedium)
                             val age = ageSeconds(fix.elapsedRealtimeNanos, now)
                             Text(pluralStringResource(R.plurals.gnss_age, age, age), style = MaterialTheme.typography.bodyLarge)
                             if (fix.hasAccuracy()) {

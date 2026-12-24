@@ -23,7 +23,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
 | **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
-| **Location** | **My position**, **Record track**, **Share my location**, **Satellites** |
+| **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
@@ -173,7 +173,23 @@ In the **Menu**, tap **Location** → **Satellites** to see how well the phone i
 
 Right after location is turned on it takes a while, and the page says **Listening for satellites**. Indoors, between buildings or under trees, fewer satellites are used and the error is bigger. This page only shows; it doesn't record anything.
 
-(Later: external RTK receivers.)
+### External RTK receivers
+
+A phone by itself is metres off. For centimetres, use an external RTK receiver (experimental; not tried with a real receiver yet).
+
+First set it up in the receiver's own software: turn on NMEA output with GGA and GST, once a second.
+
+1. Turn the receiver on. For Bluetooth, pair it in the phone's Bluetooth settings first; for USB, plug in the cable.
+2. In the **Menu**, tap **Location** → **External receiver** and pick the receiver.
+3. Choose which datum its coordinates are in: the same as your correction account's. If you're not sure, ask whoever bought the account.
+4. Tap **Use its position**. The page shows whether the solution is fixed, float or single, how far off it may be, and how old the corrections are.
+
+- **While it's in use, points, tracks, the blue dot and the camera all use its position. If it disconnects there is no position; GeoCrew never quietly goes back to the phone's**, so you are never metres off without knowing. To use the phone, tap **Stop using it, use the phone**.
+- **Antenna height** is from the ground to the antenna, measured with a tape. It only affects heights; keep the pole upright.
+- **Only place points with a fixed solution**: until it's fixed, **My position** doesn't move the crosshair and says what the solution is now.
+- **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone.
+- Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
+- Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
 
 ### Going to a point
 

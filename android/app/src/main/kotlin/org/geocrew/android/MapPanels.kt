@@ -320,7 +320,7 @@ private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () 
                         IconButton(onClick = onLocate, enabled = !locating) {
                             if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.MyLocation, stringResource(R.string.my_position))
                         }
-                        accuracy?.let { Text(String.format(Locale.ROOT, "±%.0f m", it), style = MaterialTheme.typography.labelSmall) }
+                        accuracy?.let { Text("±${accuracyText(it)} m", style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }

@@ -95,6 +95,7 @@ class Receiver(private val context: Context, private val dir: File) {
     var open: (ReceiverSettings) -> ReceiverPort = { s -> if (s.kind == Kind.USB) usbPort(context, s.address) else bluetoothPort(context, s.address) }
 
     private var runner: ReceiverRunner? = null
+    private var offered: String? = null
     private val listeners = CopyOnWriteArraySet<(Location) -> Unit>()
     private val switched = CopyOnWriteArraySet<(Boolean) -> Unit>()
 
@@ -120,9 +121,17 @@ class Receiver(private val context: Context, private val dir: File) {
         }.also { it.start() }
     }
 
+    /** Has [password] kept with the next [change]: it goes through no action, whose parameters are logged. */
+    @Synchronized
+    fun offer(password: String?) {
+        offered = password
+    }
+
     /** Keeps [new]; connects anew when that is about the line or the corrections. */
     @Synchronized
-    fun change(new: ReceiverSettings, password: String? = null) {
+    fun change(new: ReceiverSettings) {
+        val password = offered
+        offered = null
         if (password != null) {
             write(PASSWORD, password)
             hasPassword = password.isNotEmpty()
@@ -151,6 +160,9 @@ class Receiver(private val context: Context, private val dir: File) {
         switched.add(listener)
         return { switched.remove(listener) }
     }
+
+    /** An account as typed on its page, to ask the caster what it offers: with the password kept when [password] is empty. */
+    fun account(host: String, port: Int, user: String, password: String, tls: Boolean) = NtripAccount(host, port, "", user, password.ifEmpty { password() }, tls)
 
     private fun password(): String = File(dir, PASSWORD).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }.orEmpty()
 

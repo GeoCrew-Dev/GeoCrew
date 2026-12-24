@@ -57,6 +57,7 @@ internal class OpenSheets {
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
     var satellites by mutableStateOf(false)
+    var receiver by mutableStateOf(false)
     var ai by mutableStateOf(false)
     var aiModel by mutableStateOf(false)
 
@@ -210,9 +211,9 @@ internal fun MapToolSheets(
     }
 }
 
-/** The measuring tools that take the whole screen: the clinometer for a plane or a line, and the satellites. */
+/** The measuring tools that take the whole screen: the clinometer for a plane or a line, the satellites, and the receiver outside the phone. */
 @Composable
-internal fun MeterSheets(open: OpenSheets) {
+internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
     val context = LocalContext.current
     // The clinometer for the moment, from the measuring tools: nothing is recorded.
     if (open.clinometer) {
@@ -237,6 +238,7 @@ internal fun MeterSheets(open: OpenSheets) {
     }
     // What the satellite receiver hears, from the location tools.
     if (open.satellites) GnssScreen(onDismiss = { open.satellites = false })
+    if (open.receiver) ReceiverScreen(graph, onDismiss = { open.receiver = false })
 }
 
 /** What is asked before a drawing is dropped, or the map is left with edits not saved. */
