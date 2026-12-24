@@ -241,7 +241,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     supportingContent = {
                         val (_, calls, tokens) = graph.ai.monthUse
                         Text(
-                            if (graph.ai.model.isEmpty()) stringResource(R.string.key_not_set)
+                            if (graph.ai.model.isEmpty()) stringResource(R.string.ai_model_not_set)
                             else graph.ai.model + " · " + pluralStringResource(R.plurals.ai_month_use, calls, calls, tokens),
                         )
                     },

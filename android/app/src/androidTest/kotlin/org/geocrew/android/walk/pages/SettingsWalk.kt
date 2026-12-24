@@ -37,10 +37,13 @@ class SettingsWalk : Walk() {
             shot(name)
             tap(R.string.cancel)
         }
+        scrollTo(R.string.ai_model_title)
+        // It once said that the basemap stays empty, as the map's key does.
+        see(R.string.ai_model_not_set)
         tap(R.string.ai_model_title)
         shot("ai-model")
         tap(R.string.cancel)
-        see(R.string.about)
+        scrollTo(R.string.about)
         shot("bottom")
         tap(R.string.settings_permissions)
         shot("permissions")

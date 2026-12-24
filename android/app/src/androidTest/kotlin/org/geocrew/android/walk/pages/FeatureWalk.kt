@@ -51,7 +51,8 @@ class FeatureWalk : Walk() {
         tapMap(Sample.LONGITUDE + 0.016, Sample.LATITUDE + 0.022)
         tapMap(Sample.LONGITUDE + 0.026, Sample.LATITUDE + 0.018)
         shot("draw-three")
-        tap(R.string.cancel)
+        // Its panel at the top has one as well.
+        tap(R.string.cancel, nth = 1)
         shot("draw-drop")
         tap(R.string.cancel)
         tap(R.string.draw_finish)

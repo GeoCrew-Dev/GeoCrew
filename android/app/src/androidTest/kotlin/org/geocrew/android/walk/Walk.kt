@@ -12,6 +12,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -20,7 +21,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.printToString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -47,6 +46,7 @@ import org.geocrew.android.GeoCrewApplication
 import org.geocrew.android.MainActivity
 import org.geocrew.android.R
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
 import org.geocrew.storage.Workspace
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -78,6 +78,9 @@ abstract class Walk {
     private var shots = 0
     private val notes = ArrayList<String>()
 
+    // What the walk did so far, for the log when it fails.
+    private val steps = ArrayList<String>()
+
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(Prepared()).around(compose).around(Watched())
 
@@ -106,6 +109,13 @@ abstract class Walk {
         if (scenario == null) open()
         tap(name)
         see(R.string.map_menu)
+        // Its features are read after the map is there, which then goes to them from all of China; an empty project's stays.
+        val end = System.nanoTime() + MAP_PATIENCE_MS * 1_000_000
+        while (onMap { _, map -> map.cameraPosition.zoom } < 5 && System.nanoTime() < end) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(50)
+        }
+        mapSettled()
     }
 
     /** The app leaves the screen and comes back, as after a look at the system's settings. */
@@ -141,6 +151,7 @@ abstract class Walk {
      * When several do, [beside] says next to which other words (the menu of one layer among many), [nth] which one, from 0.
      */
     fun tap(text: String, beside: String? = null, nth: Int? = null) {
+        steps += "tap $text" + (beside?.let { " beside $it" } ?: "")
         reach(text, beside, nth).performClick()
         settle()
     }
@@ -155,6 +166,7 @@ abstract class Walk {
 
     /** Taps the field labelled [label], and types [text] in place of what it has; the keyboard stays up. */
     fun type(label: String, text: String, nth: Int? = null) {
+        steps += "type $text into $label"
         val field = reach(label, null, nth, only = hasSetTextAction())
         field.performClick()
         until("the keyboard") { Phone.keyboard() != null }
@@ -216,6 +228,13 @@ abstract class Walk {
         until("\"$text\"", seconds) { nodes(says(text)).isNotEmpty() || nodes(says(text), unmerged = true).isNotEmpty() }
         settle()
     }
+
+    /** Scrolls the page in front until something says [text], when it is a long one. */
+    fun scrollTo(text: String) {
+        reach(text, null, 0)
+    }
+
+    fun scrollTo(@StringRes id: Int) = scrollTo(words(id))
 
     fun see(@StringRes id: Int, seconds: Int = PATIENCE) = see(words(id), seconds)
 
@@ -279,6 +298,7 @@ abstract class Walk {
     // ---- How it is done ----
 
     private fun picture(name: String) {
+        steps += "shot $name, " + if (scenario == null) "no app" else nodes(SemanticsMatcher("in front", ::inFront)).take(60).mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text }.joinToString(" / ")
         // An online project's pages do not let themselves be pictured (ADR 0018): only for the picture, they do.
         val secure = scenario != null && onActivity { a ->
             (a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0).also { if (it) a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -420,8 +440,20 @@ abstract class Walk {
         onActivity { view.removeOnDidBecomeIdleListener(listener) }
     }
 
-    // What is on the screen, for the log of a walk that failed.
-    private fun tree(): String = runCatching { compose.onAllNodes(isRoot()).printToString(maxDepth = 40) }.getOrElse { it.toString() }
+    // What is on the screen, for the log of a walk that failed: each window's words with where they are, * those that can
+    // be tapped, the window in front first.
+    private fun tree(): String = runCatching {
+        nodes(SemanticsMatcher("anything") { true }).groupBy { it.root }.values.sortedByDescending { inFront(it.first()) }.joinToString("\n") { window ->
+            (if (inFront(window.first())) "in front:" else "behind:") + window.mapNotNull { node ->
+                val said = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.EditableText)?.let { "[$it]" } +
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                val words = said.filterNotNull().joinToString(" | ")
+                if (words.isEmpty()) return@mapNotNull null
+                val at = node.boundsInWindow.let { b -> if (b.isEmpty) "off the screen" else "${b.left.toInt()},${b.top.toInt()} ${b.right.toInt()},${b.bottom.toInt()}" }
+                "\n  ${if (SemanticsActions.OnClick in node.config) "*" else " "} $words  ($at)"
+            }.joinToString("")
+        }
+    }.getOrElse { it.toString() }
 
     private inner class Prepared : ExternalResource() {
         override fun before() {
@@ -429,7 +461,12 @@ abstract class Walk {
             if (!withoutPermissions) Phone.grantAll()
             Phone.set(look)
             if (withoutPermissions) return
-            runBlocking { graph.invoke(Workspace.CLOSE) }
+            // What the walk before left open goes, with its edits.
+            runBlocking {
+                graph.invoke(Editing.DISCARD_ALL)
+                val closed = graph.invoke(Workspace.CLOSE)
+                check(closed is Outcome.Done) { "$closed" }
+            }
             graph.root.listFiles().orEmpty().forEach { it.deleteRecursively() }
             File(Phone.context.filesDir, "thumbnails").deleteRecursively()
             graph.cameras.clear()
@@ -446,7 +483,7 @@ abstract class Walk {
 
         override fun failed(e: Throwable, description: Description) {
             runCatching { picture("FAILED") }
-            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\n${tree()}".encodeToByteArray()) }
+            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\n${tree()}".encodeToByteArray()) }
         }
 
         override fun finished(description: Description) {
@@ -460,7 +497,7 @@ abstract class Walk {
         const val FOLDER = "/data/local/tmp/walks"
 
         private const val PATIENCE = 15
-        private const val MAP_PATIENCE_MS = 3_000L
+        private const val MAP_PATIENCE_MS = 4_000L
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
