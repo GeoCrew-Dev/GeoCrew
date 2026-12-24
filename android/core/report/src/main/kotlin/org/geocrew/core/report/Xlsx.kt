@@ -9,7 +9,7 @@ import org.geocrew.core.geology.SvgPaper
 /** A sheet of a workbook: [title] over it, then lines of a name and what is said of it ([about]), then a table: its [head] and [rows], each a text, a number or nothing. */
 class Sheet(val name: String, val title: String, val about: List<Pair<String, String>>, val head: List<String>, val rows: List<List<Any?>>)
 
-/** Writes a sheet as an Excel workbook: Office Open XML (ECMA-376), a zip of XML files. Numbers are numbers there; text stays text, however much it looks like one (007, <0.05). */
+/** Writes sheets as an Excel workbook: Office Open XML (ECMA-376), a zip of XML files. Numbers are numbers there; text stays text, however much it looks like one (007, <0.05). */
 object Xlsx {
     private const val MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     private const val R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -27,7 +27,18 @@ object Xlsx {
     /** A name Excel takes for a sheet: at most 31 characters, none of []:*?/\, no apostrophe at an end. */
     internal fun sheetName(name: String): String = name.replace(Regex("""[\[\]:*?/\\\u0000-\u001f]"""), "_").trim().take(31).trim('\'', ' ').ifEmpty { "Sheet1" }
 
-    fun write(sheet: Sheet, out: OutputStream, look: () -> Unit = {}) {
+    fun write(sheet: Sheet, out: OutputStream, look: () -> Unit = {}) = write(listOf(sheet), out, look)
+
+    /** Writes [sheets] as one workbook, in that order; of names Excel takes for the same the later get a number. */
+    fun write(sheets: List<Sheet>, out: OutputStream, look: () -> Unit = {}) {
+        require(sheets.isNotEmpty()) { "a workbook has a sheet" }
+        val names = ArrayList<String>()
+        for (s in sheets) {
+            val name = sheetName(s.name)
+            names += generateSequence(1) { it + 1 }.map { if (it == 1) name else name.take(27) + " $it" }.first { n -> names.none { it.equals(n, ignoreCase = true) } }
+        }
+        // The table's head is printed on every page.
+        val heads = sheets.map { (if (it.title.isEmpty()) 0 else 1) + it.about.size + 1 }
         val zip = ZipOutputStream(out)
         fun entry(name: String, write: (Writer) -> Unit) {
             zip.putNextEntry(ZipEntry(name))
@@ -41,25 +52,27 @@ object Xlsx {
             it.write(
                 """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>""" +
                     """<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""" +
-                    """<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" +
+                    sheets.indices.joinToString("") { i -> """<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" } +
                     """<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""",
             )
         }
         entry("_rels/.rels") { it.write("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$R/officeDocument" Target="xl/workbook.xml"/></Relationships>""") }
         entry("xl/_rels/workbook.xml.rels") {
-            it.write("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="$R/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="$R/styles" Target="styles.xml"/></Relationships>""")
+            it.write("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            for (i in sheets.indices) it.write("""<Relationship Id="rId${i + 1}" Type="$R/worksheet" Target="worksheets/sheet${i + 1}.xml"/>""")
+            it.write("""<Relationship Id="rId${sheets.size + 1}" Type="$R/styles" Target="styles.xml"/></Relationships>""")
         }
-        val name = sheetName(sheet.name)
-        // The table's head is printed on every page.
-        val head = (if (sheet.title.isEmpty()) 0 else 1) + sheet.about.size + 1
         entry("xl/workbook.xml") {
-            it.write(
-                """<workbook xmlns="$MAIN" xmlns:r="$R"><sheets><sheet name="${SvgPaper.escaped(name)}" sheetId="1" r:id="rId1"/></sheets>""" +
-                    """<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'${SvgPaper.escaped(name.replace("'", "''"))}'!${'$'}$head:${'$'}$head</definedName></definedNames></workbook>""",
-            )
+            it.write("""<workbook xmlns="$MAIN" xmlns:r="$R"><sheets>""")
+            for ((i, name) in names.withIndex()) it.write("""<sheet name="${SvgPaper.escaped(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>""")
+            it.write("</sheets><definedNames>")
+            for ((i, name) in names.withIndex()) {
+                it.write("""<definedName name="_xlnm.Print_Titles" localSheetId="$i">'${SvgPaper.escaped(name.replace("'", "''"))}'!${'$'}${heads[i]}:${'$'}${heads[i]}</definedName>""")
+            }
+            it.write("</definedNames></workbook>")
         }
         entry("xl/styles.xml") { it.write(STYLES) }
-        entry("xl/worksheets/sheet1.xml") { w -> sheet(w, sheet, head, look) }
+        for ((i, s) in sheets.withIndex()) entry("xl/worksheets/sheet${i + 1}.xml") { w -> sheet(w, s, heads[i], look) }
         zip.finish()
     }
 

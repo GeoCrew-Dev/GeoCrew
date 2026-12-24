@@ -96,6 +96,25 @@ class MeasuredSection private constructor(val legs: List<SectionLeg>, val statio
     /** Whether some legs go back against [direction], so that a drawing on that line would lie on itself. */
     val doubles: Boolean = legs.any { cos(Math.toRadians(it.azimuth - direction)) * cos(Math.toRadians(it.slope)) < -1e-6 }
 
+    /** How thick [layer] is: more than 0 when it is walked through the way most are, less when it goes back; null without an attitude. */
+    fun forward(layer: SectionLayer): Double? = layer.thickness?.let { if (upward == false) -it else it }
+
+    /**
+     * The beds one on the other as a column has them, the last walked through
+     * on top when [lastOnTop], and how many are not among them: those with
+     * no thickness, and those walked back through, which are there once already.
+     */
+    fun column(lastOnTop: Boolean): Pair<List<ColumnBed>, Int> {
+        val there = layers.filter { (forward(it) ?: 0.0) > 0.005 }
+        var y = 0.0
+        val beds = (if (lastOnTop) there.asReversed() else there).map { l ->
+            val from = y
+            y += forward(l)!!
+            ColumnBed(l.bed.id, l.bed.name, from, y, l.bed.rock, l.bed.unit, l.bed.note)
+        }
+        return beds to layers.size - there.size
+    }
+
     /** The place [at] metres along leg [leg]: east, north and up from the start. */
     fun place(leg: Int, at: Double): Triple<Double, Double, Double> {
         val l = legs[leg]
