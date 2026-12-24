@@ -121,9 +121,14 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await shot('83-shape')
   const at = async (l) => {
     // The handles are put anew after each change: one that has just gone is looked for again.
-    await settle(page)
+    // And the map below the narrow window's card gets lower as the card grows by a line, a moment after: once it stays put.
     let b = null
-    await expect.poll(async () => (b = await l.boundingBox())).not.toBeNull()
+    await expect.poll(async () => {
+      await settle(page)
+      const before = b
+      b = await l.boundingBox()
+      return Boolean(b && before && b.x === before.x && b.y === before.y)
+    }, { intervals: [150] }).toBe(true)
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
   const first = await at(corners.first())
