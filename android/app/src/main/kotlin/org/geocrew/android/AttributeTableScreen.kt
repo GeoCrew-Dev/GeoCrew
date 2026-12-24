@@ -88,6 +88,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Numbers
 import org.geocrew.storage.Workspace
 
@@ -415,6 +416,7 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                                 }
                             }
                         }
+                        if (!changing) HelpButton(Help.TABLE)
                     },
                 )
             }

@@ -82,6 +82,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.ImportActions
@@ -423,6 +424,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                                 )
                             }
                         }
+                        HelpButton(Help.FILES)
                     },
                 )
             }

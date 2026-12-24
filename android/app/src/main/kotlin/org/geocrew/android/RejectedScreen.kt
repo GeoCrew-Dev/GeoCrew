@@ -47,6 +47,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /**
@@ -115,6 +116,7 @@ fun RejectedScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatu
                     if (!changes.isNullOrEmpty()) {
                         TextButton(onClick = { retry(null) }, enabled = !busy) { Text(stringResource(R.string.rejected_retry_all)) }
                     }
+                    HelpButton(Help.REJECTED)
                 },
             )
         },

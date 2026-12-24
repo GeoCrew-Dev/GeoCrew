@@ -51,6 +51,7 @@ import org.geocrew.core.ai.OfflineCommands
 import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 
 /**
@@ -320,7 +321,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         onDismissRequest = onDismiss,
         twoPane = true,
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-        title = { Text(stringResource(R.string.map_ai)) },
+        title = { TitleWithHelp(stringResource(R.string.map_ai), Help.ASSISTANT) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!usable) Text(stringResource(R.string.ai_offline_only), style = MaterialTheme.typography.bodySmall)
