@@ -15,13 +15,39 @@ How to draw lines and areas is in chapter 5.
    - If there is no point layer yet, **New layer** opens straight away, with the name **Field points** filled in; see "Making a layer" below.
    - Tick **Remember this choice and don't ask again**, and from then on **Place point** adds to this layer straight away.
 3. You are now placing a point: there is a cross in the middle of the map, a hint above it (**Move the map until the cross is on the spot**), and the longitude and latitude under the cross.
-4. Drag the map until the cross is on the spot. To use the phone's position, tap **My position** and the cross moves to where you are.
+4. Drag the map until the cross is on the spot. To use the phone's position, tap **My position** and the cross moves to where you are. For a better one, tap the stopwatch beside it and stand still for the mean of many positions: see "Standing still for an average position" below.
 5. The top says **Into "layer name"**. To use another layer this once, tap **Change** next to it.
 6. Tap **Place here** at the bottom. To stop, tap **Cancel**.
 7. The new point's form opens, titled **New point · layer name**. Fill in the values and tap **Save** (the tick) at the top right.
 8. The point is added, and the bottom says **Added to "layer name"**.
 
 The point is only added when you tap **Save** in the form. Closing the form adds nothing.
+
+### Standing still for an average position
+
+A phone's position jumps about. Standing on the spot and taking the mean of many takes that out. While placing a point, tap the stopwatch beside **My position**; in a point's form the same button is above the coordinates.
+
+1. Choose for how long: 10 seconds to 10 minutes, 1 minute unless you change it.
+2. Hold the phone (or the receiver) over the point, tap **Start** and keep still. The screen stays on.
+3. While it measures you see how many seconds are left, how many readings are used, how many strayed and were left out, the scatter and the standard error, and where each reading fell. Tap **Stop** at any time.
+4. Tap **Use this position**: the cross (or the form's coordinates) goes to the mean. Or **Measure again**.
+
+- **Scatter**: about how far off one reading is.
+- **Standard error**: about how far off the mean is. Two positions a second apart are mostly off in the same direction and are not two separate measurements; GeoCrew counts them for less by how alike they are, so standing there several times as long does not make the error that much smaller.
+- The standard error only goes by how the readings scatter. Under a cliff or in a wood they can all be off to one side, which does not show; so the **Position error** kept with the point is never smaller than what the phone (or receiver) itself reports.
+- With an external receiver, once there are 5 fixed solutions only those are used. With **Only place points with a fixed solution** on, nothing else is counted at all.
+
+### Keeping how a point was found
+
+To keep with each point how far off it may be and whether it was a fixed solution, add these fields to the point layer: on the **Layers** page, ⋮ on the layer → **Fields** → **Add field**, and pick the type **Position error and source**. It adds three fields at once:
+
+| Field | What it keeps |
+|---|---|
+| Position error (m) | The error the phone or receiver reports |
+| Position from | **Phone**, **Fixed solution**, **Float solution** and so on; for a mean, also how many readings and its standard error |
+| Ellipsoidal height (m) | The height the phone or receiver gives, above the ellipsoid, **not above sea level**: in China the two are metres to tens of metres apart |
+
+Points put at **My position** or at an average position then get them filled in by the form. They stay empty for points picked on the map or typed as coordinates, and are emptied again if you change the coordinates afterwards, so that no error is kept for another place.
 
 ### Point names numbered for you
 
@@ -89,6 +115,7 @@ When you are done, tap **Save** (the tick) at the top right. Fields you did not 
 | **Date and time** | Pick the date, then the time (24-hour clock) | — |
 | **Yes / no** | A switch | — |
 | **Attitude** | Dip direction and dip, two whole numbers, with a compass button next to them | **Enter a whole number** |
+| **Position error and source** | Three fields, filled in as the point is placed; you can change them. See "Keeping how a point was found" above | **Enter a number** |
 | **Lineation** | Trend and plunge, two whole numbers, with a lineation button next to them | **Enter a whole number** |
 
 A few notes:

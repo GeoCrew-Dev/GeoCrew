@@ -117,6 +117,7 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
+import org.geocrew.core.project.PositionField
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.BasemapActions
 import org.geocrew.storage.AnalysisActions
@@ -617,6 +618,7 @@ fun LayersScreen(
             change is FieldChange.Add && change.type == ATTITUDE -> attitudeNames.map { FieldChange.Add(change.layer, it, "integer") }
             // A lineation likewise: trend and plunge.
             change is FieldChange.Add && change.type == LINEATION -> lineationNames.map { FieldChange.Add(change.layer, it, "integer") }
+            change is FieldChange.Add && change.type == POSITION -> PositionField.entries.map { FieldChange.Add(change.layer, it.name(AppLanguage.speaking(context)), it.type.name.lowercase()) }
             else -> listOf(change)
         }
         for (step in steps) {
@@ -1210,6 +1212,7 @@ fun LayersScreen(
         AddFieldDialog(
             existing = layer.fields.map { it.name },
             onDismiss = { adding = null },
+            point = layer.geometry == "POINT",
             rangeOnlyHere = linked && !layer.unsent,
             onAdd = { name, type, limits ->
                 adding = null

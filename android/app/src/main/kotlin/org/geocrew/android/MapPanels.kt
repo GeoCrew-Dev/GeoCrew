@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.ShareLocation
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -127,8 +128,9 @@ fun MapToolPanels(
                 center = { draw.center },
                 onChangeLayer = { adding.picking = true },
                 locating = adding.locating,
-                accuracy = adding.accuracy,
+                accuracy = adding.fix?.takeIf { f -> draw.center?.let { f.at(it.longitude, it.latitude) } == true }?.accuracy,
                 onLocate = onLocate,
+                onAverage = { adding.averaging = true },
             )
         } else if (draw.drawing != null) {
             Spacer(Modifier.height(8.dp))
@@ -285,7 +287,7 @@ private fun Title(project: String, modified: Boolean, syncing: Boolean) {
 
 /** What to do while placing a point, and where the crosshair is. */
 @Composable
-private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () -> Unit, locating: Boolean, accuracy: Float?, onLocate: () -> Unit) {
+private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () -> Unit, locating: Boolean, accuracy: Float?, onLocate: () -> Unit, onAverage: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -316,6 +318,7 @@ private fun PlacingHint(layer: String, center: () -> LatLng?, onChangeLayer: () 
                             }
                         }
                     }
+                    IconButton(onClick = onAverage, enabled = !locating) { Icon(Icons.Rounded.Timer, stringResource(R.string.average_open)) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         IconButton(onClick = onLocate, enabled = !locating) {
                             if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.MyLocation, stringResource(R.string.my_position))

@@ -22,11 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.geocrew.core.project.Numbers
+import org.geocrew.core.project.PositionField
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.storage.Workspace
 
 /** The field types a user can add, in the order offered. */
-private val TYPES = listOf("string", "real", "integer", "date", "datetime", "boolean", ATTITUDE, LINEATION)
+private val TYPES = listOf("string", "real", "integer", "date", "datetime", "boolean", ATTITUDE, LINEATION, POSITION)
 
 /** The attitude, a field of its own kind: a dip direction and a dip, whole degrees, measured with the phone. */
 const val ATTITUDE = "attitude"
@@ -49,6 +50,8 @@ data class FieldLimits(val min: Double? = null, val max: Double? = null, val opt
 fun AddFieldDialog(
     existing: List<String>,
     onDismiss: () -> Unit,
+    // Whether the layer has points, which have a place that something found.
+    point: Boolean = false,
     rangeOnlyHere: Boolean = false,
     onAdd: (name: String, type: String, limits: FieldLimits) -> Unit,
 ) {
@@ -74,7 +77,10 @@ fun AddFieldDialog(
     val attitudeTaken = attitudeTaken(existing, attitudeNames())
     // So are the lineation's, and a layer has one lineation.
     val lineationTaken = lineationTaken(existing, lineationNames())
-    val valid = if (type == ATTITUDE) {
+    val positionTaken = PositionField.taken(existing)
+    val valid = if (type == POSITION) {
+        !positionTaken
+    } else if (type == ATTITUDE) {
         !attitudeTaken
     } else if (type == LINEATION) {
         !lineationTaken
@@ -88,7 +94,7 @@ fun AddFieldDialog(
         title = { Text(stringResource(R.string.field_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (type != ATTITUDE && type != LINEATION) OutlinedTextField(
+                if (type != ATTITUDE && type != LINEATION && type != POSITION) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -99,10 +105,11 @@ fun AddFieldDialog(
                 )
                 Text(stringResource(R.string.field_type), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in TYPES) {
+                    for (t in TYPES) if (t != POSITION || point) {
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeName(t)) })
                     }
                 }
+                if (type == POSITION) Text(stringResource(if (positionTaken) R.string.position_fields_taken else R.string.position_fields_hint), style = MaterialTheme.typography.bodyMedium)
                 if (number) {
                     Text(stringResource(R.string.field_add_range), style = MaterialTheme.typography.labelLarge)
                     Column {
@@ -150,6 +157,7 @@ fun typeName(type: String): String = when (type) {
     "boolean" -> stringResource(R.string.type_boolean)
     ATTITUDE -> stringResource(R.string.type_attitude)
     LINEATION -> stringResource(R.string.type_lineation)
+    POSITION -> stringResource(R.string.type_position)
     else -> type
 }
 

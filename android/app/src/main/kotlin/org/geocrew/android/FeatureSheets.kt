@@ -192,6 +192,7 @@ private fun FeatureForms(
             onDelete = null,
             crs = formCrs[d.layer],
             locate = locate,
+            fix = d.fix,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
         )

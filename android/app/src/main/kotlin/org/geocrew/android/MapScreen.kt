@@ -553,6 +553,12 @@ fun MapScreen(
         }
     }
 
+    suspend fun placeAt(fix: Fix) {
+        adding.fix = fix
+        val map = mapView.awaitMap()
+        map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
+    }
+
     // The crosshair goes to where the phone is.
     fun placeAtMe() {
         if (!adding.locating) {
@@ -560,11 +566,7 @@ fun MapScreen(
             scope.launch {
                 val fix = locate()
                 adding.locating = false
-                if (fix != null) {
-                    adding.accuracy = fix.accuracy
-                    val map = mapView.awaitMap()
-                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(fix.latitude, fix.longitude), maxOf(map.cameraPosition.zoom, 17.0)))
-                }
+                if (fix != null) placeAt(fix)
             }
         }
     }
@@ -669,6 +671,20 @@ fun MapScreen(
         project = project,
         onGuide = ::leadTo,
     )
+    if (adding.averaging) {
+        // Without leave to ask the phone where it is, that is asked for first.
+        if (receiverOf(context) == null && !located) {
+            LaunchedEffect(Unit) {
+                adding.averaging = false
+                askForLocation()
+            }
+        } else {
+            AverageDialog(onDismiss = { adding.averaging = false }) { fix ->
+                adding.averaging = false
+                scope.launch { placeAt(fix) }
+            }
+        }
+    }
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(graph, open)
     TrackSheets(

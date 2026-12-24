@@ -181,4 +181,49 @@
         <item quantity="other">差分：断了 %1$d 秒，正在重连</item>
     </plurals>
     <string name="gnss_from_receiver">位置来自外接接收机，下面的卫星是手机自己的</string>
+    <!-- 点是怎么定出来的，记进要素。 -->
+    <string name="type_position">定位误差和方式</string>
+    <string name="position_fields_hint">加三个字段：定位误差、定位方式、椭球高。用「我的位置」定的点自动填上；在地图上选的、手输坐标的空着。</string>
+    <string name="position_fields_taken">这个图层已经有这几个字段了</string>
+    <string name="position_by_phone">手机定位</string>
+    <string name="position_by_fixed">固定解</string>
+    <string name="position_by_float">浮点解</string>
+    <string name="position_by_differential">差分解</string>
+    <string name="position_by_single">接收机单点</string>
+    <string name="position_by_receiver">接收机</string>
+    <string name="position_by_average">%1$s，平均 %2$d 次，中误差 %3$s 米</string>
+    <!-- 平均定点。 -->
+    <string name="average_title">测平均位置</string>
+    <string name="average_open">站着测平均位置</string>
+    <string name="average_how_long">测多久</string>
+    <string name="average_stand">把手机（或接收机）放在点上，测的时候不要动。随时可以停下。</string>
+    <string name="average_start">开始</string>
+    <string name="average_stop">停下</string>
+    <string name="average_use">用这个位置</string>
+    <string name="average_again">重测</string>
+    <string name="average_waiting">等第一个位置…</string>
+    <string name="average_scatter">散布 %1$s 米（一次测量大约差这么多）</string>
+    <string name="average_error">平均值的中误差 %1$s 米</string>
+    <string name="average_not_all">中误差只看读数散不散。山崖、大树挡着时会整个偏到一边，这里看不出来。</string>
+    <plurals name="average_seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
+    <plurals name="average_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <plurals name="average_left">
+        <item quantity="other">还剩 %1$d 秒</item>
+    </plurals>
+    <plurals name="average_used">
+        <item quantity="other">用了 %1$d 次位置</item>
+    </plurals>
+    <plurals name="average_strayed">
+        <item quantity="other">去掉了 %1$d 次跑偏的</item>
+    </plurals>
+    <plurals name="average_weaker">
+        <item quantity="other">去掉了 %1$d 次没有其他的准的（比如还没固定）</item>
+    </plurals>
+    <plurals name="average_not_fixed">
+        <item quantity="other">%1$d 次不是固定解，没有算</item>
+    </plurals>
 </resources>

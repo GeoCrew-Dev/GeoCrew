@@ -14,13 +14,27 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import org.geocrew.core.project.gnss.Averaged
+import org.geocrew.core.project.gnss.Solution
 
 /**
  * A position from the phone, or from the receiver outside it: WGS84, taken as CGCS2000 (ADR 0015), with how far off it may be, in
  * metres. Every page asks here where it is ([lastLocation], [currentFix], [rememberPhonePosition], [listenToPositions]), never the
  * system itself: while an outside receiver is in use its positions are the only ones there are (ADR 0025).
  */
-data class Fix(val longitude: Double, val latitude: Double, val accuracy: Float?, val time: Long)
+data class Fix(
+    val longitude: Double,
+    val latitude: Double,
+    val accuracy: Float?,
+    val time: Long,
+    /** Above the ellipsoid, in metres; null when it is not known. */
+    val height: Double? = null,
+    /** Whether it came from the outside receiver, and by which [solution]. */
+    val receiver: Boolean = false,
+    val solution: Solution? = null,
+    /** The readings it is the mean of; null for a single one. */
+    val average: Averaged? = null,
+)
 
 /** The outside receiver, while positions come from it; null when they come from the phone. */
 internal fun receiverOf(context: Context): Receiver? = (context.applicationContext as? GeoCrewApplication)?.graph?.receiver?.takeIf { it.settings.on }
@@ -132,7 +146,7 @@ private fun listenToPhone(context: Context, everyMs: Long, executor: Executor, o
 
 private const val RECEIVER_WAIT_MS = 3_000L
 
-private fun Location.toFix() = Fix(longitude, latitude, if (hasAccuracy()) accuracy else null, time)
+private fun Location.toFix() = Fix(longitude, latitude, if (hasAccuracy()) accuracy else null, time, if (hasAltitude()) altitude else null, provider == Receiver.PROVIDER, solution)
 
 // How long ago the phone took this position, by the clock that counts since it started: the wall clock may be wrong
 // in the field (no network to set it), and a position from an hour ago must not pass for one just taken.

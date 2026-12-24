@@ -187,6 +187,7 @@ First set it up in the receiver's own software: turn on NMEA output with GGA and
 - **While it's in use, points, tracks, the blue dot and the camera all use its position. If it disconnects there is no position; GeoCrew never quietly goes back to the phone's**, so you are never metres off without knowing. To use the phone, tap **Stop using it, use the phone**.
 - **Antenna height** is from the ground to the antenna, measured with a tape. It only affects heights; keep the pole upright.
 - **Only place points with a fixed solution**: until it's fixed, **My position** doesn't move the crosshair and says what the solution is now.
+- To keep each point's error, and whether it was a fixed solution, add **Position error and source** to the point layer; to be surer of a point, stand still for an average position. Both are in chapter 4.
 - **Corrections (NTRIP)**: the phone fetches corrections over the internet and passes them to the receiver. Fill in the server, port, user name and password from your provider, tap **List mountpoints** and pick one, then **Start corrections**. Leave it empty if the receiver goes online itself or uses a radio. The password stays on this phone.
 - Corrections in WGS 84 or ITRF are half a metre to a metre off CGCS2000 in China, and GeoCrew doesn't convert them. To match CGCS2000 maps, ask the provider for a CGCS2000 port or mountpoint.
 - Receivers with Bluetooth Low Energy only, and USB cables with a CH340, CP210x or FTDI adapter, can't be connected yet.
