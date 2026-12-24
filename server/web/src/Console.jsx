@@ -25,6 +25,8 @@ import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
 import { groupOf, isLate, putAside, sketched } from './tasks.js'
 import { Tasks } from './Tasks.jsx'
+import { Print } from './Print.jsx'
+import { Tools } from './Tools.jsx'
 import { useCalls } from './useCalls.js'
 import { useChat } from './useChat.js'
 import { useEdits } from './useEdits.js'
@@ -100,6 +102,9 @@ export function Console({ session, onSignedOut }) {
   }
   const [counting, setCounting] = useState(false)
   const [managing, setManaging] = useState(false)
+  // What the tools panel is doing (Tools.jsx), and what of the map goes on paper.
+  const [tool, setTool] = useState(null)
+  const [printing, setPrinting] = useState(null)
   // Counts the changes to members and roles.
   const [people, setPeople] = useState(0)
   const [mayCount, setMayCount] = useState(false)
@@ -124,16 +129,23 @@ export function Console({ session, onSignedOut }) {
   useEffect(() => {
     let pulling = null
     let again = false
+    // Counts the times that what this member sees changed since everything was last read anew.
+    let stale = 0
     // Pulls one at a time; a reminder during a pull makes one more after it.
     const update = (live) => {
       if (pulling) {
         again = true
         return pulling.then(() => pulling)
       }
-      pulling = pull(ws, team.current, (n) => !live && n >= 1000 && setNote(t('loadingRows', { n: n.toLocaleString() })))
+      const turn = stale
+      const into = turn ? emptyTeam() : team.current
+      pulling = pull(ws, into, (n) => !live && n >= 1000 && setNote(t('loadingRows', { n: n.toLocaleString() })))
         .then((came) => {
           setNote('')
-          if (live && came.length) {
+          // Only once all of it is here does it take the place of what was shown: tables stay open, and what is being written.
+          team.current = into
+          if (stale === turn) stale = 0
+          if (live && !turn && came.length) {
             const until = Date.now() + FRESH_MS
             setFresh((f) => {
               const out = { ...f }
@@ -180,10 +192,8 @@ export function Console({ session, onSignedOut }) {
           break
         case 'access_changed':
           // What this member sees changed: rows of layers no longer theirs never come as gone (protocol 10.4),
-          // so the console starts over from nothing.
-          // What is being written stays: most such changes have nothing to do with it (Editing.jsx, barred).
-          team.current = emptyTeam()
-          setVersion((v) => v + 1)
+          // so the console reads everything anew.
+          stale++
           update(false)
           break
         case 'members_changed':
@@ -376,6 +386,7 @@ export function Console({ session, onSignedOut }) {
     setFocus({ place: [at.lon, at.lat] })
   }
 
+  const measuring = side === 'tools' && /^measure/.test(tool?.kind) && !tool.done
   const drawing = side === 'tasks' && giving?.step === 'place' && !giving.aside
   // Tasks still to be done are flagged: mine, others', and those past due; and the one that is open, whatever became of it.
   const flags = useMemo(
@@ -386,7 +397,9 @@ export function Console({ session, onSignedOut }) {
     }))),
     [tasks.byId, side, task, help, late, names],
   )
-  const sketch = useMemo(() => (drawing && giving.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [drawing, giving?.points, giving?.kind])
+  const measured = side === 'tools' && tool?.points?.length ? tool : null
+  const sketch = useMemo(() => (drawing && giving.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) }
+    : measured ? { points: measured.points, geometry: sketched(measured.kind === 'measureArea' ? 'Polygon' : 'LineString', measured.points) } : null), [drawing, giving?.points, giving?.kind, measured])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
   const showTask = (x, asked) => {
     if (asked) setCounting(false)
@@ -395,7 +408,7 @@ export function Console({ session, onSignedOut }) {
   }
 
   return (
-    <div class={`console${side ? ' talking' : ''}${placing || drawing ? ' placing' : ''}${side === 'review' ? ' reviewing' : ''}`}>
+    <div class={`console${side ? ' talking' : ''}${placing || drawing || measuring ? ' placing' : ''}${side === 'review' ? ' reviewing' : side === 'tools' ? ' tooling' : ''}`}>
       <header>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
@@ -421,6 +434,7 @@ export function Console({ session, onSignedOut }) {
             {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
           </button>
         )}
+        <button class="open-tools" aria-expanded={side === 'tools'} onClick={() => setSide(side === 'tools' ? null : 'tools')}>{t('tools')}</button>
         <button class="open-admin" aria-expanded={managing} onClick={() => { setCounting(false); setManaging(!managing) }}>{t('manage')}</button>
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
         {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
@@ -510,11 +524,13 @@ export function Console({ session, onSignedOut }) {
           const place = at.wrap().toArray()
           if (path.kind !== 'point' || !path.corners.length) reshape(inserted(editing.shape, 0, path.corners.length, place))
           else if (editing.shape.paths.length === 1) reshape(moved(editing.shape, 0, 0, place))
-        } : drawing ? (at) => setGiving((g) => ({ ...g, points: g.kind === 'Point' ? [rounded(at)] : [...g.points, rounded(at)] })) : null}
+        } : drawing ? (at) => setGiving((g) => ({ ...g, points: g.kind === 'Point' ? [rounded(at)] : [...g.points, rounded(at)] })) : measuring ? (at) => setTool((x) => ({ ...x, points: [...x.points, rounded(at)] })) : null}
         onPlaced={drawing ? () => setGiving((g) => {
           const geometry = sketched(g.kind, g.points)
           return geometry ? { ...g, geometry, step: 'what' } : g
-        }) : null}
+        }) : measuring ? () => setTool((x) => (x.points.length > 1 ? { ...x, done: true } : x)) : null}
+        reach={tool?.kind === 'reach' ? tool.shown : null}
+        heated={tool?.kind === 'heat' ? tool.shown : null}
         shaping={editing?.mode === 'shape' ? editing : null}
         onShape={editing?.mode === 'shape' ? reshape : null}
         onCorner={(corner) => setEditing((e) => e && { ...e, corner })}
@@ -562,6 +578,8 @@ export function Console({ session, onSignedOut }) {
           total={rowsFor(table).all.length}
           names={names}
           picks={picks}
+          access={edits.access}
+          me={session.member}
           onlyThese={onlyThese}
           onOnlyThese={setOnlyThese}
           onShown={setTableRows}
@@ -654,6 +672,29 @@ export function Console({ session, onSignedOut }) {
           }}
         />
       )}
+      {side === 'tools' && (
+        <Tools
+          tool={tool}
+          onTool={(next) => {
+            // A row's card would lie over what is to be measured.
+            if (/^measure/.test(next?.kind) && !next.done) setCard(null)
+            setTool(next)
+          }}
+          layers={shown}
+          rows={drawn}
+          picks={picks}
+          team={team.current}
+          onFound={(layer, ids) => { if (innerWidth <= 720) setSide(null); openTable(layer); setPicks(ids); setCard(null); setFocus({ rows: ids }) }}
+          onPrint={() => {
+            const map = document.querySelector('.map').map
+            const b = map.getBounds()
+            const c = map.getCenter()
+            setPrinting({ centre: [c.lng, c.lat], bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] })
+          }}
+          onClose={() => { setSide(null); setTool(null) }}
+        />
+      )}
+      {printing && <Print title={workspace?.name ?? ''} me={session.member} who={session.nickname} access={edits.access} layers={shown} styles={styles} rows={drawn} visible={visible} view={printing} onClose={() => setPrinting(null)} />}
       {side === 'tasks' && tasks.on && (
         <Tasks
           ws={ws}

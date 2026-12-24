@@ -48,11 +48,15 @@ test('the lobby is read: names, pictures, voice, a place, a row', async ({ page,
   await expect.poll(async () => Math.abs((await spot(page, [115.905, 39.99])).x - map.x - map.width / 2)).toBeLessThan(3)
   await shot('43-place')
   if ((await page.locator('.chat').count()) === 0) await page.locator('.open-chat').click()
+  // On a low page the row's card reaches past the middle of the map.
+  const size = page.viewportSize()
+  if (size.width > 720) await page.setViewportSize({ ...size, height: 560 })
   await page.locator('.talk .where', { hasText: '地质点' }).click()
   await expect(page.locator('.card')).toContainText('D012')
   await expect(page.locator('.pin')).toHaveCount(0)
   // In sight, beside its card or above it.
   await expect.poll(async () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, await spot(page, team.places['point:11']))).toBe('CANVAS')
+  await page.setViewportSize(size)
   await shot('44-row')
   await expect(page.locator('header .warn')).toHaveCount(0)
 

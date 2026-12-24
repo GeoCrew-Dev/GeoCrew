@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { boxOf, join, mainBox } from './bounds.js'
 import { Drawing } from './drawing.js'
+import { heat, Reach } from './overlays.js'
 import { drawable, placeOf } from './places.js'
 import { Shaping } from './shaping.js'
 import { flagAt } from './tasks.js'
@@ -21,12 +22,14 @@ export const FRESH_MS = 10000
 // clicked, null for none, and answers false when it is not to be looked at now; [onZoom] hears the whole zoom levels the
 // map comes to. With [onPlace], a click gives a place instead of picking a row, and a double click is the last one ([onPlaced]).
 // [tasks] are { id, geometry, color, text, alarm } to flag, with [alarm] the sign of a call for help or of someone not back; [sketch] is what is being drawn: { points, geometry };
+// [reach] is how far a distance goes round rows, { geometries, metres }, [heated] how thick points lie, { points, metres };
 // [shaping] is a row's shape being changed, { shape, corner } (shape.js), whose changes [onShape] hears.
-export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, onPlaced, tasks, sketch, onTask, shaping, onShape, onCorner, onMany }) {
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, onPlaced, tasks, sketch, onTask, shaping, onShape, onCorner, onMany, reach, heated }) {
   const box = useRef(null)
   const map = useRef(null)
   const drawing = useRef(null)
   const shaper = useRef(null)
+  const reached = useRef(null)
   const fitted = useRef(false)
   const markers = useRef({})
   const [ready, setReady] = useState(false)
@@ -42,6 +45,8 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       center: [105, 35],
       zoom: 3,
       attributionControl: false,
+      // Flat, as a plan is: what the tools lay over it must fit.
+      maxPitch: 0,
     }))
     m.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
     m.addControl(new maplibregl.ScaleControl(), 'bottom-left')
@@ -53,6 +58,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       m.addLayer({ id: 'tasks-area', type: 'fill', source: 'tasks', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
       m.addLayer({ id: 'tasks-line', type: 'line', source: 'tasks', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] } })
       m.addLayer({ id: 'tasks-corner', type: 'circle', source: 'tasks', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': ['get', 'color'], 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
+      reached.current = new Reach(m)
       shaper.current = new Shaping(m, MINE, () => heard.current)
       setReady(true)
     })
@@ -163,6 +169,13 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     if (ready) shaper.current.show(shaping?.shape ?? null, shaping?.corner ?? null)
   }, [ready, shaping?.shape, shaping?.corner])
 
+  useEffect(() => {
+    if (ready) reached.current.show(reach?.geometries, reach?.metres)
+  }, [ready, reach])
+  useEffect(() => {
+    if (ready) heat(map.current, heated?.points, heated?.metres)
+  }, [ready, heated])
+
   // A place from a message: marked until the map goes somewhere else.
   useEffect(() => {
     if (!focus?.place) return
@@ -197,6 +210,16 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       const covered = Math.max(0, here.bottom - panel.getBoundingClientRect().top)
       const room = Math.max(0, Math.min(60, (here.height - covered) / 4))
       return void map.current.fitBounds(b, { padding: { top: room, bottom: covered + room, left: 40, right: 40 }, maxZoom })
+    }
+    // On a wide one the card is at the top right: where it reaches down past the middle, the row goes left of it.
+    const card = focus.card && innerWidth > 720 && document.querySelector('.card')
+    if (card) {
+      const [here, there] = [box.current.getBoundingClientRect(), card.getBoundingClientRect()]
+      const free = there.left - here.left
+      if (there.bottom > here.top + here.height / 2 - 30 && free > 120) {
+        const room = Math.min(60, free / 4, here.height / 4)
+        return void map.current.fitBounds(b, { padding: { top: room, bottom: room, left: room, right: here.right - there.left + room }, maxZoom })
+      }
     }
     const offset = focus?.card && innerWidth <= 720 ? [0, -box.current.clientHeight / 4] : [0, 0]
     map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom, offset })

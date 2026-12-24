@@ -1,3 +1,4 @@
+import { useId } from 'preact/hooks'
 import { t } from './i18n.js'
 import { boundText, css, DASHES, lookOf, SHAPES, writtenBy } from './style.js'
 
@@ -9,7 +10,8 @@ const LINE = /LineString$/
 export function Swatch({ geometry, shape = 'circle', line = 'solid', stroke, colors }) {
   const n = colors.length
   const bands = colors.map((c, i) => <rect key={i} x={-10 + (20 * i) / n} y={-10} width={20 / n} height={20} fill={css(c)} />)
-  const clip = `swatch-${geometry}-${shape}-${line}`
+  // Its own for each: a page being printed hides the others, and what is cut by a hidden outline is not cut at all.
+  const clip = `swatch-${useId()}`
   const corners = SHAPES[shape].map(([x, y]) => `${x * 5.5},${y * 5.5}`).join(' ')
   const outline = LINE.test(geometry) ? (
     DASHES[line].length ? <path d={strokesOf(line)} /> : <rect x={-10} y={-2} width={20} height={4} rx={2} />

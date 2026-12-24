@@ -59,6 +59,29 @@ Click **Table** beside a layer to list its rows under the map; the last two colu
 - **Filter a column**: click the funnel beside its name. For numbers give the least and the most; for text, what it contains, or tick some of its values; or **Only the empty ones**.
 - After a search or a filter, tick **Only these on the map** and the map shows of this layer only what the table does. **Clear** goes back to all, and so does closing the table.
 
+### Saving as a file
+
+Click **Save as file** at the top right of the table:
+
+- **Save as CSV table**: for Excel or WPS. A layer of points has two more columns, longitude and latitude; lines and areas have no shape in it.
+- **Save as GeoJSON**: with the shapes, for QGIS or ArcGIS Pro.
+- What the table shows now is saved; what a search or filter hides is not. With rows chosen, tick **Only the … chosen** to save just those.
+- What you may save is what you may export on the phone (chapter 9, "Team types"): everything in a Shared team; only your own in Collaborative and Individual ones, with how many were left out written below; nothing in a Confidential one. The leader can save everything.
+- Photos are not in the file; to have them too, export on the phone (chapter 8).
+
+## Tools
+
+Click **Tools** at the top. What you measure or work out stays on your page, changes nobody's data, and is gone when you close it.
+
+- **Distance**: click along the way and double-click to finish. You see the whole length, and how long the last leg is and which way it goes.
+- **Area**: click round the edge; from the third corner on there is an area and a length all round.
+- **Buffer**: choose a layer to start from (or choose some features first, on the map or in a table), write how many metres, and click **Work it out**. The map shows how far that reaches; below are the features of other layers it touches. **Choose and show** selects them in the table and on the map, and from there they can be saved as a file. It cannot be kept as a layer; for that, use the analysis on the phone.
+- **Heat map**: choose a layer of points to see where they are close together, or a number field to see where it is large. Drag **Each point reaches** to make it coarser or finer. It is for a rough look only: places nobody sampled get a colour too, so do not read it as a map of grades.
+- **Print**: choose A4 or A3, landscape or portrait, a scale and a title. The sheet has the map, a legend, a north arrow, the scale and the longitude and latitude at its corners, and no base map.
+  - The middle of the map is the middle of the paper. To print another place, close this and move the map there; untick layers you do not want.
+  - After clicking **Print**, choose 100% or actual size in the browser's dialog, or the scale will not be right. You can save a PDF there too.
+  - What you may not take away is not printed; which layers those are is written at the top.
+
 ## Changing data
 
 What you may change is up to the leader, as on the phone (chapter 9); without the right to, the card has no such buttons. What you save goes to the whole team at once.
