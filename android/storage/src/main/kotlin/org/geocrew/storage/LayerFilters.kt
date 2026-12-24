@@ -134,11 +134,11 @@ object LayerFilters {
      * Which of [wheres], the conditions of layer [layer]'s style, its features
      * meet first: the saved ones, with [filtered] only those its filter lets
      * through, and in place of those they change what the edits not saved yet
-     * make of the layer ([unsaved]).
+     * make of the layer ([unsaved]); with [fids], of the saved ones only those.
      */
-    fun ruled(project: Project, layer: String, wheres: List<String>, unsaved: Unsaved?, filtered: Boolean = false): Ruled = project.data { ds ->
+    fun ruled(project: Project, layer: String, wheres: List<String>, unsaved: Unsaved?, filtered: Boolean = false, fids: Collection<Long>? = null): Ruled = project.data { ds ->
         val fields = project.target(layer).store.fields
-        val only = if (filtered) usable(project, layer) else null
+        val only = only(project, layer, filtered, fids)
         fun run(places: Collection<Int>): Map<Long, Int> {
             val found = HashMap<Long, Int>()
             if (places.isEmpty()) return found
@@ -173,11 +173,11 @@ object LayerFilters {
      * edits not saved yet make of the layer ([unsaved]). Nothing for one it
      * gives nothing. Null when the layer cannot use it (a field it names has gone, say).
      */
-    fun worded(project: Project, layer: String, expression: String, unsaved: Unsaved?, filtered: Boolean = false): Map<Long, String>? {
+    fun worded(project: Project, layer: String, expression: String, unsaved: Unsaved?, filtered: Boolean = false, fids: Collection<Long>? = null): Map<Long, String>? {
         if (';' in expression || missing(project, layer, expression) != null) return null
         return try {
             project.data { ds ->
-                val only = if (filtered) usable(project, layer) else null
+                val only = only(project, layer, filtered, fids)
                 val found = HashMap<Long, String>()
                 fun take(ready: String, from: String, skip: Set<Long>) = rows(ds, "SELECT (fid + 0) AS $FID, CAST(($ready) AS TEXT) AS $WORDS FROM $from").forEach { row ->
                     val words = row[WORDS]?.takeIf { it.isNotBlank() } ?: return@forEach
@@ -196,6 +196,10 @@ object LayerFilters {
             null
         }
     }
+
+    // Which saved rows are meant: those the layer's filter lets through when [filtered], those of [fids] when there are some; null for all.
+    private fun only(project: Project, layer: String, filtered: Boolean, fids: Collection<Long>?): String? =
+        listOfNotNull(if (filtered) usable(project, layer) else null, fids?.let { "fid IN (${it.joinToString()})" }).joinToString(" AND ") { "($it)" }.ifEmpty { null }
 
     // The first name in double quotes in [expression] that is no field of [layer]; null when each is one.
     private fun missing(project: Project, layer: String, expression: String): String? {

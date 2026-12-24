@@ -6,6 +6,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Views
@@ -80,6 +83,30 @@ class InViewTest : AnalysisBench("in-view") {
         for (fid in 1..40) run(Editing.DELETE, """{"layer": "EPSG:4526", "fid": $fid}""")
         done(run(Editing.SAVE_ALL))
         check("after deleting some")
+    }
+
+    /** What a map on paper is drawn from: which show there, as edited, and those read by their numbers with their rule and label. */
+    @Test
+    fun theActionGoesByTheEditsAndTheFilterAndTheRestIsReadByNumber() {
+        done(run(Workspace.CREATE, """{"name": "纸上", "language": "zh"}"""))
+        layer("点", "field-point", listOf(114.301 to "甲", 114.302 to "乙", 114.303 to "甲", 114.5 to "甲").map { (x, v) -> "\"点名\": \"$v\"" to """{"type": "Point", "coordinates": [$x, 30.6]}""" })
+        fun shown() = done(run(Workspace.IN_VIEW, """{"layer": "点", "view": [114.3, 30.59, 114.31, 30.61]}""")).getValue("fids").jsonArray.map { it.toString() }
+        assertEquals(listOf("1", "2", "3"), shown())
+        filter("点", "\"点名\" = '甲'")
+        assertEquals(listOf("1", "3"), shown())
+        // Moved out, given another value, and one more, none saved yet.
+        run(Editing.START, """{"layer": "点"}""")
+        done(run(Editing.GEOMETRY, """{"layer": "点", "fid": 1, "geometry": {"type": "Point", "coordinates": [114.4, 30.6]}}"""))
+        done(run(Editing.VALUES, """{"layer": "点", "fid": 2, "values": {"点名": "甲"}}"""))
+        val new = done(run(Editing.ADD, """{"layer": "点", "geometry": {"type": "Point", "coordinates": [114.305, 30.6]}, "properties": {"点名": "甲"}}""")).getValue("fid").toString()
+        assertEquals(setOf("2", "3", new), shown().toSet())
+        done(run(Editing.SAVE_ALL))
+        done(run(Workspace.LAYER_STYLE, """{"layer": "点", "style": {"rules": [{"where": "fid = 3", "color": "#112233"}, {"where": "1", "color": "#445566"}], "label_expr": "\"点名\" || fid"}}"""))
+        val some = done(run(Workspace.FEATURES, """{"layer": "点", "fids": [2, 3]}""")).getValue("features").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("1" to "甲2", "0" to "甲3"), some.map { it["rule"].toString() to it.getValue("label").jsonPrimitive.content })
+        // A filter that no longer works hides nothing, as on the screen.
+        workspace.current!!.data { ds -> ds.sql("UPDATE geocrew_layer_filter SET expression = '\"没有\" = 1'") }
+        assertEquals(3, shown().size)
     }
 
     @Test

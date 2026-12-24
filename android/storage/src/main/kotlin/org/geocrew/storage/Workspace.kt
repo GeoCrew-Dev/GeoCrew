@@ -259,9 +259,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 ?: asked?.mapNotNull { fid -> if (edited) editing.feature(layer, fid) else store.feature(fid) }
                 ?: (if (edited) editing.features(layer) else null) ?: store.packed()
             val wheres = rulesOf(project.styles[project.layers.first { it.name == layer }.id])
-            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, editing.unsaved(layer), filtered && asked == null)
+            val ruled = if (wheres.isEmpty()) null else LayerFilters.ruled(project, layer, wheres, editing.unsaved(layer), filtered && asked == null, asked)
             val words = labelExprOf(project.styles[project.layers.first { it.name == layer }.id])
-            val worded = words?.let { LayerFilters.worded(project, layer, it, editing.unsaved(layer), filtered && asked == null) }
+            val worded = words?.let { LayerFilters.worded(project, layer, it, editing.unsaved(layer), filtered && asked == null, asked) }
             val own = project.layers.firstOrNull { it.name == layer }?.srs
             fun listed(features: List<Feature>) = buildJsonArray {
                 val moved = if (wanted == null || own == null) features.map { it.geometry } else Crs.transform(features.map { it.geometry }, own, wanted)
@@ -294,6 +294,25 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             )
         },
         WorkspaceAction(
+            IN_VIEW, "Features in a view",
+            "The fids of the features of a layer, as edited, that its filter lets through and that show in view (west, south, east, north in EPSG:4490), in their order, " +
+                "to be read a few at a time with layer.features and fids: for a map on paper of a layer too big to read whole",
+            Risk.VIEW, IN_VIEW_PARAMS, """{"layer": "野外点", "view": [114.3, 30.6, 114.4, 30.7]}""",
+        ) { p ->
+            val project = checkNotNull(current) { "no project is open" }
+            val layer = p.getValue("layer").jsonPrimitive.content
+            val own = requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" }
+            val view = viewOf(p.getValue("view") as JsonArray)
+            fun shown(features: List<Feature>): List<Long> {
+                val moved = features.map { it.geometry }.let { if (own.srs == null) it else Crs.transform(it, own.srs, Crs.LONGITUDE_LATITUDE) }
+                return features.indices.filter { org.geocrew.core.project.Views.shows(moved[it], view) }.map { features[it].fid }
+            }
+            val unsaved = editing.unsaved(layer)
+            // A filter that cannot be used hides nothing, as on the screen: then, and with edits not saved, the features themselves are looked at.
+            val fids = if (unsaved != null || (LayerFilters.of(project, layer) != null && LayerFilters.usable(project, layer) == null)) shown(LayerFilters.shown(project, layer, unsaved).features) else fidsInView(project, own, view).sorted()
+            ActionResult.Done(buildJsonObject { putJsonArray("fids") { fids.forEach { add(it) } } })
+        },
+        WorkspaceAction(
             EXPORT, "Export project",
             "Writes the open project's saved data, or one layer of it, to a new file in the export folder: GeoPackage (gpkg-photos has the photos and other files in it, and says how many the phone has not got, files_missing, or are too big, files_too_big), Shapefile (zip; shp-gbk has its text in GBK, " +
                 "and says how many text values GBK cannot hold, which lose those characters: unencodable, with up to 3 unencodable_examples; both say how many are longer than the 254 bytes a Shapefile takes and lose their end: cut_short), " +
@@ -320,11 +339,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
             val language = (p["language"] as? JsonPrimitive)?.contentOrNull ?: "en"
             val layers = if (layer == null) project.layers else listOf(requireNotNull(project.layers.firstOrNull { it.name == layer }) { "the project has no layer $layer" })
-            val view = (p["view"] as? JsonArray)?.let { v ->
-                val n = v.map { (it as? JsonPrimitive)?.doubleOrNull ?: Double.NaN }
-                require(n.size == 4 && n.all(Double::isFinite) && n[0] <= n[2] && n[1] <= n[3]) { "view is west, south, east, north" }
-                org.geocrew.core.project.Shapes.Box(n[0], n[1], n[2], n[3])
-            }
+            val view = (p["view"] as? JsonArray)?.let(::viewOf)
             val picked = (p["fids"] as? JsonArray)?.let { f ->
                 require(layer != null) { "fids are of one layer: give layer" }
                 f.mapTo(HashSet()) { it.jsonPrimitive.content.toDouble().toLong() }
@@ -1202,6 +1217,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val CLOSE = "project.close"
         const val CURRENT = "project.current"
         const val FEATURES = "layer.features"
+
+        /** Which features of a layer show in a part of the map. */
+        const val IN_VIEW = "layer.in_view"
         const val EXPORT = "project.export"
         /** A failure: what the team's workspace has changes with the team only. */
         const val ONLINE_ONLY = "online_only"
@@ -1321,6 +1339,16 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         private val COPY_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "name": {"type": "string"}}}""",
         )
+        private val IN_VIEW_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "view"], "properties": {"layer": {"type": "string"}, "view": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}}}""",
+        )
+
+        private fun viewOf(v: JsonArray): org.geocrew.core.project.Shapes.Box {
+            val n = v.map { (it as? JsonPrimitive)?.doubleOrNull ?: Double.NaN }
+            require(n.size == 4 && n.all(Double::isFinite) && n[0] <= n[2] && n[1] <= n[3]) { "view is west, south, east, north" }
+            return org.geocrew.core.project.Shapes.Box(n[0], n[1], n[2], n[3])
+        }
+
         private val FEATURES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"},
                 "fids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1000}, "leaving": {"type": "boolean"}, "revision": {"type": "string"}}}""",
