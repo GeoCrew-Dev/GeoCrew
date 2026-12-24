@@ -17,8 +17,11 @@ fun interface Glyphs {
     fun of(character: String, bold: Boolean): Glyph
 }
 
-/** A picture to put in a report: JPEG or PNG [bytes], read only when it is written, so that a report of many photos never holds them all. */
-class Picture(val width: Int, val height: Int, val png: Boolean = false, val bytes: () -> ByteArray)
+/**
+ * A picture to put in a report: JPEG or PNG [bytes], read only when it is written, so that a report of many photos never holds them all.
+ * [alpha] says for a JPEG how much of each dot is seen, a byte each, along the rows; null for all of it.
+ */
+class Picture(val width: Int, val height: Int, val png: Boolean = false, val alpha: (() -> ByteArray)? = null, val bytes: () -> ByteArray)
 
 /**
  * A PDF written straight to [out], a page at a time, with nothing of a page
@@ -71,10 +74,12 @@ class PdfFile(out: OutputStream, private val glyphs: Glyphs, private val title: 
     }
 
     private fun writePacked(number: Int, body: String, text: String) {
-        val packed = ByteArrayOutputStream()
-        DeflaterOutputStream(packed, Deflater(Deflater.DEFAULT_COMPRESSION)).use { it.write(text.toByteArray(Charsets.ISO_8859_1)) }
-        write(number, "<<$body/Filter/FlateDecode/Length ${packed.size()}>>", packed.toByteArray())
+        val packed = Packed()
+        packed.add(text.toByteArray(Charsets.ISO_8859_1))
+        write(number, "<<$body/Filter/FlateDecode", packed)
     }
+
+    private fun write(number: Int, body: String, packed: Packed) = packed.done().let { write(number, "$body/Length ${it.size}>>", it) }
 
     internal fun place(character: String, bold: Boolean): Placed = places.getOrPut(character to bold) {
         val glyph = glyphs.of(character, bold)
@@ -120,9 +125,14 @@ class PdfFile(out: OutputStream, private val glyphs: Glyphs, private val title: 
         require(!p.png) { "a PDF takes photos as JPEG; a PNG is drawn" }
         val bytes = p.bytes()
         val (width, height, parts) = Jpeg.sizeOf(bytes) ?: throw IllegalArgumentException("not a JPEG")
+        val mask = p.alpha?.let { alpha ->
+            val seen = alpha()
+            require(seen.size == width * height) { "${seen.size} bytes for $width by $height dots" }
+            reserve().also { m -> write(m, "<</Type/XObject/Subtype/Image/Width $width/Height $height/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/FlateDecode", Packed().apply { add(seen) }) }
+        }
         val number = reserve()
         val space = when (parts) { 1 -> "/DeviceGray"; 4 -> "/DeviceCMYK"; else -> "/DeviceRGB" }
-        write(number, "<</Type/XObject/Subtype/Image/Width $width/Height $height/ColorSpace$space/BitsPerComponent 8/Filter/DCTDecode/Length ${bytes.size}>>", bytes)
+        write(number, "<</Type/XObject/Subtype/Image/Width $width/Height $height/ColorSpace$space/BitsPerComponent 8${mask?.let { "/SMask $it 0 R" }.orEmpty()}/Filter/DCTDecode/Length ${bytes.size}>>", bytes)
         return number
     }
 
@@ -131,7 +141,7 @@ class PdfFile(out: OutputStream, private val glyphs: Glyphs, private val title: 
         val paper = PdfPaper(this, height)
         draw(paper)
         val content = reserve()
-        writePacked(content, "", paper.content())
+        write(content, "<</Filter/FlateDecode", paper.content())
         val page = reserve()
         val used = buildString {
             append("<<")
@@ -223,15 +233,42 @@ class PdfFile(out: OutputStream, private val glyphs: Glyphs, private val title: 
     }
 }
 
+/** Bytes packed as they come (deflate), so that only the packed ones are held. */
+internal class Packed {
+    private val bytes = ByteArrayOutputStream()
+    private val how = Deflater(Deflater.DEFAULT_COMPRESSION)
+    private val out = DeflaterOutputStream(bytes, how, 1 shl 14)
+
+    fun add(part: ByteArray) = out.write(part)
+
+    fun done(): ByteArray {
+        out.close()
+        how.end()
+        return bytes.toByteArray()
+    }
+}
+
 /** A page of a [PdfFile] being drawn: [FigurePaper] as PDF, with pictures and marks to jump to. */
 class PdfPaper internal constructor(private val file: PdfFile, private val high: Double) : FigurePaper {
     private val out = StringBuilder()
+
+    // The page so far but for its end, which is in [out]: a map of a hundred thousand features is hundreds of megabytes of drawing.
+    private val packed = Packed()
     internal val fonts = LinkedHashSet<Int>()
     internal val pictures = LinkedHashSet<Int>()
     internal val fades = LinkedHashSet<Int>()
     internal val marks = ArrayList<Pair<String, Double>>()
 
-    internal fun content(): String = out.toString()
+    internal fun content(): Packed {
+        spill(0)
+        return packed
+    }
+
+    private fun spill(over: Int = 1 shl 16) {
+        if (out.length <= over) return
+        packed.add(out.toString().toByteArray(Charsets.ISO_8859_1))
+        out.setLength(0)
+    }
 
     private fun n(v: Double) = PdfFile.number(v)
 
@@ -255,6 +292,7 @@ class PdfPaper internal constructor(private val file: PdfFile, private val high:
         }
         draw()
         out.append("Q\n")
+        spill()
     }
 
     private fun trace(points: List<Xy>) = points.forEachIndexed { i, p -> out.append(x(p.x)).append(' ').append(y(p.y)).append(if (i == 0) " m\n" else " l\n") }
@@ -347,8 +385,8 @@ class PdfPaper internal constructor(private val file: PdfFile, private val high:
         out.append("Q\n")
     }
 
-    /** Draws photo [picture] in [box], its proportions left to the caller. */
-    fun picture(picture: Picture, box: Box) {
+    /** Draws photo [picture] in [box], its proportions left to the caller, seen through as far as [opacity] says. */
+    fun picture(picture: Picture, box: Box, opacity: Double = 1.0) = through(Math.round(opacity * 255).toInt().coerceIn(0, 255)) {
         val number = file.picture(picture)
         pictures += number
         out.append("q ${n((box.maxX - box.minX) * PdfFile.POINTS)} 0 0 ${n((box.maxY - box.minY) * PdfFile.POINTS)} ${x(box.minX)} ${y(box.maxY)} cm /I$number Do Q\n")
