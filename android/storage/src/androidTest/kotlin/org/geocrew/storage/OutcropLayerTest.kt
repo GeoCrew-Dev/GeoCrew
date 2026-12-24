@@ -58,7 +58,7 @@ class OutcropLayerTest : AnalysisBench("outcrops") {
     fun anOutcropIsWhereThePlaneMeetsTheGroundAgain() {
         // Dipping east on ground that rises east it meets it along its strike alone, north and south; level, along the contour, which is the same line here.
         point(116.0025, 40.0025, """"点名": "东倾", "向": 90, "角": 30""")
-        point(116.0015, 40.0025, """"点名": "平", "角": 0""")
+        point(116.0035, 40.0025, """"点名": "平", "角": 0""")
         // Upright and striking east.
         point(116.0025, 40.0025, """"点名": "直立", "向": 0, "角": 90""")
         point(116.0025, 40.0025, """"点名": "没量"""")
@@ -70,7 +70,7 @@ class OutcropLayerTest : AnalysisBench("outcrops") {
         assertEquals(3 to ToolResult.NO_VALUE, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int to about.getValue(ToolResult.WHY).jsonPrimitive.content)
         val lines = features("点_露线").associate { f -> f.value("点名").jsonPrimitive.content to f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.single().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } } }
         assertEquals(setOf("东倾", "平", "直立"), lines.keys)
-        for ((name, x) in listOf("东倾" to 116.0025, "平" to 116.0015)) {
+        for ((name, x) in listOf("东倾" to 116.0025, "平" to 116.0035)) {
             val line = lines.getValue(name)
             assertTrue(line.all { abs(it[0] - x) * east < 0.5 }, "$name $line")
             assertEquals(200.0, (line.maxOf { it[1] } - line.minOf { it[1] }) * north, 1.0)
