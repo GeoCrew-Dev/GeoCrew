@@ -1,17 +1,12 @@
 package org.geocrew.android
 
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.project.MapDrawing
-import org.geocrew.core.project.MapSheet
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Box
 
@@ -31,30 +26,6 @@ class MapPdfTest {
         assertEquals("EPSG:32752", paperCrs(130.8, -12.5), "Darwin: as far east as China, but south")
         assertEquals("EPSG:32660", paperCrs(180.0, 10.0))
         assertNull(paperCrs(10.0, 88.0))
-    }
-
-    /** Ground laid out on a plane by hand, turned 1.5 degrees, as a zone's edge is. */
-    @Test
-    fun theSheetHoldsWhatThePhoneShowsAndNorthIsAsTheGridHasIt() = runBlocking {
-        val r = Math.toRadians(1.5)
-        suspend fun move(p: Position, to: String): Position {
-            val e = (p.x - 114) * 96_000
-            val n = (p.y - 30) * 111_000
-            return Position(500_000 + e * cos(r) + n * sin(r), 3_320_000 - e * sin(r) + n * cos(r), to)
-        }
-        // Some 1.9 km by 3.3 km, as a phone on its end shows.
-        val corners = listOf(114.00 to 30.03, 114.02 to 30.03, 114.00 to 30.00, 114.02 to 30.00)
-        val (plan, problem) = planPdf(corners, 14.0, { "名 $it" }, ::move)
-        assertNull(problem)
-        assertNotNull(plan)
-        assertEquals("EPSG:4547" to "名 EPSG:4547", plan.srs to plan.srsName)
-        assertEquals(1.5, plan.north, 1e-6)
-        assertEquals(false, plan.sheet.landscape)
-        for (c in corners) move(Position(c.first, c.second, ""), "").let { assertTrue(plan.sheet.ground.contains(Shapes.Xy(it.x, it.y))) }
-
-        assertEquals(null to R.string.pdf_too_wide, planPdf(listOf(100.0 to 20.0, 130.0 to 40.0), 3.0, { null }, ::move))
-        assertEquals(null to R.string.pdf_too_wide, planPdf(listOf(110.0 to 25.0, 120.0 to 35.0), 5.0, { null }, ::move), "no scale small enough")
-        assertEquals(null to R.string.pdf_outside, planPdf(corners, 14.0, { null }) { _, _ -> null })
     }
 
     /** What a style says since each class can have a look of its own is on paper as on the phone. */
@@ -128,10 +99,5 @@ class MapPdfTest {
     }
 
     @Test
-    fun theScalesOfferedAreRoundTheOneThatFits() {
-        assertEquals("1:10 000", ratioText(10_000))
-        assertEquals(listOf(1000, 2000, 2500, 5000, 10_000, 20_000, 25_000, 50_000, 100_000), scalesNear(10_000))
-        assertEquals(100, scalesNear(100).first())
-        assertEquals(MapSheet.SCALES.last(), scalesNear(MapSheet.SCALES.last()).last())
-    }
+    fun aScaleIsWrittenWithItsThousandsApart() = assertEquals("1:10 000", ratioText(10_000))
 }

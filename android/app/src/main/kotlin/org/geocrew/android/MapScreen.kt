@@ -114,6 +114,7 @@ fun MapScreen(
     onSamples: () -> Unit,
     onWords: () -> Unit,
     onDelivery: () -> Unit,
+    onPrint: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -474,6 +475,8 @@ fun MapScreen(
 
             override suspend fun guide(longitude: Double, latitude: Double, name: String) =
                 withContext(Dispatchers.Main) { leadOnMap(Guide(project, name, longitude, latitude)) }
+
+            override suspend fun view(): Pair<List<Double>, Double>? = withContext(Dispatchers.Main) { mapView.awaitMap().let { m -> viewOf(m, mapView.width, mapView.height)?.let { it to m.cameraPosition.zoom } } }
         }
         graph.mapActions.map = control
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
@@ -529,7 +532,10 @@ fun MapScreen(
                 open.lostInGbk = null
                 if (file != null) open.exported = file else data.failure = screenshotFailedText
             }
-            MapTool.PDF -> open.pdf = true
+            MapTool.PDF -> scope.launch {
+                graph.printing = mapView.awaitMap().let { m -> viewOf(m, mapView.width, mapView.height)?.let { PrintPlace(project, MapPrintActions.cornersOf(it), m.cameraPosition.zoom) } }
+                onPrint()
+            }
             MapTool.BOOKMARKS -> bookmarkAction(Workspace.BOOKMARKS)
             MapTool.LOCK_ROTATION -> graph.settings.lockRotation(!graph.settings.rotationLocked)
             MapTool.SNAP -> graph.settings.changeSnapping(!graph.settings.snapping)

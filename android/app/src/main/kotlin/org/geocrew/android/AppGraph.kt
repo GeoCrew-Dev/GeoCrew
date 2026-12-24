@@ -149,6 +149,12 @@ class AppGraph(private val app: Application) {
     /** The rows picked in a layer's table to draw a figure of; the figure's page is of these while it is open. */
     var charted: PickedRows? = null
 
+    /** What the map showed as the page that prints it was opened; null once the app was closed in between. */
+    internal var printing: PrintPlace? = null
+
+    /** The layouts for maps on paper kept as templates. */
+    val printTemplates by lazy { PrintTemplates(app) }
+
     /** The features marked together on their project's map, as those a figure found, until the user puts the marks away. */
     var marked by mutableStateOf<PickedRows?>(null)
 
@@ -276,6 +282,7 @@ class AppGraph(private val app: Application) {
         CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         DeliveryActions(ws, folder, AndroidReportHands, aside = registry).actions.forEach(registry::register)
         WordActions(words, folder).actions.forEach(registry::register)
+        MapPrintActions(app, registry, ws, File(folder, Projects.EXPORTS), printTemplates) { mapActions.map }.actions.forEach(registry::register)
         TableActions(ws).actions.forEach(registry::register)
         DraftActions(ws).actions.forEach(registry::register)
         FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)

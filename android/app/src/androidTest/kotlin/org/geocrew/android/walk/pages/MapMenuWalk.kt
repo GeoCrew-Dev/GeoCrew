@@ -83,7 +83,7 @@ class MapMenuWalk : Walk() {
         tool(R.string.menu_map, R.string.tool_pdf)
         see(R.string.pdf_title)
         shot("pdf")
-        tap(R.string.cancel)
+        tap(R.string.back)
         tool(R.string.menu_map, R.string.tool_screenshot)
         see(R.string.share)
         shot("screenshot-saved")

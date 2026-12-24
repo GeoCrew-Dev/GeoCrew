@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import org.geocrew.core.project.Filters
 
 // The words for each way of comparing, in the order the chips show them.
-private val OP_NAMES = listOf(
+internal val OP_NAMES = listOf(
     Filters.Op.EQUALS to R.string.filter_equals, Filters.Op.NOT_EQUALS to R.string.filter_not_equals,
     Filters.Op.CONTAINS to R.string.filter_contains, Filters.Op.GREATER to R.string.filter_greater,
     Filters.Op.LESS to R.string.filter_less, Filters.Op.EMPTY to R.string.filter_empty,

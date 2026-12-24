@@ -251,14 +251,14 @@
     <string name="pdf_scale">比例尺</string>
     <string name="pdf_whole">现在看到的都印得下。</string>
     <string name="pdf_middle">只印中间的一块。要印下现在看到的全部，选 %1$s。</string>
-    <string name="pdf_about">印在一张 A4 纸上，带坐标网格（米）、比例尺、指北针和图例。底图和栅格不印。名称挤在一起时，有的不写。要公开出版的地图，得先送审。</string>
+    <string name="pdf_about">带坐标网格（米）、比例尺、指北针和图例。名称挤在一起时，有的不写。要公开出版的地图，得先送审。</string>
     <string name="pdf_make">导出</string>
     <string name="pdf_making">正在画地图…</string>
     <string name="pdf_more">另有 %1$d 项没列出</string>
-    <string name="pdf_too_wide">现在看到的范围太大，一张 A4 纸放不下。先把地图放大一些</string>
+    <string name="pdf_too_wide">范围太大，一张纸放不下。先把地图放大一些</string>
     <string name="pdf_outside">这个地方的位置换算不成米，画不了</string>
     <string name="pdf_empty">要印的范围里没有显示着的要素。把地图移到有要素的地方，或者打开图层的显示</string>
-    <string name="pdf_failed">PDF 没存成，看一下手机的存储空间</string>
+    <string name="pdf_failed">没存成，看一下手机的存储空间</string>
     <string name="pdf_without">这些图层读不出来，图上没有：%1$s</string>
     <string name="basemap_kind_img">影像</string>
     <string name="basemap_kind_vec">矢量</string>

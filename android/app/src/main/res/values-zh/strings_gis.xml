@@ -367,4 +367,62 @@
     </plurals>
     <string name="table_replace_none">「%1$s」这一列里没有找到「%2$s」。</string>
     <string name="table_replace_not_yours">团队里你不能改这个图层。要改的话找组长。</string>
+    <!-- 把地图印到纸上：分张、图签、模板 -->
+    <string name="print_template">模板</string>
+    <string name="print_template_none">不用模板</string>
+    <string name="print_template_save">存成模板</string>
+    <string name="print_template_name">模板名称</string>
+    <string name="print_template_about">记住下面选的纸、比例尺、图签这些，别的工程也能用。标题不记。</string>
+    <string name="print_template_replaces">已经有叫这个名字的模板，保存会换掉它。</string>
+    <string name="print_template_remove">删除模板</string>
+    <string name="print_template_remove_title">删除模板「%1$s」？</string>
+    <string name="print_what">怎么分张</string>
+    <string name="print_one">一张</string>
+    <string name="print_grid">分成几张拼起来</string>
+    <string name="print_each">每个要素一张</string>
+    <string name="print_each_layer">哪个图层的要素</string>
+    <string name="print_paper">纸</string>
+    <string name="print_way_auto">横竖自动</string>
+    <string name="print_portrait">竖</string>
+    <string name="print_landscape">横</string>
+    <string name="print_scale">比例尺 1:</string>
+    <string name="print_scale_auto">不填就自动选：%1$s</string>
+    <string name="print_scale_wrong">填 %1$d 到 %2$d 之间的整数</string>
+    <string name="print_crs">坐标系</string>
+    <string name="print_crs_auto">改回自动选的</string>
+    <string name="print_rasters">印栅格</string>
+    <string name="print_rasters_about">工程里显示着的影像、DEM 这些。底图是别家的地图服务，不印。</string>
+    <string name="print_block">图签</string>
+    <string name="print_block_about">图名、图号、比例尺、坐标系、单位、制图、审核、日期。没填的留空，印出来用笔填。</string>
+    <string name="print_block_title">图名</string>
+    <string name="print_block_number">图号</string>
+    <string name="print_block_crs">坐标系</string>
+    <string name="print_block_unit">单位</string>
+    <string name="print_block_author">制图</string>
+    <string name="print_block_checker">审核</string>
+    <string name="print_block_date">日期</string>
+    <string name="print_locator">位置小图</string>
+    <string name="print_locator_none">不要</string>
+    <string name="print_top_left">左上</string>
+    <string name="print_top_right">右上</string>
+    <string name="print_bottom_left">左下</string>
+    <string name="print_bottom_right">右下</string>
+    <string name="print_format">存成</string>
+    <string name="print_png">PNG 图片</string>
+    <string name="print_dots">每英寸 %1$d 点</string>
+    <string name="print_sheet_of">%1$s（%2$d/%3$d）</string>
+    <plurals name="print_comes_to">
+        <item quantity="other">一共 %1$d 张 %2$s，%3$s</item>
+    </plurals>
+    <string name="print_too_many">要印 %1$d 张，一次最多 %2$d 张。把比例尺的数填大一些，或者先用筛选只留要印的。</string>
+    <string name="print_no_scale">要分成几张，先填比例尺</string>
+    <string name="print_no_layer">选一个图层，它的每个要素印一张</string>
+    <string name="print_no_features">这个图层里没有能印的要素（被筛选藏起来的不算）</string>
+    <string name="print_bad_crs">用这个坐标系，比例尺在这个地方是不准的（单位不是米，或者离它管的地方太远）。换一个，或者用自动选的。</string>
+    <plurals name="print_empty">
+        <item quantity="other">有 %1$d 张上面什么也没有，没有印。</item>
+    </plurals>
+    <string name="ai_action_map_print">把地图印成 PDF 或图片</string>
+    <string name="ai_action_map_layout_save">存一个印地图的模板</string>
+    <string name="ai_action_map_layout_remove">删除一个印地图的模板</string>
 </resources>

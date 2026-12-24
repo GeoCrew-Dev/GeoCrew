@@ -263,14 +263,14 @@
     <string name="pdf_scale">Scale</string>
     <string name="pdf_whole">All that the map shows now fits.</string>
     <string name="pdf_middle">Only the middle is printed. For all that the map shows now, choose %1$s.</string>
-    <string name="pdf_about">On one A4 page, with a grid in metres, a scale bar, north and a legend. The basemap and rasters are not printed. Where names crowd each other, some are left out. In China, a map to be published has to be reviewed first.</string>
+    <string name="pdf_about">With a grid in metres, a scale bar, north and a legend. Where names crowd each other, some are left out. In China, a map to be published has to be approved first.</string>
     <string name="pdf_make">Export</string>
     <string name="pdf_making">Drawing the map…</string>
     <string name="pdf_more">%1$d more not listed</string>
-    <string name="pdf_too_wide">The map shows too much for one A4 page. Zoom in first</string>
+    <string name="pdf_too_wide">The map shows too much for one sheet. Zoom in first</string>
     <string name="pdf_outside">Positions here can\'t be turned into metres, so the map can\'t be drawn</string>
     <string name="pdf_empty">Nothing that shows is in the area to print. Move the map to some features, or show their layers</string>
-    <string name="pdf_failed">The PDF couldn\'t be saved: check the phone\'s storage</string>
+    <string name="pdf_failed">It couldn\'t be saved: check the phone\'s storage</string>
     <string name="pdf_without">These layers couldn\'t be read and are not on the map: %1$s</string>
     <string name="basemap_kind_img">Imagery</string>
     <string name="basemap_kind_vec">Map</string>

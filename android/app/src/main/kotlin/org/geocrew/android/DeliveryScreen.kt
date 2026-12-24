@@ -1,5 +1,6 @@
 package org.geocrew.android
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.ln
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,12 +69,9 @@ import org.geocrew.core.edit.Editing
 import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.MapDrawing
+import org.geocrew.core.project.PrintLayout
 import org.geocrew.core.project.Templates
-import org.geocrew.core.style.StyleRange
-import org.geocrew.core.style.StyleRule
-import org.geocrew.core.style.boundText
 import org.geocrew.storage.AnalysisActions
-import org.geocrew.storage.Crs
 import org.geocrew.storage.DeliveryActions
 import org.geocrew.storage.DeliveryTexts
 import org.geocrew.storage.Finding
@@ -135,7 +133,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
     var word by rememberSaveable { mutableStateOf(false) }
     var work by remember { mutableStateOf<LongWork?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var made by remember { mutableStateOf<Pair<JsonObject, Int?>?>(null) }
+    var made by remember { mutableStateOf<Pair<JsonObject, String?>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val texts = FailureTexts(unsaved = stringResource(R.string.geo_book_unsaved), failed = failures(), start = stringResource(R.string.start_failed))
     val words = mapOf(
@@ -192,10 +190,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
     val dates = points.flatten().filter { it.type == "date" || it.type == "datetime" }.map { it.name }.distinct()
     val unsure = points.any { f -> f.count { it.type == "date" || it.type == "datetime" } > 1 && Templates.TRACK.column(Templates.STARTED, f.map { it.name }) == null }
     val exportable = graph.exportable(project)
-    val rangeText = stringResource(R.string.style_range)
-    val moreText = stringResource(R.string.pdf_more)
     val noMemory = stringResource(R.string.failure_out_of_memory)
-    val rules = layerObjects(about).flatMap { styleOf(it, Color.Black).rules.orEmpty() }.distinct().associateWith { ruleText(it) }
 
     fun pack() = scope.launch {
         progress = null
@@ -203,11 +198,11 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
         work = run
         var pdf: File? = null
         try {
-            var noMap: Int? = null
+            var noMap: String? = null
             if (map) {
-                val drawn = wholeMap(graph, project, about ?: return@launch, picked.toSet() + within, context.cacheDir, { rangeText.format(boundText(it.from), boundText(it.to)) }, { rules[it] ?: it.name ?: it.where }) { moreText.format(it) }
-                pdf = drawn.file
-                noMap = drawn.problem
+                val (drawn, why) = withContext(LongWork.current.asContextElement(run)) { wholeMap(context, graph, project, about ?: return@withContext null to null, picked.toSet() + within, context.cacheDir) }
+                pdf = drawn
+                noMap = why
             }
             val all = buildJsonObject {
                 params?.forEach { (k, v) -> put(k, v) }
@@ -308,7 +303,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
             exportedText(file.path, null),
             number("photos").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_hand_photos_in, it, it) },
             number("photos_missing").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_book_missing, it, it) },
-            noMap?.let { stringResource(R.string.geo_hand_without_map, stringResource(it)) },
+            noMap?.let { stringResource(R.string.geo_hand_without_map, printProblem(it) ?: it) },
             if (book && m["no_notebook"] != null) stringResource(R.string.geo_hand_without_book) else null,
             number("filtered_out").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_filtered_out, it, it) },
             number("problems").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_hand_still, it, it) },
@@ -364,25 +359,16 @@ private fun Results(c: Checked, zh: Boolean, open: List<String>, toggle: (String
 
 private const val PAGE = 25
 
-/** Those of [names] of [about]'s layers, a project as project.current has it, that show, as a PDF on one sheet in [dir], drawn as "Map to PDF" does what the screen shows. */
-private suspend fun wholeMap(graph: AppGraph, project: String, about: JsonObject, names: Set<String>, dir: File, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String): PdfMade {
-    val corners = ArrayList<Pair<Double, Double>>()
-    val shown = layerObjects(about).filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" && (it["name"] as? JsonPrimitive)?.contentOrNull in names }
-    for (layer in shown) {
-        val name = (layer["name"] as? JsonPrimitive)?.contentOrNull ?: continue
-        val srs = (layer["srs"] as? JsonPrimitive)?.contentOrNull ?: continue
-        val info = (graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", name); put("extent", true) }) as? Outcome.Done)?.output as? JsonObject
-        val box = (info?.get("extent") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf { it.size == 4 } ?: continue
-        for (x in listOf(box[0], box[2])) for (y in listOf(box[1], box[3])) convertPosition(graph, Position(x, y, srs), Crs.LONGITUDE_LATITUDE)?.let { corners += it.x to it.y }
+/** Those of [names] of [about]'s layers, a project as project.current has it, that show, as a PDF on one sheet in [dir], drawn as "Map to PDF" does what the screen shows; without rasters, which were not picked here. Or what is in the way, by [MapPrintActions]' codes. */
+private suspend fun wholeMap(context: Context, graph: AppGraph, project: String, about: JsonObject, names: Set<String>, dir: File): Pair<File?, String?> {
+    val view = wholeOf(graph, about, names) ?: return null to MapPrintActions.EMPTY
+    val layout = PrintLayout(rasters = false)
+    return withContext(Dispatchers.IO) {
+        try {
+            val printer = MapPrint(context, { id, params -> graph.invoke(id, params) })
+            printer.write(printer.plan(PrintPlace(project, MapPrintActions.cornersOf(view), null), layout, names), layout, project, project, dir, graph.isOnline(project)) { _, _ -> LongWork.check() }.file to null
+        } catch (e: Unprinted) {
+            null to e.code
+        }
     }
-    if (corners.isEmpty()) return PdfMade(problem = R.string.pdf_empty)
-    // A twentieth more all round, and some ground round a single point.
-    val wide = maxOf(0.001, (corners.maxOf { it.first } - corners.minOf { it.first }) * 0.05)
-    val high = maxOf(0.001, (corners.maxOf { it.second } - corners.minOf { it.second }) * 0.05)
-    val round = corners.flatMap { (x, y) -> listOf(x - wide to y - high, x + wide to y + high) }.map { (x, y) -> x.coerceIn(-180.0, 180.0) to y.coerceIn(-90.0, 90.0) }
-    val edges = listOf(round.minOf { it.first }, round.maxOf { it.first }).flatMap { x -> listOf(round.minOf { it.second }, round.maxOf { it.second }).map { x to it } }
-    val (plan, problem) = planPdf(edges, 0.0, { crsName(graph, it) }) { at, to -> convertPosition(graph, at, to) }
-    if (plan == null) return PdfMade(problem = problem)
-    val zoom = zoomFor(plan.sheet.scale, corners.map { it.second }.average())
-    return makePdf(graph, PdfPlan(plan.srs, plan.srsName, plan.sheet, plan.north, zoom), plan.sheet.scale, project, project, shown, range, rule, more, dir)
 }

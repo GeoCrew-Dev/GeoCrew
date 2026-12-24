@@ -523,6 +523,9 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
 // The actions people most often ask for, by their names in the user's language; the rest by their own names.
 internal val ACTION_LABELS = mapOf(
     "layer.create" to R.string.ai_action_layer_create,
+    MapPrintActions.PRINT to R.string.ai_action_map_print,
+    MapPrintActions.SAVE to R.string.ai_action_map_layout_save,
+    MapPrintActions.REMOVE to R.string.ai_action_map_layout_remove,
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,
     "layer.display" to R.string.ai_action_layer_display,

@@ -388,4 +388,64 @@
     </plurals>
     <string name="table_replace_none">“%2$s” is nowhere in the column %1$s.</string>
     <string name="table_replace_not_yours">You may not change this layer in the team. Ask the leader.</string>
+    <!-- The map on paper: over several sheets, with a title block, from templates -->
+    <string name="print_template">Template</string>
+    <string name="print_template_none">None</string>
+    <string name="print_template_save">Save as template</string>
+    <string name="print_template_name">Template name</string>
+    <string name="print_template_about">Keeps the paper, scale, title block and the rest below, for other projects too. The title is not kept.</string>
+    <string name="print_template_replaces">There is a template of this name. Saving replaces it.</string>
+    <string name="print_template_remove">Delete template</string>
+    <string name="print_template_remove_title">Delete the template “%1$s”?</string>
+    <string name="print_what">Sheets</string>
+    <string name="print_one">One sheet</string>
+    <string name="print_grid">Several, side by side</string>
+    <string name="print_each">One for each feature</string>
+    <string name="print_each_layer">Features of which layer</string>
+    <string name="print_paper">Paper</string>
+    <string name="print_way_auto">Either way</string>
+    <string name="print_portrait">Upright</string>
+    <string name="print_landscape">On its side</string>
+    <string name="print_scale">Scale 1:</string>
+    <string name="print_scale_auto">Left empty: %1$s</string>
+    <string name="print_scale_wrong">A whole number from %1$d to %2$d</string>
+    <string name="print_crs">Coordinate system</string>
+    <string name="print_crs_auto">Back to the one for this place</string>
+    <string name="print_rasters">Print rasters</string>
+    <string name="print_rasters_about">Imagery, DEMs and the like that the project shows. Basemaps come from other companies\' map services and are not printed.</string>
+    <string name="print_block">Title block</string>
+    <string name="print_block_about">Title, number, scale, coordinate system, unit, author, checker and date. What is left empty is there to fill in by pen.</string>
+    <string name="print_block_title">Title</string>
+    <string name="print_block_number">No.</string>
+    <string name="print_block_crs">CRS</string>
+    <string name="print_block_unit">Unit</string>
+    <string name="print_block_author">Drawn by</string>
+    <string name="print_block_checker">Checked by</string>
+    <string name="print_block_date">Date</string>
+    <string name="print_locator">Small map of where it lies</string>
+    <string name="print_locator_none">None</string>
+    <string name="print_top_left">Top left</string>
+    <string name="print_top_right">Top right</string>
+    <string name="print_bottom_left">Bottom left</string>
+    <string name="print_bottom_right">Bottom right</string>
+    <string name="print_format">Save as</string>
+    <string name="print_png">PNG picture</string>
+    <string name="print_dots">%1$d dots per inch</string>
+    <string name="print_sheet_of">%1$s (%2$d/%3$d)</string>
+    <plurals name="print_comes_to">
+        <item quantity="one">%1$d sheet of %2$s at %3$s</item>
+        <item quantity="other">%1$d sheets of %2$s at %3$s</item>
+    </plurals>
+    <string name="print_too_many">That takes %1$d sheets; %2$d is the most at a time. Type a larger number for the scale, or filter the layer down to what you need.</string>
+    <string name="print_no_scale">Type a scale first to print several sheets</string>
+    <string name="print_no_layer">Pick a layer: each of its features gets a sheet</string>
+    <string name="print_no_features">This layer has no feature to print (hidden by its filter doesn\'t count)</string>
+    <string name="print_bad_crs">With this coordinate system the scale would be wrong here: its unit isn\'t the metre, or the place is too far from where it is for. Pick another, or go back to the one for this place.</string>
+    <plurals name="print_empty">
+        <item quantity="one">%1$d sheet had nothing on it and was left out.</item>
+        <item quantity="other">%1$d sheets had nothing on them and were left out.</item>
+    </plurals>
+    <string name="ai_action_map_print">Print the map as a PDF or pictures</string>
+    <string name="ai_action_map_layout_save">Keep a layout for printing maps</string>
+    <string name="ai_action_map_layout_remove">Delete a layout for printing maps</string>
 </resources>

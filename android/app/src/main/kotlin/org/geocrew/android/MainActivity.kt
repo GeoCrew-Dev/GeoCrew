@@ -157,9 +157,12 @@ private sealed interface Screen {
 
     data class Words(val name: String) : Screen { override val key = "project-words:$name" }
 
+    data class Print(val name: String) : Screen { override val key = "project-print:$name" }
+
     companion object {
         fun of(key: String): Screen = when {
             key.startsWith("project-delivery:") -> Delivery(key.removePrefix("project-delivery:"))
+            key.startsWith("project-print:") -> Print(key.removePrefix("project-print:"))
             key.startsWith("project-words:") -> Words(key.removePrefix("project-words:"))
             key.startsWith("project-samples:") -> Samples(key.removePrefix("project-samples:"))
             key.startsWith("project-section:") -> Section(key.removePrefix("project-section:"))
@@ -369,6 +372,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onSamples = { push(Screen.Samples(screen.name)) },
                 onDelivery = { push(Screen.Delivery(screen.name)) },
                 onWords = { push(Screen.Words(screen.name)) },
+                onPrint = { push(Screen.Print(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -412,6 +416,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             )
             is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
             is Screen.Delivery -> charts.SaveableStateProvider(screen.key) { DeliveryScreen(graph, screen.name, onBack = ::pop, onZoom = ::backToMap) }
+            is Screen.Print -> charts.SaveableStateProvider(screen.key) { PrintScreen(graph, screen.name, onBack = ::pop) }
             is Screen.Words -> WordsScreen(graph, onBack = ::pop)
             is Screen.Section -> charts.SaveableStateProvider(screen.key) { SectionScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
             is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }

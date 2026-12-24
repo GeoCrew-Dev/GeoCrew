@@ -413,21 +413,40 @@ Some team projects can't take screenshots because of the team's settings; then t
 
 ## Exporting the map as a PDF
 
-Draws what the map shows again on an A4 page, true to scale when printed (experimental).
+Draws what the map shows again on paper, as a PDF or PNG pictures, true to scale when printed (experimental).
 
 1. Move the map to what you want to print. In the **Menu**, tap **Map** → **Export map as PDF**.
-2. Change the **Title** if you like, and choose a **Scale**. The one chosen at first holds all that the map shows now; with a bigger one, only the middle is printed.
-3. Tap **Export**. When it's done you see **Exported to** and where the file is. You can tap **Share** to send it.
+2. Change the **Title** if you like, and the options under it. The top of the page always says how many sheets it comes to and at what scale; or, when it can't be printed, why, and what to change.
+3. Tap **Export** at the top right. When it's done you see **Exported to** and where the file is. You can tap **Share** to send it. You can stop it while it draws.
 
-- The page has a grid with its coordinates in metres, a scale bar, a north arrow and a legend. The legend lists only what is on the page.
-- In China the map is drawn in the CGCS2000 3-degree zone for the middle of the map, without the zone number in front of the eastings; elsewhere in the UTM zone. The coordinate system is written at the bottom left.
+**Sheets**
+
+- **One sheet**: what the map shows. With the scale left empty, the one that just holds all of it is used; with a smaller number (a bigger map), only the middle is printed.
+- **Several, side by side**: at the scale you type, as many sheets as it takes to cover what the map shows, edge to edge. After the title it says which sheet it is.
+- **One for each feature**: pick a layer, and each of its features gets a sheet with its name after the title, whether the screen shows it or not. With a filter on the layer, only those it lets through. With the scale left empty each sheet has its own; with one typed, a feature too big for one sheet goes over several.
+
+At most 200 sheets at a time. Sheets with nothing on them are left out, and you are told how many.
+
+**Other options**
+
+- **Paper**: A4 or A3, upright, on its side, or either way as it suits.
+- **Coordinate system**: in China the CGCS2000 3-degree zone for the middle of the map, without the zone number in front of the eastings; elsewhere the UTM zone. You can pick another. When lengths would be wrong in it at this place (Web Mercator, say, or a zone far away), it says so and doesn't print.
+- **Print rasters**: imagery and DEMs the project shows, looking as they do on the map and in the same order. Basemaps come from other companies' map services and are not printed.
+- **Title block**: a row of cells at the foot with title, number, scale, coordinate system, unit, author, checker and date. What is left empty is there to fill in by pen. With several sheets, which one it is comes after the number.
+- **Small map of where it lies**: in a corner of the map, with this sheet in red.
+- **Save as**: a PDF is one file with a page for each sheet; PNG is a picture, or several in a zip. 300 dots per inch is enough for print.
+- **Save as template**: keeps the paper, scale, coordinate system, title block and the rest under a name, to pick from **Template** next time, in other projects too. The title is not kept.
+
+**Good to know**
+
+- The sheet has a grid with its coordinates in metres, a scale bar, a north arrow and a legend. The legend lists only what is on the sheet.
 - Colours, sizes, names and attitude symbols follow the layers' styles. White names can't be read on paper, so they are printed dark. Where names crowd each other, some are left out.
-- Hidden layers and features left out by a filter are not printed. Nor are the basemap and rasters.
+- Hidden layers and features left out by a filter are not printed. Edits not saved yet are.
 - The grid's lines run to grid north and the arrow points to true north, so a small difference between them is normal.
 - Print at **actual size**, not **fit to page**, or the scale won't be right.
-- In China, a map to be published has to be reviewed first.
+- In China, a map to be published has to be approved first.
 
-When the map shows more than a page holds even at 1:2 500 000, it asks you to zoom in first.
+When the map shows more than a sheet holds even at 1:2 500 000, it asks you to zoom in first.
 
 ## Show who changed it
 
