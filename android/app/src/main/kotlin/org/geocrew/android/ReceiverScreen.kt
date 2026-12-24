@@ -74,6 +74,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.gnss.Corrections
 import org.geocrew.core.project.gnss.NoReceiver
@@ -146,6 +147,7 @@ fun ReceiverScreen(graph: AppGraph, onDismiss: () -> Unit) {
                 TopAppBar(
                     title = { Text(stringResource(R.string.rtk_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.RECEIVER) },
                 )
             },
         ) { padding ->

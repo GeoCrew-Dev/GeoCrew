@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
 import kotlinx.coroutines.delay
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.gnss.Averaged
 import org.geocrew.core.project.gnss.Averages
 import org.geocrew.core.project.gnss.Reading
@@ -140,7 +141,7 @@ internal fun AverageDialog(onDismiss: () -> Unit, onUse: (Fix) -> Unit) {
         properties = DialogProperties(dismissOnClickOutside = stage == Standing.CHOOSING),
         twoPane = true,
         icon = { Icon(Icons.Rounded.Timer, null) },
-        title = { Text(stringResource(R.string.average_title)) },
+        title = { TitleWithHelp(stringResource(R.string.average_title), Help.AVERAGE) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (stage == Standing.CHOOSING) {

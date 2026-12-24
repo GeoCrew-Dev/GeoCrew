@@ -79,6 +79,7 @@ import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.sky.GridNorth
 import org.geocrew.core.project.sky.Magnetism
 import org.geocrew.core.project.sky.Sun
@@ -121,6 +122,7 @@ internal fun SkyScreen(near: Pair<Double, Double>?, onDismiss: () -> Unit) {
                 TopAppBar(
                     title = { Text(stringResource(R.string.sky_title)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.SUN) },
                 )
             },
         ) { padding ->

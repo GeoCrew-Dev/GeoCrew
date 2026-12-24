@@ -47,6 +47,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.tracks.Moment
 import org.geocrew.core.project.tracks.RecordedTrack
 import org.geocrew.core.project.tracks.TrackGpx
@@ -91,7 +92,7 @@ internal fun TrackDetails(title: String, find: suspend () -> Pair<String?, Strin
     AppDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.Route, null) },
-        title = { Text(title) },
+        title = { TitleWithHelp(title, Help.TRACK) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when {

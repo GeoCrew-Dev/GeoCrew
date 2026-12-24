@@ -63,6 +63,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Shapes.Xy
 import org.geocrew.core.project.tracks.LineWalk
 import org.geocrew.core.project.tracks.WalkEvent
@@ -268,7 +269,7 @@ internal fun WalkDialog(line: LineToWalk, settings: AppSettings, onStart: (LineT
     }
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.walk_title, line.name)) },
+        title = { TitleWithHelp(stringResource(R.string.walk_title, line.name), Help.WALK) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.walk_length, distanceText(length)))

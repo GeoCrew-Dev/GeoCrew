@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
 
@@ -92,7 +93,7 @@ internal fun MapTilerDialog(graph: AppGraph, onDismiss: () -> Unit, onAdded: (St
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
-        title = { Text(stringResource(R.string.maptiler_add)) },
+        title = { TitleWithHelp(stringResource(R.string.maptiler_add), Help.MAPTILER) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

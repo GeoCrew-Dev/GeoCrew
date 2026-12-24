@@ -70,6 +70,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.places.PlaceFiles
 import org.geocrew.core.project.places.PlaceTyped
 import org.geocrew.storage.Workspace
@@ -156,6 +157,7 @@ internal fun SearchPage(
                 TopAppBar(
                     title = { Text(stringResource(R.string.place_search)) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.SEARCH) },
                 )
             },
         ) { padding ->

@@ -74,6 +74,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.tracks.PhotoPlace
 import org.geocrew.core.project.tracks.PhotoTracks
 import org.geocrew.core.project.tracks.TrackGpx
@@ -158,6 +159,7 @@ internal fun PhotoPointsPage(
                 TopAppBar(
                     title = { Text(stringResource(R.string.photos_title)) },
                     navigationIcon = { IconButton(onClick = ::close) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.PHOTOS) },
                 )
             },
             bottomBar = {

@@ -62,6 +62,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.maps.MapService
 import org.geocrew.core.project.maps.MapSource
 
@@ -166,6 +167,7 @@ internal fun MapServicePage(graph: AppGraph, onDismiss: () -> Unit, onAdded: (St
                 TopAppBar(
                     title = { Text(title.ifEmpty { stringResource(R.string.map_service_add) }, maxLines = 1) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    actions = { HelpButton(Help.MAP_SERVICE) },
                 )
             },
         ) { padding ->
