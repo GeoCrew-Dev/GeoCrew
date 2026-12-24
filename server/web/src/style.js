@@ -1,6 +1,7 @@
 // How a layer is drawn (ADR 0006), read from the style the phones share, as the phone reads it (StyleDialog.kt, styleOf):
 // one colour, by the values of a field, by ranges of a number, or by rules. Pure. test/style.test.js runs the cases of
 // protocol/testdata/styles/looks.json, which the phone's tests read too.
+import { MARKS } from './marks.js'
 import { condition, text as textIn } from './sql.js'
 
 // The colours of layers without a style of their own, by the order they were made (LayerColors.kt).
@@ -65,8 +66,13 @@ function partOf(o) {
     shape: typeof o?.shape === 'string' && Object.hasOwn(SHAPES, o.shape) ? o.shape : null,
     line: typeof o?.line === 'string' && Object.hasOwn(DASHES, o.line) ? o.line : null,
     stroke: colourOf(o?.stroke),
+    // What fills an area, by its id, and what stands along a line (marks.js): 'none' is none though the layer has one.
+    pattern: textOf(o?.pattern)?.trim() || null,
+    mark: o?.mark === 'none' || Object.hasOwn(MARKS, o?.mark ?? '') ? o.mark : null,
+    markLeft: typeof o?.mark_left === 'boolean' ? o.mark_left : null,
   }
 }
+const own = (v) => (v === 'none' ? null : v)
 
 const zoomOf = (v) => Math.min(22, Math.max(0, Math.trunc(numberOf(v) ?? 0)))
 
@@ -74,6 +80,7 @@ const zoomOf = (v) => Math.min(22, Math.max(0, Math.trunc(numberOf(v) ?? 0)))
 export function styleOf(layer, made) {
   const s = layer.style && typeof layer.style === 'object' && !Array.isArray(layer.style) ? layer.style : {}
   const color = colourOf(s.color) ?? PALETTE[made % PALETTE.length]
+  const whole = partOf(s)
   const fieldNamed = (name) => layer.fields.find((f) => f.name === name)
   const style = {
     color,
@@ -88,9 +95,12 @@ export function styleOf(layer, made) {
     // Round letters: null for the usual, dark round light ones and light round dark ones.
     labelHalo: colourOf(s.label_halo),
     labelOffset: offsetOf(s.label_offset),
-    line: partOf(s).line ?? 'solid',
+    line: whole.line ?? 'solid',
     // Round points and areas: null for the usual, white round a point and its own colour round an area.
     stroke: colourOf(s.stroke),
+    pattern: own(whole.pattern),
+    mark: own(whole.mark),
+    markLeft: whole.markLeft ?? false,
     labelZoom: [0, 11, 14].findLast((z) => z <= zoomOf(s.label_zoom)),
     attitude: s.attitude === true ? attitudeFields(layer.fields) : null,
     mode: 'single',
@@ -168,7 +178,8 @@ function classOf(style) {
 }
 
 // How a row in class [place] of [style] is drawn (classOf): its colour, a point's size and shape, a line's width and kind,
-// what is round it. What its class does not say is the layer's; a size of its own wins over an older scale.
+// what is round it, what fills an area and what stands along a line, on its left with markLeft. What its class does not
+// say is the layer's; a size of its own wins over an older scale.
 export function lookOf(style, place) {
   const c = place === null ? null : style.classes[place]
   const scale = c?.scale ?? 1
@@ -179,6 +190,9 @@ export function lookOf(style, place) {
     shape: c?.shape ?? style.shape,
     line: c?.line ?? style.line,
     stroke: c?.stroke ?? style.stroke,
+    pattern: own(c?.pattern ?? style.pattern),
+    mark: own(c?.mark ?? style.mark),
+    markLeft: c?.markLeft ?? style.markLeft,
   }
 }
 

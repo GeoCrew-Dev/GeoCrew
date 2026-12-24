@@ -8,6 +8,7 @@ import { lengthIn, wayTo } from './measure.js'
 import { barFor, dms, PAPERS, PX, SCALES, scaleFor, zoomFor } from './paper.js'
 import { drawable } from './places.js'
 import { timeText } from './rows.js'
+import { lookOf } from './style.js'
 import { mayTake, taken } from './take.js'
 
 const MARGIN = 10
@@ -136,7 +137,7 @@ export function Print({ title, me, who, access, layers, styles, rows, visible, v
               <div class="legend-box" ref={legend}>
                 {inLegend.map((l) => (
                   <div key={l.id}>
-                    <p class="pair"><Swatch geometry={l.geometry} shape={styles[l.id].shape} line={styles[l.id].line} stroke={styles[l.id].stroke} colors={coloursOf(styles[l.id])} />{l.name || t('unnamed')}</p>
+                    <p class="pair"><Swatch geometry={l.geometry} look={lookOf(styles[l.id], null)} colors={coloursOf(styles[l.id])} />{l.name || t('unnamed')}</p>
                     {styles[l.id].mode !== 'single' && <Legend layer={l} style={styles[l.id]} />}
                   </div>
                 ))}

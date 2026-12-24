@@ -21,7 +21,7 @@ import { dropFiles } from './files.js'
 import { projection } from './crs.js'
 import { blank, inserted, moved, shapeOf } from './shape.js'
 import { Stats } from './Stats.jsx'
-import { styleOf } from './style.js'
+import { lookOf, styleOf } from './style.js'
 import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
 import { groupOf, isLate, putAside, sketched } from './tasks.js'
@@ -499,7 +499,7 @@ export function Console({ session, onSignedOut }) {
             <li key={l.id}>
               <label>
                 {drawable(l) && <input type="checkbox" checked={visible[l.id] !== false} onChange={(e) => show(l.id, e.currentTarget.checked)} />}
-                {drawable(l) && <Swatch geometry={l.geometry} shape={styles[l.id].shape} line={styles[l.id].line} stroke={styles[l.id].stroke} colors={coloursOf(styles[l.id])} />}
+                {drawable(l) && <Swatch geometry={l.geometry} look={lookOf(styles[l.id], null)} colors={coloursOf(styles[l.id])} />}
                 <span class="name" title={l.name}>{l.name || t('unnamed')}</span>
               </label>
               {drawable(l) && styles[l.id].mode !== 'single' && (

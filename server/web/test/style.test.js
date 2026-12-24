@@ -30,7 +30,9 @@ for (const c of newer) {
     assert.deepEqual({ line: s.line, stroke: s.stroke, label_halo: s.labelHalo, label_offset: s.labelOffset }, c.layer)
     for (const { properties, ...want } of c.rows) {
       const values = Object.fromEntries(c.fields.filter((f) => f.name in properties).map((f) => [f.id, properties[f.name]]))
-      assert.deepEqual({ ...lookOf(s, s.classOf(values)), label: labelOf(s, values) }, want, JSON.stringify(properties))
+      const { pattern, mark, markLeft, ...look } = lookOf(s, s.classOf(values))
+      assert.deepEqual({ ...look, label: labelOf(s, values) }, want, JSON.stringify(properties))
+      assert.deepEqual([pattern, mark, markLeft], [null, null, false])
     }
   })
 }

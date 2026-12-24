@@ -1,7 +1,7 @@
 // The team's layers on a MapLibre map, as the phone draws them (MapLayers.kt): all areas under all lines under all points,
 // each kind with the layer at the top of the list on top, then attitude symbols, then labels.
 import { anchorsOf } from './labels.js'
-import { attitudeName, attitudeReach, pictureOf, RIM, shapeName } from './pictures.js'
+import { attitudeName, attitudeReach, marksName, marksWidth, patternName, pictureOf, RIM, shapeName } from './pictures.js'
 import { drawable, placeOf } from './places.js'
 import { attitudeOf, css, DASHES, haloOf, labelOf, lookOf, rightOf } from './style.js'
 
@@ -100,7 +100,7 @@ export class Drawing {
 
   pieces(id) {
     return [
-      [`area-${id}`, 'areas'], [`line-${id}`, 'lines'], [`dash-${id}`, 'lines'], [`point-${id}`, 'points'], [`shape-${id}`, 'points'], [`symbol-${id}`, 'symbols'],
+      [`area-${id}`, 'areas'], [`pattern-${id}`, 'areas'], [`line-${id}`, 'lines'], [`dash-${id}`, 'lines'], [`marks-${id}`, 'lines'], [`point-${id}`, 'points'], [`shape-${id}`, 'points'], [`symbol-${id}`, 'symbols'],
       [`name-${id}`, 'labels'], [`name-line-${id}`, 'labels'], [`name-area-${id}`, 'labels'],
     ]
   }
@@ -118,8 +118,10 @@ export class Drawing {
     const minzoom = style.zoom
     const color = ['get', 'color']
     this.map.addLayer({ id: `area-${id}`, type: 'fill', source, minzoom, filter: isKind('Polygon'), paint: { 'fill-color': color, 'fill-opacity': style.fill } })
-    this.map.addLayer({ id: `line-${id}`, type: 'line', source, minzoom, filter: ['all', notPoint, ['!', ['has', 'dash']]], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'edge'], 'line-width': ['get', 'width'] } })
     const looks = [null, ...style.classes.keys()].map((place) => lookOf(style, place))
+    // A rock's pattern over the colour; teeth and the like as a line of their own, as wide as they reach.
+    if (looks.some(patternName)) this.map.addLayer({ id: `pattern-${id}`, type: 'fill', source, minzoom, filter: ['all', isKind('Polygon'), ['has', 'pattern']], paint: { 'fill-pattern': ['image', ['get', 'pattern']] } })
+    this.map.addLayer({ id: `line-${id}`, type: 'line', source, minzoom, filter: ['all', notPoint, ['!', ['has', 'dash']]], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'edge'], 'line-width': ['get', 'width'] } })
     if (looks.some((l) => l.line !== 'solid')) {
       const kinds = Object.entries(DASHES).filter(([, pattern]) => pattern.length)
       this.map.addLayer({
@@ -127,6 +129,7 @@ export class Drawing {
         paint: { 'line-color': ['get', 'edge'], 'line-width': ['get', 'width'], 'line-dasharray': ['match', ['get', 'dash'], ...kinds.flatMap(([kind, pattern]) => [kind, ['literal', pattern]]), ['literal', DASHES.dash]] },
       })
     }
+    if (looks.some(marksName)) this.map.addLayer({ id: `marks-${id}`, type: 'line', source, minzoom, filter: ['all', isKind('LineString'), ['has', 'marks']], paint: { 'line-pattern': ['image', ['get', 'marks']], 'line-width': ['get', 'reach'] } })
     if (looks.some((l) => l.shape === 'circle')) {
       this.map.addLayer({
         id: `point-${id}`, type: 'circle', source, minzoom, filter: ['all', isKind('Point'), ['!', ['has', 'symbol']], ['!', ['has', 'shape']]],
@@ -181,7 +184,8 @@ function featuresOf(layer, rows, style) {
   for (const row of rows) {
     const geometry = placeOf(layer, row)
     if (!geometry) continue
-    const { color, size, width, shape, line, stroke } = lookOf(style, style.classOf(row.fields))
+    const look = lookOf(style, style.classOf(row.fields))
+    const { color, size, width, shape, line, stroke } = look
     const properties = { row: row.id, color: css(color), size, width }
     const point = /Point$/.test(geometry.type)
     const area = /Polygon$/.test(geometry.type)
@@ -189,6 +193,9 @@ function featuresOf(layer, rows, style) {
     else {
       properties.edge = css((area && stroke) || color)
       if (line !== 'solid') properties.dash = line
+      const [pattern, marks] = [area && patternName(look), !area && marksName(look)]
+      if (pattern) properties.pattern = pattern
+      if (marks) Object.assign(properties, { marks, reach: marksWidth(width) })
     }
     const label = labelOf(style, row.fields)
     const attitude = geometry.type === 'Point' ? attitudeOf(style, row.fields) : null
