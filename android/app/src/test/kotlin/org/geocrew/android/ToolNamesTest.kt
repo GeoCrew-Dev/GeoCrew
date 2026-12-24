@@ -66,7 +66,7 @@ class ToolNamesTest {
     /** A tool's layer goes by the tool's name in the menu (分析 → 缓冲区 makes 采样点_缓冲区), written once more where no strings are. */
     @Test
     fun aNewLayerGoesByTheToolsNameInTheMenu() {
-        val text = File("src/main/res/values-zh/strings.xml").readText()
+        val text = listOf("strings", "strings_geology").joinToString("") { File("src/main/res/values-zh/$it.xml").readText() }
         for ((tool, name) in AnalysisActions.CHINESE) {
             val id = names.getValue(ToolNames.TOOLS.getValue(tool))
             assertEquals(Regex("""<string name="$id">([^<]*)</string>""").find(text)!!.groupValues[1], name, tool)

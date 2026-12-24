@@ -650,8 +650,8 @@ class AnalysisActions(private val workspace: Workspace) {
             APPARENT_DIP to "视倾角",
             ATTITUDE_MEAN to "平均产状",
             FOLD_AXIS to "褶皱枢纽",
-            OUTCROP to "露线",
-            PLANE_THROUGH to "点求产状",
+            OUTCROP to "按产状推露线",
+            PLANE_THROUGH to "三个点求产状",
         )
 
         /** How summarize groups: by the areas of another layer, or by the values of a field. */

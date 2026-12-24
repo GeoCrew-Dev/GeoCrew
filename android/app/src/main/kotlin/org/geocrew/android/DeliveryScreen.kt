@@ -193,6 +193,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
     val exportable = graph.exportable(project)
     val rangeText = stringResource(R.string.style_range)
     val moreText = stringResource(R.string.pdf_more)
+    val noMemory = stringResource(R.string.failure_out_of_memory)
     val rules = layerObjects(about).flatMap { styleOf(it, Color.Black).rules.orEmpty() }.distinct().associateWith { ruleText(it) }
 
     fun pack() = scope.launch {
@@ -221,7 +222,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
         } catch (_: LongWork.Stopped) {
             // Nothing is left of it, and nothing to say.
         } catch (_: OutOfMemoryError) {
-            failure = context.getString(R.string.failure_out_of_memory)
+            failure = noMemory
         } finally {
             // It is in the zip.
             pdf?.delete()

@@ -66,9 +66,9 @@ class OutcropLayerTest : AnalysisBench("outcrops") {
         point(116.0001, 40.0001, """"点名": "没高程", "向": 90, "角": 30""")
         done(run(Editing.SAVE_ALL))
         val about = done(run(AnalysisActions.OUTCROP, """{"layer": "点", "dip_direction": "向", "dip": "角", "raster": "高程", "metres": 100}"""))
-        assertEquals("点_露线", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
+        assertEquals("点_按产状推露线", about.getValue(ToolResult.LAYER).jsonPrimitive.content)
         assertEquals(3 to ToolResult.NO_VALUE, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int to about.getValue(ToolResult.WHY).jsonPrimitive.content)
-        val lines = features("点_露线").associate { f -> f.value("点名").jsonPrimitive.content to f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.single().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } } }
+        val lines = features("点_按产状推露线").associate { f -> f.value("点名").jsonPrimitive.content to f.getValue("geometry").jsonObject.getValue("coordinates").jsonArray.single().jsonArray.map { p -> p.jsonArray.map { it.jsonPrimitive.double } } }
         assertEquals(setOf("东倾", "平", "直立"), lines.keys)
         for ((name, x) in listOf("东倾" to 116.0025, "平" to 116.0035)) {
             val line = lines.getValue(name)
@@ -96,7 +96,7 @@ class OutcropLayerTest : AnalysisBench("outcrops") {
         done(run(Editing.SAVE_ALL))
         val about = done(run(AnalysisActions.PLANE_THROUGH, """{"layer": "点", "by": "层", "raster": "高程"}"""))
         assertEquals(4 to ToolResult.TOO_FEW, about.getValue(ToolResult.LEFT_OUT).jsonPrimitive.int to about.getValue(ToolResult.WHY).jsonPrimitive.content)
-        val one = features("点_点求产状").single()
+        val one = features("点_三个点求产状").single()
         assertEquals("甲" to 4, one.value("层").jsonPrimitive.contentOrNull to one.value("个数").jsonPrimitive.int)
         assertEquals(270.0, one.value("倾向").jsonPrimitive.double, 0.05)
         assertEquals(Math.toDegrees(atan(10 / (0.001 * east))), one.value("倾角").jsonPrimitive.double, 0.02)
