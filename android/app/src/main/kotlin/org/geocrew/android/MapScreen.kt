@@ -606,6 +606,9 @@ fun MapScreen(
                     onFinishTrack = tracks::finish,
                     onDiscardTrack = { saving.discarding = true },
                 )
+                if (!adding.placing && draw.drawing == null && measuring.mode == null) {
+                    FirstStepsOnMap(graph, project, Modifier.padding(top = 8.dp), onGone = onBack)
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,

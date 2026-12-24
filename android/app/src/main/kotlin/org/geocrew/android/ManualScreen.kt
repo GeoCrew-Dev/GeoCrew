@@ -361,7 +361,8 @@ private fun Picture(picture: Block.Picture, language: String) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, picture.path, language) {
         value = withContext(Dispatchers.IO) {
-            runCatching { context.assets.open("manual/$language/${picture.path}").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+            val bytes = runCatching { context.assets.open("manual/$language/${picture.path}").use { it.readBytes() } }.getOrNull()
+            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
         }
     }
     bitmap?.let { Image(it, picture.spans.plain(), Modifier.heightIn(max = 480.dp).clip(MaterialTheme.shapes.medium)) }

@@ -134,6 +134,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     val context = LocalContext.current
     var projects by remember { mutableStateOf<List<ProjectEntry>?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     // Joining a team's workspace makes a project of it and opens it (ADR 0008).
     var joining by remember { mutableStateOf(false) }
     // An invite scanned with the camera: its address and code fill the join dialog, and its key counts as checked.
@@ -224,7 +225,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                         UpdateBanner(release.version.toString(), graph.updates.ready != null, onClick = onUpdate)
                     }
                 }
-                EmptyProjects(Modifier.weight(1f), onCreate = { creating = true })
+                EmptyProjects(Modifier.weight(1f), onCreate = { creating = true }, onSample = { sampling = true })
             }
             else -> {
                 val direction = LocalLayoutDirection.current
@@ -254,6 +255,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         }
     }
 
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false; onOpen(it) }
     if (creating) {
         NewProjectDialog(
             existing = projects.orEmpty().map { it.name },
@@ -449,7 +451,7 @@ private fun Thumbnail(project: ProjectEntry, load: (suspend () -> ImageBitmap?)?
 private val CREATED = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
 
 @Composable
-private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit) {
+private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit, onSample: () -> Unit) {
     // Centred while it fits; landscape leaves little height, so there the picture is
     // smaller and the rest scrolls if it must.
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -481,6 +483,8 @@ private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.project_new))
             }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onSample) { Text(stringResource(R.string.first_try)) }
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
@@ -81,6 +82,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     var askKey by remember { mutableStateOf(false) }
     var relocating by remember { mutableStateOf(false) }
     var reading by rememberSaveable { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
@@ -294,6 +296,17 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 )
             }
             item {
+                val sample = graph.firstSteps.project
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.first_sample)) },
+                    supportingContent = { Text(sample?.let { stringResource(R.string.first_sample_there, it) } ?: stringResource(R.string.first_sample_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Checklist, null) },
+                    // One at a time: it is on the home screen already.
+                    modifier = if (sample == null) Modifier.clickable { sampling = true } else Modifier,
+                )
+            }
+            item {
                 ListItem(
                     colors = clear,
                     headlineContent = { Text(stringResource(R.string.about)) },
@@ -306,6 +319,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
 
     if (relocating) RelocateDialog(graph) { relocating = false }
     if (reading) ManualDialog { reading = false }
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false }
 
     if (askSnap) {
         AppDialog(

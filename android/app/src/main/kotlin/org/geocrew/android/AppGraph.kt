@@ -85,6 +85,9 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+
+    /** The sample project, and what a newcomer tried on it. */
+    val firstSteps = FirstSteps(app)
     val registry = ActionRegistry()
 
     /** The map's view tools as actions, reaching the map while it shows. */
@@ -259,7 +262,7 @@ class AppGraph(private val app: Application) {
     suspend fun invoke(action: String, params: JsonObject = JsonObject(emptyMap())): Outcome =
         withContext(Dispatchers.IO) {
             runCatching { start() }.exceptionOrNull()?.let { return@withContext Outcome.Failed(START_FAILED, it.message ?: it.toString()) }
-            registry.invoke(Caller.USER, action, params)
+            registry.invoke(Caller.USER, action, params).also { if (it is Outcome.Done) firstSteps.saw(workspace?.current?.name, action, params) }
         }
 
     /**

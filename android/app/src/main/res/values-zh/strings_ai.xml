@@ -9,4 +9,27 @@
     <string name="manual_sections">小节</string>
     <string name="manual_next">下一章：%1$s</string>
     <string name="manual_body">没信号也能看</string>
+    <string name="first_title">第一次用，试试这几件</string>
+    <string name="first_body">这是一条编出来的小山谷，随便试。做过的会自己打勾，也可以点一下自己勾。</string>
+    <string name="first_all_done">都试过了。回主页建一个自己的工程吧，这个用不着了就删掉。</string>
+    <string name="first_count">试一试 %1$d/%2$d</string>
+    <string name="first_point">定一个点</string>
+    <string name="first_point_how">点最下面中间的大圆按钮，再点「在这里定点」，保存。</string>
+    <string name="first_photo">拍一张照片</string>
+    <string name="first_photo_how">点地图上一个黄色的点，在表单的「照片和文件」下面点「添加」。</string>
+    <string name="first_line">画一条线</string>
+    <string name="first_line_how">「菜单」→「编辑」→「添加要素」→「线」，在地图上一处一处点，最后点对勾。</string>
+    <string name="first_table">看属性表</string>
+    <string name="first_table_how">点右边的「图层」按钮，点一个图层右边的 ⋮，再点「属性表」。</string>
+    <string name="first_export">导出</string>
+    <string name="first_export_how">「菜单」→「数据」→「导出」，选一种格式。</string>
+    <string name="first_delete">删掉示例工程</string>
+    <string name="first_delete_title">删掉示例工程？</string>
+    <string name="first_delete_body">你在里面试着加的也一起删掉。以后可以在「设置」里再建一个。</string>
+    <string name="first_delete_in_team">它已经共享给团队了。先在「菜单」→「工程」→「团队」里离开或解散团队，再来删。</string>
+    <string name="first_try">先看看示例工程</string>
+    <string name="first_sample">示例工程</string>
+    <string name="first_sample_body">里面有数据，拿来练手，用完能删</string>
+    <string name="first_sample_there">「%1$s」在主页上</string>
+    <string name="first_making">正在建示例工程，要几秒钟</string>
 </resources>

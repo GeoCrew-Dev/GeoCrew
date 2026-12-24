@@ -10,4 +10,27 @@
     <string name="manual_sections">Sections</string>
     <string name="manual_next">Next: %1$s</string>
     <string name="manual_body">Works with no signal</string>
+    <string name="first_title">First things to try</string>
+    <string name="first_body">A made-up valley to try things on. Each is ticked once you have done it; you can tick it yourself too.</string>
+    <string name="first_all_done">All tried. Make a project of your own from the home screen, and delete this one when you no longer need it.</string>
+    <string name="first_count">Try: %1$d of %2$d</string>
+    <string name="first_point">Place a point</string>
+    <string name="first_point_how">Tap the big round button at the bottom, then Place here, and save.</string>
+    <string name="first_photo">Take a photo</string>
+    <string name="first_photo_how">Tap a yellow point on the map. In its form, tap Add under Photos and files.</string>
+    <string name="first_line">Draw a line</string>
+    <string name="first_line_how">Menu → Edit → Add feature → Line. Tap the map for each bend, then the tick.</string>
+    <string name="first_table">Look at the attribute table</string>
+    <string name="first_table_how">Layers button on the right → ⋮ beside a layer → Attribute table.</string>
+    <string name="first_export">Export</string>
+    <string name="first_export_how">Menu → Data → Export, and choose a format.</string>
+    <string name="first_delete">Delete the sample project</string>
+    <string name="first_delete_title">Delete the sample project?</string>
+    <string name="first_delete_body">What you tried in it goes too. You can make it again in Settings.</string>
+    <string name="first_delete_in_team">You have shared it with a team. Leave or dissolve the team first: Menu → Project → Team.</string>
+    <string name="first_try">Look at a sample project first</string>
+    <string name="first_sample">Sample project</string>
+    <string name="first_sample_body">A project with data to practise on. Delete it when you are done</string>
+    <string name="first_sample_there">“%1$s” is on the home screen</string>
+    <string name="first_making">Making the sample project. It takes a few seconds</string>
 </resources>
