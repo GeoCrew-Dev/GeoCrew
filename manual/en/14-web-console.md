@@ -4,7 +4,7 @@
 
 Look at the team's data in a browser on a computer: a leader who stays behind sees what everyone has collected and where they are. Only team projects have it. How to sign in is in chapter 9, under "Looking at team data on a computer".
 
-The web page shows the data and counts it, has the chat, gives out tasks and calls the roll, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
+On the web page you can look at the data, change it and count it, chat, give out tasks and call the roll. Photos still have to be looked at on the phone.
 
 ## Map and layers
 
@@ -56,6 +56,21 @@ Click **Table** beside a layer to list its rows under the map; the last two colu
 - **Search**: type in **Search this table**; rows with the text in any column stay. With several words, a row needs them all.
 - **Filter a column**: click the funnel beside its name. For numbers give the least and the most; for text, what it contains, or tick some of its values; or **Only the empty ones**.
 - After a search or a filter, tick **Only these on the map** and the map shows of this layer only what the table does. **Clear** goes back to all, and so does closing the table.
+
+## Changing data
+
+What you may change is up to the leader, as on the phone (chapter 9); without the right to, the card has no such buttons. What you save goes to the whole team at once.
+
+- **Fields**: click a feature on the map, then **Edit fields** on its card, and **Save**. Only the fields you changed are sent.
+- **Move a point**: click **Move**, then the new place on the map, or drag it, and **Save**.
+- **Lines and areas**: click **Edit shape**. Drag a circle to move a corner; drag a small dot between two corners to add one; click a corner, then **Remove this corner**. **Step back** takes back the last of these. With too many corners, zoom in first. Corners you do not touch keep their coordinates and heights to the last digit.
+- **Add**: click **+** beside a layer, click the point, or along the line or round the edge, then **Next** to fill in the fields. In a table without positions you go straight to the fields. An area whose edge crosses itself cannot be saved.
+- **Delete**: click **Delete** on the card, then once more.
+- **Undo**: after each change a strip says **Saved**; **Undo** takes it back. Only the last change can be undone, and a field someone else has changed since stays as it is: the strip says which.
+
+**Two people changing the same row**: if they changed different fields, both stay. If it was the same field, the later one counts, and the card shows what each wrote for you to choose **Keep current** or **Use the other change**; the yellow strip at the top lists them all. The leader, or one of the two, can choose.
+
+Photos and JSON fields cannot be changed on the web page yet.
 
 ## By person and by time
 

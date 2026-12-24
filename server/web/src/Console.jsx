@@ -1,11 +1,13 @@
-import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
+import { Card, Conflict } from './Card.jsx'
 import { dues, helpFor, lateFor } from './calls.js'
 import { Calls } from './Calls.jsx'
-import { Chat } from './Chat.jsx'
+import { Chat, newId, whyNot } from './Chat.jsx'
 import { badge } from './chat.js'
 import { follow, members, pull } from './data.js'
+import { backOf, may } from './edit.js'
+import { Editing } from './Editing.jsx'
 import { Help, Late } from './Help.jsx'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
@@ -14,6 +16,8 @@ import { FRESH_MS, MapView, MINE } from './MapView.jsx'
 import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { among, cellText, daysOf, filtering, timeText } from './rows.js'
 import { dropFiles } from './files.js'
+import { projection } from './crs.js'
+import { blank, inserted, moved, shapeOf } from './shape.js'
 import { Stats } from './Stats.jsx'
 import { styleOf } from './style.js'
 import { Table } from './Table.jsx'
@@ -22,6 +26,7 @@ import { groupOf, isLate, putAside, sketched } from './tasks.js'
 import { Tasks } from './Tasks.jsx'
 import { useCalls } from './useCalls.js'
 import { useChat } from './useChat.js'
+import { useEdits } from './useEdits.js'
 import { useTasks } from './useTasks.js'
 
 // The console (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and where teammates
@@ -57,6 +62,12 @@ export function Console({ session, onSignedOut }) {
   const chat = useChat(ws, session.member)
   const tasks = useTasks(ws)
   const calls = useCalls(ws)
+  const edits = useEdits(ws)
+  // The row being changed or made (Editing.jsx), and what was done last: { text, undo }, undo null when it cannot be taken back.
+  const [editing, setEditing] = useState(null)
+  const [last, setLast] = useState(null)
+  // Brings what the page has up to date, now.
+  const refresh = useRef(null)
   // Calls for help that were put aside: still in the strip on top, no longer over the page.
   const [aside, setAside] = useState([])
   const help = useMemo(() => helpFor(calls.byId, session.member), [calls.byId])
@@ -77,6 +88,7 @@ export function Console({ session, onSignedOut }) {
     chat.live(m)
     tasks.live(m)
     calls.live(m)
+    edits.live(m)
   }
   const [counting, setCounting] = useState(false)
   const [mayCount, setMayCount] = useState(false)
@@ -105,7 +117,7 @@ export function Console({ session, onSignedOut }) {
     const update = (live) => {
       if (pulling) {
         again = true
-        return
+        return pulling.then(() => pulling)
       }
       pulling = pull(ws, team.current, (n) => !live && n >= 1000 && setNote(t('loadingRows', { n: n.toLocaleString() })))
         .then((came) => {
@@ -133,7 +145,9 @@ export function Console({ session, onSignedOut }) {
             update(live)
           }
         })
+      return pulling
     }
+    refresh.current = () => update(true)
     api('GET', `/api/v1/workspaces/${ws}`).then(({ data }) => setWorkspace(data)).catch(() => {})
     api('GET', '/api/v1/info').then(({ data }) => setMayCount(!!data.capabilities?.includes('stats'))).catch(() => {})
     members(ws).then(setNames).catch(() => {})
@@ -157,6 +171,7 @@ export function Console({ session, onSignedOut }) {
           // What this member sees changed: rows of layers no longer theirs never come as gone (protocol 10.4),
           // so the console starts over from nothing.
           team.current = emptyTeam()
+          setEditing(null)
           setVersion((v) => v + 1)
           update(false)
           break
@@ -251,6 +266,64 @@ export function Console({ session, onSignedOut }) {
     setFocus({ rows: [ref.row], card: true })
   }
 
+  // Changing rows: what is sent is told of below the map, with a way back.
+  const startShape = (layer, row) => {
+    const shape = (row?.fields.geom && shapeOf(row.fields.geom, projection(layer.crs))) || blank(layer.geometry)
+    setEditing({ mode: 'shape', layer, row, id: row?.id ?? newId(), shape, past: [], corner: null })
+    setVisible((v) => ({ ...v, [layer.id]: true }))
+    setCounting(false)
+  }
+  const startFields = (layer, row) => {
+    setEditing({ mode: 'fields', layer, row, id: row?.id ?? newId(), shape: null, past: [], corner: null })
+    setCounting(false)
+  }
+  const startNew = (layer) => {
+    setCard(null)
+    if (innerWidth <= 720) setSide(null)
+    if (layer.geometry === 'None') startFields(layer, null)
+    else startShape(layer, null)
+  }
+  const reshape = (shape) => setEditing((e) => e && { ...e, shape, past: [...e.past, e.shape] })
+  const saved = async (id, text, undo) => {
+    await refresh.current()
+    setLast({ text, undo })
+    setPicks([id])
+    setCard(id)
+  }
+  const saveRow = async ({ id: change, set }) => {
+    const { layer, row, id } = editing
+    await edits.push({ id: change, layer: layer.id, row: id, base_seq: row?.seq ?? 0, set })
+    setEditing(null)
+    await saved(id, t(row ? 'rowSaved' : 'rowMade'), async () => {
+      const now = team.current.rows[id]
+      if (!now || now.deleted) return t('undoGone')
+      const { set: back, kept } = backOf(row?.fields ?? {}, set, now.fields)
+      // A row just made goes as a whole, unless someone has worked on it since.
+      if (!row) {
+        if (kept.length || Object.keys(now.fields).some((k) => !(k in set) && now.fields[k] != null)) return t('undoTouched')
+        await edits.push({ id: newId(), layer: layer.id, row: id, base_seq: now.seq, remove: true })
+        return t('undone')
+      }
+      if (Object.keys(back).length) await edits.push({ id: newId(), layer: layer.id, row: id, base_seq: now.seq, set: back })
+      return kept.length ? t('undonePart', { fields: kept.map((k) => (k === 'geom' ? t('shape') : layer.fields.find((f) => f.id === k)?.name ?? k)).join(t('comma')) }) : t('undone')
+    })
+  }
+  const removeRow = async (row) => {
+    const { seq } = await edits.push({ id: newId(), layer: row.layer, row: row.id, base_seq: row.seq, remove: true })
+    await refresh.current()
+    const now = team.current.rows[row.id]
+    // Someone changed it at the same moment: it stays, and its card says so (6.4).
+    if (seq && now && !now.deleted) return
+    setCard(null)
+    setPicks([])
+    setLast({ text: t('rowDeleted'), undo: async () => {
+      await edits.push({ id: newId(), layer: row.layer, row: row.id, base_seq: team.current.rows[row.id].seq, remove: false })
+      return t('undone')
+    } })
+  }
+  const settle = (id, choose) => edits.settle(id, choose).then(() => refresh.current())
+  const conflicts = Object.values(team.current.conflicts).filter((c) => layers[c.layer] && !layers[c.layer].deleted && rows[c.row])
+
   const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
   const showPlace = (m, at) => {
     setCounting(false)
@@ -284,6 +357,7 @@ export function Console({ session, onSignedOut }) {
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {lost ? <Lost since={lost} /> : note && <span class="warn" role="status">{note.text ?? note}{note.action && <button class="link" onClick={note.onAct}>{note.action}</button>}</span>}
         {[...help, ...late].map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{callName(m)}</button>)}
+        {conflicts.length > 0 && <button class="due" aria-expanded={side === 'conflicts'} onClick={() => setSide(side === 'conflicts' ? null : 'conflicts')}>{t('conflictsOpen', { n: conflicts.length })}</button>}
         {due.map(({ m, what }) => <button key={m.id} class="due" onClick={() => { setCalling(null); setSide('calls') }}>{t({ here: 'dueHere', missing: 'dueMissing', back: 'dueBack' }[what], { name: names[m.author] ?? t('leftTeam'), n: m.call.waiting?.length })}</button>)}
         {mayCount && <button class="open-stats" aria-expanded={counting} onClick={() => setCounting(!counting)}>{t('stats')}</button>}
         {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
@@ -298,6 +372,7 @@ export function Console({ session, onSignedOut }) {
           </button>
         )}
         <button onClick={() => api('POST', '/api/v1/web/logout').finally(onSignedOut)}>{t('logout')}</button>
+        {last && !editing && <Last key={last.text + (last.undo ? '' : '.')} last={last} onDone={(text) => refresh.current().then(() => setLast({ text, undo: null }))} before={() => refresh.current()} onClose={() => setLast(null)} />}
       </header>
       <aside>
         <details class="box" open={filtering(filter) || undefined}>
@@ -329,6 +404,7 @@ export function Console({ session, onSignedOut }) {
               )}
               <span class="muted">{filtering(filter) ? t('rowsOf', { n: rowsFor(l.id).rows.length, total: countOf(team.current, l.id) }) : t('rows', { n: countOf(team.current, l.id) })}</span>
               <button class="link" onClick={() => openTable(l.id)}>{t('table')}</button>
+              {(drawable(l) || l.geometry === 'None') && may(edits.access, 'edit_rows', l.id, session.member) && !editing && <button class="link" title={t('newRow')} aria-label={`${l.name}: ${t('newRow')}`} onClick={() => startNew(l)}>＋</button>}
               {!drawable(l) && l.geometry !== 'None' && <p class="muted small">{t('notDrawn', { crs: crsName(l.crs) })}</p>}
               {drawable(l) && visible[l.id] !== false && styles[l.id].zoom > zoom && <p class="muted small">{t('zoomIn')}</p>}
               {off(l) > 0 && <p class="muted small">{t('offEarth', { n: off(l) })}</p>}
@@ -362,6 +438,8 @@ export function Console({ session, onSignedOut }) {
         names={names}
         focus={focus}
         onPick={(id) => {
+          // While a row is being changed, a click beside it does not leave it.
+          if (editing) return false
           setPicks(id ? [id] : [])
           setCard(id)
         }}
@@ -370,11 +448,20 @@ export function Console({ session, onSignedOut }) {
           setPlacing(false)
           const [lon, lat] = rounded(at)
           setAttached({ kind: 'place', lon, lat })
+        } : editing?.mode === 'shape' && (/Point$/.test(editing.layer.geometry) || !editing.row) ? (at) => {
+          const [path] = editing.shape.paths
+          const place = at.wrap().toArray()
+          if (path.kind !== 'point' || !path.corners.length) reshape(inserted(editing.shape, 0, path.corners.length, place))
+          else if (editing.shape.paths.length === 1) reshape(moved(editing.shape, 0, 0, place))
         } : drawing ? (at) => setGiving((g) => ({ ...g, points: g.kind === 'Point' ? [rounded(at)] : [...g.points, rounded(at)] })) : null}
         onPlaced={drawing ? () => setGiving((g) => {
           const geometry = sketched(g.kind, g.points)
           return geometry ? { ...g, geometry, step: 'what' } : g
         }) : null}
+        shaping={editing?.mode === 'shape' ? editing : null}
+        onShape={editing?.mode === 'shape' ? reshape : null}
+        onCorner={(corner) => setEditing((e) => e && { ...e, corner })}
+        onMany={(many) => setEditing((e) => (e && !!e.many !== many ? { ...e, many } : e))}
         tasks={flags}
         sketch={sketch}
         onTask={(id) => {
@@ -384,38 +471,30 @@ export function Console({ session, onSignedOut }) {
           setSide('tasks')
         }}
       />
-      {cardRow && layers[cardRow.layer] && (
-        <div class="card">
-          <div class="card-head">
-            <strong>{layers[cardRow.layer].name}</strong>
-            {chat.on && <button class="link" onClick={() => {
-              setAttached({ kind: 'feature', layer: cardRow.layer, row: cardRow.id })
-              setSide('chat')
-              if (innerWidth <= 720) setCard(null)
-            }}>{t('sendToChat')}</button>}
-            {tasks.on && tasks.mayGive && <button class="link" onClick={() => {
-              const l = layers[cardRow.layer]
-              const where = { step: 'what', kind: 'Point', points: [], geometry: drawable(l) ? placeOf(l, cardRow) : null, ref: { kind: 'feature', layer: cardRow.layer, row: cardRow.id } }
-              // What was written already is for this place now; a change of another task is finished first.
-              setGiving((g) => (g?.id && putAside(g) ? { ...g, aside: false } : { text: '', who: [], due: '', ...g, ...where, id: undefined, aside: false }))
-              setSide('tasks')
-              if (innerWidth <= 720) setCard(null)
-            }}>{t('giveTask')}</button>}
-            <button class="link" onClick={() => setCard(null)}>{t('close')}</button>
-          </div>
-          <dl>
-            {layers[cardRow.layer].fields.map((f) => (
-              <Fragment key={f.id}>
-                <dt>{f.name}</dt>
-                <dd>{f.type === 'boolean' && typeof cardRow.fields[f.id] === 'boolean' ? t(cardRow.fields[f.id] ? 'yes' : 'no') : cellText(cardRow.fields[f.id], f.type)}</dd>
-              </Fragment>
-            ))}
-            <dt>{t('collectedBy')}</dt>
-            <dd>{names[cardRow.owner] || ''}</dd>
-            <dt>{t('collectedAt')}</dt>
-            <dd>{cellText(cardRow.made, 'time')}</dd>
-          </dl>
-        </div>
+      {editing && <Editing key={editing.id} editing={editing} onEditing={setEditing} onSave={saveRow} onClose={() => setEditing(null)} />}
+      {!editing && cardRow && layers[cardRow.layer] && (
+        <Card layer={layers[cardRow.layer]} row={cardRow} names={names} conflicts={conflicts.filter((c) => c.row === cardRow.id)} onSettle={settle} onClose={() => setCard(null)}>
+          {may(edits.access, 'edit_rows', cardRow.layer, session.member, cardRow.owner) && (
+            <>
+              <button class="link" onClick={() => startFields(layers[cardRow.layer], cardRow)}>{t('changeFields')}</button>
+              {drawable(layers[cardRow.layer]) && <button class="link" onClick={() => startShape(layers[cardRow.layer], cardRow)}>{t(/Point$/.test(layers[cardRow.layer].geometry) ? 'movePoint' : 'changeShape')}</button>}
+            </>
+          )}
+          {may(edits.access, 'delete_rows', cardRow.layer, session.member, cardRow.owner) && <Remove key={cardRow.id} onRemove={() => removeRow(cardRow)} />}
+          {chat.on && <button class="link" onClick={() => {
+            setAttached({ kind: 'feature', layer: cardRow.layer, row: cardRow.id })
+            setSide('chat')
+            if (innerWidth <= 720) setCard(null)
+          }}>{t('sendToChat')}</button>}
+          {tasks.on && tasks.mayGive && <button class="link" onClick={() => {
+            const l = layers[cardRow.layer]
+            const where = { step: 'what', kind: 'Point', points: [], geometry: drawable(l) ? placeOf(l, cardRow) : null, ref: { kind: 'feature', layer: cardRow.layer, row: cardRow.id } }
+            // What was written already is for this place now; a change of another task is finished first.
+            setGiving((g) => (g?.id && putAside(g) ? { ...g, aside: false } : { text: '', who: [], due: '', ...g, ...where, id: undefined, aside: false }))
+            setSide('tasks')
+            if (innerWidth <= 720) setCard(null)
+          }}>{t('giveTask')}</button>}
+        </Card>
       )}
       {table && layers[table] && !layers[table].deleted && (
         <Table
@@ -460,6 +539,23 @@ export function Console({ session, onSignedOut }) {
       {side === 'calls' && calls.on && (
         <Calls me={session.member} names={names} calls={calls} leader={chat.leader} writing={calling} onWriting={setCalling} onPlace={showPlace} onClose={() => { setSide(null); setCalling(null) }} />
       )}
+      {side === 'conflicts' && (
+        <section class="chat" aria-label={t('conflicts')}>
+          <div class="card-head">
+            <strong>{t('conflicts')}</strong>
+            <button class="link" onClick={() => setSide(null)}>{t('close')}</button>
+          </div>
+          <div class="talk">
+            {conflicts.length === 0 && <p class="muted">{t('noConflicts')}</p>}
+            {conflicts.map((c) => (
+              <div key={c.id}>
+                <button class="link" onClick={() => goToRef({ kind: 'feature', layer: c.layer, row: c.row })}>{refName({ kind: 'feature', layer: c.layer, row: c.row })}</button>
+                <Conflict conflict={c} layer={layers[c.layer]} names={names} onSettle={settle} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {side === 'chat' && chat.on && (
         <Chat
           chat={chat}
@@ -498,6 +594,41 @@ export function Console({ session, onSignedOut }) {
           }}
         />
       )}
+    </div>
+  )
+}
+
+// Deleting is asked for once more: everyone loses sight of the row.
+function Remove({ onRemove }) {
+  const [sure, setSure] = useState(false)
+  const [error, setError] = useState('')
+  if (!sure) return <button class="link" onClick={() => setSure(true)}>{t('delete')}</button>
+  return (
+    <span class="actions">
+      <span class="small">{t('deleteRowSure')}</span>
+      <button class="link" onClick={() => onRemove().catch((e) => setError(whyNot(e)))}>{t('delete')}</button>
+      <button class="link" onClick={() => setSure(false)}>{t('cancel')}</button>
+      {error && <span class="warn small" role="alert">{error}</span>}
+    </span>
+  )
+}
+
+// What was done last, and taking it back. It stays until the next change, or until it is closed.
+function Last({ last, before, onDone, onClose }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const undo = () => {
+    setBusy(true)
+    before().then(last.undo).then(onDone, (e) => {
+      setBusy(false)
+      setError(whyNot(e))
+    })
+  }
+  return (
+    <div class="last" role="status">
+      <span>{error || last.text}</span>
+      {last.undo && <button class="link" disabled={busy} onClick={undo}>{t('undo')}</button>}
+      <button class="link" onClick={onClose}>{t('close')}</button>
     </div>
   )
 }
