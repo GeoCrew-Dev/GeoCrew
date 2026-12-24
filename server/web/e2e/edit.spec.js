@@ -133,6 +133,14 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   }
   const first = await at(corners.first())
   await drag(page, first, { x: first.x + 25, y: first.y - 20 })
+  // Let go over the card, it is where it was let go at.
+  const over = await card.boundingBox()
+  const last = await at(corners.last())
+  const to = { x: over.x + over.width / 2, y: over.y + over.height / 2 }
+  await drag(page, last, to)
+  await expect.poll(async () => { const b = await at(corners.last()); return Math.hypot(b.x - to.x, b.y - to.y) }).toBeLessThan(3)
+  await button('undoStep').click()
+  await expect.poll(async () => { const b = await at(corners.last()); return Math.hypot(b.x - last.x, b.y - last.y) }).toBeLessThan(3)
   const middle = await at(page.locator('.handle.middle').last())
   // The page is drawn anew while it is held, as it is when something comes in: it comes along all the same.
   await page.mouse.move(middle.x, middle.y)
