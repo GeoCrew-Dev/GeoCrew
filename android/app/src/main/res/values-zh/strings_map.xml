@@ -21,4 +21,27 @@
     <string name="map_key_change">改 Key</string>
     <string name="map_key_kept">已经填过了，不改就空着</string>
     <string name="screenshot_without_basemap">MapTiler 不许把它的图存成图片，所以这张截图里没有底图。想要带底图的，先换一个底图再截。</string>
+    <string name="own_map_kinds">知道瓦片地址时用</string>
+    <string name="own_map_is_service">这是地图服务的地址，退回去点「从地图服务里选」</string>
+    <string name="map_service_add">从地图服务里选</string>
+    <string name="map_service_kinds">WMTS 或 WMS：填地址，挑一个图层</string>
+    <string name="map_service_address">服务地址</string>
+    <string name="map_service_address_hint">以 https:// 开头，像 https://…/wmts 或 https://…/wms。地址里带 Key 的，整个填进来</string>
+    <string name="map_service_read">读取图层</string>
+    <string name="map_service_stop">停下</string>
+    <string name="map_service_find">找图层</string>
+    <string name="map_service_none_found">没有带这些字的图层</string>
+    <string name="map_service_more">图层太多，只列了前 %1$d 个。</string>
+    <string name="map_service_format">它的格式当不了底图</string>
+    <string name="map_service_grid">只有 %1$s 的，还显示不了</string>
+    <string name="map_service_no_grid">没说是什么坐标系，显示不了</string>
+    <string name="map_service_add_layer">加这个图层</string>
+    <string name="map_service_key">服务器不让进。可能要 Key，或者 Key 不对</string>
+    <string name="map_service_no_connection">服务器没有回应，或者传到一半断了。看看手机有没有网、地址对不对，再试一次</string>
+    <string name="map_service_error">服务器自己出了错，过一会儿再试</string>
+    <string name="map_service_not_one">这个地址上没有 WMTS 或 WMS 服务。检查一下，或者问问给你地址的人</string>
+    <string name="map_service_refused">服务器在，但是不接受这个请求。看看地址和 Key 对不对</string>
+    <string name="map_service_broken">服务器给的图层列表不完整，或者坏了。再试一次；还是这样，就告诉管这个服务的人</string>
+    <string name="map_service_empty">这个服务里没有图层</string>
+    <string name="map_service_not_shown">这个图层的瓦片写得不对，显示不了。换一个</string>
 </resources>

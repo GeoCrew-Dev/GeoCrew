@@ -67,6 +67,19 @@ MapTiler has satellite, outdoor, topographic and street maps (experimental). You
 
 There are no Mapbox, Azure or Google maps, as their terms don't allow an app like GeoCrew to use them.
 
+### Choosing from a map service
+
+Map services of an institute or a province are often WMTS or WMS: one address with many layers (experimental).
+
+1. In **Basemap**, tap **Choose from a map service**.
+2. Fill in **Service address** and tap **Read layers**. The address begins with `https://`, such as `https://…/wmts` or `https://…/wms`. If it has a key, type the whole of it: the key is kept apart, on this phone.
+3. With many layers, type a few words in **Find a layer**. The grey ones can't be shown; under each it says why. Tap a layer.
+4. The name and the credit are filled in as the server gives them; change them if you like. Tap **Save**, and the map changes to it.
+
+- Tiles cut in longitude and latitude (WGS 84, CGCS2000), in the CGCS2000 Gauss-Krüger zones or in UTM show too: GeoCrew puts them where they belong on the map. Those in Xian 1980 or Beijing 1954 can't be shown yet.
+- Tianditu's longitude and latitude tiles (`https://t0.tianditu.gov.cn/img_c/wmts?tk=your key`) are added this way too.
+- A long list of layers takes a while to read; tap **Stop** if you don't want to wait.
+
 ### Adding a basemap of your own
 
 If you have the tile address of another map service, you can add it (experimental). It works without a Tianditu key too:
@@ -75,8 +88,8 @@ If you have the tile address of another map service, you can add it (experimenta
 2. Fill in **Name**, **Tile address**, **Highest zoom** and **Credit**, then tap **Save**. The map changes to it.
 
 - The address has to begin with `https://`, such as `https://…/{z}/{x}/{y}.png`: `{z}` is the zoom, `{x}` and `{y}` the column and row. Where rows are counted from the south (TMS), write `{-y}`; where there are servers a, b and c, write `{s}`. Where a key goes, put your key itself: GeoCrew keeps it apart from the address. Or write `{key}` there and type the key under **Key** below.
-- A WMS server works too: put the whole address of its GetMap request, with `EPSG:3857` as the CRS, 256 as both `WIDTH` and `HEIGHT`, and `{bbox-epsg-3857}` after `BBOX=`.
-- Only Web Mercator tiles work. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
+- For a WMTS or WMS address, use **Choose from a map service** above instead.
+- Only Web Mercator tiles work here. Shifted maps (many online maps of China are) will be hundreds of metres off your points; GeoCrew doesn't correct that.
 - **Credit** is shown at the bottom right of the map and in screenshots; word it as the provider asks. Check first that the provider allows this use.
 - It is kept on this phone only: not synced, and not in the project file. Each project remembers which basemap it uses.
 - To take it off, tap the bin beside it. Projects that use it go back to Tianditu imagery.

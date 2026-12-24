@@ -57,6 +57,7 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
     val failures = failures()
     var adding by remember { mutableStateOf(false) }
     var addingMapTiler by remember { mutableStateOf(false) }
+    var addingService by remember { mutableStateOf(false) }
     var changingKey by remember { mutableStateOf<MapSource?>(null) }
     var removing by remember { mutableStateOf<MapSource?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -99,7 +100,15 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
                 modifier = Modifier.fillMaxWidth().clickable { addingMapTiler = true },
             )
             ListItem(
+                headlineContent = { Text(stringResource(R.string.map_service_add)) },
+                supportingContent = { Text(stringResource(R.string.map_service_kinds)) },
+                leadingContent = { Icon(Icons.Rounded.Add, null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.fillMaxWidth().clickable { addingService = true },
+            )
+            ListItem(
                 headlineContent = { Text(stringResource(R.string.own_map_add)) },
+                supportingContent = { Text(stringResource(R.string.own_map_kinds)) },
                 leadingContent = { Icon(Icons.Rounded.Add, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth().clickable { adding = true },
@@ -121,6 +130,12 @@ internal fun BasemapSheet(graph: AppGraph, chosen: String, onPick: (String) -> U
     if (addingMapTiler) {
         MapTilerDialog(graph, onDismiss = { addingMapTiler = false }) { kind ->
             addingMapTiler = false
+            onPick(kind)
+        }
+    }
+    if (addingService) {
+        MapServicePage(graph, onDismiss = { addingService = false }) { kind ->
+            addingService = false
             onPick(kind)
         }
     }

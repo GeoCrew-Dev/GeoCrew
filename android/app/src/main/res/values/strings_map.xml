@@ -21,4 +21,27 @@
     <string name="map_key_change">Change key</string>
     <string name="map_key_kept">Already filled in; leave empty to keep it</string>
     <string name="screenshot_without_basemap">MapTiler doesn\'t allow pictures of its maps, so the basemap isn\'t in this screenshot. For one with a basemap, change to another basemap first.</string>
+    <string name="own_map_kinds">Tiles, by their address</string>
+    <string name="own_map_is_service">This is a map service\'s address. Go back and use “Choose from a map service”</string>
+    <string name="map_service_add">Choose from a map service</string>
+    <string name="map_service_kinds">WMTS or WMS: type its address, pick a layer</string>
+    <string name="map_service_address">Service address</string>
+    <string name="map_service_address_hint">Begins with https://, such as https://…/wmts or https://…/wms. If it has a key, type the whole of it</string>
+    <string name="map_service_read">Read layers</string>
+    <string name="map_service_stop">Stop</string>
+    <string name="map_service_find">Find a layer</string>
+    <string name="map_service_none_found">No layer has these words</string>
+    <string name="map_service_more">There are more layers; only the first %1$d are listed.</string>
+    <string name="map_service_format">Its format can\'t be used as a basemap</string>
+    <string name="map_service_grid">Only in %1$s, which can\'t be shown yet</string>
+    <string name="map_service_no_grid">Its coordinate system isn\'t given, so it can\'t be shown</string>
+    <string name="map_service_add_layer">Add this layer</string>
+    <string name="map_service_key">The server won\'t let you in. It may need a key, or the key is wrong</string>
+    <string name="map_service_no_connection">The server didn\'t answer, or broke off. Check the connection and the address, then try again</string>
+    <string name="map_service_error">Something went wrong on the server. Try later</string>
+    <string name="map_service_not_one">There is no WMTS or WMS service at this address. Check it, or ask whoever gave it to you</string>
+    <string name="map_service_refused">The server is there but turned the request down. Check the address and the key</string>
+    <string name="map_service_broken">The server\'s list of layers breaks off or is damaged. Try again; if it stays so, tell whoever runs the service</string>
+    <string name="map_service_empty">The service has no layers</string>
+    <string name="map_service_not_shown">This layer\'s tiles are described wrongly, so it can\'t be shown. Choose another</string>
 </resources>

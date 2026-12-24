@@ -111,7 +111,7 @@ internal class XmlScan(input: InputStream, private val stop: () -> Boolean = { f
             val c = peek()
             if (c < 0 || c == '>'.code || c == '/'.code || c.toChar().isWhitespace()) break
             word.append(take().toChar())
-            if (word.length > MAX_NAME) throw IOException("a tag's name is too long")
+            if (word.length > MAX_NAME) throw MapService.TooMuch("a tag's name is too long")
         }
         name = local(word.toString())
         var length = 0
@@ -132,7 +132,7 @@ internal class XmlScan(input: InputStream, private val stop: () -> Boolean = { f
             word.append(c.toChar())
             while (peek() >= 0 && peek() != '='.code && peek() != '>'.code && peek() != '/'.code && !peek().toChar().isWhitespace()) {
                 word.append(take().toChar())
-                if (word.length > MAX_NAME) throw IOException("an attribute's name is too long")
+                if (word.length > MAX_NAME) throw MapService.TooMuch("an attribute's name is too long")
             }
             while (peek() >= 0 && peek().toChar().isWhitespace()) take()
             if (peek() != '='.code) continue
@@ -144,11 +144,11 @@ internal class XmlScan(input: InputStream, private val stop: () -> Boolean = { f
             val value = until(quote.toChar(), MAX_TEXT)
             take()
             length += value.length
-            if (length > MAX_TEXT || had.size > MAX_ATTRIBUTES) throw IOException("a tag is too long")
+            if (length > MAX_TEXT || had.size > MAX_ATTRIBUTES) throw MapService.TooMuch("a tag is too long")
             had[local(word.toString())] = decode(value)
         }
         attributes = had
-        if (open.size >= MAX_DEPTH) throw IOException("tags too deep")
+        if (open.size >= MAX_DEPTH) throw MapService.TooMuch("tags too deep")
         open.addLast(name)
     }
 
@@ -161,7 +161,7 @@ internal class XmlScan(input: InputStream, private val stop: () -> Boolean = { f
             while (to < size && buffer[to] != end) to++
             out.append(buffer, at, to - at)
             at = to
-            if (out.length > most) throw IOException("a stretch of text is too long")
+            if (out.length > most) throw MapService.TooMuch("a stretch of text is too long")
             if (to < size) return out.toString()
         }
     }
@@ -172,7 +172,7 @@ internal class XmlScan(input: InputStream, private val stop: () -> Boolean = { f
             val c = take()
             if (c < 0) return out.toString()
             out.append(c.toChar())
-            if (out.length > MAX_TEXT) throw IOException("a stretch of text is too long")
+            if (out.length > MAX_TEXT) throw MapService.TooMuch("a stretch of text is too long")
         }
         return out.substring(0, out.length - end.length)
     }

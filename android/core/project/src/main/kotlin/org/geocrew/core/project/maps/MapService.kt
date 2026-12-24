@@ -46,6 +46,9 @@ class MapService(val title: String, val layers: List<Layer>, val more: Boolean) 
 
     class Unreadable(val wrong: Wrong) : IOException("the service's description will not do: ${wrong.name.lowercase()}")
 
+    /** The answer goes past what any service's would: made to do harm, or no description at all. */
+    class TooMuch(what: String) : IOException(what)
+
     companion object {
         const val MOST_LAYERS = 5_000
         private const val MOST_GRIDS = 500

@@ -93,6 +93,9 @@ class AppGraph(private val app: Application) {
     /** The maps the user added on this phone, to show under the layers (ADR 0015). */
     val ownMaps by lazy { OwnMaps(OwnMaps.folder(app)) }
 
+    /** The maps above as actions. */
+    val mapSourceActions by lazy { MapSourceActions(ownMaps, aside = registry, net = OnlineMaps()) }
+
     /** The GPS track being recorded or paused, whichever screen is showing. */
     val tracks = TrackRecorder(app) { settings.trackStep.toDouble() }
 
@@ -192,7 +195,7 @@ class AppGraph(private val app: Application) {
         val ws = Workspace(projects)
         ws.actions.forEach(registry::register)
         mapActions.actions.forEach(registry::register)
-        MapSourceActions(ownMaps, aside = registry, fetch = OnlineMaps::fetch).actions.forEach(registry::register)
+        mapSourceActions.actions.forEach(registry::register)
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.

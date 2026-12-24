@@ -243,7 +243,7 @@ fun listedRasters(about: JsonObject): List<RasterInfo> = about["rasters"]?.jsonA
  * show an old one.
  */
 object RasterTiles : Interceptor {
-    private const val HOST = "geocrew.tiles"
+    internal const val HOST = "geocrew.tiles"
 
     /** The client MapLibre makes all its requests with: one for the app, answering raster tiles itself. */
     val client: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(CONNECT_S, TimeUnit.SECONDS).addInterceptor(this).build() }
@@ -307,8 +307,9 @@ object RasterTiles : Interceptor {
             .body((png ?: ByteArray(0)).toResponseBody("image/png".toMediaType()))
             .build()
         return try {
-            // raster/<id>/<version>/<z>/<x>/<y>.png
+            // raster/<id>/<version>/<z>/<x>/<y>.png, or map/ for one made from an online service's
             val parts = request.url.pathSegments
+            if (parts.firstOrNull() == MadeTiles.PATH) return MadeTiles.answer(request, parts)
             val file = drawn[parts.getOrNull(1)] ?: return answer(404)
             val z = parts.getOrNull(3)?.toIntOrNull() ?: return answer(404)
             val x = parts.getOrNull(4)?.toIntOrNull() ?: return answer(404)

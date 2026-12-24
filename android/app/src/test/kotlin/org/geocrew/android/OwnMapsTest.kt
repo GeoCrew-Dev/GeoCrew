@@ -2,6 +2,7 @@ package org.geocrew.android
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -89,11 +90,19 @@ class OwnMapsTest {
         assertEquals(emptyList(), OwnMaps(dir).list)
     }
 
+    private class Fetched(val code: Int, val text: String)
+
     private val asked = ArrayList<String>()
     private val logged = ArrayList<LogEntry>()
 
-    private fun registry(maps: OwnMaps, answer: (String) -> MapSourceActions.Fetched): ActionRegistry = ActionRegistry(log = { logged += it }).also { r ->
-        MapSourceActions(maps, r) { asked += it; answer(it) }.actions.forEach(r::register)
+    private fun registry(maps: OwnMaps, answer: (String) -> Fetched): ActionRegistry = ActionRegistry(log = { logged += it }).also { r ->
+        val net = object : MapNet {
+            override fun <T> get(url: String, read: (code: Int, body: InputStream) -> T): T {
+                asked += url
+                return answer(url).let { read(it.code, it.text.byteInputStream()) }
+            }
+        }
+        MapSourceActions(maps, r, net).actions.forEach(r::register)
     }
 
     private fun ActionRegistry.run(action: String, params: String): Outcome = runBlocking { invoke(Caller.AI, action, Json.parseToJsonElement(params).jsonObject) }
@@ -102,7 +111,7 @@ class OwnMapsTest {
     @Test
     fun aMapTilerMapIsAddedOnceItsKeyIsTaken() {
         val maps = OwnMaps(dir)
-        var answer: () -> MapSourceActions.Fetched = { throw IOException("no net") }
+        var answer: () -> Fetched = { throw IOException("no net") }
         val registry = registry(maps) { answer() }
         val satellite = """{"name":"卫星","provider":"maptiler","map":"satellite"}"""
         assertEquals("no_key", code(registry.run("basemap.source.add", satellite)))
@@ -110,12 +119,12 @@ class OwnMapsTest {
         maps.offer(MapTiler.ID, listOf("goodkey123"))
         assertEquals("no_connection", code(registry.run("basemap.source.add", satellite)))
         for ((status, body, code) in listOf(Triple(403, "Invalid key", "key_refused"), Triple(401, "", "key_refused"), Triple(500, "{}", "no_answer"), Triple(200, "<html>", "no_answer"), Triple(404, "", "no_answer"))) {
-            answer = { MapSourceActions.Fetched(status, body) }
+            answer = { Fetched(status, body) }
             assertEquals(code, code(registry.run("basemap.source.add", satellite)), "$status")
         }
         assertEquals(emptyList(), maps.list)
         assertFalse(maps.hasKey(MapTiler.ID), "a key nobody took is not kept")
-        answer = { MapSourceActions.Fetched(200, """{"tiles":["x"],"maxzoom":20,"attribution":""}""") }
+        answer = { Fetched(200, """{"tiles":["x"],"maxzoom":20,"attribution":""}""") }
         assertIs<Outcome.Done>(registry.run("basemap.source.add", satellite))
         assertEquals(20, maps.list.single().maxZoom)
         assertTrue(maps.hasKey(MapTiler.ID))
@@ -140,5 +149,68 @@ class OwnMapsTest {
         assertEquals("not_found", code(registry.run("basemap.source.remove", """{"id":"2"}""")))
         assertIs<Outcome.Done>(registry.run("basemap.source.remove", """{"id":"1"}"""))
         assertEquals(emptyList(), maps.list)
+    }
+
+    private val wms = """<WMS_Capabilities version="1.3.0"><Service><Title>地质图</Title></Service><Capability><Request><GetMap><Format>image/png</Format><DCPType><HTTP><Get>
+        <OnlineResource xlink:href="https://geo.example.org/wms?token=serverOwn&amp;"/></Get></HTTP></DCPType></GetMap></Request><Layer><Title>全国</Title><CRS>EPSG:4490</CRS>
+        <Layer><Name>a</Name><Title>地层</Title></Layer><Layer><Name>b</Name><Title>断层</Title></Layer><Layer><Name>c</Name><Title>坏的</Title></Layer></Layer><Layer><Name>x</Name><CRS>EPSG:2383</CRS></Layer></Capability></WMS_Capabilities>"""
+
+    @Test
+    fun aLayerOfAServiceIsListedAndAdded() {
+        val maps = OwnMaps(dir)
+        val registry = registry(maps) { url -> if ("SERVICE=WMTS" in url) Fetched(404, "") else Fetched(200, wms) }
+        maps.offer("7", listOf("mine-123"))
+        fun layers(more: String) = registry.run("basemap.service.layers", """{"url":"https://geo.example.org/x?tk={key}"$more}""")
+        val listed = listedServiceLayers((layers(""","id":"7"""") as Outcome.Done).output as JsonObject)
+        assertEquals(listOf("a", "b", "c", "x"), listed.map { it.name })
+        assertEquals(listOf("全国"), listed[0].groups)
+        assertEquals("grid" to listOf("EPSG:2383"), listed[3].let { it.why to it.crs })
+        assertEquals(listOf(true, false, false), listOf("地层", "断", "全国 a b").map { listed[0].has(it.split(' ')) })
+        assertEquals("https://geo.example.org/x?SERVICE=WMS&REQUEST=GetCapabilities&tk=mine-123", asked.single())
+        assertEquals(1, listedServiceLayers((layers(""","id":"7","find":"断层"""") as Outcome.Done).output as JsonObject).size)
+        assertEquals("not_shown", code(registry.run("basemap.source.add", """{"id":"7","name":"图","service":"https://geo.example.org/x?tk={key}","layer":"x"}""")))
+        assertEquals("not_found", code(registry.run("basemap.source.add", """{"id":"7","name":"图","service":"https://geo.example.org/x?tk={key}","layer":"y"}""")))
+        assertIs<Outcome.Done>(registry.run("basemap.source.add", """{"id":"7","name":"图","service":"https://geo.example.org/x?tk={key}","layer":"b"}"""))
+        assertEquals(1, asked.size, "the service was not asked again")
+        val map = maps.list.single()
+        assertEquals("EPSG:4490" to "地质图", map.crs?.code to map.creditText)
+        // Its own token and the user's key both go apart, and come back each in its place.
+        assertFalse("mine-123" in text("maps.json") || "serverOwn" in text("maps.json"))
+        val whole = map.tiles(maps.keysOf("7")).single()
+        assertTrue("token=serverOwn" in whole && "tk=mine-123" in whole, whole)
+        assertFalse("mine-123" in logged.toString() || "serverOwn" in logged.toString())
+    }
+
+    @Test
+    fun whyAServiceIsNotReadIsToldApart() {
+        val maps = OwnMaps(dir)
+        var answers: (String) -> Fetched = { throw IOException("no net") }
+        val registry = registry(maps) { answers(it) }
+        fun why(url: String = "https://geo.example.org/x") = code(registry.run("basemap.service.layers", """{"url":"$url"}"""))
+        assertEquals("not_https", why("http://geo.example.org/wms"))
+        assertEquals("bad_address", why("https://geo.example.org/wms?key=abc"))
+        assertEquals(0, asked.size)
+        assertEquals("no_connection", why())
+        for ((answer, code) in listOf(
+            Fetched(401, "") to "key_refused", Fetched(403, wms) to "key_refused", Fetched(500, "") to "no_answer", Fetched(200, "<html/>") to "not_a_service",
+            Fetched(200, "<ServiceExceptionReport/>") to "refused", Fetched(200, wms.dropLast(300)) to "broken", Fetched(200, "<Capabilities></Capabilities>") to "no_layers",
+            Fetched(200, "<Capabilities><a b='" + "x".repeat(2_000_000)) to "broken",
+        )) {
+            answers = { answer }
+            assertEquals(code, why(), answer.text.take(40))
+            // Asked for the other kind too, a plain "nothing here" does not hide what the first said.
+            answers = { url -> if ("SERVICE=WMTS" in url) Fetched(404, "") else answer }
+            assertEquals(code, why(), answer.text.take(40))
+        }
+        answers = { url -> if ("SERVICE=WMTS" in url) Fetched(200, "<Capabilities><Contents><Layer><Identifier>a</Identifier></Layer></Contents></Capabilities>") else Fetched(200, "<ServiceExceptionReport/>") }
+        assertNull(why(), "it is a WMTS")
+    }
+
+    @Test
+    fun anAnswerThatNeverEndsIsCutOff() {
+        val endless = object : InputStream() {
+            override fun read() = 'x'.code
+        }
+        assertEquals(100, runCatching { OnlineMaps.Limited(endless, 100).use { s -> var n = 0; try { while (s.read() >= 0) n++ } catch (e: IOException) { return@use n }; n } }.getOrThrow())
     }
 }

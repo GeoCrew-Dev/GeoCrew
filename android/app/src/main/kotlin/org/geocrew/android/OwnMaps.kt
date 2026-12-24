@@ -150,7 +150,8 @@ internal fun MapSource.Problem.words(): Int = when (this) {
 
 /** A map being added, as typed so far. */
 internal data class OwnMapForm(val name: String = "", val url: String = "", val maxZoom: String = MapSource.USUAL_ZOOM.toString(), val credit: String = "", val key: String = "") {
-    val urlProblem: Int? get() = if (url.isBlank()) null else MapSource.problem(MapSource.tidy(url))?.words() ?: R.string.own_map_other_places.takeIf { MapSource.keyPlaces(MapSource.tidy(url)) > 1 }
+    val urlProblem: Int? get() = if (url.isBlank()) null else MapSource.problem(MapSource.tidy(url))
+        ?.let { if (it == MapSource.Problem.NO_PLACES && Regex("wmts|wms|capabilities", RegexOption.IGNORE_CASE).containsMatchIn(url)) R.string.own_map_is_service else it.words() } ?: R.string.own_map_other_places.takeIf { MapSource.keyPlaces(MapSource.tidy(url)) > 1 }
     /** Whether the address has a place for a key instead of one: [key] is asked for then. */
     val keyPlace: Boolean get() = MapSource.keyPlaces(MapSource.tidy(url)) == 1
     val zoomWrong: Boolean get() = maxZoom.trim().toIntOrNull() !in MapSource.ZOOMS
@@ -175,7 +176,10 @@ internal fun showOwnMap(style: Style, map: MapSource?, keys: List<String>, visib
     for (source in style.sources.filter { it.id.startsWith(OWN_MAP) && it.id != id }) style.removeSource(source)
     if (map == null || id == null) return
     if (style.getSource(id) == null) {
-        val tiles = TileSet("2.2.0", *map.tiles(keys).toTypedArray()).apply {
+        // One in another grid, or drawn by the server for a box, has its tiles made by this app.
+        val addresses = if (map.made) listOf(MadeTiles.url(map, keys)) else map.tiles(keys)
+        val tiles = TileSet("2.2.0", *addresses.toTypedArray()).apply {
+            map.bounds?.let { (west, south, east, north) -> setBounds(west.toFloat(), south.toFloat(), east.toFloat(), north.toFloat()) }
             setMinZoom(map.minZoom.toFloat())
             setMaxZoom(map.maxZoom.toFloat())
             if (map.fromSouth) scheme = "tms"
