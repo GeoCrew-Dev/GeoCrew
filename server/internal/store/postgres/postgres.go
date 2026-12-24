@@ -518,4 +518,19 @@ var migrations = []string{
 	// When a row was collected (protocol 8.2, made_at): kept once, as its fields'
 	// times move with every edit. '' on rows from before: worked out from those.
 	`ALTER TABLE v1_rows ADD COLUMN made_at TEXT NOT NULL DEFAULT '';`,
+	// Read-only tokens for desktop GIS (protocol 17), and the rows of one layer
+	// in order without going through the others'.
+	`CREATE TABLE v1_ogc_tokens (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT PRIMARY KEY,
+		member_id    TEXT NOT NULL,
+		name         TEXT NOT NULL,
+		token_hash   TEXT NOT NULL UNIQUE,
+		created_at   TEXT NOT NULL,
+		last_used_at TEXT NOT NULL DEFAULT '',
+		revoked_at   TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX v1_ogc_tokens_member ON v1_ogc_tokens(workspace_id, member_id);
+	CREATE INDEX v1_rows_layer ON v1_rows(workspace_id, layer_id, id);
+	CREATE INDEX v1_rows_layer_seq ON v1_rows(workspace_id, layer_id, seq);`,
 }

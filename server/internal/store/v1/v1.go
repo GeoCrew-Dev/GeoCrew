@@ -324,6 +324,8 @@ const (
 	AuditAISettings     = "ai_settings"        // the team's model service (protocol 13.1)
 	AuditAIQuota        = "ai_quota"           // Target is the member
 	AuditAILogging      = "ai_logging"         // the leader's record of what members ask (protocol 13.3)
+	AuditCreateOGCToken = "create_ogc_token"   // Target is the token's id (protocol 17.1)
+	AuditRevokeOGCToken = "revoke_ogc_token"
 	AuditCreateRole     = "create_role"
 	AuditUpdateRole     = "update_role"
 	AuditDeleteRole     = "delete_role"
@@ -384,6 +386,8 @@ type Store interface {
 	Reviews
 	// Stats is protocol section 16.
 	Stats
+	// OGC is protocol section 17.
+	OGC
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first
