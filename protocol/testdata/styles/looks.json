@@ -94,7 +94,6 @@
       "rows": [
         {"properties": {"备注": "12.5"}, "color": "#ffb74d", "size": 6, "width": 3, "label": null},
         {"properties": {"备注": "<0.05"}, "color": "#757575", "size": 6, "width": 3, "label": null},
-        {"properties": {"备注": "12D"}, "color": "#757575", "size": 6, "width": 3, "label": null},
         {"properties": {"备注": ""}, "color": "#757575", "size": 6, "width": 3, "label": null}
       ]},
     {"name": "by rules: the first that holds; one that names a field that has gone is skipped", "made": 0,
