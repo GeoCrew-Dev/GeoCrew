@@ -93,6 +93,7 @@ class AnalysisActions(private val workspace: Workspace) {
 
     private fun made(project: Project, id: String, p: JsonObject, savedOnly: Boolean): ActionResult {
         var estimate = false
+        var torn = false
         val made = try {
             when (id) {
                 BUFFER -> {
@@ -347,7 +348,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     val layer = p.getValue("layer").jsonPrimitive.content
                     val srs = p.getValue("srs").jsonPrimitive.content.trim()
                     val code = Regex("^[A-Za-z]+:(\\w+)$").find(srs)?.groupValues?.get(1) ?: "crs"
-                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate }.made
+                    reprojectLayer(project, layer, srs, p.text("name") ?: named(layer, id, "$code"), p.text("really")).also { estimate = it.estimate; torn = it.torn }.made
                 }
                 EXTRACT -> {
                     val layer = p.getValue("layer").jsonPrimitive.content
@@ -501,7 +502,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: NoCrs) {
             return ActionResult.Failed(NO_CRS, e.message ?: "no CRS")
         }
-        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
+        val said = listOfNotNull(ToolResult.ESTIMATE.takeIf { estimate }, ToolResult.TORN.takeIf { torn }, ToolResult.SAVED_ONLY.takeIf { savedOnly }).associateWith { JsonPrimitive(true) }
         return ActionResult.Done(JsonObject(workspace.about() + result(made) + said))
     }
 
@@ -1104,7 +1105,7 @@ class AnalysisActions(private val workspace: Workspace) {
                     "old datum whose local seven parameters are known; the layer's own unless given. " +
                     "Features with no position go along; those PROJ cannot take to srs are left out (not_transformed). The result " +
                     "says estimate: true when the layer's CRS or srs is on Beijing 1954, New Beijing or Xian 1980 and the other is " +
-                    "not on the same one: PROJ mostly only estimates there, so tell the user. Refused (unknown_crs) for a CRS GDAL " +
+                    "not on the same one: PROJ mostly only estimates there, so tell the user; and torn: true when a layer on Beijing 1954 lies across the edge of a place PROJ knows it in (Ordos, the Tarim, the Pearl River mouth, the Beibu Gulf, the Yellow Sea), with a step of 45 to 75 m there. Refused (unknown_crs) for a CRS GDAL " +
                     "does not read and (same_crs) for the layer's own",
                 """{"type": "object", "additionalProperties": false, "required": ["layer", "srs"], "properties": {
                     "layer": {"type": "string", "x-layer": "vector"},

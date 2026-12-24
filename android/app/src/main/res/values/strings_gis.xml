@@ -214,4 +214,14 @@
     <string name="place_farther">Zoom out</string>
     <string name="import_place_later">Does not say its coordinate system: you choose next</string>
     <string name="ai_action_layer_look">Tell which coordinate system a file may be in</string>
+    <plurals name="import_beijing_torn">
+        <item quantity="one">%1$d layer on Beijing 1954 is partly in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, and partly outside. Only these have parameters to convert by, so at their edge the two sides are 45 to 75 m apart, and a line across it bends. To bring them together, use Change coordinate system under Analysis with the place’s seven parameters</item>
+        <item quantity="other">%1$d layers on Beijing 1954 are partly in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, and partly outside. Only these have parameters to convert by, so at their edge the two sides are 45 to 75 m apart, and a line across it bends. To bring them together, use Change coordinate system under Analysis with the place’s seven parameters</item>
+    </plurals>
+    <plurals name="import_beijing_metres">
+        <item quantity="one">Layers on Beijing 1954 are where it has parameters to convert by, within %1$d metre of the imagery</item>
+        <item quantity="other">Layers on Beijing 1954 are where it has parameters to convert by, within %1$d metres of the imagery</item>
+    </plurals>
+    <string name="crs_beijing_datum">Converts well only in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf and the Yellow Sea; elsewhere it may be tens of metres off</string>
+    <string name="tool_torn">Part of the layer is in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, where Beijing 1954 has parameters to convert by, and part outside, where it has none: at the edge the two are 45 to 75 m apart, and a line across it bends. To bring them together, give the place’s seven parameters under “What it is really in” and convert again.</string>
 </resources>

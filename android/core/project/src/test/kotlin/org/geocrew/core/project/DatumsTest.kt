@@ -61,8 +61,8 @@ class DatumsTest {
         }
         assertFalse(Datums.byWgs84("Hong Kong 1980", "Hong Kong 1980 Grid System"))
         assertTrue(Datums.byWgs84("Beijing 1954", "Hong Kong 1980"), "Hong Kong's 300 m are known, whatever Beijing 1954's are")
-        assertFalse(Datums.byWgs84("Beijing 1954", "Xian 1980 / Gauss-Kruger CM 117E") || Datums.byWgs84("Xian 1980", "WGS 84"))
-        for (as_ in listOf("WGS 84 / UTM zone 50N", "Xian 1980 / Gauss-Kruger CM 117E", "Beijing 1954", zone, null)) {
+        assertFalse(Datums.byWgs84("New Beijing", "Xian 1980 / Gauss-Kruger CM 117E") || Datums.byWgs84("Xian 1980", "WGS 84"))
+        for (as_ in listOf("WGS 84 / UTM zone 50N", "Xian 1980 / Gauss-Kruger CM 117E", "New Beijing", zone, null)) {
             assertFalse(Datums.byWgs84(as_, cgcs) || Datums.byWgs84(cgcs, as_), "$as_ stays as it was")
         }
     }
@@ -74,7 +74,7 @@ class DatumsTest {
         assertEquals("Xian 1980", Datums.rough("Xian_1980_3_Degree_GK_CM_117E"))
         assertEquals("New Beijing", Datums.rough("GCS_New_Beijing"))
         assertTrue(Datums.estimate("GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E"))
-        for (as_ in listOf("Beijing_1954_3_Degree_GK_CM_117E", "GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E")) {
+        for (as_ in listOf("New_Beijing_3_Degree_GK_CM_117E", "GCS_Xian_1980", "CGCS2000_3_Degree_GK_CM_117E")) {
             assertFalse(Datums.byWgs84(as_, "GCS_China_Geodetic_Coordinate_System_2000"), as_)
         }
         for (as_ in listOf("unknown", "WGS 84 / UTM zone 50N", "CGCS2000_3_Degree_GK_CM_117E", null)) assertTrue(Datums.asWgs84(as_), "$as_")

@@ -205,4 +205,12 @@
     <string name="place_farther">缩小</string>
     <string name="import_place_later">没说坐标系，下一步选</string>
     <string name="ai_action_layer_look">看文件的坐标像哪种坐标系</string>
+    <plurals name="import_beijing_torn">
+        <item quantity="other">有 %1$d 个北京 54 的图层，一部分在鄂尔多斯、塔里木、珠江口、北部湾或黄海，一部分在外面：只有这几处有换算参数，所以在边界上里外会错开 45 到 75 米，跨边界的线会折一下。要对齐，用分析里的「转换坐标系」填当地的七参数</item>
+    </plurals>
+    <plurals name="import_beijing_metres">
+        <item quantity="other">北京 54 的图层在有换算参数的地方，和影像差 %1$d 米以内</item>
+    </plurals>
+    <string name="crs_beijing_datum">只有鄂尔多斯、塔里木、珠江口、北部湾、黄海换得准，别处可能差几十米</string>
+    <string name="tool_torn">图层一部分在鄂尔多斯、塔里木、珠江口、北部湾或黄海（有北京 54 的换算参数），一部分在外面（没有）：在边界上里外错开了 45 到 75 米，跨边界的线会折一下。要对齐，在「实际是什么坐标系」里填当地的七参数，再转一次。</string>
 </resources>

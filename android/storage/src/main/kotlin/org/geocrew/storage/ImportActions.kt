@@ -17,6 +17,7 @@ import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.files.ZipReader
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.OwnShifts
@@ -97,12 +98,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val unknown = wanted - found.keys
                 if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no layer ${unknown.joinToString()}")
                 if (wanted.isEmpty()) return ActionResult.Failed(NOT_VECTOR, "${file.name} has no layers")
-                // One the user is to say the CRS of first: before anything is made.
+                // What the user says of those that do not say it themselves; used only where a layer really does not.
                 val places = wanted.filterNot { Unplaced.placed(found.getValue(it)) }.associateWith { place(params, it) }
-                for ((layer, place) in places) {
-                    if (place == null) return ActionResult.Failed(NO_CRS, "$layer does not say its CRS")
-                    if (!Crs.onEarth(place.first)) return ActionResult.Failed(UNKNOWN_CRS, "${place.first} is no CRS on the earth")
-                }
+                for (place in places.values) if (place != null && !Crs.onEarth(place.first)) return ActionResult.Failed(UNKNOWN_CRS, "${place.first} is no CRS on the earth")
                 // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with GBK
                 // given, as GDAL would read its Chinese wrong; its layers keep their names. Of a zip, only the layers in
                 // GBK are taken from there: the others are read as they are.
@@ -120,6 +118,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 var leftOut = 0
                 // How many features have a place that is nowhere on the map: the file says a CRS that is not theirs.
                 var offMap = 0
+                // Of the layers on Beijing 1954, where they lie of the places it is known in.
+                val beijing = ArrayList<Beijing54.Lie>()
                 // What this import has put in the project, to go again should the user stop it: the layers, and the files that were not there before.
                 val made = ArrayList<String>()
                 val files = ArrayList<File>()
@@ -164,7 +164,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 if (kmlFile != null && kmlFile !in marked) marked[kmlFile] = KmlFields.marked(kmlFile, File(marking, "${marked.size}"))
                                 val values = marked[kmlFile]
                                 val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else if (readable != file) opened(readable.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, place = places[layer], dress = if (kmlFile == null) null else { fields, features -> KmlFields.readable(values?.dressed(fields, features) ?: (fields to features)) })
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, beijing = { beijing += it }, place = places[layer], dress = if (kmlFile == null) null else { fields, features -> KmlFields.readable(values?.dressed(fields, features) ?: (fields to features)) })
                                 made += name
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids, files)
@@ -200,8 +200,8 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     marking.deleteRecursively()
                 }
                 // Layers on a datum that comes onto the map by estimate only.
-                val rough = project.layers.count { it.name in made && it.srs?.let { s -> Datums.rough(Crs.nameOf(s)) != null && !OwnShifts.has(s) } == true }
-                val placed = mapOf(OFF_MAP to JsonPrimitive(offMap), ROUGH to JsonPrimitive(rough))
+                val rough = project.layers.count { it.name in made && it.srs?.let { s -> Datums.rough(Crs.nameOf(s)) != null && !OwnShifts.has(s) } == true } - beijing.count { it.torn || it.metres != null }
+                val placed = mapOf(OFF_MAP to JsonPrimitive(offMap), ROUGH to JsonPrimitive(rough), BEIJING_TORN to JsonPrimitive(beijing.count { it.torn }), BEIJING_METRES to JsonPrimitive(beijing.filterNot { it.torn }.mapNotNull { it.metres }.maxOrNull() ?: 0))
                 if (packs) return ActionResult.Done(JsonObject(workspace.about() + placed + mapOf("attached" to JsonPrimitive(taken), "attached_left_out" to JsonPrimitive(leftOut))))
                 if (kmz == null) return ActionResult.Done(JsonObject(workspace.about() + placed))
                 // How many pictures came along, and how many the KMZ named but did not hold or could not give; its links not followed.
@@ -263,6 +263,13 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
 
         /** In the result: how many layers are on a datum PROJ takes onto the map only by estimate ([Datums.rough]), tens of metres off at worst. */
         const val ROUGH = "rough_datum"
+
+        /**
+         * In the result: how many layers on Beijing 1954 lie across the edge of a place it is known in ([Beijing54]), and so are
+         * in two pieces there; and how many metres off those wholly in such places may be, 0 for none.
+         */
+        const val BEIJING_TORN = "beijing_torn"
+        const val BEIJING_METRES = "beijing_metres"
 
         /** Whether [layer], as file.probe gives it, says where on the earth it is; one that does not needs that said when it is imported. */
         fun placed(layer: JsonObject): Boolean = (layer["geometry"] as? JsonPrimitive)?.contentOrNull == "None" || Unplaced.placed(layer)

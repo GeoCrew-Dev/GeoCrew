@@ -632,11 +632,11 @@ class WorkspaceTest {
         assertEquals(lon, x, 5e-5)
         assertEquals(lat, y, 5e-5)
         // To and from a datum known by estimate only, the 300 m stay in: as by way of CGCS2000.
-        val (bx, by) = moved("EPSG:2326", "EPSG:4214", 836694.05, 819069.80)
+        val (bx, by) = moved("EPSG:2326", "EPSG:4610", 836694.05, 819069.80)
         assertEquals(lon, bx, 5e-5)
         assertEquals(lat, by, 5e-5)
-        assertEquals(836694.05, moved("EPSG:4214", "EPSG:2326", bx, by)[0], 0.01)
-        // What was right before is as it was: WGS 84's own, and the datums that convert by estimate only.
+        assertEquals(836694.05, moved("EPSG:4610", "EPSG:2326", bx, by)[0], 0.01)
+        // What was right before is as it was: WGS 84's own, and Beijing 1954 where the database has nothing for it.
         for (from in listOf("EPSG:4326", "EPSG:4214")) {
             val (lon1, lat1) = moved(from, "EPSG:4490", 117.0, 40.0)
             assertEquals(117.0, lon1, 1e-9, from)

@@ -39,6 +39,7 @@ import org.geocrew.core.layers.LayerTree
 import org.geocrew.core.layers.Place
 import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.Limits
@@ -1830,28 +1831,32 @@ class Project internal constructor(
      * for that CRS, what each geometry is to be changed into, if anything;
      * [added] hears the fid each feature had there and the one it has here,
      * and [at] which of how many is next: what it throws ends the copy.
-     * [offMap], when given, hears how many have a place the map cannot show.
+     * [offMap], when given, hears how many have a place the map cannot show, and
+     * [beijing], of a layer on Beijing 1954, where it lies of the places that is known in.
      * [dress], when given, makes of the fields and features read what is to go in.
      * [place] is for a layer that does not say its CRS: the one it is in, by the
      * user, and whether it has the northing before the easting.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, place: Pair<String, Boolean>? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, beijing: (Beijing54.Lie) -> Unit = {}, place: Pair<String, Boolean>? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
-        val srs = place?.first ?: (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw NoCrs("$sourceLayer does not say its CRS")
-        // It would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
-        if (!Crs.onEarth(srs)) throw NoCrs("$sourceLayer is in coordinates of its own, which do not say where on the earth they are")
+        // One in coordinates of its own would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
+        val said = Unplaced.srsOf(source, sourceLayer)
+        val srs = said ?: place?.first ?: throw NoCrs("$sourceLayer does not say where on the earth it is")
         val declared = (info["geometryType"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: "GEOMETRY"
         // Fields GeoCrew cannot edit (binary, lists) stay behind; so does a second field of the same name in another case.
         val read = info.getValue("fields").jsonArray.map { f ->
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
-        val change = if (place?.second == true) Shapes::swapped else shape(srs)
+        val change = if (said == null && place?.second == true) Shapes::swapped else shape(srs)
         val (fields, features) = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).map(Feature::straight).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }.let { all -> if (dress == null) read to all else dress(read, all) }
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
         val names = freeOfReserved(fields.map { it.name })
-        offMap?.let { say -> say(Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE).zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) }) }
+        offMap?.let { say ->
+            val onMap = Crs.transform(features.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
+            say(onMap.zip(features).count { (g, f) -> f.geometry != null && (g == null || !Crs.onEarth(g)) })
+            Crs.lieOnBeijing54(srs, onMap)?.let(beijing)
+        }
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared

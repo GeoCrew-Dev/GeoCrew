@@ -67,6 +67,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.ChineseCrs
 import org.geocrew.core.project.Datums
 import org.geocrew.core.project.Degrees
@@ -181,7 +182,7 @@ fun CrsField(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$under · ${stringResource(R.string.crs_rough_datum)}" else under) } },
+            supportingText = name?.let { named -> { Text(if (roughDatum(named)) "$under · ${stringResource(if (Beijing54.on(named)) R.string.crs_beijing_datum else R.string.crs_rough_datum)}" else under) } },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),

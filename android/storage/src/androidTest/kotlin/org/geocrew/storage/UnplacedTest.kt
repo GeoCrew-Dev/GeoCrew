@@ -56,7 +56,7 @@ class UnplacedTest {
 
     private fun layers(o: Outcome) = done(o).getValue("layers").jsonArray.associate { it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject }
 
-    private fun features(layer: String) = done(run(Workspace.FEATURES, """{"layer": "$layer"}""")).getValue("features").jsonArray.map { it.jsonObject }
+    private fun features(layer: String) = done(run(Workspace.FEATURES, """{"layer": "$layer", "srs": "EPSG:4490"}""")).getValue("features").jsonArray.map { it.jsonObject }
 
     private fun text(o: JsonObject, key: String) = o.getValue(key).jsonPrimitive.content
 
@@ -66,9 +66,7 @@ class UnplacedTest {
         val file = File(folder, "$name.shp")
         VectorDataset.create(file.path, "ESRI Shapefile").use { ds ->
             ds.createLayer(name, "POINT", null, """[{"name": "n", "type": "integer"}]""")
-            ds.begin()
             at.forEachIndexed { i, p -> ds.add(name, """{"geometry": ${p?.let { "{\"type\": \"Point\", \"coordinates\": [${it.first}, ${it.second}]}" }}, "properties": {"n": $i}}""") }
-            ds.commit()
         }
         check(!File(folder, "$name.prj").exists())
         return file
@@ -140,14 +138,12 @@ class UnplacedTest {
         val file = File(outside, "大的.shp")
         VectorDataset.create(file.path, "ESRI Shapefile").use { ds ->
             ds.createLayer("大的", "POLYGON", null, """[{"name": "n", "type": "integer"}]""")
-            ds.begin()
             for (n in 0 until 20_000) {
                 val x = (if (n % 100 == 0) 9_000_000.0 else 586577.0) + n % 200 * 10
                 val y = 3792901.0 + n / 200 * 10
                 fun ring(a: Double) = "[[${x - a}, ${y - a}], [${x + a}, ${y - a}], [${x + a}, ${y + a}], [${x - a}, ${y + a}], [${x - a}, ${y - a}]]"
                 ds.add("大的", """{"geometry": {"type": "Polygon", "coordinates": [${ring(4.0)}, ${ring(1.0)}]}, "properties": {"n": $n}}""")
             }
-            ds.commit()
         }
         val group = done(run(ImportActions.LOOK, """{"path": "${file.path}"}""")).getValue("groups").jsonArray.single().jsonObject
         assertEquals(listOf("unzoned", "false"), listOf("kind", "wide").map { text(group, it) })

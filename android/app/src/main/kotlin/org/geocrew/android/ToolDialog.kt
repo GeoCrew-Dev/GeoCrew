@@ -144,6 +144,7 @@ fun ToolDialog(
                     }
                     if (done.savedOnly) Text(stringResource(R.string.tool_saved_only))
                     if (done.estimate) Text(stringResource(R.string.tool_estimate), color = MaterialTheme.colorScheme.error)
+                    if (done.torn) Text(stringResource(R.string.tool_torn), color = MaterialTheme.colorScheme.error)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (step in next(done)) OutlinedButton(onClick = step.run) { Text(stringResource(step.label)) }
                     }

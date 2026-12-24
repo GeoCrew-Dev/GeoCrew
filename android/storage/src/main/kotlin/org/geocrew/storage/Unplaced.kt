@@ -37,9 +37,17 @@ internal object Unplaced {
     /**
      * Whether layer [about], as file.probe gives it, says where on the earth it
      * is: not one of a place's own coordinates, tied to nothing, as MapInfo's
-     * NonEarth and a drawing's are.
+     * NonEarth and a drawing's are. The probe misses some that do (a MapInfo
+     * file's, now and then): [srsOf] asks the layer itself.
      */
     fun placed(about: JsonObject): Boolean = (about["crs"] as? JsonObject)?.let { it.text("projected") == "true" || it.text("geographic") == "true" } == true
+
+    /** The CRS layer [layer] of [source] says it is in; null when it says none, or one that is nowhere on the earth. */
+    fun srsOf(source: VectorDataset, layer: String): String? {
+        val info = Json.parseToJsonElement(source.layerInfo(layer)).jsonObject
+        // A GeoPackage has these for a layer without any, as the copy of a Shapefile without one gets.
+        return info.text("srs")?.takeIf { srs -> srs.isNotBlank() && "\"Undefined " !in srs && Crs.onEarth(srs) }
+    }
 
     /**
      * What layers [layers] of [file], as [read] by the probe, may be in: {"groups": [{"layers", "x", "y", "kind", "zone",
@@ -53,7 +61,10 @@ internal object Unplaced {
         val looks = ArrayList<Look>()
         for ((path, there) in layers.mapNotNull(about::get).groupBy { l -> l.text("folder")?.let { folders[it]?.gdalPath(file) } ?: ImportActions.gdalPath(file) }) {
             VectorDataset.open(path, update = false, wal = false).use { source ->
-                for (l in there) looks += lookAt(source, l.text("name").orEmpty(), l.text("in_zip") ?: l.text("name").orEmpty(), l.text("features")?.toLongOrNull(), read.text("driver"))
+                for (l in there) {
+                    val own = l.text("in_zip") ?: l.text("name").orEmpty()
+                    if (srsOf(source, own) == null) looks += lookAt(source, l.text("name").orEmpty(), own, l.text("features")?.toLongOrNull(), read.text("driver"))
+                }
             }
         }
         return buildJsonObject {

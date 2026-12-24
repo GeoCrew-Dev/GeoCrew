@@ -284,6 +284,9 @@ Making a new layer, going to coordinates and converting coordinates all use the 
 2. Choose **Xian 1980** or **Beijing 1954**, then **Gauss-Krüger (X, Y)** or **Longitude and latitude**. For Gauss-Krüger, fill in the central meridian; where eastings begin with the zone number, **False easting (m)** does too: 39500000 for zone 39.
 3. Fill in the seven parameters and tap **OK**. Use the set that goes from the old system to CGCS2000 or WGS 84, with shifts in metres, rotations in seconds and scale in ppm. With only three shifts, fill in 0 for the rotations and the scale.
 
+- In five places Beijing 1954 converts well with nothing filled in, by the parameters PROJ has: the Ordos basin (107° to 110° E, 35° to 39° N) and the Tarim basin (77.5° to 88° E, 37° to 42° N) within 1 m; the Pearl River mouth, the Beibu Gulf and the Yellow Sea within 10 to 15 m. Elsewhere there are none, and it may still be tens of metres off.
+  - When a layer is partly inside one of them and partly outside, the two sides are 45 to 75 m apart at the edge, and a line across it bends there. You are told so when importing and converting. To bring them together, fill in the place's seven parameters.
+  - Versions before December 2026 did not use these. In these five places, points you put into a Beijing 1954 layer at the phone's position move about 50 m on the map after the update (75 m in the Yellow Sea). Beijing 1954 layers others gave you are right only after it.
 - The set for the other way gives a result too, but one farther off. Check with a point whose coordinates you know in both: in **Convert coordinates**, from this system to CGCS2000.
 - Next time, tap **Fill in the parameters used last** instead of typing them again.
 - Seven parameters are usually good only for the area they were made for; elsewhere you need another set.
