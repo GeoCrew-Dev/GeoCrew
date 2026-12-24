@@ -83,3 +83,53 @@ test('someone who manages roles changes only what stands below them', async ({ p
   await expect(admin.getByRole('alert')).toHaveText(words('rolePlaceBelow', { n: 19 }))
   await shot('a3-below')
 })
+
+test('an AI tool is let in: it reads with its link, gives a task once the leader lets it, and is cut off', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '接入 AI' })
+  const { leader } = team.people
+  await signIn(page, leader)
+  await page.locator('.open-admin').click()
+  const admin = page.locator('.admin')
+  const button = (key, args) => admin.getByRole('button', { name: words(key, args), exact: true })
+  await button('aiLinks').click()
+  await expect(admin).toContainText(words('aiLinksNone'))
+  await button('aiLinkMake').click()
+  await expect(admin.getByRole('alert')).toHaveText(words('aiLinkNoName'))
+  // Tasks: off until the leader says so, and only for a link that asked.
+  await expect(admin.getByLabel(words('aiLinkPen'))).toHaveCount(0)
+  // Ticked once the server has it.
+  await admin.getByLabel(words('aiWriteOn')).click()
+  await admin.getByLabel(words('aiLinkPen')).check()
+  await admin.getByLabel(words('aiLinkName'), { exact: true }).fill('办公室的电脑')
+  await admin.getByLabel(words('aiLinkDays')).selectOption('30')
+  await button('aiLinkMake').click()
+  const header = await admin.getByLabel(words('aiLinkHeader'), { exact: true }).inputValue()
+  const address = await admin.getByLabel(words('aiLinkAddress'), { exact: true }).inputValue()
+  expect(new URL(address).origin).toBe(new URL(baseURL).origin)
+  const ask = async (method, params) => {
+    const r = await fetch(address, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: header.replace('Authorization: ', '') }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+    return { status: r.status, ...(r.ok ? await r.json() : {}) }
+  }
+  const tools = async () => (await ask('tools/list')).result.tools.map((x) => x.name)
+  expect(await tools()).toContain('give_task')
+  const seen = (await ask('tools/call', { name: 'list_layers', arguments: {} })).result.structuredContent
+  expect(seen.team).toBe('接入 AI')
+  expect(seen.layers.length).toBeGreaterThan(2)
+  // The key is not for a picture.
+  await admin.getByLabel(words('aiLinkHeader'), { exact: true }).evaluate((el) => (el.value = 'Authorization: Bearer ········'))
+  await shot('a8-ai-made')
+  await button('done').click()
+  await expect(admin.locator('.set li')).toContainText('办公室的电脑')
+  await expect(admin.locator('.set li')).toContainText(words('aiLinkWrites'))
+  await admin.getByLabel(words('aiWriteOn')).click()
+  await expect(admin.locator('.set li')).toContainText(words('aiLinkReads'))
+  expect(await tools()).not.toContain('give_task')
+  await shot('a9-ai-links')
+  await admin.locator('.set li').getByRole('button', { name: words('aiLinkEnd') }).click()
+  await admin.locator('.set li').getByRole('group').getByRole('button', { name: words('aiLinkEnd') }).click()
+  await expect(admin.locator('.set li')).toHaveCount(0)
+  expect((await ask('ping')).status).toBe(401)
+  await button('actionLog').click()
+  await expect(admin.locator('.log li').first()).toContainText(words('logAiLinkGone', { by: leader.nickname, link: '办公室的电脑' }))
+  await expect(admin.locator('.log')).toContainText(words('logAiWriteOn', { by: leader.nickname }))
+})

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api } from './api.js'
 import { when, whyNot } from './Chat.jsx'
 import { t, tOr } from './i18n.js'
+import { AiLinks } from './AiLinks.jsx'
 import { Devices } from './Devices.jsx'
 import { LayerAccess } from './LayerAccess.jsx'
 import { said } from './log.js'
@@ -39,7 +40,7 @@ export function Admin({ ws, me, access, names, layers, workspace, stamp, onClose
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       <div class="chips" role="group" aria-label={t('manage')}>
-        {['members', 'roles', 'layerAccess', 'teamSettings', ...(team?.leader === me ? ['actionLog'] : [])].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
+        {['members', 'roles', 'layerAccess', 'teamSettings', 'aiLinks', ...(team?.leader === me ? ['actionLog'] : [])].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
       </div>
       {error && <p class="warn" role="alert">{error}</p>}
       {!team && !error && <p class="muted">{t('loading')}</p>}
@@ -47,6 +48,7 @@ export function Admin({ ws, me, access, names, layers, workspace, stamp, onClose
       {team && tab === 'roles' && <Roles team={team} act={act} />}
       {team && tab === 'layerAccess' && <LayerAccess {...{ base, team, layers, act, stamp }} />}
       {team && tab === 'teamSettings' && <TeamSettings ws={team.ws} team={team} act={act} />}
+      {team && tab === 'aiLinks' && <AiLinks {...{ base, team, stamp }} />}
       {team?.leader === me && tab === 'actionLog' && <Log {...{ base, names, layers, stamp }} roles={team.roles} />}
     </section>
   )

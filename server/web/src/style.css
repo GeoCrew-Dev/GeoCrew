@@ -917,6 +917,19 @@ button:disabled {
 .settings button {
   flex: none;
 }
+.ai-links .asked {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0;
+}
+.ai-links .asked input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.ai-links .asked select {
+  justify-self: start;
+}
 .mono {
   font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
   overflow-wrap: anywhere;
