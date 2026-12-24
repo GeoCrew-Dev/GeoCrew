@@ -18,7 +18,7 @@ The team page from top to bottom:
 | Row | What it is |
 |---|---|
 | **Share with a team** | Only before the project is shared |
-| **Server** | The server's address and version |
+| **Server** | The server's address and version; tap it when the address changed, see "When the server's address changes" |
 | **Server ID code** | See "Checking the server ID code" |
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
 | **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
@@ -101,6 +101,21 @@ If, when syncing later, the server's ID code differs from the first time, you se
 3. Only if it is the same as the new ID code the leader gives you, confirm and go on syncing.
 
 If you are not sure, do not confirm. It is better not to sync for now.
+
+## When the server's address changes
+
+When the server is moved to another machine, or its IP address changes, the phone keeps saying the server cannot be reached. There is no need to leave the team or join again:
+
+1. Ask whoever runs the server for the new address.
+2. On the team page, tap **Server** (it says **New address? Tap to change it**), enter the new address and tap **Change**.
+3. GeoCrew first looks whether that is your team's server. Only then does it change, and syncs at once. Changes not sent yet are kept, and go there.
+
+Other projects on this phone that use the same server change with it. Everyone does this once on their own phone.
+
+- **The server at this address does not have your team**: the address is wrong, or the data was not moved with the server.
+- Two ID codes are shown to check: the server's key was not moved with it. Ask the team leader first, as when the ID code changes.
+
+If the server has a domain name, and the name stays the same, there is nothing to change on the phones.
 
 ## Syncing
 

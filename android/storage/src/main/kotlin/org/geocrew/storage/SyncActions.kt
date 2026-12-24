@@ -1017,6 +1017,8 @@ class SyncActions(
                     // Listening before the server can have said hello: a wake right after it counts.
                     val waking = launch(start = CoroutineStart.UNDISPATCHED) {
                         wakes.collect {
+                            // The team's server moved (sync.move_server): the one here is the old one, however well it answers.
+                            if (accounts.of(project)?.server != account.server) socket.close()
                             val before = heard.get()
                             if (runCatching { socket.send(PING) }.isSuccess) delay(ANSWER_MS)
                             if (heard.get() == before) socket.close()
@@ -1496,7 +1498,7 @@ class SyncActions(
         private val SERVER_PARAMS = schema("""{"type": "object", "additionalProperties": false, "required": ["server"], "properties": {"server": {"type": "string"}}}""")
 
         // A server's address as two links to it compare: no slash at the end, the scheme and host in lower case.
-        private fun sameServer(s: String): String {
+        internal fun sameServer(s: String): String {
             val t = s.trim().trimEnd('/')
             val at = t.indexOf("://")
             if (at < 0) return t.lowercase()

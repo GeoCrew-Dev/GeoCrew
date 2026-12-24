@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -121,6 +122,8 @@ fun TeamScreen(
     var teamAi by remember { mutableStateOf<JsonObject?>(null) }
     // The server's key changed (ADR 0014): the key it shows now, once read; "" while it is read.
     var newKey by remember { mutableStateOf<String?>(null) }
+    // The server is somewhere else now: its new address asked for.
+    var serverMoved by rememberSaveable { mutableStateOf(false) }
     var aiRecord by remember { mutableStateOf(false) }
     // Said, and then home: the online project is gone from the phone.
     var gone by remember { mutableStateOf<String?>(null) }
@@ -330,11 +333,14 @@ fun TeamScreen(
             } else {
                 item {
                     val serverVersion = team?.text("server_version")
+                    // The leader's phone is the server itself (ADR 0021): that is always here.
+                    val canMove = team != null && team?.text("server") != HERE
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.team_server)) },
                         supportingContent = {
                             Column {
                                 Text(team?.text("server").orEmpty())
+                                if (canMove) Text(stringResource(R.string.team_server_moved_hint))
                                 // Before 1.0, a team updates together (protocol/docs/releases.md section 6).
                                 if (serverVersion != null && appVersion != null && Releases.sameSeries(appVersion, serverVersion) == false) {
                                     Text(
@@ -346,6 +352,7 @@ fun TeamScreen(
                         },
                         leadingContent = { Icon(Icons.Rounded.Dns, null) },
                         colors = clear,
+                        modifier = if (canMove) Modifier.clickable(enabled = !busy) { serverMoved = true } else Modifier,
                     )
                 }
                 team?.text("fingerprint")?.let { fingerprint ->
@@ -666,6 +673,12 @@ fun TeamScreen(
                 busy = false
                 if (done == null || done is Outcome.Done) teamAi = null else failure = sync.of(done)
             }
+        })
+    }
+    if (serverMoved) {
+        ServerMoveDialog(graph, team?.text("server").orEmpty(), team?.text("fingerprint"), onDismiss = { serverMoved = false }, onMoved = {
+            serverMoved = false
+            syncNow()
         })
     }
     if (aiRecord) AiRecordDialog(graph, onDismiss = { aiRecord = false })

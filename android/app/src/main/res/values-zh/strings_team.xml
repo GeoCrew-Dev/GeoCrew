@@ -345,4 +345,11 @@
     <string name="same_names_of">%1$s 的</string>
     <string name="same_names_unknown">不知道谁采的</string>
     <string name="same_names_more">还有 %1$d 个点名重复。先改这些，再打开这一页</string>
+    <string name="team_server_moved_hint">换了地址？点这里改</string>
+    <string name="team_server_moved_title">服务器换了地址</string>
+    <string name="team_server_moved_body">服务器搬到了别的机器，或者地址变了，问管服务器的人要新地址，填在这里。你还是原来的身份，不用重新加入，手机上没传的修改也都在。</string>
+    <string name="team_server_moved_action">换过去</string>
+    <string name="team_server_moved_offline">连不上这个地址。看看有没有填错，手机有没有网，服务器开着没有。</string>
+    <string name="team_server_moved_other">这个地址上的服务器没有你们的团队，可能填错了，也可能是搬家时没把数据带过去。问一下管服务器的人。</string>
+    <string name="team_server_moved_not_geocrew">这个地址上不是同勘的服务器。看看地址和端口（冒号后面的数字）有没有填错。</string>
 </resources>

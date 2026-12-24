@@ -43,6 +43,7 @@ import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.ReviewActions
+import org.geocrew.storage.ServerMove
 import org.geocrew.storage.StatsActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.TaskActions
@@ -296,6 +297,7 @@ class AppGraph(private val app: Application) {
         // What the team collected (protocol v1 16).
         StatsActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
         DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
+        registry.register(ServerMove(ws, File(app.noBackupFilesDir, "sync"), lock = registry, moved = ::wake).action)
         projects.whileClosing = callActions::whileClosing
         projects.onPutAway = { id ->
             chat.putAway(id)

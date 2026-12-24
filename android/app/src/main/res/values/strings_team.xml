@@ -357,4 +357,11 @@
     <string name="same_names_of">%1$s\'s</string>
     <string name="same_names_unknown">Who collected it is not known</string>
     <string name="same_names_more">%1$d more names are used twice. Settle these, then open this page again</string>
+    <string name="team_server_moved_hint">New address? Tap to change it</string>
+    <string name="team_server_moved_title">The server\'s new address</string>
+    <string name="team_server_moved_body">If the server was moved to another machine, or its address changed, ask whoever runs it for the new one and enter it here. You stay who you are: there is no need to join again, and changes not sent yet are kept.</string>
+    <string name="team_server_moved_action">Change</string>
+    <string name="team_server_moved_offline">This address cannot be reached. Check that it is right, that the phone has signal and that the server is running.</string>
+    <string name="team_server_moved_other">The server at this address does not have your team. The address may be wrong, or the data was not moved with the server. Ask whoever runs it.</string>
+    <string name="team_server_moved_not_geocrew">What is at this address is not a GeoCrew server. Check the address and the port (the number after the colon).</string>
 </resources>

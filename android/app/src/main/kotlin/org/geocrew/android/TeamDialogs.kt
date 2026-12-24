@@ -179,7 +179,7 @@ internal fun address(typed: String): String {
 internal fun transferCode(typed: String): String =
     typed.map { c -> if (c in '！'..'～') c - 0xFEE0 else c }.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }.joinToString("").uppercase()
 
-private fun usable(typed: String): Boolean = address(typed).substringAfter("://").isNotBlank()
+internal fun usable(typed: String): Boolean = address(typed).substringAfter("://").isNotBlank()
 
 /** Sharing project [project] with a new team workspace on a server: its address, the workspace's name, its type and the user's nickname. */
 @Composable
@@ -360,7 +360,7 @@ fun JoinDialog(
 }
 
 @Composable
-private fun ServerField(value: String, onChange: (String) -> Unit) {
+internal fun ServerField(value: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value, onChange,
         modifier = Modifier.fillMaxWidth(),

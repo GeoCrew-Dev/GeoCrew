@@ -38,7 +38,7 @@ import org.geocrew.core.action.Outcome
 import org.geocrew.storage.SyncActions
 
 /** The address the leader's own phone reaches its LAN server at: the same whatever Wi-Fi or hotspot address it has. */
-private val HERE = "https://127.0.0.1:${LanService.PORT}"
+internal val HERE = "https://127.0.0.1:${LanService.PORT}"
 
 /**
  * The LAN workspace on this phone (ADR 0021): starting and stopping its
