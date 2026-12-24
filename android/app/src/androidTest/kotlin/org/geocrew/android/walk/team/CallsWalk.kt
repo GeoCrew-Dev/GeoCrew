@@ -51,7 +51,10 @@ class CallsWalk : Walk() {
         hideKeyboard()
         // When they are back is theirs to say.
         tap(R.string.task_when_set)
+        // Held sideways the date is typed, with the keyboard up.
+        hideKeyboard()
         tap(R.string.ok)
+        hideKeyboard()
         tap(R.string.ok)
         shot("outing-form")
         tap(R.string.call_outing_send)

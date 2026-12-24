@@ -26,6 +26,7 @@ class DesktopWalk : Walk() {
         val name = if (look.chinese) "办公室的电脑" else "Office computer"
         type(R.string.desktop_name, name)
         shot("naming")
+        hideKeyboard()
         tap(R.string.desktop_make)
         see(R.string.desktop_once, seconds = 30)
         shot("made")
