@@ -301,6 +301,8 @@ func TestV1OGC(t *testing.T) {
 	push(member.Token, points, day, map[string]any{"f1": "M3", "geom": at(547950.585, 3396734.415)})
 	if _, box := about(me); box[3] < 30.68 {
 		t.Errorf("the extent stays as it was: %v", box)
+	} else if box[1] < 30.6089 {
+		t.Errorf("the extent gives away where the leader was, once it grew: %v", box)
 	}
 
 	if st := e.call("DELETE", ws+"/ogc-tokens/"+made.ID, member.Token, nil, nil); st != http.StatusNoContent {

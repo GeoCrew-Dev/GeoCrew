@@ -273,6 +273,19 @@ func ogcRows(t *testing.T, open Opener) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Only what changed after a seq.
+	since := func(seq int64) int {
+		t.Helper()
+		x, n := x, 0
+		x.Since = seq
+		if err := s.OGCRows(ctx, ws, x, "", 2, func(v1.Row) (bool, error) { n++; return true, nil }); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n, none := since(before-1), since(before); n != 1 || none != 0 {
+		t.Errorf("%d rows since the last change but one, %d since the last", n, none)
+	}
 	y, _ := layer(l, other)
 	if there, err := s.OGCSeq(ctx, ws, y); err != nil || there >= before {
 		t.Errorf("seq of the other layer: %d %v, of this %d", there, err, before)

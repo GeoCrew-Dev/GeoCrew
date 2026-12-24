@@ -52,8 +52,9 @@ type OGCToken struct {
 }
 
 // OGCLayer is a layer someone may take away. Owner is whose rows only, ""
-// for every row.
+// for every row; Since only those changed after that seq, 0 for every one.
 type OGCLayer struct {
 	Layer
 	Owner string
+	Since int64
 }
