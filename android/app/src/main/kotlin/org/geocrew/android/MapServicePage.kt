@@ -186,7 +186,7 @@ internal fun MapServicePage(graph: AppGraph, onDismiss: () -> Unit, onAdded: (St
                 val all = layers ?: return@LazyColumn
                 item(key = "find") {
                     OutlinedTextField(
-                        find, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text(stringResource(R.string.map_service_find)) },
+                        find, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), label = { Text(stringResource(R.string.map_service_find)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true,
                         trailingIcon = if (find.isNotEmpty()) ({ IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.measure_clear)) } }) else null,
                     )

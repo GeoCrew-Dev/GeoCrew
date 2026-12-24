@@ -7,6 +7,10 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.log2
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -15,6 +19,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.geocrew.core.project.maps.TilePack
 import org.geocrew.core.project.maps.TilePack.Wrong
 import org.geocrew.core.project.maps.Warp
@@ -39,7 +46,7 @@ class TilePacksTest {
         folder.deleteRecursively()
     }
 
-    // An image in colours round 114 E, 30 N, a tenth of a degree a side.
+    // An image in colours over 114 E, 30 N, its middle.
     private val image: File by lazy {
         val dem = File(folder, "高程.tif").also { GeoCrewNative.makeTestRaster(it.path) }
         val colours = File(folder, "颜色.txt").apply { writeText("0% 0 60 255\n100% 255 0 0\nnv 0 0 0 0\n") }
@@ -48,6 +55,16 @@ class TilePacksTest {
 
     // The map's tile over 114 E, 30 N, by Web Mercator's formula: (114 / 360 + 1/2) and (1/2 - ln tan 60° / 2 pi) of the way across.
     private fun middle(z: Int): Pair<Int, Int> = (0.8166667 * (1 shl z)).toInt() to (0.4125752 * (1 shl z)).toInt()
+
+    // How far in the image's pixels go: a pixel of the map is 156543.03 m at zoom 0 and half of it at each next one, in Web
+    // Mercator's metres, which at 30 N are 1 / cos 30° of the ground's. The image GDAL makes itself has metres, 10 of them; the one
+    // made for tests on a computer has degrees, of 111319.49 m.
+    private val finest: Double by lazy {
+        val pixel = runBlocking { Probe.inspect(InstrumentationRegistry.getInstrumentation().targetContext, image.path) }.getValue("pixel").jsonArray[0].jsonPrimitive.content.toDouble()
+        log2(156543.03 / if (pixel < 1) pixel * 111319.49 else pixel / cos(Math.toRadians(30.0)))
+    }
+
+    private fun fits(z: Int) = z in floor(finest).toInt()..ceil(finest).toInt()
 
     private fun bytes(file: File) = file.readBytes().contentHashCode() to file.lastModified()
 
@@ -62,8 +79,7 @@ class TilePacksTest {
             val about = pack.about
             assertEquals(false, about.vector)
             assertNull(about.grid)
-            // 0.0015625 degrees a pixel is a tile of 256 every 0.4: between zoom 9 (0.7) and 10 (0.35).
-            assertTrue(about.maxZoom in 9..10, "$about")
+            assertTrue(fits(about.maxZoom), "$about")
             val (west, south, east, north) = assertNotNull(about.bounds)
             assertTrue(114.0 in west..east && 30.0 in south..north, "$about")
             val (x, y) = middle(about.maxZoom)
@@ -88,7 +104,7 @@ class TilePacksTest {
         assertEquals(listOf("网格 1", "du"), TilePacks.tables(file).map { it!!.first })
         TilePacks.open(file, "网格 1").use { pack ->
             assertNull(pack.about.grid, "the map's own grid")
-            assertTrue(pack.about.maxZoom in 9..10, "${pack.about}")
+            assertTrue(fits(pack.about.maxZoom), "${pack.about}")
             val (x, y) = middle(pack.about.maxZoom)
             assertNotNull(pack.tile(pack.about.maxZoom, x, y))
         }
@@ -96,7 +112,8 @@ class TilePacksTest {
             val grid = assertNotNull(pack.about.grid)
             assertEquals("EPSG:4490", grid.crs.code)
             // The map's tile over the image's middle is made from tiles that are there.
-            val block = assertNotNull(grid.covering(Warp(grid.crs, 9, middle(9).first, middle(9).second)))
+            val near = floor(finest).toInt()
+            val block = assertNotNull(grid.covering(Warp(grid.crs, near, middle(near).first, middle(near).second)))
             assertNotNull(pack.tile(block.level.id.toInt(), block.left, block.top))
             // Where the grid says the first tile is, is where GDAL has the image's corner.
             val level = grid.levels.last()
