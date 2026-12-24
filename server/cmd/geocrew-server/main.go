@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -173,6 +174,7 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		IdleTimeout:       2 * time.Minute,
 	}
 	// TLS on the main listener (ADR 0014); the fingerprint is what phones pin, printed for the leader to check.
+	var authority *tlscert.ACME
 	if cfg.TLS != config.TLSOff {
 		var cert tls.Certificate
 		if cfg.TLS == config.TLSFiles {
@@ -189,6 +191,14 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		}
 		srv.Fingerprint = fingerprint
 		httpSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		if cfg.TLS == config.TLSACME {
+			// For the same key, so that nobody's phone has to be told.
+			if authority, err = tlscert.NewACME(cert, tlscert.ACMEOptions{Dir: filepath.Join(cfg.DataDir, "tls"), Hosts: cfg.ACMEHosts, Email: cfg.ACMEEmail,
+				Directory: cfg.ACMEDirectory, HTTPAddr: cfg.ACMEHTTP, Log: log}); err != nil {
+				return fmt.Errorf("tls: %w", err)
+			}
+			httpSrv.TLSConfig = authority.TLSConfig()
+		}
 		log.Info("tls", "mode", cfg.TLS, "fingerprint", fingerprint)
 	}
 
@@ -242,6 +252,9 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		if db.Dialect() == "sqlite" {
 			ovo.Database = filepath.Join(cfg.DataDir, "geocrew.db")
 		}
+		if authority != nil {
+			ovo.Certificate = authority.Until
+		}
 		opts.Overview = func(ctx context.Context) (overview.Overview, error) { return overview.Build(ctx, db, ovo) }
 		adminSrv := &http.Server{Addr: cfg.AdminAddr, Handler: console.Handler(opts), ReadHeaderTimeout: 10 * time.Second}
 		go func() {
@@ -265,7 +278,15 @@ func serve(cfg config.Config, log *slog.Logger, trial *trialRun) error {
 		log.Info("geocrew-server listening", "addr", cfg.Addr, "protocol", api.ProtocolVersion,
 			"version", version, "data", cfg.DataDir)
 		if httpSrv.TLSConfig != nil {
-			errc <- httpSrv.ListenAndServeTLS("", "")
+			listener, err := net.Listen("tcp", cfg.Addr)
+			if err != nil {
+				errc <- err
+				return
+			}
+			if authority != nil {
+				go authority.Run(ctx) // the authority may come to this very port
+			}
+			errc <- httpSrv.ServeTLS(listener, "", "")
 		} else {
 			errc <- httpSrv.ListenAndServe()
 		}

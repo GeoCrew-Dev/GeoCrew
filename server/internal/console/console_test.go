@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/overview"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/update"
@@ -132,11 +133,11 @@ func TestConsoleOverview(t *testing.T) {
 			builds.Add(1)
 			return overview.Overview{
 				Workspaces: []overview.Workspace{{ID: "w1", Name: "东山<填图>", Members: 3, Leaders: []string{"老王"}, Records: 42, FileBytes: 3 << 20}},
-				Members:    3, Records: 42, FileBytes: 3 << 20, FreeBytes: 10 << 30,
+				Members:    3, Records: 42, FileBytes: 3 << 20, FreeBytes: 10 << 30, Certificate: &time.Time{},
 			}, nil
 		}})
 	body := do(h, "GET", "/", nil, "t", nil).Body.String()
-	for _, want := range []string{"东山&lt;填图&gt;", "老王", "42", "3.0 MB", "10.00 GB", "未开启"} {
+	for _, want := range []string{"东山&lt;填图&gt;", "老王", "42", "3.0 MB", "10.00 GB", "未开启", "还没申请到"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in\n%s", want, body)
 		}

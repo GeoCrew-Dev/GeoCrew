@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GeoCrew-Dev/GeoCrew/server/internal/tlscert"
 	"github.com/GeoCrew-Dev/GeoCrew/server/internal/update"
 )
 
@@ -62,17 +63,28 @@ type Config struct {
 	// TLS is how the main listener speaks (ADR 0014): "self" serves a
 	// certificate the server makes on first start and keeps in DataDir/tls,
 	// whose public key phones pin; "files" serves TLSCert and TLSKey (Let's
-	// Encrypt, a company's own); "off" speaks plain HTTP, behind a reverse
-	// proxy that does TLS, or on a test machine.
+	// Encrypt, a company's own); "acme" gets one from an authority and renews
+	// it; "off" speaks plain HTTP, behind a reverse proxy that does TLS, or
+	// on a test machine.
 	TLS     string
 	TLSCert string
 	TLSKey  string
+	// ACME is what -tls acme asks an authority for: a certificate for
+	// ACMEHosts (names and addresses), whose terms ACMEAgree accepts.
+	ACMEHosts     []string
+	ACMEAgree     bool
+	ACMEEmail     string
+	ACMEDirectory string
+	// ACMEHTTP is where the authority's question is answered; empty is over
+	// TLS on Addr.
+	ACMEHTTP string
 }
 
 // TLS modes.
 const (
 	TLSSelf  = "self"
 	TLSFiles = "files"
+	TLSACME  = "acme"
 	TLSOff   = "off"
 )
 
@@ -151,9 +163,19 @@ func Load(args []string) (Config, error) {
 		updateCheck = b
 	}
 	fs.BoolVar(&c.UpdateCheck, "update-check", updateCheck, "check the release feed once a day and log when a newer version is out")
-	fs.StringVar(&c.TLS, "tls", env("GEOCREW_TLS", TLSSelf), "self (a certificate made on first start, pinned by the phones), files (-tls-cert and -tls-key) or off (plain HTTP, behind a TLS proxy)")
+	fs.StringVar(&c.TLS, "tls", env("GEOCREW_TLS", TLSSelf), "self (a certificate made on first start, pinned by the phones), files (-tls-cert and -tls-key), acme (from Let's Encrypt, see -acme-hosts) or off (plain HTTP, behind a TLS proxy)")
 	fs.StringVar(&c.TLSCert, "tls-cert", env("GEOCREW_TLS_CERT", ""), "certificate chain (PEM) for -tls files")
 	fs.StringVar(&c.TLSKey, "tls-key", env("GEOCREW_TLS_KEY", ""), "private key (PEM) for -tls files")
+	var hosts string
+	fs.StringVar(&hosts, "acme-hosts", env("GEOCREW_ACME_HOSTS", ""), "for -tls acme: the server's public names and addresses, with commas between, e.g. geo.example.org,203.0.113.5")
+	fs.BoolVar(&c.ACMEAgree, "acme-agree", envBool("GEOCREW_ACME_AGREE"), "for -tls acme: you accept the terms of the certificate authority (Let's Encrypt: https://letsencrypt.org/repository/)")
+	fs.StringVar(&c.ACMEEmail, "acme-email", env("GEOCREW_ACME_EMAIL", ""), "for -tls acme: where the authority may write; may be empty")
+	fs.StringVar(&c.ACMEDirectory, "acme-directory", env("GEOCREW_ACME_DIRECTORY", tlscert.LetsEncrypt), "for -tls acme: the authority's ACME directory")
+	acmeHTTP := ":80"
+	if v, ok := os.LookupEnv("GEOCREW_ACME_HTTP"); ok {
+		acmeHTTP = v
+	}
+	fs.StringVar(&c.ACMEHTTP, "acme-http", acmeHTTP, "for -tls acme: answer the authority here, which must be port 80 of the hosts; open only meanwhile. Empty answers on -addr, which must be port 443 of the hosts")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
@@ -188,8 +210,15 @@ func Load(args []string) (Config, error) {
 		if c.TLSCert == "" || c.TLSKey == "" {
 			return c, fmt.Errorf("tls files needs -tls-cert and -tls-key")
 		}
+	case TLSACME:
+		if c.ACMEHosts, err = tlscert.Hosts(strings.Split(hosts, ","), c.ACMEDirectory == tlscert.LetsEncrypt); err != nil {
+			return c, fmt.Errorf("-acme-hosts: %w", err)
+		}
+		if !c.ACMEAgree {
+			return c, fmt.Errorf("tls acme needs -acme-agree: read the terms of the certificate authority first (Let's Encrypt: https://letsencrypt.org/repository/)")
+		}
 	default:
-		return c, fmt.Errorf("tls must be self, files or off")
+		return c, fmt.Errorf("tls must be self, files, acme or off")
 	}
 	return c, nil
 }

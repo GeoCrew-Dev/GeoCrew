@@ -28,9 +28,29 @@ geo.example.org {
 }
 ```
 
+也可以不要代理，让服务端自己申请，见下面的「正式证书」。
+
 Caddy 会自动申请证书，并原样转发 WebSocket。放在反向代理后面时请设置 `GEOCREW_TRUST_PROXY=true`，否则所有人共用一个限流额度。已经有证书文件（Let's Encrypt 等）的，用 `GEOCREW_TLS=files` 加 `GEOCREW_TLS_CERT`、`GEOCREW_TLS_KEY`；证书只在启动时读取，续期后要重启服务端。
 
 **从旧版本升级**：以前的版本只说明文 HTTP，新版本默认改说 HTTPS。已经放在反向代理后面的，升级前先设 `GEOCREW_TLS=off`，否则代理转发过来的请求都会失败。
+
+### 正式证书
+
+手机不需要正式证书。要用浏览器打开网页端又不想看到警告、要接 AI 工具或 QGIS 的，可以让服务端自己向 [Let's Encrypt](https://letsencrypt.org/) 申请，免费，到期前自动续（实验：还没连过真的 Let's Encrypt）：
+
+```bash
+geocrew-server -addr :443 -data /var/lib/geocrew -tls acme -acme-hosts 203.0.113.5,geo.example.org -acme-agree
+```
+
+- `-acme-hosts` 写这台服务器的**公网 IP 或域名**，几个用逗号隔开，不带 `https://` 和端口。`192.168.…` 这类内网地址申请不到，接着用默认的自签证书。
+- `-acme-agree` 是你同意 Let's Encrypt 的[用户协议](https://letsencrypt.org/repository/)。域名和 IP 会登记在公开的证书记录里，别人查得到。
+- **80 端口要从外面打得开**：云主机的安全组、防火墙都要放行，也不能被别的程序占着。只在申请的那一会儿用它，平时不听。80 不行、443 可以的，加 `-acme-http ""`，并让服务端就在 443 上（`-addr :443`）。
+- 端口可以不是 443，手机和网页照样写 `https://203.0.113.5:8080`。
+- **组员的手机什么都不用做**：用的还是 `tls/` 里那把密钥，指纹不变。没申请到时先用自签证书顶着，大家照样能同步。
+- 给 IP 的证书只有约 6 天，过一半就续，所以服务器要能一直连外网。
+- 成没成看日志（`certificate from the authority` 或 `no certificate from the authority`，后面有原因和下次什么时候再试），管理页的概览里也有到期时间。
+- Docker：在 `docker-compose.yml` 里加上 `"80:80"` 这个端口，和 `GEOCREW_TLS: "acme"`、`GEOCREW_ACME_HOSTS`、`GEOCREW_ACME_AGREE: "true"`。用 `-acme-http ""` 的写 `GEOCREW_ACME_HTTP: ""` 和 `"443:8080"`。
+- 单位有自己的证书机构、支持 ACME 的，用 `-acme-directory` 写它的目录地址；它的根证书要先装进这台机器。
 
 ## 不用 Docker
 
@@ -77,9 +97,14 @@ docker compose pull && docker compose up -d
 | 参数 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `-addr` | `GEOCREW_ADDR` | `:8080` | 监听地址 |
-| `-tls` | `GEOCREW_TLS` | `self` | `self`：自签证书，第一次启动时生成在数据目录的 `tls/`，手机固定它的公钥；`files`：用下面两个文件；`off`：明文 HTTP，只用于 HTTPS 反向代理后面或本机测试 |
+| `-tls` | `GEOCREW_TLS` | `self` | `self`：自签证书，第一次启动时生成在数据目录的 `tls/`，手机固定它的公钥；`files`：用下面两个文件；`acme`：自己申请正式证书，见「正式证书」；`off`：明文 HTTP，只用于 HTTPS 反向代理后面或本机测试 |
 | `-tls-cert` | `GEOCREW_TLS_CERT` | 空 | `-tls files` 时的证书链（PEM） |
 | `-tls-key` | `GEOCREW_TLS_KEY` | 空 | `-tls files` 时的私钥（PEM） |
+| `-acme-hosts` | `GEOCREW_ACME_HOSTS` | 空 | `-tls acme` 时必填：公网 IP 或域名，逗号隔开 |
+| `-acme-agree` | `GEOCREW_ACME_AGREE` | `false` | `-tls acme` 时必填：同意证书机构的条款 |
+| `-acme-email` | `GEOCREW_ACME_EMAIL` | 空 | 证书机构联系你用的邮箱，可以不填 |
+| `-acme-http` | `GEOCREW_ACME_HTTP` | `:80` | 证书机构来核对时在这里回答，外面看必须是 80 端口；设成空就在 `-addr` 上回答，外面看必须是 443 端口 |
+| `-acme-directory` | `GEOCREW_ACME_DIRECTORY` | Let's Encrypt | 证书机构的 ACME 目录地址 |
 | `-name` | `GEOCREW_NAME` | `GeoCrew Server` | 服务器显示名称 |
 | `-data` | `GEOCREW_DATA_DIR` | `./data`（镜像内 `/data`） | 数据库与附件目录 |
 | `-database` | `GEOCREW_DATABASE_URL` | 空 | PostgreSQL 连接地址（`postgres://…`）；留空用数据目录里的 SQLite，见下文 |

@@ -61,4 +61,5 @@
 
 ## 5. 其他
 
+- **Let's Encrypt**（服务端 `-tls acme`，管服务器的人自己打开、自己同意条款）：2026-12-24 duet 读了[用户协议 1.8 版](https://letsencrypt.org/documents/LE-SA-v1.8-July-06-2026.pdf)（2026-07-06，摘要读的，没有逐条读原文）。跟我们有关的：申请的人必须是这个域名或 IP 的登记人、被分配的人，或者得到了他们授权（3.1）；密钥在自己的机器上生成、保管好、不外传（3.1、3.4）；证书只装在能用证书上的名字访问到的服务器上（3.6）；过期、作废以后不再用（3.8）；申请时交的信息可能公开（4.1），所以域名和 IP 会被别人查到；要遵守美国的出口管制和制裁规定（5）。协议允许用程序自动申请（3.5）。IP 证书必须是约 6 天的短期证书（[说明](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)），只能用 `http-01`、`tls-alpn-01` 证明（[说明](https://letsencrypt.org/2025/07/01/issuing-our-first-ip-address-certificate)）。
 - "用 IP 加端口就不用备案"只是常见做法，不是法律结论，文档里不能写成承诺，见 [ADR 0014](adr/0014-certificates.md)。
