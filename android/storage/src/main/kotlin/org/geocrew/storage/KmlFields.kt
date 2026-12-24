@@ -15,6 +15,7 @@ import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.project.Columns
+import org.geocrew.core.project.HtmlText
 import org.geocrew.core.project.LongWork
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
@@ -55,6 +56,17 @@ internal object KmlFields {
                     properties = JsonObject(f.properties + (nameField to (m.name?.let(::JsonPrimitive) ?: JsonNull)) + m.values.map { (key, value) -> called.getValue(key) to valueOf(key, value) }),
                 )
             }
+        }
+    }
+
+    /** What was read, with the descriptions that are web pages, as Google Earth shows them, made text to read ([HtmlText]). */
+    fun readable(read: Pair<List<Field>, List<Feature>>): Pair<List<Field>, List<Feature>> {
+        val (fields, features) = read
+        val field = fields.firstOrNull { it.name.equals("description", ignoreCase = true) }?.name ?: return read
+        return fields to features.map { f ->
+            val was = (f.properties[field] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@map f
+            val now = HtmlText.plain(was)
+            if (now == was) f else f.copy(properties = JsonObject(f.properties + (field to if (now.isEmpty()) JsonNull else JsonPrimitive(now))))
         }
     }
 

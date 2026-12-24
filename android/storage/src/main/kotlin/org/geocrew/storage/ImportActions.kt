@@ -40,7 +40,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
                     "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused, and off_map counts features whose place is nowhere on the earth, as when the file says the wrong CRS. A KMZ's pictures, shown in a placemark's " +
-                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
+                    "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. A description that is a web page (a table, as Google Earth shows it) comes in as text, a line for each row. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
                     "A zip's Shapefiles are found in whatever folder of it they are. The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
                 examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject),
@@ -149,7 +149,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 if (kmlFile != null && kmlFile !in marked) marked[kmlFile] = KmlFields.marked(kmlFile, File(marking, "${marked.size}"))
                                 val values = marked[kmlFile]
                                 val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else if (readable != file) opened(readable.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, dress = values?.let { it::dressed })
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, dress = if (kmlFile == null) null else { fields, features -> KmlFields.readable(values?.dressed(fields, features) ?: (fields to features)) })
                                 made += name
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids, files)
