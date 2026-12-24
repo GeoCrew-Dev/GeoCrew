@@ -575,7 +575,7 @@ export function Console({ session, onSignedOut }) {
         />
       )}
       {counting && <Stats ws={ws} names={names} layers={shown} styles={styles} stamp={version} onClose={() => setCounting(false)} />}
-      {managing && <Admin ws={ws} me={session.member} access={edits.access} names={names} layers={shown} stamp={people} onClose={() => setManaging(false)} />}
+      {managing && <Admin ws={ws} me={session.member} access={edits.access} names={names} layers={shown} workspace={workspace} stamp={people} onClose={() => setManaging(false)} />}
       {alarm && (alarm.call.kind === 'help' ? (
         <Help
           key={alarm.id}

@@ -166,7 +166,9 @@ Click **Chat** at the top right: beside the map (over the whole page in a narrow
 - **Reply, react, edit, delete**: click **⋯** beside a message. You can edit for 5 minutes after sending; a deleted message is gone for everyone, for good.
 - **Direct messages**: click **Message a teammate**. They are kept on the server: whoever runs it can read them.
 
-When a message does not go out, what you wrote stays, with the reason under it; send it again once connected, and it will not come twice. Making and changing channels is still done on the phone.
+When a message does not go out, what you wrote stays, with the reason under it; send it again once connected, and it will not come twice.
+
+Whoever may manage channels finds **New channel** under the list, and **Change channel** in an open one: its name, who can read it, who can write in it. **Only the leader** makes a channel for notices. A deleted channel's messages cannot be brought back.
 
 In a team whose data may not stay on phones (chapter 9), files in the chat have no **Save** on the web page.
 
@@ -195,7 +197,26 @@ Phones that are online follow at once. When two people change the same role, the
 
 **Record**: only the leader sees it. Who removed someone, changed a role, moved to another phone or signed in on a computer, and when; no one can delete it.
 
-The kind of team and codes for moving to another phone are on the phone (chapter 9). Permissions of a single layer and devices are not on the web page yet.
+**Devices**: click **Devices** under someone to see the phones and computers signed in as them, and when each last connected. You can see your own, and those of people you manage.
+
+- **Sign out**: that device loses the team at once, and what it has not sent can no longer come. For a lost phone, do this first.
+- **Make a phone change code**: for yourself, or by the leader for anyone. A new phone that joins with it is the same person, and what they collected is still theirs (chapter 9). It works for 10 minutes, once.
+
+**Layer access**: every layer goes by the roles unless it is told otherwise. Click **Open** beside a layer, then **Change** beside **Everyone** or a role.
+
+- **Look only**, **See and change only their own** and **Does not see this layer** fill everything in at one click; or choose item by item.
+- What is set for **Everyone** holds for deputies too, only the leader is free of it. To let a role do otherwise, set it for that role. For a sample layer only samplers see: **Everyone** does not see it, **Sampler** does.
+- Once narrowed, phones give up what they may no longer see the next time they connect: have everyone sync first.
+
+**Team settings**:
+
+- **Team name**: changes for everyone. The project's name on phones stays.
+- **Invite code**: have the QR code scanned, or read the code out. Sent to the wrong person? **Make a new code**, and the old one stops working at once. Opened as `localhost` or `127.0.0.1`, the page shows no QR code, as phones cannot reach that address.
+- **Team type**: as on the phone (chapter 9). Only the leader can change it, and is told first what becomes of members' phones.
+- **When long offline**: for Collaborative and Custom teams.
+- **Members may write to each other directly**.
+- **Server key**: compare it with what the phone shows when someone joins.
+- **Dissolve the team**: no one can send changes or messages any more; the data stays on the server. Click **Open it again** here to go on.
 
 ## When you are done
 

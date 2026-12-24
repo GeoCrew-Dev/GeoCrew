@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { en, zh } from '../src/i18n.js'
-import { byRank, GROUPS, levelOf, mayGrant, mayMember, mayRole, rankOf } from '../src/roles.js'
+import { byRank, GROUPS, KINDS, kindOfTeam, levelOf, mayGrant, mayMember, mayOverride, mayRole, PER_LAYER, rankOf } from '../src/roles.js'
 
 const { workspace, cases } = JSON.parse(readFileSync(new URL('../../../protocol/testdata/permissions/cases.json', import.meta.url)))
 const roles = Object.entries(workspace.roles).map(([id, r]) => ({ id, name: id, ...r }))
@@ -28,10 +28,12 @@ test('who may change which role, give which permission and manage whom is what t
     else if (c.grant) {
       const { role, perm, level } = c.grant
       assert.equal(mayGrant(team, roles.find((r) => r.id === role), perm, named(perm, level)), c.expect, c.name)
+    } else if (c.override && Object.keys(c.override.set).every((p) => PER_LAYER[p])) {
+      assert.equal(mayOverride(team, roles.find((r) => r.id === c.override.role), c.override.set), c.expect, c.name)
     } else continue
     asked++
   }
-  assert.ok(asked >= 20, `only ${asked} cases were asked`)
+  assert.ok(asked >= 28, `only ${asked} cases were asked`)
 })
 
 test('what a role has above oneself is not theirs to take away', () => {
@@ -61,4 +63,18 @@ test('every permission has a name and is explained, in both languages', () => {
       }
     }
   }
+})
+
+test('a team is of the kind the table of the protocol says, and custom once one thing differs', () => {
+  // Copied from protocol v1 4.8: view_rows, keep_rows, edit_rows and delete_rows, export_data, create_view_links and create_ai_links.
+  const table = { shared: 'all all all true true', collab: 'all team all true true', own: 'own own own true true', secret: 'all none all false false' }
+  for (const [k, row] of Object.entries(table)) {
+    const [view, keep, edit, out, links] = row.split(' ')
+    assert.deepEqual(KINDS[k], { view_rows: view, keep_rows: keep, edit_rows: edit, delete_rows: edit, export_data: out === 'true', create_view_links: links === 'true', create_ai_links: links === 'true' })
+    assert.equal(kindOfTeam({ id: 'member', permissions: { ...KINDS[k], send_messages: false } }), k)
+    assert.equal(kindOfTeam({ id: 'member', permissions: { ...KINDS[k], export_data: out !== 'true' } }), 'custom')
+  }
+  // One that does not say sees and keeps all.
+  const { view_rows, keep_rows, ...rest } = KINDS.shared
+  assert.equal(kindOfTeam({ id: 'member', permissions: rest }), 'shared')
 })

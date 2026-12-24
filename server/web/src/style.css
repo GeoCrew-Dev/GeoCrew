@@ -403,7 +403,7 @@ button.link {
   align-items: center;
   gap: 6px;
 }
-input:not([type='checkbox']),
+input:not([type='checkbox']):not([type='radio']),
 select {
   font: inherit;
   color: var(--fg);
@@ -733,7 +733,7 @@ header .badge {
   margin: 4px 0;
 }
 .giving textarea,
-.giving label > input:not([type='checkbox']) {
+.giving label > input:not([type='checkbox']):not([type='radio']) {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -894,6 +894,76 @@ button:disabled {
   width: auto;
   max-width: 100%;
   margin: 0;
+}
+.settings h2 {
+  margin: 24px 0 6px;
+  font-size: 1rem;
+}
+.settings p {
+  margin: 4px 0;
+}
+.settings button {
+  flex: none;
+}
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: flex-start;
+}
+.invite > :last-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.invite .qr {
+  width: 160px;
+  height: 160px;
+  margin: 4px 0;
+}
+.kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+}
+.kind b,
+.kind .small {
+  display: block;
+}
+.lease {
+  flex-wrap: wrap;
+}
+.lease input {
+  flex: none;
+  width: 5em;
+}
+button.danger {
+  color: var(--warn);
+}
+.set {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.set > li {
+  padding: 3px 0;
+}
+.devices .pair {
+  flex-wrap: wrap;
+}
+.devices .small {
+  width: auto;
+}
+.theirs.plain {
+  border-color: var(--accent);
+}
+.admin label.perm {
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 .review {
   gap: 8px;

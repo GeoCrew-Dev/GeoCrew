@@ -358,7 +358,7 @@ After leaving, the project stays on the phone as your own project and no longer 
 
 The leader's project becomes an ordinary project again.
 
-(Coming later: opening a dissolved team again on the phone. For now, only whoever runs the server can open it on the server and hand the leader role to a teammate still using it; members' phones then sync once and go on.)
+If that was a mistake, open it again on the web page: **Manage**, **Team settings**, **Open it again** (chapter 14). That takes a computer still signed in as the leader, or someone who may change the team. In a Shared team, members' phones sync once and go on; in the others their phones have left and come back with a phone change code. It cannot be done on the phone; without such a computer, ask whoever runs the server.
 
 ### Leaving when the server cannot be reached
 
