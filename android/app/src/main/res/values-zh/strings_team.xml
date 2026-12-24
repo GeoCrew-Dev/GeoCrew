@@ -352,4 +352,17 @@
     <string name="team_server_moved_offline">连不上这个地址。看看有没有填错，手机有没有网，服务器开着没有。</string>
     <string name="team_server_moved_other">这个地址上的服务器没有你们的团队，可能填错了，也可能是搬家时没把数据带过去。问一下管服务器的人。</string>
     <string name="team_server_moved_not_geocrew">这个地址上不是同勘的服务器。看看地址和端口（冒号后面的数字）有没有填错。</string>
+    <string name="team_reopen">重新打开原来的团队</string>
+    <string name="team_reopen_body">你解散了它。打开以后，队友的手机下次同步时又能用了。</string>
+    <string name="team_reopen_sure">团队重新打开，大家又能传、能拉。解散以后你在这个工程里的修改，会一起传上去。</string>
+    <string name="team_reopen_action">重新打开</string>
+    <string name="team_back">接回原来的团队</string>
+    <string name="team_back_body">上次连不上服务器，只在这台手机上断开了。接回去接着同步，断开以后的修改一起传。</string>
+    <string name="team_back_out">服务器说你已经不在这个团队里了。要再加入，找组长要邀请码。</string>
+    <string name="team_back_dissolved">这个团队已经被组长解散了。请组长先重新打开，你再接回来。</string>
+    <string name="team_forget">不再接回</string>
+    <string name="team_forget_body">以后就是你自己的工程，字段、图层随便改，也能共享到别的团队。</string>
+    <string name="team_forget_sure">这个工程和原来的团队彻底分开，以后接不回去了。断开以后没传的修改，原来的团队收不到。工程里的数据都还在。</string>
+    <string name="team_forget_action">彻底分开</string>
+    <string name="failure_left_team">这个工程还能接回原来的团队，团队里有的图层、字段先不能删、不能改名。到「菜单」→「工程」→「团队」，接回去，或者点「不再接回」。</string>
 </resources>

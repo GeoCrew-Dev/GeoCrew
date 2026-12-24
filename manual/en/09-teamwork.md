@@ -385,13 +385,20 @@ After leaving, the project stays on the phone as your own project and no longer 
 
 The leader's project becomes an ordinary project again.
 
-(Coming later: opening a dissolved team again on the phone. For now, only whoever runs the server can open it on the server and hand the leader role to a teammate still using it; members' phones then sync once and go on.)
+**When you need the team again**: open the project on this phone and tap **Open your old team again** on the team page. What you changed in the project since goes to the team too. Members' phones go on at their next sync, without joining again.
+
+- Only the phone that dissolved the team can do this. If it was lost or changed, or GeoCrew was uninstalled, ask whoever runs the server to open the team there and hand the leader role to a teammate still using it.
+- While the project can still go back, layers and fields the team has cannot be deleted or renamed. If you do not mean to open the team again, tap **Do not go back** on the team page: the project is your own from then on, to change as you like or to share with another team. This cannot be undone.
 
 ### Leaving when the server cannot be reached
 
-If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member, and the leader can remove you later.
+If the server cannot be reached when leaving or dissolving, you see **Cannot reach the server**, and can tap **Leave on this phone only**. This only disconnects this phone; on the server you are still a member.
 
-**The leader should not tap Leave on this phone only.** When the leader dissolves with no connection to the server, the dialog says **The team stays on the server with you as its leader.** If you tap it then, this phone is out of the team, but the team on the server is not dissolved and you are still its leader. From then on nobody can add people, change roles, hand over the lead or dissolve it, and this cannot be undone for now (as in "A lost phone"). Tap **Cancel** and dissolve it when you can reach the server again.
+Once the server can be reached, open the project and tap **Go back to your old team** on the team page: it syncs again, and what you changed since goes too. If the leader removed you meanwhile you cannot go back, and join again with a new invite code. If you do not mean to go back, tap **Do not go back**.
+
+**The leader had better not tap Leave on this phone only.** The team is not dissolved and you are still its leader, but until you go back nobody can add people, change roles or hand over the lead. If it can wait, tap **Cancel**, and dissolve the team where the server can be reached.
+
+A project kept inside GeoCrew only, not in the phone's storage (a secret team's, for example), is treated as when you are removed, and cannot go back.
 
 ### Removed from a team, or the team dissolved
 
@@ -435,7 +442,7 @@ The point name filled in when placing a point (chapter 4, "Point names numbered 
 1. On the home page tap **Settings**, and under **Team** tap **Prefix for my points' names**.
 2. Enter a letter or two, your initials for example, and tap **Save**.
 
-From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own. Other projects get no prefix, and points already there keep their names.
+From then on your new points in team projects are called `LD001`, `LD002` and so on, counted on their own from 001, not on from your teammates'. Other projects get no prefix, and points already there keep their names.
 
 ### When names repeat already
 
@@ -443,7 +450,7 @@ If, after a sync, points of two people in one layer have the same name, you see 
 
 That page lists them name by name, says whose each point is, and opens it on the map. **GeoCrew renames nothing**: agree on it, then whoever collected a point renames their own, saves and syncs.
 
-- Only point layers are looked at. Lines and areas are often named after a rock unit or a road, and may well share a name.
+- Only names with a number in them, in point layers, are looked at. Lines and areas are often named after a rock unit or a road, and points may simply be called "well" or "outcrop": those may well share a name.
 - Only points on this phone count: in an **Individual** team, only those who see everyone's points (the leader, for example) are told.
 
 <!-- Screenshot: the Names used twice page; the dialog with the prefix -->
