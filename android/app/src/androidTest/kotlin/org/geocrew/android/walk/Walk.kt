@@ -2,13 +2,13 @@ package org.geocrew.android.walk
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PointF
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -181,16 +181,19 @@ abstract class Walk {
     /** A tap on the map at a place. */
     fun tapMap(longitude: Double, latitude: Double) {
         mapSettled()
-        val at = onMap { view, map ->
-            val p: PointF = map.projection.toScreenLocation(LatLng(latitude, longitude))
-            val corner = IntArray(2).also(view::getLocationOnScreen)
-            check(p.x >= 0 && p.y >= 0 && p.x < view.width && p.y < view.height) { "$longitude, $latitude is off the map shown" }
-            PointF(p.x + corner[0], p.y + corner[1])
-        }
+        val at = onScreen(longitude, latitude)
         Phone.touch(at.x, at.y)
         // MapLibre waits to see whether it is the first of two.
         Thread.sleep(500)
         settle()
+    }
+
+    // Where on the screen the map shows a place.
+    private fun onScreen(longitude: Double, latitude: Double): PointF = onMap { view, map ->
+        val p: PointF = map.projection.toScreenLocation(LatLng(latitude, longitude))
+        val corner = IntArray(2).also(view::getLocationOnScreen)
+        check(p.x >= 0 && p.y >= 0 && p.x < view.width && p.y < view.height) { "$longitude, $latitude is off the map shown" }
+        PointF(p.x + corner[0], p.y + corner[1])
     }
 
     /** Turns the phone, or its colours, with the page as it is: what was typed must still be there after. */
@@ -223,6 +226,30 @@ abstract class Walk {
     fun gone(text: String, seconds: Int = PATIENCE) = until("\"$text\" gone", seconds) { !shows(text) }
 
     fun gone(@StringRes id: Int, seconds: Int = PATIENCE) = gone(words(id), seconds)
+
+    /**
+     * Waits until the map has really drawn something in [colour] (such as "#fdd835") at a place, or within [reach] pixels
+     * of it: read from the screen, as MapLibre may leave out what it was given without a word. A see-through colour or one
+     * under another comes out otherwise: give the one that is seen.
+     */
+    fun seeOnMap(colour: String, longitude: Double, latitude: Double, reach: Int = 16) {
+        val wanted = Color.parseColor(colour)
+        mapSettled()
+        var nearest = 0
+        val end = System.nanoTime() + PATIENCE * 1_000_000_000L
+        while (true) {
+            val at = onScreen(longitude, latitude)
+            val screen = checkNotNull(Phone.automation.takeScreenshot()) { "no picture of the screen" }.let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+            val near = (-reach..reach).flatMap { dy -> (-reach..reach).map { dx -> (at.x.toInt() + dx).coerceIn(0, screen.width - 1) to (at.y.toInt() + dy).coerceIn(0, screen.height - 1) } }
+            fun away(c: Int) = maxOf(abs(Color.red(c) - Color.red(wanted)), abs(Color.green(c) - Color.green(wanted)), abs(Color.blue(c) - Color.blue(wanted)))
+            nearest = near.map { (x, y) -> screen.getPixel(x, y) }.minBy(::away)
+            screen.recycle()
+            if (away(nearest) <= 24) return
+            if (System.nanoTime() > end) throw AssertionError("nothing in $colour on the map at $longitude, $latitude; the nearest colour there is #%06x".format(nearest and 0xffffff))
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(200)
+        }
+    }
 
     /** Waits until [met], for what the app does on its own time (reading a file, asking a server). */
     fun until(what: String, seconds: Int = PATIENCE, met: () -> Boolean) {
@@ -281,7 +308,9 @@ abstract class Walk {
             val letter = layout.multiParagraph.getLineHeight(0)
             when {
                 layout.lineCount > 3 && layout.size.width < 2.5f * letter -> "squeezed: $text"
-                layout.hasVisualOverflow -> "cut short: $text"
+                // By more than the rounding of its size to whole pixels.
+                layout.isLineEllipsized(layout.lineCount - 1) || layout.multiParagraph.didExceedMaxLines ||
+                    layout.multiParagraph.height - layout.size.height > 2 -> "cut short: $text"
                 node.size.width - shown.width > 4 -> "off the side: $text"
                 else -> null
             }
@@ -312,9 +341,17 @@ abstract class Walk {
         val node = found!!
         runCatching { node.performScrollTo() }
         settle()
-        val middle = node.fetchSemanticsNode().let { it.positionOnScreen + Offset(it.size.width / 2f, it.size.height / 2f) }
-        val keyboard = Phone.keyboard()
-        check(keyboard == null || middle.y < keyboard.top) { "\"$text\" lies under the keyboard: a user cannot tap it (hideKeyboard() if they would put it down first)" }
+        // A dialog moves up as the keyboard comes: a moment for that.
+        fun under(): String? {
+            val middle = node.fetchSemanticsNode().let { it.positionOnScreen.y + it.size.height / 2f }
+            return Phone.keyboard()?.takeIf { middle >= it.top }?.let { "at $middle, the keyboard at $it" }
+        }
+        var tries = 0
+        while (under() != null && tries++ < 20) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(100)
+        }
+        under()?.let { throw AssertionError("\"$text\" lies under the keyboard ($it): a user cannot tap it (hideKeyboard() if they would put it down first)") }
         return node
     }
 

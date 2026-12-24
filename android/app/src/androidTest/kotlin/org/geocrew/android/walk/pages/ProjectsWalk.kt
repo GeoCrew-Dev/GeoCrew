@@ -1,5 +1,7 @@
 package org.geocrew.android.walk.pages
 
+import kotlin.math.cos
+import kotlin.math.sin
 import org.geocrew.android.R
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
@@ -44,6 +46,8 @@ class ProjectsWalk : Walk() {
         val sample = Sample(look.chinese).also { it.make(this) }
         open(sample.project)
         shot("map")
+        // The map is drawn, and in the picture: an outcrop's yellow.
+        seeOnMap("#fdd835", Sample.LONGITUDE + 0.006 + 0.001 * sin(2.0), Sample.LATITUDE + 0.001 * cos(3.0) - 0.001)
         tapMap(Sample.LONGITUDE, Sample.LATITUDE)
         shot("point-tapped")
     }
