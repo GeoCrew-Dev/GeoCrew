@@ -489,16 +489,17 @@ abstract class Walk {
         val all = nodes(matcher).withIndex().toList()
         val here = all.filter { inFront(it.value) }.ifEmpty { all }
         if (here.isEmpty()) return null
-        val index = when {
+        val chosen = when {
             beside != null -> {
                 val row = nodes(says(beside), unmerged = true).filter(::inFront).firstOrNull() ?: return null
-                here.minBy { abs(middle(it.value) - middle(row)) }.index
+                here.minBy { abs(middle(it.value) - middle(row)) }.value
             }
-            nth != null -> here.getOrNull(nth)?.index ?: return null
-            here.size == 1 -> here.single().index
+            nth != null -> here.getOrNull(nth)?.value ?: return null
+            here.size == 1 -> here.single().value
             else -> throw AssertionError("${here.size} things say \"$text\" (at ${here.joinToString { it.value.boundsInWindow.toString() }}): say which with beside or nth")
         }
-        return compose.onAllNodes(matcher)[index]
+        // By its own number, not by its place among those that say the same: that changes as the list is scrolled.
+        return compose.onNode(SemanticsMatcher("\"$text\", node ${chosen.id}") { it.id == chosen.id })
     }
 
     private fun middle(node: SemanticsNode): Float = node.positionInWindow.y + node.size.height / 2f
