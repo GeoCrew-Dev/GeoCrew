@@ -144,6 +144,9 @@ private sealed interface Screen {
     // The layer's name comes last: it may hold any character, the project's no "/".
     data class Table(val name: String, val layer: String) : Screen { override val key = "project-table:$name/$layer" }
 
+    // A figure of a layer's values: its kind has no "/"; the layer is picked on the page when empty.
+    data class Chart(val name: String, val kind: ChartKind, val layer: String) : Screen { override val key = "project-chart:$name/${kind.id}/$layer" }
+
     companion object {
         fun of(key: String): Screen = when {
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
@@ -156,6 +159,7 @@ private sealed interface Screen {
             key.startsWith("project-chat:") -> Chat(key.removePrefix("project-chat:"))
             key.startsWith("project-conversation:") -> key.removePrefix("project-conversation:").split("/", limit = 3).let { Conversation(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
             key.startsWith("project-table:") -> key.removePrefix("project-table:").split("/", limit = 2).let { Table(it[0], it.getOrElse(1) { "" }) }
+            key.startsWith("project-chart:") -> key.removePrefix("project-chart:").split("/", limit = 3).let { Chart(it[0], ChartKind.of(it.getOrElse(1) { "" }), it.getOrElse(2) { "" }) }
             key == Permissions.key -> Permissions
             key == Settings.key -> Settings
             key == About.key -> About
@@ -284,6 +288,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Rejected -> top.name
         is Screen.Layers -> top.name
         is Screen.Table -> top.name
+        is Screen.Chart -> top.name
         is Screen.Chat -> top.name
         is Screen.Conversation -> top.name
         else -> null
@@ -337,6 +342,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onConflicts = { push(Screen.Conflicts(screen.name)) },
                 onChat = { push(Screen.Chat(screen.name)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
+                onChart = { graph.charted = null; push(Screen.Chart(screen.name, it, "")) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -376,7 +382,9 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 // A layer made from this one's rows.
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onZoom = { backToMap(Zoom(it)) },
+                onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
+            is Screen.Chart -> ChartScreen(graph, screen.name, screen.kind, screen.layer, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
         }
     }
 }

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图件和成果：赤平投影图、玫瑰花图、统计图，和后面的。 -->
+<resources>
+    <string name="geo_stereonet">赤平投影图</string>
+    <string name="geo_save">保存这张图</string>
+    <string name="geo_save_png">图片（PNG），放进报告、发给别人</string>
+    <string name="geo_save_pdf">PDF，打印</string>
+    <string name="geo_save_svg">SVG，在绘图软件里接着改</string>
+    <string name="geo_save_failed">没能保存。看看手机还有没有空间，再试一次</string>
+    <string name="geo_too_big">这个图层太大，手机内存放不下。先用「分析」里的「提取要素」取出一部分，再画那一部分</string>
+    <plurals name="geo_only_picked">
+        <item quantity="other">只画选中的 %1$d 个</item>
+    </plurals>
+    <string name="geo_all_rows">整个图层</string>
+    <string name="geo_pick_layer">选要画哪个图层</string>
+    <string name="geo_show_on_map">在地图上看</string>
+    <plurals name="geo_more_here">
+        <item quantity="other">这个位置还有 %1$d 个</item>
+    </plurals>
+    <string name="geo_north">北</string>
+    <string name="geo_east">东</string>
+    <string name="geo_south">南</string>
+    <string name="geo_west">西</string>
+    <string name="geo_rest">其他</string>
+    <string name="geo_group">%1$s：%2$s</string>
+    <string name="geo_plane">%1$s°∠%2$s°</string>
+    <string name="geo_level">水平</string>
+    <string name="geo_line">%1$s°∠%2$s°（线）</string>
+    <string name="geo_net_area_note">等面积投影，下半球。</string>
+    <string name="geo_net_angle_note">等角投影，下半球。</string>
+    <string name="geo_net_counts">面 %1$d 条，线 %2$d 条</string>
+    <string name="geo_mean_plane">平均产状 %1$s</string>
+    <string name="geo_mean_line">线的平均方向 %1$s</string>
+    <string name="geo_spread">，集中系数 %1$s，95%% 置信角 %2$s°</string>
+    <string name="geo_axis_is">褶皱轴 %1$s</string>
+    <string name="geo_no_axis_few">不到两条产状，定不出褶皱轴</string>
+    <string name="geo_no_axis_limb">这些产状都差不多，只有一翼，定不出褶皱轴</string>
+    <string name="geo_levels_percent">每 1% 面积里占的百分比：</string>
+    <string name="geo_levels_kamb">高出平均多少倍标准差：</string>
+    <string name="geo_net_no_fields">没认出哪一列是倾向、哪一列是倾角。在下面的「用哪些字段」里选</string>
+    <string name="geo_net_nothing">这些字段里没有能画的产状：倾向要在 0 到 360 之间，倾角在 0 到 90 之间</string>
+    <plurals name="geo_net_blank">
+        <item quantity="other">%1$d 个没填产状，没有画</item>
+    </plurals>
+    <plurals name="geo_net_wrong">
+        <item quantity="other">%1$d 个填得不对（倾向要在 0 到 360 之间，倾角在 0 到 90 之间），没有画</item>
+    </plurals>
+    <string name="geo_draw">画什么</string>
+    <string name="geo_poles">面的极点</string>
+    <string name="geo_circles">面的大圆</string>
+    <string name="geo_means">平均方向</string>
+    <string name="geo_axes">褶皱轴</string>
+    <string name="geo_grid">网格</string>
+    <string name="geo_density">密度等值线</string>
+    <string name="geo_density_none">不画</string>
+    <string name="geo_density_percent">按 1% 面积数</string>
+    <string name="geo_density_kamb">平滑（Kamb 法）</string>
+    <string name="geo_net">投影</string>
+    <string name="geo_net_area">等面积（看疏密）</string>
+    <string name="geo_net_angle">等角（量夹角）</string>
+    <string name="geo_colour_by">按字段分颜色</string>
+    <string name="geo_no_colour">不分颜色</string>
+    <string name="geo_no_fields">这个图层没有字段</string>
+    <string name="geo_no_numbers">这个图层没有能填数字的字段</string>
+    <string name="geo_net_fields">用哪些字段</string>
+    <string name="geo_field_strike">走向</string>
+    <string name="geo_is_strike">这一列记的是走向（倾向在走向的右边，走向加 90°）</string>
+    <string name="geo_tool_picked_stereonet">画赤平投影图</string>
+</resources>

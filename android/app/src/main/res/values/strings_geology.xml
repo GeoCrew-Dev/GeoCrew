@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figures and results: stereonets, rose diagrams, statistics and what comes after them. -->
+<resources>
+    <string name="geo_stereonet">Stereonet</string>
+    <string name="geo_save">Save this figure</string>
+    <string name="geo_save_png">Picture (PNG), for a report or to send</string>
+    <string name="geo_save_pdf">PDF, to print</string>
+    <string name="geo_save_svg">SVG, to go on with in a drawing program</string>
+    <string name="geo_save_failed">It could not be saved. Check that the phone has room left, then try again</string>
+    <string name="geo_too_big">This layer is too big for the phone\'s memory. Take part of it out with Extract features under Analysis, then draw that part</string>
+    <plurals name="geo_only_picked">
+        <item quantity="one">Only the %1$d picked</item>
+        <item quantity="other">Only the %1$d picked</item>
+    </plurals>
+    <string name="geo_all_rows">The whole layer</string>
+    <string name="geo_pick_layer">Pick the layer to draw</string>
+    <string name="geo_show_on_map">Show on map</string>
+    <plurals name="geo_more_here">
+        <item quantity="one">%1$d more in the same place</item>
+        <item quantity="other">%1$d more in the same place</item>
+    </plurals>
+    <string name="geo_north">N</string>
+    <string name="geo_east">E</string>
+    <string name="geo_south">S</string>
+    <string name="geo_west">W</string>
+    <string name="geo_rest">Other</string>
+    <string name="geo_group">%1$s: %2$s</string>
+    <string name="geo_plane">%1$s°/%2$s°</string>
+    <string name="geo_level">Level</string>
+    <string name="geo_line">%1$s°/%2$s° (line)</string>
+    <string name="geo_net_area_note">"Equal area, lower half sphere. "</string>
+    <string name="geo_net_angle_note">"Equal angle, lower half sphere. "</string>
+    <string name="geo_net_counts">Planes: %1$d, lines: %2$d</string>
+    <string name="geo_mean_plane">Mean plane %1$s</string>
+    <string name="geo_mean_line">Mean line %1$s</string>
+    <string name="geo_spread">, precision k %1$s, 95%% cone %2$s°</string>
+    <string name="geo_axis_is">Fold axis %1$s</string>
+    <string name="geo_no_axis_few">Fewer than two planes: no fold axis</string>
+    <string name="geo_no_axis_limb">These planes dip about alike, one limb: no fold axis</string>
+    <string name="geo_levels_percent">Percent per 1% of the area:</string>
+    <string name="geo_levels_kamb">Standard deviations above even:</string>
+    <string name="geo_net_no_fields">It is not plain which fields hold the dip direction and the dip. Pick them below, under Fields to use</string>
+    <string name="geo_net_nothing">These fields hold no direction to draw: a dip direction is 0 to 360, a dip 0 to 90</string>
+    <plurals name="geo_net_blank">
+        <item quantity="one">%1$d with nothing filled in is left out</item>
+        <item quantity="other">%1$d with nothing filled in are left out</item>
+    </plurals>
+    <plurals name="geo_net_wrong">
+        <item quantity="one">%1$d is filled in wrong (a dip direction is 0 to 360, a dip 0 to 90) and left out</item>
+        <item quantity="other">%1$d are filled in wrong (a dip direction is 0 to 360, a dip 0 to 90) and left out</item>
+    </plurals>
+    <string name="geo_draw">Draw</string>
+    <string name="geo_poles">Poles of planes</string>
+    <string name="geo_circles">Planes as curves</string>
+    <string name="geo_means">Means</string>
+    <string name="geo_axes">Fold axes</string>
+    <string name="geo_grid">Net lines</string>
+    <string name="geo_density">Lines of equal density</string>
+    <string name="geo_density_none">None</string>
+    <string name="geo_density_percent">Counted in 1% circles</string>
+    <string name="geo_density_kamb">Smoothed (Kamb)</string>
+    <string name="geo_net">Projection</string>
+    <string name="geo_net_area">Equal area (for density)</string>
+    <string name="geo_net_angle">Equal angle (for angles)</string>
+    <string name="geo_colour_by">Colour by field</string>
+    <string name="geo_no_colour">One colour</string>
+    <string name="geo_no_fields">This layer has no fields</string>
+    <string name="geo_no_numbers">This layer has no field for numbers</string>
+    <string name="geo_net_fields">Fields to use</string>
+    <string name="geo_field_strike">Strike</string>
+    <string name="geo_is_strike">This field holds the strike (the dip is to its right, strike + 90°)</string>
+    <string name="geo_tool_picked_stereonet">Draw a stereonet</string>
+</resources>

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomOutMap
@@ -99,6 +100,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
+    STEREONET("stereonet", R.string.menu_analysis, R.string.geo_stereonet, Icons.Rounded.TrackChanges),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),

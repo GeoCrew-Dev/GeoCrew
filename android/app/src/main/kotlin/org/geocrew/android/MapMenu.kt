@@ -54,6 +54,7 @@ fun mapToolState(
         MapTool.AZIMUTH -> plain.copy(on = measuring.mode == MeasureMode.AZIMUTH)
         MapTool.PICK -> plain.copy(on = measuring.mode == MeasureMode.PICK)
         MapTool.CIRCLE -> plain.copy(on = measuring.mode == MeasureMode.CIRCLE, enabled = opened)
+        MapTool.STEREONET -> plain.copy(enabled = opened)
         MapTool.TRACK -> if (track != null) ToolState(stringResource(R.string.tool_track_finish), Icons.Rounded.Stop, on = track.recording) else plain
         else -> plain
     }

@@ -102,6 +102,7 @@ fun MapScreen(
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
     onTable: (String) -> Unit,
+    onChart: (ChartKind) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -528,6 +529,7 @@ fun MapScreen(
                 }
             }
             MapTool.CONVERT -> open.converting = true
+            MapTool.STEREONET -> onChart(ChartKind.STEREONET)
             MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown

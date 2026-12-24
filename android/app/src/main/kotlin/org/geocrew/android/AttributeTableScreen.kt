@@ -180,7 +180,7 @@ private data class Sorting(val column: Int, val ascending: Boolean)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack: () -> Unit, onFeature: (Long) -> Unit, onTable: (String) -> Unit, onZoom: (String) -> Unit) {
+fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack: () -> Unit, onFeature: (Long) -> Unit, onTable: (String) -> Unit, onZoom: (String) -> Unit, onChart: (ChartKind, Set<Long>) -> Unit) {
     var fields by remember { mutableStateOf<List<FormField>>(emptyList()) }
     var rows by remember { mutableStateOf<List<TableRow>?>(null) }
     var sorting by remember { mutableStateOf<Sorting?>(null) }
@@ -376,6 +376,9 @@ fun AttributeTableScreen(graph: AppGraph, project: String, layer: String, onBack
                             listOf(
                                 MoreItem(R.string.copy_to_layer, Icons.Rounded.ContentCopy, enabled = pickedRows.isNotEmpty()) { copying = true; moving = pickedRows },
                                 MoreItem(R.string.extract_picked, Icons.Rounded.LibraryAdd, enabled = pickedRows.isNotEmpty()) { extracting = pickedRows },
+                                null,
+                                MoreItem(R.string.geo_tool_picked_stereonet, ChartKind.STEREONET.icon, enabled = pickedRows.isNotEmpty()) { onChart(ChartKind.STEREONET, pickedRows.toSet()) },
+                                null,
                                 MoreItem(R.string.layer_export, Icons.Rounded.SaveAlt, enabled = pickedRows.isNotEmpty() && graph.exportable(project)) { exportingRows = pickedRows },
                             ),
                         )

@@ -154,9 +154,9 @@ private fun classOf(style: LayerStyle, properties: JsonObject?, rule: Int?): Any
 }
 
 /** [Paper] as a canvas with [unit] pixels, or a PDF's points, to a millimetre. */
-private class CanvasPaper(private val canvas: Canvas, private val unit: Double) : Paper {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+internal open class CanvasPaper(protected val canvas: Canvas, private val unit: Double) : Paper {
+    protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    protected val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -165,9 +165,9 @@ private class CanvasPaper(private val canvas: Canvas, private val unit: Double) 
     // Widths by the outlines themselves, not rounded for a screen.
     private val type = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG)
 
-    private fun px(mm: Double) = (mm * unit).toFloat()
+    protected fun px(mm: Double) = (mm * unit).toFloat()
 
-    private fun trace(path: Path, points: List<Xy>) = points.forEachIndexed { i, p -> if (i == 0) path.moveTo(px(p.x), px(p.y)) else path.lineTo(px(p.x), px(p.y)) }
+    protected fun trace(path: Path, points: List<Xy>) = points.forEachIndexed { i, p -> if (i == 0) path.moveTo(px(p.x), px(p.y)) else path.lineTo(px(p.x), px(p.y)) }
 
     override fun area(rings: List<List<Xy>>, color: Int) {
         val path = Path().apply { fillType = Path.FillType.EVEN_ODD }

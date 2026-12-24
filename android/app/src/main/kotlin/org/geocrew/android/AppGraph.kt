@@ -105,6 +105,9 @@ class AppGraph(private val app: Application) {
     /** The features picked on the map, until their layer's table takes them. */
     var picked: PickedRows? = null
 
+    /** The rows picked in a layer's table to draw a figure of; the figure's page is of these while it is open. */
+    var charted: PickedRows? = null
+
     /** The place the user is being led to on foot, on its project's map; it stays when they look at another screen. */
     var guide by mutableStateOf<Guide?>(null)
 

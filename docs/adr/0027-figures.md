@@ -1,6 +1,6 @@
 # 0027 专业图件：一份画图指令，几种出口
 
-- 状态：已采纳（2026-12-24，duet 第五路）
+- 状态：草案（2026-12-24，duet 第五路写的，等负责人看过）
 - 相关：[ADR 0006](0006-rendering-and-styles.md)、[ADR 0010](0010-action-registry.md)、[ADR 0016](0016-android-stack.md)
 
 ## 背景
@@ -34,4 +34,4 @@
 
 ## 状态
 
-已采纳。`:storage` 依赖这个模块（登记动作），`:app` 经它用到，所以改了 `storage/build.gradle.kts` 一行。
+草案，等负责人看过再改成已采纳。`:storage` 依赖这个模块（登记动作），`:app` 经它用到，所以在 `storage/build.gradle.kts` 加了一行 `api(project(":core:geology"))`：没有这一行，新模块谁也用不到。
