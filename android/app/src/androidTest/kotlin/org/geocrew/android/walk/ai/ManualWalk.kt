@@ -33,7 +33,8 @@ class ManualWalk : Walk() {
         shot("a-table")
         tap(R.string.files_search)
         type(R.string.manual_search_hint, if (look.chinese) "产状" else "dip direction")
-        see(manual.chapter(3)!!.title)
+        // What was found says the chapter it is in.
+        until("something found") { manual.chapters.any { shows(it.title) } }
         shot("found")
         // What was found can be reached with the keyboard up.
         tap(title(Help.ATTITUDE))

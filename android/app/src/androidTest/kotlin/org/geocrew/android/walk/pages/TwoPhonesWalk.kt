@@ -133,6 +133,10 @@ class TwoPhonesWalk : Walk() {
         type(R.string.team_nickname, if (chinese) "小李" else "Li")
         hideKeyboard()
         tap(R.string.team_join_action)
+        // Asked first, for nothing of it stays on this phone.
+        see(R.string.team_online_join, seconds = 60)
+        shot("join-online")
+        tap(R.string.team_join_action)
         see(R.string.map_menu, seconds = 60)
         shot("map")
         tap(R.string.map_menu)

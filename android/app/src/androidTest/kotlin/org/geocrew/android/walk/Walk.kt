@@ -155,12 +155,12 @@ abstract class Walk {
      * Taps what says [text] (a button's words, or its icon's name for screen readers), scrolling to it if it must.
      * When several do, [beside] says next to which other words (the menu of one layer among many), [nth] which one, from 0.
      */
-    fun tap(text: String, beside: String? = null, nth: Int? = null) {
+    fun tap(text: String, beside: String? = null, nth: Int? = null, once: Boolean = false) {
         val (node, scrolled) = reached(text, beside, nth)
         steps += "tap $text" + (beside?.let { " beside $it" } ?: "") + node.fetchSemanticsNode().boundsInWindow.let { " (%.0f,%.0f)".format(it.center.x, it.center.y) }
         // A button may wait for something (the camera to come on, a field to be filled in).
         until("\"$text\" to be tapped: it is greyed out") { SemanticsProperties.Disabled !in node.fetchSemanticsNode().config }
-        val before = if (scrolled) said() else null
+        val before = if (scrolled && !once) said() else null
         node.performClick()
         settle()
         // A tap on a list just scrolled may only stop it, as on a phone, where the user taps again: so when nothing came of it.
@@ -175,7 +175,7 @@ abstract class Walk {
         settle()
     }
 
-    fun tap(@StringRes id: Int, beside: String? = null, nth: Int? = null) = tap(words(id), beside, nth)
+    fun tap(@StringRes id: Int, beside: String? = null, nth: Int? = null, once: Boolean = false) = tap(words(id), beside, nth, once)
 
     /** Holds a finger on what says [text]. */
     fun hold(text: String, beside: String? = null, nth: Int? = null) {
@@ -223,6 +223,27 @@ abstract class Walk {
     }
 
     // Where on the screen the map shows a place.
+    /** Taps the corners of a ring as big as the map has room for: under what says [hint], over the button [button]. */
+    fun ringOnMap(@StringRes hint: Int, @StringRes button: Int) {
+        mapSettled()
+        fun box(id: Int) = nodes(says(words(id)), unmerged = true).filter(::inFront).first().let { Rect(it.positionOnScreen, it.size.toSize()) }
+        val gap = onActivity { 16 * it.resources.displayMetrics.density }
+        // The buttons of the panel itself may reach lower than its words.
+        val panel = nodes(hasClickAction()).filter(::inFront).map { Rect(it.positionOnScreen, it.size.toSize()) }
+        val map = onMap { view, _ -> IntArray(2).also(view::getLocationOnScreen).let { Rect(it[0].toFloat(), it[1].toFloat(), it[0].toFloat() + view.width, it[1].toFloat() + view.height) } }
+        val top = maxOf(box(hint).bottom, box(R.string.measure_undo).bottom) + gap
+        val bottom = box(button).top - gap
+        val (left, right) = map.left + map.width * 0.25f to map.left + map.width * 0.75f
+        check(bottom - top > 4 * gap) { "no room for a ring between $top and $bottom" }
+        for ((x, y) in listOf(left to top, right to top, right to bottom, left to bottom)) {
+            check(panel.none { Offset(x, y) in it }) { "$x, $y lies under a button" }
+            steps += "touch the map (%.0f,%.0f)".format(x, y)
+            Phone.touch(x, y)
+            Thread.sleep(500)
+            settle()
+        }
+    }
+
     private fun onScreen(longitude: Double, latitude: Double): PointF = onMap { view, map ->
         val p: PointF = map.projection.toScreenLocation(LatLng(latitude, longitude))
         val corner = IntArray(2).also(view::getLocationOnScreen)
@@ -484,9 +505,10 @@ abstract class Walk {
         val window = nodes(hasClickAction()).filter { it.root == wanted.root }
         val after = window.dropWhile { it.id != wanted.id }.drop(1)
         val parts = after.filter { generateSequence(it.parent) { p -> p.parent }.any { p -> p.id == wanted.id } }.map { it.id }.toSet()
-        // A field to pick from has something to tap laid over it, as big as itself, that opens the choice: that is the field.
+        // A field to pick from has something to tap laid over it, in the same place of the page and as big as itself, that
+        // opens the choice: that is the field. A round button over a small one is as big too, but is no part of its row.
         fun same(a: Rect, b: Rect) = maxOf(abs(a.left - b.left), abs(a.right - b.right), abs(a.top - b.top), abs(a.bottom - b.bottom)) <= 24
-        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow && !same(it.boundsInWindow, wanted.boundsInWindow) } ?: return null
+        val over = after.lastOrNull { it.id !in parts && middle in it.boundsInWindow && !(it.parent?.id == wanted.parent?.id && same(it.boundsInWindow, wanted.boundsInWindow)) } ?: return null
         return (over.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + over.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
             .joinToString(" ").ifEmpty { "a button" }
     }
