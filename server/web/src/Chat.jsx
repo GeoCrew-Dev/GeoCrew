@@ -317,7 +317,8 @@ function Composer({ chat, here, names, reply, onReply, editing, onEditing, attac
   useEffect(() => {
     if (!editing) drafts.current[here.id] = { text, files, picked }
   }, [text, files, picked, editing])
-  useEffect(() => {
+  // Before anything can be typed: what is typed at once must not be put back.
+  useLayoutEffect(() => {
     if (editing) setText(editing.text)
     if (editing || reply) field.current.focus()
   }, [editing, reply])

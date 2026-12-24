@@ -94,6 +94,7 @@ test('writing: text, a reply, a change, files, a place, a row', async ({ page, b
   const mine = talk.locator('.message').last()
   await mine.getByRole('button', { name: words('moreActions') }).click()
   await mine.getByRole('button', { name: words('edit'), exact: true }).click()
+  await expect(field).toHaveValue(/^五点@/)
   await field.fill('六点')
   await field.press('Enter')
   await expect(mine).toContainText('六点')
