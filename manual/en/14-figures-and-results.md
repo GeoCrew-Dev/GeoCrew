@@ -92,6 +92,26 @@ The other choices:
 - Samples without a number get no label; numbers used twice are printed, and listed for you.
 - With a filter on the layer, only what it shows is made. Save changes first.
 
+## Measured section
+
+Walk along a line, measure each stretch and note each bed; the app works out level distances, heights and true thicknesses, and draws a section and a column. **Menu** on the map → **Analysis** → **Measured section**.
+
+1. **The layers**: the first time, tap **Make the layers for it**. You get two point layers, **Section legs** and **Section beds**. A project can have several sections: rows with the same **Section** number in both layers are one.
+2. **Legs**: one for each stretch, from the start. Fill in the azimuth (the way you walk, from true north), the slope (up is plus, down is minus, level is 0) and the slope length (along the ground). The numbers go on by themselves: 0-1, 1-2. With a start height on the first leg the section shows true heights.
+3. **Beds**: each says on which leg and how far along it it ends; it begins where the one before ends. Leave the distance empty when it ends with the leg. Then its rock, unit, dip direction and dip. A bed not measured goes by the nearest one that was; the table says which.
+4. **Look**: **Section** shows the ground and each bed at its apparent dip, at one scale both ways; **Column** has the beds one on the other by true thickness; **Legs and beds** lists the numbers. Tap a bed in a figure for its rock and thickness; **Show on map** opens its form.
+
+You can also add points to these two layers on the map; the numbers are filled in there too. What you add is an edit not saved, to be saved or undone on the map like any other.
+
+- What is filled in wrong is listed under the figure; **Put right** opens the row. A wrong leg stops the whole section; a wrong bed is left out alone.
+- **On the line from start to end** draws it along the way from the first stop to the last. When legs turn back it would lie on itself, and the app draws it **Along the legs**.
+- A thickness with a minus: the bed is walked back through, past a fold's hinge most likely, or its attitude or the azimuth is wrong. It is taken off the sum and is not in the column.
+- Which bed is on top of the column goes by the dips. The app cannot tell when beds are overturned: change **On top of the column** yourself.
+- **Save to a file** at the top: Excel holds the two tables; Word and PDF have tables, section and column together; one figure can be saved alone too. Save your changes on the map first.
+- Filters on the layers do not matter: a section is made of all rows with its number.
+
+A pattern goes by the words for the rock: "grey limestone with shale" is drawn as limestone. What is not known stays blank; nothing is guessed.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".
@@ -104,3 +124,4 @@ Features marked from a figure have an orange ring, or an orange edge for lines a
 - The projections, mean planes and densities were checked against the open-source mplstereonet; the mean of a rose diagram and the statistics against numpy and scipy.
 - **Smoothed** density is Kamb's (1959), smoothed as Vollmer (1995) does.
 - "No direction stands out" is Rayleigh's test at 5%.
+- True thickness in a measured section: slope length × (sin dip × cos slope × cos(azimuth − dip direction) + sin slope × cos dip). Checked against the 17 legs of table 1 in Xu Bianyuan, Regional Geology of China 17(1), 1998, pp. 81–86, to within 0.05 m.

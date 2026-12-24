@@ -41,6 +41,7 @@ import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.ReportActions
 import org.geocrew.storage.SampleActions
+import org.geocrew.storage.SectionActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
@@ -224,6 +225,7 @@ class AppGraph(private val app: Application) {
         // Reports of the project, written beside the exports with the lock let go.
         ReportActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
         SampleActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, aside = registry).actions.forEach(registry::register)
+        SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online

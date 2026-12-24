@@ -147,4 +147,16 @@ class MeasuredSectionTest {
         assertNull(flat.upward)
         assertEquals(listOf(Kind.NO_ATTITUDE), said.map { it.kind })
     }
+
+    @Test
+    fun aNewRowGoesOnWhereTheLastLeftOff() {
+        assertEquals(listOf("0-1", "3-4", "10-11", "0-1", ""), listOf(emptyList(), listOf("0-1", "2—3", "1-2"), listOf("9-10", "2-3"), listOf("甲"), listOf("0-1", "甲")).map { Sections.nextLeg(it) })
+        assertEquals(listOf("1", "13", "1"), listOf(emptyList(), listOf("2", "12", "3a"), listOf("a")).map { Sections.nextBed(it) })
+        val legs = listOf(feature(1, legNames, "0-1", "P1"), feature(2, legNames, "1-2", "P1"), feature(3, legNames, "0-1", "P2"))
+        assertEquals(mapOf("导线号" to "1-2", "剖面号" to "P2"), Sections.next(legNames, legs))
+        assertEquals(mapOf("导线号" to "0-1", "剖面号" to "P1"), Sections.next(legNames, emptyList()))
+        assertEquals(mapOf("层号" to "8", "剖面号" to "P1", "到哪条导线" to "2-3"), Sections.next(bedNames, listOf(feature(1, bedNames, "7", "P1", "2-3"))))
+        assertNull(Sections.next(listOf("点名", "描述"), emptyList()))
+        assertNull(Sections.next(listOf("层号", "名称"), emptyList()), "a layer of beds of another kind")
+    }
 }

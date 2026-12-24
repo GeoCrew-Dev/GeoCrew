@@ -238,6 +238,10 @@ object Sections {
     fun numbers(legs: List<JsonObject>, beds: List<JsonObject>, fields: SectionFields): List<String> =
         (legs.map { Values.text(it.value(fields.section)).orEmpty() } + beds.map { Values.text(it.value(fields.bedSection)).orEmpty() }).distinct().sortedWith(NumberOrder)
 
+    /** The features section [number] is made of: its legs and its beds. */
+    fun rows(number: String, legs: List<JsonObject>, beds: List<JsonObject>, fields: SectionFields): Pair<Set<Long>, Set<Long>> =
+        legs.filter { Values.text(it.value(fields.section)).orEmpty() == number }.mapNotNull(Values::id).toSet() to beds.filter { Values.text(it.value(fields.bedSection)).orEmpty() == number }.mapNotNull(Values::id).toSet()
+
     /** Section [number] worked out from [legs] and [beds]; null with the problems when it cannot be. */
     fun of(number: String, legs: List<JsonObject>, beds: List<JsonObject>, fields: SectionFields): Pair<MeasuredSection?, List<SectionProblem>> {
         val problems = ArrayList<SectionProblem>()
@@ -269,6 +273,38 @@ object Sections {
         val sorted = noted.sortedWith(compareBy<SectionBed> { order[it.leg] ?: Int.MAX_VALUE }.thenBy { it.at ?: Double.MAX_VALUE }.thenBy(NumberOrder) { it.name })
         problems += outOfTurn(sorted.filter { it.leg in order })
         return MeasuredSection.of(mine, sorted, problems)
+    }
+
+    /** The leg after the last of [legs]: 2-3 after 1-2; 0-1 when there is none, or they are not numbered so. */
+    fun nextLeg(legs: List<String>): String {
+        val last = legs.map(::legName).filter { it.isNotEmpty() }.maxWithOrNull(NumberOrder) ?: return "0-1"
+        val end = last.substringAfterLast('-', "").toLongOrNull()?.takeIf { it < 1_000_000 } ?: return "0-1".takeIf { it !in legs } ?: ""
+        return "$end-${end + 1}"
+    }
+
+    /** The bed after the highest of [beds] that is a whole number; 1 when none is. */
+    fun nextBed(beds: List<String>): String = ((beds.mapNotNull { it.trim().toLongOrNull() }.maxOrNull() ?: 0) + 1).toString()
+
+    /**
+     * What to fill in for a new row of a layer with the fields [names], one
+     * of a section's two layers, after [features]: the section the last one
+     * is of, and the number that comes next in it. Null for any other layer.
+     */
+    fun next(names: List<String>, features: List<JsonObject>): Map<String, String>? {
+        val leg = Templates.SECTION_LEG.column(Templates.NAME, names)
+        val template = if (leg != null && Templates.SECTION_LEG.column(Templates.SLOPE_LENGTH, names) != null) Templates.SECTION_LEG
+        else if (Templates.SECTION_BED.column(Templates.NAME, names) != null && Templates.SECTION_BED.column(Templates.END_LEG, names) != null) Templates.SECTION_BED else return null
+        val name = template.column(Templates.NAME, names)!!
+        val section = template.column(Templates.SECTION, names)
+        val last = features.lastOrNull()
+        val number = if (section == null) "" else Values.text(last?.value(section)) ?: "P1"
+        val there = features.filter { Values.text(it.value(section)).orEmpty() == number }.mapNotNull { Values.text(it.value(name)) }
+        return buildMap {
+            put(name, if (template === Templates.SECTION_LEG) nextLeg(there) else nextBed(there))
+            if (section != null) put(section, number)
+            // The bed most likely ends on the leg the last one does.
+            if (template === Templates.SECTION_BED) template.column(Templates.END_LEG, names)?.let { f -> put(f, Values.text(last?.value(f)) ?: "0-1") }
+        }
     }
 
     // The beds whose numbers go the other way than most from one to the next: numbers run up or down the way, not both.

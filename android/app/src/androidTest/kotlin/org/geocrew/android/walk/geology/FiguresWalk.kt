@@ -45,8 +45,8 @@ class FiguresWalk : Walk() {
         tap(R.string.close)
 
         figure(R.string.geo_rose, sample.points)
-        // The first outcrop strikes 90°: the petal there, near the middle.
-        tapPicture("figure", 0.50 + 0.06, 0.475)
+        // The first outcrop strikes 90°: the petal from there to 100°, near the middle, which is at 50, 48.
+        tapPicture("figure", 0.56, 0.485)
         mark()
         shot("rose")
         tap(R.string.back)

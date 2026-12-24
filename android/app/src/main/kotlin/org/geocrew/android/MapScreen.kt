@@ -104,6 +104,7 @@ fun MapScreen(
     onTable: (String) -> Unit,
     onChart: (ChartKind) -> Unit,
     onNotebook: () -> Unit,
+    onSection: () -> Unit,
     onSamples: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -539,6 +540,7 @@ fun MapScreen(
             MapTool.ROSE -> onChart(ChartKind.ROSE)
             MapTool.STATS -> onChart(ChartKind.STATS)
             MapTool.NOTEBOOK -> onNotebook()
+            MapTool.SECTION -> onSection()
             MapTool.SAMPLES -> onSamples()
             MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
