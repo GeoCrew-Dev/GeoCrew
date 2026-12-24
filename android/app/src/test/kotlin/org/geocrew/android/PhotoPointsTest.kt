@@ -35,7 +35,7 @@ class PhotoPointsTest {
     @Test
     fun photosGoInTheOrderTheyWereTakenByTheRightTime() {
         val hour = 3_600_000L
-        val long = RecordedTrack(null, listOf(List(10) { TrackSpot(108.0 + it / 10.0, 34.0, null, 5.0, it * hour) }))
+        val long = RecordedTrack(null, listOf(List(10) { TrackSpot(108.0, 34.0, null, 5.0, it * hour) }))
         val state = batch("z.jpg" to PhotoInfo(), "phone 2.jpg" to PhotoInfo(108.5, 34.5, taken = 9 * hour), "camera.jpg" to PhotoInfo(taken = hour / 2), "phone 1.jpg" to PhotoInfo(108.1, 34.5, taken = 8 * hour))
         state.setBehind(8 * hour)
         val fates = state.fates(PhotoTracks(listOf(long)))

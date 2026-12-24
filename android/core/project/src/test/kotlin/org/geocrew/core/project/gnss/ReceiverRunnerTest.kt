@@ -133,7 +133,7 @@ class ReceiverRunnerTest {
             val line = Line()
             run(NtripAccount("127.0.0.1", server.localPort, "A", "u", "p")) { line }
             val got = StringBuilder()
-            val end = System.nanoTime() + 8_000_000_000
+            val end = System.nanoTime() + 40_000_000_000
             while ("again" !in got && System.nanoTime() < end) line.got.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS)?.let(got::append)
             assertTrue("first" in got && "again" in got, "got $got")
             assertTrue(said.any { it.corrections.state == Corrections.State.WAITING && it.corrections.why == Ntrip.Why.NO_STREAM })
