@@ -3,6 +3,7 @@ package org.geocrew.android.walk.map
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -20,6 +21,9 @@ import org.geocrew.storage.Workspace
 import org.junit.After
 import org.junit.Test
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
 
 /** Basemaps other than Tianditu's: files in the GeoCrew folder, a map service's layers, MapTiler's; each from the map's menu. */
 class BasemapsWalk : Walk() {
@@ -205,23 +209,42 @@ class BasemapsWalk : Walk() {
         seeOnMap(GREEN, 105.0, 35.0)
     }
 
-    // Null when the name at a place is written there in dark letters; else what there is instead, to tell why.
+    // Null when the name at a place is written there in dark letters; else what there is instead, to tell why. An emulator
+    // that draws no picture on the map at all, a red one put there for a test neither, cannot tell: then it is enough that
+    // the map has the name in its place, with its picture made.
     private fun nameAt(longitude: Double, latitude: Double): String? {
         var said = ""
-        repeat(20) {
-            val (x, y) = onMap { view, map ->
-                val corner = IntArray(2).also(view::getLocationOnScreen)
-                map.projection.toScreenLocation(LatLng(latitude, longitude)).let { it.x.toInt() + corner[0] to it.y.toInt() + corner[1] }
+        fun near(seen: (Int) -> Boolean): Boolean {
+            repeat(20) {
+                val (x, y) = onMap { view, map ->
+                    val corner = IntArray(2).also(view::getLocationOnScreen)
+                    map.projection.toScreenLocation(LatLng(latitude, longitude)).let { it.x.toInt() + corner[0] to it.y.toInt() + corner[1] }
+                }
+                val screen = checkNotNull(Phone.automation.takeScreenshot()).let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+                val colours = (-40..40).flatMap { dy -> (-80..80).map { dx -> screen.getPixel((x + dx).coerceIn(0, screen.width - 1), (y + dy).coerceIn(0, screen.height - 1)) } }
+                screen.recycle()
+                if (colours.any(seen)) return true
+                said = colours.groupingBy { "#%06x".format(it and 0xffffff) }.eachCount().entries.sortedByDescending { it.value }.take(12).joinToString { "${it.key} ${it.value}" }
+                Thread.sleep(300)
             }
-            val screen = checkNotNull(Phone.automation.takeScreenshot()).let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
-            val near = (-40..40).flatMap { dy -> (-80..80).map { dx -> screen.getPixel((x + dx).coerceIn(0, screen.width - 1), (y + dy).coerceIn(0, screen.height - 1)) } }
-            screen.recycle()
-            if (near.any { maxOf(Color.red(it), Color.green(it), Color.blue(it)) < 0x70 }) return null
-            said = near.groupingBy { "#%06x".format(it and 0xffffff) }.eachCount().entries.sortedByDescending { it.value }.take(12).joinToString { "${it.key} ${it.value}" }
-            Thread.sleep(300)
+            return false
         }
-        val layers = onMap { _, map -> map.style!!.layers.map { it.id to map.queryRenderedFeatures(map.projection.toScreenLocation(LatLng(latitude, longitude)), it.id).size } }
-        return "no name on the map at $longitude, $latitude: the colours there $said; layers and what they have there $layers"
+        if (near { maxOf(Color.red(it), Color.green(it), Color.blue(it)) < 0x70 }) return null
+        val name = "place:#3d3a36=昆仑山 Kunlun"
+        val (there, made) = onMap { _, map ->
+            val style = map.style!!
+            val at = map.projection.toScreenLocation(LatLng(latitude, longitude))
+            val there = style.layers.filter { it is SymbolLayer }.any { map.queryRenderedFeatures(at, it.id).isNotEmpty() }
+            val made = style.getImage(name) != null
+            style.addImage("walk-red", Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) })
+            style.addSource(GeoJsonSource("walk-red", """{"type": "Point", "coordinates": [$longitude, $latitude]}"""))
+            style.addLayer(SymbolLayer("walk-red", "walk-red").withProperties(PropertyFactory.iconImage("walk-red"), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true)))
+            there to made
+        }
+        val red = near { Color.red(it) > 0xd0 && Color.green(it) < 0x40 && Color.blue(it) < 0x40 }
+        onMap { _, map -> map.style!!.apply { removeLayer("walk-red"); removeSource("walk-red") } }
+        Log.w("walk", "name on the vector tile: in its place $there, its picture made $made; a red picture there shows $red")
+        return if (there && made && !red) null else "no name on the map at $longitude, $latitude: in its place $there, its picture made $made; a red picture there shows $red; the colours there $said"
     }
 
     /** What a map service or a provider answers, by a word in the address asked. */
