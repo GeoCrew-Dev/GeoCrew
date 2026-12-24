@@ -28,14 +28,15 @@ data class FoundReceiver(val kind: Receiver.Kind, val address: String, val name:
 /** Whether the app may speak to paired Bluetooth devices. */
 internal fun mayBluetooth(context: Context): Boolean = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-/** The Bluetooth devices paired in the phone's settings that may be receivers: those that say they are headphones, a phone or a watch are left out. */
+/** The Bluetooth devices paired in the phone's settings that may be receivers; those that say they are headphones, a phone or a watch come last, for some receivers' modules say so too. */
 @SuppressLint("MissingPermission") // mayBluetooth checks it
 internal fun pairedReceivers(context: Context): List<FoundReceiver> {
     if (!mayBluetooth(context)) return emptyList()
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
     val paired = runCatching { adapter.bondedDevices }.getOrNull().orEmpty()
-    return paired.filter { d -> d.type != BluetoothDevice.DEVICE_TYPE_LE && d.bluetoothClass?.majorDeviceClass !in NOT_RECEIVERS }
-        .map { FoundReceiver(Receiver.Kind.BLUETOOTH, it.address, it.name?.takeIf(String::isNotBlank) ?: it.address) }.sortedBy { it.name }
+    return paired.filter { d -> d.type != BluetoothDevice.DEVICE_TYPE_LE }
+        .map { d -> FoundReceiver(Receiver.Kind.BLUETOOTH, d.address, d.name?.takeIf(String::isNotBlank) ?: d.address) to (d.bluetoothClass?.majorDeviceClass in NOT_RECEIVERS) }
+        .sortedWith(compareBy({ it.second }, { it.first.name })).map { it.first }
 }
 
 private val NOT_RECEIVERS = setOf(BluetoothClass.Device.Major.AUDIO_VIDEO, BluetoothClass.Device.Major.PHONE, BluetoothClass.Device.Major.WEARABLE, BluetoothClass.Device.Major.PERIPHERAL, BluetoothClass.Device.Major.IMAGING)

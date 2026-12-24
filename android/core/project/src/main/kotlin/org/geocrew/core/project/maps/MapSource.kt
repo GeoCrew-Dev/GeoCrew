@@ -214,7 +214,7 @@ data class MapSource(
         private val KEY_PLACE = Regex("""\{key([2-9]?)\}""")
         private val PLACES = setOf("z", "x", "y", "-y", "s", BBOX, "key") + (2..MAX_KEYS).map { "key$it" }
         private val KEY_VALUE = Regex(
-            """([?&])((?:api|app|auth|access|subscription|secret|my)?[-_]?(?:key|token|secret|signature|password|code)|tk|ak|sk|sig|sn|appid|pwd)=([^&#\s]*)""",
+            """([?&])((?:api|app|auth|access|subscription|secret|my|u|user|client|map|service|licen[cs]e)?[-_]?(?:key|token|secret|signature|password|code|licen[cs]e|ticket)|tk|ak|sk|sig|sn|appid|pwd)=([^&#\s]*)""",
             RegexOption.IGNORE_CASE,
         )
     }

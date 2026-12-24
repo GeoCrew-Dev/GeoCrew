@@ -60,6 +60,8 @@ class MapSourceTest {
         assertEquals(url to emptyList(), MapSource.liftKeys(url))
         assertEquals("https://a/{z}/{x}/{y}?key=&k=1" to emptyList(), MapSource.liftKeys("https://a/{z}/{x}/{y}?key=&k=1"))
         assertEquals("https://a/{z}/{x}/{y}?key={key}&tk={key2}" to listOf("7"), MapSource.liftKeys("https://a/{z}/{x}/{y}?key={key}&tk=7"), "after the place that is there")
+        // What provincial services call theirs.
+        for (name in listOf("ukey", "userKey", "license", "ticket", "serviceToken")) assertEquals(listOf("ab12"), MapSource.liftKeys("https://a/{z}/{x}/{y}?$name=ab12").second, name)
         // Without its key the request is still an address, which the server turns down.
         assertEquals(listOf("https://a/{z}/{x}/{y}?key="), MapSource("1", "", "https://a/{z}/{x}/{y}?key={key}", 18, emptyList()).tiles())
     }
