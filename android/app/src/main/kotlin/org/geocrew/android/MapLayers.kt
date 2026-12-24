@@ -26,6 +26,13 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.fillOpacity(Expression.product(Expression.get(OPACITY), Expression.get(FILL))),
         ).withFilter(isType("Polygon")),
     )
+    // A rock's pattern over the colour, where the style asks for one.
+    style.addLayer(
+        FillLayer(FEATURE_PATTERN, POINT_SOURCE).withProperties(
+            PropertyFactory.fillPattern(Expression.get(PatternPictures.PROPERTY)),
+            PropertyFactory.fillOpacity(Expression.get(OPACITY)),
+        ).withFilter(Expression.all(isType("Polygon"), Expression.has(PatternPictures.PROPERTY))),
+    )
     style.addLayer(
         LineLayer(FEATURE_LINE, POINT_SOURCE).withProperties(
             // An area's edge may have a colour of its own; a line is in its own only.
@@ -44,6 +51,14 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             PropertyFactory.lineWidth(Expression.get(WIDTH)),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         ).withFilter(Expression.all(Expression.any(isType("LineString"), isType("Polygon")), Expression.has(LinePictures.PROPERTY))),
+    )
+    // Teeth and the like along lines, as a line as wide as they reach.
+    style.addLayer(
+        LineLayer(FEATURE_MARKS, POINT_SOURCE).withProperties(
+            PropertyFactory.linePattern(Expression.get(MarkPictures.PROPERTY)),
+            PropertyFactory.lineOpacity(Expression.get(OPACITY)),
+            PropertyFactory.lineWidth(Expression.get(MarkPictures.WIDTH)),
+        ).withFilter(Expression.all(isType("LineString"), Expression.has(MarkPictures.PROPERTY))),
     )
     // The other place of a feature whose geometry is in conflict (protocol v1 6.5), in the marks' colour: a ring for a
     // point with a line from the point to it, a line or an area's outline. Under the points, which keep their look.
@@ -205,6 +220,8 @@ internal fun isType(type: String): Expression =
 
 // The map layer that draws broken lines and edges.
 internal const val FEATURE_DASHES = "geocrew-feature-dashes"
+internal const val FEATURE_PATTERN = "geocrew-feature-pattern"
+internal const val FEATURE_MARKS = "geocrew-feature-marks"
 
 // The map layer that draws the points of the features source as pictures.
 internal const val POINT_SHAPES = "geocrew-point-shapes"

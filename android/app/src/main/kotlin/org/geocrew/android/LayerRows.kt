@@ -203,14 +203,18 @@ fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, look:
     }
     Box(Modifier.size(24.dp).alpha(if (visible) 1f else 0.38f), contentAlignment = Alignment.Center) {
         when (LayerKind.of(geometry)) {
-            LayerKind.LINE -> if (look == null || look.line == LineKind.SOLID) {
+            LayerKind.LINE -> if (look?.mark != null) MarkPiece(look, Modifier.size(width = 24.dp, height = 18.dp)) else if (look == null || look.line == LineKind.SOLID) {
                 Box(Modifier.size(width = 20.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(brush))
             } else {
                 Canvas(Modifier.size(width = 22.dp, height = 3.dp)) {
                     drawLine(brush, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = dashes(look.line, size.height))
                 }
             }
-            LayerKind.POLYGON -> Box(
+            // A pattern is drawn in the colour of the edge, over a paler area, as on the map.
+            LayerKind.POLYGON -> if (look?.pattern != null) Canvas(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).border(1.5.dp, look.stroke?.ui ?: look.color.ui, RoundedCornerShape(4.dp))) {
+                drawRect(brush, alpha = 0.3f)
+                fillPattern(look, scale = 0.7f)
+            } else Box(
                 Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, look?.stroke?.ui ?: Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)),
             )
             else -> PointSymbol(look?.shape ?: PointShape.CIRCLE, brush, look?.stroke?.ui ?: Color.White)

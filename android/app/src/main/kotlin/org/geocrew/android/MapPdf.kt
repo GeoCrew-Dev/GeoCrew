@@ -55,10 +55,14 @@ import org.geocrew.core.project.Paper
 import org.geocrew.core.project.PrintFeature
 import org.geocrew.core.project.PrintLook
 import org.geocrew.core.project.PrintWords
+import org.geocrew.core.geology.FigurePaper
+import org.geocrew.core.geology.RockPatterns
+import org.geocrew.core.geology.fill
 import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
 import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.LineMark
 import org.geocrew.core.style.PointShape
 import org.geocrew.core.style.StyleRange
 import org.geocrew.core.style.StyleRule
@@ -141,6 +145,14 @@ internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box
             Shapes.kind(geometry) ?: Shapes.AREA, MapDrawing.faded(own.color.toArgb(), opacity),
             own.size * MapDrawing.MM_PER_DP, own.width * MapDrawing.MM_PER_DP, style.fill.toDouble(), outlines.getValue(own.shape),
             own.stroke?.let { MapDrawing.faded(it.toArgb(), opacity) }, own.line.pattern.map { it * own.width * MapDrawing.MM_PER_DP },
+            over = RockPatterns.byId(own.pattern)?.let { pattern -> { on, rings -> (on as? FigurePaper)?.fill(rings, pattern, MapDrawing.faded(patternColor(own), opacity)) } },
+            beside = own.mark?.let { mark ->
+                { on, line ->
+                    val color = MapDrawing.faded(own.color.toArgb(), opacity)
+                    val high = LineMark.height(own.width * MapDrawing.MM_PER_DP, LEAST_MARK_MM)
+                    for (s in mark.along(line, high, own.markLeft)) if (s.filled) on.area(listOf(s.ring), color) else on.line(s.ring, high * 0.15, color)
+                }
+            },
         )
         seen.putIfAbsent(classOf(style, properties, by), drawn)
         val mark = attitude?.let { MapLabels.attitudeOf(properties, it.dipDirection.name, it.dip.name) }
@@ -243,7 +255,7 @@ private fun writePdf(sheet: MapSheet, north: Double, words: PrintWords, layers: 
     val document = PdfDocument()
     try {
         val page = document.startPage(PdfDocument.PageInfo.Builder(Math.round(sheet.width * points).toInt(), Math.round(sheet.height * points).toInt(), 1).create())
-        MapDrawing(CanvasPaper(page.canvas, points), sheet, words, north).draw(layers.map { it.features.asSequence() }, look)
+        MapDrawing(CanvasFigurePaper(page.canvas, points), sheet, words, north).draw(layers.map { it.features.asSequence() }, look)
         document.finishPage(page)
         return writeExport(dir, name, "pdf") { out -> document.writeTo(out) }
     } finally {

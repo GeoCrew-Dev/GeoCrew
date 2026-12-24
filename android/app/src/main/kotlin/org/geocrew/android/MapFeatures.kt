@@ -123,6 +123,8 @@ internal fun mapPictures(layers: List<JsonObject>, collections: Map<String, Json
         val look = styleOf(l, layerColor(madeIndex(l)))
         if (drawn) PointPictures.add(look, pictures, density)
         LinePictures.add(l, look, pictures, density)
+        PatternPictures.add(l, look, pictures, density)
+        MarkPictures.add(l, look, pictures, density)
         val field = labelField(look, collection)
         val who = editors[l.name()].orEmpty()
         if (field != null || look.labelExpr != null || who.isNotEmpty()) MapLabels.pictures(features, field, pictures, density, look.labelLook(collection)) { fidOf(it)?.let(who::get) }
@@ -240,6 +242,8 @@ internal fun tagged(feature: JsonObject, layer: String, style: LayerStyle, opaci
         (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive((if (reach == null) (size * look.shape.right + 2).toDouble() else reach + 3) + style.labelOffset.first), JsonPrimitive(style.labelOffset.second)))) +
         (if (picture == null) emptyMap() else mapOf(PointPictures.PROPERTY to JsonPrimitive(picture))) +
         (if (isPoint(feature)) emptyMap() else LinePictures.name(look, isArea(feature))?.let { mapOf(LinePictures.PROPERTY to JsonPrimitive(it)) } ?: emptyMap()) +
+        (if (isArea(feature)) PatternPictures.name(look)?.let { mapOf(PatternPictures.PROPERTY to JsonPrimitive(it)) } ?: emptyMap() else emptyMap()) +
+        (if (isPoint(feature) || isArea(feature)) emptyMap() else MarkPictures.name(look)?.let { mapOf(MarkPictures.PROPERTY to JsonPrimitive(it), MarkPictures.WIDTH to JsonPrimitive(MarkPictures.strip(look))) } ?: emptyMap()) +
         (look.stroke?.let { mapOf(STROKE to JsonPrimitive(mapColor(it))) } ?: emptyMap())
     return JsonObject(feature - RULE - LABEL_TEXT + ("id" to JsonPrimitive(mapId(layer, fid.orEmpty()))) + ("properties" to JsonObject(shown)))
 }

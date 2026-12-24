@@ -384,4 +384,17 @@
     <string name="geo_section_bed_not_number">How far along its leg bed %1$s ends is no number. It is left out</string>
     <string name="geo_section_passed_on">. Its ground is counted as bed %1$s, whose thickness is wrong too: put it right first</string>
     <string name="geo_section_leg_gap">A leg is missing between %1$s and %2$s: places and thicknesses after it are wrong. Add it, or put the legs\' numbers right</string>
+    <string name="geo_pattern">Pattern</string>
+    <string name="geo_pattern_none">No pattern</string>
+    <string name="geo_pattern_by_name">Give each class the pattern of the rock it names</string>
+    <string name="geo_mark">Marks along the line</string>
+    <string name="geo_mark_none">None</string>
+    <string name="geo_mark_thrust">Reverse fault</string>
+    <string name="geo_mark_normal">Normal fault</string>
+    <string name="geo_mark_left_slip">Left slip</string>
+    <string name="geo_mark_right_slip">Right slip</string>
+    <string name="geo_mark_unconformity">Unconformity</string>
+    <string name="geo_mark_right">On its right</string>
+    <string name="geo_mark_left">On its left</string>
+    <string name="geo_mark_side_hint">Left and right as you go along the line the way it was drawn. A reverse fault has its teeth on the hanging wall, a normal one its ticks on the side that went down</string>
 </resources>

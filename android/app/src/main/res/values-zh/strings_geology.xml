@@ -360,4 +360,17 @@
     <string name="geo_section_bed_not_number">第 %1$s 层「到导线的多少米」填的不是数字，这一层没算进去</string>
     <string name="geo_section_passed_on">。它那一段算到了第 %1$s 层里，第 %1$s 层的厚度也不对，先改好再用</string>
     <string name="geo_section_leg_gap">导线 %1$s 到 %2$s 之间少一条，后面的位置和厚度都不对。补上这条，或者改对导线号</string>
+    <string name="geo_pattern">填充花纹</string>
+    <string name="geo_pattern_none">不填花纹</string>
+    <string name="geo_pattern_by_name">按岩性名字给每一类配花纹</string>
+    <string name="geo_mark">沿线的记号</string>
+    <string name="geo_mark_none">没有</string>
+    <string name="geo_mark_thrust">逆断层</string>
+    <string name="geo_mark_normal">正断层</string>
+    <string name="geo_mark_left_slip">左行走滑</string>
+    <string name="geo_mark_right_slip">右行走滑</string>
+    <string name="geo_mark_unconformity">不整合</string>
+    <string name="geo_mark_right">画在右边</string>
+    <string name="geo_mark_left">画在左边</string>
+    <string name="geo_mark_side_hint">左右按画这条线时往前走的方向算。逆断层的齿画在上盘，正断层的短线画在下降盘</string>
 </resources>

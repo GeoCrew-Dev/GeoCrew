@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -70,10 +71,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.geocrew.core.geology.RockPatterns
+import org.geocrew.core.project.Shapes.Xy
 import org.geocrew.core.style.BreakMethod
 import org.geocrew.core.style.DEFAULT_RANGES
 import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.LineMark
 import org.geocrew.core.style.Look
 import org.geocrew.core.style.MAX_CLASSES
 import org.geocrew.core.style.MAX_RANGES
@@ -193,6 +197,9 @@ fun StyleDialog(
     var shape by remember { mutableStateOf(style.shape) }
     var line by remember { mutableStateOf(style.line) }
     var stroke by remember { mutableStateOf(style.stroke) }
+    var pattern by remember { mutableStateOf(style.pattern) }
+    var mark by remember { mutableStateOf(style.mark) }
+    var markLeft by remember { mutableStateOf(style.markLeft) }
     // The expression that words the labels; null for a field's values.
     var words by remember { mutableStateOf(style.labelExpr) }
     var halo by remember { mutableStateOf(style.labelHalo) }
@@ -242,7 +249,9 @@ fun StyleDialog(
         classes = classesFor(found.commonest, classes)
     }
     // The symbol as the map will draw it: in the first class's or range's colour when there are some.
-    val whole = LayerStyle(color, size, width, fill, shape = shape, line = line, stroke = stroke)
+    val whole = LayerStyle(color, size, width, fill, shape = shape, line = line, stroke = stroke, pattern = pattern, mark = mark, markLeft = markLeft)
+    // As one of no class is drawn.
+    val plain = whole.drawnAs(color, null, Look.PLAIN)
     val shown = when (mode) {
         StyleMode.CATEGORIZED -> classes.firstOrNull()?.color
         StyleMode.GRADUATED -> ranges.firstOrNull()?.color
@@ -324,6 +333,9 @@ fun StyleDialog(
                             labelExpr = words?.trim(),
                             labelHalo = halo,
                             labelOffset = offset,
+                            pattern = pattern,
+                            mark = mark,
+                            markLeft = markLeft && mark != null,
                         ),
                     )
                 },
@@ -472,6 +484,14 @@ fun StyleDialog(
             }
             if (!point) StyleSlider(stringResource(R.string.style_width), width, 1f..10f) { width = it }
             if (!point || area) LineChips(line) { line = it }
+            if (!point && !area) MarkChips(mark, markLeft, plain) { m, left -> mark = m; markLeft = left }
+            if (area) {
+                PatternRow(pattern, plain) { pattern = it }
+                // Each class whose value is a rock gets that rock's pattern; what is not known keeps what it has.
+                if (mode == StyleMode.CATEGORIZED && classes.any { RockPatterns.of(it.value) != null }) {
+                    TextButton(onClick = { classes = classes.map { c -> RockPatterns.of(c.value)?.let { c.copy(look = c.look.copy(pattern = it.id)) } ?: c } }) { Text(stringResource(R.string.geo_pattern_by_name)) }
+                }
+            }
             if (area) StyleSlider(stringResource(R.string.style_fill), fill, 0f..1f, percent = true) { fill = it }
             if (point || area) ColorChoice(stringResource(R.string.style_stroke), stroke) { stroke = it }
             if (names.isNotEmpty()) {
@@ -759,6 +779,7 @@ private fun Preview(look: Drawn, fill: Float, point: Boolean, area: Boolean, mod
                     close()
                 }
                 drawPath(path, color.copy(alpha = fill))
+                clipPath(path) { fillPattern(look) }
                 drawPath(path, look.stroke?.ui ?: color, style = Stroke(width, join = StrokeJoin.Round, pathEffect = broken))
             }
             else -> {
@@ -768,6 +789,8 @@ private fun Preview(look: Drawn, fill: Float, point: Boolean, area: Boolean, mod
                     lineTo(this@Canvas.size.width * 0.6f, this@Canvas.size.height * 0.6f)
                     lineTo(this@Canvas.size.width * 0.85f, this@Canvas.size.height * 0.25f)
                 }
+                val (w, h) = this.size.width.toDouble() to this.size.height.toDouble()
+                lineMarks(look, listOf(Xy(w * 0.15, h * 0.7), Xy(w * 0.4, h * 0.3), Xy(w * 0.6, h * 0.6), Xy(w * 0.85, h * 0.25)), LineMark.height(look.width.toDouble(), 7.0) * d, width)
                 drawPath(path, color, style = Stroke(width, cap = if (broken == null) StrokeCap.Round else StrokeCap.Butt, join = StrokeJoin.Round, pathEffect = broken))
             }
         }

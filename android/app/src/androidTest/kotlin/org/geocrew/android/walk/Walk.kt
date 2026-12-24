@@ -297,6 +297,23 @@ abstract class Walk {
         }
     }
 
+    /**
+     * Whether the map has drawn something in [colour] anywhere on the way from one place to another (longitude, latitude), as
+     * the screen shows it once the map stands still: for what comes at places a walk cannot tell, the teeth along a fault.
+     */
+    fun drawnAlong(colour: String, from: Pair<Double, Double>, to: Pair<Double, Double>): Boolean {
+        val wanted = Color.parseColor(colour)
+        mapSettled()
+        val (a, b) = onScreen(from.first, from.second) to onScreen(to.first, to.second)
+        val screen = checkNotNull(Phone.automation.takeScreenshot()) { "no picture of the screen" }.let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+        fun away(c: Int) = maxOf(abs(Color.red(c) - Color.red(wanted)), abs(Color.green(c) - Color.green(wanted)), abs(Color.blue(c) - Color.blue(wanted)))
+        val steps = 400
+        return (0..steps).any { i ->
+            val (x, y) = (a.x + (b.x - a.x) * i / steps).toInt() to (a.y + (b.y - a.y) * i / steps).toInt()
+            x in 0 until screen.width && y in 0 until screen.height && away(screen.getPixel(x, y)) <= 24
+        }.also { screen.recycle() }
+    }
+
     /** Waits until [met], for what the app does on its own time (reading a file, asking a server). */
     fun until(what: String, seconds: Int = PATIENCE, met: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000L

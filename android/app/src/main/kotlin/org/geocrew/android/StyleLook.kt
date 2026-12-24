@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LineKind
+import org.geocrew.core.style.LineMark
 import org.geocrew.core.style.Look
 import org.geocrew.core.style.PointShape
 import org.geocrew.core.style.StyleColor
@@ -144,6 +145,8 @@ internal fun LookDialog(title: String, drawn: Drawn, look: Look, point: Boolean,
                     Slider(width.coerceIn(1f, 20f), { now = now.copy(width = it.roundToInt().toFloat()) }, valueRange = 1f..20f)
                     LineChips(now.line ?: drawn.line) { now = now.copy(line = it) }
                 }
+                if (line && !area) MarkChips(if (now.mark == Look.NONE) null else LineMark.of(now.mark) ?: drawn.mark, now.markLeft ?: drawn.markLeft, drawn) { mark, left -> now = now.copy(mark = mark?.key ?: Look.NONE, markLeft = left) }
+                if (area) PatternRow(if (now.pattern == Look.NONE) null else now.pattern ?: drawn.pattern, drawn) { now = now.copy(pattern = it ?: Look.NONE) }
                 if (point || area) ColorChoice(stringResource(R.string.style_stroke), now.stroke ?: drawn.stroke) { now = now.copy(stroke = it) }
             }
         },
