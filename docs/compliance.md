@@ -56,7 +56,7 @@
 | OpenStreetMap | ODbL：署名"© OpenStreetMap 贡献者"；用它生成的衍生数据库须以同样条款共享。官方瓦片服务不允许批量下载 | 已知 |
 | Copernicus DEM | 免费使用，须按规定署名 | GLO-30 按《Licence for the use of the Copernicus WorldDEM-30》第 6 条：原样分发时写"© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"；改动过（比如重采样、做成阴影）时前面加"produced using Copernicus WorldDEM-30"。第 4、5 条允许免费复制、分发、改编。2026-12-08 duet 读了 Copernicus 数据空间站点上的许可 PDF；GLO-90 另有一份许可，没核对 |
 | AWS Terrain Tiles | 按各数据来源的要求署名 | 署名清单在 tilezen/joerd 仓库的 `docs/attribution.md`：要整段列出用到的各来源（美国 3DEP、GMTED2010、SRTM 由 USGS 提供，ETOPO1 来自 NOAA，欧洲 EU-DEM、加拿大、澳大利亚、奥地利、墨西哥、新西兰、挪威、英国各一句，ArcticDEM 一句），没有给一句话的短署名，各来源的许可还要自己查。2026-12-08 duet 读了这份文件；只用到中国境内时具体要列哪几句没定 |
-| 天地图 | 遵守服务条款，显示审图号。服务端 Key 实测没有水印；负责人之前用安卓端 Key 见过影像水印，2026-11-26 复测时安卓端 Key 也没有，推荐哪种随条款一起定 | 待查条款：离线缓存是否允许；服务端 Key 用在手机应用里是否允许 |
+| 天地图 | 遵守服务条款，显示审图号。服务端 Key 实测没有水印；负责人之前用安卓端 Key 见过影像水印，2026-11-26 复测时安卓端 Key 也没有，推荐哪种随条款一起定 | 待查条款：离线缓存是否允许；服务端 Key 用在手机应用里是否允许；**网页端用浏览器端 Key 出底图是否允许、要写哪些字**。2026-12-24 duet 又读了一次：开发者文档的 [JavaScript API 入门](http://lbs.tianditu.gov.cn/api/js4.0/guide.html)写着免费对外开放、用之前要申请应用 Key，[Web 服务概述](http://lbs.tianditu.gov.cn/server/guide.html)写着对个人和企业开发者的调用量设有配额；全国站的[用户服务条款](https://uums.tianditu.gov.cn/provision)和许可申请页从开发环境连不上（读网页的工具和云端浏览器都试了），没有读到。条款没读到之前，网页端不接天地图 |
 | MapTiler、Mapbox、ArcGIS、Azure Maps、谷歌地图平台 | 显示提供方的署名；各家对缓存和离线下载有限制 | 各家条款待核实 |
 
 ## 5. 其他
