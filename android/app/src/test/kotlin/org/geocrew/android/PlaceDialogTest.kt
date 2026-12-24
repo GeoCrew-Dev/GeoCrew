@@ -39,7 +39,8 @@ class PlaceDialogTest {
     @Test
     fun aPartThatStrayedDoesNotMoveTheMap() {
         val parts = List(99) { listOf(108.0 + it * 0.001 to 34.0) } + listOf(listOf(0.0 to 0.0))
-        assertEquals(listOf(108.0, 34.0, 108.094, 34.0), Placed(parts, null).box()?.map { Math.round(it * 1000) / 1000.0 }?.let { (w, s, e, n) -> listOf(if (w < 108.01) 108.0 else w, s, e, n) })
+        // In order: 0, 108.000, 108.001 and on to 108.098; the sixth from either end.
+        assertEquals(listOf(108.0, 34.0, 108.093, 34.0), Placed(parts, null).box()?.map { Math.round(it * 1000) / 1000.0 }?.let { (w, s, e, n) -> listOf(if (w < 108.01) 108.0 else w, s, e, n) })
         assertEquals("108.7500°E 34.0000°N" to "70.5000°W 33.2500°S", placeText(108.75 to 34.0) to placeText(-70.5 to -33.25))
     }
 }

@@ -27,8 +27,8 @@ class HalfDoneTest {
     fun aWordAPhotoAndACoordinateAreEachSomething() {
         assertEquals(FormDraft.Typed(mapOf("描述" to "灰"), was = mapOf("描述" to "")), unsavedIn(opened.copy(texts = opened.texts + ("描述" to "灰")), opened))
         assertEquals(FormDraft.Typed(mapOf("点名" to ""), was = mapOf("点名" to "D008")), unsavedIn(opened.copy(texts = opened.texts + ("点名" to "")), opened), "emptied counts")
-        assertEquals(FormDraft.Typed(latitude = "34.1"), unsavedIn(opened.copy(latitude = "34.1"), opened))
-        assertEquals(FormDraft.Typed(easting = "569290"), unsavedIn(opened.copy(byXY = true, easting = "569290"), opened))
+        assertEquals(FormDraft.Typed(longitude = "108.75", latitude = "34.1"), unsavedIn(opened.copy(latitude = "34.1"), opened))
+        assertEquals(FormDraft.Typed(easting = "569290", northing = "3763915"), unsavedIn(opened.copy(byXY = true, easting = "569290"), opened))
         val photo = JsonObject(mapOf("file" to JsonPrimitive("ab")))
         assertEquals(FormDraft.Typed(files = listOf(photo)), unsavedIn(opened.copy(files = listOf(photo)), opened))
         assertEquals(FormDraft.Typed(files = emptyList(), filesWere = listOf("ab")), unsavedIn(opened, opened.copy(files = listOf(photo))), "one taken away")
