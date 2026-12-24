@@ -66,7 +66,7 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
   )
 }
 
-function whyNot(e) {
+export function whyNot(e) {
   if (e.code === 'too_late') return t('tooLate')
   if (e.code === 'archived') return t('archived')
   if (e.status === 403) return t('notAllowed')
@@ -75,7 +75,7 @@ function whyNot(e) {
   return e.message
 }
 
-const newId = () => {
+export const newId = () => {
   const b = crypto.getRandomValues(new Uint8Array(16))
   b[6] = (b[6] & 15) | 64
   b[8] = (b[8] & 63) | 128
@@ -191,12 +191,7 @@ function Talk({ chat, names, keep, here, attached, onAttached, placing, onPlacin
         <Composer {...{ chat, here, names, reply, editing, attached, onAttached, placing, onPlacing, refName, drafts }} onReply={setReply} onEditing={setEditing}
           onSent={() => { down.current = true; setError('') }} />
       ) : <p class="muted small">{here.kind === 'dm' ? t('cannotSend') : t('cannotSendHere')}</p>}
-      {large && (
-        <div class="large" role="dialog" aria-modal="true" aria-label={large.name || t('photo')} onClick={() => setLarge(null)} onKeyDown={(e) => e.key === 'Escape' && setLarge(null)}>
-          <Large ws={chat.ws} file={large} />
-          <button ref={(b) => b?.focus()}>{t('close')}</button>
-        </div>
-      )}
+      {large && <Large ws={chat.ws} file={large} onClose={() => setLarge(null)} />}
     </>
   )
 }
@@ -227,7 +222,7 @@ const Pin = () => (
   <svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M6 1a3.6 3.6 0 0 0-3.6 3.6C2.4 7.4 6 11 6 11s3.6-3.6 3.6-6.4A3.6 3.6 0 0 0 6 1z" fill="currentColor" /></svg>
 )
 
-const when = (at) => {
+export const when = (at) => {
   const d = new Date(at)
   const today = d.toDateString() === new Date().toDateString()
   return d.toLocaleString(LANG === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit', ...(today ? {} : { month: 'short', day: 'numeric' }) })
@@ -244,7 +239,7 @@ function summary(m) {
 
 const seconds = (f) => Math.max(1, Math.round(f.duration_ms / 1000))
 
-function File({ ws, file, keep, onLarge }) {
+export function File({ ws, file, keep, onLarge }) {
   const kind = kindOf(file)
   if (kind === 'image') return <Picture ws={ws} file={file} onLarge={onLarge} />
   if (kind === 'voice' || kind === 'video') return <Playable ws={ws} file={file} kind={kind} />
@@ -260,9 +255,15 @@ function Picture({ ws, file, onLarge }) {
   )
 }
 
-function Large({ ws, file }) {
+// A picture over the whole page.
+export function Large({ ws, file, onClose }) {
   const { url, error } = useFile(ws, file.sha256, file.type)
-  return url ? <img src={url} alt={file.name || t('photo')} /> : <span>{error ? t('fileNotHere') : t('loading')}</span>
+  return (
+    <div class="large" role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      {url ? <img src={url} alt={file.name || t('photo')} /> : <span>{error ? t('fileNotHere') : t('loading')}</span>}
+      <button ref={(b) => b?.focus()}>{t('close')}</button>
+    </div>
+  )
 }
 
 // Sound and film are read when asked for, not before: a video can be large.
@@ -442,7 +443,7 @@ function Composer({ chat, here, names, reply, onReply, editing, onEditing, attac
   )
 }
 
-function Waiting({ text, onDrop }) {
+export function Waiting({ text, onDrop }) {
   return (
     <div class="waiting">
       <span class="cut">{text}</span>

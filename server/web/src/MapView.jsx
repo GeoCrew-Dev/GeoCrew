@@ -5,6 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { boxOf, join, mainBox } from './bounds.js'
 import { Drawing } from './drawing.js'
 import { drawable, placeOf } from './places.js'
+import { flagAt } from './tasks.js'
 
 // MapLibre's worker comes as a file of its own, served with the page.
 maplibregl.setWorkerUrl(workerUrl)
@@ -15,7 +16,8 @@ export const FRESH_MS = 10000
 // The team's layers on a map: no basemap yet (a map service's key is the team's to bring, ADR 0015). [shown] are the
 // layers, the top one first, with their [styles] and the [rows] to draw by id; [onZoom] hears the whole zoom levels the
 // map comes to. With [onPlace], the next click gives a place instead of picking a row.
-export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace }) {
+// [tasks] are { id, geometry, color, text } to flag; [sketch] is what is being drawn: { points, geometry }.
+export function MapView({ team, version, shown, styles, rows, visible, fresh, until, picks, positions, names, focus, onPick, onZoom, onPlace, tasks, sketch, onTask }) {
   const box = useRef(null)
   const map = useRef(null)
   const drawing = useRef(null)
@@ -24,7 +26,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
   const [ready, setReady] = useState(false)
   // Asked for when they happen: the map outlives the functions it was made with.
   const heard = useRef({})
-  heard.current = { onPick, onZoom, onPlace }
+  heard.current = { onPick, onZoom, onPlace, onTask }
 
   useEffect(() => {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches
@@ -41,6 +43,10 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     box.current.map = m
     m.on('load', () => {
       drawing.current = new Drawing(m)
+      m.addSource('tasks', { type: 'geojson', data: collection([]) })
+      m.addLayer({ id: 'tasks-area', type: 'fill', source: 'tasks', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
+      m.addLayer({ id: 'tasks-line', type: 'line', source: 'tasks', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] } })
+      m.addLayer({ id: 'tasks-corner', type: 'circle', source: 'tasks', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': ['get', 'color'], 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } })
       setReady(true)
     })
     m.on('click', (e) => {
@@ -97,6 +103,37 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     }
   }, [positions, names])
 
+  // Tasks: a flag on each, and its line or area; what is being drawn, with its corners.
+  useEffect(() => {
+    if (!ready) return
+    const shapes = tasks.filter((x) => x.geometry && !/Point$/.test(x.geometry.type)).map((x) => ({ type: 'Feature', properties: { color: x.color }, geometry: x.geometry }))
+    if (sketch) {
+      const properties = { color: MINE }
+      if (sketch.geometry && sketch.geometry.type !== 'Point') shapes.push({ type: 'Feature', properties, geometry: sketch.geometry })
+      else if (sketch.points.length > 1) shapes.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates: sketch.points } })
+      for (const p of sketch.points) shapes.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: p } })
+    }
+    map.current.getSource('tasks').setData(collection(shapes))
+    const flags = tasks.map((x) => {
+      const at = flagAt(x.geometry)
+      if (!at) return null
+      const el = document.createElement('button')
+      el.className = 'flag'
+      el.style.color = x.color
+      el.title = x.text
+      el.setAttribute('aria-label', x.text)
+      el.innerHTML = '<svg viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><path d="M5 27V2" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="cloth" d="M5 2.5h15l-4 5 4 5H5z" fill="currentColor" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/><path d="M5 27V2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>'
+      el.addEventListener('click', (e) => {
+        // While a place is being chosen, a flag is no more than the map under it.
+        if (heard.current.onPlace) return
+        e.stopPropagation()
+        heard.current.onTask(x.id)
+      })
+      return new maplibregl.Marker({ element: el, anchor: 'bottom-left', offset: [-5, 1] }).setLngLat(at).addTo(map.current)
+    })
+    return () => flags.forEach((f) => f?.remove())
+  }, [ready, tasks, sketch])
+
   // A place from a message: marked until the map goes somewhere else.
   useEffect(() => {
     if (!focus?.place) return
@@ -104,6 +141,12 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     pin.getElement().classList.add('pin')
     map.current.easeTo({ center: focus.place, zoom: Math.max(map.current.getZoom(), 14) })
     return () => pin.remove()
+  }, [focus])
+
+  // A task: all of its place.
+  useEffect(() => {
+    const b = focus?.geometry && boxOf(focus.geometry)
+    if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 16 })
   }, [focus])
 
   // Rows chosen in the table: shown on the map, all of them.
@@ -121,6 +164,10 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
 
   return <div ref={box} class="map" />
 }
+
+// The colour of what is mine to do, and of what is being drawn.
+export const MINE = '#7b1fa2'
+const collection = (features) => ({ type: 'FeatureCollection', features })
 
 // The margin kept around what the map goes to: with a fixed one, a map as small as a phone's has no room left inside it,
 // and MapLibre then does not move at all.

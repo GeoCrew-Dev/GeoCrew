@@ -6,8 +6,9 @@ import { layers } from './layers.mjs'
 import { people } from './people.mjs'
 import { photos } from './photos.mjs'
 import { projected } from './projected.mjs'
+import { tasks } from './tasks.mjs'
 
-const PARTS = [people, layers, projected, photos, chat]
+const PARTS = [people, layers, projected, photos, chat, tasks]
 
 // The field's clock, whatever the computer's: eight hours ahead of UTC.
 const ZONE = 8 * 3600e3

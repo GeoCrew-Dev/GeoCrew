@@ -7,14 +7,17 @@ import { follow, members, pull } from './data.js'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
-import { FRESH_MS, MapView } from './MapView.jsx'
-import { crsName, drawable, offEarth } from './places.js'
+import { FRESH_MS, MapView, MINE } from './MapView.jsx'
+import { crsName, drawable, offEarth, placeOf } from './places.js'
 import { among, cellText, daysOf, filtering } from './rows.js'
 import { dropFiles } from './files.js'
 import { styleOf } from './style.js'
 import { Table } from './Table.jsx'
 import { countOf, emptyTeam, layersOf, madeOf, rowsOf, stampOf } from './team.js'
+import { groupOf, isLate, sketched } from './tasks.js'
+import { Tasks } from './Tasks.jsx'
 import { useChat } from './useChat.js'
+import { useTasks } from './useTasks.js'
 
 // The console (ADR 0020 stage 2): the team's layers on a map, each layer's table, who is online and where teammates
 // are, and the team's chat, kept up to date over the realtime channel.
@@ -43,7 +46,17 @@ export function Console({ session, onSignedOut }) {
   const [workspace, setWorkspace] = useState(null)
   const [note, setNote] = useState('')
   const chat = useChat(ws, session.member)
-  const [talking, setTalking] = useState(false)
+  const tasks = useTasks(ws)
+  // What is open beside the map: 'chat', 'tasks' or nothing.
+  const [side, setSide] = useState(null)
+  const [task, setTask] = useState(null)
+  const [giving, setGiving] = useState(null)
+  // The realtime channel outlives the functions it was opened with.
+  const live = useRef(null)
+  live.current = (m) => {
+    chat.live(m)
+    tasks.live(m)
+  }
   const [channel, setChannel] = useState(null)
   const [placing, setPlacing] = useState(false)
   const [attached, setAttached] = useState(null)
@@ -89,7 +102,7 @@ export function Console({ session, onSignedOut }) {
     members(ws).then(setNames).catch(() => {})
     update(false)
     const stop = follow(ws, (m) => {
-      chat.live(m)
+      live.current(m)
       switch (m.type) {
         case 'hello':
           setOnline(m.online || [])
@@ -179,7 +192,7 @@ export function Console({ session, onSignedOut }) {
     return first ? `${l.name} · ${first}` : l.name
   }
   const goToRef = (ref) => {
-    if (innerWidth <= 720) setTalking(false)
+    if (innerWidth <= 720) setSide(null)
     if (ref.kind === 'place') return setFocus({ place: [ref.lon, ref.lat] })
     if (!rows[ref.row] || rows[ref.row].deleted) return setNote(t('refNotHere'))
     setNote('')
@@ -189,14 +202,33 @@ export function Console({ session, onSignedOut }) {
     setFocus({ rows: [ref.row], card: true })
   }
 
+  const drawing = giving?.step === 'place'
+  // Tasks still to be done are flagged: mine, others', and those past due; and the one that is open, whatever became of it.
+  const flags = useMemo(
+    () => Object.values(tasks.byId).filter((x) => groupOf(x, session.member) !== 'over' || (side === 'tasks' && x.id === task)).map((x) => ({
+      id: x.id, geometry: x.geometry, text: x.text, color: isLate(x) ? '#c5221f' : groupOf(x, session.member) === 'mine' ? MINE : '#5f6368',
+    })),
+    [tasks.byId, side, task],
+  )
+  const sketch = useMemo(() => (giving?.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [giving?.points, giving?.kind])
+  const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
+  const showTask = (x, asked) => {
+    if (x.geometry) setFocus({ geometry: x.geometry })
+    if (asked && innerWidth <= 720) setSide(null)
+  }
+
   return (
-    <div class={`console${talking ? ' talking' : ''}${placing ? ' placing' : ''}`}>
+    <div class={`console${side ? ' talking' : ''}${placing || drawing ? ' placing' : ''}`}>
       <header>
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {note && <span class="warn">{note}</span>}
+        {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
+            {t('tasks')}
+            {unseen > 0 && <span class="badge" aria-label={t('newTasks', { n: unseen })}>{badge(unseen)}</span>}
+          </button>}
         {chat.on && (
-          <button class="open-chat" aria-expanded={talking} onClick={() => setTalking(!talking)}>
+          <button class="open-chat" aria-expanded={side === 'chat'} onClick={() => setSide(side === 'chat' ? null : 'chat')}>
             {t('chat')}
             {chat.unread > 0 && <span class="badge" aria-label={t('unread', { n: chat.unread })}>{badge(chat.unread)}</span>}
           </button>
@@ -272,8 +304,16 @@ export function Console({ session, onSignedOut }) {
         onZoom={setZoom}
         onPlace={placing ? (at) => {
           setPlacing(false)
-          setAttached({ kind: 'place', lon: Number(at.lng.toFixed(6)), lat: Number(at.lat.toFixed(6)) })
-        } : null}
+          const [lon, lat] = rounded(at)
+          setAttached({ kind: 'place', lon, lat })
+        } : drawing ? (at) => setGiving((g) => ({ ...g, points: g.kind === 'Point' ? [rounded(at)] : [...g.points, rounded(at)] })) : null}
+        tasks={flags}
+        sketch={sketch}
+        onTask={(id) => {
+          setGiving(null)
+          setTask(id)
+          setSide('tasks')
+        }}
       />
       {cardRow && layers[cardRow.layer] && (
         <div class="card">
@@ -281,9 +321,15 @@ export function Console({ session, onSignedOut }) {
             <strong>{layers[cardRow.layer].name}</strong>
             {chat.on && <button class="link" onClick={() => {
               setAttached({ kind: 'feature', layer: cardRow.layer, row: cardRow.id })
-              setTalking(true)
+              setSide('chat')
               if (innerWidth <= 720) setCard(null)
             }}>{t('sendToChat')}</button>}
+            {tasks.on && tasks.mayGive && <button class="link" onClick={() => {
+              const l = layers[cardRow.layer]
+              setGiving({ step: 'what', kind: 'Point', points: [], geometry: drawable(l) ? placeOf(l, cardRow) : null, ref: { kind: 'feature', layer: cardRow.layer, row: cardRow.id }, text: '', who: [], due: '' })
+              setSide('tasks')
+              if (innerWidth <= 720) setCard(null)
+            }}>{t('giveTask')}</button>}
             <button class="link" onClick={() => setCard(null)}>{t('close')}</button>
           </div>
           <dl>
@@ -321,7 +367,7 @@ export function Console({ session, onSignedOut }) {
           onClose={() => setTable(null)}
         />
       )}
-      {talking && chat.on && (
+      {side === 'chat' && chat.on && (
         <Chat
           chat={chat}
           names={names}
@@ -335,11 +381,33 @@ export function Console({ session, onSignedOut }) {
           channel={channel}
           onChannel={setChannel}
           onClose={() => {
-            setTalking(false)
+            setSide(null)
             setPlacing(false)
+          }}
+        />
+      )}
+      {side === 'tasks' && tasks.on && (
+        <Tasks
+          ws={ws}
+          me={session.member}
+          names={names}
+          tasks={tasks}
+          chosen={task}
+          onChosen={setTask}
+          giving={giving}
+          onGiving={setGiving}
+          onShow={showTask}
+          keep={chat.keep}
+          refName={refName}
+          onClose={() => {
+            setSide(null)
+            setGiving(null)
           }}
         />
       )}
     </div>
   )
 }
+
+// A place clicked on the map, to about ten centimetres.
+const rounded = (at) => [Number(at.lng.toFixed(6)), Number(at.lat.toFixed(6))]

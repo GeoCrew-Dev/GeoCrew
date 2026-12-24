@@ -24,6 +24,8 @@ function problem(resp, data) {
   const e = new Error((data && data.message) || resp.statusText)
   e.status = resp.status
   e.code = data && data.error
+  // Some answers say more, such as what a thing is like now.
+  e.data = data
   return e
 }
 

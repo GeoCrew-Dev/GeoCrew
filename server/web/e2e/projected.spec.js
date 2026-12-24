@@ -3,6 +3,8 @@ import { expect, expectColour, look, settle, signIn, test } from './walk.mjs'
 
 test('projected layers are drawn in place, and what cannot be drawn says why', async ({ page, team, words, shot }) => {
   await signIn(page, team.people.li)
+  // The flags of tasks stand over what is looked at here.
+  await page.addStyleTag({ content: '.flag { display: none }' })
   const layer = (name) => page.locator('.layers li', { hasText: name })
   await expect(layer('采样点')).toContainText(words('rows', { n: 7 }))
   // The others off, so that nothing lies over them.

@@ -4,7 +4,7 @@
 
 Look at the team's data in a browser on a computer: a leader who stays behind sees what everyone has collected and where they are. Only team projects have it. How to sign in is in chapter 9, under "Looking at team data on a computer".
 
-The web page shows the data and has the chat, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
+The web page shows the data, has the chat and gives out tasks, but cannot change data yet. Photos and conflicts still have to be looked at on the phone.
 
 ## Map and layers
 
@@ -67,6 +67,18 @@ Click **Filter** on the left:
 The map and the tables follow together, and a layer then says "3 of 64". **Show all** ends it. Unticking a layer on the map closes its table as well.
 
 **Collected at** is the earliest time any of the row's fields was filled in; if every field has been changed since, it is the time of a change. Days are those of your computer's time zone.
+
+## Tasks
+
+Click **Tasks** at the top right. The red number is what was given to you and you have not seen. What tasks are and who can give them is in chapter 9, "Tasks".
+
+On the map, purple flags are for you to do, grey ones are for others, and red ones are past their due time; click a flag to open it. Tasks that are done or cancelled have no flag until you open them from the list.
+
+- **Give one**: click **Give a task**, choose **Point**, **Line** or **Area**, click it out on the map (**Undo last point** takes one back), then **Next**. Write what to do, tick who should do it, fill in a due time if there is one, and click **Send**.
+- **Send someone to a feature**: click it on the map, then **Give a task**.
+- **See how it goes**: open a task to see for each person **Not seen yet**, **Seen**, **On it** or **Done**, with what they wrote and photographed when they were done. It updates by itself.
+- **Change or cancel**: open it and click **Change task** or **Cancel task**; a cancelled one can be brought back with **Bring back**. For another place, cancel it and give a new one.
+- **One of yours**: click **On it**, and **Done** when it is, with a word or photos if you like; **Not done yet** takes it back.
 
 ## Chat
 
