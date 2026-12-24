@@ -156,13 +156,13 @@ abstract class Walk {
     fun tap(text: String, beside: String? = null, nth: Int? = null) {
         val (node, scrolled) = reached(text, beside, nth)
         steps += "tap $text" + (beside?.let { " beside $it" } ?: "") + node.fetchSemanticsNode().boundsInWindow.let { " (%.0f,%.0f)".format(it.center.x, it.center.y) }
-        val before = if (scrolled) tree() else null
+        val before = if (scrolled) said() else null
         node.performClick()
         settle()
         // A tap on a list just scrolled may only stop it, as on a phone, where the user taps again: so when nothing came of it.
         if (before == null) return
         repeat(10) {
-            if (tree() != before) return
+            if (said() != before) return
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(30)
         }
@@ -290,6 +290,7 @@ abstract class Walk {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (true) {
             compose.waitForIdle()
+            inFrontAgain()
             if (met()) return
             if (System.nanoTime() > end) throw AssertionError("waited $seconds s for $what; the screen has:\n${tree()}")
             // The app's own clock (its delays, its animations) goes only as the test moves it.
@@ -365,6 +366,19 @@ abstract class Walk {
     private fun nodes(matcher: SemanticsMatcher, unmerged: Boolean = false): List<SemanticsNode> =
         compose.onAllNodes(matcher, unmerged).fetchSemanticsNodes(atLeastOneRootRequired = false)
 
+    // The emulator's own "System UI isn't responding" lies over the app now and then, on a slow computer: it is told to wait.
+    // A window of the app's that has just opened or closed takes a moment too.
+    private fun inFrontAgain() {
+        if (scenario == null || nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
+        val end = System.nanoTime() + 2_000_000_000L
+        while (System.nanoTime() < end) {
+            compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(50)
+            if (nodes(SemanticsMatcher("in front", ::inFront)).isNotEmpty()) return
+        }
+        steps += "in front of the app: ${Phone.focus()}" + if (Phone.keepWaiting()) ", told to wait" else ""
+    }
+
     // The page, or the dialog or menu over it: the one that has the phone's attention.
     private fun inFront(node: SemanticsNode): Boolean = (node.root as? ViewRootForTest)?.view?.hasWindowFocus() == true
 
@@ -383,6 +397,7 @@ abstract class Walk {
         val node = found!!
         val first = node.fetchSemanticsNode().positionOnScreen
         runCatching { node.performScrollTo() }
+        bringIn(node)
         // Three looks in a row at the same place: a page about to scroll stands still for the first.
         fun still() {
             var at = node.fetchSemanticsNode().positionOnScreen
@@ -420,6 +435,31 @@ abstract class Walk {
         }
         under()?.let { throw AssertionError("\"$text\" lies under the keyboard ($it): a user cannot tap it (hideKeyboard() if they would put it down first)") }
         return node to scrolled
+    }
+
+    // performScrollTo asks for one scroll, from where the node is just then: not enough where rows are still on their way
+    // to their places, as in a list one of whose rows has just unfolded. Scrolled again until all of it that fits is in.
+    private fun bringIn(node: SemanticsNodeInteraction) {
+        repeat(8) {
+            val n = node.fetchSemanticsNode()
+            val at = n.positionInWindow
+            var moved = false
+            for (list in generateSequence(n.parent) { it.parent }.filter { SemanticsActions.ScrollBy in it.config }) {
+                val room = list.boundsInWindow
+                if (room.isEmpty) continue
+                fun by(from: Float, size: Int, low: Float, high: Float) = if (from < low) from - low else if (from + size > high) minOf(from + size - high, from - low) else 0f
+                val dx = if (SemanticsProperties.HorizontalScrollAxisRange in list.config) by(at.x, n.size.width, room.left, room.right) else 0f
+                val dy = if (SemanticsProperties.VerticalScrollAxisRange in list.config) by(at.y, n.size.height, room.top, room.bottom) else 0f
+                if (abs(dx) <= 1 && abs(dy) <= 1) continue
+                onActivity { list.config[SemanticsActions.ScrollBy].action?.invoke(dx, dy) }
+                moved = true
+                break
+            }
+            settle()
+            compose.mainClock.advanceTimeBy(300)
+            settle()
+            if (!moved || node.fetchSemanticsNode().positionInWindow == at) return
+        }
     }
 
     // What can be tapped that is drawn over the middle of [node], and is no part of it.
@@ -510,6 +550,12 @@ abstract class Walk {
         onActivity { view.removeOnDidBecomeIdleListener(listener) }
     }
 
+    // All the words of all the windows, and what is ticked: other after a tap that did something, whatever still moves.
+    private fun said(): List<String> = nodes(SemanticsMatcher("anything") { true }).map { n ->
+        "${n.root.hashCode()} ${n.config.getOrNull(SemanticsProperties.Text)} ${n.config.getOrNull(SemanticsProperties.ContentDescription)} " +
+            "${n.config.getOrNull(SemanticsProperties.Selected)} ${n.config.getOrNull(SemanticsProperties.ToggleableState)}"
+    }
+
     // What is on the screen, for the log of a walk that failed: each window's words with where they are, * those that can
     // be tapped, the window in front first.
     private fun tree(): String = runCatching {
@@ -557,7 +603,7 @@ abstract class Walk {
 
         override fun failed(e: Throwable, description: Description) {
             runCatching { picture("FAILED") }
-            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\n${tree()}".encodeToByteArray()) }
+            runCatching { Phone.write("$FOLDER/${look.folder}/$folder/FAILED.txt", "$e\n\nwhat it did:\n${steps.takeLast(12).joinToString("\n") { "  $it" }}\n\nthe phone's own focus: ${Phone.focus()}\n\n${tree()}".encodeToByteArray()) }
         }
 
         override fun finished(description: Description) {
