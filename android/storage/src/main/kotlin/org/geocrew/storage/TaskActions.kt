@@ -64,6 +64,7 @@ class TaskActions(
     private val transport: (server: String, pin: String?) -> Transport = { server, pin -> HttpTransport(server, pin) },
 ) {
     private val accounts = SyncAccounts(accountsDir)
+    private val kept = TeamFile(workspace, accounts, accountsDir, ".tasks.json", "tasks.json")
 
     // The projects whose waiting reports are being sent: one pass over them at a time.
     private val flushing = ConcurrentHashMap.newKeySet<String>()
@@ -269,35 +270,22 @@ class TaskActions(
     /** What waits to go, and the versions of tasks the user was told of. */
     private data class Outbox(val reports: List<Waiting>, val told: Map<String, Long>)
 
-    // Kept by the project's id with its sign-in, not in the project, which people copy and share. An online project's
-    // stands in its folder, sealed with it when it is closed (ADR 0018); one whose member may keep nothing of some layer
-    // (keep_rows none) has it only while it is open ([putAway]).
-    private fun bookFile(c: Context) = if (c.online && keepsSome(c.project)) File(c.folder, FOLDED) else looseBook(c.project)
-
-    private fun looseBook(project: String) = File(accountsDir, safe(project) + ".tasks.json")
-
-    private fun keepsSome(project: String) = accounts.teamOf(project)?.access?.let { it.leastKept > Level.NONE } == true
-
-    private fun outboxFile(project: String) = File(accountsDir, safe(project) + ".reports.json")
+    private fun outboxFile(project: String) = File(accountsDir, kept.safe(project) + ".reports.json")
 
     private fun book(c: Context): TaskBook {
-        val o = read(bookFile(c)) ?: return TaskBook()
+        val o = kept.read(c.project, c.folder, c.online) ?: return TaskBook()
         return TaskBook(o.long("seq") ?: 0, (o["tasks"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { t -> t.text("id")?.let { it to t } }.toMap())
     }
 
-    private fun putBook(c: Context, book: TaskBook) {
-        val file = bookFile(c)
-        write(file, buildJsonObject { put("seq", book.seq); put("tasks", JsonArray(book.tasks.values.toList())) })
-        // The project moved in or out of the online ones: what was kept the other way is not left lying there.
-        for (other in listOf(looseBook(c.project), File(c.folder, FOLDED))) if (other != file) other.delete()
-    }
+    private fun putBook(c: Context, book: TaskBook) =
+        kept.write(c.project, c.folder, c.online, buildJsonObject { put("seq", book.seq); put("tasks", JsonArray(book.tasks.values.toList())) })
 
     private fun reports(project: String) = outbox(project).reports
 
     private fun putReports(project: String, reports: List<Waiting>) = putOutbox(project, outbox(project).copy(reports = reports))
 
     private fun outbox(project: String): Outbox {
-        val o = read(outboxFile(project)) ?: return Outbox(emptyList(), emptyMap())
+        val o = kept.read(outboxFile(project)) ?: return Outbox(emptyList(), emptyMap())
         return Outbox(
             (o["reports"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { r ->
                 Waiting(
@@ -312,7 +300,7 @@ class TaskActions(
         )
     }
 
-    private fun putOutbox(project: String, out: Outbox) = write(
+    private fun putOutbox(project: String, out: Outbox) = kept.write(
         outboxFile(project),
         buildJsonObject {
             putJsonArray("reports") {
@@ -331,27 +319,14 @@ class TaskActions(
         },
     )
 
-    private fun read(f: File): JsonObject? = f.takeIf { it.isFile }?.let { runCatching { Json.parseToJsonElement(it.readText()) as? JsonObject }.getOrNull() }
-
-    // Written under another name first: one cut short never stands for what the phone kept.
-    private fun write(f: File, o: JsonObject) {
-        f.parentFile?.mkdirs()
-        val part = File(f.path + ".part")
-        part.writeText(o.toString())
-        check(part.renameTo(f) || (f.delete() && part.renameTo(f))) { "cannot keep the tasks" }
-    }
-
     /** Everything of [project]'s tasks on this phone deleted: for a team the phone is no longer in. */
     fun forget(project: String) {
-        looseBook(project).delete()
+        kept.delete(project)
         outboxFile(project).delete()
-        workspace.current?.takeIf { it.id == project }?.let { File(it.folder, FOLDED).delete() }
     }
 
     /** Online [project] is closed: the tasks not sealed with it go; reports still to send stay (as the chat's messages do). */
-    fun putAway(project: String) {
-        looseBook(project).delete()
-    }
+    fun putAway(project: String) = kept.putAway(project)
 
     // ---- what the screens and the assistant are told ----
 
@@ -424,8 +399,6 @@ class TaskActions(
 
     private fun reach(account: SyncAccount): Transport = AsideTransport(transport(account.server, account.pin), lock)
 
-    private fun safe(project: String) = project.replace(Regex("[^A-Za-z0-9_-]"), "_")
-
     private inner class TaskAction(id: String, name: String, description: String, risk: Risk, params: JsonObject, private val body: suspend (JsonObject, Context) -> ActionResult) : Action {
         override val spec = ActionSpec(id, name, description, params, risk, Stability.PREVIEW)
 
@@ -479,9 +452,6 @@ class TaskActions(
         const val OLD_SERVER = "old_server"
 
         private const val ASSIGN = "assign_tasks"
-
-        // The tasks in an online project's folder.
-        private const val FOLDED = "tasks.json"
 
         private fun obj(required: String, props: String) =
             Json.parseToJsonElement("""{"type": "object", "additionalProperties": false, "required": [$required], "properties": {$props}}""").jsonObject
