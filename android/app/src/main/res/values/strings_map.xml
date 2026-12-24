@@ -494,4 +494,8 @@
     <string name="walk_poor">Position off by up to %1$d m: not judging whether you strayed</string>
     <string name="walk_no_buzz">GeoCrew’s notifications are off: no buzz when you stray. Tap to turn them on</string>
     <string name="contours_working">Drawing contours</string>
+    <string name="contours_slow">This raster of heights is big, so this is slow. On the Layers page, tap its ⋮ and choose “%1$s” to speed it up</string>
+    <string name="sky_off_grid">An azimuth measured on the map\'s grid</string>
+    <string name="sky_to_compass_less">To walk it by the compass: take off %1$s.</string>
+    <string name="sky_to_compass_more">To walk it by the compass: add %1$s.</string>
 </resources>

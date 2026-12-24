@@ -243,6 +243,11 @@ private fun Norths(longitude: Double, latitude: Double, time: Long, wide: Int, o
     Text(if (level(declination)) stringResource(R.string.sky_to_true_same) else stringResource(if (declination < 0) R.string.sky_to_true_less else R.string.sky_to_true_more, angleText(declination)))
     val both = declination - convergence
     Text(if (level(both)) stringResource(R.string.sky_to_grid_same) else stringResource(if (both < 0) R.string.sky_to_grid_less else R.string.sky_to_grid_more, angleText(both)))
+    // The other way about, which is as often wanted: a line planned on the map is walked by the compass.
+    if (!level(both)) {
+        Text(stringResource(R.string.sky_off_grid), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(if (both < 0) R.string.sky_to_compass_more else R.string.sky_to_compass_less, angleText(both)))
+    }
     Text(stringResource(R.string.sky_already), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (time >= Magnetism.until.toEpochMilli()) Text(stringResource(R.string.sky_model_old), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }

@@ -202,7 +202,7 @@ In the **Menu**, tap **Location** → **Sun and declination**. At the top, choos
 - **Where the sun is**: its direction and height now. Drag the slider for another time, to see which slope is in the shade at three in the afternoon, say. Without a compass, facing the sun tells you where north is.
 - **Magnetic declination**: how far a compass' north is from true north, east positive, west negative.
 - **Grid convergence**: how far the upright lines of a map's grid are from true north. Pick the 3° or the 6° zone, whichever your map uses.
-- **An azimuth read off a compass**: what to add or take off for the true azimuth, and to plot it on the map's grid. Leave it as it is if your compass is already set for declination.
+- **An azimuth read off a compass**: what to add or take off for the true azimuth, and to plot it on the map's grid. The other way about, an azimuth measured on the map and walked by the compass, is written below it. Leave it as it is if your compass is already set for declination.
 
 The declination is from the World Magnetic Model WMM2025, good until the end of 2029. It knows nothing of iron, magnetite and power lines near you. The whole app uses the same one: measured azimuths, attitudes and photo directions are turned to true north by it.
 
@@ -500,7 +500,9 @@ When the project has a DEM, tap **Map** → **Contours** in the **Menu**: contou
 
 - How far apart they are goes by the zoom and is written above the map; they are wider in steep country and closer on flat ground. Every fifth is thicker, with its height.
 - They are drawn again once the map comes to rest; the old ones stay until the new ones are ready.
-- With several DEMs, the top one shown at that place is used.
+- With several DEMs, the top one shown at that place is used; a picture in shades of grey comes after any DEM.
+- With a big DEM this takes from a few seconds to a quarter of a minute, and the panel says so. **Make it faster zoomed out** on the **Layers** page speeds it up for good.
+- Zoomed in closer than the DEM's own cells, the small bends in the lines are worked out, not real ground.
 - To keep contours as a layer or export them, use the contour tool under **Analysis** → **Elevation** (see the analysis tools).
 
 ## Common situations

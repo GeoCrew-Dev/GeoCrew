@@ -29,7 +29,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.addJsonObject
@@ -62,12 +67,17 @@ internal class MapContours {
     /** Whether they are being worked out now. */
     var working by mutableStateOf(false)
 
+    /** Whether they are being worked out from a big raster without a pyramid, which takes long. */
+    var slow by mutableStateOf(false)
+
     class Drawn(val raster: String, val interval: Double, val any: Boolean)
 }
 
 /** The raster of heights contours are drawn from: of those that reach into [view] (west, south, east, north), the top one shown, else the top one hidden. */
 internal fun heightsIn(rasters: List<RasterInfo>, view: List<Double>): RasterInfo? = rasters
     .filter { r -> !r.missing && heights(r.info) && r.extent?.let { (w, s, e, n) -> w < view[2] && e > view[0] && s < view[3] && n > view[1] } == true }
+    // A picture in shades of grey has one band too, and is not to be taken for the ground while there is a raster of heights.
+    .sortedBy { r -> ((r.info["bands"] as? JsonArray)?.singleOrNull() as? JsonObject)?.get("type") == JsonPrimitive("Byte") }
     .let { all -> all.firstOrNull { it.visible } ?: all.firstOrNull() }
 
 /**
@@ -89,6 +99,9 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
         }
         coroutineScope {
             var job: Job? = null
+            // One at a time: GDAL cannot be stopped in the middle of a step, and several of them reading one big file would
+            // hold up the whole phone. Those given up meanwhile never begin.
+            val turn = Mutex()
             fun draw() {
                 job?.cancel()
                 job = launch {
@@ -96,8 +109,9 @@ internal fun ContoursOfView(mapView: MapView, styleLoads: Int, state: MapContour
                     val bounds = map.projection.visibleRegion.latLngBounds
                     val view = listOf(bounds.longitudeWest, bounds.latitudeSouth, bounds.longitudeEast, bounds.latitudeNorth)
                     val raster = heightsIn(rasters, view)
+                    state.slow = raster?.pyramid != null
                     state.working = raster != null
-                    val made = raster?.let { contours(it, view, map.cameraPosition.zoom, context.cacheDir) }
+                    val made = raster?.let { turn.withLock { contours(it, view, map.cameraPosition.zoom, context.cacheDir) } }
                     val lines = made?.let { withContext(Dispatchers.Default) { contoursGeoJson(it) } } ?: EMPTY
                     map.style?.getSourceAs<GeoJsonSource>(CONTOURS)?.setGeoJson(lines)
                     state.working = false
@@ -206,6 +220,9 @@ internal fun ContoursPanel(state: MapContours, modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.titleSmall,
                     )
                     if (drawn != null) Text(drawn.raster, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    // What is new on the screen stays empty until they are ready: it is not flat there.
+                    if (drawn != null && state.working) Text(stringResource(R.string.contours_working), style = MaterialTheme.typography.bodySmall)
+                    if (state.working && state.slow) Text(stringResource(R.string.contours_slow, stringResource(R.string.pyramid_item)), style = MaterialTheme.typography.bodySmall)
                 }
             },
             buttons = {},

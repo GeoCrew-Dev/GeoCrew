@@ -467,4 +467,8 @@
     <string name="walk_poor">位置误差 %1$d 米，先不判断走偏没有</string>
     <string name="walk_no_buzz">同勘的通知关着，走偏了不会振动。点这里打开</string>
     <string name="contours_working">正在画等高线</string>
+    <string name="contours_slow">这张高程很大，画得慢。到「图层」页点它的 ⋮，选「%1$s」，以后就快了</string>
+    <string name="sky_off_grid">方格图上量的方位角</string>
+    <string name="sky_to_compass_less">拿罗盘去走：减 %1$s。</string>
+    <string name="sky_to_compass_more">拿罗盘去走：加 %1$s。</string>
 </resources>
