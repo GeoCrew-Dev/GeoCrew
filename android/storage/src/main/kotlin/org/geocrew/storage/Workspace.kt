@@ -94,6 +94,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
     }.toMap()
 
+    /** Whether layer [layer] fits in this phone's memory whole. */
+    internal fun readable(project: Project, layer: String): Boolean = project.size(layer).memory <= room
+
     /** The id project [name] was given when made, which stays when it is renamed or moved; null when there is no such project, or it cannot be read. */
     fun projectId(name: String): String? = current?.takeIf { it.name == name }?.id ?: projects.idOf(name)
 

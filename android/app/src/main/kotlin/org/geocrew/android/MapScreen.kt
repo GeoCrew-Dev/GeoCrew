@@ -688,7 +688,12 @@ fun MapScreen(
         onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )
-    AiSheets(graph, open, onRan = { edits.show(it) })
+    AiSheets(graph, open, onRan = { edits.show(it) }, onFeature = { layer, fid ->
+        scope.launch {
+            fit(mapView.awaitMap(), JsonArray(listOfNotNull(featureOf(data.collections[layer], fid))), density)
+            form.selected = layer to fid
+        }
+    }, onTable = ::openCircled)
     ExportSheets(graph, project, data, open, near = shown.center?.let { it.longitude to it.latitude }, onExport = { format, inView, drawing -> export(format, inView, drawing) })
     data.failure?.let { message -> MessageDialog(message) { data.failure = null } }
     team.gone?.let { message -> MessageDialog(message, onBack) }

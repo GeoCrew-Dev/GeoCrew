@@ -37,13 +37,18 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.ai.LayerTold
+import org.geocrew.core.ai.LayersTold
 import org.geocrew.core.ai.ModelClient
 import org.geocrew.core.ai.ModelConfig
 import org.geocrew.core.ai.ModelError
@@ -53,7 +58,9 @@ import org.geocrew.core.ai.Plan
 import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
 import org.geocrew.core.files.manual.Help
+import org.geocrew.storage.QuestionAction
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.Workspace
 
 /**
  * The model service the user brings (ADR 0011): its address, the model and
@@ -104,7 +111,10 @@ class AiSettings(context: Context) {
 
     private fun month(): String = java.time.YearMonth.now().toString()
 
-    /** The user agreed to their words going to [service]: a host, or the team's by its host. */
+    /** What agreeing to the user's own service is kept as: with what goes there, so that they are asked again when that grows. */
+    val agreement: String get() = "$host|names+fields"
+
+    /** The user agreed to their words going to [service]: the user's own ([agreement]), or the team's. */
     fun agree(service: String) {
         agreedHost = service
         prefs.edit().putString(AGREED, agreedHost).apply()
@@ -160,12 +170,14 @@ fun AiModelDialog(settings: AiSettings, onDismiss: () -> Unit) {
  * by the model. [onRan] lets the map show what changed.
  */
 @Composable
-fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, onDismiss: () -> Unit) {
+fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit, onDismiss: () -> Unit) {
     val settings = graph.ai
     var said by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<Plan?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
+    // What was asked of the project's data, answered here (ADR 0028).
+    var answers by remember { mutableStateOf<List<Answered>>(emptyList()) }
     var failure by remember { mutableStateOf<String?>(null) }
     // Where words would go, to be agreed to first: the service's host, and whether it is the team's.
     var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -180,6 +192,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     val noModel = stringResource(R.string.ai_no_model)
     val quotaUsedUp = stringResource(R.string.ai_quota_used_up)
     val teamOff = stringResource(R.string.ai_team_off)
+    val noPosition = stringResource(R.string.ai_no_position)
     val context = LocalContext.current
     // A step as the user reads it: the action's name in their language where the app has one, else its own.
     fun label(s: Step): String = ACTION_LABELS[s.action]?.let(context::getString) ?: s.name
@@ -197,6 +210,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         failure = null
         result = null
         plan = null
+        answers = emptyList()
         // A few short commands need no model: no signal, no service, nothing sent (ADR 0011).
         OfflineCommands.match(said, graph.registry.specs())?.let {
             plan = it
@@ -212,21 +226,22 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
         }
         // Words go to a service only once the user agreed to that one (ADR 0011: data may leave the country),
         // and, through the team, agreed again each time the leader starts keeping them (protocol v1 13.3).
-        val agreed = if (t != null) t.agreedBy(settings.agreedHost) else settings.agreedHost == settings.host
+        val agreed = if (t != null) t.agreedBy(settings.agreedHost) else settings.agreedHost == settings.agreement
         if (!agreed) {
             busy = false
             notice = (t?.host ?: settings.host) to (t != null)
             return@launch
         }
         var kept = false
+        val found = ArrayList<Answered>()
+        var lost = false
         val asked = withContext(Dispatchers.IO) {
             runCatching {
                 // Where the user is: the open project and its layers, so the model names them as they are.
                 val about = (graph.invoke(org.geocrew.storage.Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject
                 val where = buildString {
                     about?.get("name")?.let { append("Open project: ").append((it as? JsonPrimitive)?.contentOrNull).append('\n') }
-                    val layers = (about?.get("layers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
-                    if (layers.isNotEmpty()) append("Layers: ").append(layers.joinToString(", "))
+                    append(LayersTold.of(runBlocking { layersTold(graph, about) }))
                 }
                 // The team's service through its server, whose model and key the server fills in; else the user's own.
                 val client = if (t != null) {
@@ -237,7 +252,20 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                     ModelClient(own!!)
                 }
                 // Sums, units and dates are worked out on the phone at once, for the model to go on with.
-                val planner = Planner(client, look = { action, params -> runBlocking { lookedUp(graph.invokeAs(Caller.AI, action, params)) } })
+                val planner = Planner(
+                    client,
+                    look = { action, params -> runBlocking { lookedUp(graph.invokeAs(Caller.AI, action, params)) } },
+                    ask = { action, params ->
+                        // Where the phone is takes a while to find out: not with everything else waiting for this action.
+                        val here = if (params["near_me"] == JsonPrimitive(true)) runBlocking { currentFix(context) } else null
+                        val with = if (here == null) params else JsonObject(params - "near_me" + ("near" to buildJsonArray { add(here.longitude); add(here.latitude) }))
+                        when (val o = runBlocking { graph.invokeAs(Caller.AI, action, with) }) {
+                            is Outcome.Done -> null.also { found += Answered(params, o.output as? JsonObject ?: JsonObject(emptyMap())) }
+                            is Outcome.Failed -> if (o.code == QuestionAction.NO_POSITION) null.also { lost = true } else o.message
+                            else -> lookedUp(o)
+                        }
+                    },
+                )
                 planner.plan(said.trim(), graph.registry.specs(), where).also {
                     // The team's use is counted by its server; the user's own here.
                     if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
@@ -245,6 +273,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             }
         }
         busy = false
+        answers = found.distinct()
+        if (lost) failure = noPosition
         // Kept by a record this sheet did not know of: look again, and say so.
         if (t != null && kept && t.logDays == null) {
             val now = withContext(Dispatchers.IO) { runCatching { teamService(graph) }.getOrNull() }
@@ -298,7 +328,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
             },
             confirmButton = {
                 TextButton(onClick = {
-                    settings.agree(team?.takeIf { viaTeam }?.agreement() ?: host)
+                    settings.agree(team?.takeIf { viaTeam }?.agreement() ?: settings.agreement)
                     notice = null
                     ask()
                 }) { Text(stringResource(R.string.ai_agree)) }
@@ -337,6 +367,7 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.padding(end = 12.dp)) }
+                for (a in answers) AnswerCard(a, onFeature, onTable)
                 when (val p = plan) {
                     is Plan.Do -> Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -350,7 +381,8 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
                             }
                         }
                     }
-                    is Plan.Say -> Text(p.text)
+                    is Plan.Say -> if (p.text.isNotBlank()) Text(p.text)
+                    is Plan.Shown -> p.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     is Plan.Unclear -> Text(unclear, color = MaterialTheme.colorScheme.error)
                     null -> {}
                 }
@@ -375,6 +407,17 @@ fun AiSheet(graph: AppGraph, onSettings: () -> Unit, onRan: suspend () -> Unit, 
     )
 }
 
+// The open project's layers with their fields, no feature read.
+private suspend fun layersTold(graph: AppGraph, about: JsonObject?): List<LayerTold> {
+    fun JsonObject.said(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+    return (about?.get("layers") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { l ->
+        val name = l.said("name") ?: return@mapNotNull null
+        val info = (graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", name) }) as? Outcome.Done)?.output as? JsonObject
+        val fields = (info?.get("fields") as? JsonArray).orEmpty().mapNotNull { f -> (f as? JsonObject)?.let { o -> o.said("name")?.let { n -> listOfNotNull(n, o.said("type")).joinToString(" ") } } }
+        LayerTold(name, l.said("geometry"), fields)
+    }
+}
+
 // What a sum, a unit or a date came to, as the model reads it.
 private fun lookedUp(o: Outcome): String = when (o) {
     is Outcome.Done -> o.output.toString()
@@ -389,10 +432,10 @@ private fun lookedUp(o: Outcome): String = when (o) {
  */
 private data class TeamService(val project: String, val host: String, val model: String, val logDays: Int? = null, val logSince: String? = null) {
     // What the user agrees to: this service through the team, and the record as it stands when it is on.
-    fun agreement() = TEAM_PREFIX + host + (logSince?.let { "|record:$it" } ?: "")
+    fun agreement() = TEAM_PREFIX + host + "|names+fields" + (logSince?.let { "|record:$it" } ?: "")
 
     // With no record on, agreeing to this service while one was on still holds.
-    fun agreedBy(agreed: String) = agreed == agreement() || (logSince == null && agreed.startsWith("$TEAM_PREFIX$host|record:"))
+    fun agreedBy(agreed: String) = agreed == agreement() || (logSince == null && agreed.startsWith("$TEAM_PREFIX$host|names+fields|record:"))
 }
 
 // Agreeing to the team's service is agreeing to it through the team's server: kept apart from the user's own service.
@@ -522,6 +565,7 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
 
 // The actions people most often ask for, by their names in the user's language; the rest by their own names.
 internal val ACTION_LABELS = mapOf(
+    "data.query" to R.string.ai_action_data_query,
     "layer.create" to R.string.ai_action_layer_create,
     "layer.rename" to R.string.ai_action_layer_rename,
     "layer.delete" to R.string.ai_action_layer_delete,

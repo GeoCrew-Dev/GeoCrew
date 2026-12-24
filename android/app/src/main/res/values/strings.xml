@@ -1244,7 +1244,7 @@
     <string name="ai_offline">Cannot reach the model service. Check the network and the address.</string>
     <string name="ai_refused">The model service refused. Check the key and the model.</string>
     <string name="ai_unclear">I did not understand that well enough to do it. Say it another way.</string>
-    <string name="ai_notice">What you type here, with the names of this project and its layers, goes to %1$s. If that service is abroad, the data leaves the country.</string>
+    <string name="ai_notice">What you type here, with the names of this project, its layers and their fields, goes to %1$s. If that service is abroad, the data leaves the country.</string>
     <string name="ai_agree">Agree</string>
     <string name="ai_action_layer_create">Create layer</string>
     <string name="ai_action_layer_rename">Rename layer</string>
@@ -1286,7 +1286,7 @@
         <item quantity="one">this month %1$d request, %2$d tokens</item>
         <item quantity="other">this month %1$d requests, %2$d tokens</item>
     </plurals>
-    <string name="ai_notice_team">What you type here, with the names of this project and its layers, goes through the team server to %1$s. If that service is abroad, the data leaves the country.</string>
+    <string name="ai_notice_team">What you type here, with the names of this project, its layers and their fields, goes through the team server to %1$s. If that service is abroad, the data leaves the country.</string>
     <string name="ai_using_team">Using the team model service (%1$s)</string>
     <string name="ai_quota_used_up">Your AI allowance for this month is used up. Ask the leader.</string>
     <string name="ai_team_off">The team model service is off.</string>

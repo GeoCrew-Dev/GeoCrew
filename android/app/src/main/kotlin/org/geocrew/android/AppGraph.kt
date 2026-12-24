@@ -37,6 +37,7 @@ import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
+import org.geocrew.storage.QuestionAction
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.SyncActions
@@ -196,6 +197,7 @@ class AppGraph(private val app: Application) {
         // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
         org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
         registry.register(CoordinateTool)
+        registry.register(QuestionAction(ws, here = { lastLocation(app, maxAgeMs = 120_000)?.let { it.longitude to it.latitude } }))
         if (folder == ownFolder) registry.register(relocation.action(ws) { hasAllFilesAccess })
         // The file manager reaches all of the shared storage with all-files access, else the GeoCrew folder;
         // the open project's files stay as they are.

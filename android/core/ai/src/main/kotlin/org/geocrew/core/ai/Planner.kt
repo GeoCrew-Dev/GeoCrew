@@ -21,6 +21,9 @@ sealed interface Plan {
     /** Actions to run once the user says yes (ADR 0011, "do it" with a confirmation card); [note] is the model's word, if any. */
     data class Do(val steps: List<Step>, val note: String?) : Plan
 
+    /** Nothing to do: what was asked was answered from the phone and is on the screen; [note] is the model's word, if any. */
+    data class Shown(val note: String?) : Plan
+
     /** No action: the model asks back or answers in words. */
     data class Say(val text: String) : Plan
 
@@ -45,8 +48,19 @@ sealed interface Plan {
  * gives what the action came to: they change nothing and show nothing of the
  * user's, and the model needs the answer to go on. At most [MAX_LOOKS] requests
  * more for them.
+ *
+ * A question about the user's own data ([ASKED], ADR 0028) is answered by [ask]
+ * where the user sees it, and the model is not told what came of it: what was
+ * collected stays on the phone. [ask] gives null once it has answered, else
+ * what was wrong with the question (names of layers and fields, no values) for
+ * the model to put it right.
  */
-class Planner(private val client: ModelClient, private val common: List<String> = COMMON, private val look: ((action: String, params: JsonObject) -> String)? = null) {
+class Planner(
+    private val client: ModelClient,
+    private val common: List<String> = COMMON,
+    private val look: ((action: String, params: JsonObject) -> String)? = null,
+    private val ask: ((action: String, params: JsonObject) -> String?)? = null,
+) {
     /** What the last plan cost over all its requests, as the service said: prompt and reply tokens; null when it did not say. */
     var usage: Pair<Int, Int>? = null
         private set
@@ -84,6 +98,7 @@ class Planner(private val client: ModelClient, private val common: List<String> 
             val answers = mutableListOf<String>()
             var reading = false
             var looked = false
+            var shown = false
             for (c in reply.calls) {
                 if (c.name == DESCRIBE) {
                     reading = true
@@ -108,10 +123,16 @@ class Planner(private val client: ModelClient, private val common: List<String> 
                     answers += look.invoke(spec.id, params)
                     continue
                 }
+                if (ask != null && spec.risk == Risk.VIEW && spec.id in ASKED) {
+                    val wrong = ask.invoke(spec.id, params)
+                    if (wrong != null) looked = true else shown = true
+                    answers += wrong ?: "Answered on the user's screen. Do not ask it again."
+                    continue
+                }
                 steps += Step(spec.id, params, spec.name, spec.risk)
                 answers += "Not run yet: call it again once you have read what you asked for."
             }
-            if (!reading && !looked) return Plan.Do(steps, reply.text)
+            if (!reading && !looked) return if (shown && steps.isEmpty()) Plan.Shown(reply.text) else Plan.Do(steps, reply.text)
             // A round of sums alone does not count as one spent on reading, up to a point.
             if (reading || ++looks > MAX_LOOKS) rounds++
             offered += learnt
@@ -138,7 +159,11 @@ class Planner(private val client: ModelClient, private val common: List<String> 
             "feature.add", "feature.values", "feature.delete", "layer.create", "layer.display", "layer.style",
             "map.show_all", "map.go_to", "map.measure", "track.start", "track.finish", "project.export", "sync.now", "app.undo",
             ToolActions.CALCULATE, ToolActions.CONVERT, ToolActions.DATE, "tool.coordinates",
+            "data.query",
         )
+
+        /** Actions that answer the user from what is on the phone. */
+        private val ASKED = setOf("data.query")
 
         // Actions called so look at nothing but their own parameters: worked out at once, with nothing for the user to agree to.
         private const val TOOL = "tool."
@@ -162,6 +187,8 @@ class Planner(private val client: ModelClient, private val common: List<String> 
             Use only the tools given, with parameters that match their schemas; never invent ids, names or values the user did not give or the context does not show.
             When the request is unclear, or no action fits, do not call tools: ask one short question, in the user's language.
             Do not do arithmetic, convert units or coordinates, or count days yourself: call tool__calculate, tool__convert, tool__coordinates or tool__date, and use what they give as it is.
+            You do not see the user's data. To answer a question about it (how many, which, the nearest, an average), call data__query: the app shows the answer itself.
+            Field names must be the project's own, as listed; when none fits, ask. Never make up or guess a figure.
             Keep any words to one or two short sentences, in the user's language.
         """.trimIndent()
     }

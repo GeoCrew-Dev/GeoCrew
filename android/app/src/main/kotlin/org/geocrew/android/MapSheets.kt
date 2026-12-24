@@ -271,12 +271,14 @@ internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> 
 
 /** The AI assistant and the choice of its model; [onRan] is given the project as it is once an action of the AI's has run. */
 @Composable
-internal fun AiSheets(graph: AppGraph, open: OpenSheets, onRan: suspend (JsonObject) -> Unit) {
+internal fun AiSheets(graph: AppGraph, open: OpenSheets, onRan: suspend (JsonObject) -> Unit, onFeature: (layer: String, fid: Long) -> Unit, onTable: (layer: String, fids: Set<Long>) -> Unit) {
     if (open.ai) {
         AiSheet(
             graph,
             onSettings = { open.aiModel = true },
             onRan = { (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.let { onRan(it.output.jsonObject) } },
+            onFeature = { layer, fid -> open.ai = false; onFeature(layer, fid) },
+            onTable = { layer, fids -> open.ai = false; onTable(layer, fids) },
             onDismiss = { open.ai = false },
         )
     }

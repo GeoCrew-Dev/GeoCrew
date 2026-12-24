@@ -34,4 +34,43 @@
     <string name="first_sample_there">“%1$s” is on the home screen</string>
     <string name="first_making">Making the sample project. It takes a few seconds</string>
     <string name="first_no_space">Too little space left on the phone for the sample project. Free some space and try again</string>
+    <string name="ai_answer_made">collected %1$s</string>
+    <plurals name="ai_answer_count">
+        <item quantity="one">%1$d feature</item>
+        <item quantity="other">%1$d features</item>
+    </plurals>
+    <plurals name="ai_answer_layers">
+        <item quantity="one">%1$d layer</item>
+        <item quantity="other">%1$d layers</item>
+    </plurals>
+    <plurals name="ai_answer_more_groups">
+        <item quantity="one">%1$d more group is not listed</item>
+        <item quantity="other">%1$d more groups are not listed</item>
+    </plurals>
+    <plurals name="ai_answer_hidden">
+        <item quantity="one">%1$d more is hidden by its layer\'s filter and not counted</item>
+        <item quantity="other">%1$d more are hidden by their layer\'s filter and not counted</item>
+    </plurals>
+    <plurals name="ai_answer_undated">
+        <item quantity="one">%1$d more was collected on a day not known (imported, a teammate\'s, or from before) and is not counted</item>
+        <item quantity="other">%1$d more were collected on a day not known (imported, a teammate\'s, or from before) and are not counted</item>
+    </plurals>
+    <string name="ai_answer_no_day">Day not known</string>
+    <string name="ai_answer_no_value">Not filled in</string>
+    <string name="ai_answer_on_map">See it on the map</string>
+    <string name="ai_answer_table">See them in the table</string>
+    <string name="ai_answer_contains">%1$s contains “%2$s”</string>
+    <string name="ai_answer_empty">%1$s not filled in</string>
+    <string name="ai_answer_filled">%1$s filled in</string>
+    <string name="ai_answer_or">or</string>
+    <string name="ai_answer_sum">%1$s: %2$s in all</string>
+    <string name="ai_answer_mean">%1$s: %2$s on average</string>
+    <string name="ai_answer_min">%1$s: %2$s at least</string>
+    <string name="ai_answer_max">%1$s: %2$s at most</string>
+    <string name="ai_answer_no_numbers">no numbers</string>
+    <string name="ai_answer_of_numbers"> (%1$d of them have a number)</string>
+    <string name="ai_answer_length">Length</string>
+    <string name="ai_answer_area">Area</string>
+    <string name="ai_action_data_query">Look up data</string>
+    <string name="ai_no_position">The phone does not know where it is now. Wait a moment in the open, then ask again.</string>
 </resources>

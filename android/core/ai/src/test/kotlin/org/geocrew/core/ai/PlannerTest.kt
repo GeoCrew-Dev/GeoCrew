@@ -178,4 +178,25 @@ class PlannerTest {
         assertEquals(Plan.Unclear(Planner.DESCRIBE), Planner(ModelClient(config, replies), look = { _, _ -> "{}" }).plan("几号", withSums, ""))
         assertEquals(Planner.MAX_ROUNDS + Planner.MAX_LOOKS, replies.bodies.size)
     }
+
+    @Test
+    fun aQuestionIsAnsweredOnThePhoneAndTheModelIsNotTold() {
+        val query = ActionSpec("data.query", "Look up", "Answers", schema("""{"type": "object", "properties": {"layer": {"type": "string"}}}"""), Risk.VIEW, Stability.PREVIEW)
+        val asked = ArrayList<String>()
+        val replies = Replies(call("data__query", """{"layer": "露头点"}"""), call("data__query", """{"layer": "露头"}"""), """{"choices": [{"message": {"content": "?"}}]}""")
+        val plan = Planner(ModelClient(config, replies), ask = { action, params ->
+            asked += "$action $params"
+            if ("露头点" in params.toString()) "there is no layer 露头点; the layers are 露头" else null
+        }).plan("有几个露头", specs + query, "")
+        assertEquals(Plan.Shown(null), plan)
+        assertEquals(listOf("""data.query {"layer":"露头点"}""", """data.query {"layer":"露头"}"""), asked)
+        // What was wrong went back; the answer did not.
+        assertEquals(2, replies.bodies.size)
+        assertEquals("there is no layer 露头点; the layers are 露头", replies.bodies[1]["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content)
+        // With something to do as well, that is still asked for.
+        val both = Fake(200, """{"choices": [{"message": {"tool_calls": [{"id": "1", "function": {"name": "data__query", "arguments": "{}"}}, {"id": "2", "function": {"name": "layer__create", "arguments": "{\"name\": \"a\"}"}}]}}]}""")
+        assertEquals(listOf("layer.create"), (Planner(ModelClient(config, both), ask = { _, _ -> null }).plan("x", specs + query, "") as Plan.Do).steps.map { it.action })
+        // Where nothing answers, it is a step like any other.
+        assertTrue(Planner(ModelClient(config, Fake(200, call("data__query", "{}")))).plan("x", specs + query, "") is Plan.Do)
+    }
 }

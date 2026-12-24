@@ -33,4 +33,38 @@
     <string name="first_sample_there">「%1$s」在主页上</string>
     <string name="first_making">正在建示例工程，要几秒钟</string>
     <string name="first_no_space">手机剩下的空间不够放示例工程，腾出空间再试</string>
+    <string name="ai_answer_made">%1$s 采的</string>
+    <plurals name="ai_answer_count">
+        <item quantity="other">%1$d 个</item>
+    </plurals>
+    <plurals name="ai_answer_layers">
+        <item quantity="other">%1$d 个图层</item>
+    </plurals>
+    <plurals name="ai_answer_more_groups">
+        <item quantity="other">还有 %1$d 类没有列出来</item>
+    </plurals>
+    <plurals name="ai_answer_hidden">
+        <item quantity="other">另外 %1$d 个被图层的筛选藏起来了，没有算</item>
+    </plurals>
+    <plurals name="ai_answer_undated">
+        <item quantity="other">另外 %1$d 个不知道是哪天采的（导入的、队友采的、以前采的），没有算</item>
+    </plurals>
+    <string name="ai_answer_no_day">不知道哪天</string>
+    <string name="ai_answer_no_value">没填</string>
+    <string name="ai_answer_on_map">在地图上看</string>
+    <string name="ai_answer_table">在属性表里看</string>
+    <string name="ai_answer_contains">%1$s 里有“%2$s”</string>
+    <string name="ai_answer_empty">%1$s 没填</string>
+    <string name="ai_answer_filled">%1$s 填了</string>
+    <string name="ai_answer_or">或者</string>
+    <string name="ai_answer_sum">%1$s 合计 %2$s</string>
+    <string name="ai_answer_mean">%1$s 平均 %2$s</string>
+    <string name="ai_answer_min">%1$s 最小 %2$s</string>
+    <string name="ai_answer_max">%1$s 最大 %2$s</string>
+    <string name="ai_answer_no_numbers">没有数字</string>
+    <string name="ai_answer_of_numbers">（其中 %1$d 个有数字）</string>
+    <string name="ai_answer_length">长度</string>
+    <string name="ai_answer_area">面积</string>
+    <string name="ai_action_data_query">查数据</string>
+    <string name="ai_no_position">手机现在不知道自己在哪。到开阔的地方等一会儿，再问一次。</string>
 </resources>
