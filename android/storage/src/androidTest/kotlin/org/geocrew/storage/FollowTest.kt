@@ -14,7 +14,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -34,6 +36,11 @@ class FollowTest {
     private val accountsDir = File(context.noBackupFilesDir, "follow-test")
     private val open = CopyOnWriteArrayList<Socket>()
     private val network = MutableStateFlow<Long?>(null)
+    private val wakes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    // Whether the server answers the app's ping, as one that is there does.
+    @Volatile
+    private var alive = false
     private lateinit var listening: ServerSocket
     private lateinit var sync: SyncActions
     private var port = 0
@@ -44,7 +51,7 @@ class FollowTest {
         accountsDir.deleteRecursively()
         listen(0)
         SyncAccounts(accountsDir).put("p", SyncAccount("http://127.0.0.1:$port", "w1", "m1", "t1"))
-        sync = SyncActions(Workspace(Projects(File(context.filesDir, "GeoCrew-follow"), File(context.noBackupFilesDir, "journals-follow"))), accountsDir, network = network)
+        sync = SyncActions(Workspace(Projects(File(context.filesDir, "GeoCrew-follow"), File(context.noBackupFilesDir, "journals-follow"))), accountsDir, network = network, wakes = wakes)
     }
 
     @After
@@ -62,7 +69,7 @@ class FollowTest {
                 val s = runCatching { l.accept() }.getOrNull() ?: break
                 open += s
                 // One that hangs up in the middle of it, as at the end of a test, is no news.
-                runCatching { greet(s) }
+                thread(isDaemon = true) { runCatching { greet(s) } }
             }
         }
     }
@@ -75,6 +82,14 @@ class FollowTest {
         val hello = """{"type": "hello"}""".toByteArray()
         s.getOutputStream().write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray() + byteArrayOf(0x81.toByte(), hello.size.toByte()) + hello)
         s.getOutputStream().flush()
+        // Whatever comes is taken for a ping: nothing else is sent here.
+        while (s.getInputStream().read() >= 0) {
+            if (!alive) continue
+            alive = false
+            val pong = """{"type": "pong"}""".toByteArray()
+            s.getOutputStream().write(byteArrayOf(0x81.toByte(), pong.size.toByte()) + pong)
+            s.getOutputStream().flush()
+        }
     }
 
     // Follows the project while [then] runs with the types of the messages that come.
@@ -140,5 +155,69 @@ class FollowTest {
         delay(500)
         assertEquals(1, open.size)
         assertTrue(said.tryReceive().isFailure)
+    }
+
+    // The phone slept, without its network (doze, the battery saver): the connection may be dead, and nothing says so.
+    @Test
+    fun awakeAgainADeadConnectionIsFoundOut() = following { said ->
+        said.until("hello")
+        val at = System.nanoTime()
+        wakes.emit(Unit)
+        said.until("hello")
+        assertTrue(System.nanoTime() - at < 13_000_000_000, "waited")
+        assertEquals(2, open.size)
+    }
+
+    @Test
+    fun awakeAgainALiveConnectionIsKept() = following { said ->
+        said.until("hello")
+        alive = true
+        wakes.emit(Unit)
+        said.until("pong")
+        delay(11_000)
+        assertEquals(1, open.size)
+        assertTrue(said.tryReceive().isFailure)
+    }
+
+    @Test
+    fun awakeAgainWithNoConnectionItTriesAtOnce() {
+        listening.close()
+        following { said ->
+            delay(9_000)
+            listen(port)
+            val at = System.nanoTime()
+            wakes.emit(Unit)
+            said.until("hello")
+            assertTrue(System.nanoTime() - at < 1_500_000_000, "waited")
+        }
+    }
+
+    // The map and what listens over every page: one phone, one connection.
+    @Test
+    fun allWhoListenToAProjectShareOneConnection() = runBlocking(Dispatchers.Default) {
+        val lines = TeamLines(this) { project, outgoing, onMessage -> sync.follow(project, outgoing, onMessage) }
+        val first = Channel<String>(Channel.UNLIMITED)
+        val second = Channel<String>(Channel.UNLIMITED)
+        withTimeout(30_000) {
+            val one = launch { lines.listen("p") { first.trySend(it["type"]?.jsonPrimitive?.contentOrNull.orEmpty()) } }
+            first.until("hello")
+            // Coming later, the other is told how things stand at once.
+            val two = launch { lines.listen("p") { second.trySend(it["type"]?.jsonPrimitive?.contentOrNull.orEmpty()) } }
+            second.until("hello")
+            assertEquals(1, open.size)
+            // The first gone, the other goes on; what it sends still goes.
+            one.cancelAndJoin()
+            alive = true
+            lines.send("p", "{}")
+            second.until("pong")
+            assertEquals(1, open.size)
+            // Both gone, nothing is left open.
+            two.cancelAndJoin()
+            while (open.single().getInputStream().runCatching { read() }.getOrDefault(-1) >= 0) Unit
+            val three = launch { lines.listen("p") { first.trySend(it["type"]?.jsonPrimitive?.contentOrNull.orEmpty()) } }
+            first.until("hello")
+            assertEquals(2, open.size)
+            three.cancelAndJoin()
+        }
     }
 }
