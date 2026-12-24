@@ -50,6 +50,10 @@ class ManualTest {
         assertTrue(first("怎么测产状？")!!.second.contains("产状"), first("怎么测产状？").toString())
         assertTrue(zh.find("手机丢了怎么办").any { it.chapter.number == 9 && it.chapter.sections[it.section].title == "手机丢了" })
         assertTrue(first("how do I join a team", en)!!.first == 9, first("how do I join a team", en).toString())
+        // In another form than the manual has it, and with the words a question is asked with.
+        assertEquals(2 to "Deleting a project", first("how do I delete a project", en))
+        assertEquals(2 to "Deleting a project", first("deleted projects", en))
+        assertEquals(en.find("copy").map { it.section }.toSet(), (en.find("copy") + en.find("copies")).map { it.section }.toSet())
         assertEquals(emptyList(), zh.find("  ，"))
         assertEquals(emptyList(), en.find("xyzzy"))
     }
@@ -60,5 +64,8 @@ class ManualTest {
         val f = m.find("产状 ab").single()
         assertEquals(listOf("产状", "ＡＢ"), f.marks.map { f.passage.substring(it) })
         assertTrue(f.passage.startsWith("…"))
+        val e = Manual.of(mapOf("01.md" to "# One\n\n## A\n\nDeleting it, after mapping the lining of a line. Not undeletable.\n"))
+        assertEquals(listOf("Deleting", "lining", "line"), e.find("deleted lines").single().let { it.marks.map { m -> it.passage.substring(m) } })
+        assertEquals(listOf("mapping"), e.find("mapped").single().let { it.marks.map { m -> it.passage.substring(m) } })
     }
 }

@@ -35,7 +35,7 @@ class ManualWalk : Walk() {
         type(R.string.manual_search_hint, if (look.chinese) "产状" else "dip direction")
         see(manual.chapter(3)!!.title)
         shot("found")
-        hideKeyboard()
+        // What was found can be reached with the keyboard up.
         tap(title(Help.ATTITUDE))
         gone(R.string.manual_search_hint)
         see(title(Help.ATTITUDE))

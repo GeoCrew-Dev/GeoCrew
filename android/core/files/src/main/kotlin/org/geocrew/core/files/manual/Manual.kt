@@ -34,28 +34,41 @@ class Manual(val chapters: List<Chapter>) {
 
     fun chapter(number: Int): Chapter? = chapters.firstOrNull { it.number == number }
 
+    // One word looked for: as it is typed, also in the middle of another, as while it is being typed; and an English word
+    // in its other forms ("delete" for "deleting"), whole.
+    private class Word(private val text: String) {
+        private val forms = formsOf(text)
+
+        fun isIn(where: String) = text in where || forms?.containsMatchIn(where) == true
+
+        fun places(where: String): List<IntRange> =
+            generateSequence(where.indexOf(text)) { where.indexOf(text, it + text.length) }.takeWhile { it >= 0 }.map { it until it + text.length }.toList() +
+                forms?.findAll(where)?.map { it.range }?.toList().orEmpty()
+    }
+
     /**
      * The sections that have every word of [query] (parted by spaces), those that have one in their title first, then in
      * the manual's order. When none has them all, as when a question is typed ("怎么测产状"), those that have most of its
      * words, or for Chinese, which does not part them, most of its pairs of characters.
      */
     fun find(query: String, limit: Int = 50): List<Found> {
-        val wanted = folded(query).split(SEPARATORS).filter { it.isNotEmpty() }.distinct()
-        if (wanted.isEmpty()) return emptyList()
-        val all = entries.filter { e -> wanted.all { it in e.whole } }.sortedByDescending { e -> wanted.count { it in e.title } }
+        val typed = folded(query).split(SEPARATORS).filter { it.isNotEmpty() }.distinct()
+        if (typed.isEmpty()) return emptyList()
+        val wanted = typed.filter { it !in ASKING_EN }.ifEmpty { typed }.map(::Word)
+        val all = entries.filter { e -> wanted.all { it.isIn(e.whole) } }.sortedByDescending { e -> wanted.count { it.isIn(e.title) } }
         if (all.isNotEmpty()) return all.take(limit).map { found(it, wanted) }
-        val pieces = wanted.flatMap(::pieces).distinct()
+        val pieces = typed.flatMap(::pieces).distinct().map(::Word)
         if (pieces.isEmpty()) return emptyList()
         // A piece found in few sections says more than one that is everywhere.
-        val weight = pieces.associateWith { p -> entries.count { p in it.whole }.let { if (it == 0) 0.0 else kotlin.math.ln(1.0 + entries.size / it.toDouble()) } }
-        val scored = entries.map { e -> e to pieces.sumOf { p -> if (p in e.title) 2 * weight.getValue(p) else if (p in e.body) weight.getValue(p) else 0.0 } }
+        val weight = pieces.associateWith { p -> entries.count { p.isIn(it.whole) }.let { if (it == 0) 0.0 else kotlin.math.ln(1.0 + entries.size / it.toDouble()) } }
+        val scored = entries.map { e -> e to pieces.sumOf { p -> if (p.isIn(e.title)) 2 * weight.getValue(p) else if (p.isIn(e.body)) weight.getValue(p) else 0.0 } }
         val best = scored.maxOf { it.second }
         if (best == 0.0) return emptyList()
         return scored.filter { it.second >= best / 2 }.sortedByDescending { it.second }.take(limit.coerceAtMost(12)).map { found(it.first, pieces) }
     }
 
-    private fun found(e: Entry, wanted: List<String>): Found {
-        val first = wanted.map { e.body.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
+    private fun found(e: Entry, wanted: List<Word>): Found {
+        val first = wanted.mapNotNull { w -> w.places(e.body).minOfOrNull { it.first } }.minOrNull() ?: 0
         // From a little before the first of them, not from the middle of a word, to about two lines of a phone.
         var from = (first - BEFORE).coerceAtLeast(0)
         e.body.lastIndexOf('\n', first).let { if (it >= from) from = it + 1 }
@@ -63,7 +76,7 @@ class Manual(val chapters: List<Chapter>) {
         val to = (from + LENGTH).coerceAtMost(e.words.length)
         val passage = e.words.substring(from, to).replace('\n', ' ')
         val text = folded(passage)
-        val marks = wanted.flatMap { w -> generateSequence(text.indexOf(w)) { text.indexOf(w, it + w.length) }.takeWhile { it >= 0 }.map { it until it + w.length } }
+        val marks = wanted.flatMap { it.places(text) }
         val (before, after) = (if (from > 0 && e.body[from - 1] != '\n') "…" else "") to (if (to < e.words.length) "…" else "")
         return Found(e.chapter, e.section, before + passage + after, merged(marks).map { it.first + before.length..it.last + before.length })
     }
@@ -76,6 +89,16 @@ class Manual(val chapters: List<Chapter>) {
         // Asked with, not asked for: in a question, but not in the section that answers it.
         private val ASKING = listOf("为什么", "怎么样", "怎样", "怎么", "如何", "什么", "哪里", "哪儿", "可以", "能不能", "是不是", "多少", "吗", "呢", "的", "了", "我", "要", "在")
         private val ASKING_EN = setOf("how", "do", "does", "can", "i", "to", "the", "a", "an", "is", "are", "what", "where", "why", "of", "in", "on", "my", "it")
+
+        // An English word of four letters or more in every form it may stand in: delete, deletes, deleted, deleting; copy, copies;
+        // map, mapping. null for other words.
+        private fun formsOf(word: String): Regex? {
+            if (word.length < 4 || !word.all { it in 'a'..'z' } || word.endsWith("ss")) return null
+            val ending = listOf("ings", "ying", "ing", "ies", "ied", "ed", "es", "s", "e", "y").firstOrNull { word.endsWith(it) && word.length - it.length >= 3 }.orEmpty()
+            var stem = word.removeSuffix(ending)
+            if (ending in setOf("ing", "ings", "ed") && stem.length > 3 && stem[stem.length - 1] == stem[stem.length - 2]) stem = stem.dropLast(1)
+            return Regex("""(?<![a-z])$stem${stem.last()}?(?:e|es|ed|ing|ings|s|y|ies|ied|ying)?(?![a-z])""")
+        }
 
         /** [files]: the manual's pages by name, `01.md` to the last, and README.md for the page about it. */
         fun of(files: Map<String, String>): Manual = Manual(

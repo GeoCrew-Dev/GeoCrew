@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -187,7 +189,8 @@ fun ManualDialog(help: Help? = null, onDismiss: () -> Unit) {
             },
         ) { padding ->
             val m = manual
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            // The window stays as big with the keyboard up: the last of what was found is kept above it.
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
                 when {
                     m == null || !opened -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     query != null -> Results(m, query.orEmpty()) { go(it.chapter.number, it.section) }
