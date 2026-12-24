@@ -240,4 +240,28 @@ object StatisticsFigures {
             frame.notes(this, inks, foot)
         }
     }
+
+    /** How unlike the samples are by how far apart they are: a dot for each of [steps] (distance, half the mean square of the difference), the larger the more pairs it has, and the variogram [fitted] through them, its [range] marked; the names say what the axes are. */
+    fun variogram(steps: List<Triple<Double, Double, Long>>, fitted: (Double) -> Double, range: Double, xName: String, yName: String, rangeName: String, width: TextWidth, title: String = "", notes: List<String> = emptyList()): Figure {
+        val far = steps.maxOf { it.first } * 1.05
+        val top = maxOf(steps.maxOf { it.second }, fitted(far)).let { if (it > 0) it else 1.0 } * 1.08
+        fun axis(high: Double) = Scale(0.0, high, Rounds.multiples(0.0, high, Rounds.step(high, 6)).map { it to plain(it) })
+        val frame = FigureFrame(WIDTH, title, notes, width)
+        val plot = Plot(axis(far), axis(top), xName, yName, frame, width)
+        val most = steps.maxOf { it.third }.toDouble()
+        return Figure(WIDTH, frame.height(plot.foot)) { inks ->
+            frame.title(this, inks)
+            plot.axes(this, inks)
+            if (range in 0.0..far) plot.at(range, 0.0).x.let { px ->
+                for (d in dashes(listOf(Xy(px, plot.bottom), Xy(px, plot.top)), 1.6, 1.1)) line(d, 0.3, inks.faint)
+                val wide = width(rangeName, TEXT, false)
+                text(rangeName, Xy((px + 0.8).coerceAtMost(plot.right - wide), plot.bottom - 1.6), TEXT, inks.faint, halo = inks.paper)
+            }
+            line((0..CURVE).map { i -> (far * maxOf(i, 0) / CURVE).let { plot.at(it, fitted(maxOf(it, far * 1e-6))) } }, 0.5, inks.alert)
+            for ((h, g, n) in steps) circle(plot.at(h, g), DOT * (0.8 + Math.sqrt(n / most)), inks.of(0), inks.paper, 0.15)
+            frame.notes(this, inks, plot.foot)
+        }
+    }
+
+    private const val CURVE = 120
 }

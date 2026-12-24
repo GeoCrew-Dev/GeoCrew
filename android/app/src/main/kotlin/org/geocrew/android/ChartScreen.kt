@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -78,6 +79,9 @@ enum class ChartKind(val id: String, val title: Int, val icon: ImageVector, val 
 
     /** Has a page of its own ([CutScreen]): it is of several layers and a DEM. */
     CUT("cut", R.string.geo_cut, Icons.Rounded.Landscape, Help.CUT),
+
+    /** Has a page of its own ([KrigingScreen]): what it makes is a raster. */
+    KRIGING("kriging", R.string.krige, Icons.Rounded.BlurOn, Help.KRIGING),
     ;
 
     companion object {
@@ -216,7 +220,7 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
                     ChartKind.STEREONET -> StereonetBody(from, output, source, onFeature = { onFeature(from.name, it) })
                     ChartKind.ROSE -> RoseBody(from, output, source, onMarked = { onMarked(from.name, it) })
                     ChartKind.STATS -> StatsBody(from, output, source, onFeature = { onFeature(from.name, it) }, onMarked = { onMarked(from.name, it) })
-                    ChartKind.COLUMN, ChartKind.CUT -> Unit
+                    ChartKind.COLUMN, ChartKind.CUT, ChartKind.KRIGING -> Unit
                 }
             }
         }

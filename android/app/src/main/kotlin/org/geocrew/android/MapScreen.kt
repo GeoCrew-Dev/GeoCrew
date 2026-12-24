@@ -566,6 +566,7 @@ fun MapScreen(
             MapTool.STATS -> onChart(ChartKind.STATS)
             MapTool.COLUMN -> onChart(ChartKind.COLUMN)
             MapTool.CUT -> onChart(ChartKind.CUT)
+            MapTool.KRIGING -> onChart(ChartKind.KRIGING)
             MapTool.NOTEBOOK -> onNotebook()
             MapTool.SECTION -> onSection()
             MapTool.SAMPLES -> onSamples()

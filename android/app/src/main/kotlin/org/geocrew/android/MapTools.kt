@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -116,6 +117,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     STATS("stats", R.string.menu_analysis, R.string.geo_stats, Icons.Rounded.BarChart),
     COLUMN("column", R.string.menu_analysis, R.string.geo_column, Icons.Rounded.ViewAgenda),
     CUT("cut", R.string.menu_analysis, R.string.geo_cut, Icons.Rounded.Landscape),
+    KRIGING("kriging", R.string.menu_analysis, R.string.krige, Icons.Rounded.BlurOn),
     SECTION("section", R.string.menu_analysis, R.string.geo_section, Icons.Rounded.AreaChart),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),

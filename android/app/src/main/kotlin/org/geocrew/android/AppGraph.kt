@@ -42,6 +42,7 @@ import org.geocrew.storage.DraftActions
 import org.geocrew.storage.CoordinateTool
 import org.geocrew.storage.FormActions
 import org.geocrew.storage.ImportActions
+import org.geocrew.storage.KrigingActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
 import org.geocrew.storage.Projects
@@ -280,6 +281,7 @@ class AppGraph(private val app: Application) {
         ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        KrigingActions(ws, aside = registry) { Probe.inspect(app, it.path) }.actions.forEach(registry::register)
         DeliveryActions(ws, folder, AndroidReportHands, aside = registry).actions.forEach(registry::register)
         WordActions(words, folder).actions.forEach(registry::register)
         MapPrintActions(app, registry, ws, File(folder, Projects.EXPORTS), printTemplates) { mapActions.map }.actions.forEach(registry::register)

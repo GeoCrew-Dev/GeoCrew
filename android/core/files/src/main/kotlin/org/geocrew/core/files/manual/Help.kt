@@ -50,6 +50,7 @@ enum class Help(val chapter: Int, val heading: String) {
     SECTION(14, "实测剖面"),
     COLUMN(14, "柱状图"),
     CUT(14, "图切剖面"),
+    KRIGING(14, "克里金插值"),
     WORDS(14, "词表"),
     DELIVERY(14, "交付前检查和打包"),
     ;

@@ -54,6 +54,7 @@ import org.geocrew.core.ai.Planner
 import org.geocrew.core.ai.Step
 import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.KrigingActions
 
 /**
  * The model service the user brings (ADR 0011): its address, the model and
@@ -523,6 +524,8 @@ fun TeamAiDialog(current: JsonObject, leads: Boolean, onDismiss: () -> Unit, onL
 // The actions people most often ask for, by their names in the user's language; the rest by their own names.
 internal val ACTION_LABELS = mapOf(
     "layer.create" to R.string.ai_action_layer_create,
+    KrigingActions.LOOK to R.string.ai_action_krige_look,
+    KrigingActions.MAKE to R.string.krige,
     MapPrintActions.PRINT to R.string.ai_action_map_print,
     MapPrintActions.SAVE to R.string.ai_action_map_layout_save,
     MapPrintActions.REMOVE to R.string.ai_action_map_layout_remove,

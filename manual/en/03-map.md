@@ -24,7 +24,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | **Map** | **Show all**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
-| **Analysis** | **Convert coordinates**; **Stereonet**, **Rose diagram**, **Statistics figures**, **Borehole column**, **Section across the map** and **Measured section** (chapter 14); and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
+| **Analysis** | **Convert coordinates**; **Stereonet**, **Rose diagram**, **Statistics figures**, **Borehole column**, **Section across the map**, **Kriging** and **Measured section** (chapter 14); and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
 | **Data** | **Sync**, **Export**, **Field notebook**, **Sample labels and form**, **Check before handing over**, **Word lists**, **Files** |
 | **Project** | **Chat**, **Team**, **Sign in on a computer**, **LAN workspace**, **Project settings**, **Close project** |
 

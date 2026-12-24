@@ -146,6 +146,23 @@ Draw a line on the map and see what lies under it, as far as the map can say: th
 - With a filter on, only what it lets through is used.
 - The section line must be whole: one in several parts will not do.
 
+## Kriging
+
+From numbers at points (grades, thicknesses, water levels), works out what lies between them, as a raster; and, if you like, an error map that says where it can be trusted and where it is a guess.
+
+1. Map **Menu** → **Analysis** → **Kriging**. Pick a layer of points and a field with numbers. With a filter on the layer, only those it lets through are used. Edits not saved yet don't count: save first.
+2. Look at the figure: across is how far apart two points are, up is how unlike their values are; a larger dot stands for more pairs, and the red line is the curve fitted through them (the variogram). Mostly the farther apart, the more unlike, until it levels off at the **range**.
+3. Read what is under it: how many points were used, the curve's numbers, and the check, in which each point is left out in turn, worked out from the others, and compared with its own value. The nearer the correlation is to 1, the better.
+4. If the curve fits badly, try another shape (spherical, exponential, Gaussian), or turn on **Set the numbers myself**. The **nugget** is the difference there is even close by (sampling, the laboratory), the **rise** what comes with distance, the **range** where it stops growing.
+5. Leave **Pixel size** empty for one that suits. Tap **Make the raster**, then **Show on map**.
+
+- This is ordinary kriging. Each place uses the 24 points nearest to it; right at a point it has that point's value. It covers the box round the points and a little more (a twentieth of its longer side).
+- The error map has standard errors, in the field's own unit. In about two places of three the true value is within that much of what was worked out. Far from the points the error is large: don't draw conclusions there.
+- The rasters are GeoTIFFs in the project's folder. Like any raster they can be coloured in bands and made see-through on the layers page, and used by tools such as profiles and raster values at points.
+- It takes at least 8 points at different places. Several at one place are taken together by their mean. Ten thousand points can be done, in some seconds to tens of seconds, and you can stop it.
+- A few very high values bend the curve: look at them in **Statistics figures** first. Whether to leave them out is up to you.
+- In a team project, teammates' points that may not stay on the phone are not used, and you are told how many.
+
 ## Outcrops and attitudes from three points
 
 Both are on the map under Menu → Analysis → Geology, and make a new layer; the points stay as they are.
@@ -227,5 +244,6 @@ Features marked from a figure have an orange ring, or an orange edge for lines a
 - The projections, mean planes and densities were checked against the open-source mplstereonet; the mean of a rose diagram and the statistics against numpy and scipy.
 - **Smoothed** density is Kamb's (1959), smoothed as Vollmer (1995) does.
 - "No direction stands out" is Rayleigh's test at 5%.
+- Kriging's values, errors and point-by-point check were compared with the open-source PyKrige 1.7, to within a millionth; the curve is fitted by least squares weighted by pairs over distance squared, compared with SciPy.
 - Apparent dip in a section across the map: tan apparent dip = tan dip × cos(way of the section − dip direction).
 - True thickness in a measured section: slope length × (sin dip × cos slope × cos(azimuth − dip direction) + sin slope × cos dip). Checked against the 17 legs of table 1 in Xu Bianyuan, Regional Geology of China 17(1), 1998, pp. 81–86, to within 0.05 m.
