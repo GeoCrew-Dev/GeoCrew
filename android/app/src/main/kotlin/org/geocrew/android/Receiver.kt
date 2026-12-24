@@ -98,7 +98,7 @@ class Receiver(private val context: Context, private val dir: File) {
     var open: (ReceiverSettings) -> ReceiverPort = { s -> if (s.kind == Kind.USB) usbPort(context, s.address) else bluetoothPort(context, s.address) }
 
     private var runner: ReceiverRunner? = null
-    private var offered: String? = null
+    private var offered: Offer? = null
     private val listeners = CopyOnWriteArraySet<(Location) -> Unit>()
     private val switched = CopyOnWriteArraySet<(Boolean) -> Unit>()
 
@@ -124,18 +124,28 @@ class Receiver(private val context: Context, private val dir: File) {
         }.also { it.start() }
     }
 
-    /** Has [password] kept with the next [change]: it goes through no action, whose parameters are logged. */
+    // A password typed, and the account it was typed for.
+    private class Offer(val host: String, val port: Int, val user: String, val password: String)
+
+    /** Has [password] kept with the next [change] to this account, and to no other: it goes through no action, whose parameters are logged. */
     @Synchronized
-    fun offer(password: String?) {
-        offered = password
+    fun offer(host: String, port: Int, user: String, password: String) {
+        offered = Offer(host, port, user, password)
+    }
+
+    /** Forgets what was [offer]ed, once the change it was for is over, however it went. */
+    @Synchronized
+    fun withdraw() {
+        offered = null
     }
 
     /** Keeps [new]; connects anew when that is about the line or the corrections. */
     @Synchronized
     fun change(new: ReceiverSettings) {
         // A password belongs to one account on one server: with another, the old one is not sent there, but forgotten.
-        val password = offered ?: "".takeIf { hasPassword && !new.sameAccount(settings) }
-        offered = null
+        val typed = offered?.takeIf { it.host == new.host && it.port == new.port && it.user == new.user }?.password
+        val password = typed ?: "".takeIf { hasPassword && !new.sameAccount(settings) }
+        if (typed != null) offered = null
         if (password != null) {
             write(PASSWORD, password)
             hasPassword = password.isNotEmpty()

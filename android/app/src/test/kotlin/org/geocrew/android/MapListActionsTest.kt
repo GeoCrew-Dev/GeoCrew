@@ -61,6 +61,19 @@ class MapListActionsTest {
     }
 
     @Test
+    fun anAddressThatMayHoldAKeyIsLookedAtFirst() {
+        val (mine, sender) = phone("mine")
+        mine.add(map("1", "https://a.example.org/{z}/{x}/{y}"))
+        mine.add(map("2", "https://b.example.org/v1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/{z}/{x}/{y}"))
+        // Nobody named it: left out, and said.
+        val out = done(sender.run("basemap.source.export"))
+        assertEquals("""[{"name":"图2","why":"may_have_key"}]""", out["left_out"].toString())
+        assertFalse("9f8e7d6c" in File((out["path"] as JsonPrimitive).content).readText())
+        // Ticked by the user, who saw the address.
+        assertEquals("""{"written":2,"left_out":[]}""", JsonObject(done(sender.run("basemap.source.export", """{"ids": ["1", "2"]}""")) - "path").toString())
+    }
+
+    @Test
     fun whatIsNoListLeavesTheMapsAsTheyAre() {
         val (maps, phone) = phone("p")
         maps.add(map("1", "https://a.example.org/{z}/{x}/{y}"))

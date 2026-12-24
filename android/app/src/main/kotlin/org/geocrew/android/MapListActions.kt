@@ -35,7 +35,8 @@ class MapListActions(private val maps: OwnMaps, private val root: () -> File, pr
             ActionSpec(
                 EXPORT, "Export basemap sources",
                 "Writes the maps the user added on this phone, or only those of [ids], to a file in the export folder for teammates to add on theirs: never with a key. " +
-                    "Maps from files on this phone, and any with a key written in its address or name, are left out and listed",
+                    "Maps from files on this phone, and any with a key written in its address or name, are left out and listed. So is one whose address only looks as if it had a key in it " +
+                    "(may_have_key), unless [ids] names it: ask the user first, who can see the address",
                 Json.parseToJsonElement("""{"type": "object", "additionalProperties": false, "properties": {"ids": {"type": "array", "items": {"type": "string"}}, "name": {"type": "string"}}}""").jsonObject,
                 Risk.SEND, Stability.PREVIEW, examples = listOf(buildJsonObject {}),
             ),
@@ -54,9 +55,12 @@ class MapListActions(private val maps: OwnMaps, private val root: () -> File, pr
 
     private fun export(p: JsonObject): ActionResult {
         val ids = (p["ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet()
-        val wanted = maps.list.filter { ids == null || it.id in ids }
-        if (wanted.isEmpty()) return ActionResult.Failed("not_found", "there is no such map")
-        val written = MapList.write(wanted, secrets())
+        val named = maps.list.filter { ids == null || it.id in ids }
+        if (named.isEmpty()) return ActionResult.Failed("not_found", "there is no such map")
+        // Named one by one, it was looked at; all of them at once were not.
+        val all = MapList.write(named, secrets())
+        val doubtful = if (ids != null) emptyList() else named.filter { m -> MapList.suspicious(m) && all.left.none { it.first == m } }
+        val written = if (doubtful.isEmpty()) all else MapList.write(named - doubtful, secrets())
         if (written.count == 0) return ActionResult.Failed(NONE_TO_HAND_ON, "none of them may be handed on")
         val name = (p["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null } ?: "basemaps"
         val file = try {
@@ -68,7 +72,10 @@ class MapListActions(private val maps: OwnMaps, private val root: () -> File, pr
             buildJsonObject {
                 put("path", file.path)
                 put("written", written.count)
-                putJsonArray("left_out") { for ((m, why) in written.left) add(buildJsonObject { put("name", m.name); put("why", why.name.lowercase()) }) }
+                putJsonArray("left_out") {
+                    for ((m, why) in written.left) add(buildJsonObject { put("name", m.name); put("why", why.name.lowercase()) })
+                    for (m in doubtful) add(buildJsonObject { put("name", m.name); put("why", "may_have_key") })
+                }
             },
         )
     }

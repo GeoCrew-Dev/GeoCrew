@@ -164,7 +164,7 @@ fun ReceiverScreen(graph: AppGraph, onDismiss: () -> Unit) {
                 HorizontalDivider()
                 Placing(settings) { params -> scope.launch { run(ReceiverActions.SETTINGS, params) } }
                 HorizontalDivider()
-                CorrectionsForm(receiver, onPassword = receiver::offer) { params -> run(ReceiverActions.CORRECTIONS, params) }
+                CorrectionsForm(receiver) { params -> run(ReceiverActions.CORRECTIONS, params) }
             }
         }
         failure?.let { MessageDialog(it) { failure = null } }
@@ -343,7 +343,7 @@ private fun Placing(settings: ReceiverSettings, onChange: (JsonObject) -> Unit) 
 
 // The account the phone fetches corrections with, and its streams to pick from.
 @Composable
-private fun CorrectionsForm(receiver: Receiver, onPassword: (String?) -> Unit, onSave: suspend (JsonObject) -> Boolean) {
+private fun CorrectionsForm(receiver: Receiver, onSave: suspend (JsonObject) -> Boolean) {
     val scope = rememberCoroutineScope()
     val kept = receiver.settings
     var host by rememberSaveable { mutableStateOf(kept.host) }
@@ -410,7 +410,19 @@ private fun CorrectionsForm(receiver: Receiver, onPassword: (String?) -> Unit, o
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val typed = params(true)
         val same = kept.corrected && password.isEmpty() && read?.first == kept.host && number == kept.port && mount.trim() == kept.mount && user.trim() == kept.user && tls == kept.tls
-        Button(onClick = { scope.launch { onPassword(password.ifEmpty { null }); if (onSave(typed)) password = "" else onPassword(null) } }, enabled = whole && !same) {
+        Button(
+            onClick = {
+                scope.launch {
+                    if (password.isNotEmpty()) receiver.offer(read!!.first, number!!, user.trim(), password)
+                    try {
+                        if (onSave(typed)) password = ""
+                    } finally {
+                        receiver.withdraw()
+                    }
+                }
+            },
+            enabled = whole && !same,
+        ) {
             Text(stringResource(if (kept.corrected) R.string.save else R.string.ntrip_start))
         }
         if (kept.corrected) OutlinedButton(onClick = { scope.launch { onSave(buildJsonObject { put("on", false) }) } }) { Text(stringResource(R.string.ntrip_stop)) }
