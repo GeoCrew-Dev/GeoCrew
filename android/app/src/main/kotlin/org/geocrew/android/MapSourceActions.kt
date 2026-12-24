@@ -26,6 +26,7 @@ import org.geocrew.core.project.maps.MapService
 import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.maps.TileJson
+import org.geocrew.core.project.maps.readUpTo
 
 /**
  * The maps the user has on this phone to show under their layers (ADR 0015), as
@@ -111,7 +112,7 @@ class MapSourceActions(private val maps: OwnMaps, private val aside: Aside, priv
             val key = maps.toTry(MapTiler.ID).firstOrNull() ?: return ActionResult.Failed(NO_KEY, "the user has not filled in a MapTiler key")
             if (!MapTiler.isKey(key)) return ActionResult.Failed(KEY_REFUSED, "that is not a MapTiler key")
             val told = try {
-                aside.aside { net.get(MapTiler.about(style, key)) { code, body -> code to String(body.readNBytes(MOST_TOLD), Charsets.UTF_8) } }
+                aside.aside { net.get(MapTiler.about(style, key)) { code, body -> code to String(body.readUpTo(MOST_TOLD), Charsets.UTF_8) } }
             } catch (e: IOException) {
                 return ActionResult.Failed(NO_CONNECTION, "MapTiler did not answer")
             }
