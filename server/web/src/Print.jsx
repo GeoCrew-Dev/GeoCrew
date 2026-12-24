@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import * as maplibregl from 'maplibre-gl'
 import { Drawing } from './drawing.js'
 import { t } from './i18n.js'
+import { useModal } from './modal.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
 import { lengthIn, wayTo } from './measure.js'
 import { barFor, dms, PAPERS, PX, SCALES, scaleFor, zoomFor } from './paper.js'
@@ -17,6 +18,7 @@ const SIDE = 52
 // The map on a sheet of paper, to be printed by the browser. [view] is what the map on the page shows, { centre, bounds };
 // [rows] those drawn of each layer. Only what a member may take away goes on paper (take.js).
 export function Print({ title, me, who, access, layers, styles, rows, visible, view, onClose }) {
+  const page = useModal()
   const [paper, setPaper] = useState('A4')
   const [lying, setLying] = useState(true)
   const [name, setName] = useState(title)
@@ -99,7 +101,7 @@ export function Print({ title, me, who, access, layers, styles, rows, visible, v
   const [cw, cs, ce, cn] = seen?.corners ?? [west, south, east, north]
   const inLegend = shown.filter((l) => seen?.layers.has(l.id))
   return (
-    <div class="print" role="dialog" aria-modal="true" aria-label={t('print')}>
+    <div class="print" ref={page} role="dialog" aria-modal="true" aria-label={t('print')}>
       <style>{`@page { size: ${w}mm ${h}mm; margin: 0 }`}</style>
       <div class="print-ask">
         <div class="chips" role="group" aria-label={t('paper')}>

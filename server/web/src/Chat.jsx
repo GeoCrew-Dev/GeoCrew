@@ -3,6 +3,7 @@ import { ChannelForm } from './Channel.jsx'
 import { badge, breaks, editable, EMOJI, kindOf, mentionsIn, MOST_FILES, MOST_TEXT, pieces, sizeText, sortedChannels } from './chat.js'
 import { thumbOf, upload, useFile } from './files.js'
 import { LANG, t } from './i18n.js'
+import { useModal } from './modal.js'
 
 // The team's chat beside the map (protocol v1 11). [keep]: whether files may leave the page (4.9). [placing] is on while
 // the next click on the map gives a place to send; [attached] is a place or a row waiting to go with the next message.
@@ -273,11 +274,12 @@ function Picture({ ws, file, onLarge }) {
 
 // A picture over the whole page.
 export function Large({ ws, file, onClose }) {
+  const box = useModal()
   const { url, error } = useFile(ws, file.sha256, file.type)
   return (
-    <div class="large" role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div class="large" ref={box} role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       {url ? <img src={url} alt={file.name || t('photo')} /> : <span>{error ? t('fileNotHere') : t('loading')}</span>}
-      <button ref={(b) => b?.focus()}>{t('close')}</button>
+      <button>{t('close')}</button>
     </div>
   )
 }
