@@ -59,6 +59,10 @@ func Run(t *testing.T, open Opener) {
 		{"BackfillAfterAccess", backfillAfterAccess},
 		{"BadChanges", badChanges},
 		{"LayerDefaultsBumpAccess", layerDefaultsBumpAccess},
+		{"Tasks", tasks},
+		{"TaskReports", taskReports},
+		{"TaskFeature", taskFeature},
+		{"TaskPages", taskPages},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}

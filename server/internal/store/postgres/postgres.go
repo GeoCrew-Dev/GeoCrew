@@ -447,4 +447,31 @@ var migrations = []string{
 	CREATE INDEX v1_ai_logs_at ON v1_ai_logs (workspace_id, at);`,
 	// A role's layer defaults (protocol 4.4): its override on every layer without one of its own.
 	`ALTER TABLE v1_roles ADD COLUMN layer_defaults TEXT NOT NULL DEFAULT '{}';`,
+	// Tasks (protocol 14), numbered per workspace. An assignee taken off a task
+	// keeps their report (removed), and is told the task is gone.
+	`ALTER TABLE v1_workspaces ADD COLUMN last_task_seq BIGINT NOT NULL DEFAULT 0;
+	CREATE TABLE v1_tasks (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		seq          BIGINT NOT NULL,
+		version      BIGINT NOT NULL,
+		by_member    TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		edited_at    TEXT NOT NULL DEFAULT '',
+		cancelled_at TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, id)
+	);
+	CREATE INDEX v1_tasks_seq ON v1_tasks(workspace_id, seq);
+	CREATE TABLE v1_task_members (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		task_id      TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		position     INTEGER NOT NULL,
+		state        TEXT NOT NULL,
+		at           TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL DEFAULT '{}',
+		removed      INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (workspace_id, task_id, member_id)
+	);`,
 }

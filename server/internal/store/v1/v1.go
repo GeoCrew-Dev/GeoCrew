@@ -373,6 +373,8 @@ type Store interface {
 	Chat
 	// AI is protocol section 13.
 	AI
+	// Tasks is protocol section 14.
+	Tasks
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first

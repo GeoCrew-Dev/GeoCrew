@@ -720,7 +720,13 @@ func (v *V1) checkMessage(ctx context.Context, tx *Tx, ws v1.Workspace, acc perm
 			return store.ErrInvalid
 		}
 	}
-	for _, f := range in.Files {
+	return v.checkFiles(ctx, tx, ws.ID, acc, actor, in.Files)
+}
+
+// checkFiles checks the files a message or a task report carries (protocol
+// 11.3, 14.3): uploaded, as they say they are, and the sender's to send.
+func (v *V1) checkFiles(ctx context.Context, tx *Tx, workspaceID string, acc perm.Workspace, actor string, files []v1.MessageFile) error {
+	for _, f := range files {
 		if !shaPattern.MatchString(f.SHA256) || (f.Thumb != "" && !shaPattern.MatchString(f.Thumb)) || f.Size < 0 ||
 			checkAttachmentField("type", mustJSON(f.Type)) != "" || f.Name == "" || utf8.RuneCountInString(f.Name) > 255 ||
 			f.DurationMS < 0 || f.DurationMS > v1.MaxVoiceMS {
@@ -732,7 +738,7 @@ func (v *V1) checkMessage(ctx context.Context, tx *Tx, ws v1.Workspace, acc perm
 			}
 			var by, typ string
 			var size int64
-			err := tx.QueryRowContext(ctx, `SELECT created_by, size, type FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, ws.ID, sha).Scan(&by, &size, &typ)
+			err := tx.QueryRowContext(ctx, `SELECT created_by, size, type FROM v1_files WHERE workspace_id = ? AND sha256 = ?`, workspaceID, sha).Scan(&by, &size, &typ)
 			if errors.Is(err, sql.ErrNoRows) {
 				return v1.NotUploadedError{SHA256: sha}
 			}
@@ -747,7 +753,7 @@ func (v *V1) checkMessage(ctx context.Context, tx *Tx, ws v1.Workspace, acc perm
 				continue
 			}
 			// Knowing a hash is not having the file: only one the sender may download goes out.
-			ok, err := v.fileVisible(ctx, tx, ws.ID, acc, actor, sha)
+			ok, err := v.fileVisible(ctx, tx, workspaceID, acc, actor, sha)
 			if err != nil {
 				return err
 			}
@@ -932,7 +938,8 @@ func (v *V1) Audience(ctx context.Context, workspaceID, channel string) ([]strin
 }
 
 // fileVisible reports whether actor may download file sha (protocol 9.2,
-// 11.4): an attachment row or a message actor sees names it.
+// 11.4, 14.3): an attachment row, a message or a task report actor sees
+// names it.
 func (v *V1) fileVisible(ctx context.Context, q querier, workspaceID string, acc perm.Workspace, actor, sha string) (bool, error) {
 	layers, err := v.layerMap(ctx, q, workspaceID)
 	if err != nil {
@@ -1034,7 +1041,7 @@ func (v *V1) fileVisible(ctx context.Context, q querier, workspaceID string, acc
 			return true, nil
 		}
 	}
-	return false, nil
+	return v.taskFileVisible(ctx, q, workspaceID, acc, actor, sha)
 }
 
 // strings2 runs a query of one text column.
