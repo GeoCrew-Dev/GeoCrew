@@ -150,8 +150,11 @@ private sealed interface Screen {
 
     data class Notebook(val name: String) : Screen { override val key = "project-notebook:$name" }
 
+    data class Samples(val name: String) : Screen { override val key = "project-samples:$name" }
+
     companion object {
         fun of(key: String): Screen = when {
+            key.startsWith("project-samples:") -> Samples(key.removePrefix("project-samples:"))
             key.startsWith("project-notebook:") -> Notebook(key.removePrefix("project-notebook:"))
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             key.startsWith("project-settings:") -> ProjectSettings(key.removePrefix("project-settings:"))
@@ -294,6 +297,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Table -> top.name
         is Screen.Chart -> top.name
         is Screen.Notebook -> top.name
+        is Screen.Samples -> top.name
         is Screen.Chat -> top.name
         is Screen.Conversation -> top.name
         else -> null
@@ -350,6 +354,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onChart = { graph.charted = null; push(Screen.Chart(screen.name, it, "")) },
                 onNotebook = { push(Screen.Notebook(screen.name)) },
+                onSamples = { push(Screen.Samples(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -391,6 +396,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoom = { backToMap(Zoom(it)) },
                 onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
+            is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop) }
             is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }
             // What was chosen on it is there again when the user comes back from the map.
             is Screen.Chart -> charts.SaveableStateProvider(screen.key) {

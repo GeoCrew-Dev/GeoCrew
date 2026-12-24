@@ -119,4 +119,9 @@ class ChartTest {
         assertEquals("[]", picked.getValue("fields").toString())
         assertEquals("\"记录\"", picked.getValue("title").toString())
     }
+
+    @Test
+    fun placesUsedOnASheetAreFewerThanItHas() {
+        assertEquals(listOf(0, 5, 23, null, null, null), listOf("", " 5 ", "23", "24", "-1", "几个").map { usedPlaces(it, 24) })
+    }
 }

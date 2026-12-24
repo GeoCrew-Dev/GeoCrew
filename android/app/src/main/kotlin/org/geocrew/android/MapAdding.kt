@@ -1,6 +1,8 @@
 package org.geocrew.android
 
 import androidx.compose.ui.graphics.toArgb
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -175,7 +177,14 @@ internal class MapAdding(
         val field = nameField(collection)
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
-        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(PointNumbers.next(names)))
+        val values = HashMap<String, JsonPrimitive>()
+        if (field != null && field == Templates.SAMPLE.column(Templates.NAME, listOf(field))) {
+            // Samples go on in the last one's own way of numbering, and say when they were taken.
+            values[field] = JsonPrimitive(PointNumbers.following(names, if (field == Templates.SAMPLE.fields.first().name("zh")) "YP" else "S"))
+            Templates.SAMPLE.column(Templates.SAMPLED, fieldNames(collection))?.let { values[it] = JsonPrimitive(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()) }
+        } else if (field != null) {
+            values[field] = JsonPrimitive(PointNumbers.next(names))
+        }
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
     }
 }

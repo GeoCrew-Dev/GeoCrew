@@ -47,7 +47,7 @@ fun mapToolState(
         MapTool.WEB_LOGIN -> plain.copy(enabled = team.linked)
         MapTool.SHARE_POSITION -> if (team.sharing) ToolState(stringResource(R.string.tool_stop_sharing_position), Icons.Rounded.LocationOff, on = true) else plain.copy(enabled = team.linked)
         // An online project's data does not leave the app (ADR 0018).
-        MapTool.EXPORT, MapTool.PDF, MapTool.NOTEBOOK -> plain.copy(enabled = team.exportable)
+        MapTool.EXPORT, MapTool.PDF, MapTool.NOTEBOOK, MapTool.SAMPLES -> plain.copy(enabled = team.exportable)
         MapTool.SCREENSHOT -> plain.copy(enabled = !team.online)
         MapTool.MEASURE_DISTANCE -> plain.copy(on = measuring.mode == MeasureMode.DISTANCE)
         MapTool.MEASURE_AREA -> plain.copy(on = measuring.mode == MeasureMode.AREA)
@@ -114,7 +114,7 @@ fun MapMenu(
                 // Who edited what is a team's project's.
                 .filterNot { it == MapTool.EDITORS && !team.linked }
                 // An online project's data does not leave the app (ADR 0018).
-                .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF || it == MapTool.NOTEBOOK) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
+                .filterNot { ((it == MapTool.EXPORT || it == MapTool.PDF || it == MapTool.NOTEBOOK || it == MapTool.SAMPLES) && !team.exportable) || (it == MapTool.SCREENSHOT && team.online) }
                 .map { entry(it) }
             val extra: List<MenuEntry> = when (group) {
                 R.string.menu_map -> listOf(MenuTool(stringResource(R.string.toolbar_edit), Icons.Rounded.DashboardCustomize, onToolbar))

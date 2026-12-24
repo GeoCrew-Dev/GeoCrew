@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PinDrop
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
@@ -109,6 +110,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     NOTEBOOK("notebook", R.string.menu_data, R.string.geo_book, Icons.AutoMirrored.Rounded.MenuBook),
+    SAMPLES("samples", R.string.menu_data, R.string.geo_samples, Icons.Rounded.QrCode2),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),

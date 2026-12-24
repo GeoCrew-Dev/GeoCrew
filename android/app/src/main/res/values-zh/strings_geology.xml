@@ -210,4 +210,35 @@
         <item quantity="other">有 %1$d 条团队不让带出去，没有写进去</item>
     </plurals>
     <string name="geo_book_make_it">生成野外记录簿</string>
+    <string name="geo_samples">样品标签和送样单</string>
+    <string name="geo_sample_labels">标签</string>
+    <string name="geo_sample_form">送样单</string>
+    <string name="geo_sample_layer">样品在哪个图层</string>
+    <string name="geo_sample_what">做什么</string>
+    <string name="geo_sample_no_layer">没有能记样品的图层。在地图上加点时新建一个图层，种类选「样品」</string>
+    <string name="geo_sample_per_page">一张 A4 排几个</string>
+    <string name="geo_sample_used">第一张纸已经用掉几个</string>
+    <string name="geo_sample_used_note">用整张新纸就空着。最多 %1$d</string>
+    <string name="geo_sample_by_hand">下面几项可以空着，打印出来再手写</string>
+    <string name="geo_sample_sender">送样单位</string>
+    <string name="geo_sample_person">送样人</string>
+    <string name="geo_sample_phone">联系电话</string>
+    <string name="geo_sample_laboratory">收样单位</string>
+    <string name="geo_sample_making">正在生成</string>
+    <string name="geo_sample_no_numbers">这些样品都没有填编号，做不了标签</string>
+    <string name="geo_sample_repeated">编号重复：%1$s。这些标签分不清是哪个样品</string>
+    <plurals name="geo_sample_made">
+        <item quantity="other">共 %1$d 个样品</item>
+    </plurals>
+    <plurals name="geo_sample_unlabelled">
+        <item quantity="other">有 %1$d 个没填编号，没有标签</item>
+    </plurals>
+    <plurals name="geo_sample_unnumbered">
+        <item quantity="other">有 %1$d 个没填编号，编号那一格是空的</item>
+    </plurals>
+    <string name="geo_sample_do_labels">生成样品标签</string>
+    <string name="geo_sample_do_form">生成送样单</string>
+    <string name="geo_layer_plain">普通点</string>
+    <string name="geo_layer_sample">样品</string>
+    <string name="geo_layer_what">这个图层记什么</string>
 </resources>

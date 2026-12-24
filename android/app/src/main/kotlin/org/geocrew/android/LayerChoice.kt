@@ -49,6 +49,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.project.LayerColors
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.Templates
 import org.geocrew.storage.Crs
 
 /** A layer of the open project as the map knows it: its name, id, colour on the map, how many features it has, whether it shows, its geometry type and its points' shape. */
@@ -205,6 +206,9 @@ fun NewLayerDialog(
     )
     var kind by remember { mutableStateOf(startKind) }
     var name by remember { mutableStateOf(free(suggestions.getValue(startKind))) }
+    // Points can be samples: a layer with a number, a time, a depth and the tests for each.
+    var samples by remember { mutableStateOf(false) }
+    val sampleName = stringResource(R.string.geo_layer_sample)
     var srs by remember { mutableStateOf(Crs.LONGITUDE_LATITUDE) }
     val trimmed = name.trim()
     val taken = existing.any { it.equals(trimmed, ignoreCase = true) }
@@ -241,7 +245,8 @@ fun NewLayerDialog(
                                 selected = kind == k,
                                 onClick = {
                                     // A suggested name follows the kind; one the user typed stays.
-                                    if (name == free(suggestions.getValue(kind))) name = free(suggestions.getValue(k))
+                                    if (name == free(suggestions.getValue(kind)) || (samples && name == free(sampleName))) name = free(suggestions.getValue(k))
+                                    samples = false
                                     kind = k
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(i, LayerKind.entries.size),
@@ -249,11 +254,18 @@ fun NewLayerDialog(
                         }
                     }
                 }
+                if (kinds && kind == LayerKind.POINT) {
+                    fun turn(on: Boolean) {
+                        if (name == free(if (samples) sampleName else suggested)) name = free(if (on) sampleName else suggested)
+                        samples = on
+                    }
+                    Choices(stringResource(R.string.geo_layer_what), listOf(Triple(stringResource(R.string.geo_layer_plain), !samples) { turn(false) }, Triple(sampleName, samples) { turn(true) }))
+                }
                 if (graph != null) CrsField(graph, srs, onPick = { srs = it }, near = near)
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(trimmed, if (graph == null) null else srs, if (kinds) kind.template else null) }, enabled = valid) {
+            TextButton(onClick = { onCreate(trimmed, if (graph == null) null else srs, if (kinds && samples) Templates.SAMPLE.id else if (kinds) kind.template else null) }, enabled = valid) {
                 Text(stringResource(R.string.project_create))
             }
         },

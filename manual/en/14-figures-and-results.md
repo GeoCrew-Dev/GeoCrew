@@ -80,6 +80,17 @@ The other choices:
 - When a layer has a filter on, only what it shows is written.
 - A team project that may not give data out (see chapter 9) makes none.
 
+## Samples: numbers, labels and the laboratory's form
+
+1. **A sample layer**: when adding a point on the map, make a new layer, of points, and choose **Samples** below. It has a sample number, type, time, depth, tests and description; more fields can be added.
+2. **Numbers by themselves**: the first is S001. Change it to your own (24TY-001, say) and the next goes on from the last: 24TY-002. The time is filled in as now, and can be changed.
+3. **Labels**: **Menu** → **Data** → **Sample labels and form**, choose **Labels** and 10, 24 or 40 to an A4 page, then **Make**. It is a PDF; print it at actual size, not scaled. With 24 each is 70 × 37 mm, as common label paper has them; on plain paper cut along the dashes. Say how many places of the first sheet are used already to go on from the next.
+4. **Form for the laboratory**: on the same page, as Excel, Word or PDF. Who sends them and to whom may stay empty, to be written in by hand.
+
+- A label's QR code holds the sample's number only, so a laboratory's scanner reads it too.
+- Samples without a number get no label; numbers used twice are printed, and listed for you.
+- With a filter on the layer, only what it shows is made. Save changes first.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".

@@ -227,4 +227,38 @@
         <item quantity="other">%1$d may not leave the team and were left out</item>
     </plurals>
     <string name="geo_book_make_it">Make a field notebook</string>
+    <string name="geo_samples">Sample labels and form</string>
+    <string name="geo_sample_labels">Labels</string>
+    <string name="geo_sample_form">Form for the laboratory</string>
+    <string name="geo_sample_layer">Layer with the samples</string>
+    <string name="geo_sample_what">What to make</string>
+    <string name="geo_sample_no_layer">There is no layer for samples. When adding a point on the map, make a new layer and choose Samples</string>
+    <string name="geo_sample_per_page">Labels to an A4 page</string>
+    <string name="geo_sample_used">Places already used on the first sheet</string>
+    <string name="geo_sample_used_note">Leave empty for a new sheet. At most %1$d</string>
+    <string name="geo_sample_by_hand">These may stay empty, to be written in by hand</string>
+    <string name="geo_sample_sender">Sent by</string>
+    <string name="geo_sample_person">Name</string>
+    <string name="geo_sample_phone">Phone</string>
+    <string name="geo_sample_laboratory">Laboratory</string>
+    <string name="geo_sample_making">Making the file</string>
+    <string name="geo_sample_no_numbers">None of these samples has a number, so there is nothing to put on a label</string>
+    <string name="geo_sample_repeated">Numbers used more than once: %1$s. Their labels cannot be told apart</string>
+    <plurals name="geo_sample_made">
+        <item quantity="one">%1$d sample</item>
+        <item quantity="other">%1$d samples</item>
+    </plurals>
+    <plurals name="geo_sample_unlabelled">
+        <item quantity="one">%1$d has no number and got no label</item>
+        <item quantity="other">%1$d have no number and got no labels</item>
+    </plurals>
+    <plurals name="geo_sample_unnumbered">
+        <item quantity="one">%1$d has no number; its cell is empty</item>
+        <item quantity="other">%1$d have no number; their cells are empty</item>
+    </plurals>
+    <string name="geo_sample_do_labels">Make sample labels</string>
+    <string name="geo_sample_do_form">Make the form for the laboratory</string>
+    <string name="geo_layer_plain">Plain points</string>
+    <string name="geo_layer_sample">Samples</string>
+    <string name="geo_layer_what">What the layer is for</string>
 </resources>
