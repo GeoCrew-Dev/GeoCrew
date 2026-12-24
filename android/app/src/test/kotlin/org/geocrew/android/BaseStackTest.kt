@@ -3,6 +3,7 @@ package org.geocrew.android
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -32,6 +33,20 @@ class BaseStackTest {
         assertEquals(listOf("tianditu:cta" to "", "tianditu:ter" to ""), pickedSources("ter", own))
         assertEquals(listOf("own:g" to "地质图"), pickedSources("own:g", own))
         assertEquals("""{"basemaps":[{"source":"own:g","name":"地质图"}]}""", replaceParams(pickedSources("own:g", own)).toString())
+    }
+
+    /** What a phone with the version before showed: whichever map it was, its look was kept as img's and its labels' as cia's. */
+    @Test
+    fun whatTheVersionBeforeShowedStaysAsItLooked() {
+        val now = listOf(BasemapInfo("img", "tianditu:img", "", true, 0.4f), BasemapInfo("cia", "tianditu:cia", "", false, 1f))
+        assertEquals(
+            """{"basemaps":[{"source":"tianditu:cva","name":"","visible":false,"opacity":1.0},{"source":"tianditu:vec","name":"","visible":true,"opacity":0.4}]}""",
+            adopted("vec", now, own).toString(),
+        )
+        assertEquals("""{"basemaps":[{"source":"own:g","name":"地质图","visible":false,"opacity":0.4}]}""", adopted("own:g", listOf(now[0].copy(visible = false), now[1]), own).toString())
+        assertNull(adopted("img", now, own))
+        assertNull(adopted("own:deleted", now, own), "the imagery showed in its place")
+        assertNull(adopted("vec", listOf(BasemapInfo("x", "tianditu:vec", "", true, 1f)), own), "the project has it already")
     }
 
     @Test

@@ -52,10 +52,42 @@ internal fun replaceParams(sources: List<Pair<String, String>>): JsonObject = bu
  */
 internal suspend fun AppGraph.adoptBasemap(id: String): JsonObject? {
     val kind = settings.earlierBasemap(id) ?: return null
-    val done = if (kind == "img") invoke(org.geocrew.storage.Workspace.CURRENT) else invoke(BasemapActions.REPLACE, replaceParams(pickedSources(kind, ownMaps.list)))
+    val now = invoke(org.geocrew.storage.Workspace.CURRENT)
+    val params = ((now as? Outcome.Done)?.output as? JsonObject)?.let { adopted(kind, listedBasemaps(it), ownMaps.list) }
+    val done = if (params == null) now else invoke(BasemapActions.REPLACE, params)
     if (done !is Outcome.Done) return null
     settings.forgetEarlierBasemap(id)
     return done.output as? JsonObject
+}
+
+/**
+ * basemap.replace's parameters that have a project whose basemaps are [now] show what an earlier version had it show ([kind]);
+ * null when it does so already. That version kept how a map shows under img, whichever map it was, and how its labels do under
+ * cia; and it showed the imagery in place of a map that was deleted.
+ */
+internal fun adopted(kind: String, now: List<BasemapInfo>, own: List<MapSource>): JsonObject? {
+    if (kind == "img" || (kind.startsWith(MapSource.PREFIX) && own.none { it.kind == kind })) return null
+    // Stopped between the project and the settings the last time: the project has it.
+    val base = now.firstOrNull { it.source == TIANDITU + "img" } ?: return null
+    val labels = now.firstOrNull { it.source == TIANDITU + "cia" }
+    val sources = pickedSources(kind, own)
+    return buildJsonObject {
+        put(
+            "basemaps",
+            JsonArray(
+                sources.mapIndexed { i, (source, name) ->
+                    // The labels come before the map they are of.
+                    val look = if (sources.size > 1 && i == 0) labels else base
+                    buildJsonObject {
+                        put("source", source)
+                        put("name", name)
+                        put("visible", look?.visible ?: true)
+                        put("opacity", look?.opacity ?: 1f)
+                    }
+                },
+            ),
+        )
+    }
 }
 
 /** The credits of the [basemaps] that show, each once, the top one's first; Tianditu's ([tianditu]) only with a key, as nothing of it shows without. */

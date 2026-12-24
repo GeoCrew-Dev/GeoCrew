@@ -186,7 +186,7 @@ internal fun MapContents(
     phone: Location?,
     heading: Float?,
     inFront: Boolean,
-    onNoBase: (MapSource) -> Unit,
+    onNoBase: (name: String, onPhone: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -273,6 +273,8 @@ internal fun MapContents(
     val own = graph.ownMaps.list.filter { it.kind in sources }
     val keys = own.associate { it.id to graph.ownMaps.keysOf(it.keyName) }
     val gone = remember { HashSet<String>() }
+    // The maps this phone has had since the map was opened: one deleted a moment ago is no news.
+    val had = remember { HashSet<String>() }
     LaunchedEffect(sources, own, keys, tianditu) {
         val opened = withContext(Dispatchers.IO) {
             if (own.any { it.file != null }) runCatching { graph.start() }
@@ -280,8 +282,11 @@ internal fun MapContents(
         }
         val theirs = tianditu?.let { key -> sources.filter { it.startsWith(TIANDITU) }.associateWith { MapStyles.tianditu(it.removePrefix(TIANDITU), key) } }.orEmpty()
         bases = theirs + opened.mapNotNull { (m, base) -> base.getOrNull()?.let { m.kind to it } }
-        for ((m, base) in opened) if (base.isFailure) { if (gone.add(m.id)) onNoBase(m) } else gone -= m.id
+        for ((m, base) in opened) if (base.isFailure) { if (gone.add(m.id)) onNoBase(m.name, true) } else gone -= m.id
         gone.retainAll(own.map { it.id }.toSet())
+        // One put into the project on another phone, whose list has it.
+        had += graph.ownMaps.list.map { it.kind }
+        for (b in data.basemaps) if (b.visible && b.source.startsWith(MapSource.PREFIX) && had.add(b.source)) onNoBase(b.name, false)
     }
     LaunchedEffect(shown.styleLoads, data.basemaps, bases, basemapOff) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect

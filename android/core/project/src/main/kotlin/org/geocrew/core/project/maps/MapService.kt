@@ -54,6 +54,13 @@ class MapService(val title: String, val layers: List<Layer>, val more: Boolean) 
         private const val MOST_GRIDS = 500
         private const val MOST_LEVELS = 60
 
+        // How many formats, grids or dimensions of one layer are kept: a description is up to 100 MB, and may be of nothing else.
+        private const val MOST_WORDS = 500
+
+        private fun MutableCollection<String>.keep(word: String) {
+            if (size < MOST_WORDS) add(word)
+        }
+
         /** What to ask a server at the address [typed] for its description, the likeliest first; [typed] itself when it asks for one already. */
         fun addresses(typed: String): List<String> {
             val (path, query) = split(typed.trim())
@@ -264,17 +271,17 @@ class MapService(val title: String, val layers: List<Layer>, val more: Boolean) 
                             l != null -> when {
                                 at.size == 4 && here == "Identifier" -> l.name = text
                                 at.size == 4 && here == "Title" -> if (l.title.isEmpty()) l.title = text
-                                at.size == 4 && here == "Format" -> l.formats += text
+                                at.size == 4 && here == "Format" -> l.formats.keep(text)
                                 above == "Style" && here == "Identifier" -> l.styleHere = text
-                                above == "TileMatrixSetLink" && here == "TileMatrixSet" -> l.grids += text
+                                above == "TileMatrixSetLink" && here == "TileMatrixSet" -> l.grids.keep(text)
                                 above == "WGS84BoundingBox" && here == "LowerCorner" -> l.lower = numbers(text)
                                 above == "WGS84BoundingBox" && here == "UpperCorner" -> l.upper = numbers(text)
                                 above == "Dimension" && here == "Identifier" -> l.dimension = text
-                                above == "Dimension" && here == "Default" -> l.dimensions[l.dimension] = text
+                                above == "Dimension" && here == "Default" -> if (l.dimensions.size < MOST_WORDS) l.dimensions[l.dimension] = text
                             }
                             above == "ServiceIdentification" && here == "Title" -> title = text
                             here == "ProviderName" -> provider = text
-                            here == "Value" && getHref != null -> getEncodings += text
+                            here == "Value" && getHref != null -> getEncodings.keep(text)
                         }
                     }
                     XmlScan.Event.CLOSE -> when (xml.name) {
@@ -406,7 +413,7 @@ class MapService(val title: String, val layers: List<Layer>, val more: Boolean) 
                             l == null -> when {
                                 above == "Service" && here == "Title" -> title = text
                                 here == "ContactOrganization" -> organization = text
-                                request == "GetMap" && here == "Format" -> formats += text
+                                request == "GetMap" && here == "Format" -> formats.keep(text)
                             }
                             above == "Layer" -> when (here) {
                                 "Name" -> l.name = text

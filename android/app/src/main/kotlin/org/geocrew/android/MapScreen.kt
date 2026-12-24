@@ -187,6 +187,7 @@ fun MapScreen(
     val unkept = graph.ownMaps.list.filter { it.provider == MapTiler.ID }.map { it.id }
     val okText = stringResource(R.string.ok)
     val noBaseText = stringResource(R.string.map_file_gone_shown)
+    val notHereText = stringResource(R.string.basemap_not_here_shown)
     val withoutBasemapText = stringResource(R.string.screenshot_without_basemap)
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
@@ -270,7 +271,7 @@ fun MapScreen(
         phone = phone,
         heading = heading,
         inFront = inFront,
-        onNoBase = { gone -> scope.launch { snackbar.tell(noBaseText.format(gone.name), okText) } },
+        onNoBase = { name, onPhone -> scope.launch { snackbar.tell((if (onPhone) noBaseText else notHereText).format(name), okText) } },
     )
 
     val adds = MapAdding(

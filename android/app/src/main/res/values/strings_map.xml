@@ -58,6 +58,7 @@
     <string name="map_file_gone_shown">The file of basemap “%1$s” can\'t be found: it was moved, renamed or deleted. Put it back, or choose another basemap.</string>
     <string name="map_file_remove_body">Only taken off this list. The file and your projects stay as they are. Other projects that use it no longer show it.</string>
     <string name="basemap_over">Put it over the others</string>
+    <string name="basemap_not_here_shown">The basemap “%1$s” isn\'t on this phone, so it doesn\'t show. Pick another under Menu → Map → Basemap, or ask a teammate to send it to you.</string>
     <string name="basemap_not_here">%1$s (not on this phone)</string>
     <string name="ai_action_basemap_look">Show or fade a basemap</string>
     <string name="ai_action_basemap_add">Put a basemap on top</string>

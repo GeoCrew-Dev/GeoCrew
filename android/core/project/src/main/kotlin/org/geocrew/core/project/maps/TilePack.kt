@@ -115,7 +115,8 @@ class MbTiles(private val sql: TileSql, fallback: String) : TilePack {
             throw TilePack.Unusable(TilePack.Wrong.KIND, "its tiles are ${said["format"]}")
         }
         // The levels there are: many files say others than they have, and MapLibre asks for none past the last it is told.
-        val levels = sql.rows("SELECT MIN(zoom_level), MAX(zoom_level) FROM tiles").first().map { number(it)?.toInt() }
+        // Asked for one at a time, SQLite looks each up at one end of the index; both at once, it goes through all of it.
+        val levels = listOf("MIN", "MAX").map { number(sql.rows("SELECT $it(zoom_level) FROM tiles").first()[0])?.toInt() }
         val json = said["json"]?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() as? JsonObject }
         val box = said["bounds"]?.split(',')?.map { it.trim().toDoubleOrNull() }?.takeIf { it.size == 4 && it.all { n -> n != null } }?.map { it!! }
         about = TilePack.About(

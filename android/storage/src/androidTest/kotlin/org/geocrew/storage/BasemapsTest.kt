@@ -54,7 +54,8 @@ class BasemapsTest {
         project.setDisplay(basemap = "cia", visible = false)
         assertFalse(project.basemaps.chosen)
         project.basemaps.add("own:7", "地质图")
-        assertEquals(listOf(Triple("own:7", true, 1.0), Triple("tianditu:cia", false, 1.0), Triple("tianditu:img", true, 0.4)), again().list.map { Triple(it.source, it.visible, it.opacity) })
+        // Over the imagery, and under its place names.
+        assertEquals(listOf(Triple("tianditu:cia", false, 1.0), Triple("own:7", true, 1.0), Triple("tianditu:img", true, 0.4)), again().list.map { Triple(it.source, it.visible, it.opacity) })
         assertTrue(project.basemaps.chosen)
     }
 
@@ -78,6 +79,26 @@ class BasemapsTest {
             { it.remove("img") }, { it.move("img", 0) }, { it.add("https://a/{z}?key=1", "x") }, { it.add("tianditu:sat", "x") }, { it.add("own:", "x") },
         )) assertFailsWith<IllegalArgumentException> { wrong(project.basemaps) }
         assertEquals(emptyList(), project.basemaps.list)
+    }
+
+    @Test
+    fun aNewOneGoesUnderTheNamesOnTopUnlessItIsNamesItself() {
+        val maps = project.basemaps
+        maps.add("own:1", "")
+        maps.add("own:2", "")
+        maps.add("tianditu:cta", "")
+        assertEquals(listOf("tianditu:cta", "tianditu:cia", "own:2", "own:1", "tianditu:img"), again().list.map { it.source })
+        project.basemaps.replace(listOf("tianditu:cia" to ""))
+        project.basemaps.add("own:3", "")
+        assertEquals(listOf("tianditu:cia", "own:3"), again().list.map { it.source })
+        project.basemaps.add("own:4", "", at = 0)
+        assertEquals("own:4", again().list.first().source)
+    }
+
+    @Test
+    fun aSetMayComeWithHowEachShows() {
+        project.basemaps.replace(listOf("tianditu:cva" to "", "tianditu:vec" to ""), mapOf("tianditu:cva" to (false to 1.0), "tianditu:vec" to (true to 0.4)))
+        assertEquals(listOf(Triple("tianditu:cva", false, 1.0), Triple("tianditu:vec", true, 0.4)), again().list.map { Triple(it.source, it.visible, it.opacity) })
     }
 
     @Test

@@ -215,6 +215,9 @@ class MapServiceTest {
         )
         val service = MapService.read(many, "https://a/")
         assertEquals(MapService.MOST_LAYERS to true, service.layers.size to service.more)
+        // Only the first hundreds of a list without end are kept: the picture format said last is past them.
+        fun formats(n: Int) = MapService.read(("<WMS_Capabilities version='1.3.0'><Capability><Request><GetMap>" + "<Format>x/y</Format>".repeat(n) + "<Format>image/png</Format></GetMap></Request><Layer><Name>n</Name><Title>t</Title><CRS>EPSG:3857</CRS></Layer></Capability></WMS_Capabilities>").byteInputStream(), "https://a/").layers.single().why
+        assertEquals(null to MapService.Why.FORMAT, formats(400) to formats(600))
         var asked = 0
         assertFailsWith<IOException>("stopped when nobody waits for it") { MapService.read(endless("<Capabilities>", "<a/>"), "https://a/", stop = { ++asked > 5 }) }
     }

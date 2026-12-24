@@ -37,11 +37,12 @@ class Basemaps internal constructor(private val dataset: VectorDataset) {
             return rows.sortedBy { display[key(it.id)]?.sort ?: Int.MAX_VALUE }.map { b -> display[key(b.id)]?.let { b.copy(visible = it.visible, opacity = it.opacity) } ?: b }
         }
 
-    /** Puts [source], called [name], at place [at] (0 on top); saved at once, as all of these are. */
-    fun add(source: String, name: String, at: Int = 0): Basemap {
+    /** Puts [source], called [name], at place [at] (0 on top): when not said, over the others but under Tianditu's place names on top. Saved at once, as all of these are. */
+    fun add(source: String, name: String, at: Int? = null): Basemap {
         val now = list
         val added = made(source, name, now)
-        write(now.toMutableList().apply { add(at.coerceIn(0, now.size), added) })
+        val place = at ?: if (source in LABELS) 0 else now.indexOfFirst { it.source !in LABELS }.let { if (it < 0) now.size else it }
+        write(now.toMutableList().apply { add(place.coerceIn(0, now.size), added) })
         return added
     }
 
@@ -56,12 +57,15 @@ class Basemaps internal constructor(private val dataset: VectorDataset) {
         write(rest.toMutableList().apply { add(to, one) })
     }
 
-    /** Has the project show [sources] (each with its name), the first on top, and no others. One it had already keeps how opaque it is, and shows. */
-    fun replace(sources: List<Pair<String, String>>) {
+    /**
+     * Has the project show [sources] (each with its name), the first on top, and no others. One it had already keeps how
+     * opaque it is, and shows; [looks] says of a source otherwise, whether it shows and how opaque it is.
+     */
+    fun replace(sources: List<Pair<String, String>>, looks: Map<String, Pair<Boolean, Double>> = emptyMap()) {
         val before = list.associateBy { it.source }
         val now = ArrayList<Basemap>()
         for ((source, name) in sources) now += before[source]?.takeIf { b -> now.none { it.id == b.id } }?.copy(visible = true) ?: made(source, name, now)
-        write(now)
+        write(now.map { b -> looks[b.source]?.let { (visible, opacity) -> b.copy(visible = visible, opacity = opacity.coerceIn(0.0, 1.0)) } ?: b })
     }
 
     private fun find(id: String): Basemap = requireNotNull(list.firstOrNull { it.id == id }) { "there is no basemap $id" }
@@ -101,6 +105,7 @@ class Basemaps internal constructor(private val dataset: VectorDataset) {
         /** The most a project may have over each other: each is asked for whole, over the phone's connection. */
         const val MOST = 10
 
+        private val LABELS = setOf("tianditu:cia", "tianditu:cva", "tianditu:cta")
         private val SOURCE = Regex("tianditu:(img|cia|vec|cva|ter|cta)|own:\\S+")
     }
 }

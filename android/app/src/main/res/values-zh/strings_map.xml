@@ -58,6 +58,7 @@
     <string name="map_file_gone_shown">底图「%1$s」的文件找不到了：可能挪走了、改名了，或者删了。放回原处，或者换一个底图。</string>
     <string name="map_file_remove_body">只从这个列表里去掉，文件和工程里的东西都不动。别的工程用着它的，也不再显示它。</string>
     <string name="basemap_over">叠到上面</string>
+    <string name="basemap_not_here_shown">底图「%1$s」不在这台手机上，所以没有显示。点「菜单」→「地图」→「底图」换一张，或者让队友把它发给你。</string>
     <string name="basemap_not_here">%1$s（这台手机上没有）</string>
     <string name="ai_action_basemap_look">底图的显示和透明度</string>
     <string name="ai_action_basemap_add">叠一张底图</string>

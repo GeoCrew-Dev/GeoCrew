@@ -131,6 +131,10 @@ internal fun MapServicePage(graph: AppGraph, onDismiss: () -> Unit, onAdded: (St
         val keys = if (keyPlace) listOf(key.trim()) + lifted else lifted
         keyboard?.hide()
         failure = null
+        // The key typed now is not that of the service read before: its layers go with it.
+        layers = null
+        title = ""
+        picked = null
         reading = true
         scope.launch {
             try {

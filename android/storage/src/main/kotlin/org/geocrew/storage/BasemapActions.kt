@@ -19,20 +19,25 @@ class BasemapActions(private val workspace: Workspace) {
     val actions: List<Action> = listOf(
         BasemapAction(
             REPLACE, "Change basemap",
-            "Has the open project show these maps under its layers, the first on top, in place of those it shows now. $SOURCES",
+            "Has the open project show these maps under its layers, the first on top, in place of those it shows now; visible and opacity (0 to 1) say how one shows. $SOURCES",
             """{"type": "object", "additionalProperties": false, "required": ["basemaps"], "properties": {"basemaps": {"type": "array", "items":
-                {"type": "object", "additionalProperties": false, "required": ["source"], "properties": {"source": {"type": "string"}, "name": {"type": "string"}}}}}}""",
+                {"type": "object", "additionalProperties": false, "required": ["source"], "properties": {"source": {"type": "string"}, "name": {"type": "string"},
+                    "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}}}}""",
             """{"basemaps": [{"source": "tianditu:cta"}, {"source": "tianditu:ter"}]}""",
         ) { maps, p ->
-            maps.replace((p["basemaps"] as? JsonArray).orEmpty().map { b -> (b as JsonObject).text("source").orEmpty() to b.text("name").orEmpty() })
+            val wanted = (p["basemaps"] as? JsonArray).orEmpty().map { it as JsonObject }
+            maps.replace(
+                wanted.map { b -> b.text("source").orEmpty() to b.text("name").orEmpty() },
+                wanted.filter { "visible" in it || "opacity" in it }.associate { b -> b.text("source").orEmpty() to ((b.text("visible") != "false") to (b.text("opacity")?.toDoubleOrNull() ?: 1.0)) },
+            )
         },
         BasemapAction(
             ADD, "Add basemap",
-            "Puts one more map under the open project's layers, over those there (at: its place, 0 on top): with others under it, make it see-through with basemap.display. $SOURCES",
+            "Puts one more map under the open project's layers, over those there but under place names on top (or at place at, 0 on top): with others under it, make it see-through with basemap.display. $SOURCES",
             """{"type": "object", "additionalProperties": false, "required": ["source"], "properties": {"source": {"type": "string"}, "name": {"type": "string"},
                 "at": {"type": "integer", "minimum": 0}}}""",
             """{"source": "own:3f0c", "name": "1:200 000 geology"}""",
-        ) { maps, p -> maps.add(p.text("source").orEmpty(), p.text("name").orEmpty(), (p["at"] as? JsonPrimitive)?.intOrNull ?: 0) },
+        ) { maps, p -> maps.add(p.text("source").orEmpty(), p.text("name").orEmpty(), (p["at"] as? JsonPrimitive)?.intOrNull) },
         BasemapAction(
             MOVE, "Move basemap", "Moves a map under the open project's layers, by its id as project.current lists it, to place to among them, 0 on top",
             """{"type": "object", "additionalProperties": false, "required": ["basemap", "to"], "properties": {"basemap": {"type": "string"}, "to": {"type": "integer", "minimum": 0}}}""",
