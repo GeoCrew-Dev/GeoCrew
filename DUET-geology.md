@@ -38,5 +38,5 @@
 
 ## 待负责人决定
 
-1. 新模块要让应用用到，`android/storage/build.gradle.kts` 加了一行 `api(project(":core:geology"))`。你点名许可的是 `settings.gradle.kts` 和新模块自己的构建文件，这一行不在里面；没有它，新模块谁也用不到。没加外部依赖。不同意的话，要么把代码并进 `core:project`，要么换个接法。
+1. 新模块要让应用用到，`android/storage/build.gradle.kts` 加了一行 `api(project(":core:report"))`（它带着 `core:geology`）。你点名许可的是 `settings.gradle.kts` 和新模块自己的构建文件，这一行不在里面；没有它，新模块谁也用不到。没加外部依赖。不同意的话，要么把代码并进 `core:project`，要么换个接法。
 2. ADR 0027（图件怎么画）写成草案，等你看过再改成已采纳。

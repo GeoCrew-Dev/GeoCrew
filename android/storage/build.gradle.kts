@@ -31,7 +31,7 @@ kotlin {
 
 dependencies {
     api(project(":core:project"))
-    api(project(":core:geology"))
+    api(project(":core:report"))
     implementation(project(":core:files"))
     implementation(project(":core:layers"))
     implementation(project(":core:sync"))
