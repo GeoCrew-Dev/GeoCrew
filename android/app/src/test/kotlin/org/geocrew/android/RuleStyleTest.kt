@@ -46,7 +46,7 @@ class RuleStyleTest {
         assertEquals("#e53935" to 9.0, drawn.shown(FEATURE_COLOR) to drawn.shown(SIZE).toDouble())
         val rest = tagged(feature(""), "a", style, 1.0)
         assertEquals("#757575" to 6.0, rest.shown(FEATURE_COLOR) to rest.shown(SIZE).toDouble())
-        assertEquals("not this", rest.shown("rule"))
+        assertNull(rest.getValue("properties").jsonObject["rule"], "nor a field called so")
         // A style of another kind takes no notice of a rule left from before.
         assertEquals("#757575", tagged(feature(""", "rule": 0"""), "a", LayerStyle(grey), 1.0).shown(FEATURE_COLOR))
     }

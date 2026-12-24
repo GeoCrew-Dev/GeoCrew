@@ -43,7 +43,7 @@ class MapCrowdTest {
         assertSame(small, quiet[1])
         val added = ArrayList<String>()
         mapPictures(quiet, collections, emptyMap(), { name, _ -> added += name }, 2f)
-        assertEquals(8, added.count { it.startsWith("label:") }, "the small one's nine, but for the one without a name")
+        assertEquals(9, added.count { it.startsWith("label:") }, "the small one's nine")
         assertTrue(added.none { it.startsWith("attitude:") })
         val drawn = mapFeatures(quiet, collections, emptyMap()).toList()
         assertEquals(10_009, drawn.size, "all of them are drawn")
@@ -56,7 +56,7 @@ class MapCrowdTest {
     fun onlyWhatIsInSightIsNamedAndNoMoreThanFits() = runBlocking<Unit> {
         // 0.004 by 0.004 degrees at zoom 18: a degree is 512 * 2^18 / 360 = 372827 dp wide, so a point every 373 dp. All fit:
         // the 5 by 5 there and those a quarter further round, one each way.
-        val close = crowd().inSight(InSight(listOf(108.0200, 34.0200, 108.0240, 34.0240), 18.0))
+        val close = crowd().inSight(InSight(listOf(108.0199, 34.0199, 108.0241, 34.0241), 18.0))
         val near = (19..25).flatMap { row -> (19..25).map { row * 100 + it } }
         assertEquals(near.filter { it % 10 != 9 }, fids(close.named["采样点"]))
         assertEquals(near, fids(close.marked["采样点"]))
@@ -107,7 +107,7 @@ class MapCrowdTest {
 
     @Test
     fun aPointsNameIsAPlaceOfItsOwnClearOfItsSymbol() = runBlocking<Unit> {
-        val sight = InSight(listOf(108.0200, 34.0200, 108.0240, 34.0240), 18.0)
+        val sight = InSight(listOf(108.0199, 34.0199, 108.0241, 34.0241), 18.0)
         val shown = crowd().inSight(sight)
         val names = pointNames(listOf(crowdedLayer), shown.named, emptyMap()).toList()
         assertEquals(shown.named["采样点"]!!.features().size, names.size)

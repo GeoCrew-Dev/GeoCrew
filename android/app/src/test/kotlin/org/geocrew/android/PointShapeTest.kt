@@ -69,7 +69,7 @@ class PointShapeTest {
         val drawn = mapFeatures(layers, collections, emptyMap()).toList()
         assertEquals(8, drawn.size)
         assertTrue(drawn.all { it.property(PointPictures.PROPERTY) == null && it.property(DOT_OPACITY) == it.property(OPACITY) })
-        assertEquals("11.0", drawn.first { it.property(FEATURE_COLOR) == "#e53935" }["properties"]!!.jsonObject[LABEL_OFFSET]!!.jsonArray.first().jsonPrimitive.content, "6 × 1.5, and 2 more")
+        assertEquals("11.0", drawn.first { it["id"]!!.jsonPrimitive.content == "id-岩石/1" }["properties"]!!.jsonObject[LABEL_OFFSET]!!.jsonArray.first().jsonPrimitive.content, "6 × 1.5, and 2 more")
     }
 
     @Test
