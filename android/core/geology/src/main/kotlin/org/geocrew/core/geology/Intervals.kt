@@ -69,10 +69,10 @@ object Intervals {
      * ([Templates.BORE_BED]) with the fields [names], after [features]. Null
      * for any other layer: what goes into its fields is not known.
      */
-    fun next(names: List<String>, features: List<JsonObject>): Map<String, String>? {
+    fun next(names: List<String>, features: List<JsonObject>, hole: String? = null): Map<String, String>? {
         val t = Templates.BORE_BED
         if (listOf(Templates.NAME, Templates.HOLE, Templates.FROM, Templates.TO).any { t.column(it, names) == null }) return null
-        return next(features, IntervalFields.of(names)!!)
+        return next(features, IntervalFields.of(names)!!, hole)
     }
 
     /** The bed after those of [hole] among [rows], or after those of the hole the last row is of: where the deepest one ends, with the number that comes next. */

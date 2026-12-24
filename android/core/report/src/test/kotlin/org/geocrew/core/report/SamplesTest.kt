@@ -48,6 +48,16 @@ class SamplesTest {
     }
 
     @Test
+    fun theProjectStandsAtTheFootClearOfWhatIsOverIt() {
+        for (sheet in LabelSheet.entries) {
+            val page = drawn(listOf(SampleLabel("YP001", List(12) { "第 $it 行" }, code, "河滩勘察")), sheet).single()
+            val foot = page.texts.single { it.first == "河滩勘察" }
+            assertTrue(page.texts.filter { it !== foot }.all { it.second.y <= foot.second.y - foot.third }, "$sheet: ${page.texts}")
+            assertTrue(page.texts.size > 2)
+        }
+    }
+
+    @Test
     fun nothingOnALabelLeavesIt() {
         val long = SampleLabel("2026-HBSD-TRHJ-0001-B-0012-平行样", listOf("土壤", "砷、镉、铅、汞、铬、铜、镍、锌、六价铬、石油烃、挥发性有机物、半挥发性有机物", "2026-12-24 09:30", "D001", "很多行", "再一行", "又一行"), code)
         for (sheet in LabelSheet.entries) {

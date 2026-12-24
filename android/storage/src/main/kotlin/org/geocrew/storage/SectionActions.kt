@@ -116,7 +116,7 @@ class SectionActions(private val workspace: Workspace, private val folder: File,
                         for (row in sheet.rows) addJsonObject { sheet.head.zip(row).forEach { (name, v) -> put(name, if (v == null) JsonNull else if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())) } }
                     }
                 }
-                putJsonArray("problems") { problems.forEach { q -> addJsonObject { put("what", q.kind.name.lowercase()); put("name", q.name); q.id?.let { put("fid", it) }; q.value?.let { put("metres", Math.round(it * 100) / 100.0) } } } }
+                putJsonArray("problems") { problems.forEach { q -> addJsonObject { put("what", q.kind.name.lowercase()); put("name", q.name); q.id?.let { put("fid", it) }; q.next?.let { put("next", it) }; q.value?.let { put("metres", Math.round(it * 100) / 100.0) } } } }
             },
         )
     }
@@ -186,7 +186,7 @@ class SectionActions(private val workspace: Workspace, private val folder: File,
         val MEASURE_SPEC = ActionSpec(
             MEASURE, "Work out a measured section",
             "What the section measured along a traverse comes to, with nothing written: each leg's level distance and rise, each bed's true thickness from its attitude, the leg's azimuth and slope, and their sum, edits not saved included. " +
-                "$LAYERS. problems lists what is missing, impossible or odd, with the feature it is in; beds without an attitude go by the nearest bed's",
+                "$LAYERS. problems lists what is missing, impossible or odd, with the feature it is in: leg_gap is a leg missing between name and next, and next of a bed left out is the bed its ground is counted as, too thick by that; beds without an attitude go by the nearest bed's",
             Json.parseToJsonElement("""{"type": "object", "additionalProperties": false, "properties": {$WHICH}}""").jsonObject,
             Risk.VIEW, Stability.PREVIEW, inputs = listOf("vector"),
             examples = listOf(Json.parseToJsonElement("""{"section": "P1"}""").jsonObject),

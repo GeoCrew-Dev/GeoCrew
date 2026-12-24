@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.geocrew.core.geology.SectionProblem.Kind
 import org.geocrew.core.project.Planes
+import org.geocrew.core.project.Planes.Plane
 import org.geocrew.core.project.Templates
 
 class MeasuredSectionTest {
@@ -109,7 +110,8 @@ class MeasuredSectionTest {
         assertEquals(listOf("1", "2", "3"), s.layers.map { it.bed.name })
         assertEquals(listOf(30.0, 20.5, 9.0), s.layers.map { it.length })
         assertEquals(listOf("2", null, "2"), s.layers.map { it.borrowed })
-        assertEquals(listOf(Kind.REST), problems.map { it.kind })
+        assertEquals(listOf(Kind.LEG_GAP, Kind.REST), problems.map { it.kind })
+        assertEquals("3" to "9", problems[0].name to problems[0].next, "legs 3-4 to 8-9 are not there")
         // One with no bed at all still has its traverse.
         assertEquals(0, Sections.of("P2", legs, emptyList(), fields).first!!.layers.size)
         // One with beds alone has none.
@@ -138,7 +140,8 @@ class MeasuredSectionTest {
         val by = problems.groupBy({ it.kind }, { it.name })
         assertEquals(listOf("2"), by[Kind.BED_NO_LEG])
         assertEquals(listOf("3"), by[Kind.BED_PAST_END])
-        assertEquals(setOf("4", "5"), by[Kind.BED_NOTHING]?.toSet())
+        assertEquals(listOf("4"), by[Kind.BED_NOTHING])
+        assertEquals(listOf("5"), by[Kind.BED_NOT_NUMBER])
         assertEquals(listOf("6"), by[Kind.BED_ATTITUDE])
         assertTrue("1" in by.getValue(Kind.BED_OUT_OF_TURN), "$by")
         // No attitude anywhere: lengths and heights still, no thickness.
@@ -146,6 +149,38 @@ class MeasuredSectionTest {
         assertNull(flat!!.layers.single().thickness)
         assertNull(flat.upward)
         assertEquals(listOf(Kind.NO_ATTITUDE), said.map { it.kind })
+    }
+
+    @Test
+    fun whatMakesTheNumbersWrongSaysWhichOnes() {
+        val east = Plane(90.0, 90.0)
+        fun bed(n: Int, at: Double) = SectionBed(n.toLong(), "$n", "0-1", at, null, null, east)
+        // Bed 2 with a nought too many: its ground from 10 to 20 m is counted as bed 3.
+        val (s, problems) = MeasuredSection.of(listOf(SectionLeg(1, "0-1", 90.0, 0.0, 60.0)), listOf(bed(1, 10.0), bed(3, 30.0), bed(4, 60.0), bed(2, 200.0)))
+        assertEquals(listOf(10.0, 20.0, 30.0), s!!.layers.map { it.thickness!! }.map { Math.round(it).toDouble() })
+        assertEquals(listOf(Triple(Kind.BED_PAST_END, "2", "3")), problems.map { Triple(it.kind, it.name, it.next) })
+        assertTrue(problems.single().spoils && !problems.single().stops)
+        // Names that are not from stop to stop say nothing of a gap; nor does 02 after 2.
+        assertEquals(emptyList(), MeasuredSection.of(listOf(SectionLeg(1, "甲", 90.0, 0.0, 6.0), SectionLeg(2, "乙", 90.0, 0.0, 6.0)), emptyList()).second.map { it.kind })
+    }
+
+    @Test
+    fun aBedWalkedThroughThreeTimesIsInTheColumnOnce() {
+        // Upright beds walked across east, back west over the fold's hinge, and east again: 1 2 3, back through 3 2, then 2 3 4, each 10 m.
+        val names = listOf("1", "2", "3", "3", "2", "2", "3", "4")
+        val legs = names.indices.map { SectionLeg(it.toLong(), "$it-${it + 1}", if (it == 3 || it == 4) 270.0 else 90.0, 0.0, 10.0) }
+        val beds = names.mapIndexed { i, n -> SectionBed(100L + i, n, "$i-${i + 1}", null, null, null, Plane(90.0, 90.0)) }
+        val s = MeasuredSection.of(legs, beds).first!!
+        val (column, left) = s.column(lastOnTop = false)
+        assertEquals(listOf("1", "2", "3", "4"), column.map { it.name })
+        assertEquals(40.0, column.last().bottom, 1e-6)
+        assertEquals(s.thickness, column.last().bottom, 1e-6)
+        assertEquals(4, left)
+        assertEquals(listOf("4", "3", "2", "1"), s.column(lastOnTop = true).first.map { it.name })
+        // Begun going back: what lies below the start is new as well.
+        val other = MeasuredSection.of(legs.drop(3).mapIndexed { i, l -> SectionLeg(l.id, "$i-${i + 1}", l.azimuth, 0.0, 10.0) }, beds.drop(3).mapIndexed { i, b -> SectionBed(b.id, b.name, "$i-${i + 1}", null, null, null, b.attitude) }).first!!
+        assertEquals(listOf("2", "3", "4"), other.column(lastOnTop = false).first.map { it.name })
+        assertEquals(0.0 to 30.0, other.column(lastOnTop = false).first.let { Math.abs(Math.round(it.first().top)).toDouble() to it.last().bottom })
     }
 
     @Test

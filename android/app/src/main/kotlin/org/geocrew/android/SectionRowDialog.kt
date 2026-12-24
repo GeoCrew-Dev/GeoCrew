@@ -34,6 +34,7 @@ import org.geocrew.core.geology.SectionFields
 import org.geocrew.core.geology.Sections
 import org.geocrew.core.geology.Values
 import org.geocrew.core.project.Numbers
+import org.geocrew.storage.Workspace
 
 /** What is wrong with [text] as the number of a section's row: a string resource, null when it can be taken; a blank one only where it must not be ([needed]). */
 internal fun sectionNumberProblem(text: String, least: Double, most: Double, needed: Boolean): Int? {
@@ -90,6 +91,9 @@ internal fun SectionRowDialog(graph: AppGraph, leg: Boolean, layers: SectionLaye
         busy = true
         scope.launch {
             val at = lastLocation(context, 120_000)
+            val values = buildJsonObject {
+                for ((f, t) in fields.zip(typed)) if (t.isNotBlank()) put(f.name, if (f.number) JsonPrimitive(Numbers.double(t.trim())) else JsonPrimitive(t.trim()))
+            }
             graph.invoke(Editing.START, buildJsonObject { put("layer", layer) }) // one being edited already stays so
             val done = graph.invoke(
                 Editing.ADD,
@@ -99,11 +103,11 @@ internal fun SectionRowDialog(graph: AppGraph, leg: Boolean, layers: SectionLaye
                         put("type", "Point")
                         putJsonArray("coordinates") { add(round7(at.longitude)); add(round7(at.latitude)) }
                     }
-                    putJsonObject("properties") {
-                        for ((f, t) in fields.zip(typed)) if (t.isNotBlank()) put(f.name, if (f.number) JsonPrimitive(Numbers.double(t.trim())) else JsonPrimitive(t.trim()))
-                    }
+                    put("properties", values)
                 },
             )
+            // The next one put in on the map goes on from it too.
+            if (done is Outcome.Done) graph.settings.keepNumber((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject, layer, values)
             busy = false
             if (done is Outcome.Done) onAdded(sectionField?.let { s -> typed[fields.indexOfFirst { it.name == s }].trim() }.orEmpty()) else failure = texts.of(done)
         }

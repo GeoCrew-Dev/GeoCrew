@@ -27,22 +27,33 @@ class SectionLeg(val id: Long, val name: String, val azimuth: Double, val slope:
  */
 class SectionBed(val id: Long, val name: String, val leg: String, val at: Double?, val rock: String?, val unit: String?, val attitude: Planes.Plane?, val note: String? = null)
 
-/** What is in the way of working a section out, or was left out of it, or is odd about it; [name] is the leg's or bed's, [id] its feature. */
-class SectionProblem(val kind: Kind, val name: String, val id: Long?, val value: Double? = null) {
+/** What is in the way of working a section out, or was left out of it, or is odd about it; [name] is the leg's or bed's, [id] its feature; [next] a second name, that of the bed or stop after it. */
+class SectionProblem(val kind: Kind, val name: String, val id: Long?, val value: Double? = null, val next: String? = null) {
     /** Whether nothing can be worked out until it is put right. */
     val stops: Boolean get() = kind.stops
+
+    /** Whether what is worked out in spite of it is wrong: lengths, places or thicknesses. */
+    val spoils: Boolean get() = stops || kind in SPOILS
+
+    private companion object {
+        val SPOILS = setOf(Kind.LEG_GAP, Kind.BED_NO_LEG, Kind.BED_PAST_END, Kind.BED_NOTHING, Kind.BED_NOT_NUMBER)
+    }
 
     enum class Kind(val stops: Boolean) {
         /** A leg without a direction of 0 to 360, a slope of -90 to 90 or a length. */
         LEG_VALUES(true),
         /** Two legs of one name. */
         LEG_TWICE(true),
+        /** Between a leg's end [name] and the next one's start [next] a leg is missing, as their numbers say: all after it lies too near. */
+        LEG_GAP(false),
         /** A bed on a leg that is not there. */
         BED_NO_LEG(false),
         /** A bed that ends past the end of its leg, by [value] metres. */
         BED_PAST_END(false),
         /** A bed that ends where the one before it does, or before its leg begins. */
         BED_NOTHING(false),
+        /** A bed whose distance is written as something that is no number. */
+        BED_NOT_NUMBER(false),
         /** A bed whose number comes out of turn on the way: its leg or its distance may be wrong. */
         BED_OUT_OF_TURN(false),
         /** A bed whose attitude is filled in but is none. */
@@ -102,17 +113,34 @@ class MeasuredSection private constructor(val legs: List<SectionLeg>, val statio
     /**
      * The beds one on the other as a column has them, the last walked through
      * on top when [lastOnTop], and how many are not among them: those with
-     * no thickness, and those walked back through, which are there once already.
+     * no thickness, and those walked through once more. Past a fold's hinge
+     * the way goes back through beds that are there already, and may turn and
+     * go up through them a third time: only what lies above, or below, all
+     * walked through before is new.
      */
     fun column(lastOnTop: Boolean): Pair<List<ColumnBed>, Int> {
-        val there = layers.filter { (forward(it) ?: 0.0) > 0.005 }
-        var y = 0.0
-        val beds = (if (lastOnTop) there.asReversed() else there).map { l ->
-            val from = y
-            y += forward(l)!!
-            ColumnBed(l.bed.id, l.bed.name, from, y, l.bed.rock, l.bed.unit, l.bed.note)
+        class Part(val layer: SectionLayer, val from: Double, val to: Double)
+        val parts = ArrayList<Part>()
+        var here = 0.0
+        var low = 0.0
+        var high = 0.0
+        for (l in layers) {
+            val end = here + (forward(l) ?: continue)
+            if (end > high + 0.005) {
+                parts += Part(l, maxOf(here, high), end)
+                high = end
+            } else if (end < low - 0.005) {
+                parts += Part(l, end, minOf(here, low))
+                low = end
+            }
+            here = end
         }
-        return beds to layers.size - there.size
+        parts.sortBy { it.from }
+        val beds = parts.map { p ->
+            val (a, b) = if (lastOnTop) high - p.to to high - p.from else p.from - low to p.to - low
+            ColumnBed(p.layer.bed.id, p.layer.bed.name, a, b, p.layer.bed.rock, p.layer.bed.unit, p.layer.bed.note)
+        }
+        return (if (lastOnTop) beds.asReversed() else beds) to layers.size - parts.size
     }
 
     /** The place [at] metres along leg [leg]: east, north and up from the start. */
@@ -151,6 +179,11 @@ class MeasuredSection private constructor(val legs: List<SectionLeg>, val statio
             val said = ArrayList(problems)
             for ((name, same) in legs.groupBy { it.name }) if (same.size > 1) said += SectionProblem(SectionProblem.Kind.LEG_TWICE, name, same[1].id)
             if (legs.isEmpty() || said.any { it.stops }) return null to said
+            for ((a, b) in legs.zipWithNext()) {
+                val (end, start) = a.name.substringAfterLast('-', "") to b.name.substringBefore('-', "")
+                // Only where both are numbered by their stops.
+                if (end.isNotEmpty() && start.isNotEmpty() && NumberOrder.compare(end, start) != 0) said += SectionProblem(SectionProblem.Kind.LEG_GAP, end, b.id, null, start)
+            }
             val stations = ArrayList<SectionStation>()
             var here = SectionStation(0.0, 0.0, 0.0, 0.0, legs.first().name.substringBefore('-', "0"))
             stations += here
@@ -164,26 +197,32 @@ class MeasuredSection private constructor(val legs: List<SectionLeg>, val statio
             val places = legs.withIndex().associate { it.value.name to it.index }
             // Where each bed ends; one that cannot be placed is left out, and its ground goes to the next.
             val placed = ArrayList<Triple<SectionBed, Pair<Int, Double>, Pair<Int, Double>>>()
+            val out = ArrayList<Triple<SectionProblem.Kind, SectionBed, Double?>>()
             var from = 0 to 0.0
             for (bed in beds) {
                 val leg = places[bed.leg]
                 if (leg == null) {
-                    said += SectionProblem(SectionProblem.Kind.BED_NO_LEG, bed.name, bed.id)
+                    out += Triple(SectionProblem.Kind.BED_NO_LEG, bed, null)
                     continue
                 }
                 val length = legs[leg].length
                 val at = bed.at ?: length
                 if (at > length + SLACK) {
-                    said += SectionProblem(SectionProblem.Kind.BED_PAST_END, bed.name, bed.id, at - length)
+                    out += Triple(SectionProblem.Kind.BED_PAST_END, bed, at - length)
                     continue
                 }
                 val to = leg to at.coerceAtMost(length)
-                if (at < 0 || to.first < from.first || (to.first == from.first && to.second <= from.second)) {
-                    said += SectionProblem(SectionProblem.Kind.BED_NOTHING, bed.name, bed.id)
+                if (at.isNaN() || at < 0 || to.first < from.first || (to.first == from.first && to.second <= from.second)) {
+                    out += Triple(if (at.isNaN()) SectionProblem.Kind.BED_NOT_NUMBER else SectionProblem.Kind.BED_NOTHING, bed, null)
                     continue
                 }
                 placed += Triple(bed, from, to)
                 from = to
+            }
+            // Its ground went to the bed after it by number, which is thicker than it should be.
+            for ((kind, bed, value) in out) {
+                val next = placed.map { it.first.name }.filter { NumberOrder.compare(it, bed.name) > 0 }.minWithOrNull(NumberOrder)
+                said += SectionProblem(kind, bed.name, bed.id, value, next)
             }
             // What is left after the last bed.
             val left = legs.withIndex().sumOf { (i, l) -> if (i < from.first) 0.0 else if (i == from.first) l.length - from.second else l.length }
@@ -266,7 +305,7 @@ object Sections {
             val attitude = Planes.of(Values.number(direction), Values.number(dip))
             if (attitude == null && (Values.text(direction) != null || Values.text(dip) != null)) problems += SectionProblem(SectionProblem.Kind.BED_ATTITUDE, name, id)
             // Something written that is no distance is not the leg's end.
-            val at = Values.number(f.value(fields.at)) ?: if (Values.text(f.value(fields.at)) == null) null else -1.0
+            val at = Values.number(f.value(fields.at)) ?: if (Values.text(f.value(fields.at)) == null) null else Double.NaN
             SectionBed(id, name, legName(Values.text(f.value(fields.bedLeg))), at, Values.text(f.value(fields.rock)), Values.text(f.value(fields.unit)), attitude, Values.text(f.value(fields.bedNote)))
         }
         // As they come on the way; those of one place, or of no leg, by their numbers.
@@ -288,16 +327,16 @@ object Sections {
     /**
      * What to fill in for a new row of a layer with the fields [names], one
      * of a section's two layers, after [features]: the section the last one
-     * is of, and the number that comes next in it. Null for any other layer.
+     * is of, or [of] when given, and the number that comes next in it. Null for any other layer.
      */
-    fun next(names: List<String>, features: List<JsonObject>): Map<String, String>? {
+    fun next(names: List<String>, features: List<JsonObject>, of: String? = null): Map<String, String>? {
         val leg = Templates.SECTION_LEG.column(Templates.NAME, names)
         val template = if (leg != null && Templates.SECTION_LEG.column(Templates.SLOPE_LENGTH, names) != null) Templates.SECTION_LEG
         else if (Templates.SECTION_BED.column(Templates.NAME, names) != null && Templates.SECTION_BED.column(Templates.END_LEG, names) != null) Templates.SECTION_BED else return null
         val name = template.column(Templates.NAME, names)!!
         val section = template.column(Templates.SECTION, names)
-        val last = features.lastOrNull()
-        val number = if (section == null) "" else Values.text(last?.value(section)) ?: "P1"
+        val last = features.lastOrNull { of == null || section == null || Values.text(it.value(section)).orEmpty() == of }
+        val number = if (section == null) "" else of ?: Values.text(last?.value(section)) ?: "P1"
         val there = features.filter { Values.text(it.value(section)).orEmpty() == number }.mapNotNull { Values.text(it.value(name)) }
         return buildMap {
             put(name, if (template === Templates.SECTION_LEG) nextLeg(there) else nextBed(there))

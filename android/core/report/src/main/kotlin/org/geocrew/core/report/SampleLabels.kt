@@ -8,8 +8,8 @@ import org.geocrew.core.geology.wrapped
 import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
 
-/** A label: the sample's [number], what else it says ([lines]), and its QR [code], rows of dark and light squares without a margin (null for none). */
-class SampleLabel(val number: String, val lines: List<String>, val code: List<BooleanArray>?)
+/** A label: the sample's [number], what else it says ([lines]), its QR [code], rows of dark and light squares without a margin (null for none), and at its [foot] the project: numbers begin at 1 in each. */
+class SampleLabel(val number: String, val lines: List<String>, val code: List<BooleanArray>?, val foot: String = "")
 
 /** How labels lie on an A4 page, edge to edge: 70 by 37 mm for 24, as label paper has them. */
 enum class LabelSheet(val columns: Int, val rows: Int) {
@@ -93,8 +93,11 @@ object SampleLabels {
         }
         foot += SMALL * 0.5
         val lines = label.lines.filter { it.isNotBlank() }.flatMap { l -> wrapped(l.replace('\n', ' '), SMALL, wide) { t, s, b -> width(t, s, b) }.let { if (it.size > 2) listOf(it[0], fitted(it.drop(1).joinToString(""), SMALL, wide, { t, s, b -> width(t, s, b) })) else it } }
+        val last = y + sheet.height - EDGE
+        val project = fitted(label.foot, SMALL * 0.85, wide, { t, s, b -> width(t, s, b) })
+        if (project.isNotEmpty()) text(project, Xy(left, last), SMALL * 0.85, INK)
         for (l in lines) {
-            if (foot > y + sheet.height - EDGE + 0.5) break
+            if (foot > last + 0.5 - if (project.isEmpty()) 0.0 else SMALL * 1.2) break
             text(l, Xy(left, foot), SMALL, INK)
             foot += SMALL * 1.3
         }

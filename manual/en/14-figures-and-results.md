@@ -84,12 +84,12 @@ The other choices:
 ## Samples: numbers, labels and the laboratory's form
 
 1. **A sample layer**: when adding a point on the map, make a new layer, of points, and choose **Samples** below. It has a sample number, type, time, depth, tests and description; more fields can be added.
-2. **Numbers by themselves**: the first is S001. Change it to your own (24TY-001, say) and the next goes on from the last: 24TY-002. The time is filled in as now, and can be changed.
+2. **Numbers by themselves**: the first is S001. Change it to your own (24TY-001, say) and the next goes on from the last: 24TY-002. When several of a team take samples, **each uses a prefix of their own** (LI-001, ZHANG-001): type the first number yourself, and the next ones go on from the last one given on your own phone, not from a teammate's. The time is filled in as now, and can be changed.
 3. **Labels**: **Menu** → **Data** → **Sample labels and form**, choose **Labels** and 10, 24 or 40 to an A4 page, then **Make**. It is a PDF; print it at actual size, not scaled. With 24 each is 70 × 37 mm, as common label paper has them; on plain paper cut along the dashes. Say how many places of the first sheet are used already to go on from the next.
 4. **Form for the laboratory**: on the same page, as Excel, Word or PDF. Who sends them and to whom may stay empty, to be written in by hand.
 5. **Finding a sample by its label**: at the top of the same page tap **Scan a label to find its sample** and hold the label's QR code in the picture; the map then goes to that sample and opens its form. **Light on** helps in the dark, and two fingers zoom in on a small label. When the label is wet or torn, or the camera is not allowed, type the number below and tap **Find**. Of several with one number you tap one. The names of points in other layers are found so too.
 
-- A label's QR code holds the sample's number only, so a laboratory's scanner reads it too.
+- A label's QR code holds the sample's number only, so a laboratory's scanner reads it too. Numbers begin at S001 in every project: the label of another project finds the sample of that number in this one. The project's name is printed at the foot of the label.
 - Samples without a number get no label; numbers used twice are printed, and listed for you.
 - With a filter on the layer, only what it shows is made, and the page shows the filter. Save changes first.
 
@@ -104,9 +104,9 @@ Walk along a line, measure each stretch and note each bed; the app works out lev
 
 You can also add points to these two layers on the map; the numbers are filled in there too. What you add is an edit not saved, to be saved or undone on the map like any other.
 
-- What is filled in wrong is listed under the figure; **Put right** opens the row. A wrong leg stops the whole section; a wrong bed is left out alone.
+- What is filled in wrong is listed under the figure; **Put right** opens the row. A wrong leg stops the whole section. Put right what is in red before using the numbers: a wrong bed is left out and its ground counted as the next bed's, which comes out too thick; with a leg missing (0-1 and 2-3, but no 1-2) all places and thicknesses after it are wrong. A file saved all the same says so too.
 - **On the line from start to end** draws it along the way from the first stop to the last. When legs turn back it would lie on itself, and the app draws it **Along the legs**.
-- A thickness with a minus: the bed is walked back through, past a fold's hinge most likely, or its attitude or the azimuth is wrong. It is taken off the sum and is not in the column.
+- A thickness with a minus: the bed is walked back through, past a fold's hinge most likely, or its attitude or the azimuth is wrong. It is taken off the sum. The column has each stretch of beds once: what is walked back through, or through once more, is not in it.
 - Which bed is on top of the column goes by the dips. The app cannot tell when beds are overturned: change **On top of the column** yourself.
 - **Save to a file** at the top: Excel holds the two tables; Word and PDF have tables, section and column together, the section on a page of its own on its side; one figure can be saved alone too. Save your changes on the map first.
 - Filters on the layers do not matter: a section is made of all rows with its number.

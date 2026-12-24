@@ -296,8 +296,8 @@
     <string name="geo_section_first_top">The first bed walked to</string>
     <string name="geo_section_no_column">No bed has a thickness, so there is no column. Fill in the dip direction and the dip of one at least</string>
     <plurals name="geo_section_not_in_column">
-        <item quantity="one">%1$d bed is not in the column: it has no thickness, or was met again going back</item>
-        <item quantity="other">%1$d beds are not in the column: they have no thickness, or were met again going back</item>
+        <item quantity="one">%1$d bed is not in the column: it has no thickness, or was walked through again</item>
+        <item quantity="other">%1$d beds are not in the column: they have no thickness, or were walked through again</item>
     </plurals>
     <string name="geo_section_scale">Scale</string>
     <string name="geo_section_scale_saved">Scale when saved</string>
@@ -316,7 +316,7 @@
     <string name="geo_section_leg_twice">There are two legs %1$s: give one another number</string>
     <string name="geo_section_bed_no_leg">Bed %1$s is on a leg that is not there, and left out</string>
     <string name="geo_section_bed_past">Bed %1$s ends %2$s m past the end of its leg, and is left out</string>
-    <string name="geo_section_bed_nothing">Bed %1$s has no length: it ends where the one before does, or its distance is no number. It is left out</string>
+    <string name="geo_section_bed_nothing">Bed %1$s has no length: it ends where the one before it does, or inside it. It is left out</string>
     <string name="geo_section_bed_turn">Bed %1$s lies out of the order of the beds\' numbers: see whether its leg and distance are right</string>
     <string name="geo_section_bed_attitude">The attitude of bed %1$s is wrong: a dip direction is 0 to 360, a dip 0 to 90. The nearest bed\'s is used for now</string>
     <string name="geo_section_no_attitude">No bed has an attitude: level distances and heights can be worked out, but no thickness</string>
@@ -381,4 +381,7 @@
     </plurals>
     <string name="geo_col_not_kept">Some rows are a teammate\'s that may not leave the team, so no file can be made. Here they can be looked at all the same</string>
     <string name="geo_col_do_draw">Save borehole columns to a file</string>
+    <string name="geo_section_bed_not_number">How far along its leg bed %1$s ends is no number. It is left out</string>
+    <string name="geo_section_passed_on">. Its ground is counted as bed %1$s, whose thickness is wrong too: put it right first</string>
+    <string name="geo_section_leg_gap">A leg is missing between %1$s and %2$s: places and thicknesses after it are wrong. Add it, or put the legs\' numbers right</string>
 </resources>

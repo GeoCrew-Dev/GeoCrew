@@ -187,6 +187,7 @@ private fun FeatureForms(
             onDismiss = { adding.draft = null },
             onSave = { values, at, files ->
                 adding.draft = null
+                adds.numbered(d.layer, values)
                 edits.add(d.layer, values, at ?: Position(d.longitude, d.latitude, Crs.LONGITUDE_LATITUDE), files)
             },
             onDelete = null,

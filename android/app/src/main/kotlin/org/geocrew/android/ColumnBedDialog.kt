@@ -37,6 +37,7 @@ import org.geocrew.core.geology.Intervals
 import org.geocrew.core.geology.Values
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.PointNumbers
+import org.geocrew.storage.Workspace
 
 /** What is wrong with the depths [from] and [to] as typed: for each a string resource, null when it can be taken; either may be missing from the layer. */
 internal fun depthProblems(from: String?, to: String?): Pair<Int?, Int?> {
@@ -82,6 +83,9 @@ internal fun ColumnBedDialog(graph: AppGraph, layer: String, rows: List<JsonObje
         busy = true
         scope.launch {
             val at = lastLocation(context, 120_000)
+            val values = buildJsonObject {
+                for ((f, t) in shown.zip(typed)) if (t.isNotBlank()) put(f, if (f == fields.from || f == fields.to) JsonPrimitive(Numbers.double(t.trim())) else JsonPrimitive(t.trim()))
+            }
             graph.invoke(Editing.START, buildJsonObject { put("layer", layer) }) // one being edited already stays so
             val done = graph.invoke(
                 Editing.ADD,
@@ -91,11 +95,11 @@ internal fun ColumnBedDialog(graph: AppGraph, layer: String, rows: List<JsonObje
                         put("type", "Point")
                         putJsonArray("coordinates") { add(round7(at.longitude)); add(round7(at.latitude)) }
                     }
-                    putJsonObject("properties") {
-                        for ((f, t) in shown.zip(typed)) if (t.isNotBlank()) put(f, if (f == fields.from || f == fields.to) JsonPrimitive(Numbers.double(t.trim())) else JsonPrimitive(t.trim()))
-                    }
+                    put("properties", values)
                 },
             )
+            // The next one put in on the map goes on from it too.
+            if (done is Outcome.Done) graph.settings.keepNumber((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject, layer, values)
             busy = false
             if (done is Outcome.Done) onAdded(of(fields.hole)?.trim().orEmpty()) else failure = texts.of(done)
         }

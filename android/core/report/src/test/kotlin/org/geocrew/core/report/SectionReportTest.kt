@@ -33,12 +33,25 @@ class SectionReportTest {
         assertEquals(listOf<Any?>("第 1 层", 60.0, 100.0), rows[1].slice(8..10))
         // North over beds dipping 30° south: sin 30 × 50 the other way.
         assertEquals(listOf<Any?>(-25.0, 75.0), rows[2].slice(9..10))
-        assertEquals(3, report.notes().size)
+        assertEquals(4, report.notes().size)
+        assertEquals(emptyList(), report.warnings())
         for (sheet in listOf(report.legs(), report.beds())) assertTrue(sheet.rows.all { it.size == sheet.head.size })
         // Walked down through the beds, the thicknesses count as such all the same.
         val back = SectionReport(MeasuredSection.of(listOf(SectionLeg(1, "0-1", 270.0, -30.0, 100.0)), listOf(SectionBed(11, "1", "0-1", null, null, null, east))).first!!, "P1", zh = false)
         assertEquals(listOf<Any?>(100.0, 100.0), back.beds().rows.single().slice(9..10))
         assertEquals("Rise so far (m)", back.legs().head[7])
+    }
+
+    @Test
+    fun aFileSaysItselfWhatMakesItsNumbersWrong() {
+        val wrong = listOf(SectionBed(11, "1", "0-1", 40.0, null, null, east), SectionBed(12, "2", "0-1", 900.0, null, null, east), SectionBed(13, "3", "0-1", null, null, null, east, "含化石"))
+        val gap = listOf(SectionLeg(1, "0-1", 90.0, 0.0, 100.0), SectionLeg(2, "3-4", 90.0, 0.0, 50.0))
+        val report = SectionReport(MeasuredSection.of(gap, wrong).first!!, "P1", zh = true)
+        assertEquals(listOf("1 到 3 之间少一条导线，后面的位置和厚度都不对。", "第 2 层填得不对，没有算进去，它那一段算到了第 3 层里。"), report.warnings())
+        assertEquals("含化石 （含没算进去的第 2 层）", report.beds().rows[1].last())
+        assertEquals(listOf("注意", "注意"), report.beds().about.map { it.first })
+        val said = report.blocks(null, emptyList()) { Picture(1, 1) { byteArrayOf() } }.toList()
+        assertEquals(listOf("注意：", "注意："), said.drop(1).take(2).map { (it as Block.Paragraph).name })
     }
 
     @Test

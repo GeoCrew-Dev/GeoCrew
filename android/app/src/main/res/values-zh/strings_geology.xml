@@ -275,7 +275,7 @@
     <string name="geo_section_first_top">最先走到的层</string>
     <string name="geo_section_no_column">没有算出真厚度的层，画不了柱状图。至少给一层填上倾向和倾角</string>
     <plurals name="geo_section_not_in_column">
-        <item quantity="other">有 %1$d 层没画进柱状图：没有厚度，或者是往回走时又碰到的</item>
+        <item quantity="other">有 %1$d 层没画进柱状图：没有厚度，或者是往回走、又走了一遍的</item>
     </plurals>
     <string name="geo_section_scale">比例尺</string>
     <string name="geo_section_scale_saved">存成文件时的比例尺</string>
@@ -294,7 +294,7 @@
     <string name="geo_section_leg_twice">导线 %1$s 有两条，改掉其中一条的导线号</string>
     <string name="geo_section_bed_no_leg">第 %1$s 层写的那条导线不存在，这一层没算进去</string>
     <string name="geo_section_bed_past">第 %1$s 层的终点比那条导线还长 %2$s 米，这一层没算进去</string>
-    <string name="geo_section_bed_nothing">第 %1$s 层没有长度：终点和前一层一样，或者填的不是数字。这一层没算进去</string>
+    <string name="geo_section_bed_nothing">第 %1$s 层没有长度：终点和前一层一样，或者还在前一层里面。这一层没算进去</string>
     <string name="geo_section_bed_turn">第 %1$s 层的位置和层号的顺序对不上，看看导线号、米数有没有写错</string>
     <string name="geo_section_bed_attitude">第 %1$s 层的产状填错了：倾向是 0 到 360，倾角是 0 到 90。先用了最近一层的</string>
     <string name="geo_section_no_attitude">一层产状都没有，只能算水平距和高差，算不了真厚度</string>
@@ -357,4 +357,7 @@
     </plurals>
     <string name="geo_col_not_kept">里面有队友记的行，团队规定不能带出去，所以存不成文件。在这里看不受影响</string>
     <string name="geo_col_do_draw">把柱状图存成文件</string>
+    <string name="geo_section_bed_not_number">第 %1$s 层「到导线的多少米」填的不是数字，这一层没算进去</string>
+    <string name="geo_section_passed_on">。它那一段算到了第 %1$s 层里，第 %1$s 层的厚度也不对，先改好再用</string>
+    <string name="geo_section_leg_gap">导线 %1$s 到 %2$s 之间少一条，后面的位置和厚度都不对。补上这条，或者改对导线号</string>
 </resources>

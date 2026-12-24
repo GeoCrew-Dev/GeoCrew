@@ -284,6 +284,9 @@ fun MapScreen(
         language = { AppLanguage.speaking(context) },
         crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
         onTrackLayer = { saving.layer = it },
+        lastNumber = { layer -> data.id?.let { graph.settings.lastNumber(it, layer) } },
+        keepNumber = { layer, number, of -> data.id?.let { graph.settings.setLastNumber(it, layer, number, of) } },
+        shared = { team.linked },
     )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.

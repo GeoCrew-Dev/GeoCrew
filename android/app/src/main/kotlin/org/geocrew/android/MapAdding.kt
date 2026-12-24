@@ -1,8 +1,6 @@
 package org.geocrew.android
 
 import androidx.compose.ui.graphics.toArgb
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -10,8 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import org.geocrew.core.geology.Intervals
-import org.geocrew.core.geology.Sections
+import org.geocrew.core.geology.RowNumbers
 import org.geocrew.core.project.PointNumbers
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.Workspace
@@ -23,7 +20,9 @@ import org.maplibre.android.geometry.LatLng
  * user chose to go on with is kept by project: [rememberedLayer] gives its id,
  * [rememberLayer] keeps it. [addKind] is the kind chosen last, [language] the
  * one a new layer's fields are named in, [crosshair] where the middle of the
- * map is; a new track layer goes to [onTrackLayer].
+ * map is; a new track layer goes to [onTrackLayer]. [lastNumber] is the number
+ * given last on this phone in the layer of an id ([keepNumber] keeps it), and
+ * [shared] whether teammates add to the project too.
  */
 internal class MapAdding(
     private val edits: MapEdits,
@@ -39,7 +38,18 @@ internal class MapAdding(
     private val language: () -> String,
     private val crosshair: suspend () -> LatLng?,
     private val onTrackLayer: (String) -> Unit,
+    private val lastNumber: (layer: String) -> Pair<String, String?>? = { null },
+    private val keepNumber: (layer: String, number: String, of: String?) -> Unit = { _, _, _ -> },
+    private val shared: () -> Boolean = { false },
 ) {
+    private fun idOf(layer: String): String? = data.layers.firstOrNull { it.name() == layer }?.text("id")
+
+    /** A point with [values] goes into [layer]: the next one there goes on from its number. */
+    fun numbered(layer: String, values: JsonObject) {
+        val (number, of) = RowNumbers.given(fieldNames(data.collections[layer]), values) ?: return
+        idOf(layer)?.let { keepNumber(it, number, of) }
+    }
+
     /** A line, or an [area], drawn into [layer]; one tool at a time. */
     fun startDrawing(layer: String, area: Boolean) {
         adding.placing = false
@@ -180,14 +190,10 @@ internal class MapAdding(
         // Also those the layer's filter leaves out, or the new point would take a number one of them has.
         val names = allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
         val values = HashMap<String, JsonPrimitive>()
-        val section = Sections.next(fieldNames(collection), allFeatures(collection)) ?: Intervals.next(fieldNames(collection), allFeatures(collection))
-        if (section != null) {
-            // A leg or a bed of a measured section, or a bed of a borehole, goes on from the last one.
-            for ((name, value) in section) values[name] = value.toDoubleOrNull()?.takeIf { name == Templates.BORE_BED.column(Templates.FROM, listOf(name)) }?.let(::JsonPrimitive) ?: JsonPrimitive(value)
-        } else if (field != null && field == Templates.SAMPLE.column(Templates.NAME, listOf(field))) {
-            // Samples go on in the last one's own way of numbering, and say when they were taken.
-            values[field] = JsonPrimitive(PointNumbers.following(names, if (field == Templates.SAMPLE.fields.first().name("zh")) "YP" else "S"))
-            Templates.SAMPLE.column(Templates.SAMPLED, fieldNames(collection))?.let { values[it] = JsonPrimitive(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()) }
+        // Samples, and the rows of a section or a borehole, go on from the last one in ways of their own.
+        val own = RowNumbers.first(fieldNames(collection), allFeatures(collection), idOf(layer)?.let(lastNumber), shared())
+        if (own != null) {
+            values.putAll(own)
         } else if (field != null) {
             values[field] = JsonPrimitive(PointNumbers.next(names))
         }

@@ -111,7 +111,7 @@ class SampleActions(private val workspace: Workspace, private val folder: File, 
                 LongWork.check()
                 // A bare number means nothing on a label: what it is stands before it.
                 val lines = shown.mapNotNull { s -> valueText(f.properties[s], types.getValue(s), zone(), zh)?.let { if (types.getValue(s) in NUMBERS) "$s $it" else it } }
-                SampleLabel(n!!, lines, hands.code(n))
+                SampleLabel(n!!, lines, hands.code(n), project.name)
             }
             val title = if (zh) "样品标签" else "Sample labels"
             val file = writtenReport(folder, project.name, title, "pdf") { out -> SampleLabels.write(labels, sheet, skip, out, hands.glyphs(), title) { LongWork.check() } }

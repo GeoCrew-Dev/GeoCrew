@@ -91,12 +91,16 @@ internal class SectionLayers(val legs: String, val beds: String, val legRows: Li
 @Composable
 internal fun problemText(p: SectionProblem): String {
     val metres = Sections.metres(p.value ?: 0.0)
+    // Its ground went to another bed, which looks right and is not.
+    val passedOn = p.next?.let { stringResource(R.string.geo_section_passed_on, it) }.orEmpty()
     return when (p.kind) {
+        SectionProblem.Kind.LEG_GAP -> stringResource(R.string.geo_section_leg_gap, p.name, p.next.orEmpty())
         SectionProblem.Kind.LEG_VALUES -> stringResource(R.string.geo_section_leg_values, p.name.ifEmpty { "?" })
         SectionProblem.Kind.LEG_TWICE -> stringResource(R.string.geo_section_leg_twice, p.name)
-        SectionProblem.Kind.BED_NO_LEG -> stringResource(R.string.geo_section_bed_no_leg, p.name)
-        SectionProblem.Kind.BED_PAST_END -> stringResource(R.string.geo_section_bed_past, p.name, metres)
-        SectionProblem.Kind.BED_NOTHING -> stringResource(R.string.geo_section_bed_nothing, p.name)
+        SectionProblem.Kind.BED_NO_LEG -> stringResource(R.string.geo_section_bed_no_leg, p.name) + passedOn
+        SectionProblem.Kind.BED_PAST_END -> stringResource(R.string.geo_section_bed_past, p.name, metres) + passedOn
+        SectionProblem.Kind.BED_NOTHING -> stringResource(R.string.geo_section_bed_nothing, p.name) + passedOn
+        SectionProblem.Kind.BED_NOT_NUMBER -> stringResource(R.string.geo_section_bed_not_number, p.name) + passedOn
         SectionProblem.Kind.BED_OUT_OF_TURN -> stringResource(R.string.geo_section_bed_turn, p.name)
         SectionProblem.Kind.BED_ATTITUDE -> stringResource(R.string.geo_section_bed_attitude, p.name)
         SectionProblem.Kind.NO_ATTITUDE -> stringResource(R.string.geo_section_no_attitude)
@@ -175,7 +179,7 @@ fun SectionScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
     val title = listOf(chosen.orEmpty(), stringResource(R.string.geo_section)).filter { it.isNotEmpty() }.joinToString(" ")
     val columnTitle = "$title ${stringResource(R.string.geo_section_column)}"
 
-    fun sectionPage(s: MeasuredSection) = SectionFigure.of(s, scale ?: SectionFigure.scaleFor(s, flat), flat, SectionTexts.section(zh), textWidth(), title = title)
+    fun sectionPage(s: MeasuredSection) = SectionFigure.of(s, scale ?: SectionFigure.scaleFor(s, flat), flat, SectionTexts.section(zh), textWidth(), title = title, notes = SectionReport(s, title, zh).warnings())
     fun columnPages() = ColumnFigure.of(column, columnScale ?: ColumnFigure.scaleFor(column), columnTitle, SectionTexts.column(zh), textWidth(), rising = true)
 
     // The tables, or all of it, by the action; the figure in view, by the page.
@@ -334,9 +338,9 @@ internal fun Scales(name: String, scales: List<Int>, chosen: Int?, automatic: In
 private fun Problems(problems: List<SectionProblem>, from: SectionLayers, onFeature: (String, Long) -> Unit) {
     if (problems.isEmpty()) return
     Column {
-        for (p in problems.sortedByDescending { it.stops }) {
+        for (p in problems.sortedByDescending { it.spoils }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(problemText(p), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (p.stops) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                Text(problemText(p), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (p.spoils) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 p.id?.let { id -> TextButton(onClick = { onFeature(if (p.kind.name.startsWith("LEG")) from.legs else from.beds, id) }) { Text(stringResource(R.string.geo_section_fix)) } }
             }
         }
