@@ -26,6 +26,8 @@ data class Rule(
     val projectName: String? = null,
     val until: LocalDate? = null,
     val on: Boolean = true,
+    /** It is off because the user changed the setting by hand. */
+    val overruled: Boolean = false,
 ) {
     fun ended(today: LocalDate): Boolean = until != null && today > until
 
@@ -71,9 +73,13 @@ object Rules {
         return Turned(set, was)
     }
 
-    /** The user changed [setting] themselves: the rules that held it are off, as what they do now counts. */
-    fun overruled(rules: List<Rule>, setting: String, open: String?, today: LocalDate): List<Rule> =
-        rules.map { if (it.setting == setting && it.holds(open, today)) it.copy(on = false) else it }
+    /**
+     * The user made [setting] [now] themselves: the rules that hold it here to something else are off, as what they do now
+     * counts. One that says the same as they did, below the one they went against, goes on: for all projects dark, in this
+     * one light, and dark by hand here, it is only the second they are done with.
+     */
+    fun overruled(rules: List<Rule>, setting: String, now: String, open: String?, today: LocalDate): List<Rule> =
+        rules.map { if (it.setting == setting && it.value != now && it.holds(open, today)) it.copy(on = false, overruled = true) else it }
 
     fun write(rules: List<Rule>): String = buildJsonObject {
         putJsonArray("rules") {
@@ -86,6 +92,7 @@ object Rules {
                 r.projectName?.let { put("project_name", it) }
                 r.until?.let { put("until", it.toString()) }
                 put("on", r.on)
+                if (r.overruled) put("overruled", true)
             }
         }
     }.toString()
@@ -98,7 +105,7 @@ object Rules {
             val until = words("until")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             Rule(
                 words("id") ?: return@mapNotNull null, words("text") ?: return@mapNotNull null, words("setting"), words("value"), words("project"), words("project_name"), until,
-                on = (r["on"] as? JsonPrimitive)?.booleanOrNull != false && (until != null || words("until") == null),
+                on = (r["on"] as? JsonPrimitive)?.booleanOrNull != false && (until != null || words("until") == null), overruled = (r["overruled"] as? JsonPrimitive)?.booleanOrNull == true,
             )
         }
     }

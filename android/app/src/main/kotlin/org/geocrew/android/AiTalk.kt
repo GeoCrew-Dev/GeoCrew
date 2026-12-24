@@ -67,6 +67,12 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
     var turns by mutableStateOf<List<Turn>>(emptyList())
         private set
 
+    /** The feature chosen on the map behind, by its layer and fid. */
+    var chosen: Pair<String, Long>? = null
+
+    /** Words for why a step did not go; set by the page. */
+    var reason: (Outcome) -> String = { "" }
+
     /** What is being typed. */
     var draft by mutableStateOf("")
 
@@ -87,13 +93,17 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
     val busy: Boolean get() = turns.lastOrNull()?.state.let { it == Turn.State.ASKING || it == Turn.State.RUNNING }
 
     // The project the conversation is about, by its id, and whether it may be kept on the phone.
-    private var project: String? = null
-    private var kept = false
+    internal var project: String? = null
+        private set
+    internal var kept = false
+        private set
     private var lookup: Deferred<TeamService?>? = null
     private var stopping: Stop? = null
 
-    // Services that refused to send a reply as it is written: not tried again until the app starts anew.
+    // Services that refused to send a reply as it is written, or broke off time after time as they do (some never say that
+    // it is the end): not tried again until the app starts anew.
     private val wholeOnly = HashSet<String>()
+    private val brokeOff = HashMap<String, Int>()
 
     /** The page opens on the open project: its conversation is read, and its team's model service looked for. */
     suspend fun show() {
@@ -224,12 +234,21 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
     /** A button's steps just done, and what came of them, for the map to say. */
     var played by mutableStateOf<Pair<QuickButton, List<Ran>>?>(null)
 
+    /** A button whose steps are for another project than the open one, for the map to say. */
+    var elsewhere by mutableStateOf<QuickButton?>(null)
+
+    // Steps of a button on their way: a second press meanwhile is not a second time.
+    private var playing = false
+
     /** One of the user's own buttons was pressed. */
     fun press(button: QuickButton, reason: (Outcome) -> String?) {
         if (button.said != null) {
-            toSay = button.said
+            // While something else is being answered it waits in the field, to be sent after.
+            if (busy) draft = button.said.orEmpty() else toSay = button.said
             open = true
-        } else if (button.atOnce) {
+        } else if (button.project != null && button.project != graph.rules.project?.first) {
+            elsewhere = button
+        } else if (button.atOnce { id -> graph.registry.specs().firstOrNull { it.id == id }?.risk }) {
             play(button, reason)
         } else {
             toConfirm = button
@@ -239,21 +258,36 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
     /** Does a button's steps, as the user's own doing: they made it, and pressed it. */
     fun play(button: QuickButton, reason: (Outcome) -> String? = { null }) {
         toConfirm = null
+        if (playing) return
+        playing = true
         scope.launch {
-            played = button to steps(button.steps, Caller.USER, reason)
-            ran++
+            try {
+                played = button to steps(button.steps, Caller.USER, graph.rules.project?.first, reason)
+                ran++
+            } finally {
+                playing = false
+            }
         }
     }
 
-    // Each step in order, stopping at the first that does not go.
-    private suspend fun steps(steps: List<Step>, caller: Caller, reason: (Outcome) -> String?): List<Ran> {
+    // Each step in order, stopping at the first that does not go, or once another project than [home] is open: what is left
+    // was not meant for that one. [onStep] is told what is done so far.
+    private suspend fun steps(steps: List<Step>, caller: Caller, home: String?, reason: (Outcome) -> String?, onStep: (List<Ran>) -> Unit = {}): List<Ran> {
         val results = ArrayList<Ran>()
+        var here = home
         for (s in steps) {
+            if (graph.rules.project?.first != here) {
+                results += Ran(false, app.getString(R.string.ai_other_project))
+                break
+            }
             val o = graph.invokeAs(caller, s.action, s.params)
             results += when (o) {
                 is Outcome.Done -> Ran(true, fid = ((o.output as? JsonObject)?.get("fid") as? JsonPrimitive)?.longOrNull)
                 else -> Ran(false, reason(o), (o as? Outcome.Failed)?.code)
             }
+            onStep(results.toList())
+            // A step may open another itself: a new project, and then layers in it.
+            if (s.action.startsWith("project.")) here = graph.rules.project?.first
             if (o !is Outcome.Done) break
         }
         return results
@@ -265,6 +299,7 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
         writing = null
         keep()
         val asked = turns.last()
+        val about = chosen
         val before = turns.dropLast(1)
         val settings = graph.ai
         val t = team
@@ -275,6 +310,8 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
         var lost = false
         val plan = withContext(Dispatchers.IO) {
             runCatching {
+                // The phone would refuse it in words that have the whole key in them.
+                if (t == null && own != null && !keySigns(own.apiKey)) throw BadKey()
                 val config = (own ?: ModelConfig("", "", "")).let { if (host in wholeOnly) it.copy(stream = false) else it }
                 // The team's service through its server, whose model and key the server fills in, and which does not send a
                 // reply as it is written (protocol v1 13.2); else the user's own.
@@ -303,6 +340,7 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
                 val told = listOf(runBlocking { told(graph, where) }, graph.rules.told()).filter { it.isNotEmpty() }.joinToString("\n\n")
                 planner.plan(asked.said, graph.registry.specs(), told, before, stop) { words -> scope.launch { if (stopping === stop && !stop.stopped) writing = words } }.also {
                     if (t == null && config.stream && !client.streams) wholeOnly += host
+                    if (t == null) brokeOff -= host
                     // The team's use is counted by its server; the user's own here.
                     if (t == null) withContext(Dispatchers.Main) { settings.recordUse(planner.usage?.let { (p, r) -> p + r } ?: 0) }
                 }
@@ -330,19 +368,27 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
                 failed(
                     when {
                         e is Stopped -> return
+                        e is BadKey -> R.string.ai_key_signs
                         e is ModelError && e.status == 429 -> if (t != null) R.string.ai_quota_used_up else R.string.ai_too_often
                         e is ModelError && e.status == 409 && t != null -> R.string.ai_team_off
                         e is ModelError && e.status >= 500 -> R.string.ai_service_down
                         e is ModelError -> R.string.ai_refused
-                        e is CutOff || (e is IOException && !words.isNullOrEmpty()) -> R.string.ai_broke_off
+                        e is CutOff -> R.string.ai_broke_off.also { if (t == null && (brokeOff.merge(host, 1, Int::plus) ?: 0) >= 2) wholeOnly += host }
+                        e is IOException && !words.isNullOrEmpty() -> R.string.ai_broke_off
                         e is IOException -> R.string.ai_offline
-                        // Not the network: said plainly, and kept in the log for whoever looks into it.
-                        else -> R.string.ai_unclear.also { Log.w("GeoCrew", "AI request failed", e) }
+                        // Not the network: said plainly. The log has what it was and where, not its words, which may quote what was sent.
+                        else -> R.string.ai_unclear.also { Log.w("GeoCrew", "AI request failed: ${e.javaClass.name} at ${e.stackTrace.firstOrNull()}") }
                     },
                 )
             },
         ).copy(answers = answers)
-        last { now }
+        // The plainest things, when the app itself reads the same in the words, are done and then told (ADR 0011).
+        val alone = if (now.state == Turn.State.WAITING) withContext(Dispatchers.IO) { runCatching { Alone.of(graph, asked.said, now.steps, about) }.getOrNull() } else null
+        if (turns.lastOrNull()?.at != asked.at) return
+        if (alone == null) last { now } else {
+            last { now.copy(state = Turn.State.WAITING, steps = alone.steps, back = alone.back, alone = true) }
+            run(reason)
+        }
         keep()
         // Kept by a record this page did not know of: look again, and say so.
         if (t != null && recorded && t.logDays == null) {
@@ -380,12 +426,32 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
         // Were the app to end now, what was done is not known to be done, nor to be left.
         keep()
         scope.launch {
-            val results = steps(turns.last().steps, Caller.AI, reason)
+            val results = steps(turns.last().steps, Caller.AI, project, reason) { sofar ->
+                // Kept step by step: were the app to end now, these are known to be done.
+                if (turns.lastOrNull()?.at == at) {
+                    last { it.copy(ran = sofar) }
+                    keep()
+                }
+            }
             // Another project's page may be open by now.
             if (turns.lastOrNull()?.at == at) {
                 last { it.copy(state = Turn.State.DONE, ran = results) }
                 keep()
             }
+            ran++
+        }
+    }
+
+    /** Puts back what the last steps did without asking, unless it has been changed since. */
+    fun undo() {
+        val t = turns.lastOrNull()?.takeIf { it.alone && !it.undone && it.back.isNotEmpty() && it.state == Turn.State.DONE } ?: return
+        scope.launch {
+            val still = withContext(Dispatchers.IO) { Alone.still(graph, t.steps) }
+            val results = if (still) steps(t.back, Caller.USER, project, reason) else emptyList()
+            if (turns.lastOrNull()?.at != t.at) return@launch
+            val wrong = results.firstOrNull { !it.done }
+            last { it.copy(undone = still && wrong == null, failure = if (!still) app.getString(R.string.ai_alone_changed) else wrong?.said) }
+            keep()
             ran++
         }
     }
@@ -416,6 +482,12 @@ private suspend fun told(graph: AppGraph, where: String): String {
         append(LayersTold.of(layers))
     }
 }
+
+// A key with signs that cannot go in a request, such as a Chinese colon copied along with it.
+private class BadKey : Exception()
+
+/** Whether [key] has only the signs a key can have: letters, digits and marks as a keyboard without accents types them. */
+internal fun keySigns(key: String): Boolean = key.all { it.code in 0x21..0x7e }
 
 // What a sum, a unit or a date came to, as the model reads it.
 private fun lookedUp(o: Outcome): String = when (o) {

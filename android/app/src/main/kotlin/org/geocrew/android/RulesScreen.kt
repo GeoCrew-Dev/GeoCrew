@@ -131,6 +131,7 @@ fun RulesDialog(graph: AppGraph, onDismiss: () -> Unit) {
                         r.setting?.let { settingText(it, r.value) } ?: stringResource(R.string.rule_words),
                         r.projectName ?: stringResource(R.string.rule_all_projects),
                         r.until?.let { stringResource(if (ended) R.string.rule_ended else R.string.rule_until, dayText(it)) } ?: stringResource(R.string.rule_always),
+                        stringResource(R.string.rule_overruled).takeIf { r.overruled },
                     )
                     ListItem(
                         headlineContent = { Text(r.text) },

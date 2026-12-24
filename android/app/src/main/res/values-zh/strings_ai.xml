@@ -175,4 +175,26 @@
     <string name="ai_action_rule_delete">删除规则</string>
     <string name="ai_action_setting_set">改设置</string>
     <string name="rules_about">\"以后都……\"的话记在这里</string>
+    <string name="ai_trust">做之前先问我</string>
+    <string name="ai_trust_ask">每次都先问</string>
+    <string name="ai_trust_ask_body">助手要做什么，先列出来给你看，你点了才做</string>
+    <string name="ai_trust_look">只改怎么看的，不用问</string>
+    <string name="ai_trust_look_body">显示、隐藏图层，移动地图</string>
+    <string name="ai_trust_small">小改动也不用问</string>
+    <string name="ai_trust_small_body">再加上：改地图上选中的那个点（线、面）的属性，比如“倾角改成35”</string>
+    <string name="ai_trust_about">一句话说得很明白，同勘自己听懂的和助手的一样，才会直接做；做完告诉你改了什么，点一下能撤销。删除、同步、导出、发送这些，不管选哪个都先问。</string>
+    <string name="ai_alone_done">做完了（没有先问你）：</string>
+    <string name="ai_alone_undone">撤销了：</string>
+    <string name="ai_alone_undo">撤销</string>
+    <string name="ai_alone_changed">做完以后又有人改过这里，没有撤销。要改回去，自己到表单里改。</string>
+    <string name="ai_alone_shown">显示了「%1$s」</string>
+    <string name="ai_alone_hidden">隐藏了「%1$s」</string>
+    <string name="ai_alone_all">地图移到了能看见全部的地方</string>
+    <string name="ai_alone_moved">地图移到了 %1$s, %2$s</string>
+    <string name="ai_alone_value">%1$s：%2$s → %3$s</string>
+    <string name="ai_other_project">换了工程，剩下的没做</string>
+    <string name="ai_key_signs">Key 里有不该有的字，只能是英文字母、数字和符号。看看是不是多复制了别的</string>
+    <string name="ai_step_whole">看全部</string>
+    <string name="quick_elsewhere">「%1$s」是给另一个工程做的，在这里不能用</string>
+    <string name="rule_overruled">你自己改了设置，这条就关了</string>
 </resources>

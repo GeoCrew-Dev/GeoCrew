@@ -44,7 +44,7 @@ class ConversationTest {
     fun whatCameToNothingIsLeftOut() {
         val declined = made.copy(state = Turn.State.DECLINED, ran = emptyList())
         assertTrue(Conversation.told(listOf(declined), 10_000).filterIsInstance<ChatMessage.Tool>().all { it.result.startsWith("Not done: the user") })
-        assertEquals(emptyList(), Conversation.told(listOf(made.copy(state = Turn.State.FAILED), Turn("x", 1), Turn("y", 1, Turn.State.STOPPED)), 10_000))
+        assertEquals(emptyList(), Conversation.told(listOf(Turn("z", 1, Turn.State.FAILED, text = "half"), Turn("x", 1), Turn("y", 1, Turn.State.STOPPED)), 10_000))
     }
 
     @Test
@@ -90,5 +90,22 @@ class ConversationTest {
         val sent = bodies.size
         assertTrue(ask(900) is Plan.TooLong)
         assertEquals(sent, bodies.size, "nothing is sent that cannot be taken")
+    }
+
+    @Test
+    fun stepsTheAppEndedInTheMiddleOfAreToldAsNotKnown() {
+        val two = made.steps.first().let { listOf(it, it) }
+        val broken = Conversation.read(Conversation.write(listOf(made.copy(state = Turn.State.RUNNING, steps = two, ran = listOf(Ran(true, fid = 9)))))).single()
+        assertEquals(Turn.State.FAILED, broken.state)
+        val results = Conversation.told(listOf(broken), 10_000).filterIsInstance<ChatMessage.Tool>().map { it.result }.takeLast(2)
+        assertTrue(results[0].startsWith("Done.") && "9" in results[0], results[0])
+        assertTrue(results[1].startsWith("Not known"), results[1])
+    }
+
+    @Test
+    fun whatWasDoneWithoutAskingIsKeptWithWhatUndoesIt() {
+        val alone = made.copy(alone = true, back = made.steps, undone = true)
+        assertEquals(listOf(alone), Conversation.read(Conversation.write(listOf(alone))))
+        assertTrue(Conversation.told(listOf(alone), 10_000).filterIsInstance<ChatMessage.Tool>().any { "undone by the user" in it.result })
     }
 }

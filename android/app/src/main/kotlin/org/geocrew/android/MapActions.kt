@@ -27,6 +27,9 @@ interface MapControl {
     /** Moves to [longitude], [latitude] (WGS84 degrees), as far in as [zoom], or a street's width in when null. */
     suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?)
 
+    /** Where the map is: the longitude and latitude (WGS84 degrees) of its middle, and its zoom; null when that is not known. */
+    suspend fun at(): Triple<Double, Double, Double>? = null
+
     /** Turns the map back to north up. */
     suspend fun northUp()
 

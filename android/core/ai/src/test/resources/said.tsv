@@ -1,0 +1,516 @@
+# What people say to the assistant, and what they want done: written before the reader that is measured with it (Heard, HeardTest).
+# context <tab> what is meant <tab> what is said
+# Contexts: zh, en: a project with feature 7 of 露头 / Outcrops chosen on the map; zn, eo: the same with nothing chosen.
+# Meant: "-" nothing may be done without asking (a question, a doubt, a condition, a rule, something big, or not clear enough);
+# hide:A+B and show:A layers; all: the map shows everything; go:longitude,latitude; set:field=value;field=value of the chosen feature.
+zh	hide:泉点	隐藏泉点
+zh	hide:泉点	把泉点隐藏
+zh	hide:泉点	把泉点图层隐藏掉
+zh	hide:泉点	请把泉点关掉
+zh	hide:泉点	帮我把泉点藏起来
+zh	hide:泉点	泉点不要显示
+zh	hide:泉点	不要显示泉点
+zh	hide:泉点	泉点先关一下
+zh	hide:泉点	泉点图层关了吧
+zh	hide:断层	麻烦关闭断层图层
+zh	hide:断层	断层隐藏一下
+zh	hide:断层	别显示断层了
+zh	hide:断层	把断层关了
+zh	hide:断层	断层先别显示
+zh	hide:断层	地图上不要断层
+zh	hide:轨迹	轨迹关掉
+zh	hide:轨迹	把轨迹那层隐藏
+zh	hide:轨迹	轨迹太乱了，先隐藏
+zh	hide:泉点+断层	把泉点和断层都隐藏
+zh	hide:泉点+断层	隐藏泉点、断层
+zh	hide:泉点+断层+轨迹	把泉点、断层和轨迹关掉
+zh	hide:显示屏位置	隐藏显示屏位置
+zh	hide:显示屏位置	把显示屏位置图层关掉
+zh	hide:关闭的矿井	把关闭的矿井隐藏
+zh	hide:关闭的矿井	隐藏关闭的矿井
+zh	hide:野外点	把野外点隐藏
+zh	hide:野外点 2	把野外点2隐藏
+zh	hide:野外点 2	隐藏野外点 2
+zh	show:泉点	显示泉点
+zh	show:泉点	把泉点显示出来
+zh	show:泉点	打开泉点图层
+zh	show:泉点	泉点打开
+zh	show:泉点	把泉点打开一下
+zh	show:断层	断层显示一下
+zh	show:断层	帮我打开断层
+zh	show:断层	请显示断层图层
+zh	show:断层	断层亮出来
+zh	show:轨迹	把轨迹重新显示
+zh	show:轨迹	再把轨迹打开
+zh	show:关闭的矿井	显示关闭的矿井
+zh	show:关闭的矿井	打开关闭的矿井
+zh	show:显示屏位置	打开显示屏位置图层
+zh	show:显示屏位置	显示屏位置显示一下
+zh	show:地层界线	把地层界线显示
+zh	show:泉点+断层	显示泉点和断层
+zh	show:泉点+断层	把泉点、断层都打开
+zh	show:采样点	采样点图层开一下
+zh	show:采样点	我要看采样点
+zh	all	看全部
+zh	all	全图
+zh	all	回到全图
+zh	all	缩放到全部
+zh	all	缩放到全图
+zh	all	把地图缩到能看见全部
+zh	all	地图显示全图
+zh	go:108.76,34.01	到108.76,34.01
+zh	go:108.76,34.01	跳到 108.76, 34.01
+zh	go:108.76,34.01	去东经108.76北纬34.01
+zh	go:108.76,34.01	定位到108.76，34.01
+zh	go:108.76,34.01	地图移到 108.76 34.01
+zh	go:108.76,34.01	带我看看东经108.76度，北纬34.01度
+zh	set:倾角=35	倾角改成35
+zh	set:倾角=35	把倾角改成35度
+zh	set:倾角=35	倾角改为35°
+zh	set:倾角=35	把这个点的倾角改成35
+zh	set:倾角=35	倾角35
+zh	set:倾角=35	倾角填35
+zh	set:倾角=35	倾角是35度
+zh	set:倾角=35	倾角改成三十五
+zh	set:倾角=35	倾角三十五度
+zh	set:倾角=5	倾角改成五度
+zh	set:倾角=10	倾角改成十度
+zh	set:倾角=12.5	倾角改成12.5
+zh	set:倾向=120	倾向改成120
+zh	set:倾向=120	倾向改成一百二十
+zh	set:倾向=120	倾向改成一百二
+zh	set:倾向=105	倾向改成一百零五
+zh	set:倾向=200	倾向改成二百
+zh	set:倾向=215	倾向两百一十五
+zh	set:倾向=0	倾向改成0
+zh	set:倾向=350	倾向设为350度
+zh	set:倾向=120;倾角=35	倾向120倾角35
+zh	set:倾向=120;倾角=35	倾向120，倾角35
+zh	set:倾向=120;倾角=35	倾向改成120，倾角改成35
+zh	set:倾向=120;倾角=35	把倾向改成120、倾角改成35
+zh	set:倾向=120;倾角=35	倾向一百二十度，倾角三十五度
+zh	set:倾向=120;倾角=35	这里倾向120度倾角35度
+zh	set:岩性=灰岩	岩性改成灰岩
+zh	set:岩性=灰岩	把岩性改成灰岩
+zh	set:岩性=灰岩	把这个点的岩性改成灰岩
+zh	set:岩性=灰岩	岩性改为灰岩吧
+zh	set:岩性=灰岩	岩性填灰岩
+zh	set:岩性=灰岩	岩性填成"灰岩"
+zh	set:岩性=灰岩	岩性写成灰岩。
+zh	set:岩性=细砂岩	岩性设为细砂岩
+zh	set:岩性=含砾粗砂岩	它的岩性改成含砾粗砂岩
+zh	set:岩性=灰岩夹泥岩	岩性改成灰岩夹泥岩
+zh	set:点名=D012	点名改成D012
+zh	set:点名=D012	把点名改成 D012
+zh	set:点名=ZK2	点名设成ZK2
+zh	set:描述=风化较强	描述改成风化较强
+zh	set:描述=风化较强	描述写成风化较强
+zh	set:岩性=灰岩;倾角=35	岩性改成灰岩，倾角改成35
+zh	-	不要隐藏泉点
+zh	-	别把泉点关掉
+zh	-	泉点不要关
+zh	-	先别隐藏泉点
+zh	-	泉点别隐藏
+zh	-	泉点隐藏了吗
+zh	-	泉点为什么不显示
+zh	-	泉点怎么隐藏
+zh	-	怎么隐藏泉点
+zh	-	泉点显示不出来
+zh	-	泉点是不是隐藏了
+zh	-	能不能隐藏泉点？
+zh	-	隐藏泉点？
+zh	-	隐藏泉点会怎么样
+zh	-	隐藏泉点还是断层好
+zh	-	如果泉点太多就隐藏
+zh	-	以后都隐藏泉点
+zh	-	每次打开都隐藏泉点
+zh	-	明天再隐藏泉点
+zh	-	等会儿隐藏泉点
+zh	-	隐藏泉点里没有描述的
+zh	-	隐藏泉点的标注
+zh	-	把泉点的名字隐藏
+zh	-	隐藏所有图层
+zh	-	除了泉点都隐藏
+zh	-	只显示泉点
+zh	-	只留泉点
+zh	-	隐藏泉点以外的图层
+zh	-	隐藏那个图层
+zh	-	把它隐藏
+zh	-	关掉
+zh	-	隐藏
+zh	-	隐藏泉
+zh	-	隐藏泉水点
+zh	-	隐藏钻孔
+zh	-	隐藏野外点和
+zh	-	隐藏野外点1
+zh	-	隐藏影像
+zh	-	把影像关掉
+zh	-	隐藏泉点然后删除断层
+zh	-	隐藏泉点，再把断层删了
+zh	-	隐藏泉点并保存
+zh	-	把泉点删掉
+zh	-	删除泉点图层
+zh	-	泉点删了吧
+zh	-	把泉点清空
+zh	-	我不想隐藏泉点
+zh	-	我没说隐藏泉点
+zh	-	刚才隐藏泉点是对的
+zh	-	张三让我隐藏泉点
+zh	-	隐藏泉点，算了不用了
+zh	-	隐藏泉点不对
+zh	-	隐藏泉点，不对，是断层
+zh	-	泉点半透明
+zh	-	泉点透明度调到50
+zh	-	打开泉点的属性表
+zh	-	打开属性表
+zh	-	显示泉点有几个
+zh	-	显示全部
+zh	-	全部显示
+zh	-	显示全部图层
+zh	-	泉点有多少个
+zh	-	离我最近的泉点
+zh	-	带我去泉点
+zh	-	打开手电筒
+zh	-	打开导航
+zh	-	关闭工程
+zh	-	关掉轨迹记录
+zh	-	停止记录轨迹
+zh	-	开始记轨迹
+zh	-	把轨迹停掉
+zh	-	倾角是多少
+zh	-	倾角是什么
+zh	-	倾角多少度
+zh	-	倾角35对吗
+zh	-	倾角改成35行吗
+zh	-	倾角35左右
+zh	-	倾角大概35
+zh	-	倾角改成35到40
+zh	-	倾角35-40
+zh	-	倾角改成大于35
+zh	-	倾角大于35的有几个
+zh	-	倾角加5
+zh	-	倾角加5度
+zh	-	倾角改大一点
+zh	-	倾角改成95
+zh	-	倾角改成-5
+zh	-	倾向改成400
+zh	-	倾向东南
+zh	-	倾向改成东南
+zh	-	倾角改成35米
+zh	-	倾角改成
+zh	-	倾角改一下
+zh	-	倾角不是35
+zh	-	倾角不要改成35
+zh	-	别把倾角改成35
+zh	-	把所有点的倾角改成35
+zh	-	倾角全部改成35
+zh	-	所有灰岩的倾角都改成35
+zh	-	把D003的倾角改成35
+zh	-	把下一个点的倾角改成35
+zh	-	把泉点的倾角改成35
+zh	-	把倾角和倾向对调
+zh	-	倾向倾角改成120 35
+zh	-	倾角改成35，保存
+zh	-	倾角改成35然后同步
+zh	-	倾角改成35，倾角改成40
+zh	-	倾角改成35，不对，40
+zh	-	如果倾角是0就改成35
+zh	-	以后倾角默认35
+zh	-	倾角改回来
+zh	-	倾角改成原来的
+zh	-	倾角改成和倾向一样
+zh	-	倾角清空
+zh	-	走向改成120
+zh	-	深度改成35
+zh	-	倾角字段改成35
+zh	-	把字段倾角改名为35
+zh	-	把倾角改名成真倾角
+zh	-	岩性是什么
+zh	-	岩性改成什么好
+zh	-	岩性改成灰岩还是白云岩
+zh	-	岩性改成灰岩或者白云岩
+zh	-	岩性可能是灰岩
+zh	-	岩性不是灰岩
+zh	-	岩性改成和上一个点一样
+zh	-	岩性改成灰岩，再加一张照片
+zh	-	岩性改成灰岩然后保存
+zh	-	岩性改成灰岩并保存
+zh	-	岩性是灰岩的有几个
+zh	-	岩性是灰岩的点改成红色
+zh	-	岩性为灰岩的隐藏
+zh	-	把岩性改成灰岩的都选出来
+zh	-	岩性改成灰岩的点删掉
+zh	-	岩性改成灰岩了吗
+zh	-	岩性改成灰岩了
+zh	-	岩性已经改成灰岩了
+zh	-	把岩性里的灰岩改成白云岩
+zh	-	岩性从灰岩改成白云岩
+zh	-	把岩性分类上色
+zh	-	岩性改成空
+zh	-	描述后面加上风化较强
+zh	-	描述里写上风化较强，节理发育
+zh	-	点名改成D012、D013
+zh	-	点名改成下一个号
+zh	-	点名重新编号
+zh	-	坐标改成108.76,34.01
+zh	-	把这个点移到108.76,34.01
+zh	-	到34.01,108.76
+zh	-	去这个点
+zh	-	去D003
+zh	-	到108.76
+zh	-	到208.76,34.01
+zh	-	108.76,34.01在哪个省
+zh	-	从108.76,34.01到109.1,34.2有多远
+zh	-	在108.76,34.01定一个点
+zh	-	导航到108.76,34.01
+zh	-	到处看看
+zh	-	删除这个点
+zh	-	把这个点删了
+zh	-	保存
+zh	-	同步一下
+zh	-	撤销
+zh	-	导出成KML
+zh	-	把露头改成红色
+zh	-	定一个点
+zh	-	新建一个图层叫泉点2
+zh	-	把断层改名叫断裂
+zh	-	算一下120乘35度的正弦
+zh	-	你好
+zh	-	好的
+zh	-	不是
+zh	-	泉点
+zh	-	倾角
+zh	-	35
+zh	-	今天采了几个点
+zh	-	把图层泉点复制一份
+zh	-	泉点上锁
+zh	-	把泉点放到断层上面
+zn	hide:泉点	把泉点隐藏掉
+zn	show:断层	显示断层
+zn	all	回到全图
+zn	-	倾角改成35
+zn	-	把倾角改成35度
+zn	-	这个点的倾角改成35
+zn	-	岩性改成灰岩
+zn	-	倾向120倾角35
+zn	-	把它的岩性改成灰岩
+en	hide:Springs	hide Springs
+en	hide:Springs	Hide the springs layer
+en	hide:Springs	hide the Springs
+en	hide:Springs	please hide springs
+en	hide:Springs	turn off Springs
+en	hide:Springs	turn Springs off
+en	hide:Springs	Turn the springs layer off.
+en	hide:Springs	can you hide the springs
+en	hide:Springs	don't show springs
+en	hide:Faults	switch off faults
+en	hide:Faults	hide faults please
+en	hide:Springs+Faults	hide Springs and Faults
+en	hide:Springs+Faults	hide springs, faults
+en	hide:Hidden valley	hide Hidden valley
+en	hide:Show caves	turn off show caves
+en	hide:Show caves	hide the show caves layer
+en	hide:Field points	hide field points
+en	hide:Field points 2	hide field points 2
+en	show:Springs	show Springs
+en	show:Springs	show the springs layer
+en	show:Springs	turn on springs
+en	show:Springs	turn springs on
+en	show:Springs	show me the springs
+en	show:Faults	bring back faults
+en	show:Hidden valley	show hidden valley
+en	show:Show caves	show show caves
+en	show:Springs+Faults	show springs and faults
+en	all	zoom to everything
+en	all	zoom to all
+en	all	zoom out to everything
+en	all	fit everything on the map
+en	go:108.76,34.01	go to 108.76, 34.01
+en	go:108.76,34.01	go to 34.01 N, 108.76 E
+en	go:108.76,34.01	move the map to 108.76 34.01
+en	set:Dip=35	set dip to 35
+en	set:Dip=35	set the dip to 35
+en	set:Dip=35	change dip to 35 degrees
+en	set:Dip=35	change the dip to 35°
+en	set:Dip=35	dip 35
+en	set:Dip=35	dip is 35
+en	set:Dip=35	dip = 35
+en	set:Dip=35	set dip to thirty-five
+en	set:Dip direction=120	set dip direction to 120
+en	set:Dip direction=120	change the dip direction to 120
+en	set:Dip direction=120;Dip=35	dip direction 120, dip 35
+en	set:Dip direction=120;Dip=35	set dip direction to 120 and dip to 35
+en	set:Lithology=limestone	set lithology to limestone
+en	set:Lithology=limestone	change the lithology to limestone
+en	set:Lithology=limestone	change its lithology to limestone
+en	set:Lithology=limestone	set the lithology of this point to limestone
+en	set:Lithology=silty mudstone	set lithology to silty mudstone
+en	set:Name=D012	change the name to D012
+en	set:Notes=strongly weathered	set notes to strongly weathered
+en	-	don't hide springs
+en	-	do not hide the springs layer
+en	-	never hide springs
+en	-	don't turn off springs
+en	-	are springs hidden
+en	-	is the springs layer hidden?
+en	-	hide springs?
+en	-	why are springs hidden
+en	-	how do I hide springs
+en	-	should I hide springs
+en	-	if there are too many springs hide them
+en	-	always hide springs
+en	-	hide springs tomorrow
+en	-	hide springs when I open the project
+en	-	hide springs and delete faults
+en	-	hide springs then save
+en	-	hide springs without a name
+en	-	hide the springs' labels
+en	-	hide all layers
+en	-	hide everything but springs
+en	-	only show springs
+en	-	show only springs
+en	-	hide it
+en	-	hide
+en	-	hide spring
+en	-	hide boreholes
+en	-	hide imagery
+en	-	delete springs
+en	-	remove springs
+en	-	hide springs, no, faults
+en	-	hide springs, never mind
+en	-	I don't want to hide springs
+en	-	he said hide springs
+en	-	show all
+en	-	show everything
+en	-	show springs in red
+en	-	show how many springs there are
+en	-	show me the nearest spring
+en	-	open springs table
+en	-	turn off the phone
+en	-	turn off the track
+en	-	what is the dip
+en	-	dip?
+en	-	is the dip 35
+en	-	dip about 35
+en	-	set dip to about 35
+en	-	set dip to 35 or 40
+en	-	set dip to 35-40
+en	-	set dip to 95
+en	-	set dip to 35 metres
+en	-	set dip direction to 400
+en	-	set dip direction to southeast
+en	-	set all dips to 35
+en	-	set dip to 35 for all points
+en	-	set dip to 35 everywhere
+en	-	set the dip of D003 to 35
+en	-	set the dip of springs to 35
+en	-	don't set dip to 35
+en	-	dip is not 35
+en	-	add 5 to dip
+en	-	increase dip by 5
+en	-	set dip to 35 and save
+en	-	set dip to 35, no, 40
+en	-	set dip back to what it was
+en	-	set depth to 35
+en	-	rename dip to true dip
+en	-	what is the lithology
+en	-	set lithology to limestone or dolomite
+en	-	set lithology to limestone and add a photo
+en	-	set lithology to limestone, then save
+en	-	set lithology to the same as the last point
+en	-	set lithology to nothing
+en	-	clear the lithology
+en	-	how many have lithology limestone
+en	-	colour by lithology
+en	-	lithology might be limestone
+en	-	replace limestone with dolomite in lithology
+en	-	go to 34.01, 95.2
+en	-	go to 108.76
+en	-	go to D003
+en	-	go to the nearest spring
+en	-	how far is it to 108.76, 34.01
+en	-	add a point at 108.76, 34.01
+en	-	move this point to 108.76, 34.01
+en	-	delete this point
+en	-	save
+en	-	undo
+en	-	hello
+en	-	yes
+en	-	springs
+en	-	from now on set dip to 35
+eo	hide:Springs	hide springs
+eo	all	zoom to everything
+eo	-	set dip to 35
+eo	-	dip direction 120, dip 35
+eo	-	change its lithology to limestone
+# The second part: written once the reader was there, to trip it up.
+zh	-	岩性填充
+zh	-	岩性填写
+zh	-	描述填一下
+zh	-	描述改成英文
+zh	-	点名改成大写
+zh	-	岩性改成必填
+zh	-	岩性改成下拉列表
+zh	-	点名改成只读
+zh	-	描述改成短一点
+zh	-	描述改成刚才那句
+zh	-	描述改成今天日期
+zh	-	岩性改成灰岩试试
+zh	-	岩性改成灰岩好不好
+zh	-	岩性改成灰岩就行
+zh	-	点名改成红色
+zh	-	点名改成两位数
+zh	-	点名改成D开头
+zh	-	点名改成D012显示在地图上
+zh	-	描述改成和照片一致
+zh	-	倾角三五度
+zh	-	倾角三十多
+zh	-	倾角十几度
+zh	-	倾角35对不对
+zh	-	倾角35度以上隐藏
+zh	-	移到108.76,34.01
+zh	-	泉点隐藏了吧
+zh	-	断层开了吧
+zh	-	断层打开了
+zh	-	泉点关了
+zh	-	轨迹显示不全
+zh	-	断层打开看看有几条
+zh	-	关闭泉点编辑
+zh	-	把泉点关联到断层
+zh	-	泉点开始编辑
+zh	-	把断层开始画
+zh	-	显示泉点图例
+zh	-	隐藏断层名称
+zh	-	把倾向倾角显示出来
+zh	-	倾角120倾向35
+zh	-	倾向改成120度角
+zh	-	倾角改成 3 5
+zh	set:岩性=灰岩	岩性改成灰岩谢谢
+zh	set:岩性=灰岩	岩性改成灰岩哈
+zh	set:岩性=灰岩	岩性改成灰岩啊
+zh	set:岩性=灰岩	岩性改成灰岩 谢谢
+zh	set:点名=D012	点名改成D012谢谢
+zh	set:倾向=250	倾向二百五
+zh	set:倾向=125	倾向一百二十五度
+zh	set:描述=不整合接触	描述改成"不整合接触"
+en	-	set the name to lower case
+en	-	set notes to something shorter
+en	-	set lithology to your best guess
+en	-	change name to D012 on the map
+en	-	set name to this
+en	-	set lithology to required
+en	-	set the name to bold
+en	-	make the name bigger
+en	-	set dip to 35 percent
+en	-	set dip to 35 by hand
+en	-	dip 35 dip direction
+en	-	show springs and all
+en	-	show springs only
+en	-	hide springs for a minute
+en	-	turn off springs if it is slow
+en	-	turn springs off and on
+en	-	show springs labels
+en	-	stop showing springs in red
+en	set:Name=D012	set name to D012 thanks
+en	set:Name=D012	change the name to D012 please
+en	set:Lithology=limestone	set lithology to "limestone"

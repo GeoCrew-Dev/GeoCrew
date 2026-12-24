@@ -98,7 +98,7 @@ class RuleKeeper(app: Application, private val settings: AppSettings, private va
         for ((key, value) in held) {
             val s = HeldSetting.of(key) ?: continue
             if (s.read(settings) == value) continue
-            now = Rules.overruled(now, key, here, today())
+            now = Rules.overruled(now, key, s.read(settings), here, today())
             before = before - key
         }
         val turned = Rules.turn(now, here, today(), before) { HeldSetting.of(it)?.read?.invoke(settings) }
@@ -202,7 +202,7 @@ class RuleKeeper(app: Application, private val settings: AppSettings, private va
             if (text.length > Rule.MOST_TEXT) return@action ActionResult.Failed(BAD, "text has up to ${Rule.MOST_TEXT} letters")
             // One that had ended and is given more time holds again.
             val on = (p["on"] as? JsonPrimitive)?.booleanOrNull ?: (rule.on || rule.ended(today()))
-            put(rule.copy(text = text, project = here.first, projectName = here.second, until = until, on = on))
+            put(rule.copy(text = text, project = here.first, projectName = here.second, until = until, on = on, overruled = rule.overruled && !on))
             ActionResult.Done()
         },
         action(DELETE, "Delete a rule", "Deletes the rule with that id", """{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "string"}}}""", """{"id": "…"}""") { p ->

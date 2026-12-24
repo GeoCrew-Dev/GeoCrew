@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import org.geocrew.core.ai.QuickButton
+import org.geocrew.core.ai.Trust
 
 /** How the app is themed. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -134,6 +135,15 @@ class AppSettings(context: Context) {
     fun changeSnapReach(dp: Int) {
         snapReach = dp
         prefs.edit { putInt(SNAP_REACH, dp) }
+    }
+
+    /** What the assistant may do without asking first (ADR 0011): nothing, until the user says otherwise here. */
+    var trust by mutableStateOf(Trust.of(prefs.getString(TRUST, null)))
+        private set
+
+    fun changeTrust(to: Trust) {
+        trust = to
+        prefs.edit { putString(TRUST, to.name) }
     }
 
     /** What is on the map's toolbar, in order: its tools and the user's own buttons; the default until the user changes it. */
@@ -288,6 +298,7 @@ class AppSettings(context: Context) {
         const val LAST_SEVEN = "last_seven"
         const val FILE_SORT = "file_sort"
         const val TOOLBAR = "toolbar"
+        const val TRUST = "ai_trust"
         const val QUICK = "quick_buttons"
         const val MAP_CACHE = "map_cache_mb"
     }

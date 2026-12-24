@@ -133,7 +133,7 @@ class AiSettings(context: Context) {
 
     companion object {
         /** What is sent beside the user's words: the names of the project, its layers and fields, and which feature is selected (ADR 0028). */
-        const val SENT = "names+fields+selected"
+        const val SENT = "names+fields+selected+rules"
 
         private const val MOST_AGREED = 30
         private const val MODELS = "models"
@@ -172,7 +172,7 @@ internal data class ModelDraft(
 
     /** The model; null while something is missing or wrong. */
     fun made(): ModelSet? {
-        if (!safeAddress(baseUrl.trim()) || model.isBlank() || key.isBlank()) return null
+        if (!safeAddress(baseUrl.trim()) || model.isBlank() || key.isBlank() || !keySigns(key.trim())) return null
         return ModelSet(baseUrl.trim(), key.trim(), model.trim(), contextTokens ?: return null, replyTokens ?: return null, stream, efforts, effort?.takeIf { e -> efforts.any { it.name == e } })
     }
 }
@@ -244,6 +244,7 @@ private fun ModelDialog(d: ModelDraft, settings: AiSettings, onDone: () -> Unit)
                 OutlinedTextField(d.model, { set(d.copy(model = it)) }, label = { Text(stringResource(R.string.ai_model_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     d.key, { set(d.copy(key = it)) }, label = { Text(stringResource(R.string.ai_model_key)) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    isError = !keySigns(d.key.trim()), supportingText = if (keySigns(d.key.trim())) null else ({ Text(stringResource(R.string.ai_key_signs)) }),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
                 )
                 if (!d.more) {

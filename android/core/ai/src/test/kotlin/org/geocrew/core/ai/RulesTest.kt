@@ -67,8 +67,12 @@ class RulesTest {
 
     @Test
     fun whatTheUserSetsByHandWins() {
-        val rules = Rules.overruled(listOf(dark, short, dark.copy(id = "5", project = "p2")), "theme", "p1", day)
+        val rules = Rules.overruled(listOf(dark, short, dark.copy(id = "5", project = "p2")), "theme", "system", "p1", day)
         assertEquals(listOf(false, true, true), rules.map { it.on }, "the ones that hold it here, and no other")
+        assertEquals(listOf(true, false, false), rules.map { it.overruled })
+        // Dark everywhere, light in this one, and dark by hand here: only the light one is over.
+        val both = Rules.overruled(listOf(dark, dark.copy(id = "6", value = "light", project = "p1")), "theme", dark.value!!, "p1", day)
+        assertEquals(listOf(true, false), both.map { it.on })
     }
 
     @Test

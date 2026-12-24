@@ -203,6 +203,7 @@ class AppGraph(private val app: Application) {
         // Sums, units and dates, for the assistant not to work them out itself (ADR 0011).
         org.geocrew.core.ai.tools.ToolActions().actions.forEach(registry::register)
         registry.register(CoordinateTool)
+        registry.register(org.geocrew.core.edit.FeatureLook(ws.editing))
         registry.register(PhoneReadings(app, aside = registry))
         rules.actions.forEach(registry::register)
         registry.register(QuestionAction(ws, here = { lastLocation(app, maxAgeMs = 120_000)?.let { it.longitude to it.latitude } }))

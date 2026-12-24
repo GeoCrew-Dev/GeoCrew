@@ -30,6 +30,10 @@ data class Turn(
     val ran: List<Ran> = emptyList(),
     /** What went wrong, for the user. */
     val failure: String? = null,
+    /** The steps were done without asking first ([Trust]); [back] puts things as they were, and [undone] says that it has. */
+    val alone: Boolean = false,
+    val back: List<Step> = emptyList(),
+    val undone: Boolean = false,
 ) {
     enum class State {
         /** The model is being asked. */
@@ -56,7 +60,8 @@ data class Turn(
      * were done. Not what was found on the phone, only that it was answered. A turn that came to nothing is left out.
      */
     fun told(number: Int): List<ChatMessage> {
-        if (state == State.FAILED || state == State.ASKING || (text.isNullOrBlank() && answers.isEmpty() && steps.isEmpty())) return emptyList()
+        // One the app ended in the middle of has steps that may be done: the model must not ask for them again as if they were not.
+        if ((state == State.FAILED && steps.isEmpty()) || state == State.ASKING || (text.isNullOrBlank() && answers.isEmpty() && steps.isEmpty())) return emptyList()
         val words = text?.takeIf { it.isNotBlank() }?.let { if (it.length > MOST_WORDS) it.take(MOST_WORDS) + "…" else it }
         val calls = answers.map { it.action to it.params } + steps.map { it.action to it.params }
         val asked = calls.mapIndexed { i, (action, params) -> ToolCall("t${number}c$i", Planner.toolName(action), params, params.toString()) }
@@ -64,7 +69,9 @@ data class Turn(
             val r = ran.getOrNull(i)
             when {
                 state == State.DECLINED -> "Not done: the user did not want it."
+                r == null && state == State.FAILED -> "Not known whether it was done: the app was closed. Look before doing it again."
                 r == null -> "Not done."
+                r.done && undone -> "Done, then undone by the user."
                 r.done -> "Done." + (r.fid?.let { " The feature's fid is $it." } ?: "")
                 else -> "Failed" + (r.code?.let { ": $it" } ?: "") + "."
             }
@@ -108,6 +115,9 @@ object Conversation {
                 put("state", t.state.name.lowercase())
                 t.text?.let { put("text", it) }
                 t.failure?.let { put("failure", it) }
+                if (t.alone) put("alone", true)
+                steps("back", t.back)
+                if (t.undone) put("undone", true)
                 if (t.answers.isNotEmpty()) putJsonArray("answers") { for (a in t.answers) addJsonObject { put("action", a.action); put("params", a.params); put("output", a.output) } }
                 steps("steps", t.steps)
                 if (t.ran.isNotEmpty()) putJsonArray("ran") { for (r in t.ran) addJsonObject { put("done", r.done); r.said?.let { put("said", it) }; r.code?.let { put("code", it) }; r.fid?.let { put("fid", it) } } }
@@ -134,7 +144,7 @@ object Conversation {
                 objects(t, "answers").mapNotNull { a -> Answered(a.words("action") ?: return@mapNotNull null, a["params"] as? JsonObject ?: return@mapNotNull null, a["output"] as? JsonObject ?: return@mapNotNull null) },
                 t.steps("steps"),
                 objects(t, "ran").map { r -> Ran((r["done"] as? JsonPrimitive)?.booleanOrNull == true, r.words("said"), r.words("code"), (r["fid"] as? JsonPrimitive)?.longOrNull) },
-                t.words("failure"),
+                t.words("failure"), t.words("alone") == "true", t.steps("back"), t.words("undone") == "true",
             )
         }.takeLast(MOST_TURNS)
     }

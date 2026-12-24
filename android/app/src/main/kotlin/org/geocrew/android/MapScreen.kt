@@ -440,6 +440,8 @@ fun MapScreen(
 
             override suspend fun goTo(longitude: Double, latitude: Double, zoom: Double?) = moveTo(longitude, latitude, zoom).join()
 
+            override suspend fun at() = withContext(Dispatchers.Main) { mapView.awaitMap().cameraPosition.let { c -> c.target?.let { Triple(it.longitude, it.latitude, c.zoom) } } }
+
             override suspend fun northUp() = turnNorth().join()
 
             override suspend fun track(step: TrackStep): String? = withContext(Dispatchers.Main) { stepTrack(step) }

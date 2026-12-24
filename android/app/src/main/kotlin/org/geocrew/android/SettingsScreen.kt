@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
@@ -93,6 +94,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     LaunchedEffect(cacheReads) { cacheUsed = withContext(Dispatchers.IO) { MapCache.used(context) } }
     val scope = rememberCoroutineScope()
     var ruling by rememberSaveable { mutableStateOf(false) }
+    var trusting by rememberSaveable { mutableStateOf(false) }
     var cacheFailed by remember { mutableStateOf(false) }
     var askLanguage by remember { mutableStateOf(false) }
     var askSnap by remember { mutableStateOf(false) }
@@ -256,6 +258,15 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     },
                     leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
                     modifier = Modifier.clickable { graph.ai.asking = true },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.ai_trust)) },
+                    supportingContent = { Text(trustName(settings.trust)) },
+                    leadingContent = { Icon(Icons.Rounded.HowToReg, null) },
+                    modifier = Modifier.clickable { trusting = true },
                 )
             }
             item {
@@ -428,6 +439,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     }
     if (graph.ai.asking) AiModelsDialog(graph.ai)
     if (ruling) RulesDialog(graph) { ruling = false }
+    if (trusting) TrustDialog(settings) { trusting = false }
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {
             TiandituKey.write(context, it)

@@ -5,6 +5,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -280,6 +281,13 @@ internal fun AiSheets(graph: AppGraph, selected: Pair<String, Long>?, onRan: sus
     LaunchedEffect(talk.ran) { if (talk.ran != seen) ((graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject)?.let { onRan(it) } }
     // It stays open while the phone turns, not when the user goes to another page or project.
     talk.toConfirm?.let { b -> OwnButtonAsks(b, onDismiss = { talk.toConfirm = null }) { talk.play(b, reasons::of) } }
+    talk.elsewhere?.let { b ->
+        val said = stringResource(R.string.quick_elsewhere, b.name)
+        LaunchedEffect(b) {
+            talk.elsewhere = null
+            onSay(said)
+        }
+    }
     talk.played?.let { (b, results) ->
         val wrong = results.lastOrNull()?.takeIf { !it.done }
         val step = b.steps.getOrNull(results.size - 1)
@@ -290,6 +298,10 @@ internal fun AiSheets(graph: AppGraph, selected: Pair<String, Long>?, onRan: sus
         }
     }
     DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) talk.open = false } }
+    SideEffect {
+        talk.chosen = selected
+        talk.reason = reasons::of
+    }
     if (talk.open) {
         AiScreen(
             graph, whereTold(selected),

@@ -183,4 +183,26 @@
     <string name="ai_action_rule_delete">Delete a rule</string>
     <string name="ai_action_setting_set">Change a setting</string>
     <string name="rules_about">What is to be so from now on</string>
+    <string name="ai_trust">Ask me before doing anything</string>
+    <string name="ai_trust_ask">Always ask first</string>
+    <string name="ai_trust_ask_body">The assistant lists what it is going to do, and does it once you tap</string>
+    <string name="ai_trust_look">Not for how the map looks</string>
+    <string name="ai_trust_look_body">Showing and hiding layers, and moving the map</string>
+    <string name="ai_trust_small">Not for small changes either</string>
+    <string name="ai_trust_small_body">Also the values of the point (line or area) chosen on the map, such as “set dip to 35”</string>
+    <string name="ai_trust_about">It goes ahead only when you put it plainly, and GeoCrew itself understands the same as the assistant. It then tells you what it changed, and one tap undoes it. Deleting, syncing, exporting and sending are always asked about.</string>
+    <string name="ai_alone_done">Done, without asking you first:</string>
+    <string name="ai_alone_undone">Undone:</string>
+    <string name="ai_alone_undo">Undo</string>
+    <string name="ai_alone_changed">This was changed again since, so it was not undone. To change it back, open the form.</string>
+    <string name="ai_alone_shown">Showed “%1$s”</string>
+    <string name="ai_alone_hidden">Hid “%1$s”</string>
+    <string name="ai_alone_all">Moved the map to show everything</string>
+    <string name="ai_alone_moved">Moved the map to %1$s, %2$s</string>
+    <string name="ai_alone_value">%1$s: %2$s → %3$s</string>
+    <string name="ai_other_project">Another project was opened; the rest was not done</string>
+    <string name="ai_key_signs">The key has signs a key cannot have: only plain letters, digits and marks. Something else may have been copied with it</string>
+    <string name="ai_step_whole">See all of it</string>
+    <string name="quick_elsewhere">“%1$s” was made for another project and does not work here</string>
+    <string name="rule_overruled">Turned off, as you changed the setting yourself</string>
 </resources>

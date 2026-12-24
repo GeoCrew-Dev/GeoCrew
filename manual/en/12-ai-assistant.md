@@ -129,6 +129,22 @@ These do not go through the model and send nothing out, but still show a confirm
 
 Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set, **AI model service** opens for you to set one.
 
+## Small things without asking
+
+At first the assistant shows you everything before doing it. If tapping **Do it** each time is a nuisance, loosen it under **Settings** → **Ask me before doing anything**.
+
+| Choose | Not asked about |
+|---|---|
+| **Always ask first** (how it comes) | Nothing |
+| **Not for how the map looks** | Showing and hiding layers, moving the map |
+| **Not for small changes either** | Also the values of the point (line or area) chosen on the map |
+
+- **Put it plainly**: "hide springs", "turn on faults", "set dip to 35", "dip direction 120, dip 35", "set lithology to limestone". GeoCrew reads the words by itself too, and goes ahead only when it makes exactly the same of them as the assistant. When anything differs, or there is a "don't", an "if", an "always" or an "about" in it, you are asked as before.
+- A word given to a field has to be one the layer already has there, one of its options, or a number like D012. A new word is shown to you first, unless you say it in quotes.
+- It then says **Done, without asking you first**, and what changed, such as "Dip: 15 → 35". **Undo** puts it back. If you have changed it again yourself since, it is not undone, and you are told.
+- **Deleting, saving, syncing, exporting, sending and making anything new are always asked about.**
+- If you have a rule such as "ask me before changing data", that counts: everything is asked about.
+
 ## Rules
 
 To have something be so from now on, say so to the assistant: "from now on…". It writes what it would keep on the confirm card: which words, for all projects or this one only, until which day; it is kept only when you tap **Do it**. For example:
@@ -140,7 +156,7 @@ To have something be so from now on, say so to the assistant: "from now on…". 
 
 There are two kinds:
 
-- **What GeoCrew has a setting for is kept as the setting**: the theme, colours from the wallpaper, lock rotation, snapping and its distance, how often and how far apart track points are, photos and recordings on Wi-Fi only. It holds without asking the model. When it ends, is off, or you open another project, the setting goes back to what it was. If you change that setting yourself, yours counts, and the rule is turned off.
+- **What GeoCrew has a setting for is kept as the setting**: the theme, colours from the wallpaper, lock rotation, snapping and its distance, how often and how far apart track points are, photos and recordings on Wi-Fi only. It holds without asking the model. When it ends, is off, or you open another project, the setting goes back to what it was. If you change that setting yourself, yours counts, and the rule is turned off, as the **Rules** page says.
 - **Anything else is kept as words for the assistant**, told to it each time you ask. Whether it keeps to them is still up to the model, and what it would do is still shown to you first.
 
 Tap **Rules** at the top right of the assistant, or **Settings** → **Rules**, to see them all: the switch turns one off for now, the bin deletes it, and tapping one lets you change its words, where it holds and until when. The plus at the top right adds words for the assistant yourself. There can be 50, kept on this phone.
@@ -211,5 +227,5 @@ Once it is on:
 
 - **Think about where the data goes before you use it.** What you type, and the names of the project, its layers and their fields, go to the model service provider; coordinates, values and photos in the project do not, unless you type them yourself. For confidential work, do not use a service abroad.
 - The model may misunderstand. Look at each step on the confirm card before you tap **Do it**.
-- Under each step on the confirm card, the values it uses are written small, values only, separated by "·", each up to 40 characters, for example "Field points · 12 · {"rock type":"limestone"}". In a step that changes a feature, the number on its own is the fid, the feature's number in the file, which you can see in the first column of the attribute table (chapter 7). Check that it is the one you meant.
+- Under each step on the confirm card, the values it uses are written small, values only, separated by "·", the first 40 characters of each with **See all of it** for the rest; what is sent, deleted or changed in bulk is written out in full. For example "Field points · 12 · {"rock type":"limestone"}". In a step that changes a feature, the number on its own is the fid, the feature's number in the file, which you can see in the first column of the attribute table (chapter 7). Check that it is the one you meant.
 - Steps that cannot be undone, such as deleting a layer or a field, are written on the confirm card too. Read them carefully before you tap.

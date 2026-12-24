@@ -5,6 +5,7 @@ import org.geocrew.android.walk.FakeModel
 import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Sample
 import org.geocrew.android.walk.Walk
+import org.geocrew.core.ai.Trust
 import org.junit.After
 import org.junit.Test
 
@@ -17,6 +18,7 @@ class AssistantWalk : Walk() {
         model.close()
         graph.ai.set("", "", "")
         graph.ai.agree("")
+        graph.settings.changeTrust(Trust.ASK)
     }
 
     private fun sampleWithModel(agreed: Boolean = true): Sample {
@@ -147,6 +149,64 @@ class AssistantWalk : Walk() {
         shot("clear")
         tap(R.string.ai_clear)
         see(R.string.ai_for_example)
+    }
+
+    /** Small things done without asking, once the user has said so, and undone; asked about as ever when the model and the app do not read the same. */
+    @Test
+    fun smallThingsWithoutAsking() {
+        val sample = sampleWithModel()
+        val dip = if (look.chinese) "倾角" else "Dip"
+        val hide = "layer.display" to """{"layer": "${sample.points}", "visible": false}"""
+        tap(R.string.map_ai)
+        model.calls(hide)
+        ask("隐藏${sample.points}", "hide ${sample.points}")
+        // As the app comes, a card first.
+        see(R.string.ai_will_do)
+        tap(R.string.cancel)
+        tap(R.string.close)
+        tap(R.string.map_leave)
+        see(R.string.project_new)
+        tap(R.string.settings)
+        tap(R.string.ai_trust)
+        shot("how-much")
+        tap(R.string.ai_trust_small)
+        shot("small-things")
+        tap(R.string.ok)
+        see(R.string.ai_trust_small)
+        tap(R.string.back)
+
+        open(sample.project)
+        tapMap(Sample.LONGITUDE, Sample.LATITUDE)
+        see(R.string.coordinates)
+        tap(R.string.close)
+        tap(R.string.map_ai)
+        model.calls(hide)
+        ask("隐藏${sample.points}", "hide ${sample.points}")
+        see(R.string.ai_alone_done)
+        see(words(R.string.ai_alone_hidden, sample.points))
+        shot("hidden")
+        tap(R.string.ai_alone_undo)
+        see(R.string.ai_alone_undone)
+        shot("undone")
+        // The model takes it the wrong way round: the app does not read that in the words, so it asks.
+        model.calls("layer.display" to """{"layer": "${sample.points}", "visible": true}""")
+        ask("隐藏${sample.points}", "hide ${sample.points}")
+        see(R.string.ai_will_do)
+        shot("not-the-same")
+        tap(R.string.cancel)
+        tap(R.string.close)
+
+        // A value of the point that is open on the map.
+        tapMap(Sample.LONGITUDE, Sample.LATITUDE)
+        see(R.string.coordinates)
+        model.calls("feature.values" to """{"layer": "${sample.points}", "fid": 1, "values": {"$dip": 35}}""")
+        tap(R.string.map_ai)
+        ask("倾角改成35", "set dip to 35")
+        see(R.string.ai_alone_done)
+        see(words(R.string.ai_alone_value, dip, "15", "35"))
+        shot("a-value")
+        tap(R.string.ai_alone_undo)
+        see(R.string.ai_alone_undone)
     }
 
     /** Several models, each with how much it takes and how hard it thinks. */

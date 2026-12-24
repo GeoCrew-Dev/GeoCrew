@@ -66,7 +66,9 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.action.Risk
 import org.geocrew.core.ai.QuickButton
+import org.geocrew.core.ai.Step
 import org.geocrew.core.ai.Turn
 import org.geocrew.core.files.manual.Help
 
@@ -214,7 +216,7 @@ private fun Reply(t: Turn, last: Boolean, talk: Assistant, where: String, onFeat
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 stringResource(
-                    when (t.state) {
+                    if (t.undone) R.string.ai_alone_undone else if (t.alone && t.state == Turn.State.DONE && t.ran.all { it.done }) R.string.ai_alone_done else when (t.state) {
                         Turn.State.WAITING -> R.string.ai_will_do
                         Turn.State.RUNNING -> R.string.ai_doing
                         Turn.State.DECLINED -> R.string.ai_declined
@@ -226,11 +228,12 @@ private fun Reply(t: Turn, last: Boolean, talk: Assistant, where: String, onFeat
             )
             t.steps.forEachIndexed { i, s ->
                 val r = t.ran.getOrNull(i)
-                val sign = if (t.state != Turn.State.DONE) "${i + 1}." else if (r == null) "–" else if (r.done) "✓" else "✗"
+                val sign = if (t.state != Turn.State.DONE && r == null) "${i + 1}." else if (r == null) "–" else if (r.done) "✓" else "✗"
                 Text("$sign ${stepName(s)}" + (r?.said?.let { "：$it" } ?: ""), color = if (r?.done == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                (ruleStepText(s.action, s.params) ?: paramsText(s.params)).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (t.alone) Text(aloneText(s, t.back.getOrNull(t.steps.lastIndex - i)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) else StepValues(s)
             }
-            if (t.state == Turn.State.WAITING && last) Row(Modifier.align(Alignment.End)) {
+            if (last && t.alone && !t.undone && t.state == Turn.State.DONE && t.ran.any { it.done }) TextButton(onClick = { talk.undo() }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.ai_alone_undo)) }
+            if (t.state == Turn.State.WAITING && last && !t.alone) Row(Modifier.align(Alignment.End)) {
                 TextButton(onClick = { talk.decline() }) { Text(stringResource(R.string.cancel)) }
                 TextButton(onClick = onRun) { Text(stringResource(R.string.ai_run)) }
             }
@@ -239,20 +242,20 @@ private fun Reply(t: Turn, last: Boolean, talk: Assistant, where: String, onFeat
     val why = t.failure ?: if (t.state == Turn.State.FAILED) stringResource(R.string.ai_interrupted) else null
     why?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (t.state == Turn.State.STOPPED) Text(stringResource(R.string.ai_stopped), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (last && t.state == Turn.State.DONE) KeepAsButton(t, onButton)
+    if (last && t.state == Turn.State.DONE) KeepAsButton(t, talk.project, talk.kept, onButton)
     // Steps that may have been half done are not asked for again at a press.
     if (last && (t.state == Turn.State.STOPPED || (t.state == Turn.State.FAILED && t.steps.isEmpty()))) TextButton(onClick = { talk.again(where) }) { Text(stringResource(R.string.ai_retry)) }
 }
 
 // The last thing said that came to something can go on the map as a button.
 @Composable
-private fun KeepAsButton(t: Turn, onButton: (QuickButton) -> Unit) {
+private fun KeepAsButton(t: Turn, project: String?, again: Boolean, onButton: (QuickButton) -> Unit) {
     var making by rememberSaveable(t.at) { mutableStateOf(false) }
     var made by rememberSaveable(t.at) { mutableStateOf(false) }
     if (made) Text(stringResource(R.string.quick_made), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     else TextButton(onClick = { making = true }) { Text(stringResource(R.string.quick_keep)) }
-    // Only steps that all went are worth doing again as they are.
-    if (making) OwnButtonDialog(null, t.said, t.steps.takeIf { t.ran.size == it.size && t.ran.all { r -> r.done } }.orEmpty(), onDismiss = { making = false }) { b ->
+    // Only steps that all went are worth doing again as they are; and not on a phone that is to keep nothing of the project.
+    if (making) OwnButtonDialog(null, t.said, t.steps.takeIf { t.ran.size == it.size && t.ran.all { r -> r.done } && again && QuickButton.repeats(it) }.orEmpty(), project = project, onDismiss = { making = false }) { b ->
         making = false
         made = true
         onButton(b)
@@ -314,7 +317,18 @@ private fun Asking(talk: Assistant, settings: AiSettings, where: String) {
 // The most one can say at a time.
 private const val MOST_SAID = 1_000
 
-// A step's values as a short line for the card, the long ones cut: the step's label says what they are.
-internal fun paramsText(params: JsonObject): String = params.values.joinToString(" · ") { v ->
-    ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()).take(40)
+// A step's values as a line for the card: the step's label says what they are. Long ones are cut to [most] letters, and end in … then.
+internal fun paramsText(params: JsonObject, most: Int = Int.MAX_VALUE): String = params.values.joinToString(" · ") { v ->
+    ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()).let { if (it.length > most) it.take(most) + "…" else it }
+}
+
+/** A step's values on a card that asks for a yes: all of them where they go out, are deleted or are many, as the yes is to all; else the long ones cut, and whole at a tap. */
+@Composable
+internal fun StepValues(s: Step) {
+    val all = ruleStepText(s.action, s.params) ?: paramsText(s.params)
+    val short = ruleStepText(s.action, s.params) ?: paramsText(s.params, 40)
+    var whole by rememberSaveable(all) { mutableStateOf(s.risk == Risk.SEND || s.risk == Risk.DELETE || s.risk == Risk.BULK) }
+    if (all.isEmpty()) return
+    Text(if (whole) all else short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!whole && short != all) TextButton(onClick = { whole = true }) { Text(stringResource(R.string.ai_step_whole)) }
 }

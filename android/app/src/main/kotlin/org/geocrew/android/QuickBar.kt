@@ -96,7 +96,7 @@ internal fun OwnButton(button: QuickButton, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OwnButtonDialog(button: QuickButton?, said: String = "", steps: List<Step> = emptyList(), onDismiss: () -> Unit, onDone: (QuickButton) -> Unit) {
+internal fun OwnButtonDialog(button: QuickButton?, said: String = "", steps: List<Step> = emptyList(), project: String? = null, onDismiss: () -> Unit, onDone: (QuickButton) -> Unit) {
     val had = button?.steps ?: steps
     var name by rememberSaveable { mutableStateOf(button?.name.orEmpty()) }
     var words by rememberSaveable { mutableStateOf(button?.said ?: said) }
@@ -123,7 +123,7 @@ internal fun OwnButtonDialog(button: QuickButton?, said: String = "", steps: Lis
         },
         confirmButton = {
             TextButton(enabled = ready, onClick = {
-                onDone(QuickButton(button?.id ?: UUID.randomUUID().toString(), name.trim(), words.trim().takeIf { !repeats }, if (repeats) had else emptyList()))
+                onDone(QuickButton(button?.id ?: UUID.randomUUID().toString(), name.trim(), words.trim().takeIf { !repeats }, if (repeats) had else emptyList(), (button?.project ?: project).takeIf { repeats && QuickButton.ties(had) }))
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -136,7 +136,7 @@ internal fun StepsList(steps: List<Step>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         steps.forEachIndexed { i, s ->
             Text("${i + 1}. ${stepName(s)}")
-            (ruleStepText(s.action, s.params) ?: paramsText(s.params)).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            StepValues(s)
         }
     }
 }
