@@ -33,12 +33,13 @@ import org.geocrew.core.geology.Reading
 import org.geocrew.core.geology.Readings
 import org.geocrew.core.geology.Stereonet
 import org.geocrew.core.geology.StereonetFigure
+import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Planes
 
 /** What a stereonet's page and its notes say, as patterns the numbers go into. */
 internal class NetTexts(
     val net: Map<Stereonet.Net, String>, val counts: String, val plane: String, val level: String, val line: String, val meanPlane: String, val meanLine: String,
-    val spread: String, val axis: String, val noAxisFew: String, val noAxisLimb: String, val group: String, val rest: String, val density: Map<Stereonet.Density, String>,
+    val spread: String, val axis: String, val noAxisFew: String, val noAxisLimb: String, val group: String, val rest: String, val density: Map<Stereonet.Density, String>, val scattered: String, val few: String,
 ) {
     /** A direction to a tenth of a degree, whole ones without: 118.3, 45; never 360. */
     private fun degrees(v: Double): String = (Math.round(v * 10) / 10.0).let { if (it % 1.0 == 0.0) String.format(Locale.ROOT, "%.0f", it) else String.format(Locale.ROOT, "%.1f", it) }
@@ -65,9 +66,14 @@ internal class NetTexts(
         val grouped = data.groups.size > 1 || data.groups.any { it.name != null }
         return buildList {
             add(net.getValue(options.net) + counts.format(items.count { it.plane != null }, items.count { it.line != null }))
+            if (options.density != null && items.size < 20) add(few)
             for (g in data.groups) {
                 if (options.means) {
-                    g.meanPlane?.takeIf { g.planes.size > 1 }?.let { add(named(g, grouped, meanPlane.format(of(it.plane)) + spread(it))) }
+                    g.meanPlane?.takeIf { g.planes.size > 1 }?.let {
+                        add(named(g, grouped, meanPlane.format(of(it.plane)) + spread(it)))
+                        // Of two limbs or more together the mean is a plane none of them has.
+                        if (g.planes.size > 2 && (it.k ?: Double.MAX_VALUE) < 5) add(named(g, grouped, scattered))
+                    }
                     val m = g.meanLine
                     val l = g.line
                     if (m != null && l != null && g.lines.size > 1) add(named(g, grouped, meanLine.format(of(l)) + spread(m)))
@@ -97,6 +103,8 @@ internal fun netTexts() = NetTexts(
     group = stringResource(R.string.geo_group),
     rest = stringResource(R.string.geo_rest),
     density = mapOf(Stereonet.Density.PERCENT to stringResource(R.string.geo_levels_percent), Stereonet.Density.KAMB to stringResource(R.string.geo_levels_kamb)),
+    scattered = stringResource(R.string.geo_mean_scattered),
+    few = stringResource(R.string.geo_density_few),
 )
 
 /** The stereonet of [layer] (ADR 0027): its planes and lines, by the fields that are plainly theirs or those picked, as the options say. */
@@ -198,7 +206,11 @@ internal fun StereonetBody(layer: ChartLayer, output: ChartOutput, source: @Comp
             PickList(stringResource(R.string.geo_colour_by), layer.fields.map { it.name }, by, required = false, empty = stringResource(R.string.geo_no_fields), none = none) { by = it }
             Text(stringResource(R.string.geo_net_fields), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             val noNumbers = stringResource(R.string.geo_no_numbers)
-            PickList(stringResource(if (strike) R.string.geo_field_strike else R.string.clino_dip_direction), layer.numbers, direction, required = false, empty = noNumbers) { direction = it }
+            PickList(stringResource(if (strike) R.string.geo_field_strike else R.string.clino_dip_direction), layer.numbers, direction, required = false, empty = noNumbers) {
+                direction = it
+                // As its name says: a strike taken for a dip direction would be 90° off.
+                strike = Attitudes.isStrike(it)
+            }
             Row(Modifier.fillMaxWidth().toggleable(strike, role = Role.Switch) { strike = it }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.geo_is_strike), Modifier.weight(1f))
                 Switch(strike, onCheckedChange = null)

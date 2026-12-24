@@ -30,14 +30,14 @@ Shows where attitudes gather, on the lower half of a sphere. Planes and lines (s
 - **Lines of equal density**: **Counted in 1% circles** gives the percentage of points within 1% of the area about each place; **Smoothed (Kamb)** draws smoother lines, counted in standard deviations above an even spread. Higher is tighter. They are drawn over all the points, whatever their colour.
 - **Projection**: **Equal area** for density, **Equal angle** for measuring angles.
 - **Colour by field**: by formation, say. Each value gets a colour and a shape, and its own mean and fold axis. With more than 8 values the 8 most common get colours and the rest become **Other**.
-- **Fields to use**: pick other fields. When the data holds strikes, not dip directions, switch on **This field holds the strike**: the dip is taken to the right of the strike, strike + 90°.
+- **Fields to use**: pick other fields. When the data holds strikes, not dip directions, switch on **This field holds the strike**: the dip is taken to the right of the strike, strike + 90°. It switches itself on for a field with "strike" in its name.
 
 ## Rose diagram
 
 Shows which way directions gather. The longer a petal, the more lie that way; the red line is the mean.
 
 - **Directions of**:
-  - **Strikes of planes**, **Dip directions**: from the field of dip directions. Level planes have no strike and are left out.
+  - **Strikes of planes**, **Dip directions**: from a field of dip directions or of strikes. For strikes **This field holds the strike** has to be on, which it is by itself for a field with "strike" in its name; the figure says which field it is from. Level planes have no strike and are left out.
   - **A field of directions**: any field of bearings from 0 to 360, such as joint strikes or flow.
   - **Lines as drawn**: each piece of each line of a line layer, such as faults or channels.
 - **One end or two**: **Two** for strikes and joints, whose ends are alike, which makes the figure the same both ways; **One** for flow or slip.
@@ -71,13 +71,14 @@ Puts the records together as a book, in Word or PDF: day by day and route by rou
 
 The other choices:
 
-- **Field for the date**: a layer's only date field is used by itself; without one, the time of a point's first photo. Records with neither come last, under *Without a date*, when all days are written; with days picked they are left out, and you are told how many.
+- **Field for the date**: a layer's only date field is used by itself; without one, the time of a point's first photo. With several date fields you pick one. Records with neither come last, under *Without a date*, when all days are written; with days picked they are left out, and you are told how many.
 - **Field for the route**: the field that holds the route's number; each day is then split by route.
 - **Fields to write**: tap one to leave it out. Empty fields are never written.
 - **Photos**: large, middle, small or none. Below each stands when it was taken and which way it looks. One to a row takes some 200 to 400 KB each.
 - **Coordinates**: decimal degrees, degrees with minutes and seconds, or metres in the CGCS2000 3-degree zone (N north, E east, with the central meridian). Points outside China stay in degrees.
 - A photo that is not on this phone (a teammate's, not downloaded yet) or cannot be opened is said so in its place, and you are told how many. Download the photos on the sync page first.
-- When a layer has a filter on, only what it shows is written.
+- When a layer has a filter on, only what it shows is written: the page shows the filter, and says at the end how many were not written.
+- A point very far from all others (typed as 0,0, say) is not on its day's small map; its name stands under it.
 - A team project that may not give data out (see chapter 9) makes none.
 
 ## Samples: numbers, labels and the laboratory's form
@@ -90,7 +91,7 @@ The other choices:
 
 - A label's QR code holds the sample's number only, so a laboratory's scanner reads it too.
 - Samples without a number get no label; numbers used twice are printed, and listed for you.
-- With a filter on the layer, only what it shows is made. Save changes first.
+- With a filter on the layer, only what it shows is made, and the page shows the filter. Save changes first.
 
 ## Measured section
 

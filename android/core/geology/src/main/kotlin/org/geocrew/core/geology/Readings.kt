@@ -12,11 +12,11 @@ import org.geocrew.core.project.Planes
 
 /** Features' values as figures read them. */
 object Values {
-    /** [v] as a number: a number field's, or text that is a plain number; null for anything else. */
+    /** [v] as a number: a number field's, or text that is a plain number, also with the sign of degrees after it (120°); null for anything else. */
     fun number(v: JsonElement?): Double? {
         val p = v as? JsonPrimitive ?: return null
         if (p is JsonNull) return null
-        return if (p.isString) Numbers.double(p.content) else p.content.toDoubleOrNull()?.takeIf { it.isFinite() }
+        return if (p.isString) Numbers.double(p.content.trim().removeSuffix("°").removeSuffix("º").removeSuffix("度")) else p.content.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
     /** [v] as text; null for none and for blank. */

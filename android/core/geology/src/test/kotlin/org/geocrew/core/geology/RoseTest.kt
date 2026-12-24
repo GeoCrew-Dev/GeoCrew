@@ -109,4 +109,14 @@ class RoseTest {
         DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(svg.byteInputStream())
         assertTrue("25%" in svg)
     }
+
+    @Test
+    fun aFieldOfStrikesIsKnownByItsNameAndDegreeSignsAreRead() {
+        for (name in listOf("走向", "节理走向（°）", "Strike", "strike (deg)")) assertTrue(org.geocrew.core.project.Attitudes.isStrike(name), name)
+        for (name in listOf("倾向", "走向或倾向", "dip direction", "strike-slip", "restrike", "")) assertTrue(!org.geocrew.core.project.Attitudes.isStrike(name), name)
+        val rows = features(""""properties":{"走向":"120°"}""", """"properties":{"走向":"３０度"}""", """"properties":{"走向":"120°E"}""", """"properties":{"走向":"°"}""")
+        val read = Bearings.ofField(rows, "走向")
+        assertEquals(listOf(120.0, 30.0), read.items.map { it.degrees })
+        assertEquals(2, read.wrong)
+    }
 }

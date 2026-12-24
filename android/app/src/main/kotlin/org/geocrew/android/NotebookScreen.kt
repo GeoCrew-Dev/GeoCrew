@@ -112,6 +112,8 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     var work by remember { mutableStateOf<LongWork?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var made by remember { mutableStateOf<JsonObject?>(null) }
+    // The filters that are on, by layer: what they leave out is not in the notebook.
+    var filters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val noDates = stringResource(R.string.geo_book_no_dates)
     val nothing = stringResource(R.string.geo_book_nothing)
     val texts = FailureTexts(unsaved = stringResource(R.string.geo_book_unsaved), failed = failures(), start = stringResource(R.string.start_failed))
@@ -123,7 +125,9 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
             layers = emptyList()
             return@LaunchedEffect
         }
-        val found = listedLayers(opened.output.jsonObject).map { l ->
+        val listed = listedLayers(opened.output.jsonObject)
+        filters = listed.mapNotNull { l -> l.filter?.let { l.name to it } }.toMap()
+        val found = listed.map { l ->
             val info = (graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", l.name) }) as? Outcome.Done)?.output as? JsonObject
             l.name to formFields(info)
         }
@@ -134,6 +138,8 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     val mine = layers.orEmpty().filter { it.first in picked }
     val fields = mine.flatMap { it.second }.distinctBy { it.name }
     val dates = fields.filter { it.type == "date" || it.type == "datetime" }.map { it.name }
+    // Layers with several dates: by which one a record goes has to be said, and one name may not be in all of them.
+    val unsure = mine.filter { (_, f) -> f.count { it.type == "date" || it.type == "datetime" } > 1 && f.none { it.name == dateField } && Templates.TRACK.column(Templates.STARTED, f.map { it.name }) == null }.map { it.first }
     // The name stands at the head of each record, whatever is chosen here.
     val names = mine.mapNotNull { (_, f) -> Templates.all.firstNotNullOfOrNull { t -> t.column(Templates.NAME, f.map { it.name }) } }.toSet()
     val written = fields.map { it.name }.filter { it !in names && it != routeField && it != dateField }
@@ -174,7 +180,7 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     // At the top, where the keyboard never lies over it.
-                    Button(onClick = { make() }, enabled = picked.isNotEmpty() && rightDays && exportable && work == null, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.geo_book_make)) }
+                    Button(onClick = { make() }, enabled = picked.isNotEmpty() && rightDays && (unsure.isEmpty() || dateField.isNotEmpty()) && exportable && work == null, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.geo_book_make)) }
                 },
             )
         },
@@ -185,6 +191,7 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 if (layers?.isEmpty() == true && failure == null) Text(stringResource(R.string.tool_no_layer))
                 Choices(stringResource(R.string.geo_book_layers), layers.orEmpty().map { (n, _) -> Triple(n, n in picked) { picked = if (n in picked) picked - n else picked + n } })
                 if (picked.isEmpty() && !layers.isNullOrEmpty()) Text(stringResource(R.string.geo_book_pick_layers), style = MaterialTheme.typography.bodySmall)
+                FilterNotes(picked.mapNotNull { n -> filters[n]?.let { n to it } })
 
                 Column {
                     Choices(stringResource(R.string.geo_book_days), NotebookDays.entries.map { d -> Triple(stringResource(d.label), days == d) { days = d } })
@@ -198,6 +205,13 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
                 }
                 if (dates.isNotEmpty()) {
                     PickList(stringResource(R.string.geo_book_date_field), dates, dateField.takeIf { it in dates }.orEmpty(), required = false, empty = "", none = stringResource(R.string.geo_book_date_auto)) { dateField = it }
+                    if (unsure.isNotEmpty()) {
+                        val which = unsure.joinToString(stringResource(R.string.list_separator))
+                        Text(
+                            stringResource(if (dateField.isEmpty()) R.string.geo_book_which_date else R.string.geo_book_other_date, which), style = MaterialTheme.typography.bodySmall,
+                            color = if (dateField.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 } else if (picked.isNotEmpty()) {
                     Text(stringResource(R.string.geo_book_by_photos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -239,9 +253,16 @@ fun NotebookScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
             exportedText(file.path, null), pluralStringResource(R.plurals.geo_book_records, number("records"), number("records")),
             number("photos_missing").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_book_missing, it, it) },
             number("undated").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_book_undated, it, it) },
+            number("filtered_out").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_filtered_out, it, it) },
             number("not_kept").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_book_not_kept, it, it) },
         )
         ExportedDialog(said.joinToString("\n\n"), onShare = { made = null; share(context, file, share) }, onDismiss = { made = null })
     }
     failure?.let { MessageDialog(it) { failure = null } }
+}
+
+/** Says of each layer with a filter on ([filters], its name and the condition) that only what the filter shows goes in. */
+@Composable
+internal fun FilterNotes(filters: List<Pair<String, String>>) {
+    for ((layer, filter) in filters) Text(stringResource(R.string.geo_filter_on, layer, filterSummary(filter)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }

@@ -1,6 +1,7 @@
 package org.geocrew.core.report
 
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.geocrew.core.geology.Figure
@@ -37,6 +38,24 @@ object DayMap {
 
     private const val A = 6378137.0
     private const val E2 = 0.0066943799901413165
+
+    /**
+     * Those of [places] that lie so far from the most that a map of all would
+     * show the others as one dot: a place typed wrong, or 0, 0. The nearer
+     * half always stays; past it, whatever lies fifty times as far from the
+     * middle one as the one before it does, and a hundred kilometres at least.
+     */
+    fun far(places: List<Place>): List<Place> {
+        val set = places.filter { it.at != null || it.lines.any { l -> l.isNotEmpty() } }
+        if (set.size < 3) return emptyList()
+        fun points(p: Place) = listOfNotNull(p.at) + p.lines.flatten()
+        val first = points(set[0])[0]
+        fun east(p: Xy) = Math.IEEEremainder(p.x - first.x, 360.0)
+        val middle = Xy(first.x + set.map { east(points(it)[0]) }.sorted()[set.size / 2], set.map { points(it)[0].y }.sorted()[set.size / 2])
+        val by = set.map { p -> p to points(p).maxOf { q -> metres(q, middle).let { hypot(it.x, it.y) } } }.sortedBy { it.second }
+        val from = (set.size / 2 + 1 until by.size).firstOrNull { i -> by[i].second > 50 * maxOf(by[i - 1].second, 2_000.0) } ?: return emptyList()
+        return by.drop(from).map { it.first }
+    }
 
     /** The map of [places], with [north] over its arrow; null when none has a place. */
     fun of(places: List<Place>, north: String): Figure? {

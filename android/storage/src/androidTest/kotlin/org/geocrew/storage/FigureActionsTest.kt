@@ -70,6 +70,18 @@ class FigureActionsTest : AnalysisBench("figures") {
     }
 
     @Test
+    fun aFieldOfStrikesIsNotTurned() {
+        done(run(Workspace.FIELD_ADD, """{"layer": "$POINTS", "name": "节理走向", "type": "real"}"""))
+        val fid = features(POINTS).first().getValue("id")
+        run(Editing.START, """{"layer": "$POINTS"}""")
+        done(run(Editing.VALUES, """{"layer": "$POINTS", "fid": $fid, "values": {"节理走向": 30}}"""))
+        fun mean(more: String) = done(run(FigureActions.DIRECTIONS, """{"layer": "$POINTS", "field": "节理走向"$more}""")).number("mean")
+        assertEquals(30.0, mean(""))
+        assertEquals(120.0, mean(""", "of": "dip""""), "to the right of the strike")
+        assertEquals(120.0, mean(""", "strike": false"""), "taken for a dip direction when told so")
+    }
+
+    @Test
     fun whatStandsOutIsNamedByItsFeature() {
         val s = done(run(FigureActions.NUMBERS, """{"layer": "$POINTS", "field": "深度"}"""))
         // 5, 0.0001, 900, 12.5, 7, -40, 3: the 900 lies above the mean and two standard deviations (numpy: 126.7857 and 341.3983, 809.58 together).

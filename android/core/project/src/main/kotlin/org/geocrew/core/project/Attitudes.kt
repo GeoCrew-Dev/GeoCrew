@@ -10,6 +10,9 @@ object Attitudes {
     val DIP_NAMES = setOf("倾角", "dip", "dip angle", "dip_angle", "dipangle")
     val STRIKE_NAMES = setOf("走向", "strike")
 
+    /** Whether a field called [name] plainly holds strikes, not dip directions: 走向, 节理走向, Strike (°). */
+    fun isStrike(name: String): Boolean = name.trim().lowercase().let { n -> ("走向" in n && "倾" !in n) || Regex("(?<![a-z])strike(?![a-z-])").containsMatchIn(n) }
+
     private val NUMBER_TYPES = setOf("integer", "integer64", "real")
 
     /**

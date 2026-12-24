@@ -91,4 +91,20 @@ class NotebookTest {
         val close = SvgPaper.of(DayMap.of(listOf(DayMap.Place("a", Xy(179.999, 0.0), emptyList()), DayMap.Place("b", Xy(-179.999, 0.0), emptyList())), "北")!!, width)
         assertTrue(Regex(">50 m<").containsMatchIn(close), Regex(">[^<]*m<").find(close)?.value.orEmpty())
     }
+
+    @Test
+    fun aPlaceTypedWrongDoesNotSpoilTheDaysMap() {
+        val ten = List(10) { DayMap.Place("D$it", Xy(111.4 + it * 0.001, 27.6), emptyList()) }
+        val zero = DayMap.Place("D77", Xy(0.0, 0.0), emptyList())
+        assertEquals(listOf(zero), DayMap.far(ten + zero))
+        assertEquals(emptyList(), DayMap.far(ten))
+        // Two places visited in a day 60 km apart are both real; of two or none there is no telling.
+        assertEquals(emptyList(), DayMap.far(ten + DayMap.Place("B", Xy(112.0, 27.6), emptyList())))
+        assertEquals(emptyList(), DayMap.far(listOf(ten[0], zero)))
+        assertEquals(emptyList(), DayMap.far(emptyList()))
+        // Half of them far off: none is thrown out.
+        assertEquals(emptyList(), DayMap.far(ten.take(5) + List(5) { DayMap.Place("E$it", Xy(10.0, 1.0 + it * 0.001), emptyList()) }))
+        val records = (ten + zero).map { NotebookRecord(it.name, day, at = it.at) }
+        assertTrue("离别的点太远，没画在小地图上，看看坐标有没有写错：D77" in texts(records))
+    }
 }

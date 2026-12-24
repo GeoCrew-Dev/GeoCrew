@@ -114,8 +114,10 @@ fun ChartScreen(graph: AppGraph, project: String, kind: ChartKind, layer: String
     var read by remember { mutableStateOf<ChartLayer?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     // Those picked in the layer's table, and whether the figure is of them alone.
-    val rows = remember { graph.charted?.takeIf { it.project == project && it.layer == layer && it.fids.isNotEmpty() } }
-    var onlyPicked by remember { mutableStateOf(rows != null) }
+    // Kept with the page: the app may be ended by the system meanwhile, and the figure must not quietly become the whole layer's.
+    val pickedFids = rememberSaveable { graph.charted?.takeIf { it.project == project && it.layer == layer }?.fids?.take(MOST_KEPT)?.toLongArray() ?: LongArray(0) }
+    val rows = remember { if (pickedFids.isEmpty()) null else graph.charted?.takeIf { it.project == project && it.layer == layer } ?: PickedRows(project, layer, pickedFids.toSet()) }
+    var onlyPicked by rememberSaveable { mutableStateOf(rows != null) }
     val output = remember { ChartOutput() }
     var saving by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -294,3 +296,6 @@ internal fun TappedCard(tapped: List<Tapped>, onShow: (Long) -> Unit) {
 
 // As many as fit without pushing the rest of the page away.
 private const val MOST_TAPPED = 4
+
+// As many picked rows as the page keeps for when the app is ended: more would not fit in what the system keeps of a page.
+private const val MOST_KEPT = 20_000

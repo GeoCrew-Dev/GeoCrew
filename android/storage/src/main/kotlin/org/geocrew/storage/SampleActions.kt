@@ -55,7 +55,7 @@ class SampleActions(private val workspace: Workspace, private val folder: File, 
         }
     }
 
-    private class Taken(val layer: String, val fields: List<Field>, val number: String, val samples: List<Pair<String?, Feature>>, val notKept: Int)
+    private class Taken(val layer: String, val fields: List<Field>, val number: String, val samples: List<Pair<String?, Feature>>, val notKept: Int, val filtered: Long)
 
     // The samples asked for, in the order of their numbers, those without one last.
     private fun taken(project: Project, p: JsonObject): Any {
@@ -76,7 +76,7 @@ class SampleActions(private val workspace: Workspace, private val folder: File, 
         val stays = if (workspace.isOnline(project.name)) project.notKept(layer.name) else emptySet()
         val mine = if (stays == null) emptyList() else features.filter { it.fid !in stays }
         val numbered = mine.map { Values.text(it.properties[number]) to it }.sortedWith(compareBy(nullsLast(NumberOrder)) { it.first })
-        return Taken(name, fields, number, numbered, features.size - mine.size)
+        return Taken(name, fields, number, numbered, features.size - mine.size, if (only == null) project.count(name) - features.size else 0)
     }
 
     private fun fields(p: JsonObject): List<String>? = (p["fields"] as? JsonArray)?.map { it.jsonPrimitive.content }?.distinct()
@@ -91,6 +91,7 @@ class SampleActions(private val workspace: Workspace, private val folder: File, 
             put("no_number", taken.samples.count { it.first == null })
             putJsonArray("repeated") { repeated(taken).forEach { add(it) } }
             if (taken.notKept > 0) put("not_kept", taken.notKept)
+            if (taken.filtered > 0) put("filtered_out", taken.filtered)
         },
     )
 

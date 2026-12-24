@@ -78,7 +78,7 @@ class FigureActions(workspace: Workspace) {
         // The layer's own fields count unless only lines are asked for.
         val direction = p.text("direction") ?: attitude?.first?.takeIf { lines == null || p.text("dip") != null }
         val dip = p.text("dip") ?: attitude?.second?.takeIf { direction != null }
-        val planes = if (direction != null && dip != null) AngleFields(direction, dip, p.flag("strike")) else null
+        val planes = if (direction != null && dip != null) AngleFields(direction, dip, p.strike(direction)) else null
         if (planes == null && lines == null) return ActionResult.Failed(AnalysisActions.NOT_PICKED, "direction and dip, or trend and plunge, name the fields the directions are in")
         val by = p.text("by")
         val data = NetData(Readings.of(features, planes, lines, by), by != null)
@@ -114,8 +114,8 @@ class FigureActions(workspace: Workspace) {
         val dip = attitude?.takeIf { it.first == field }?.second
         val read = when (of) {
             "lines" -> Bearings.ofLines(features)
-            "strike" -> Bearings.ofField(features, field!!, turned = 90.0, dip = dip)
-            "dip" -> Bearings.ofField(features, field!!, dip = dip)
+            "strike" -> Bearings.ofField(features, field!!, turned = if (p.strike(field)) 0.0 else 90.0, dip = dip)
+            "dip" -> Bearings.ofField(features, field!!, turned = if (p.strike(field)) 90.0 else 0.0, dip = dip)
             else -> Bearings.ofField(features, field!!)
         }
         if (read.items.isEmpty()) return ActionResult.Failed(if (of == "lines") AnalysisActions.NOT_LINES else AnalysisActions.NO_VALUES, "there is no direction to count")
@@ -205,10 +205,10 @@ class FigureActions(workspace: Workspace) {
                 "Changes nothing: what the planes and lines $WHICH" +
                     "come to, as under a stereonet: for each value of field [by] (one group without it) how many, the mean plane and mean line with Fisher's k and " +
                     "the 95% cone alpha95, and the axis the planes fold about or why there is none. Planes are in fields [direction] (the dip direction, or with strike true the " +
-                    "strike, the dip to its right) and [dip], by default the layer's own; lines in [trend] and [plunge]. Degrees from true north. Features with nothing filled in " +
+                    "strike, the dip to its right; by default as the field's name says) and [dip], by default the layer's own; lines in [trend] and [plunge]. Degrees from true north. Features with nothing filled in " +
                     "(empty) and with something that is no direction (no_direction) are counted",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
-                    "layer": {"type": "string"}, "direction": {"type": "string"}, "strike": {"type": "boolean", "default": false}, "dip": {"type": "string"},
+                    "layer": {"type": "string"}, "direction": {"type": "string"}, "strike": {"type": "boolean"}, "dip": {"type": "string"},
                     "trend": {"type": "string"}, "plunge": {"type": "string"}, "by": {"type": "string"}, "fids": {"type": "array", "items": {"type": "integer"}}}}""",
                 """{"layer": "野外点", "by": "地层"}""",
             ),
@@ -216,11 +216,11 @@ class FigureActions(workspace: Workspace) {
                 DIRECTIONS, "Directions counted round the compass",
                 "Changes nothing: how the directions $WHICH" +
                     "spread, as in a rose diagram, in classes of [classes] degrees (5, 10 or 15): with [of] strike (the default) the strikes and with dip the dip directions of the planes whose dip " +
-                    "direction is in [field] (the layer's own by default), with field the numbers of [field], with lines the bearing of every straight piece of the lines, by length unless by_length is false. " +
+                    "direction is in [field] (the layer's own by default; strike says that it holds strikes, by default as its name says), with field the numbers of [field], with lines the bearing of every straight piece of the lines, by length unless by_length is false. " +
                     "both_ends (true) takes a direction and its opposite as one, for strikes and joints; false for flow. Gives the share of each class, the mean direction, its strength from 0 (every way alike) to 1, " +
                     "and chance, how likely directions at random would gather as much (Rayleigh; above 0.05 nothing stands out)",
                 """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {
-                    "layer": {"type": "string"}, "of": {"type": "string", "enum": ["strike", "dip", "field", "lines"], "default": "strike"}, "field": {"type": "string"},
+                    "layer": {"type": "string"}, "of": {"type": "string", "enum": ["strike", "dip", "field", "lines"], "default": "strike"}, "field": {"type": "string"}, "strike": {"type": "boolean"},
                     "both_ends": {"type": "boolean", "default": true}, "by_length": {"type": "boolean", "default": true}, "classes": {"type": "integer", "default": 10},
                     "fids": {"type": "array", "items": {"type": "integer"}}}}""",
                 """{"layer": "断层", "of": "lines", "classes": 10}""",
@@ -251,6 +251,9 @@ class FigureActions(workspace: Workspace) {
         }
 
         private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull?.takeIf { it.isNotEmpty() }
+
+        // Whether field [name] holds strikes: as asked for, else as its name says.
+        private fun JsonObject.strike(name: String): Boolean = (this["strike"] as? JsonPrimitive)?.booleanOrNull ?: Attitudes.isStrike(name)
 
         private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
     }

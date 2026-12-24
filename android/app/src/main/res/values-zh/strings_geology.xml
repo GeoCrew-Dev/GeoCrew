@@ -85,7 +85,7 @@
     <string name="geo_rose_dip">面的倾向</string>
     <string name="geo_rose_field">一个方位字段</string>
     <string name="geo_rose_lines">线的方位</string>
-    <string name="geo_rose_dip_field">倾向字段</string>
+    <string name="geo_rose_dip_field">倾向或走向的字段</string>
     <string name="geo_rose_direction_field">方位字段（0 到 360）</string>
     <string name="geo_rose_ends">分不分头尾</string>
     <string name="geo_rose_two">不分（走向、裂隙、断层）</string>
@@ -236,6 +236,16 @@
     <plurals name="geo_sample_unnumbered">
         <item quantity="other">有 %1$d 个没填编号，编号那一格是空的</item>
     </plurals>
+    <string name="geo_rose_from_strikes">（由走向「%1$s」）</string>
+    <string name="geo_rose_from_dips">（由倾向「%1$s」）</string>
+    <string name="geo_mean_scattered">产状散得很开，或者分成几组（比如褶皱的两翼），这个平均产状谁也不像。先按字段分开，或者只选一组来算</string>
+    <string name="geo_density_few">不到 20 条，密度等值线只能看个大概</string>
+    <string name="geo_filter_on">「%1$s」开着筛选（%2$s），只写筛选出来的</string>
+    <plurals name="geo_filtered_out">
+        <item quantity="other">图层开着筛选，有 %1$d 条没写进去</item>
+    </plurals>
+    <string name="geo_book_which_date">「%1$s」有好几个日期字段，先在上面选按哪个分天</string>
+    <string name="geo_book_other_date">「%1$s」没有这个字段，自己又有好几个日期，会按照片的时间分天。要按日期分，就分开生成</string>
     <string name="geo_section">实测剖面</string>
     <string name="geo_section_none">这个工程里还没有实测剖面。剖面记在两个图层里：导线一层（方位、坡度、斜距），分层一层（到哪条导线的多少米、岩性、产状），用剖面号连起来</string>
     <string name="geo_section_make_layers">新建剖面图层</string>

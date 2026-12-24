@@ -92,7 +92,7 @@
     <string name="geo_rose_dip">Dip directions</string>
     <string name="geo_rose_field">A field of directions</string>
     <string name="geo_rose_lines">Lines as drawn</string>
-    <string name="geo_rose_dip_field">Field of dip directions</string>
+    <string name="geo_rose_dip_field">Field of dip directions or strikes</string>
     <string name="geo_rose_direction_field">Field of directions (0 to 360)</string>
     <string name="geo_rose_ends">One end or two</string>
     <string name="geo_rose_two">Two (strikes, joints, faults)</string>
@@ -256,6 +256,17 @@
         <item quantity="one">%1$d has no number; its cell is empty</item>
         <item quantity="other">%1$d have no number; their cells are empty</item>
     </plurals>
+    <string name="geo_rose_from_strikes">" (from the strike, %1$s)"</string>
+    <string name="geo_rose_from_dips">" (from the dip direction, %1$s)"</string>
+    <string name="geo_mean_scattered">These planes are widely scattered, or of several sets, such as a fold\'s limbs: the mean is like none of them. Colour them by a field, or take one set alone</string>
+    <string name="geo_density_few">With fewer than 20, lines of equal density give a rough idea only</string>
+    <string name="geo_filter_on">%1$s has its filter on (%2$s): only what it shows is written</string>
+    <plurals name="geo_filtered_out">
+        <item quantity="one">With a filter on, %1$d was not written</item>
+        <item quantity="other">With filters on, %1$d were not written</item>
+    </plurals>
+    <string name="geo_book_which_date">%1$s has several date fields: pick above which one the days go by</string>
+    <string name="geo_book_other_date">%1$s has not this field, and several dates of its own, so its days go by the photos. To go by a date, make it by itself</string>
     <string name="geo_section">Measured section</string>
     <string name="geo_section_none">This project has no measured section yet. One is kept in two layers: its legs (azimuth, slope, slope length) and its beds (how far along which leg each ends, its rock, its attitude), held together by the section\'s number</string>
     <string name="geo_section_make_layers">Make the layers for it</string>

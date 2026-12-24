@@ -152,12 +152,16 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
         val zh = p.text("language") != "en"
         val chosen = (p["fields"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet()
 
+        // Which of several dates a record is of cannot be told: taken by its photos instead, it would go to a wrong day, or to none.
+        for (l in layers) if (p.text("date_field") == null && datesOf(project, l.name).let { (dates, own) -> dates.size > 1 && own == null }) return ActionResult.Failed(DATE_FIELDS, "${l.name} has several fields of dates: date_field says which")
+        var filtered = 0L
         var notKept = 0
         val read = try {
             layers.flatMap { layer ->
                 // Of an online project's rows only those that may stay after the team (protocol v1 4.9).
                 val stays = if (online) project.notKept(layer.name) else emptySet()
                 val features = savedOf(project, layer.name)
+                filtered += project.count(layer.name) - features.size
                 val mine = if (stays == null) emptyList() else features.filter { it.fid !in stays }
                 notKept += features.size - mine.size
                 records(project, layer, mine, p, chosen, zh)
@@ -200,6 +204,7 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
                     put("photos_missing", missing)
                     if (from != null || to != null) put("undated", undated)
                     if (notKept > 0) put("not_kept", notKept)
+                    if (filtered > 0) put("filtered_out", filtered)
                 },
             )
         }
@@ -211,14 +216,21 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
         return LayerFilters.saved(project, layer)
     }
 
+    // The layer's fields of dates, and which of them it goes by when none is asked for: its only one, or a track's start.
+    private fun datesOf(project: Project, layer: String): Pair<List<Field>, Field?> {
+        val fields = project.target(layer).store.fields
+        val dates = fields.filter { it.type == FieldType.DATE || it.type == FieldType.DATETIME }
+        return dates to (dates.singleOrNull() ?: Templates.TRACK.column(Templates.STARTED, fields.map { it.name })?.let { s -> dates.firstOrNull { it.name == s } })
+    }
+
     private fun records(project: Project, layer: Project.Layer, features: List<Feature>, p: JsonObject, chosen: Set<String>?, zh: Boolean): List<Read> {
         val fields = project.target(layer.name).store.fields.filter { it.type != FieldType.OTHER }
         val all = fields.map { it.name }
         val name = Templates.all.firstNotNullOfOrNull { it.column(Templates.NAME, all) }
         val about = Templates.all.firstNotNullOfOrNull { it.column(Templates.DESCRIPTION, all) }
-        val dates = fields.filter { it.type == FieldType.DATE || it.type == FieldType.DATETIME }
-        // The one asked for where the layer has it; else its only one, or a track's start.
-        val dated = p.text("date_field")?.let { d -> dates.firstOrNull { it.name == d } } ?: dates.singleOrNull() ?: Templates.TRACK.column(Templates.STARTED, all)?.let { s -> dates.firstOrNull { it.name == s } }
+        val (dates, own) = datesOf(project, layer.name)
+        // The one asked for where the layer has it.
+        val dated = p.text("date_field")?.let { d -> dates.firstOrNull { it.name == d } } ?: own
         val route = p.text("route_field")?.takeIf { it in all }
         val attitude = Attitudes.of(fields.map { it.name to it.type.name.lowercase() })
         val held = project.data { ds -> AttachmentTables.holders(ds, layer.id).associateWith { AttachmentTables.of(ds, layer.id, it) } }
@@ -298,6 +310,9 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
     companion object {
         const val NOTEBOOK = "report.notebook"
 
+        /** Failure code: a layer has several fields of dates, and none was named. */
+        const val DATE_FIELDS = "date_fields"
+
         /** Failure codes: a layer the project has not; nothing that says which day it is of, with days asked for. */
         const val NO_LAYER = "no_layer"
         const val NO_DATES = "no_dates"
@@ -306,10 +321,10 @@ class ReportActions(private val workspace: Workspace, private val folder: File, 
             NOTEBOOK, "Field notebook",
             "Writes the saved features of [layers] down as a field notebook, a new file in the export folder: PDF, or Word with format docx. By day, in it by route and time, each record with its " +
                 "name, time, place, values and photos (with the way the camera faced), and a small map for each day. The day and time come from date_field where a layer has it, else from its only date field " +
-                "or a track's start, else from when its first photo was taken. from and to (dates) keep only the days between them; records with no day are then left out (undated). " +
+                "or a track's start, else from when its first photo was taken; a layer with several date fields needs date_field. from and to (dates) keep only the days between them; records with no day are then left out (undated). " +
                 "route_field names the field routes are in, fields the fields to write (all by default); across is how many photos stand side by side, 1 the largest, 3 the smallest, 0 none; " +
                 "coordinates are degrees, dms (degrees, minutes, seconds) or metres (the 3-degree zone of CGCS2000). Photos not on this phone are counted (photos_missing). " +
-                "Only what each layer's filter shows goes, and of a team's online project only what may leave the app",
+                "Only what each layer's filter shows goes (filtered_out counts the rest), and of a team's online project only what may leave the app",
             Json.parseToJsonElement(
                 """{"type": "object", "additionalProperties": false, "required": ["layers"], "properties": {
                     "layers": {"type": "array", "items": {"type": "string"}}, "from": {"type": "string"}, "to": {"type": "string"}, "date_field": {"type": "string"}, "route_field": {"type": "string"},

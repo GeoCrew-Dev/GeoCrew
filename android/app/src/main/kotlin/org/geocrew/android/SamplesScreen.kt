@@ -85,6 +85,7 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
     var work by remember { mutableStateOf<LongWork?>(null) }
     var made by remember { mutableStateOf<JsonObject?>(null) }
     var scanning by rememberSaveable { mutableStateOf(false) }
+    var filters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val nothing = stringResource(R.string.geo_book_nothing)
     val noNumbers = stringResource(R.string.geo_sample_no_numbers)
     val texts = FailureTexts(unsaved = stringResource(R.string.geo_book_unsaved), failed = failures(), start = stringResource(R.string.start_failed))
@@ -97,7 +98,9 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
             return@LaunchedEffect
         }
         // Only layers with a field for the number: the others have nothing to put on a label.
-        val found = listedLayers(opened.output.jsonObject).mapNotNull { l ->
+        val listed = listedLayers(opened.output.jsonObject)
+        filters = listed.mapNotNull { l -> l.filter?.let { l.name to it } }.toMap()
+        val found = listed.mapNotNull { l ->
             val info = (graph.invoke(Workspace.LAYER_INFO, buildJsonObject { put("layer", l.name) }) as? Outcome.Done)?.output as? JsonObject
             val fields = formFields(info)
             (l.name to fields).takeIf { SampleActions.numberField(fields.map { it.name }) != null }
@@ -168,6 +171,7 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
                 if (!exportable) Text(stringResource(R.string.failure_online_project), color = MaterialTheme.colorScheme.error)
                 if (layers?.isEmpty() == true && failure == null) Text(stringResource(R.string.geo_sample_no_layer))
                 Choices(stringResource(R.string.geo_sample_layer), layers.orEmpty().map { (n, _) -> Triple(n, n == layer) { layer = n } })
+                FilterNotes(listOfNotNull(filters[layer]?.let { layer to it }))
                 Choices(stringResource(R.string.geo_sample_what), SampleOutput.entries.map { o -> Triple(stringResource(o.label), output == o) { output = o } })
                 if (shown.isNotEmpty()) Choices(stringResource(R.string.geo_book_fields), shown.map { f -> Triple(f, f !in without) { without = if (f in without) without - f else without + f } })
                 if (output == SampleOutput.LABELS) {
@@ -205,6 +209,7 @@ fun SamplesScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
             exportedText(file.path, null), pluralStringResource(R.plurals.geo_sample_made, count("samples"), count("samples")),
             if (noNumber > 0) pluralStringResource(if (output == SampleOutput.LABELS) R.plurals.geo_sample_unlabelled else R.plurals.geo_sample_unnumbered, noNumber, noNumber) else null,
             if (repeated.isNotEmpty()) stringResource(R.string.geo_sample_repeated, repeated.take(10).joinToString("  ") + if (repeated.size > 10) " …" else "") else null,
+            count("filtered_out").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_filtered_out, it, it) },
             count("not_kept").takeIf { it > 0 }?.let { pluralStringResource(R.plurals.geo_book_not_kept, it, it) },
         )
         ExportedDialog(said.joinToString("\n\n"), onShare = { made = null; share(context, file, share) }, onDismiss = { made = null })

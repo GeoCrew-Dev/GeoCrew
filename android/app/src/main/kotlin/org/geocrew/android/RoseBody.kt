@@ -1,12 +1,15 @@
 package org.geocrew.android
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,9 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -75,14 +80,19 @@ internal fun RoseBody(layer: ChartLayer, output: ChartOutput, source: @Composabl
     val plain = remember(layer.name) { attitudeFields(layer.fields) }
     // What it is of is plain only with a dip direction, or lines and no numbers of directions; else it is asked.
     var of by rememberSaveable(layer.name) { mutableStateOf(if (plain != null) RoseOf.STRIKE else if (lined) RoseOf.LINES else null) }
-    var dipDirection by rememberSaveable(layer.name) { mutableStateOf(plain?.dipDirection?.name ?: layer.numbers.firstOrNull { it.trim().lowercase() in Attitudes.DIP_DIRECTION_NAMES }.orEmpty()) }
+    var dipDirection by rememberSaveable(layer.name) { mutableStateOf(plain?.dipDirection?.name ?: layer.numbers.firstOrNull { it.trim().lowercase() in Attitudes.DIP_DIRECTION_NAMES } ?: layer.numbers.firstOrNull { it.trim().lowercase() in Attitudes.STRIKE_NAMES }.orEmpty()) }
+    // Whether that field holds strikes: as its name says when it is picked, or as the user says. Taken for the other, every direction would be 90° off.
+    var strikes by rememberSaveable(layer.name) { mutableStateOf(Attitudes.isStrike(dipDirection)) }
     var field by rememberSaveable(layer.name) { mutableStateOf("") }
     var axial by rememberSaveable { mutableStateOf(true) }
     var byLength by rememberSaveable { mutableStateOf(true) }
     var classes by rememberSaveable { mutableStateOf(10) }
 
     val texts = roseTexts()
-    val ofText = of?.let { stringResource(it.label) }.orEmpty()
+    // Also from which field, and what that was taken to hold.
+    val ofText = of?.let { o ->
+        stringResource(o.label) + if ((o == RoseOf.STRIKE || o == RoseOf.DIP) && dipDirection.isNotEmpty()) stringResource(if (strikes) R.string.geo_rose_from_strikes else R.string.geo_rose_from_dips, dipDirection) else ""
+    }.orEmpty()
     val words = RoseWords(stringResource(R.string.geo_north), stringResource(R.string.geo_east), stringResource(R.string.geo_south), stringResource(R.string.geo_west))
     var read by remember(layer) { mutableStateOf<Bearings?>(null) }
     var drawn by remember(layer) { mutableStateOf<Pair<Rose, Figure>?>(null) }
@@ -93,7 +103,7 @@ internal fun RoseBody(layer: ChartLayer, output: ChartOutput, source: @Composabl
     val ready = of == RoseOf.LINES || used.isNotEmpty()
     // A strike has two ends, a dip direction one; the others as the user says.
     val two = when (of) { RoseOf.STRIKE -> true; RoseOf.DIP -> false; else -> axial }
-    LaunchedEffect(layer, of, used, two, byLength, classes) {
+    LaunchedEffect(layer, of, used, strikes, two, byLength, classes) {
         output.pages = null
         petal = null
         if (!ready) {
@@ -105,8 +115,8 @@ internal fun RoseBody(layer: ChartLayer, output: ChartOutput, source: @Composabl
         val bearings = withContext(Dispatchers.Default) {
             when (of) {
                 RoseOf.LINES -> Bearings.ofLines(layer.features) { ensureActive() }
-                RoseOf.STRIKE -> Bearings.ofField(layer.features, used, turned = 90.0, dip = plain?.dip?.name)
-                RoseOf.DIP -> Bearings.ofField(layer.features, used, dip = plain?.dip?.name)
+                RoseOf.STRIKE -> Bearings.ofField(layer.features, used, turned = if (strikes) 0.0 else 90.0, dip = plain?.dip?.name)
+                RoseOf.DIP -> Bearings.ofField(layer.features, used, turned = if (strikes) 90.0 else 0.0, dip = plain?.dip?.name)
                 else -> Bearings.ofField(layer.features, used)
             }
         }
@@ -145,7 +155,16 @@ internal fun RoseBody(layer: ChartLayer, output: ChartOutput, source: @Composabl
         options = {
             Choices(stringResource(R.string.geo_rose_of), RoseOf.entries.filter { it != RoseOf.LINES || lined }.map { o -> Triple(stringResource(o.label), of == o) { of = o } })
             val noNumbers = stringResource(R.string.geo_no_numbers)
-            if (of == RoseOf.STRIKE || of == RoseOf.DIP) PickList(stringResource(R.string.geo_rose_dip_field), layer.numbers, dipDirection, required = true, empty = noNumbers) { dipDirection = it }
+            if (of == RoseOf.STRIKE || of == RoseOf.DIP) {
+                PickList(stringResource(R.string.geo_rose_dip_field), layer.numbers, dipDirection, required = true, empty = noNumbers) {
+                    dipDirection = it
+                    strikes = Attitudes.isStrike(it)
+                }
+                Row(Modifier.fillMaxWidth().toggleable(strikes, role = Role.Switch) { strikes = it }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.geo_is_strike), Modifier.weight(1f))
+                    Switch(strikes, onCheckedChange = null)
+                }
+            }
             if (of == RoseOf.FIELD) PickList(stringResource(R.string.geo_rose_direction_field), layer.numbers, field, required = true, empty = noNumbers) { field = it }
             if (of == RoseOf.FIELD || of == RoseOf.LINES) {
                 Choices(

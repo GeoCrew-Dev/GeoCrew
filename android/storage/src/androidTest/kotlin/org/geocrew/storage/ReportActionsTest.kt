@@ -140,10 +140,19 @@ class ReportActionsTest : AnalysisBench("reports") {
     @Test
     fun aFilterHoldsAndUnsavedEditsAreAskedAboutFirst() {
         filter("露头", "\"路线\" = 'L1'")
-        assertEquals(2, made("""{"layers": ["露头"], "format": "docx"}""").first.getValue("records").jsonPrimitive.int)
+        val made = made("""{"layers": ["露头"], "format": "docx"}""").first
+        // What the filter left out is said: a report half as long looks like any other.
+        assertEquals(listOf(2, 2), listOf("records", "filtered_out").map { made.getValue(it).jsonPrimitive.int })
         assertEquals(ReportActions.NO_LAYER, failure(run(ReportActions.NOTEBOOK, """{"layers": ["没有"]}""")))
         done(run(Editing.VALUES, """{"layer": "露头", "fid": 1, "values": {"描述": "改了"}}"""))
         assertEquals("unsaved", failure(run(ReportActions.NOTEBOOK, """{"layers": ["露头"]}""")))
+    }
+
+    @Test
+    fun aLayerWithTwoDatesAsksWhichOne() {
+        done(run(Workspace.FIELD_ADD, """{"layer": "露头", "name": "录入日期", "type": "date"}"""))
+        assertEquals(ReportActions.DATE_FIELDS, failure(run(ReportActions.NOTEBOOK, """{"layers": ["露头"]}""")))
+        assertEquals(1, made("""{"layers": ["露头"], "date_field": "时间", "from": "2026-12-24", "to": "2026-12-24"}""").first.getValue("records").jsonPrimitive.int)
     }
 
     @Test

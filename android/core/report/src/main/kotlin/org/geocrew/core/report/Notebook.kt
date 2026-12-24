@@ -53,7 +53,15 @@ class Notebook(private val records: List<NotebookRecord>, private val options: N
 
     private suspend fun SequenceScope<Block>.day(day: LocalDate?, all: List<NotebookRecord>) {
         yield(Block.Heading(2, if (day != null) dayName(day) else say("没有日期的", "Without a date")))
-        if (options.maps) DayMap.of(all.map { DayMap.Place(it.name, it.at, it.lines) }, say("北", "N"))?.let { yield(Block.Drawing(it, draw(it))) }
+        if (options.maps) {
+            val places = all.map { DayMap.Place(it.name, it.at, it.lines) }
+            val far = DayMap.far(places)
+            DayMap.of(places - far.toSet(), say("北", "N"))?.let { yield(Block.Drawing(it, draw(it))) }
+            if (far.isNotEmpty()) {
+                val names = far.take(10).joinToString(say("、", ", ")) { it.name } + if (far.size > 10) " …" else ""
+                yield(Block.Paragraph(say("离别的点太远，没画在小地图上，看看坐标有没有写错：$names", "Too far from the others to be on the map; see whether their coordinates are right: $names"), small = true))
+            }
+        }
         // Routes by when they were begun; what is of none comes last.
         val order = compareBy<NotebookRecord, LocalTime?>(nullsLast(naturalOrder())) { it.time }
         val routes = all.groupBy { it.route }.entries.sortedWith(compareBy<Map.Entry<String?, List<NotebookRecord>>> { it.key == null }.thenBy(nullsLast(naturalOrder<LocalTime>())) { it.value.mapNotNull(NotebookRecord::time).minOrNull() }.thenBy { it.key })

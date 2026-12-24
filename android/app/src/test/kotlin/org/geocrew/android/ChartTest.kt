@@ -30,7 +30,7 @@ class ChartTest {
     private fun net(values: String) = words(values).let { s ->
         NetTexts(
             mapOf(Stereonet.Net.EQUAL_AREA to s("geo_net_area_note"), Stereonet.Net.EQUAL_ANGLE to s("geo_net_angle_note")), s("geo_net_counts"), s("geo_plane"), s("geo_level"), s("geo_line"),
-            s("geo_mean_plane"), s("geo_mean_line"), s("geo_spread"), s("geo_axis_is"), s("geo_no_axis_few"), s("geo_no_axis_limb"), s("geo_group"), s("geo_rest"), emptyMap(),
+            s("geo_mean_plane"), s("geo_mean_line"), s("geo_spread"), s("geo_axis_is"), s("geo_no_axis_few"), s("geo_no_axis_limb"), s("geo_group"), s("geo_rest"), emptyMap(), s("geo_mean_scattered"), s("geo_density_few"),
         )
     }
 
@@ -48,6 +48,13 @@ class ChartTest {
         assertEquals("水平", net("values-zh").of(Planes.Plane(null, 0.0)))
         // Never 360 after rounding.
         assertEquals("0°∠10°", net("values-zh").of(Planes.Plane(359.97, 10.0)))
+    }
+
+    @Test
+    fun aMeanOfTwoLimbsSaysItIsLikeNeither() {
+        val limbs = data(Triple(90.0, 60.0, null), Triple(92.0, 58.0, null), Triple(270.0, 60.0, null), Triple(268.0, 62.0, null))
+        assertEquals(words("values-zh")("geo_mean_scattered"), net("values-zh").notes(limbs, NetOptions(means = true)).last())
+        assertEquals(words("values")("geo_density_few"), net("values").notes(limbs, NetOptions(density = Stereonet.Density.KAMB))[1])
     }
 
     @Test
