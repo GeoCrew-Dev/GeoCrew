@@ -102,6 +102,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         (current?.takeIf { it.name == name }?.id ?: projects.idOf(name))?.let { name to it }
     }.toMap()
 
+    /** Draws layer [layer] of [project] in [style], as [Project.setStyle] takes it, here and, for a linked project, with the team (protocol v1 7.1). */
+    internal fun style(project: Project, layer: String, style: JsonObject) {
+        project.setStyle(layer, style)
+        project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
+    }
+
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
 
@@ -622,8 +628,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "(size 1 to 30, width 0.5 to 20), an area's fill opacity (0 to 1); attitude true draws each point's attitude as a symbol, for a point " +
                 "layer with dip direction and dip fields; field with classes ([{value, color, scale}], scale 0.25 to 4 times the size or width) " +
                 "colours by value, or with ranges by number; rules ([{where, color, scale, name}], where an SQLite expression on the fields as a filter is, 1 to 50) " +
-                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; line (solid, dash, dot or dash_dot) how lines and the edges of areas run; stroke (a colour, #00000000 for none) goes round points and areas; " +
-                "a class, a range or a rule can have its own size, width, shape, line and stroke in place of the layer's; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
+                "colours each feature by the first rule it meets, the rest in color, refused (bad_condition) when the layer cannot use one; label names the labelling field, drawn label_size dp (8 to 32) in label_color from map zoom label_zoom (0 to 22) on; shape (circle, square, triangle, diamond or cross) is what points are drawn as; line (solid, dash, dot or dash_dot) how lines and the edges of areas run; stroke (a colour, #00000000 for none) goes round points and areas; pattern is the id of a rock's pattern to fill areas with; " +
+                "a class, a range or a rule can have its own size, width, shape, line, stroke and pattern in place of the layer's; label_expr, an expression as a filter is, words the labels in place of a field (\"点号\" || ' ' || \"岩性\"), " +
                 "label_halo is the colour round their letters (#00000000 for none), label_offset [right, down] moves them, in dp (-60 to 60); zoom is the map zoom (0 to 22) the layer shows from, for one too crowded to see zoomed out; what is left out takes its default, an empty style " +
                 "goes back to the default. Saved in the project at once, not undone",
             Risk.EDIT, STYLE_PARAMS, """{"layer": "野外点", "style": {"color": "#1e88e5", "size": 8}}""",
@@ -631,12 +637,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
             try {
-                project.setStyle(layer, p.getValue("style").jsonObject)
+                style(project, layer, p.getValue("style").jsonObject)
             } catch (e: BadCondition) {
                 return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
             }
-            // To the team as well, for a linked project (protocol v1 7.1).
-            project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
@@ -1295,13 +1299,13 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             """{"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}}""",
         )
         // What a class, a range or a rule of a style may have of its own besides its colour.
-        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}"""
+        private const val LOOK_PARAMS = """"size": {"type": "number"}, "width": {"type": "number"}, "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}, "pattern": {"type": "string"}"""
         private val STYLE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "style"], "properties": {"layer": {"type": "string"},
                 "style": {"type": "object", "additionalProperties": false, "properties": {"color": {"type": "string"}, "size": {"type": "number"},
                 "width": {"type": "number"}, "fill": {"type": "number"}, "field": {"type": "string"}, "label": {"type": "string"},
                 "method": {"type": "string"}, "attitude": {"type": "boolean"}, "label_size": {"type": "number"}, "label_color": {"type": "string"}, "label_zoom": {"type": "number"}, "zoom": {"type": "number"},
-                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"},
+                "shape": {"enum": ["circle", "square", "triangle", "diamond", "cross"]}, "line": {"enum": ["solid", "dash", "dot", "dash_dot"]}, "stroke": {"type": "string"}, "pattern": {"type": "string"},
                 "label_expr": {"type": "string", "maxLength": 2000}, "label_halo": {"type": "string"},
                 "label_offset": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
                 "classes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["value", "color"],

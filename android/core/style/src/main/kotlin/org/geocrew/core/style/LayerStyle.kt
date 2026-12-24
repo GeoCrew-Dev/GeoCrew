@@ -93,6 +93,8 @@ data class LayerStyle(
     val labelHalo: StyleColor? = null,
     /** How far its labels are moved from their place, in dp to the right and down. */
     val labelOffset: Pair<Float, Float> = NO_OFFSET,
+    /** The pattern its areas are filled with ([patternOf]); null for the colour alone. */
+    val pattern: String? = null,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -116,9 +118,9 @@ data class LayerStyle(
     }
 
     private fun drawn(part: Triple<StyleColor, Float?, Look>?): Drawn {
-        val (own, scale, look) = part ?: return Drawn(color, size, width, shape, line, stroke)
+        val (own, scale, look) = part ?: return Drawn(color, size, width, shape, line, stroke, pattern)
         val times = scale ?: 1f
-        return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke)
+        return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke, look.pattern ?: pattern)
     }
 
     /** What a class, a range or a rule in [color], [scale] times its layer's size, with [look] of its own, is drawn in. */
@@ -150,9 +152,9 @@ data class LayerStyle(
     /** As layer.style takes it. */
     fun json(): JsonObject = buildJsonObject {
         put("color", colorHex(color))
-        put("size", size.toDouble())
-        put("width", width.toDouble())
-        put("fill", fill.toDouble())
+        put("size", size.exact())
+        put("width", width.exact())
+        put("fill", fill.exact())
         if (field != null) {
             put("field", field)
             val ranges = ranges
@@ -167,7 +169,7 @@ data class LayerStyle(
                         addJsonObject {
                             put("value", c.value)
                             put("color", colorHex(c.color))
-                            c.scale?.let { put("scale", it.toDouble()) }
+                            c.scale?.let { put("scale", it.exact()) }
                             c.look.put(this)
                         }
                     }
@@ -181,7 +183,7 @@ data class LayerStyle(
                     addJsonObject {
                         put("where", r.where)
                         put("color", colorHex(r.color))
-                        r.scale?.let { put("scale", it.toDouble()) }
+                        r.scale?.let { put("scale", it.exact()) }
                         r.name?.let { put("name", it) }
                         r.look.put(this)
                     }
@@ -190,16 +192,17 @@ data class LayerStyle(
         }
         if (label != null) put("label", label)
         if (attitude) put("attitude", true)
-        if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
+        if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.exact())
         if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
         if (labelZoom != 0) put("label_zoom", labelZoom)
         if (zoom != 0) put("zoom", zoom)
         if (shape != PointShape.CIRCLE) put("shape", shape.key)
         if (line != LineKind.SOLID) put("line", line.key)
         stroke?.let { put("stroke", colorHex(it)) }
+        pattern?.let { put("pattern", it) }
         labelExpr?.let { put("label_expr", it) }
         labelHalo?.let { put("label_halo", colorHex(it)) }
-        if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.toDouble()); add(labelOffset.second.toDouble()) }
+        if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.exact()); add(labelOffset.second.exact()) }
     }
 
     companion object {
@@ -267,5 +270,6 @@ fun styleOf(layer: JsonObject, fallback: StyleColor): LayerStyle {
         (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
         (style?.get("label_halo") as? JsonPrimitive)?.contentOrNull?.let(::colorOf),
         offset ?: LayerStyle.NO_OFFSET,
+        patternOf((style?.get("pattern") as? JsonPrimitive)?.contentOrNull),
     )
 }

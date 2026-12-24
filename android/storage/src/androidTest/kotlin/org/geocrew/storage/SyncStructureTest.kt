@@ -561,6 +561,29 @@ class SyncStructureTest {
         assertEquals("" to "备注", teamDrawnBy())
     }
 
+    // What each class has of its own, and the labels' look (ADR 0006, 2026-12-24): a teammate's phone gets the whole of it, and a
+    // key only a newer phone knows comes in and is drawn round, not refused.
+    @Test
+    fun whatAStyleSaysOfItsClassesAndLabelsGoesToTheTeamAndComesBack() {
+        shared("样式细节", "岩性")
+        val look = """"size": 12.5, "shape": "square", "line": "dash_dot", "stroke": "#00000000", "pattern": "limestone""""
+        val style = """{"color": "#757575", "line": "dash", "stroke": "#000000", "pattern": "sand", "field": "岩性", "classes": [{"value": "灰岩", "color": "#1e88e5", $look}],
+            "label_expr": "\"点名\" || ' ' || \"岩性\"", "label_halo": "#ffffff", "label_offset": [4.0, -8.5]}"""
+        output(run(Workspace.LAYER_STYLE, """{"layer": "野外点", "style": $style}"""))
+        output(run(SyncActions.NOW))
+        val sent = server.layers.getValue(layerId).style!!.getValue("value").jsonObject
+        assertEquals(workspace.current!!.styles.getValue(layerId), sent)
+        assertEquals(Json.parseToJsonElement("""[{"value": "灰岩", "color": "#1e88e5", $look}]"""), sent["classes"])
+        assertEquals("sand" to "\"点名\" || ' ' || \"岩性\"", sent.text("pattern") to sent.text("label_expr"))
+
+        // Back from a teammate, with a pattern and a key this version has not heard of.
+        server.draw(layerId, JsonObject(sent + ("pattern" to JsonPrimitive("a-rock-of-later")) + ("glow" to JsonPrimitive(3))), "m2")
+        output(run(SyncActions.NOW))
+        val came = workspace.current!!.styles.getValue(layerId)
+        assertEquals("a-rock-of-later" to "3", came.text("pattern") to came.text("glow"))
+        assertEquals("D001", output(run(Workspace.FEATURES, """{"layer": "野外点"}""")).getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject.text("点名"))
+    }
+
     // A layer the team took, the answer lost, drawn otherwise before the next sync: the team hears how.
     @Test
     fun aStyleSetBeforeALayersArrivalIsHeardOfGoes() {

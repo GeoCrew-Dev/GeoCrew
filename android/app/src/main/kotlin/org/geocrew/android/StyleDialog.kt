@@ -324,6 +324,7 @@ fun StyleDialog(
                             labelExpr = words?.trim(),
                             labelHalo = halo,
                             labelOffset = offset,
+                            pattern = style.pattern,
                         ),
                     )
                 },
