@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             received = receivedUris(this, intent)
             finishTrackIfAsked(intent)
             takeWebLogin(intent)
+            takeTeamLink(intent)
         }
         setContent { GeoCrewTheme(graph.settings) { App(graph, resumed, received, onReceived = { received = emptyList() }) } }
     }
@@ -86,6 +87,25 @@ class MainActivity : ComponentActivity() {
         receivedUris(this, intent).takeIf { it.isNotEmpty() }?.let { received = it }
         finishTrackIfAsked(intent)
         takeWebLogin(intent)
+        takeTeamLink(intent)
+    }
+
+    // A team's notification tapped: what it is about, taken once.
+    private fun takeTeamLink(intent: Intent) {
+        val project = intent.getStringExtra(EXTRA_TEAM_PROJECT) ?: return
+        val page = TeamLink.Page.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_TEAM_PAGE) } ?: TeamLink.Page.MAP
+        intent.removeExtra(EXTRA_TEAM_PROJECT)
+        graph.teamLink = TeamLink(project, page)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        graph.cameToFront(true)
+    }
+
+    override fun onStop() {
+        graph.cameToFront(false)
+        super.onStop()
     }
 
     // The web console's QR code, scanned with the camera (protocol v1 12.1): its server and code, for the app to take.
@@ -249,6 +269,23 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             else -> linkChoices = link to names
         }
     }
+    // A team's notification: its project, open already or opened now, and there the page it is about.
+    LaunchedEffect(graph.teamLink, top is Screen.Permissions) {
+        val link = graph.teamLink ?: return@LaunchedEffect
+        if (top is Screen.Permissions) return@LaunchedEffect
+        graph.teamLink = null
+        val map = stack.indexOfLast { it == Screen.Project(link.project).key }
+        val under = if (map >= 0) stack.take(map + 1) else listOf(Screen.Home.key, Screen.Project(link.project).key)
+        stack = under + listOfNotNull(
+            when (link.page) {
+                TeamLink.Page.MAP -> null
+                TeamLink.Page.CALLS -> Screen.Calls(link.project).key
+                TeamLink.Page.TASKS -> Screen.Tasks(link.project).key
+                TeamLink.Page.CHAT -> Screen.Chat(link.project).key
+            },
+        )
+    }
+
     linkChoices?.let { (link, names) ->
         AppDialog(
             onDismissRequest = { linkChoices = null },
@@ -296,6 +333,12 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     }
     // Help called for reaches the user on any page, the settings opened over the map too.
     val openProject = stack.mapNotNull { projectOf(Screen.of(it)) }.lastOrNull()
+    val channel = (top as? Screen.Conversation)?.channel
+    DisposableEffect(openProject, channel) {
+        graph.shownProject = openProject
+        graph.shownChannel = channel
+        onDispose {}
+    }
     TeamCalls(graph, openProject, onWay = ::lead)
     UnderCallStrip(graph.calls, onOpen = { if (openProject != null && top !is Screen.Calls) push(Screen.Calls(openProject)) }) {
     AnimatedContent(

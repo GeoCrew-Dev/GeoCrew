@@ -21,6 +21,7 @@ The team page from top to bottom:
 | **Server** | The server's address and version |
 | **Server ID code** | See "Checking the server ID code" |
 | **Sync now** | Underneath: how many changes and files are waiting to go up, or **Up to date** |
+| **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
 | **Tasks** | Tasks given to you and by you; see "Tasks" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
@@ -425,7 +426,7 @@ Who may: anyone with the permission to give tasks. **In a new team of any of the
 
 ### Getting a task
 
-- With the map open and signal, a line at the bottom says who gave you a task; tap **View**. **With GeoCrew in the background you are not told yet**: you see it when you open the map.
+- With the map open and signal, a line at the bottom says who gave you a task; tap **View**. To be told with GeoCrew in the background too, turn on "Staying connected in the background" (below).
 - A purple flag is yours to do, a grey one is someone else's, a red one is past its due time. Tasks that are done or cancelled are not drawn.
 - Tap a flag for its card. All tasks are under **Menu** → **Project** → **Tasks**, or **Tasks** on the team page.
 
@@ -470,7 +471,7 @@ Once it is out:
 
 **Without signal**, the strip keeps saying **Your call for help has NOT gone out**. It is tried again every ten seconds or so (with signal coming and going, one try may take half a minute to tell), and the words change only once it is out. Keep GeoCrew open and move to high ground or where there is signal. **With the screen locked or another app in front, the phone may stop GeoCrew from trying.** If GeoCrew is closed and opened again, it goes on trying.
 
-**For now**, a teammate whose GeoCrew is not in front is not alarmed, and sees the call when opening the team project.
+**With GeoCrew not in front**, only those who turned on "Staying connected in the background" (below) are alarmed; the others see the call when they open the team project. **Before going out, everyone should turn it on.**
 
 ### Calling the roll
 
@@ -487,6 +488,36 @@ Before you go, tap **Report going out**, write **Where to**, choose **Back by**,
 
 Without signal the report waits, and goes once there is some. If it arrives after the time you gave, the server treats you as late at once.
 
+## Staying connected in the background
+
+Normally you hear from the team only while GeoCrew is open in front. With this on, you hear with the screen off and in other apps too. Each project has its own switch, off by default.
+
+### Turning it on
+
+1. Open the team page (**Menu** → **Project** → **Team**).
+2. Turn on **Stay connected in the background**.
+3. The phone asks two things; allow both: **notifications** (without them you see nothing; a red line under the switch then says so, tap it to turn them on), and **no battery optimisation** (without it, nothing may reach you once the phone sleeps).
+
+From then on a notification stays in the shade with the project's name and **connected to the team**, or **no connection, trying again** without signal. Pull the shade down to see how it stands.
+
+### What you are told of
+
+| What | Sound |
+|---|---|
+| Someone calls for help; someone out is late back | The alarm sound, with the ringer off too, for a minute or until you tap it |
+| A roll call (again when its time is up and you have not answered); you are late back yourself; your own roll call is due and someone has not answered | An ordinary notification |
+| Someone mentions you, writes to you, or gives you a task | An ordinary notification |
+
+Tap a notification to open its page. One about a call for help that is over, or a roll call you answered, goes away by itself. What you missed without signal comes once you are connected. Of several direct messages from one person only the last stays.
+
+### Notes
+
+- **Sharing your position goes on too.** For a project with **Share my location** on, it is sent with the screen off as well; the notification says **Sharing my location**, and **Stop sharing my location** on it stops it at once.
+- **It uses more battery**: the phone cannot sleep fully and stays connected. For a whole day out, take a power bank.
+- **After restarting the phone, open GeoCrew once** for it to connect again.
+- Some phones close apps in the background by themselves. Lock the screen for a while and see whether the notification is still there; if not, allow GeoCrew to start by itself and run in the background in the phone's settings.
+- After another network, no network, or the phone's sleep, it connects again by itself.
+
 ## Sharing positions
 
 Lets teammates see where you are in the field. Only team projects can use it; in a project of your own the button is grey.
@@ -502,7 +533,7 @@ To turn it off, tap **Stop sharing my location** in **Menu** → **Location** li
 
 ### Notes
 
-- **It only sends while the map is open in front.** It sends every 10 seconds. Going back to the home screen, switching to another app or locking the screen stops sending; going back to the map sends again. It does not send while recording a track in the background either.
+- **It only sends while the map is open in front.** It sends every 10 seconds. Going back to the home screen, switching to another app or locking the screen stops sending; going back to the map sends again. It does not send while recording a track in the background either. To send all the time, turn on "Staying connected in the background" (above).
 - **Leaving the map does not turn sharing off.** It only pauses: on teammates' maps your dot stays at your last position, and turns grey after 5 minutes. For teammates to stop seeing you, tap **Stop sharing my location**.
 - **It is remembered for each project separately**, also after closing and opening GeoCrew again: the next time you open that project's map, it goes on sharing. It is off by default.
 - **It sends the longitude and latitude from the phone's positioning**, whatever coordinate system the layers use. Positions are only kept in the server's memory for 15 minutes, and are not written into the team's data; a server restart loses them. To keep the route you walked, record a track (chapter 5).

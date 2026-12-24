@@ -44,9 +44,6 @@ class TeamState {
     /** Sharing asked for before location was allowed: it starts once it is. */
     var wantsSharing by mutableStateOf(false)
 
-    /** What goes to the team over the realtime channel: only the latest waits. */
-    val outgoing = Channel<String>(Channel.CONFLATED)
-
     /** The teammates' last positions, by member. */
     val teammates = mutableStateMapOf<String, TeamPosition>()
 

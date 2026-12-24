@@ -155,4 +155,19 @@
         <item quantity="one">%1$d new task</item>
         <item quantity="other">%1$d new tasks</item>
     </plurals>
+    <string name="team_background">Stay connected in the background</string>
+    <string name="team_background_about">Calls for help, roll calls, messages to you and tasks reach you with the screen off or in another app, and sharing your location goes on. Uses more battery</string>
+    <string name="team_background_muted">Notifications are off: nothing will reach you. Tap to turn them on</string>
+    <string name="team_background_channel">Connected to the team</string>
+    <string name="team_background_help_channel">Calls for help and people late back</string>
+    <string name="team_background_news_channel">Roll calls, messages and tasks</string>
+    <string name="team_background_on">%1$s: connected to the team</string>
+    <string name="team_background_off">%1$s: no connection, trying again</string>
+    <string name="team_background_sharing">Sharing my location</string>
+    <string name="team_background_text">You are told here of calls for help, roll calls, messages and tasks</string>
+    <string name="team_news_help_text">Tap to see where they are and how to get there</string>
+    <string name="team_news_roll_text">Tap to answer</string>
+    <string name="team_news_mention">%1$s mentioned you</string>
+    <string name="team_news_direct">%1$s wrote to you</string>
+    <string name="team_news_file">[Photo, voice or file]</string>
 </resources>
