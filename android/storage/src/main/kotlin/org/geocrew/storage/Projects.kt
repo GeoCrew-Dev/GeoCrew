@@ -1770,7 +1770,7 @@ class Project internal constructor(
         checkFieldRename(layer, field, to)
         val id = layers.single { it.name == layer }.id
         val table = ProjectFormat.identifier(layer)
-        return Children.apart(dataset) { changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             FieldConstraints.renamingColumn(dataset, layer, field, to) {
                 // SQLite takes column names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(field, ignoreCase = true)) "geocrew_" + UUID.randomUUID().toString().replace("-", "") else field
@@ -1803,7 +1803,7 @@ class Project internal constructor(
         checkFieldDelete(layer, field)
         val id = layers.single { it.name == layer }.id
         val fieldId = Outbox.fieldIds(dataset, layer)[field]
-        return Children.apart(dataset) { changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             fieldId?.let { Outbox.forgetField(dataset, id, it) }
             FieldConstraints.columnDropped(dataset, layer, field)
             dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} DROP COLUMN ${ProjectFormat.identifier(field)}")
@@ -2179,7 +2179,7 @@ class Project internal constructor(
         require(layers.any { it.name == layer }) { "there is no layer $layer" }
         checkNewName(to, besides = layer)
         // All or nothing: a table renamed without GeoCrew's rows would drop out of the project.
-        Children.apart(dataset) { dataset.transaction {
+        Children.apart({ dataset }, ::relearn) { dataset.transaction {
             FieldConstraints.renamingTable(dataset, layer, to) {
                 // SQLite takes table names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(layer, ignoreCase = true)) "geocrew_renaming" else layer
@@ -2198,7 +2198,7 @@ class Project internal constructor(
      * GeoCrew's tables, and its journal. It cannot be undone. Open the project
      * again afterwards, see [Projects.reopen].
      */
-    fun deleteLayer(layer: String) = Children.apart(dataset) { deleteAlone(layer) }
+    fun deleteLayer(layer: String) = Children.apart({ dataset }, ::relearn) { deleteAlone(layer) }
 
     private fun deleteAlone(layer: String) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")

@@ -650,7 +650,7 @@ class SyncStructureTest {
         assertEquals(NO_SHAPES, come.geometry)
         assertEquals(setOf("产状", come.name), output(run(ChildActions.LIST, """{"layer": "野外点"}""")).getValue("tables").jsonArray.map { it.jsonObject.text("table") }.toSet())
         // It takes rows at once, though the file was open when it came.
-        for (l in listOf("野外点", come.name)) output(run(Editing.START, """{"layer": "$l"}"""))
+        for (l in listOf("野外点", come.name)) run(Editing.START, """{"layer": "$l"}""")
         output(run(ChildActions.ADD, """{"layer": "野外点", "fid": ${feature("野外点", "D001").fid}, "table": "${come.name}", "values": {"记事": "下雨"}}"""))
         output(run(Editing.SAVE_ALL))
     }

@@ -96,15 +96,18 @@ internal object Children {
     /**
      * Makes [change] of the file's layers or fields with the views of the
      * relations out of the way, which SQLite would not let be changed under
-     * them, and makes them again after, of what is there then.
+     * them, and makes them again after, of what is there then. [relearn] opens
+     * the [file] again.
      */
-    fun <T> apart(ds: VectorDataset, change: () -> T): T {
-        val had = views(ds)
-        had.forEach { drop(ds, it) }
+    fun <T> apart(file: () -> VectorDataset, relearn: () -> Unit, change: () -> T): T {
+        val had = views(file())
+        had.forEach { drop(file(), it) }
+        // GDAL keeps the relationships it read as it opened the file, and would look for their views.
+        if (had.isNotEmpty()) relearn()
         try {
             return change()
         } finally {
-            if (had.isNotEmpty()) register(ds)
+            if (had.isNotEmpty()) register(file())
         }
     }
 
