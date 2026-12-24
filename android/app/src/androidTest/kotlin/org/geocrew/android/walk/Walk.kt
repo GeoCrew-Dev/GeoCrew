@@ -10,7 +10,9 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -19,7 +21,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.printToString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -68,10 +71,12 @@ abstract class Walk {
     @Parameterized.Parameter
     lateinit var look: Look
 
+    // The rule of the second kind: the app's coroutines go on on its main thread, as on a phone (MapLibre insists).
     private val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<MainActivity>? = null
     private var folder = ""
     private var shots = 0
+    private val notes = ArrayList<String>()
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(Prepared()).around(compose).around(Watched())
@@ -241,6 +246,7 @@ abstract class Walk {
         settle()
         mapSettled()
         picture(name)
+        note(name)
     }
 
     // ---- How it is done ----
@@ -262,6 +268,27 @@ abstract class Walk {
         val png = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         picture.recycle()
         Phone.write("$path.png", png)
+    }
+
+    // What a program can tell is wrong with the words on the screen, for whoever looks at the picture: in notes.txt, and
+    // in the log of the CI run. Cut short may be meant (a long name on one line), squeezed never is.
+    private fun note(name: String) {
+        val found = nodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), unmerged = true).mapNotNull { node ->
+            val shown = node.boundsInWindow
+            if (shown.isEmpty) return@mapNotNull null
+            val layout = ArrayList<TextLayoutResult>().also { l -> onActivity { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l) } }.firstOrNull() ?: return@mapNotNull null
+            val text = layout.layoutInput.text.text.replace('\n', ' ')
+            val letter = layout.multiParagraph.getLineHeight(0)
+            when {
+                layout.lineCount > 3 && layout.size.width < 2.5f * letter -> "squeezed: $text"
+                layout.hasVisualOverflow -> "cut short: $text"
+                node.size.width - shown.width > 4 -> "off the side: $text"
+                else -> null
+            }
+        }
+        if (found.isEmpty()) return
+        notes += "%02d-%s".format(shots, name)
+        notes += found.distinct().map { "  $it" }
     }
 
     private fun settle() = compose.waitForIdle()
@@ -386,6 +413,7 @@ abstract class Walk {
         }
 
         override fun finished(description: Description) {
+            if (notes.isNotEmpty()) runCatching { Phone.write("$FOLDER/${look.folder}/$folder/notes.txt", notes.joinToString("\n", postfix = "\n").encodeToByteArray()) }
             scenario?.close()
         }
     }

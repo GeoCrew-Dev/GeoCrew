@@ -35,5 +35,8 @@ kill "$pid" 2>/dev/null
 rm -rf build/walks
 mkdir -p build
 adb pull /data/local/tmp/walks build/walks || true
+# What the walks noted about the words on the screen, and why those that failed did.
+for f in build/walks/*/*/notes.txt; do [ -f "$f" ] && echo "== $f" && cat "$f"; done
+for f in build/walks/*/*/FAILED.txt; do [ -f "$f" ] && echo "== $f" && head -c 12000 "$f"; done
 [ -f "$server/log" ] && [ "$failed" = 1 ] && tail -30 "$server/log"
 exit "$failed"
