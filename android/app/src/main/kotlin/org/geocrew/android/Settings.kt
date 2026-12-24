@@ -183,8 +183,12 @@ class AppSettings(context: Context) {
         get() = prefs.getString(LAST_SEVEN, null)?.split(';').orEmpty()
         set(texts) = prefs.edit { putString(LAST_SEVEN, texts.joinToString(";")) }
 
-    /** Which Tianditu map project [projectId] shows (img, vec or ter); imagery by default. */
-    fun basemapKind(projectId: String): String = prefs.getString(BASEMAP_KIND + projectId, null) ?: "img"
+    /** Which basemap an earlier version had project [projectId] show, from before projects said so themselves; null when it said nothing. */
+    fun earlierBasemap(projectId: String): String? = prefs.getString(BASEMAP_KIND + projectId, null)
+
+    fun forgetEarlierBasemap(projectId: String) {
+        prefs.edit { remove(BASEMAP_KIND + projectId) }
+    }
 
     /** Whether the map labels each feature of a team's project [projectId] with who last edited it. */
     fun editorsShown(projectId: String): Boolean = prefs.getBoolean(EDITORS_SHOWN + projectId, false)
@@ -198,10 +202,6 @@ class AppSettings(context: Context) {
 
     fun showEditors(projectId: String, on: Boolean) {
         prefs.edit { putBoolean(EDITORS_SHOWN + projectId, on) }
-    }
-
-    fun setBasemapKind(projectId: String, kind: String) {
-        prefs.edit { putString(BASEMAP_KIND + projectId, kind) }
     }
 
     fun markLocationAsked() {

@@ -28,6 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.project.maps.MapSource
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.fileVersion
 import org.maplibre.android.camera.CameraPosition
@@ -57,7 +58,7 @@ internal class ShownMap {
 }
 
 /**
- * Sets the map up once: its place, its style ([tianditu] is the basemap's key),
+ * Sets the map up once: its place, its style,
  * what a tap does (a vertex while drawing, a point while measuring, else the
  * feature there, [onFeature]), the compass; and keeps where it was for the next visit.
  */
@@ -71,7 +72,6 @@ internal fun MapSetup(
     adding: PlacingState,
     draw: DrawingState,
     measuring: MeasuringState,
-    tianditu: String?,
     snapFeatures: () -> Map<String, JsonObject>,
     onFeature: (layer: String, fid: Long) -> Unit,
 ) {
@@ -96,7 +96,7 @@ internal fun MapSetup(
                 val toVertex = vertex?.let { away(d.vertices[it]) } ?: Float.MAX_VALUE
                 val toMiddle = middle?.let { away(it.second) } ?: Float.MAX_VALUE
                 draw.tap(vertex.takeIf { toVertex <= toMiddle }, middle) {
-                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS) else null) ?: point.wrap()
+                    (if (graph.settings.snapping) snap(map, at, d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.snapLayers(point.wrap())) else null) ?: point.wrap()
                 }
                 return@addOnMapClickListener true
             }
@@ -108,9 +108,13 @@ internal fun MapSetup(
             val at = map.projection.toScreenLocation(point)
             val reach = 24 * density
             val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
-            val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
-                ?: map.queryRenderedFeatures(near, FEATURE_LINE, FEATURE_DASHES).firstOrNull()
-                ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
+            // From the top down, and nothing under a raster that hides it: what is picked is what is seen.
+            val here = point.wrap()
+            val hit = data.stack.seen(data.rasters, here.longitude, here.latitude).firstNotNullOfOrNull { band ->
+                map.queryRenderedFeatures(near, bandId(POINT_SOURCE, band)).firstOrNull()
+                    ?: map.queryRenderedFeatures(near, bandId(FEATURE_LINE, band), bandId(FEATURE_DASHES, band)).firstOrNull()
+                    ?: map.queryRenderedFeatures(at, bandId(FEATURE_FILL, band)).firstOrNull()
+            }
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false
             namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { onFeature(it, fid) } }
@@ -127,7 +131,7 @@ internal fun MapSetup(
             val bearing = Math.round(map.cameraPosition.bearing)
             if (bearing == labelBearing) return@addOnCameraMoveListener
             labelBearing = bearing
-            for (zoom in MapLabels.ZOOMS) map.style?.getLayer(labelLayer("$SHAPE_LABELS-line", zoom))?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
+            for (id in data.stack.ids(*MapLabels.ZOOMS.map { labelLayer("$SHAPE_LABELS-line", it) }.toTypedArray())) map.style?.getLayer(id)?.setProperties(PropertyFactory.iconRotate(MapLabels.upright(bearing.toDouble())))
         }
         shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
         shown.wholeZoom = map.cameraPosition.zoom.toInt()
@@ -135,7 +139,7 @@ internal fun MapSetup(
         mapView.addOnDidBecomeIdleListener { shown.drawn = true }
         // While a point is being placed, where the crosshair is.
         map.addOnCameraMoveListener { if (adding.placing || draw.drawing != null) draw.center = map.cameraPosition.target?.wrap() }
-        map.setStyle(Style.Builder().fromJson(tianditu?.let(MapStyles::tianditu) ?: MapStyles.BLANK)) { style ->
+        map.setStyle(Style.Builder().fromJson(MapStyles.BLANK)) { style ->
             addMapLayers(style, map.cameraPosition.bearing)
             shown.styleLoads++
         }
@@ -163,10 +167,14 @@ internal fun MapSetup(
     }
 }
 
+// The map's layers a drawing snaps to at [at]: those that are seen there.
+private fun MapProject.snapLayers(at: LatLng): Array<String> =
+    stack.seen(rasters, at.longitude, at.latitude).flatMap { band -> SNAP_LAYERS.map { bandId(it, band) } }.toTypedArray()
+
 /**
  * What the map shows, drawn again as it changes: the drawing or measurement in
  * hand, the rasters, the [track], the [phone] and where it points ([heading]),
- * the [basemap] chosen, and the layers' features with their names and marks.
+ * the basemaps, and the layers' features with their names and marks.
  */
 @Composable
 internal fun MapContents(
@@ -181,12 +189,12 @@ internal fun MapContents(
     edits: MapEdits,
     pictures: StylePictures,
     snapFeatures: () -> Map<String, JsonObject>,
-    basemap: String?,
-    ownMap: OwnMap?,
+    tianditu: String?,
     track: Track?,
     phone: Location?,
     heading: Float?,
     inFront: Boolean,
+    onNoBase: (name: String, onPhone: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
@@ -200,7 +208,7 @@ internal fun MapContents(
             return@LaunchedEffect
         }
         val map = mapView.awaitMap()
-        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, SNAP_LAYERS)
+        draw.snapped = snap(map, map.projection.toScreenLocation(c), d, snapFeatures(), data.reshapedId(d), graph.settings.snapReach * density, data.snapLayers(c))
     }
 
     LaunchedEffect(shown.styleLoads, measuring.mode, measuring.points, draw.drawing, draw.center, draw.snapped) {
@@ -216,7 +224,9 @@ internal fun MapContents(
         style.getSourceAs<GeoJsonSource>(MEASURE_SOURCE)?.setGeoJson(drawing.toString())
     }
 
-    // The project's rasters under its layers. The files they draw (VRTs for some) are made ready off the main thread.
+    // The files the project's rasters draw from, by their ids, once made ready.
+    var rasterFiles by remember { mutableStateOf<Map<String, java.io.File>>(emptyMap()) }
+    // The project's rasters. The files they draw (VRTs for some) are made ready off the main thread.
     LaunchedEffect(shown.styleLoads, data.rasters) {
         val style = mapView.awaitMap().style ?: return@LaunchedEffect
         // A file put in a raster's place is read again first (its extent, bands); the project then changes and this runs
@@ -239,8 +249,7 @@ internal fun MapContents(
             if (runCatching { graph.start() }.isFailure) return@withContext emptyMap()
             data.rasters.filter { !it.missing }.mapNotNull { r -> runCatching { r.id to RasterTiles.fileFor(context, r) }.getOrNull() }.toMap()
         }
-        // The style may have been replaced meanwhile; the next run shows them there.
-        if (mapView.awaitMap().style === style) showRasters(style, data.rasters, files, below = FEATURE_FILL)
+        rasterFiles = files
     }
 
     // The track as it grows; it goes when it is saved or thrown away.
@@ -265,25 +274,39 @@ internal fun MapContents(
         if (graph.settings.rotationLocked) map.resetNorth()
     }
 
-    // The chosen Tianditu map, its base and labels as the project says: shown or not, and how opaque
-    // (the base is the img row of the display, the labels the cia row, whichever map is chosen).
+    // The project's basemaps, over each other as it has them. Those in files are opened off the main thread; one that is not
+    // there any more is said once.
     var basemapOff by remember { mutableStateOf(false) } // for a moment, see basemapBack
-    LaunchedEffect(shown.styleLoads, data.basemaps, basemap, ownMap, basemapOff) {
-        val style = mapView.awaitMap().style ?: return@LaunchedEffect
-        val display = data.basemaps.associateBy { it.id }
-        // The user's own map stands in the base's place, and has no labels of its own.
-        showOwnMap(style, ownMap, visible = (display["img"]?.visible ?: true) && !basemapOff, opacity = display["img"]?.opacity ?: 1f)
-        for (t in MapStyles.Tianditu.entries) {
-            for ((layerId, row) in listOf("base-${t.base}" to "img", "labels-${t.base}" to "cia")) {
-                val layer = style.getLayer(layerId) ?: continue
-                val d = display[row]
-                val visible = t.base == basemap && (d?.visible ?: true) && !basemapOff
-                layer.setProperties(
-                    PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE),
-                    PropertyFactory.rasterOpacity(d?.opacity ?: 1f),
-                )
-            }
+    var bases by remember { mutableStateOf<Map<String, ShownBase>>(emptyMap()) }
+    val sources = data.basemaps.map { it.source }.toSet()
+    val own = graph.ownMaps.list.filter { it.kind in sources }
+    val keys = own.associate { it.id to graph.ownMaps.keysOf(it.keyName) }
+    val gone = remember { HashSet<String>() }
+    // The maps this phone has had since the map was opened: one deleted a moment ago is no news.
+    val had = remember { HashSet<String>() }
+    LaunchedEffect(sources, own, keys, tianditu) {
+        val opened = withContext(Dispatchers.IO) {
+            if (own.any { it.file != null }) runCatching { graph.start() }
+            own.associateWith { m -> runCatching { baseOf(context, graph.root, m, keys[m.id].orEmpty()) } }
         }
+        val theirs = tianditu?.let { key -> sources.filter { it.startsWith(TIANDITU) }.associateWith { MapStyles.tianditu(it.removePrefix(TIANDITU), key) } }.orEmpty()
+        bases = theirs + opened.mapNotNull { (m, base) -> base.getOrNull()?.let { m.kind to it } }
+        for ((m, base) in opened) if (base.isFailure) { if (gone.add(m.id)) onNoBase(m.name, true) } else gone -= m.id
+        gone.retainAll(own.map { it.id }.toSet())
+        // One put into the project on another phone, whose list has it.
+        had += graph.ownMaps.list.map { it.kind }
+        for (b in data.basemaps) if (b.visible && b.source.startsWith(MapSource.PREFIX) && had.add(b.source)) onNoBase(b.name, false)
+    }
+    // The rasters and basemaps, and between them the vector layers that are under one, in the layer list's order.
+    LaunchedEffect(shown.styleLoads, data.stack, data.rasters, rasterFiles, data.basemaps, bases, basemapOff) {
+        val map = mapView.awaitMap()
+        val style = map.style ?: return@LaunchedEffect
+        showStack(
+            style, data.stack,
+            data.basemaps.mapNotNull { b -> bases[b.source]?.let { b.id to Triple(it, b.visible && !basemapOff, b.opacity) } }.toMap(),
+            data.rasters.mapNotNull { r -> rasterFiles[r.id]?.let { r.name to (r to it) } }.toMap(),
+            map.cameraPosition.bearing,
+        )
     }
 
     // The basemap's server answers again after a while of silence. MapLibre asked for each tile once: hidden for a moment
@@ -306,7 +329,7 @@ internal fun MapContents(
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     // Layers that show only closer in come and go as the map passes their zoom.
     val from = lastChange(data.layers, shown.wholeZoom)
-    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from) {
+    LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from, data.stack) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
@@ -321,7 +344,7 @@ internal fun MapContents(
         val layers = atZoom(data.layers, from)
         mapPictures(layers, data.collections, team.editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts)
+        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts, data.stack)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
         style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)

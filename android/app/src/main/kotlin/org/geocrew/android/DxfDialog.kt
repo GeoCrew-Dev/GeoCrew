@@ -64,7 +64,7 @@ internal fun DxfDialog(graph: AppGraph, layers: List<String>, near: Pair<Double,
                         }
                         FilterChip(selected = false, onClick = { picking = true }, label = { Text(stringResource(R.string.dxf_crs_other)) })
                     }
-                    name?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    name?.let { Text(crsShown(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (degrees) Text(stringResource(R.string.dxf_degrees), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }

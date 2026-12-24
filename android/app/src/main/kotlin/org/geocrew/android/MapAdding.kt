@@ -10,6 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.geology.RowNumbers
 import org.geocrew.core.project.Templates
+import org.geocrew.storage.NO_SHAPES
 import org.geocrew.storage.Workspace
 import org.maplibre.android.geometry.LatLng
 
@@ -95,7 +96,8 @@ internal class MapAdding(
         return drawables.mapNotNull { layer ->
             val group = groupOf[layer.name]?.let { vectors[it] }
             if (group == null) {
-                if (!layer.visible) return@mapNotNull null
+                // A table takes rows, not places.
+                if (!layer.visible || layer.geometry == NO_SHAPES) return@mapNotNull null
                 return@mapNotNull AddEntry(layer.name, layer.color, layer.count.takeIf { kind.takenBy(layer.geometry) }, layer.name)
             }
             val id = group.text("id") ?: return@mapNotNull null
@@ -191,6 +193,13 @@ internal class MapAdding(
         val own = if (RowNumbers.knows(names)) RowNumbers.first(names, edits.all(layer), idOf(layer)?.let(lastNumber), shared()) else null
         val values = own ?: if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
         adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
+    }
+
+    /** The form of a point placed before the app was closed, again. */
+    suspend fun placeAgain(layer: String, longitude: Double, latitude: Double) {
+        val field = nameField(data.collections[layer])
+        val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
+        adding.draft = Draft(layer, longitude, latitude, JsonObject(values))
     }
 }
 

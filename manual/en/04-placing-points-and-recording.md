@@ -73,6 +73,14 @@ From top to bottom:
 
 When you are done, tap **Save** (the tick) at the top right. Fields you did not change are left alone. Tap **Close** at the top left to drop what you changed this time.
 
+### Interrupted half-way through a form
+
+- Tap **Close** at the top left or go back: when you have written something, added a photo or changed the coordinates, you are asked **Close without saving?** first, and **Go on with it** takes you back to the form. A form you did not touch just closes.
+- As you type, a copy is kept on the phone (in the app's own place, not in the project's folder); a line or an area half drawn is kept too. After a call, a change of language or letter size, a flat battery, or the phone closing GeoCrew, open the project again and you are told **Something was not saved**. Tap **Go on with it** and what you wrote, the photos and the coordinates are all there; tap **Discard it** to drop them. Once you save, or tap **Close, don't save**, the copy is gone as well.
+- If a field was renamed or deleted meanwhile, what you wrote in it is listed at the top of the form, to copy into another field. If the layer is gone, **Put into another layer**. If a teammate deleted the feature, you can copy what you wrote.
+- An online project's copy goes with the project: nothing stays once you leave it.
+- A project keeps only the latest one.
+
 ### Deleting a point
 
 1. Open the point's form and tap **Delete point**.

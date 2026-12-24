@@ -77,15 +77,15 @@ internal fun LineChips(chosen: LineKind, onPick: (LineKind) -> Unit) {
     }
 }
 
-/** A colour called [title] that can be left as it usually is (null), be none (a clear one), or be picked. */
+/** A colour called [title] that can be left as it usually is (null; [usual] says what that is), be none (a clear one), or be picked. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColorChoice(title: String, color: StyleColor?, onSet: (StyleColor?) -> Unit) {
+internal fun ColorChoice(title: String, color: StyleColor?, usual: String = stringResource(R.string.color_usual), onSet: (StyleColor?) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val none = color != null && color.alpha == 0f
     Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = color == null, onClick = { onSet(null) }, label = { Text(stringResource(R.string.color_usual)) })
+        FilterChip(selected = color == null, onClick = { onSet(null) }, label = { Text(usual) })
         FilterChip(selected = none, onClick = { onSet(StyleColor(0)) }, label = { Text(stringResource(R.string.color_none)) })
         FilterChip(
             selected = color != null && !none, onClick = { picking = true }, label = { Text(stringResource(R.string.color_own)) },
@@ -113,7 +113,7 @@ internal fun OffsetSliders(offset: Pair<Float, Float>, onSet: (Pair<Float, Float
 /**
  * What the features of one class, range or rule, called [title], are drawn
  * in besides their colour: [look] is what it has of its own, [drawn] what
- * that and the layer make together. What is not touched stays as the layer
+ * they are drawn in without that. What is not touched stays as the layer
  * has it. [onDone] gets the look; [onPlain] gives up all of it, and is null
  * when there is nothing to give up.
  */
@@ -147,7 +147,7 @@ internal fun LookDialog(title: String, drawn: Drawn, look: Look, point: Boolean,
                 }
                 if (line && !area) MarkChips(if (now.mark == Look.NONE) null else LineMark.of(now.mark) ?: drawn.mark, now.markLeft ?: drawn.markLeft, drawn) { mark, left -> now = now.copy(mark = mark?.key ?: Look.NONE, markLeft = left) }
                 if (area) PatternRow(if (now.pattern == Look.NONE) null else now.pattern ?: drawn.pattern, drawn) { now = now.copy(pattern = it ?: Look.NONE) }
-                if (point || area) ColorChoice(stringResource(R.string.style_stroke), now.stroke ?: drawn.stroke) { now = now.copy(stroke = it) }
+                if (point || area) ColorChoice(stringResource(R.string.style_stroke), now.stroke, stringResource(R.string.color_as_layer)) { now = now.copy(stroke = it) }
             }
         },
     )

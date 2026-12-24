@@ -73,7 +73,9 @@ data class FormLayer(
  * names them all in "new_layers", and "estimate": true says the last;
  * [savedOnly] ("saved_only") when the layer has unsaved edits, which did not go along;
  * [teammates] ("teammates_left_out") how many more features were left out
- * for being teammates' ([TEAMMATE]), beside the [leftOut] of another reason.
+ * for being teammates' ([TEAMMATE]), beside the [leftOut] of another reason;
+ * [torn] ("torn") when the layer lies across the edge of a place its datum is
+ * known in, and is in two pieces there.
  */
 data class ToolResult(
     val layer: String?,
@@ -85,6 +87,7 @@ data class ToolResult(
     val common: List<Pair<String, Int>> = emptyList(),
     val savedOnly: Boolean = false,
     val teammates: Int = 0,
+    val torn: Boolean = false,
 ) {
     companion object {
         /** Figures a tool that makes no layer gives, by name in the order given, each as text (field statistics, say). */
@@ -96,6 +99,7 @@ data class ToolResult(
         const val LAYER = "layer"
         const val LAYERS = "new_layers"
         const val ESTIMATE = "estimate"
+        const val TORN = "torn"
         const val SAVED_ONLY = "saved_only"
         const val LEFT_OUT = "left_out"
         const val WHY = "why"
@@ -195,7 +199,7 @@ data class ToolResult(
             }
             return ToolResult(
                 text(o, LAYER) ?: text(params, "name").takeIf { figures.isEmpty() }, leftOut, if (leftOut > 0) text(o, WHY) else null, (made - 1).coerceAtLeast(0), said(ESTIMATE),
-                figures, common, said(SAVED_ONLY), counted(TEAMMATES),
+                figures, common, said(SAVED_ONLY), counted(TEAMMATES), said(TORN),
             )
         }
     }

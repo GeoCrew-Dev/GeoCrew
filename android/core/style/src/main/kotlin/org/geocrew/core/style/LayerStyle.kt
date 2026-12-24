@@ -93,7 +93,7 @@ data class LayerStyle(
     val labelHalo: StyleColor? = null,
     /** How far its labels are moved from their place, in dp to the right and down. */
     val labelOffset: Pair<Float, Float> = NO_OFFSET,
-    /** The id of the pattern its areas are filled with, over their colour: a rock's; null for none. */
+    /** The pattern its areas are filled with, over their colour ([patternOf]); null for the colour alone. */
     val pattern: String? = null,
     /** What stands along its lines, on their left with [markLeft]; null for nothing. */
     val mark: LineMark? = null,
@@ -156,9 +156,9 @@ data class LayerStyle(
     /** As layer.style takes it. */
     fun json(): JsonObject = buildJsonObject {
         put("color", colorHex(color))
-        put("size", size.toDouble())
-        put("width", width.toDouble())
-        put("fill", fill.toDouble())
+        put("size", size.exact())
+        put("width", width.exact())
+        put("fill", fill.exact())
         if (field != null) {
             put("field", field)
             val ranges = ranges
@@ -173,7 +173,7 @@ data class LayerStyle(
                         addJsonObject {
                             put("value", c.value)
                             put("color", colorHex(c.color))
-                            c.scale?.let { put("scale", it.toDouble()) }
+                            c.scale?.let { put("scale", it.exact()) }
                             c.look.put(this)
                         }
                     }
@@ -187,7 +187,7 @@ data class LayerStyle(
                     addJsonObject {
                         put("where", r.where)
                         put("color", colorHex(r.color))
-                        r.scale?.let { put("scale", it.toDouble()) }
+                        r.scale?.let { put("scale", it.exact()) }
                         r.name?.let { put("name", it) }
                         r.look.put(this)
                     }
@@ -196,7 +196,7 @@ data class LayerStyle(
         }
         if (label != null) put("label", label)
         if (attitude) put("attitude", true)
-        if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.toDouble())
+        if (labelSize != DEFAULT_LABEL_SIZE) put("label_size", labelSize.exact())
         if (labelColor != DEFAULT_LABEL_COLOR) put("label_color", colorHex(labelColor))
         if (labelZoom != 0) put("label_zoom", labelZoom)
         if (zoom != 0) put("zoom", zoom)
@@ -208,7 +208,7 @@ data class LayerStyle(
         if (markLeft) put("mark_left", true)
         labelExpr?.let { put("label_expr", it) }
         labelHalo?.let { put("label_halo", colorHex(it)) }
-        if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.toDouble()); add(labelOffset.second.toDouble()) }
+        if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.exact()); add(labelOffset.second.exact()) }
     }
 
     companion object {
@@ -276,7 +276,7 @@ fun styleOf(layer: JsonObject, fallback: StyleColor): LayerStyle {
         (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
         (style?.get("label_halo") as? JsonPrimitive)?.contentOrNull?.let(::colorOf),
         offset ?: LayerStyle.NO_OFFSET,
-        (style?.get("pattern") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && it != Look.NONE },
+        patternOf((style?.get("pattern") as? JsonPrimitive)?.contentOrNull)?.takeIf { it != Look.NONE },
         LineMark.of((style?.get("mark") as? JsonPrimitive)?.contentOrNull),
         (style?.get("mark_left") as? JsonPrimitive)?.booleanOrNull == true,
     )

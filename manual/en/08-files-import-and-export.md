@@ -98,12 +98,13 @@ A Shapefile, KML, GPX or similar file someone gave you can be copied into a proj
 1. First open the project to import into.
 2. Open the file manager and find the data file. A Shapefile can stay in its zip (`.zip`); there is no need to unzip it.
 3. Tap the file, then **Import into “project name”**.
-4. If the file has several layers, tick the ones you want and tap **Import**. Layers without a coordinate system start unticked; tables without geometry, such as the styles QGIS keeps in the file, aren't listed.
-5. When it is done you see **Imported into “project name”**.
+4. If the file has several layers, tick the ones you want and tap **Import**. A layer that does not say its coordinate system has **Does not say its coordinate system: you choose next** under it; tables without geometry, such as the styles QGIS keeps in the file, aren't listed.
+5. A file that does not say its coordinate system asks you for it now; see "The file does not say its coordinate system" below. One that says it does not ask.
+6. When it is done you see **Imported into “project name”**.
 
 Formats you can import: GeoPackage, Shapefile (also inside a zip), GeoJSON, KML, GPX, and other vector formats GDAL can read.
 
-The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` `.geojson` `.geojsonl` `.kml` `.kmz` `.gpx` `.dxf` `.gml` `.tab` `.mif` `.fgb` `.sqlite` `.osm`, FileGDB folders whose names end in `.gdb`, and archives (`.zip` `.7z` `.rar` and so on). `.csv`, `.json` and `.xlsx` count as documents and don't get it; a GeoJSON file named `.json` only needs renaming to `.geojson`. Of the archives, only a `.zip` is read straight from inside. Any other archive says it cannot be read: unzip it first.
+The file manager offers **Import into** by the file's extension: `.gpkg` `.shp` `.geojson` `.geojsonl` `.kml` `.kmz` `.gpx` `.dxf` `.gml` `.tab` `.mif` `.fgb` `.sqlite` `.osm`, FileGDB folders whose names end in `.gdb`, and archives (`.zip` `.7z` `.rar` and so on). Tables (`.csv` `.tsv` `.xlsx` `.dbf`) and GeoJSON files named `.json` get it too. Of the archives, only a `.zip` is read straight from inside. Any other archive says it cannot be read: unzip it first.
 
 Some things to know:
 
@@ -111,11 +112,12 @@ Some things to know:
 - Features, the coordinate system and the fields are copied in together. What comes in is a copy; the original file does not change.
 - Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept. A field called `fid` or `geom` comes in as `fid 2` or `geom 2`, with its values as they were: the layer uses those two names itself.
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
-- **Data without a coordinate system cannot be imported.** You see **It does not say where it is**. A Shapefile missing its `.prj` is one example; a file in a site's own grid that doesn't say where on the earth it lies ("Non-Earth" in MapInfo) is another. A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates, and the file has no coordinate system either. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
+- A table comes in without shapes, see "Importing a table" below. One with only longitude and latitude columns does not become points; for that, turn it into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
 - For a big file, **Importing** comes up, saying **x of y**. Tap **Cancel** and it says **Stopping…**; once it has stopped, none of the layers and photos of this import are left. What was in the project before stays as it was.
 - A failed import leaves nothing behind. When several layers are imported at once and one of them can't come in, none of them do.
 - A KMZ's photos come in with it: pictures shown in a placemark's description, or written in the placemark's extra information, are attached to the matching features, and you see them when you open a feature. Pictures on the web are not downloaded. Paths with `..` in them, or paths pointing elsewhere on the phone, are not taken. When it is done you are told how many photos came and how many were left out. Photos are matched to features by the placemark's name and position; when it isn't clear which one, the photo is left out rather than put on the wrong one.
 - The values each point, line or area of a KML or KMZ has (those exported by Ovital and GeoCrew have them) come in too, a column for each. A column that is numbers all through becomes a number field, which can be compared and colored by size; if even one value is not a number ("<0.05", "not measured"), the column is text. Numbers with zeros in front (007) and of 11 digits or more (phone and ID numbers) stay text too, with nothing lost.
+- The description in a KML or KMZ is often a piece of a web page (the table you see in Google Earth). It comes in as text: each row of a table is a line, "name: value", and pictures and styles go (photos in the KMZ are still attached); pictures and links on the web leave their address. A description that is plain text already isn't touched.
 - In some KMZs the main file holds only links, and the points and lines are in other KMLs in the package. GeoCrew follows the links and reads all of those KMLs: each folder becomes a layer, with its photos attached as usual, and a folder without a name goes by its KML's file name. Links to the web are not downloaded; when it is done you are told how many there were. Links are followed up to 5 deep and 100 KMLs in all, and paths with `..` in them are not taken. When a KMZ holds nothing but links to somewhere else, you are told so: go back to the app it came from, save the points and lines into the KMZ, and import it again.
 - An imported layer is written into the project file straight away. There is no need to tap **Save**, and it cannot be undone. If you don't want it, use **Delete** on the Layers page.
 - In a team project, an imported layer and its features go to the team at the next sync. Without permission to create layers, it stays on your phone and the layer shows **Not on the server yet**.
@@ -126,8 +128,19 @@ When no project is open, the file menu says **Import into a project**. First **C
 
 ### Common things when importing
 
-**It says there is no coordinate system.**
-The file doesn't say which coordinate system it uses, and GeoCrew won't guess. For a Shapefile, ask the sender for the `.prj` file, put it in the same folder as the `.shp` (or in the same zip), and import again.
+**The file does not say its coordinate system.**
+Usual for a Shapefile without its `.prj`, a CAD drawing (DXF), and a MapInfo file in "Non-Earth" coordinates. When you tap import, a box opens with a small map on top: red is what is in the file, the blue dot is what this project already has.
+
+1. Read what the numbers tell:
+   - An easting of eight digits has the zone's number in front (the 36 of `36586577`), and that settles the central meridian.
+   - An easting of six digits has no zone in front: choose under **Central meridian**. Those near this project come first, and **More** has them all. The map's frame usually says which.
+   - Longitudes and latitudes are said to be so.
+2. Choose **Which datum**: CGCS2000, Xian 1980, Beijing 1954 or WGS 84. The numbers do not tell, so nothing is chosen for you: see what is written under the map's frame, or ask who gave you the file. With the wrong one the points are off by some tens of metres to over a hundred, and still look right.
+3. Look at the small map, at the longitude and latitude after **It lies at**, and at how far it is from what the project has. When that is very far the line is red: most likely the central meridian is wrong. Choose another and look again.
+4. If none is right, tap **Choose another system** to find one yourself, or to fill in seven parameters.
+5. When it is right, tap **Import**.
+
+Several layers in one file that do not say it, with coordinates alike, are asked about once. Those that are not alike (one in degrees, one in metres) are asked about one after the other, with which of how many after the title. When a file has northings (latitudes) before eastings, that is noticed and said: **The file has northings (latitudes) first: swap them**; tap it if that is not so. The file itself is not changed, and no `.prj` is put beside it.
 
 **It says some features are off the map.**
 The file says it is in longitude and latitude, but the numbers in it are hundreds of thousands or millions (metres): whoever made it set the wrong coordinate system. The features are in the layer and in its attribute table, but the map can't draw them. Open the menu, **Analysis** → **Shapes** → **Change coordinate system**, choose the layer, choose the right one under **What it is really in** (most likely a Gauss-Kruger zone; ask the sender if you don't know) and CGCS2000 under **Into coordinate system**. A new layer in the right place is saved, and you can delete the old one.
@@ -149,12 +162,33 @@ For a Shapefile that doesn't say its encoding (no `.cpg` file), or a MapInfo fil
 (To be checked: the menu names in different versions of QGIS.)
 
 **I ticked several layers and none came in.**
-One of them couldn't, and then none of them stay, so you are never left with half of it. Most often a layer has no coordinate system: leave out the ones marked **It does not say where it is** in the list, and import the others again.
+One of them couldn't, and then none of them stay, so you are never left with half of it. Tick fewer and import them in several goes to find which one it is.
 
 ### Why it works this way
 
 - Importing makes a copy instead of opening the other person's file: that file may be in WeChat or the Downloads folder and can be cleared at any time. Once it is copied into the project, the data goes with the project, and backups, sync and export all treat it the same.
-- No coordinate system, no import: with a wrong guess the points land hundreds of kilometres away and still look fine, which is more dangerous than not importing at all.
+- A file that does not say its coordinate system always asks, and never guesses for you: with a wrong guess the points land hundreds of kilometres away, or only a hundred metres off and looking fine, which is more dangerous than not importing at all.
+
+## Importing a table (Excel, CSV, DBF)
+
+Assay results, a list of boreholes and other tables without places can be in a project too, kept and synced with its layers.
+
+1. Tap the file in the file manager, then **Import into “project name”**. When an Excel file has several sheets, tick the ones you want and tap **Import**; hidden sheets aren't listed.
+2. When it is done you are told how many rows came in.
+3. On the layers page the table has a table icon, with its number of rows. Tap its name to open the attribute table. Looking, changing, filtering, calculating fields and exporting work as for any layer.
+4. To add a row, tap **Add a row** at the top right of the attribute table, then tap its cells to fill them in.
+
+To bring a table's values to a layer, use **Analysis** → **Overlay** → **Join by field**: pick the sample points and their sample number, then the table and its sample number. The result is a new layer; it does not follow later changes to the table.
+
+Some things to know:
+
+- The first row names the columns. A title or an author above it is skipped. A column without a name is called by its number; a name used twice gets a number added.
+- A column that holds only numbers becomes a number field. Names like `007`, phone numbers and `12.10` stay text, with every digit. A column of dates becomes a date field; dates with a time of day stay text.
+- CSVs saved by Excel in Chinese are in GBK; they are recognised and read properly.
+- Older `.xls` files and Excel files with a password can't be read, and you are told what to do. Of a formula, its result comes in; of merged cells, only the first has the value.
+- 100,000 rows at most, and files up to 20 MB.
+
+A table isn't on the map, so on the layers page it has no switch, **Style** or **Zoom to layer**. It can be exported as CSV, Excel and GeoPackage.
 
 ## Adding a raster
 
@@ -294,7 +328,7 @@ KML, GPX, zipped Shapefiles and GeoTIFFs someone sends you in WeChat can be hand
 
 Some things to know:
 
-- What can be handed to GeoCrew: KML, KMZ, GPX, GeoJSON, GeoPackage, zip archives, GeoTIFF, DXF, CSV, and files whose type the other app can't tell (often the case for `.shp` and `.gpkg`). Photos and documents are not among them. A CSV can be received, but it then has no **Import into** in the file manager (as said under "Importing vector data"); a GeoJSON that arrives named `.json` needs renaming to `.geojson` before importing.
+- What can be handed to GeoCrew: KML, KMZ, GPX, GeoJSON, GeoPackage, zip archives, GeoTIFF, DXF, CSV, and files whose type the other app can't tell (often the case for `.shp` and `.gpkg`). Photos and documents are not among them. Nor are Excel files: save one on the phone, then find it in the file manager and import it.
 - The file is copied over; the original stays as it is. It goes into `导入/` because GIS files are read by their path, and the other app only gives a temporary address.
 - If `导入/` already has a file of the same name, the whole batch gets a number added to its names, for example `路线 (2).shp`, `路线 (2).dbf`, so a Shapefile's files still match.
 - When some files can't be read (the other app already deleted them, or won't let GeoCrew read them), the message says **n files could not be read**.

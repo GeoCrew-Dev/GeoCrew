@@ -96,7 +96,7 @@
     <string name="calculate_change">%1$s → %2$s</string>
     <string name="calculate_refused">%1$s：%2$s</string>
     <plurals name="calculate_sum">
-        <item quantity="other">一共 %1$d 个，能算出 %2$d 个</item>
+        <item quantity="other">一共 %1$d 个，会改 %2$d 个</item>
     </plurals>
     <plurals name="calculate_left">
         <item quantity="other">%1$d 个不改：%2$s</item>
@@ -110,6 +110,7 @@
     </plurals>
     <string name="calculate_unsaved">还没保存：回到地图点「保存」才写进文件。算错了点「撤销」，一步全退回去。</string>
     <string name="calculate_bad">算式写得不对：看看字段名有没有写错，文字要用单引号括起来，两段文字用 || 连起来</string>
+    <string name="calculate_same">本来就是这个值</string>
     <string name="calculate_not_yours">是队友的，团队只让你改自己的</string>
     <string name="calculate_empty">算出来是空的，多半是用到的字段没填</string>
     <string name="calculate_not_number">算出来是文字，这个字段只收数字</string>
@@ -126,6 +127,7 @@
     <string name="line_dash_dot">点划线</string>
     <string name="style_stroke">轮廓颜色</string>
     <string name="color_usual">默认</string>
+    <string name="color_as_layer">和图层一样</string>
     <string name="color_none">不要</string>
     <string name="color_own">自己选</string>
     <string name="look_of">“%1$s”的大小和样子</string>
@@ -139,4 +141,108 @@
     <string name="style_label_halo">文字描边</string>
     <string name="style_label_right">向右移 %1$d</string>
     <string name="style_label_down">向下移 %1$d</string>
+    <!-- 样式给别的图层用、存成文件。 -->
+    <string name="style_use">复制、保存样式</string>
+    <string name="style_use_title">“%1$s”的样式</string>
+    <string name="style_use_copy">复制给别的图层</string>
+    <string name="style_use_save">存成文件</string>
+    <string name="style_use_file">换成文件里的</string>
+    <string name="style_copy_to">复制给哪些图层？它们现在的样式会被换掉，不能撤销。</string>
+    <string name="style_copy_none">这个工程里没有别的图层。可以先存成文件，到别的工程里再用。</string>
+    <string name="style_copy_do">复制</string>
+    <string name="style_save_hint">存成一个小文件，在别的工程、别人的手机上选「换成文件里的」就能用。里面只有样式，没有要素。</string>
+    <string name="style_save_do">保存</string>
+    <string name="style_file_none">「导出」文件夹里还没有存过的样式。别人发来的，点下面选。</string>
+    <string name="style_file_which">用哪个？这个图层现在的样式会被换掉，不能撤销。</string>
+    <string name="style_file_of">从图层“%1$s”存的</string>
+    <string name="style_file_other">选手机里别的文件</string>
+    <string name="style_file_do">换上</string>
+    <plurals name="style_copied">
+        <item quantity="other">换好了 %1$d 个图层的样式。</item>
+    </plurals>
+    <string name="style_lost_field">“%1$s”没有字段“%2$s”，分不了颜色，全部用一种颜色。</string>
+    <string name="style_lost_numbers">“%1$s”的字段“%2$s”不是数字，分不了级，全部用一种颜色。</string>
+    <string name="style_lost_values">“%1$s”的“%2$s”没有一个值和样式里的对得上，现在全部按「其他」的颜色画。</string>
+    <plurals name="style_lost_rules">
+        <item quantity="other">有 %2$d 条规则“%1$s”用不了（多半是缺字段），没有带过去。</item>
+    </plurals>
+    <string name="style_lost_label">“%1$s”没有字段“%2$s”，标注改成标名称字段，没有名称字段就不标。</string>
+    <string name="style_lost_words">标注的表达式“%1$s”用不了（多半是缺字段），改成标名称字段，没有名称字段就不标。</string>
+    <string name="style_not_style">这个文件里没有样式。要选用「存成文件」存出来的 .json 文件。</string>
+    <string name="style_newer">这个样式是新版本的同勘存的，先更新应用再用。</string>
+    <string name="style_no_file">这个文件已经不在了，换一个。</string>
+    <string name="style_unread">读不到这个文件。把它存到手机里再选一次。</string>
+    <string name="ai_action_style_copy">把样式复制给别的图层</string>
+    <string name="ai_action_style_save">把样式存成文件</string>
+    <string name="ai_action_style_use">换成文件里的样式</string>
+    <string name="basemap_row">底图</string>
+    <string name="place_title">「%1$s」没说自己是什么坐标系</string>
+    <string name="place_layers">图层：%1$s</string>
+    <string name="place_at">落在 %1$s</string>
+    <string name="place_away">离这个工程里已有的东西约 %1$s</string>
+    <string name="place_nowhere">按这个坐标系，落不到地球上。换一个试试。</string>
+    <string name="place_empty">里面的要素都没有坐标，选哪个都行。</string>
+    <string name="place_degrees">文件里的坐标是经纬度。</string>
+    <string name="place_zoned">横坐标是 %1$s，开头的 %2$d 是 %3$d 度带的带号，中央经线 %4$d°E。</string>
+    <string name="place_unzoned">横坐标是 %1$s，前面没有带号，看不出中央经线。</string>
+    <string name="place_mercator">坐标像是网上地图用的（Web 墨卡托）。</string>
+    <string name="place_unknown">坐标是 %1$s、%2$s，不像常用的坐标系，可能是当地自己定的。问清楚是哪种，再点「选别的坐标系」。</string>
+    <string name="place_swapped">文件里先写纵坐标（纬度），调过来</string>
+    <string name="place_meridian">中央经线</string>
+    <string name="place_all_meridians">更多</string>
+    <string name="place_datum">哪一套坐标</string>
+    <string name="place_datum_hint">数字上看不出来是哪一套：看图框下面写的，或者问给你文件的人。选错了差几十米到一百多米。</string>
+    <string name="place_china_2000">国家 2000</string>
+    <string name="place_xian_80">西安 80</string>
+    <string name="place_beijing_54">北京 54</string>
+    <string name="place_wgs_84">WGS 84</string>
+    <string name="place_utm">WGS 84（UTM）</string>
+    <string name="place_web">Web 墨卡托</string>
+    <string name="place_other">选别的坐标系</string>
+    <string name="place_next">下一步</string>
+    <string name="place_map">小地图：红的是文件里的，蓝点是这个工程已有的</string>
+    <string name="place_closer">放大</string>
+    <string name="place_farther">缩小</string>
+    <string name="import_place_later">没说坐标系，下一步选</string>
+    <string name="ai_action_layer_look">看文件的坐标像哪种坐标系</string>
+    <plurals name="import_beijing_torn">
+        <item quantity="other">有 %1$d 个北京 54 的图层，一部分在鄂尔多斯、塔里木、珠江口、北部湾或黄海，一部分在外面：只有这几处有换算参数，所以在边界上里外会错开 45 到 75 米，跨边界的线会折一下。要对齐，用分析里的「转换坐标系」填当地的七参数</item>
+    </plurals>
+    <plurals name="import_beijing_metres">
+        <item quantity="other">北京 54 的图层在有换算参数的地方，和影像差 %1$d 米以内</item>
+    </plurals>
+    <string name="crs_beijing_datum">只有鄂尔多斯、塔里木、珠江口、北部湾、黄海换得准，别处可能差几十米</string>
+    <string name="tool_torn">图层一部分在鄂尔多斯、塔里木、珠江口、北部湾或黄海（有北京 54 的换算参数），一部分在外面（没有）：在边界上里外错开了 45 到 75 米，跨边界的线会折一下。要对齐，在「实际是什么坐标系」里填当地的七参数，再转一次。</string>
+    <string name="form_leave_title">不保存就关掉？</string>
+    <string name="form_leave">刚才写的字、加的照片、改的坐标都不留。</string>
+    <string name="form_leave_do">不保存，关掉</string>
+    <string name="half_title">上次有没存的</string>
+    <string name="half_point">%2$s，在「%1$s」里放了一个点，表单还没存。</string>
+    <string name="half_feature">%2$s，「%1$s」里有一个要素改了，还没存。</string>
+    <string name="half_drawing_line">%2$s，在「%1$s」里画了一半的线。</string>
+    <string name="half_drawing_area">%2$s，在「%1$s」里画了一半的面。</string>
+    <string name="half_line">%2$s，在「%1$s」里画好了一条线，表单还没存。</string>
+    <string name="half_area">%2$s，在「%1$s」里画好了一个面，表单还没存。</string>
+    <string name="half_go_on">接着填</string>
+    <string name="half_drop">不要了</string>
+    <string name="half_layer_gone">这个图层已经不在了。可以放到别的图层，或者把写过的字复制下来。</string>
+    <string name="half_feature_gone">这个要素已经不在了（可能是队友删的）。写过的字可以复制下来。</string>
+    <string name="half_copy">复制写过的字</string>
+    <string name="half_other_layer">放到别的图层</string>
+    <string name="half_pick_layer">放到哪个图层</string>
+    <string name="half_homeless">这些字段改了名或者删了，上次写在里面的字放不回去。要的话，复制到别的字段里：</string>
+    <!-- 没有图形的表 -->
+    <string name="layer_kind_table">表格（没有图形）</string>
+    <plurals name="rows_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <plurals name="import_rows">
+        <item quantity="other">一共 %1$d 行，在图层页里点它的名字就能看。</item>
+    </plurals>
+    <string name="ai_action_layer_tables">看文件里有哪些表</string>
+    <string name="table_add_row">加一行</string>
+    <string name="table_none">这个文件里没有找到表格：要有一行列名，下面至少有一行数据。</string>
+    <string name="table_too_big">这个表太大，手机装不下：最多 %1$d 行。请先在电脑上拆开。</string>
+    <string name="table_old_excel">这是老格式的 Excel 文件（.xls），读不了。请用 Excel 或 WPS 另存为 .xlsx。</string>
+    <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
 </resources>

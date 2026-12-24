@@ -40,7 +40,8 @@ class LayerGroupsTest {
 
     private fun names(about: JsonObject) = about.getValue("layers").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
 
-    private fun tree(about: JsonObject) = about.getValue("tree").jsonArray.map { node ->
+    // The layers and groups alone: rasters and basemaps are in the same list ([LayerListTest]).
+    private fun tree(about: JsonObject) = about.getValue("tree").jsonArray.filter { "layer" in it.jsonObject || "group" in it.jsonObject }.map { node ->
         node.jsonObject["layer"]?.jsonPrimitive?.content ?: node.jsonObject.getValue("layers").jsonArray.joinToString("+", "[", "]") { it.jsonPrimitive.content }
     }
 

@@ -10,6 +10,9 @@ class SelectedState {
     /** The feature shown: its layer and fid. */
     var selected by mutableStateOf<Pair<String, Long>?>(null)
 
+    /** What is typed into the form that shows, kept until it is saved. */
+    val half = HalfDone()
+
     /** Its attachments, once read (feature.attachments). */
     var files by mutableStateOf<List<JsonObject>?>(null)
 

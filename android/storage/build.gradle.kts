@@ -34,6 +34,7 @@ dependencies {
     api(project(":core:report"))
     implementation(project(":core:files"))
     implementation(project(":core:layers"))
+    implementation(project(":core:style"))
     implementation(project(":core:sync"))
     compileOnly(files(nativeAar))
     androidTestImplementation(files(nativeAar))

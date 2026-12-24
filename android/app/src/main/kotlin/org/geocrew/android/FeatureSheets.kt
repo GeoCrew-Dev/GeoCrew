@@ -174,6 +174,8 @@ private fun FeatureForms(
             onDelete = null,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
+            typed = form.half.again,
+            onTyped = { form.half.typed = it },
         )
     }
     adding.draft?.let { d ->
@@ -195,6 +197,8 @@ private fun FeatureForms(
             locate = locate,
             attachments = emptyList(),
             importFile = { importAttachment(context, graph, it) },
+            typed = form.half.again,
+            onTyped = { form.half.typed = it },
         )
     }
     form.selected?.let { (layer, fid) ->
@@ -266,6 +270,8 @@ private fun FeatureForms(
                 attachments = form.files,
                 importFile = { importAttachment(context, graph, it) },
                 fetchFile = { fetchAttachment(graph, syncFailures, missingFileText, it) },
+                typed = form.half.again,
+                onTyped = { form.half.typed = it },
             )
         }
     }

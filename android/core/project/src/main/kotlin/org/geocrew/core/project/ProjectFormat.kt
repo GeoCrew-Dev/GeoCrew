@@ -18,6 +18,9 @@ object ProjectFormat {
     const val SNAPSHOTS = "快照"
 
     const val PROJECT_TABLE = "geocrew_project"
+
+    /** The key in it that says rasters and basemaps have places among the layers (ADR 0017): their sort in the display table is one numbering with the layers'. */
+    const val TREE_KEY = "tree"
     const val LAYERS_TABLE = "geocrew_layers"
     const val FIELDS_TABLE = "geocrew_fields"
 
@@ -84,6 +87,16 @@ object ProjectFormat {
     const val RASTERS_TABLE = "geocrew_rasters"
     const val RASTERS_SCHEMA = "CREATE TABLE IF NOT EXISTS $RASTERS_TABLE " +
         "(id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL UNIQUE, path TEXT NOT NULL, added TEXT NOT NULL, info TEXT NOT NULL)"
+
+    /**
+     * The maps shown under the layers (ADR 0015, 0017): which each is (a
+     * source, as Basemaps in storage has it: never an address or a key) and
+     * its name. Their places and display are in the display table, as
+     * basemap:<id>. Like the display kept on this phone and not synced; made
+     * when they are first changed.
+     */
+    const val BASEMAPS_TABLE = "geocrew_basemaps"
+    const val BASEMAPS_SCHEMA = "CREATE TABLE IF NOT EXISTS $BASEMAPS_TABLE (id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL)"
 
     /**
      * Saved map views, by name: where the map looked (WGS84 / CGCS2000), how far

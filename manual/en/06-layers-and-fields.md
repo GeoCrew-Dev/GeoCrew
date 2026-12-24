@@ -8,14 +8,12 @@ A layer holds one kind of feature, such as "field points", "routes" or "sample p
 
 On the map, tap **Layers** in the toolbar, or tap **Layers** in the **Menu**.
 
-<!-- Screenshot: the Layers page, with a few folded layers, a group and the Basemaps section -->
+<!-- Screenshot: the Layers page, with a few folded layers, a group, a raster and two basemaps -->
 
 From top to bottom the page has:
 
-1. **Vector layers**: the project's point, line and area layers, and groups.
-2. **Rasters**: imagery, DEMs and the like you added (if any).
-3. **Basemaps**: the Tianditu basemap and labels.
-4. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
+1. **Layers**: point, line and area layers, groups, the rasters you added (imagery, DEMs and the like) and the basemaps are all in one list, those higher up drawn over those below. Until you change the order, vector layers are on top, rasters under them and basemaps at the bottom. A basemap says **Basemap** under its name.
+2. **At the bottom**: **New layer** and **From file**. In a team project, layers a teammate deleted are listed here too; see "Layers the team deleted".
 
 With no layers yet, it says **No layers**.
 
@@ -40,12 +38,15 @@ A layer higher in the list is drawn on top. There are two ways to change the ord
 - Hold the handle at the left of the row and drag up or down; it is saved when you let go. Hold it at the top or bottom of the list for a moment and the list scrolls by itself, faster the longer you hold.
 - Tap **Move up** or **Move down** in the ⋮ menu.
 
+Rasters and basemaps drag just the same: drag imagery above some layers and it covers them; drag an area layer under half-transparent imagery and the imagery is drawn over it. When you can't see a layer, first check whether an opaque raster or basemap is above it.
+
 Dragging only swaps places within one level: between top-level layers and groups, or between layers in the same group. A layer can't be dragged into another group; use **Move to group** in the ⋮ menu to move it in or out of a group.
 
 - When you drag a group, it folds first and its layers go with it; it unfolds again in its new place when you let go.
-- Rows in the **Rasters** and **Basemaps** sections have no handle and can't be dragged: rasters are always drawn under the vector layers, and basemaps at the very bottom.
+- A raster can go in a group too, and is hidden with it. Basemaps stay at the top level, and a layer group of points, lines and areas takes only its own parts.
+- Conflict marks, tracks, measurements and your own position are always on top; no raster covers them.
 
-Where new and imported layers go: while nobody has changed the order in the project yet, new layers go at the end (in the order they were made). After the order has been changed once, new layers go at the top, as in QGIS. With **Ungroup**, the group's layers go back where the group was, in their old order.
+Where new and imported layers go: while nobody has changed the order in the project yet, new layers go after the other vector layers (in the order they were made). After the order has been changed once, new layers go at the top, as in QGIS. A new raster goes above the other rasters or, with none, above the basemaps. With **Ungroup**, the group's layers go back where the group was, in their old order.
 
 ## A layer's ⋮ menu
 
@@ -57,6 +58,7 @@ A vector layer's ⋮ has:
 | **Attribute table** | Opens the attribute table; see chapter 7 |
 | **Show profile chart** | Only on layers made by **Elevation profile**; see "Profile chart" in chapter 3 |
 | **Style** | Colour, size, colouring by value, labels; see below |
+| **Copy or save style** | Puts the style on other layers, saves it to a file, or takes one from a file; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
 | **Calculate field** | Fills a whole field with what an expression comes to; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |
@@ -131,7 +133,7 @@ A new layer's coordinate system is CGCS2000 latitude and longitude (code EPSG:44
 
 Some things to know:
 
-- The names and areas in the list are in English, as written in the coordinate system database (PROJ); CGCS2000 latitude and longitude, for example, is "China Geodetic Coordinate System 2000". Go by the code underneath, such as `EPSG:4490`. Chinese is only for searching, not for showing.
+- The names and areas in the list are in English, as written in the coordinate system database (PROJ); CGCS2000 latitude and longitude, for example, is "China Geodetic Coordinate System 2000". Go by the code underneath, such as `EPSG:4490`. On a phone in Chinese, those of China's datums show under Chinese names, with the English one beside the code; both can be searched.
 - With the wrong zone, points land hundreds of kilometres away and still look fine. If you're not sure, ask which zone to use first, or use the default CGCS2000 latitude and longitude.
 - Once the layer is made, its **Coordinate system** shows in the layer's ⋮ → **Layer info**. **A layer's coordinate system can't be changed after it is made** (GeoCrew has no place to change it, and the protocol doesn't allow it for team layers). If you picked the wrong one, make a new layer with the right one and move the features over one by one as described in "Moving features to another layer" below; their positions are converted.
 
@@ -203,6 +205,16 @@ Further down:
 Tap **Save** when you're done. The map, the list of layers and the list of layers when placing points all use this colour.
 
 When a layer's row is unfolded, its legend shows what value, range or rule each colour stands for.
+
+### Using a style on other layers
+
+A layer's ⋮ → **Copy or save style**, then pick what to do at the top:
+
+- **Copy to other layers**: tick the layers to change and tap **Copy**. The styles they had are replaced; this can't be undone.
+- **Save to a file**: makes a small file in the export folder (the layer's name and "style", `.json`), and **Share** sends it to someone. It holds the style only, no features. When the team doesn't let its data leave the app, it can't be saved.
+- **Take from a file**: lists the styles saved in the export folder; pick one and tap **Use it**. For one someone sent you, tap **Choose another file on this phone**. It works in another project and on another phone.
+
+When a layer lacks a field the style needs, it gets what it can take, and what it can't is written out: without the field that classes or ranges go by, all of it is one colour; rules it can't use are left out; without the field for labels, the name field is used if there is one. It also says when the field is there but none of its values is one the style has a colour for.
 
 ### Picking a colour
 
@@ -290,9 +302,10 @@ Values that can be worked out need no typing one by one: the area of each area, 
    - `round(area() / 1000000, 3)`: the area in square kilometres, to three decimals;
    - `"Pebbles" * 100.0 / "Total"`: a percentage. Write `100.0`, not `100`: dividing two whole numbers loses the decimals;
    - `'D' || "Name"`: the name with a D before it.
-5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many have a result, and how many have none and why.
+5. Tap **See the result first**. The first 5 features are shown as *old value → result*, then how many there are, how many will change, and how many will not and why (they have that value already, or there is no result).
 6. If it looks right, tap **Change these N**. To change the expression, tap **Back to the form**, then look again.
 
+- A feature that already has the value it comes to is not written again and is no edit, so it can't replace a change a teammate has yet to upload.
 - Features with no result keep the value they have, unless you turn on **Empty those with no result**.
 - The result is not saved yet, as with values typed in a form: go back to the map and tap **Save**. **Undo** takes all of it back in one step.
 - Nothing is bent to fit: decimals don't go into a whole-number field (put `round( )` around them), nor values outside the field's range or not in its drop-down list. You are told how many.
@@ -319,11 +332,11 @@ Some things to know:
 
 ## Raster layers
 
-Each raster in the **Rasters** section can be shown or hidden and has an opacity. Its ⋮ has:
+Each raster can be shown or hidden and has an opacity. Its ⋮ has:
 
 - **Zoom to layer**;
 - **Grey**, **Hillshade** and **Relief**: three ways to show height data;
-- **Move up**, **Move down**: change the order of rasters, the upper one covering the lower. A newly added raster goes at the top;
+- **Move up**, **Move down**, **Move to group**: as for a layer; it can go above vector layers;
 - **Make it faster zoomed out**: only for a very big raster without smaller copies; such a raster says **slow zoomed out** under its name;
 - **Remove**: removes it from the project; the file is not deleted.
 
@@ -366,7 +379,12 @@ For adding rasters, see chapter 8.
 
 ## Basemaps
 
-The **Basemaps** section has two rows, the Tianditu basemap (imagery, vector or terrain, whichever you picked) and **Tianditu labels**. Each can be shown or hidden and has its own opacity.
+The basemaps this project uses are in the list too; those higher up are drawn on top. A project where nothing was changed has two rows, **Tianditu labels** and **Tianditu imagery**. Each can be shown or hidden and has its own opacity. Tap ⋮ for:
+
+- **Move up** and **Move down**: change the order; it can go above rasters and layers too, to have transparent place names over your imagery for example.
+- **Remove**: take it off this project. The basemap itself stays on the phone; add it again from **Menu** → **Map** → **Basemap**.
+
+One marked **(not on this phone)** was added on another phone, or was deleted from this phone's list of basemaps, and does not show. To add one more, see "Several basemaps at once" in chapter 3.
 
 ## Read-only layers
 

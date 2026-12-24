@@ -105,6 +105,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
 
     /** Does [block] with what of [project] may be handed out: all of it, or of a team's online project a copy without what may not leave the app (ADR 0018, 0019). */
     internal fun <T> handedOut(project: Project, block: (Project) -> T): T = if (isOnline(project.name)) projects.copied(project, {}, files = false, block = block) else block(project)
+    /** Draws layer [layer] of [project] in [style], as [Project.setStyle] takes it, here and, for a linked project, with the team (protocol v1 7.1). */
+    internal fun style(project: Project, layer: String, style: JsonObject) {
+        project.setStyle(layer, style)
+        project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
+    }
+
+    /** The id project [name] was given when made, which stays when it is renamed or moved; null when there is no such project, or it cannot be read. */
+    fun projectId(name: String): String? = current?.takeIf { it.name == name }?.id ?: projects.idOf(name)
 
     /** Whether project [name] is a team's online project (ADR 0018), whose data does not leave the app. */
     fun isOnline(name: String): Boolean = projects.isOnline(name)
@@ -636,16 +644,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val project = checkNotNull(current) { "no project is open" }
             val layer = p.getValue("layer").jsonPrimitive.content
             try {
-                project.setStyle(layer, p.getValue("style").jsonObject)
+                style(project, layer, p.getValue("style").jsonObject)
             } catch (e: BadCondition) {
                 return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
             }
-            // To the team as well, for a linked project (protocol v1 7.1).
-            project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
             ActionResult.Done(about(project))
         },
         WorkspaceAction(
-            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers (img: imagery, cia: its annotation) and sets its opacity",
+            BASEMAP_DISPLAY, "Basemap display", "Shows or hides a basemap under the layers, by its id as project.current lists it (img: Tianditu's imagery, cia: its labels, until they are changed), and sets its opacity",
             Risk.EDIT, BASEMAP_PARAMS, """{"basemap": "img", "opacity": 0.6}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -739,8 +745,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         },
         WorkspaceAction(
             LAYER_MOVE, "Move in layer list",
-            "Moves a layer or a group of the open project's layer list to a place (0 first, drawn on top) at the top or in a group " +
-                "(into: the group's id; groups always go at the top); saved at once",
+            "Moves a layer, a raster, a basemap (by its id) or a group (by its id) of the open project's layer list to a place (0 first, drawn on top) at the top or in a group " +
+                "(into: the group's id; groups and basemaps always go at the top, and a raster in no vector layer). They are all in one list, tree in project.current, and index counts them all: " +
+                "a raster can go over layers, and a layer under one. Saved at once, on this phone only but for the order of the layers",
             Risk.EDIT, MOVE_PARAMS, """{"layer": "泉点", "into": "…", "index": 0}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -750,6 +757,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 group = (p["group"] as? JsonPrimitive)?.contentOrNull,
                 into = (p["into"] as? JsonPrimitive)?.contentOrNull,
                 index = p.getValue("index").jsonPrimitive.content.toInt(),
+                raster = (p["raster"] as? JsonPrimitive)?.contentOrNull,
+                basemap = (p["basemap"] as? JsonPrimitive)?.contentOrNull,
             )
             sendOrder(project, before)
             ActionResult.Done(about(project))
@@ -1087,13 +1096,22 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
         }
         putJsonArray("tree") {
-            for ((group, layers) in project.tree) {
+            fun kotlinx.serialization.json.JsonObjectBuilder.name(entry: Project.Entry) {
+                when (entry) {
+                    is Project.Entry.OfLayer -> put("layer", entry.layer.name)
+                    is Project.Entry.OfRaster -> put("raster", entry.raster.name)
+                    is Project.Entry.OfBasemap -> put("basemap", entry.basemap.id)
+                }
+            }
+            for ((group, entries) in project.list) {
                 addJsonObject {
                     if (group == null) {
-                        put("layer", layers.single().name)
+                        name(entries.single())
                     } else {
                         put("group", group.id)
-                        putJsonArray("layers") { layers.forEach { add(it.name) } }
+                        putJsonArray("layers") { entries.forEach { e -> if (e is Project.Entry.OfLayer) add(e.layer.name) } }
+                        // All that is in it, in order, when there is more than layers.
+                        if (entries.any { it !is Project.Entry.OfLayer }) putJsonArray("nodes") { entries.forEach { e -> addJsonObject { name(e) } } }
                     }
                 }
             }
@@ -1108,7 +1126,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (!raster.file.exists()) put("missing", true)
                     // Big, with no smaller copies to draw it from: slow on the map zoomed out ([Pyramids]).
                     if (Pyramids.wanted(raster.info, raster.file)) put("wants_pyramid", Pyramids.bytes(raster.info))
-                    put("visible", raster.display.visible)
+                    put("visible", project.shows(raster))
+                    put("ownVisible", raster.display.visible)
                     put("opacity", raster.display.opacity)
                     put("render", raster.render)
                     put("light", raster.light)
@@ -1120,11 +1139,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
         }
         putJsonArray("basemaps") {
-            for ((id, display) in project.basemaps) {
+            // The one at the bottom first, as they are drawn.
+            for (basemap in project.basemaps.list.reversed()) {
                 addJsonObject {
-                    put("id", id)
-                    put("visible", display.visible)
-                    put("opacity", display.opacity)
+                    put("id", basemap.id)
+                    put("source", basemap.source)
+                    put("name", basemap.name)
+                    put("visible", basemap.visible)
+                    put("opacity", basemap.opacity)
                 }
             }
         }
@@ -1327,7 +1349,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val BASEMAP_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["basemap"],
-                "properties": {"basemap": {"enum": ["img", "cia"]}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
+                "properties": {"basemap": {"type": "string"}, "visible": {"type": "boolean"}, "opacity": {"type": "number", "minimum": 0, "maximum": 1}}}""",
         )
         private val GROUP_CREATE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["name"],
@@ -1353,7 +1375,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["index"],
-                "properties": {"layer": {"type": "string"}, "group": {"type": "string"}, "into": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}}""",
+                "properties": {"layer": {"type": "string"}, "raster": {"type": "string"}, "basemap": {"type": "string"}, "group": {"type": "string"}, "into": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}}""",
         )
         private val ORDER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layers"], "properties": {"layers": {"type": "array", "items": {"type": "string"}}}}""",

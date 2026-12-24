@@ -101,7 +101,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.edit.FormDraft
 import org.geocrew.core.edit.ValueRange
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
 import org.geocrew.core.project.Numbers
 
@@ -177,6 +179,10 @@ fun FeatureForm(
     fetchFile: (suspend (JsonObject) -> String?)? = null,
     // Whether its files may go to other apps: not an online project's (ADR 0018).
     handOut: Boolean = true,
+    // What was typed here before and not saved: it is in the form again. [onTyped] hears what is typed that is not saved
+    // yet, all of it each time; null while all is as it was.
+    typed: FormDraft.Typed? = null,
+    onTyped: ((FormDraft.Typed?) -> Unit)? = null,
 ) {
     val onlineText = stringResource(R.string.online_no_hand_out)
     // What is deleted: a point, or with [area] a line (false) or an area (true).
@@ -184,9 +190,12 @@ fun FeatureForm(
     val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
     val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
+    // As it opened: what the user has not touched is left without a word. Then what was typed before.
+    val opened = remember(texts) { texts.toMap().also { typed?.texts?.let { before -> texts.putAll(before.filterKeys { name -> fields.any { it.name == name } }) } } }
+    val before = remember(properties) { typed }
     val start = remember(coordinates) { coordinates?.let { degrees(it.first) to degrees(it.second) } }
-    var longitude by remember(coordinates) { mutableStateOf(start?.first.orEmpty()) }
-    var latitude by remember(coordinates) { mutableStateOf(start?.second.orEmpty()) }
+    var longitude by remember(coordinates) { mutableStateOf(before?.longitude ?: start?.first.orEmpty()) }
+    var latitude by remember(coordinates) { mutableStateOf(before?.latitude ?: start?.second.orEmpty()) }
     val problems = fields.associate { it.name to valueProblem(it, texts[it.name].orEmpty()) }
     // X and Y in the layer's projected CRS, entered there when chosen; X is the northing, as surveyors write it.
     // X/Y comes up once the converted values are there; until then, and when conversion fails, longitude and latitude.
@@ -200,9 +209,10 @@ fun FeatureForm(
         val xy = crs.convert(DEGREES_CRS, crs.srs, coordinates.first, coordinates.second) ?: return@LaunchedEffect
         val shown = metres(xy.first) to metres(xy.second)
         startXY = shown
-        easting = shown.first
-        northing = shown.second
-        byXY = true
+        easting = before?.easting ?: shown.first
+        northing = before?.northing ?: shown.second
+        // Typed as longitude and latitude before, that is what shows again.
+        byXY = before?.longitude == null && before?.latitude == null
     }
     val xyReady = crs != null && startXY != null
     val eastingProblem = if (byXY) numberProblem(easting) else null
@@ -216,7 +226,7 @@ fun FeatureForm(
     var picking by remember { mutableStateOf<FormField?>(null) }
     var locating by remember { mutableStateOf(false) }
     var accuracy by remember { mutableStateOf<Float?>(null) }
-    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let(::addAll) } }
+    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let { addAll(before?.files ?: it) } } }
     var adding by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<JsonObject?>(null) }
     // A photo shown by its thumbnail, its original not here: why.
@@ -328,8 +338,17 @@ fun FeatureForm(
         onSave(JsonObject(values.associate { it.name to fieldValue(it.type, texts[it.name].orEmpty()) }), position, attached)
     }
 
+    val now = FormNow(texts.toMap(), longitude, latitude, easting, northing, byXY, attachments?.let { files.toList() })
+    val unsaved = unsavedIn(now, FormNow(opened, start?.first.orEmpty(), start?.second.orEmpty(), startXY?.first.orEmpty(), startXY?.second.orEmpty(), byXY, attachments))
+    val homeless = remember(before, fields) { before?.homeless(fields.map { it.name }).orEmpty() }
+    LaunchedEffect(unsaved, homeless) { onTyped?.invoke(if (homeless.isEmpty()) unsaved else (unsaved ?: FormDraft.Typed()).let { it.copy(texts = homeless + it.texts) }) }
+    var leaving by remember { mutableStateOf(false) }
+    fun leave() {
+        if (unsaved == null && homeless.isEmpty()) onDismiss() else leaving = true
+    }
+
     // Edge to edge like the app's screens: the map does not show above the form.
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = ::leave, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // The form's own window gets status bar icons that show on its surface, whatever the map set.
         val view = LocalView.current
         val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -341,8 +360,9 @@ fun FeatureForm(
             topBar = {
                 TopAppBar(
                     title = { Text(title) },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
+                    navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
+                        HelpButton(Help.FORM)
                         FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }
@@ -356,6 +376,7 @@ fun FeatureForm(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    HomelessTexts(homeless)
                     if (start != null) {
                         // The header and "my position" on one line, the button's text ending where the fields end.
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -635,6 +656,15 @@ fun FeatureForm(
             texts[field.name] = it
             picking = null
         }
+    }
+    if (leaving) {
+        LeaveFormDialog(
+            onLeave = {
+                leaving = false
+                onDismiss()
+            },
+            onDismiss = { leaving = false },
+        )
     }
     if (confirmDelete && onDelete != null) {
         AppDialog(

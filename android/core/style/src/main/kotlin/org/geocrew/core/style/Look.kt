@@ -41,8 +41,8 @@ data class Look(
 ) {
     /** This look's members, put with its class's in a style. */
     internal fun put(into: JsonObjectBuilder) {
-        size?.let { into.put("size", it.toDouble()) }
-        width?.let { into.put("width", it.toDouble()) }
+        size?.let { into.put("size", it.exact()) }
+        width?.let { into.put("width", it.exact()) }
         shape?.let { into.put("shape", it.key) }
         line?.let { into.put("line", it.key) }
         stroke?.let { into.put("stroke", colorHex(it)) }
@@ -68,11 +68,14 @@ data class Look(
             return Look(
                 number("size", SIZES), number("width", WIDTHS),
                 PointShape.entries.firstOrNull { it.key == text("shape") }, LineKind.of(text("line")), text("stroke")?.let(::colorOf),
-                text("pattern")?.takeIf { it.isNotBlank() }, text("mark")?.takeIf { it == NONE || LineMark.of(it) != null }, (o?.get("mark_left") as? JsonPrimitive)?.booleanOrNull,
+                patternOf(text("pattern")), text("mark")?.takeIf { it == NONE || LineMark.of(it) != null }, (o?.get("mark_left") as? JsonPrimitive)?.booleanOrNull,
             )
         }
     }
 }
+
+// As it is read: 7.3 rather than 7.300000190734863.
+internal fun Float.exact(): Double = toString().toDouble()
 
 /** What one feature is drawn in, its class, range or rule and its layer put together. [stroke] is null for the usual one: white round a point, the area's own colour round an area. */
 data class Drawn(
@@ -83,3 +86,12 @@ data class Drawn(
     val mark: LineMark? = null,
     val markLeft: Boolean = false,
 )
+
+/**
+ * The pattern an area is filled with, as a style names it: the id of one of
+ * the rocks' (core:geology's RockPatterns), or of one a newer version has. Whoever
+ * draws leaves out one it does not know. Null for none, or for what is no id.
+ */
+fun patternOf(text: String?): String? = text?.takeIf(PATTERN::matches)
+
+private val PATTERN = Regex("[a-z][a-z0-9-]{0,39}")

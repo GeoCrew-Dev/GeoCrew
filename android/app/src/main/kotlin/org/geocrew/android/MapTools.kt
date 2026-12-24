@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.SquareFoot
@@ -75,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import org.geocrew.core.files.manual.Help
 
 /**
  * A tool of the map: in the menu, under its [group] (a menu group's name;
@@ -107,6 +109,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     TRACK("track", R.string.menu_location, R.string.tool_track, Icons.Rounded.Route),
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
+    RECEIVER("receiver", R.string.menu_location, R.string.rtk_title, Icons.Rounded.Sensors),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
     STEREONET("stereonet", R.string.menu_analysis, R.string.geo_stereonet, Icons.Rounded.TrackChanges),
     ROSE("rose", R.string.menu_analysis, R.string.geo_rose, Icons.Rounded.DataUsage),
@@ -166,6 +169,7 @@ fun ToolbarEditor(tools: List<MapTool>, onChange: (List<MapTool>) -> Unit, onDis
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         TextButton(onClick = { onChange(MapTool.DEFAULT) }, enabled = tools != MapTool.DEFAULT) { Text(stringResource(R.string.toolbar_default)) }
+                        HelpButton(Help.TOOLBAR)
                     },
                 )
             },

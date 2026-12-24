@@ -12,8 +12,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
@@ -319,7 +317,7 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
 class TrackService : Service() {
     private val tracks get() = (application as GeoCrewApplication).graph.tracks
     private val executor = Executors.newSingleThreadExecutor()
-    private var listener: LocationListener? = null
+    private var listener: (() -> Unit)? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     // When the notification's length last changed, and how many points it was made of: on the listener's thread only.
@@ -336,24 +334,22 @@ class TrackService : Service() {
             startForeground(NOTIFICATION_ID, notification(track), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         }.isSuccess
         getSystemService(NotificationManager::class.java)?.cancel(INTERRUPTED_ID)
-        val manager = getSystemService(LocationManager::class.java)
-        if (!shown || track?.recording != true || manager == null) {
+        if (!shown || track?.recording != true) {
             tracks.stopped()
             stopSelf()
             return START_NOT_STICKY
         }
         if (listener == null) {
-            val l = LocationListener { fix ->
+            val ending = listenToPositions(this, interval(), executor) { fix ->
                 tracks.record(fix)
                 update()
             }
-            val asked = runCatching { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, interval(), 0f, executor, l) }.isSuccess
-            if (!asked) {
+            if (ending == null) {
                 tracks.stopped()
                 stopSelf()
                 return START_NOT_STICKY
             }
-            listener = l
+            listener = ending
             // Held while the track records, and let go when the service ends; the limit is only there if that never comes.
             wakeLock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GeoCrew:track")?.apply { acquire(WAKE_LIMIT_MS) }
         }
@@ -379,7 +375,7 @@ class TrackService : Service() {
 
     // Stopped by the recorder, which has paused or ended the track already; or by the system, while it records.
     override fun onDestroy() {
-        listener?.let { l -> getSystemService(LocationManager::class.java)?.removeUpdates(l) }
+        listener?.invoke()
         listener = null
         executor.shutdown()
         wakeLock?.takeIf { it.isHeld }?.release()

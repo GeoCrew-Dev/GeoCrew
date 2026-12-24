@@ -152,4 +152,30 @@ class PlannerTest {
         assertEquals(Planner.MAX_ROUNDS, fake.bodies.size, "no fourth request")
         assertTrue("Give the ids" in fake.bodies[1]["messages"].toString(), "an empty ask is told what to give")
     }
+
+    private val withSums = specs + org.geocrew.core.ai.tools.ToolActions().actions.map { it.spec }
+
+    @Test
+    fun aSumIsWorkedOutAtOnceAndTheModelGoesOnWithIt() {
+        val replies = Replies(
+            call("tool__calculate", """{"sum": "120 * sin(35)"}""", "s1"),
+            call("layer__create", """{"name": "68.8"}""", "c1"),
+        )
+        val asked = mutableListOf<Pair<String, JsonObject>>()
+        val planner = Planner(ModelClient(config, replies), look = { a, p -> asked += a to p; """{"result":"68.8291723621"}""" })
+        val plan = planner.plan("……", withSums, "")
+        assertEquals(listOf("layer.create"), (plan as Plan.Do).steps.map { it.action }, "the sum is no step for the user to agree to")
+        assertEquals(listOf("tool.calculate"), asked.map { it.first })
+        val back = replies.bodies[1]["messages"]!!.jsonArray.last().jsonObject
+        assertEquals("tool" to "s1", back["role"]!!.jsonPrimitive.content to back["tool_call_id"]!!.jsonPrimitive.content)
+        assertTrue("68.8291723621" in back["content"]!!.jsonPrimitive.content)
+        assertEquals(200 to 10, planner.usage)
+    }
+
+    @Test
+    fun sumsWithoutEndGiveUp() {
+        val replies = Replies(call("tool__date", "{}"))
+        assertEquals(Plan.Unclear(Planner.DESCRIBE), Planner(ModelClient(config, replies), look = { _, _ -> "{}" }).plan("几号", withSums, ""))
+        assertEquals(Planner.MAX_ROUNDS + Planner.MAX_LOOKS, replies.bodies.size)
+    }
 }

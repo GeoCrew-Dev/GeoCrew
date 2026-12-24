@@ -83,6 +83,23 @@ class CalculateActionsTest : AnalysisBench("calculate") {
         assertEquals(after, column("整数"))
     }
 
+    /** Worked out again, nothing comes out new: no edit, so no newer one than a teammate's; and only the rows that differ change. */
+    @Test
+    fun whatIsThereAlreadyIsNoEdit() {
+        project()
+        ok(run(Editing.START, """{"layer": "样"}"""))
+        val again = """{"layer": "样", "field": "整数", "expression": "深度"}"""
+        assertEquals("6", json(done(run(CalculateActions.CALCULATE, again)), "set"))
+        val edited = done(run(CalculateActions.CALCULATE, again))
+        assertEquals(listOf("0", """{"same":6,"empty":1}"""), listOf(json(edited, "set"), json(edited, "left")))
+        ok(run(Editing.SAVE, """{"layer": "样"}"""))
+        assertEquals("""{"same":6,"empty":1}""", json(done(run(CalculateActions.CALCULATE, again.dropLast(1) + """, "clear": true}""")), "left"))
+        assertTrue(workspace.editing.unsaved("样")?.touched.orEmpty().isEmpty(), "nothing waits for a save")
+        ok(run(Editing.VALUES, """{"layer": "样", "fid": 2, "values": {"深度": 21}}"""))
+        assertEquals("1", json(done(run(CalculateActions.CALCULATE, again)), "set"))
+        assertEquals("21", column("整数")["S1"])
+    }
+
     /** Only what the filter shows, or only those picked; one it cannot be worked out for keeps its value unless clear. */
     @Test
     fun onlyThoseAskedForChange() {

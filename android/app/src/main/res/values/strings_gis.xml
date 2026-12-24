@@ -99,8 +99,8 @@
     <string name="calculate_change">%1$s → %2$s</string>
     <string name="calculate_refused">%1$s: %2$s</string>
     <plurals name="calculate_sum">
-        <item quantity="one">%1$d in all, a result for %2$d</item>
-        <item quantity="other">%1$d in all, a result for %2$d</item>
+        <item quantity="one">%1$d in all, a new value for %2$d</item>
+        <item quantity="other">%1$d in all, a new value for %2$d</item>
     </plurals>
     <plurals name="calculate_left">
         <item quantity="one">%1$d not changed: %2$s</item>
@@ -117,6 +117,7 @@
     </plurals>
     <string name="calculate_unsaved">Not saved yet: go back to the map and tap Save to write it to the file. If it came out wrong, Undo takes all of it back in one step.</string>
     <string name="calculate_bad">The expression can\'t be used: check the field names, put text in single quotes, and join two texts with ||</string>
+    <string name="calculate_same">it has that value already</string>
     <string name="calculate_not_yours">a teammate\'s, and the team lets you change only your own</string>
     <string name="calculate_empty">it comes to nothing, most likely as a field it uses is empty</string>
     <string name="calculate_not_number">it comes to text, and this field takes only numbers</string>
@@ -133,6 +134,7 @@
     <string name="line_dash_dot">Dash-dot</string>
     <string name="style_stroke">Outline colour</string>
     <string name="color_usual">Usual</string>
+    <string name="color_as_layer">As the layer</string>
     <string name="color_none">None</string>
     <string name="color_own">Pick one</string>
     <string name="look_of">Size and look of “%1$s”</string>
@@ -146,4 +148,114 @@
     <string name="style_label_halo">Colour round the letters</string>
     <string name="style_label_right">Moved right by %1$d</string>
     <string name="style_label_down">Moved down by %1$d</string>
+    <!-- A style on other layers, and in a file. -->
+    <string name="style_use">Copy or save style</string>
+    <string name="style_use_title">Style of “%1$s”</string>
+    <string name="style_use_copy">Copy to other layers</string>
+    <string name="style_use_save">Save to a file</string>
+    <string name="style_use_file">Take from a file</string>
+    <string name="style_copy_to">Copy it to which layers? The styles they have now are replaced; this cannot be undone.</string>
+    <string name="style_copy_none">This project has no other layer. Save the style to a file to use it in another project.</string>
+    <string name="style_copy_do">Copy</string>
+    <string name="style_save_hint">Saves a small file. In another project, or on a teammate\'s phone, choose “Take from a file” to use it. It holds the style only, no features.</string>
+    <string name="style_save_do">Save</string>
+    <string name="style_file_none">No style is saved in the export folder yet. To use one someone sent you, choose it below.</string>
+    <string name="style_file_which">Use which one? This layer\'s style is replaced; this cannot be undone.</string>
+    <string name="style_file_of">Saved from layer “%1$s”</string>
+    <string name="style_file_other">Choose another file on this phone</string>
+    <string name="style_file_do">Use it</string>
+    <plurals name="style_copied">
+        <item quantity="one">%1$d layer has the new style.</item>
+        <item quantity="other">%1$d layers have the new style.</item>
+    </plurals>
+    <string name="style_lost_field">“%1$s” has no field “%2$s” to colour by, so all of it is one colour.</string>
+    <string name="style_lost_numbers">Field “%2$s” of “%1$s” holds no numbers to range over, so all of it is one colour.</string>
+    <string name="style_lost_values">No value of “%2$s” in “%1$s” is one the style has a colour for, so all of it is drawn as “Other”.</string>
+    <plurals name="style_lost_rules">
+        <item quantity="one">%2$d rule was left out: “%1$s” cannot use it, most likely for want of a field.</item>
+        <item quantity="other">%2$d rules were left out: “%1$s” cannot use them, most likely for want of a field.</item>
+    </plurals>
+    <string name="style_lost_label">“%1$s” has no field “%2$s” to label by: the name field is used instead, if there is one.</string>
+    <string name="style_lost_words">“%1$s” cannot use the labels\' expression, most likely for want of a field: the name field is used instead, if there is one.</string>
+    <string name="style_not_style">There is no style in this file. Choose a .json file made with “Save to a file”.</string>
+    <string name="style_newer">A newer version of GeoCrew saved this style. Update the app, then try again.</string>
+    <string name="style_no_file">This file is gone. Choose another.</string>
+    <string name="style_unread">This file could not be read. Save it to the phone, then choose it again.</string>
+    <string name="ai_action_style_copy">Copy the style to other layers</string>
+    <string name="ai_action_style_save">Save the style to a file</string>
+    <string name="ai_action_style_use">Use a style from a file</string>
+    <string name="basemap_row">Basemap</string>
+    <string name="place_title">“%1$s” does not say its coordinate system</string>
+    <string name="place_layers">Layers: %1$s</string>
+    <string name="place_at">It lies at %1$s</string>
+    <string name="place_away">About %1$s from what this project already has</string>
+    <string name="place_nowhere">With this system it is nowhere on the earth. Try another.</string>
+    <string name="place_empty">Nothing in it has coordinates, so any will do.</string>
+    <string name="place_degrees">The file has longitudes and latitudes.</string>
+    <string name="place_zoned">The easting is %1$s. The %2$d in front is the number of a %3$d-degree zone, with central meridian %4$d°E.</string>
+    <string name="place_unzoned">The easting is %1$s, with no zone number in front, so the central meridian cannot be told.</string>
+    <string name="place_mercator">The coordinates look like those of online maps (Web Mercator).</string>
+    <string name="place_unknown">The coordinates are %1$s, %2$s, like none of the usual systems. They may be a local grid. Find out which one, then tap “Choose another system”.</string>
+    <string name="place_swapped">The file has northings (latitudes) first: swap them</string>
+    <string name="place_meridian">Central meridian</string>
+    <string name="place_all_meridians">More</string>
+    <string name="place_datum">Which datum</string>
+    <string name="place_datum_hint">The numbers do not tell which: see what is written under the map’s frame, or ask who gave you the file. The wrong one is off by some tens of metres to over a hundred.</string>
+    <string name="place_china_2000">CGCS2000</string>
+    <string name="place_xian_80">Xian 1980</string>
+    <string name="place_beijing_54">Beijing 1954</string>
+    <string name="place_wgs_84">WGS 84</string>
+    <string name="place_utm">WGS 84 (UTM)</string>
+    <string name="place_web">Web Mercator</string>
+    <string name="place_other">Choose another system</string>
+    <string name="place_next">Next</string>
+    <string name="place_map">Small map: red is the file’s, the blue dot is what the project already has</string>
+    <string name="place_closer">Zoom in</string>
+    <string name="place_farther">Zoom out</string>
+    <string name="import_place_later">Does not say its coordinate system: you choose next</string>
+    <string name="ai_action_layer_look">Tell which coordinate system a file may be in</string>
+    <plurals name="import_beijing_torn">
+        <item quantity="one">%1$d layer on Beijing 1954 is partly in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, and partly outside. Only these have parameters to convert by, so at their edge the two sides are 45 to 75 m apart, and a line across it bends. To bring them together, use Change coordinate system under Analysis with the place’s seven parameters</item>
+        <item quantity="other">%1$d layers on Beijing 1954 are partly in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, and partly outside. Only these have parameters to convert by, so at their edge the two sides are 45 to 75 m apart, and a line across it bends. To bring them together, use Change coordinate system under Analysis with the place’s seven parameters</item>
+    </plurals>
+    <plurals name="import_beijing_metres">
+        <item quantity="one">Layers on Beijing 1954 are where it has parameters to convert by, within %1$d metre of the imagery</item>
+        <item quantity="other">Layers on Beijing 1954 are where it has parameters to convert by, within %1$d metres of the imagery</item>
+    </plurals>
+    <string name="crs_beijing_datum">Converts well only in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf and the Yellow Sea; elsewhere it may be tens of metres off</string>
+    <string name="tool_torn">Part of the layer is in the Ordos basin, the Tarim, the Pearl River mouth, the Beibu Gulf or the Yellow Sea, where Beijing 1954 has parameters to convert by, and part outside, where it has none: at the edge the two are 45 to 75 m apart, and a line across it bends. To bring them together, give the place’s seven parameters under “What it is really in” and convert again.</string>
+    <string name="form_leave_title">Close without saving?</string>
+    <string name="form_leave">What you just wrote, the photos you added and the coordinates you changed are not kept.</string>
+    <string name="form_leave_do">Close, don’t save</string>
+    <string name="half_title">Something was not saved</string>
+    <string name="half_point">%2$s: a point placed in “%1$s”, its form not saved.</string>
+    <string name="half_feature">%2$s: changes to a feature in “%1$s”, not saved.</string>
+    <string name="half_drawing_line">%2$s: a line in “%1$s”, half drawn.</string>
+    <string name="half_drawing_area">%2$s: an area in “%1$s”, half drawn.</string>
+    <string name="half_line">%2$s: a line drawn in “%1$s”, its form not saved.</string>
+    <string name="half_area">%2$s: an area drawn in “%1$s”, its form not saved.</string>
+    <string name="half_go_on">Go on with it</string>
+    <string name="half_drop">Discard it</string>
+    <string name="half_layer_gone">That layer is not there any more. Put it into another layer, or copy what you wrote.</string>
+    <string name="half_feature_gone">That feature is not there any more; a teammate may have deleted it. You can copy what you wrote.</string>
+    <string name="half_copy">Copy what I wrote</string>
+    <string name="half_other_layer">Put into another layer</string>
+    <string name="half_pick_layer">Into which layer</string>
+    <string name="half_homeless">These fields were renamed or deleted, so what you wrote in them has no place. Copy it into another field if you want it:</string>
+    <!-- Tables without shapes -->
+    <string name="layer_kind_table">Table (no shapes)</string>
+    <plurals name="rows_count">
+        <item quantity="one">%1$d row</item>
+        <item quantity="other">%1$d rows</item>
+    </plurals>
+    <plurals name="import_rows">
+        <item quantity="one">%1$d row in all. Tap its name on the layers page to see it.</item>
+        <item quantity="other">%1$d rows in all. Tap its name on the layers page to see them.</item>
+    </plurals>
+    <string name="ai_action_layer_tables">Look at the tables in a file</string>
+    <string name="table_add_row">Add a row</string>
+    <string name="table_none">No table was found in this file. It needs a row of column names and at least one row of values under it.</string>
+    <string name="table_too_big">This table is too big for a phone: %1$d rows at most. Split it on a computer first.</string>
+    <string name="table_old_excel">This is an older Excel file (.xls), which can\'t be read. Save it as .xlsx in Excel or WPS.</string>
+    <string name="table_locked">This Excel file has a password. Save a copy without one first.</string>
 </resources>

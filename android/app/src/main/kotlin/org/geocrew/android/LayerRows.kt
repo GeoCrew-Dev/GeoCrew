@@ -55,10 +55,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +75,7 @@ import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LineKind
 import org.geocrew.core.style.PointShape
+import org.geocrew.storage.NO_SHAPES
 
 /**
  * One operation in a row's ⋮ menu (ADR 0017): its name and icon, whether it
@@ -128,7 +131,7 @@ fun LayerRow(
     title: String,
     detail: String?,
     visible: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     swatch: @Composable () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -167,7 +170,7 @@ fun LayerRow(
                 )
             }
         }
-        VisibilityButton(visible, onToggle)
+        if (onToggle != null) VisibilityButton(visible, onToggle)
         if (more != null) more() else Spacer(Modifier.width(48.dp))
     }
 }
@@ -203,24 +206,43 @@ fun LegendSwatch(geometry: String?, colors: List<Color>, visible: Boolean, look:
     }
     Box(Modifier.size(24.dp).alpha(if (visible) 1f else 0.38f), contentAlignment = Alignment.Center) {
         when (LayerKind.of(geometry)) {
-            LayerKind.LINE -> if (look?.mark != null) MarkPiece(look, Modifier.size(width = 24.dp, height = 18.dp)) else if (look == null || look.line == LineKind.SOLID) {
+            LayerKind.LINE -> if (look?.mark != null) MarkPiece(look, Modifier.size(width = 24.dp, height = 18.dp)) else if (look == null) {
                 Box(Modifier.size(width = 20.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(brush))
             } else {
-                Canvas(Modifier.size(width = 22.dp, height = 3.dp)) {
-                    drawLine(brush, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = dashes(look.line, size.height))
+                Canvas(Modifier.size(width = 22.dp, height = look.width.coerceIn(1f, SWATCH_LINE).dp)) {
+                    // Broken as a thin line is, or a wide one's strokes would not fit in it.
+                    val dashes = dashes(look.line, minOf(size.height, 3.dp.toPx()))
+                    drawLine(brush, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, pathEffect = dashes)
                 }
             }
             // A pattern is drawn in the colour of the edge, over a paler area, as on the map.
             LayerKind.POLYGON -> if (look?.pattern != null) Canvas(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).border(1.5.dp, look.stroke?.ui ?: look.color.ui, RoundedCornerShape(4.dp))) {
                 drawRect(brush, alpha = 0.3f)
                 fillPattern(look, scale = 0.7f)
-            } else Box(
-                Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, look?.stroke?.ui ?: Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)),
-            )
-            else -> PointSymbol(look?.shape ?: PointShape.CIRCLE, brush, look?.stroke?.ui ?: Color.White)
+            } else if (look == null || look.line == LineKind.SOLID) {
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(brush).border(1.5.dp, look?.stroke?.ui ?: Color.White.copy(alpha = 0.8f), RoundedCornerShape(4.dp)))
+            } else {
+                // Its edge broken, in the colour the map gives it: the area's own unless it has another.
+                Canvas(Modifier.size(20.dp)) {
+                    val wide = 1.5.dp.toPx()
+                    drawRect(brush, alpha = 0.4f)
+                    drawRect(look.stroke?.let { SolidColor(it.ui) } ?: brush, Offset(wide / 2, wide / 2), Size(size.width - wide, size.height - wide), style = Stroke(wide, pathEffect = dashes(look.line, wide)))
+                }
+            }
+            else -> if (look == null) {
+                PointSymbol(PointShape.CIRCLE, brush)
+            } else {
+                // As big as on the map, up to what a row has room for.
+                val radius = look.size.coerceIn(2f, SWATCH_POINT).dp
+                Canvas(Modifier.size(radius * 2)) { drawPoint(look.shape, center, radius.toPx(), POINT_RIM.dp.toPx(), brush, look.stroke?.ui ?: Color.White) }
+            }
         }
     }
 }
+
+// The biggest point (its radius) and the widest line a legend's row shows, in dp: bigger ones are shown as these.
+private const val SWATCH_POINT = 11f
+private const val SWATCH_LINE = 12f
 
 /** How a line [width] pixels wide is broken when it is of [kind]; null for an unbroken one. */
 fun dashes(kind: LineKind, width: Float): PathEffect? =
@@ -371,6 +393,7 @@ fun LayerPropertiesDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val kind = when {
                     geometry == null -> "—"
+                    geometry == NO_SHAPES -> stringResource(R.string.layer_kind_table)
                     else -> LayerKind.of(geometry)?.let { stringResource(it.label) } ?: stringResource(R.string.layer_kind_mixed)
                 }
                 Property(stringResource(R.string.layer_property_kind), kind)

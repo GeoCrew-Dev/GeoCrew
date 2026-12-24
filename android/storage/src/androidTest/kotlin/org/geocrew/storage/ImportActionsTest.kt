@@ -678,6 +678,19 @@ class ImportActionsTest {
         assertEquals(text, plain.readText(), "the file itself is left as it is")
     }
 
+    /** A balloon's table comes in as lines to read, and the photos of points of one name still find their own. */
+    @Test
+    fun aKmlsPageOfADescriptionComesInAsText() {
+        fun shown(picture: String, rock: String) = """<description><![CDATA[<html><body><table><tr><td>岩性</td><td>$rock &amp; 页岩</td></tr></table><img src="$picture"/></body></html>]]></description>"""
+        val text = kml(point("露头", "114.1,30.1", shown("a.jpg", "灰岩")) + point("露头", "114.1,30.1", shown("b.jpg", "砂岩")) + point("图", "114.2,30.1", """<description>&lt;img src="c.jpg"/&gt;</description>""") + point("字", "114.3,30.1", "<description>品位 &lt;0.5\n第二行</description>"))
+        val file = kmz("网页.kmz", "doc.kml" to text, "a.jpg" to picture(android.graphics.Color.RED), "b.jpg" to picture(android.graphics.Color.BLUE), "c.jpg" to picture(android.graphics.Color.GREEN))
+        val done = run(ImportActions.IMPORT, """{"path": ${json(file)}}""")
+        assertEquals(3 to 0, number(done, "photos") to number(done, "photos_left_out"))
+        val features = (run(Workspace.FEATURES, """{"layer": "网页"}""") as Outcome.Done).output.jsonObject.getValue("features").jsonArray
+        val described = features.map { f -> f.jsonObject.getValue("properties").jsonObject.entries.single { it.key.equals("description", ignoreCase = true) }.value.jsonPrimitive.contentOrNull }
+        assertEquals(listOf("岩性：灰岩 & 页岩", "岩性：砂岩 & 页岩", null, "品位 <0.5\n第二行"), described)
+    }
+
     /** A column of a KML that is numbers all through is a field of numbers; a number that is a name stays as it is written. */
     @Test
     fun aKmlsColumnsOfNumbersComeInAsNumbers() {

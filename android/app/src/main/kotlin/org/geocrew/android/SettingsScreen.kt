@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
@@ -55,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.geocrew.core.files.manual.Help
 
 /** The app's settings: appearance, language, the map's key and where projects are. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +81,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     val settings = graph.settings
     var askKey by remember { mutableStateOf(false) }
     var relocating by remember { mutableStateOf(false) }
+    var reading by rememberSaveable { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     var askAi by remember { mutableStateOf(false) }
     var askCache by remember { mutableStateOf(false) }
     var clearingCache by remember { mutableStateOf(false) }
@@ -101,6 +107,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.SETTINGS) },
             )
         },
     ) { padding ->
@@ -282,6 +289,26 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
             item {
                 ListItem(
                     colors = clear,
+                    headlineContent = { Text(stringResource(R.string.manual)) },
+                    supportingContent = { Text(stringResource(R.string.manual_body)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) },
+                    modifier = Modifier.clickable { reading = true },
+                )
+            }
+            item {
+                val sample = graph.firstSteps.project
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.first_sample)) },
+                    supportingContent = { Text(sample?.let { stringResource(R.string.first_sample_there, it) } ?: stringResource(R.string.first_sample_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Checklist, null) },
+                    // One at a time: it is on the home screen already.
+                    modifier = if (sample == null) Modifier.clickable { sampling = true } else Modifier,
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
                     headlineContent = { Text(stringResource(R.string.about)) },
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
                     modifier = Modifier.clickable(onClick = onAbout),
@@ -291,6 +318,8 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     }
 
     if (relocating) RelocateDialog(graph) { relocating = false }
+    if (reading) ManualDialog { reading = false }
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false }
 
     if (askSnap) {
         AppDialog(
