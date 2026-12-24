@@ -210,7 +210,7 @@
     <string name="speech_aloud_nothing">不念</string>
     <string name="speech_aloud_result">只念结果</string>
     <string name="speech_aloud_all">全部念</string>
-    <string name="speech_goes_service">你说的话会录下来，发到 %1$s 换成字。不留在手机上。这个服务在境外时，数据会出境。</string>
+    <string name="speech_goes_service">你说的话会录下来，发到 %1$s 换成字，不留在手机上。说话记点时，图层的字段名和下拉选项也会一起发过去，帮它听对；记过的数据不发。这个服务在境外时，数据会出境。</string>
     <string name="speech_goes_phone">用手机自带的语音识别。它可能要联网，把你的声音发给手机厂商或做识别的公司，怎么用按它们的说明。</string>
     <string name="speech_stays">用手机自带的离线识别，声音不出手机。</string>
     <string name="speech_none">这部手机没有能用的语音识别。可以在「说话和朗读」里改用自己的模型服务。</string>
@@ -218,7 +218,7 @@
     <string name="speech_nothing">没听清，再说一次</string>
     <string name="speech_too_short">按得太短，按住再说</string>
     <string name="speech_offline">手机自带的识别要联网，现在连不上</string>
-    <string name="speech_no_language">离线识别不会这种语言，再说一次，改用联网的</string>
+    <string name="speech_no_language">离线识别不会这种语言。改用联网的，声音会发出去：再按住一次，同意了再说</string>
     <string name="speech_failed">手机的语音识别出错了，再试一次</string>
     <string name="speech_refused">这个服务不肯听写，看看地址、Key，和模型名是不是能转语音的</string>
     <string name="spoken_title">说话记点</string>
@@ -231,6 +231,7 @@
     <string name="spoken_failed">没记成。你说的是：</string>
     <string name="spoken_undone">去掉了 %1$s</string>
     <string name="spoken_nothing_to_undo">这次还没有记点</string>
+    <string name="spoken_change">没有记。要改刚才的点，先说“撤销”，再把整个点说一遍</string>
     <string name="spoken_unsure">%1$s没听清，写在描述里了</string>
     <string name="spoken_metres">误差 %1$d 米</string>
     <string name="spoken_undo">去掉 %1$s</string>

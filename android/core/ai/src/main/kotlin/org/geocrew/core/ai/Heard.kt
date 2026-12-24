@@ -231,17 +231,21 @@ class Heard(private val around: Around) {
             val said = m.groupValues[1]
             val n = said.toDoubleOrNull() ?: chinese(said) ?: english(said) ?: return null
             var left = rest.substring(m.value.length)
+            DEGREES.find(left)?.let { if (most(field) == null) return null else left = left.substring(it.value.length) }
+            return fits(field, takes, n)?.let { it to left }
+        }
+
+        /** [n] as a value of [field]; null for one it cannot have: a dip of 95 or a direction of 400 was heard, or said, wrong. */
+        internal fun fits(field: String, takes: Takes, n: Double): JsonPrimitive? {
             val most = most(field)
-            DEGREES.find(left)?.let { if (most == null) return null else left = left.substring(it.value.length) }
-            // A dip of 95 or a direction of 400 was heard, or said, wrong.
             if (most != null && (n < 0 || n > most)) return null
             val whole = n == floor(n) && n in -1e15..1e15
             if (takes == Takes.WHOLE && !whole) return null
-            return JsonPrimitive(if (whole) n.toLong() else n) to left
+            return if (whole) JsonPrimitive(n.toLong()) else JsonPrimitive(n)
         }
 
         // The most an angle can be, by what its field is called; null for a field that is none.
-        private fun most(field: String): Double? {
+        internal fun most(field: String): Double? {
             val f = field.lowercase(Locale.ROOT)
             return when {
                 listOf("倾向", "走向", "方位", "倾伏向", "direction", "strike", "azimuth", "bearing", "trend").any { it in f } -> 360.0

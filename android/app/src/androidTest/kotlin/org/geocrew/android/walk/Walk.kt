@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -50,6 +51,7 @@ import org.geocrew.android.GeoCrewApplication
 import org.geocrew.android.LayerKind
 import org.geocrew.android.MainActivity
 import org.geocrew.android.MapTool
+import org.geocrew.android.POINT_SOURCE
 import org.geocrew.android.R
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
@@ -65,6 +67,7 @@ import org.junit.runners.Parameterized
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.style.sources.GeoJsonSource
 
 /**
  * A walk through the app as a user takes it: from the page it opens on, by the words on the screen, with a picture
@@ -116,8 +119,10 @@ abstract class Walk {
         tap(name)
         see(R.string.map_menu)
         // Its features are read after the map is there, which then goes to them from all of China; an empty project's stays.
+        // Opened before, it is where it was at once, and still without them.
         val end = System.nanoTime() + MAP_PATIENCE_MS * 1_000_000
-        while (onMap { _, map -> map.cameraPosition.zoom } < 5 && System.nanoTime() < end) {
+        fun there(map: MapLibreMap) = map.cameraPosition.zoom >= 5 && map.style?.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.querySourceFeatures(null)?.isNotEmpty() == true
+        while (!onMap { _, map -> there(map) } && System.nanoTime() < end) {
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(50)
         }
@@ -183,6 +188,14 @@ abstract class Walk {
     /** Holds a finger on what says [text]. */
     fun hold(text: String, beside: String? = null, nth: Int? = null) {
         reach(text, beside, nth).performTouchInput { longClick() }
+        settle()
+    }
+
+    /** Presses what says [text] as a screen reader does, which knows no finger: no hold, no place. */
+    fun press(@StringRes id: Int) {
+        val text = words(id)
+        steps += "press $text"
+        reach(text, null, null).performSemanticsAction(SemanticsActions.OnClick)
         settle()
     }
 

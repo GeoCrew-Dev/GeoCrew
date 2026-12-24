@@ -6,7 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,7 @@ internal fun SpeechAsks(settings: SpeechSettings, ears: Ears, onDismiss: () -> U
         },
         confirmButton = {
             if (ears.able) TextButton(onClick = {
-                settings.agree()
+                settings.agree(ears.stays)
                 ask.launch(Manifest.permission.RECORD_AUDIO)
             }) { Text(stringResource(R.string.ai_agree)) }
             else TextButton(onClick = {
@@ -123,8 +124,11 @@ internal fun SpeechAsks(settings: SpeechSettings, ears: Ears, onDismiss: () -> U
     )
 }
 
-/** Holding a finger down talks, letting go ends it; a short tap begins too, and another ends it: for a screen reader, and for gloves that slip. */
-internal fun Modifier.talks(ears: Ears, label: String, begin: () -> Unit, end: () -> Unit): Modifier = this
+/**
+ * Holding a finger down talks, letting go ends it, wherever the finger has slipped to by then. A touch in passing, of a glove
+ * or in a pocket, is no talking ([short]). A screen reader, which cannot hold, begins with one press and ends with another.
+ */
+internal fun Modifier.talks(ears: Ears, label: String, begin: () -> Unit, end: () -> Unit, short: () -> Unit): Modifier = this
     .semantics {
         role = Role.Button
         contentDescription = label
@@ -134,20 +138,22 @@ internal fun Modifier.talks(ears: Ears, label: String, begin: () -> Unit, end: (
         }
     }
     .pointerInput(ears) {
-        detectTapGestures(onPress = {
-            if (ears.phase == Ears.Phase.LISTENING) {
-                tryAwaitRelease()
-                end()
-                return@detectTapGestures
-            }
-            val down = System.nanoTime()
-            begin()
-            tryAwaitRelease()
-            if (System.nanoTime() - down > SHORT_NS) end()
-        })
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            val begun = ears.phase == Ears.Phase.LISTENING
+            if (!begun) begin()
+            var up = down.uptimeMillis
+            do {
+                val e = awaitPointerEvent()
+                e.changes.forEach { it.consume() }
+                up = e.changes.maxOf { it.uptimeMillis }
+            } while (e.changes.any { it.pressed })
+            if (ears.phase == Ears.Phase.LISTENING) if (!begun && up - down.uptimeMillis < SHORT_MS) short() else end()
+        }
     }
 
-private const val SHORT_NS = 400_000_000L
+private const val SHORT_MS = 400L
 
 /** The button beside the assistant's field: what is said while it is held is put in the field, to be looked at and sent. */
 @Composable
@@ -173,12 +179,16 @@ internal fun MicButton(graph: AppGraph, onWords: (String) -> Unit) {
             Modifier.size(48.dp).talks(
                 ears, stringResource(if (on) R.string.speech_end else R.string.speech_hold),
                 begin = {
-                    if (!settings.ready || !ears.able) asks = true else {
+                    if (!settings.ready(ears.stays) || !ears.able) asks = true else {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         ears.begin(chinese)
                     }
                 },
-                end = { ears.end(chinese) },
+                end = ears::end,
+                short = {
+                    ears.cancel()
+                    why = R.string.speech_too_short
+                },
             ),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Mic, null) }
@@ -264,7 +274,7 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
     var adding by remember { mutableStateOf(false) }
     val words = SpokenWords(
         added = stringResource(R.string.spoken_added), noFix = stringResource(R.string.spoken_no_fix), failed = stringResource(R.string.spoken_failed), undone = stringResource(R.string.spoken_undone),
-        nothing = stringResource(R.string.spoken_nothing_to_undo), unsure = stringResource(R.string.spoken_unsure), metres = stringResource(R.string.spoken_metres), separator = stringResource(R.string.list_separator),
+        nothing = stringResource(R.string.spoken_nothing_to_undo), change = stringResource(R.string.spoken_change), unsure = stringResource(R.string.spoken_unsure), metres = stringResource(R.string.spoken_metres), separator = stringResource(R.string.list_separator),
     )
 
     fun say(text: String) {
@@ -340,6 +350,8 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
             Order.UNDO -> undo()
             Order.AGAIN -> say(told)
             Order.STOP -> onDismiss()
+            // Another point here with only what was wrong in the last would leave that one wrong too.
+            Order.CHANGE -> say(if (added.isEmpty()) words.nothing else words.change)
             null -> if (said != null) point(said) else {
                 view.performHapticFeedback(HapticFeedbackConstants.REJECT)
                 say(texts[why].orEmpty())
@@ -348,7 +360,7 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
     }
     fun begin() {
         if (layer == null || adding) return
-        if (!settings.ready || !ears.able) {
+        if (!settings.ready(ears.stays) || !ears.able) {
             asks = true
             return
         }
@@ -356,9 +368,17 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         // Where they stand as they begin to speak, not where they have walked to by the end.
         fix = scope.async { currentFix(context, freshMs = 3_000) }
-        ears.begin(chinese)
+        // To help a service hear them right: what the layer is made of, and nothing that was noted in it.
+        ears.begin(chinese, fields.flatMap { it.options.orEmpty() }.take(40) + fields.map { it.name })
     }
-    fun end() = ears.end(chinese, known.values.flatten().take(40) + fields.map { it.name })
+    fun short() {
+        ears.cancel()
+        fix?.cancel()
+        view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+        say(texts[R.string.speech_too_short].orEmpty())
+    }
+    // Whether it was a volume key that began.
+    var keyed by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val focus = remember { FocusRequester() }
@@ -367,7 +387,14 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
             Modifier.focusRequester(focus).focusable().onPreviewKeyEvent { e ->
                 if (e.key != Key.VolumeUp && e.key != Key.VolumeDown) return@onPreviewKeyEvent false
                 // Held, a key says that it is down again and again.
-                if (e.type == KeyEventType.KeyDown && ears.phase == Ears.Phase.READY) begin() else if (e.type == KeyEventType.KeyUp) end()
+                if (e.type == KeyEventType.KeyDown && ears.phase == Ears.Phase.READY && e.nativeKeyEvent.repeatCount == 0) {
+                    begin()
+                    keyed = ears.phase == Ears.Phase.LISTENING
+                } else if (e.type == KeyEventType.KeyUp) {
+                    val ms = e.nativeKeyEvent.run { eventTime - downTime }
+                    if (keyed && ears.phase == Ears.Phase.LISTENING && ms < SHORT_MS) short() else ears.end()
+                    keyed = false
+                }
                 true
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -398,7 +425,7 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
                 Box(
                     Modifier.fillMaxWidth().weight(1.4f).padding(bottom = 16.dp).clip(RoundedCornerShape(28.dp))
                         .background(if (on) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
-                        .talks(ears, label, ::begin, ::end),
+                        .talks(ears, label, ::begin, ears::end, ::short),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -422,7 +449,7 @@ internal fun SpokenPointsDialog(graph: AppGraph, layers: List<String>, first: St
 }
 
 /** What is read out of a point, in the user's language. */
-private class SpokenWords(val added: String, val noFix: String, val failed: String, val undone: String, val nothing: String, val unsure: String, val metres: String, val separator: String) {
+private class SpokenWords(val added: String, val noFix: String, val failed: String, val undone: String, val nothing: String, val change: String, val unsure: String, val metres: String, val separator: String) {
     fun of(name: String, read: Dictated, called: String?, notes: String?, accuracy: Float?): String = listOfNotNull(
         added.format(name).trim(),
         *read.values.filterKeys { it != called }.map { (k, v) -> if (k == notes || (v.isString && v.content.none(Char::isDigit))) v.content else "$k ${v.content}" }.toTypedArray(),

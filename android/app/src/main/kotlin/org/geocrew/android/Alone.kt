@@ -49,8 +49,13 @@ internal class Alone private constructor(val steps: List<Step>, val back: List<S
             val about = (graph.invoke(Workspace.CURRENT) as? Outcome.Done)?.output as? JsonObject ?: return null
             val heard = Heard(around(graph, about, chosen.takeIf { trust >= Trust.SMALL })).read(said) ?: return null
             if (!Heard.same(heard, steps)) return null
-            // As the app read them: a number is one, whatever the model wrote it as.
-            val own = heard.map { h -> steps.first { it.action == h.action }.copy(params = h.params) }
+            // As the app read them: a number is one, whatever the model wrote it as. And which feature it was, by what the user
+            // knows it by: another may be picked on the map before the answer comes.
+            val own = heard.map { h ->
+                val step = steps.first { it.action == h.action }
+                val which = if (h.action == Heard.VALUES) called(graph, h.params) else null
+                step.copy(params = h.params, name = which ?: step.name)
+            }
             val back = own.map { back(graph, about, it) ?: return null }
             return Alone(own, back.asReversed())
         }
@@ -86,7 +91,10 @@ internal class Alone private constructor(val steps: List<Step>, val back: List<S
             return when (step.action) {
                 Heard.DISPLAY -> {
                     val layer = (about["layers"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it["name"] == p["layer"] } ?: return null
-                    val was = (layer["visible"] as? JsonPrimitive)?.booleanOrNull ?: return null
+                    // In a group that is hidden it would not show, whatever its own switch says: that is not done and told as if it were.
+                    val group = (about["groups"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it["id"] == layer["group"] }
+                    if (group != null && (group["visible"] as? JsonPrimitive)?.booleanOrNull == false) return null
+                    val was = (layer["ownVisible"] as? JsonPrimitive)?.booleanOrNull ?: return null
                     step.copy(params = buildJsonObject { put("layer", p.getValue("layer")); put("visible", was) })
                 }
                 Heard.SHOW_ALL, Heard.GO_TO -> graph.mapActions.map?.at()?.let { (x, y, zoom) -> Step(Heard.GO_TO, buildJsonObject { put("longitude", x); put("latitude", y); put("zoom", zoom) }, step.name, step.risk) }
@@ -96,6 +104,13 @@ internal class Alone private constructor(val steps: List<Step>, val back: List<S
                 }
                 else -> null
             }
+        }
+
+        // "产状 D012", for the feature of [p]: its layer, and its name where it has one.
+        private suspend fun called(graph: AppGraph, p: JsonObject): String {
+            val values = values(graph, p).orEmpty()
+            val name = nameField(values.keys.toList())?.let { (values[it] as? JsonPrimitive)?.contentOrNull }?.takeIf { it.isNotBlank() }
+            return listOfNotNull((p["layer"] as? JsonPrimitive)?.contentOrNull, name ?: (p["fid"] as? JsonPrimitive)?.contentOrNull?.let { "#$it" }).joinToString(" ")
         }
 
         // The values the feature of [p] has now.
@@ -133,7 +148,7 @@ internal fun aloneText(step: Step, back: Step?): String {
         else -> {
             val was = back?.params?.get("values") as? JsonObject
             val empty = stringResource(R.string.ai_answer_no_value)
-            (step.params["values"] as? JsonObject).orEmpty().keys.map { k -> stringResource(R.string.ai_alone_value, k, words(was, k)?.takeIf { it.isNotEmpty() } ?: empty, words(step.params["values"] as JsonObject, k).orEmpty()) }.joinToString("\n")
+            (step.params["values"] as? JsonObject).orEmpty().keys.map { k -> stringResource(R.string.ai_alone_value, k, words(was, k)?.takeIf { it.isNotEmpty() } ?: empty, words(step.params["values"] as JsonObject, k).orEmpty()) }.let { listOf(step.name) + it }.joinToString("\n")
         }
     }
 }

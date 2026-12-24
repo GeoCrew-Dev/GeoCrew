@@ -19,6 +19,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.geocrew.core.ai.ModelError
@@ -56,13 +57,15 @@ class SpeechSettings(app: Application) {
     }
 
     // Whose service the sound goes to: said, and agreed to, before the first goes there.
-    private val to: String get() = service?.let { "service:" + it.baseUrl } ?: "phone"
+    private fun to(stays: Boolean): String = service?.let { "service:" + it.baseUrl } ?: if (stays) "phone-offline" else ONLINE
     var agreed by mutableStateOf(prefs.getStringSet(AGREED, null).orEmpty().toSet())
         private set
-    val ready: Boolean get() = to in agreed
 
-    fun agree() {
-        agreed = agreed + to
+    /** Whether it may begin: with the phone's own recogniser, that the sound [stays] on the phone was no yes to its going out. */
+    fun ready(stays: Boolean): Boolean = to(stays) in agreed || (service == null && ONLINE in agreed)
+
+    fun agree(stays: Boolean) {
+        agreed = agreed + to(stays)
         prefs.edit { putStringSet(AGREED, agreed) }
     }
 
@@ -70,6 +73,7 @@ class SpeechSettings(app: Application) {
         const val SERVICE = "service"
         const val ALOUD = "aloud"
         const val AGREED = "agreed"
+        const val ONLINE = "phone-online"
     }
 }
 
@@ -100,14 +104,21 @@ internal class Ears(private val context: Context, private val settings: SpeechSe
     private var offline = true
 
     /** Whether there is anything to listen with. */
-    val able: Boolean get() = settings.instead != null || settings.service != null || SpeechRecognizer.isRecognitionAvailable(context) || SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    val able: Boolean get() = settings.instead != null || settings.service != null || SpeechRecognizer.isRecognitionAvailable(context) || stays
 
     /** Whether what is said stays on the phone. */
     val stays: Boolean get() = settings.service == null && offline && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
-    fun begin(chinese: Boolean) {
+    // What a service is told with the sound.
+    private var inChinese = false
+    private var likely = emptyList<String>()
+
+    /** Listens, until [end]; [words] that are likely help a service with them, and go there with the sound. */
+    fun begin(chinese: Boolean, words: List<String> = emptyList()) {
         if (phase != Phase.READY) return
         round++
+        inChinese = chinese
+        likely = words
         sofar = ""
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return onWords(null, R.string.speech_no_mic)
         if (settings.instead != null) {
@@ -116,7 +127,14 @@ internal class Ears(private val context: Context, private val settings: SpeechSe
         }
         if (settings.service != null) {
             val r = VoiceRecorder(context, MOST_MS).also { recorder = it }
-            if (r.start()) phase = Phase.LISTENING else onWords(null, R.string.chat_mic_failed)
+            if (!r.start()) return onWords(null, R.string.chat_mic_failed)
+            phase = Phase.LISTENING
+            // At its longest the recorder stops by itself, and the page with it: nobody is to speak on to nothing.
+            val mine = round
+            scope.launch {
+                delay(MOST_MS)
+                if (mine == round) end()
+            }
             return
         }
         if (!able) return onWords(null, R.string.speech_none)
@@ -133,8 +151,8 @@ internal class Ears(private val context: Context, private val settings: SpeechSe
         phase = Phase.LISTENING
     }
 
-    /** The button is let go: what was said is read. [words] that are likely help a service with them. */
-    fun end(chinese: Boolean, words: List<String> = emptyList()) {
+    /** The button is let go: what was said is read. */
+    fun end() {
         if (phase != Phase.LISTENING) return
         phase = Phase.READING
         settings.instead?.let { return done(round, it(), null) }
@@ -147,10 +165,11 @@ internal class Ears(private val context: Context, private val settings: SpeechSe
         recorder = null
         if (taken == null) return done(round, null, R.string.speech_too_short)
         val mine = round
+        val (language, words) = (if (inChinese) "zh" else "en") to likely
         scope.launch {
             val (said, why) = withContext(Dispatchers.IO) {
                 try {
-                    Transcriber(service.baseUrl, service.key, service.model).words(taken.first.readBytes(), "speech.m4a", "audio/mp4", if (chinese) "zh" else "en", words) to null
+                    Transcriber(service.baseUrl, service.key, service.model).words(taken.first.readBytes(), "speech.m4a", "audio/mp4", language, words) to null
                 } catch (e: ModelError) {
                     null to if (e.status == 429) R.string.ai_too_often else if (e.status >= 500) R.string.ai_service_down else R.string.speech_refused
                 } catch (e: IOException) {

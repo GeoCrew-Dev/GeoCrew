@@ -218,7 +218,7 @@
     <string name="speech_aloud_nothing">Nothing</string>
     <string name="speech_aloud_result">The result only</string>
     <string name="speech_aloud_all">All of it</string>
-    <string name="speech_goes_service">What you say is recorded and sent to %1$s to be turned into words. The recording is not kept on the phone. If that service is abroad, the data leaves the country.</string>
+    <string name="speech_goes_service">What you say is recorded and sent to %1$s to be turned into words. The recording is not kept on the phone. When you note points by voice, the names of the layer\'s fields and the options of its lists go along, so that it hears them right; nothing you have noted does. If that service is abroad, the data leaves the country.</string>
     <string name="speech_goes_phone">This uses the phone\'s own speech recognition. It may need the internet, and send your voice to the phone\'s maker or the company behind it, on their terms.</string>
     <string name="speech_stays">This uses the phone\'s offline speech recognition. Your voice stays on the phone.</string>
     <string name="speech_none">This phone has no speech recognition that works. Under “Speaking and reading out” you can use your own model service.</string>
@@ -226,7 +226,7 @@
     <string name="speech_nothing">I did not catch that. Say it again</string>
     <string name="speech_too_short">Too short. Hold while you speak</string>
     <string name="speech_offline">The phone\'s speech recognition needs the internet, and cannot reach it now</string>
-    <string name="speech_no_language">The offline recognition does not know this language. Say it again, to use the online one</string>
+    <string name="speech_no_language">The offline recognition does not know this language. The online one sends your voice out: hold again, and agree first</string>
     <string name="speech_failed">The phone\'s speech recognition failed. Try again</string>
     <string name="speech_refused">The service would not write it down. Check the address, the key, and that the model turns speech into text</string>
     <string name="spoken_title">Note points by voice</string>
@@ -239,6 +239,7 @@
     <string name="spoken_failed">It could not be noted. You said:</string>
     <string name="spoken_undone">Took %1$s away</string>
     <string name="spoken_nothing_to_undo">No point has been noted yet</string>
+    <string name="spoken_change">Nothing was noted. To change the last point, say “undo”, then say the whole point again</string>
     <string name="spoken_unsure">%1$s was not clear, it is in the description</string>
     <string name="spoken_metres">Within %1$d metres</string>
     <string name="spoken_undo">Take %1$s away</string>

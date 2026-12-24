@@ -203,7 +203,7 @@ class AssistantWalk : Walk() {
         tap(R.string.map_ai)
         ask("倾角改成35", "set dip to 35")
         see(R.string.ai_alone_done)
-        see(words(R.string.ai_alone_value, dip, "15", "35"))
+        until("the point and its value before and after") { showsPart(sample.points + " ") && showsPart(words(R.string.ai_alone_value, dip, "15", "35")) }
         shot("a-value")
         tap(R.string.ai_alone_undo)
         see(R.string.ai_alone_undone)

@@ -12,7 +12,7 @@ On the map, tap **AI assistant** at the bottom right.
 
 The form of a point or line has **AI assistant** at the top right too. Opened from there, "this" and "it" mean that one.
 
-<!-- Screenshot: the AI assistant, with something said and a confirm card -->
+<!-- Screenshot assistant: the AI assistant, with something said and a confirm card -->
 
 ## Setting a model service (with your own key)
 
@@ -131,16 +131,16 @@ Say only one of these, and nothing else. Spaces before or after, a full stop at 
 
 ## Speaking and reading out
 
-**Speaking to the assistant**: hold the microphone to the right of the field and speak; let go, and your words are put in the field. Look at them, then tap **Ask**. A short tap works too: one to begin, another when you are done.
+**Speaking to the assistant**: hold the microphone to the right of the field and speak; let go, and your words are put in the field. Look at them, then tap **Ask**. A touch in passing does not count. With a screen reader you need not hold: double-tap to begin, and again when you are done.
 
 **Reading answers out**: **Settings** → **Speaking and reading out** → **Read answers out**: nothing; the result only (how many, what was done, what waits for your yes); or all of it. It uses the phone's own voice; when nothing is heard, add an English voice in the phone's settings.
 
 **Who writes down what you say** is on the same page:
 
 - **The phone**: where it recognises speech offline, your voice stays on the phone; otherwise it needs the internet, and your voice goes to the phone's maker or the company behind it. Some phones have none.
-- **Your own model service**: give its address, model and key. What you say is recorded, sent there, and deleted once it is words. The service has to turn speech into text (as OpenAI's `/audio/transcriptions` does); one that only chats will not do.
+- **Your own model service**: give its address, model and key. What you say is recorded, a minute at most, sent there, and deleted once it is words. When you note points by voice, the names of the layer's fields and the options of its lists go along, so that it hears them right; nothing you have noted does. The service has to turn speech into text (as OpenAI's `/audio/transcriptions` does); one that only chats will not do.
 
-The first time, you are told where your voice goes, and the microphone comes on only when you agree. It listens only while you hold.
+The first time, you are told where your voice goes, and the microphone comes on only when you agree. If what you agreed to was that your voice stays on the phone, you are asked again before it is ever sent out. It listens only while you hold (with a screen reader, between the two double taps).
 
 ### Note points by voice
 
@@ -150,9 +150,13 @@ In gloves, without looking at the screen, one point after another: **Menu** → 
 2. Stand at the point, hold the big area at the bottom of the screen and describe it: "limestone, dip direction 120, dip 35, many joints". **Holding a volume key does the same**, without looking.
 3. Let go. A point is noted, and what was understood is read to you: "Noted D013, limestone, Dip direction 120, Dip 35, many joints, within 4 metres". Its position is where you were when you pressed.
 
-- A number after a field's name goes into that field; a word the layer already has (or offers) is known without the field's name; everything else goes into the description, so nothing is lost.
-- What was not clear is said, for example "Dip was not clear, it is in the description". Put it right in the form later.
+- A number after a field's name goes into that field: "dip 35", "elevation 1235.5". A unit in the field's name need not be said: for "Thickness (m)", say "thickness".
+- "Attitude 120 35" gives the dip direction and the dip.
+- A word the layer already has (or offers), said by itself, is known without the field's name: "limestone, dip 35". With more around it nothing is guessed: "limestone with chert" goes into the description whole. To put it in the lithology, say "lithology limestone with chert".
+- Everything else goes into the description, so nothing is lost.
+- What was not clear is said, for example "Dip was not clear, it is in the description". Put it right in the form later. "35 to 40", or centimetres for a field in metres, is not guessed at either, and is said the same way.
 - Say "undo" to take the last one away, "repeat" to hear it again, "stop" to leave.
+- "Wrong, dip 45" changes nothing and notes nothing: say "undo", then say the whole point again.
 - With no position, nothing is noted, and you are told. This does not use the assistant or any model.
 - These points are like any others: back on the map, tap **Save** to write them into the project.
 
@@ -168,7 +172,7 @@ At first the assistant shows you everything before doing it. If tapping **Do it*
 
 - **Put it plainly**: "hide springs", "turn on faults", "set dip to 35", "dip direction 120, dip 35", "set lithology to limestone". GeoCrew reads the words by itself too, and goes ahead only when it makes exactly the same of them as the assistant. When anything differs, or there is a "don't", an "if", an "always" or an "about" in it, you are asked as before.
 - A word given to a field has to be one the layer already has there, one of its options, or a number like D012. A new word is shown to you first, unless you say it in quotes.
-- It then says **Done, without asking you first**, and what changed, such as "Dip: 15 → 35". **Undo** puts it back. If you have changed it again yourself since, it is not undone, and you are told.
+- It then says **Done, without asking you first**, which point, and what changed, such as "Attitudes D012" and "Dip: 15 → 35". **Undo** puts it back. If you have changed it again yourself since, it is not undone, and you are told.
 - **Deleting, saving, syncing, exporting, sending and making anything new are always asked about.**
 - If you have a rule such as "ask me before changing data", that counts: everything is asked about.
 

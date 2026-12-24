@@ -1,5 +1,6 @@
 package org.geocrew.android.walk.ai
 
+import android.speech.SpeechRecognizer
 import org.geocrew.android.Aloud
 import org.geocrew.android.R
 import org.geocrew.android.walk.Phone
@@ -20,6 +21,9 @@ class SpeakingWalk : Walk() {
     private fun says(chinese: String, english: String) {
         graph.speech.instead = { if (look.chinese) chinese else english }
     }
+
+    // With words given in place of a microphone, whether they stay on the phone goes by the phone's own recogniser.
+    private fun agreed(): Boolean = graph.speech.ready(stays = SpeechRecognizer.isOnDeviceRecognitionAvailable(Phone.context))
 
     @Test
     fun pointsOneAfterAnother() {
@@ -44,33 +48,37 @@ class SpeakingWalk : Walk() {
         see(R.string.spoken_how)
         shot("how")
         // The first time, where the sound goes is said; the emulator has the permission. What was agreed to in one look is in the next.
-        if (!graph.speech.ready) {
-            tap(R.string.spoken_hold)
+        if (!agreed()) {
+            press(R.string.spoken_hold)
             see(R.string.ai_agree)
             shot("where-it-goes")
             tap(R.string.ai_agree)
             gone(R.string.ai_agree)
         }
-        // A tap begins, and another ends: as with a screen reader.
-        tap(R.string.spoken_hold)
+        // A touch in passing is not a point.
+        tap(R.string.spoken_hold, once = true)
+        see(R.string.speech_too_short)
+        see(R.string.spoken_hold)
+        // One press begins, and another ends: as with a screen reader.
+        press(R.string.spoken_hold)
         see(R.string.speech_end)
         shot("listening")
-        tap(R.string.speech_end)
+        press(R.string.speech_end)
         until("the point to be read back", 45) { showsPart("120") && showsPart("35") && showsPart(if (look.chinese) "节理发育" else "many joints") }
         shot("read-back")
         says("撤销", "undo")
-        tap(R.string.spoken_hold)
-        tap(R.string.speech_end)
+        hold(words(R.string.spoken_hold))
         until("it to be taken away") { showsPart(words(R.string.spoken_undone, "D025")) }
         shot("taken-away")
         says("倾向东南，倾角40", "dip direction southeast, dip 40")
-        tap(R.string.spoken_hold)
-        tap(R.string.speech_end)
+        hold(words(R.string.spoken_hold))
         until("what was not clear to be said", 45) { showsPart("40") }
         shot("not-clear")
+        says("不对，倾角45", "wrong, dip 45")
+        hold(words(R.string.spoken_hold))
+        until("to be told how it is changed") { showsPart(words(R.string.spoken_change)) }
         says("结束", "stop")
-        tap(R.string.spoken_hold)
-        tap(R.string.speech_end)
+        hold(words(R.string.spoken_hold))
         see(R.string.map_menu)
         gone(R.string.spoken_title)
         see(R.string.save)
@@ -82,14 +90,14 @@ class SpeakingWalk : Walk() {
         val sample = Sample(look.chinese).also { it.make(this) }
         open(sample.project)
         tap(R.string.map_ai)
-        if (!graph.speech.ready) {
-            tap(R.string.speech_hold)
+        if (!agreed()) {
+            press(R.string.speech_hold)
             tap(R.string.ai_agree)
             gone(R.string.ai_agree)
         }
-        tap(R.string.speech_hold)
+        press(R.string.speech_hold)
         shot("listening")
-        tap(R.string.speech_end)
+        press(R.string.speech_end)
         until("the words in the field") { showsPart(if (look.chinese) "泉点有几个" else "how many springs are there") }
         shot("heard")
     }

@@ -442,17 +442,26 @@ class Assistant(private val app: Application, private val graph: AppGraph) {
         }
     }
 
+    private var undoing = false
+
     /** Puts back what the last steps did without asking, unless it has been changed since. */
     fun undo() {
+        // Pressed twice, the second would find the values put back, and say that somebody had changed them.
+        if (undoing) return
         val t = turns.lastOrNull()?.takeIf { it.alone && !it.undone && it.back.isNotEmpty() && it.state == Turn.State.DONE } ?: return
+        undoing = true
         scope.launch {
-            val still = withContext(Dispatchers.IO) { Alone.still(graph, t.steps) }
-            val results = if (still) steps(t.back, Caller.USER, project, reason) else emptyList()
-            if (turns.lastOrNull()?.at != t.at) return@launch
-            val wrong = results.firstOrNull { !it.done }
-            last { it.copy(undone = still && wrong == null, failure = if (!still) app.getString(R.string.ai_alone_changed) else wrong?.said) }
-            keep()
-            ran++
+            try {
+                val still = withContext(Dispatchers.IO) { Alone.still(graph, t.steps) }
+                val results = if (still) steps(t.back, Caller.USER, project, reason) else emptyList()
+                if (turns.lastOrNull()?.at != t.at) return@launch
+                val wrong = results.firstOrNull { !it.done }
+                last { it.copy(undone = still && wrong == null, failure = if (!still) app.getString(R.string.ai_alone_changed) else wrong?.said) }
+                keep()
+                ran++
+            } finally {
+                undoing = false
+            }
         }
     }
 
