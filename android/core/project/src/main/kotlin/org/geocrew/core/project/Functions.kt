@@ -49,6 +49,18 @@ class BadFunction(val code: String, message: String) : IllegalArgumentException(
 
         /** A layer that does not say its CRS. */
         const val CRS = "expression_crs"
+
+        /** A position in degrees for a layer whose coordinates are metres. */
+        const val METRES = "expression_metres"
+
+        /** A position in metres for a layer whose coordinates are degrees. */
+        const val DEGREES = "expression_degrees"
+
+        /** A position with its latitude first. */
+        const val ORDER = "expression_order"
+
+        /** A bracket, a comma, a quotation mark or a sign as a Chinese keyboard gives it, outside any text. */
+        const val WIDE = "expression_wide"
     }
 }
 
@@ -88,7 +100,7 @@ object Functions {
         shape("distance_to", 2, "distance_to(114.3, 30.6) < 500", "metres on the ellipsoid from the feature's nearest place to the position (x, y) given in the layer's CRS, east or longitude first; 0 within an area"),
         shape("azimuth_to", 2, "azimuth_to(114.3, 30.6)", "the direction from the feature (its middle) to the position (x, y) in the layer's CRS, in degrees clockwise from true north, 0 to 360"),
         shape("in_area", 1, "in_area('工作区')", "1 when the feature lies in an area of the layer named (saved features, whatever its filter), else 0; a line or an area goes by a place on it near its middle", layer = true),
-        shape("distance_to_layer", 1, "distance_to_layer('断层') < 200", "metres from the feature (its middle) to the nearest saved feature of the layer named; 0 within an area", layer = true),
+        shape("distance_to_layer", 1, "distance_to_layer('断层') < 200", "metres from the closest place of the feature to the nearest saved feature of the layer named; 0 where they meet; of the feature's own layer, the nearest other one", layer = true),
         own("regex_match", Group.TEXT, 2..2, "regex_match(\"岩性\", '^灰|^白')", "1 when the text has a part that the regular expression fits, else 0"),
         own("regex_extract", Group.TEXT, 2..3, "regex_extract(\"样号\", '[0-9]+')", "the first part of the text that the regular expression fits; with a third argument, that group of it"),
         own("regex_replace", Group.TEXT, 3..3, "regex_replace(\"样号\", '[ -]', '')", "the text with every part that the regular expression fits replaced (\$1 for its first group)"),
@@ -236,9 +248,23 @@ object Functions {
         }
     }
 
+    /**
+     * [text], a date or a date and time as people and Excel write it
+     * (2026/1/5, 2026.1.5 8:30, 2026年1月5日), as the app writes one:
+     * 2026-01-05, 2026-01-05T08:30:00. Anything else as it is, without the
+     * spaces round it.
+     */
+    fun date(text: String): String {
+        val m = LOOSE.matchEntire(text.trim()) ?: return text.trim()
+        val (year, month, day, hour, rest) = m.destructured
+        return "$year-${month.padStart(2, '0')}-${day.padStart(2, '0')}" + if (hour.isEmpty()) "" else "T${hour.padStart(2, '0')}$rest" + if (rest.length == 3) ":00" else ""
+    }
+
+    private val LOOSE = Regex("""(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:[T\s]\s*(\d{1,2})(:\d{2}.*))?""")
+
     // The day a date, or a date and time, falls on: one that says its offset from UTC, on the phone's own clock.
     private fun dateOf(v: Any?, zone: ZoneId): LocalDate? {
-        val s = (v as? String)?.trim() ?: return null
+        val s = (v as? String)?.let(::date) ?: return null
         return try {
             if (s.length <= 10) LocalDate.parse(s) else offset(s)?.atZoneSameInstant(zone)?.toLocalDate() ?: LocalDateTime.parse(s.replace(' ', 'T')).toLocalDate()
         } catch (_: DateTimeException) {
@@ -260,8 +286,15 @@ object Functions {
 
     private fun dateAdd(args: List<Any?>): String? {
         val unit = UNITS[(args[2] ?: return null).toString().trim().lowercase()] ?: throw BadFunction(BadFunction.UNIT, "date_add: the unit is 'day', 'week', 'month', 'year', 'hour' or 'minute'")
-        val s = (args[0] as? String)?.trim() ?: return null
-        val n = number(args[1])?.takeIf { kotlin.math.abs(it) < 1e9 }?.toLong() ?: return null
+        val s = (args[0] as? String)?.let(::date) ?: return null
+        val many = number(args[1])?.takeIf { kotlin.math.abs(it) < 1e9 } ?: return null
+        // Half a day is twelve hours, for a time; a date alone goes by whole days, and months are not all as long.
+        if (many % 1.0 != 0.0 && (unit.isTimeBased || s.length > 10) && unit <= ChronoUnit.WEEKS) return later(s, Math.round(many * unit.duration.seconds), ChronoUnit.SECONDS)
+        return later(s, many.toLong(), unit)
+    }
+
+    // [s], a date or a date and time, [n] times [unit] later.
+    private fun later(s: String, n: Long, unit: ChronoUnit): String? {
         return try {
             if (s.length <= 10) {
                 val from = LocalDate.parse(s)

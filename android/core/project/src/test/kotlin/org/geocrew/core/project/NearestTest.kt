@@ -39,6 +39,35 @@ class NearestTest {
         assertNull(Nearest(listOf(null, g("""{"type": "Point", "coordinates": []}"""))).of(Xy(0.0, 0.0)))
     }
 
+    /** From one shape to another by their closest places, against the least over ten thousand places on each edge; and what is itself left out. */
+    @Test
+    fun aShapeIsMeasuredFromItsClosestPlace() {
+        val area = """{"type": "Polygon", "coordinates": [[[20, 0], [30, 0], [30, 10], [20, 10], [20, 0]], [[24, 4], [27, 4], [27, 7], [24, 7], [24, 4]]]}"""
+        val bent = """{"type": "LineString", "coordinates": [[0, 0], [10, 1], [4, 9]]}"""
+        val near = Nearest(listOf(g(bent), g(area)))
+        fun to(s: String, skip: Int = Nearest.NONE) = near.of(g(s), skip)
+        // Crossing it far from any corner, or lying in the area, or the area lying in it: no distance.
+        assertEquals(0 to 0.0, to("""{"type": "LineString", "coordinates": [[5, -20], [5, 20]]}"""))
+        assertEquals(1 to 0.0, to("""{"type": "LineString", "coordinates": [[21, 1], [22, 2]]}"""))
+        assertEquals(1 to 0.0, to("""{"type": "Polygon", "coordinates": [[[15, -5], [35, -5], [35, 15], [15, 15], [15, -5]]]}"""))
+        // In the hole: 0.5 to its edge. Of two parts the nearer.
+        assertEquals(0.5, to("""{"type": "LineString", "coordinates": [[25, 4.5], [25.5, 6]]}""")!!.second, 1e-12)
+        assertEquals(1 to 2.0, to("""{"type": "MultiPoint", "coordinates": [[100, 100], [32, 5]]}"""))
+        // By their places: the corner (12, 6) of this one to the edge from (10, 1) to (4, 9), whose nearest place lies on it.
+        val other = listOf(Xy(12.0, 6.0), Xy(14.0, 14.0), Xy(13.0, 15.0))
+        fun places(line: List<Xy>) = line.zipWithNext().flatMap { (a, b) -> List(2001) { t -> Xy(a.x + (b.x - a.x) * t / 2000, a.y + (b.y - a.y) * t / 2000) } }
+        val mine = listOf(Xy(0.0, 0.0), Xy(10.0, 1.0), Xy(4.0, 9.0))
+        val least = places(other).filter { it.y < 7 }.minOf { p -> places(mine).minOf { q -> kotlin.math.hypot(p.x - q.x, p.y - q.y) } }
+        val (i, d) = to("""{"type": "LineString", "coordinates": [[12, 6], [14, 14], [13, 15]]}""")!!
+        assertEquals(0, i)
+        assertEquals(least, d, 1e-5)
+        // Itself left out, the nearest other one; alone, none.
+        assertEquals(1, to(bent, skip = 0)!!.first)
+        assertEquals(10.0, to(bent, skip = 0)!!.second, 1e-12)
+        assertNull(Nearest(listOf(g(bent))).of(g(bent), 0))
+        assertNull(near.of(null))
+    }
+
     @Test
     fun onATieTheFirstGiven() {
         val shapes = listOf(

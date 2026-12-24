@@ -47,7 +47,11 @@ class FunctionsTest {
         for (bad in listOf("<0.05", "", "12D", "1,500", "未测")) assertNull(of("to_number", bad), bad)
         assertNull(of("sqrt", -1L)); assertNull(of("ln", 0L)); assertNull(of("asin", 2L)); assertNull(of("power", 10L, 400L)); assertNull(of("floor", "abc"))
         assertEquals(3L, of("floor", "3.9"), "a text that is a number is taken as one")
-        for (bad in listOf("2026/12/24", "2026-13-01", "昨天", "2026-02-30")) assertNull(of("day", bad), bad)
+        assertEquals(listOf<Any?>(5L, 5L, 5L, 24L), listOf("2026/1/5", "2026年1月5日", "2026-1-5 8:30", "2026/12/24").map { of("day", it) })
+        assertEquals("2026-01-06", of("date_add", "2026/1/5", 1L, "day"))
+        // Half a day of a time is twelve hours; of a day, none.
+        assertEquals(listOf<Any?>("2026-01-06T06:00:00", "2026-01-06", "2026-01-05T01:30:00"), listOf(of("date_add", "2026-01-04T18:00:00", 1.5, "day"), of("date_add", "2026-01-05", 1.5, "day"), of("date_add", "2026-01-05", 1.5, "hour")))
+        for (bad in listOf("2026/13/1", "2026-13-01", "昨天", "2026-02-30")) assertNull(of("day", bad), bad)
         assertNull(of("date_add", "2026-12-24", "很多", "day"))
         assertNull(of("regex_extract", "ZK12", "([0-9]+)", 5L))
         assertNull(of("regex_extract", "ZK", "[0-9]+"))

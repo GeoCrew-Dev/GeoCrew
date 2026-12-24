@@ -105,19 +105,20 @@ object LayerFilters {
         } catch (e: LongWork.Stopped) {
             throw e
         } catch (e: Exception) {
-            throw cannot(layer, e)
+            throw cannot(layer, e, text)
         }
     }
 
-    // What [e], met while running an expression on [layer], says of it.
-    private fun cannot(layer: String, e: Exception) =
-        BadCondition(layer, if (e is BadFunction) e.message!! else "$layer cannot use this condition: ${e.message}", (e as? BadFunction)?.code ?: AnalysisActions.BAD_CONDITION)
+    // What [e], met while running expression [text] on [layer], says of it.
+    private fun cannot(layer: String, e: Exception, text: String) =
+        if (Calls.wide(text)) BadCondition(layer, "a bracket, a comma, a quotation mark or a sign is a full-width one, which SQL does not know", BadFunction.WIDE)
+        else BadCondition(layer, if (e is BadFunction) e.message!! else "$layer cannot use this condition: ${e.message}", (e as? BadFunction)?.code ?: AnalysisActions.BAD_CONDITION)
 
     /** Refuses ([BadCondition]) condition [where] of a rule of layer [layer]'s style, where [set] would a filter. */
     fun checkRule(project: Project, layer: String, where: String) = try {
         project.data { ds -> check(project, ds, layer, where) }
     } catch (e: IllegalArgumentException) {
-        throw cannot(layer, e)
+        throw cannot(layer, e, where)
     }
 
     /**
@@ -228,7 +229,7 @@ object LayerFilters {
         } catch (e: LongWork.Stopped) {
             throw e
         } catch (e: Exception) {
-            throw cannot(layer, e)
+            throw cannot(layer, e, condition)
         }
     }
 

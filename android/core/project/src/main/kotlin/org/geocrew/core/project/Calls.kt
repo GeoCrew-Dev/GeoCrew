@@ -35,6 +35,26 @@ class Calls private constructor(private val whole: Template, val calls: List<Cal
             return Calls(whole, calls)
         }
 
+        /**
+         * Whether [sql] has, outside any quoted piece, a bracket, a comma, a quotation mark or a sign as a Chinese
+         * keyboard gives it, which SQL reads as part of a name.
+         */
+        fun wide(sql: String): Boolean {
+            var i = 0
+            while (i < sql.length) {
+                val c = sql[i]
+                if (c == '\'' || c == '"' || c == '`' || c == '[') {
+                    i = quoted(sql, i)
+                    continue
+                }
+                if (c in WIDE) return true
+                i++
+            }
+            return false
+        }
+
+        private const val WIDE = "（），；‘’“”＞＜＝！＋－＊／％｜《》"
+
         /** The layers named by functions of [sql] that look at another layer (in_area('工作区')). */
         fun layers(sql: String): Set<String> = layerNames(sql).mapTo(LinkedHashSet()) { it.second }
 

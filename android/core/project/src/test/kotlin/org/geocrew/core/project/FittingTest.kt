@@ -21,6 +21,13 @@ class FittingTest {
         assertEquals(listOf("\"2026-12-24T03:00:00Z\"", "\"2026-12-24T00:00:00\"", "not_date"), listOf("2026-12-24T03:00:00Z", "2026-12-24", "2026-12-24T3").map { of(FieldType.DATETIME, it) })
     }
 
+    /** Dates as Excel and people write them: the same days. */
+    @Test
+    fun aDateWrittenOtherwiseIsOneToo() {
+        assertEquals(List(5) { "\"2026-01-05\"" }, listOf("2026/1/5", "2026-1-5", "2026.01.5", " 2026年1月5日", "2026/1/5 8:30").map { of(FieldType.DATE, it) })
+        assertEquals(listOf("\"2026-01-05T08:30:00\"", "\"2026-01-05T00:00:00\"", "not_date", "not_date"), listOf("2026/1/5 8:30", "2026年1月5日", "2026/13/5", "26/1/5").map { of(FieldType.DATETIME, it) })
+    }
+
     @Test
     fun aFieldsRangeAndChoicesHold() {
         val dip = ValueRange(0.0, 90.0)

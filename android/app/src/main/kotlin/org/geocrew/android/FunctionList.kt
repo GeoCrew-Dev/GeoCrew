@@ -106,6 +106,10 @@ internal object FunctionNames {
         BadFunction.LAYER to R.string.expression_failed_layer,
         BadFunction.AREAS to R.string.expression_failed_areas,
         BadFunction.CRS to R.string.expression_failed_crs,
+        BadFunction.METRES to R.string.expression_failed_metres,
+        BadFunction.DEGREES to R.string.expression_failed_degrees,
+        BadFunction.ORDER to R.string.expression_failed_order,
+        BadFunction.WIDE to R.string.expression_failed_wide,
     )
 }
 

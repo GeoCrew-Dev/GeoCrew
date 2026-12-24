@@ -769,7 +769,7 @@ class AnalysisActions(private val workspace: Workspace) {
         /** What can be wrong with an expression, a code each: anything else SQLite refuses is [BAD_CONDITION]. */
         val EXPRESSION_FAILURES: List<String> = listOf(
             BAD_CONDITION, EXPRESSION_FIELD, BadFunction.ARGUMENTS, BadFunction.OPEN, BadFunction.SELECT, BadFunction.PATTERN, BadFunction.UNIT,
-            BadFunction.LAYER, BadFunction.AREAS, BadFunction.CRS,
+            BadFunction.LAYER, BadFunction.AREAS, BadFunction.CRS, BadFunction.METRES, BadFunction.DEGREES, BadFunction.ORDER, BadFunction.WIDE,
         )
 
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */

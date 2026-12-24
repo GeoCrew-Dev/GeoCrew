@@ -17,6 +17,10 @@
     <string name="expression_failed_layer">工程里没有条件里写的那个图层。名字要和图层列表里的一样，用单引号括起来</string>
     <string name="expression_failed_areas">in_area 里写的图层没有面，换一个面图层</string>
     <string name="expression_failed_crs">图层没有坐标系，算不了长度、面积和位置</string>
+    <string name="expression_failed_metres">这个图层的坐标是米，不是经纬度：先写往东的米数，再写往北的米数</string>
+    <string name="expression_failed_degrees">这个图层的坐标是经纬度：先写经度，再写纬度，单位是度</string>
+    <string name="expression_failed_order">经度和纬度写反了：先写经度，再写纬度</string>
+    <string name="expression_failed_wide">括号、逗号、引号和 &lt; &gt; = 要用英文的，现在有中文输入法打出来的</string>
     <string name="function_line_length">线的长度，单位米</string>
     <string name="function_area">面的面积，单位平方米，洞已经去掉</string>
     <string name="function_perimeter">面的周长，单位米，洞边也算</string>
@@ -27,7 +31,7 @@
     <string name="function_distance_to">到某个位置有多少米。括号里先写经度（或往东的坐标），再写纬度（或往北的）</string>
     <string name="function_azimuth_to">从这里到某个位置的方位角，正北是 0，顺时针到 360</string>
     <string name="function_in_area">在不在某个面图层里：在是 1，不在是 0。线和面看中间的一点</string>
-    <string name="function_distance_to_layer">到另一个图层里最近的要素有多少米</string>
+    <string name="function_distance_to_layer">到某个图层里最近的要素有多少米，从离得最近的地方量，碰到了是 0。写自己这个图层，量的是到最近的别的要素</string>
     <string name="function_regex_match">文字合不合某种写法（正则表达式）：合是 1，不合是 0</string>
     <string name="function_regex_extract">从文字里取出合某种写法的一段</string>
     <string name="function_regex_replace">把文字里合某种写法的都换掉</string>
@@ -61,7 +65,7 @@
     <string name="function_degrees">弧度换成度</string>
     <string name="function_pi">圆周率</string>
     <string name="function_today">今天的日期</string>
-    <string name="function_date_add">日期往后推，写负数就是往前</string>
+    <string name="function_date_add">日期往后推，写负数就是往前。只有日期、没有钟点的按整天算</string>
     <string name="function_days_between">从前一个日期到后一个日期有几天</string>
     <string name="function_year">日期是哪一年</string>
     <string name="function_month">日期是几月</string>

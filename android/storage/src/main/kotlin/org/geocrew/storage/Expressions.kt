@@ -143,6 +143,7 @@ internal class Expressions(private val project: Project, private val today: () -
     private fun work(source: Source, layer: String, function: Functions.Function, args: List<String>): String {
         if (function.args.last == 0 && !function.shape) return literal(Functions.of(function.name, emptyList(), today(), zone()))
         val srs = if (function.shape) project.layers.firstOrNull { it.name == layer }?.srs ?: throw BadFunction(BadFunction.CRS, "${function.name}() cannot be used: $layer does not say its CRS") else null
+        if (function.name == "distance_to" || function.name == "azimuth_to") checkPosition(function.name, args, srs!!)
         val named = if (function.layer) Other(function.name, Calls.layers("${function.name}(${args.single()})").singleOrNull() ?: throw BadFunction(BadFunction.ARGUMENTS, "${function.name} takes the name of a layer, as in ${function.example}")) else null
         val table = "geocrew_fn_${++made}"
         project.changes.known {
@@ -155,7 +156,7 @@ internal class Expressions(private val project: Project, private val today: () -
             try {
                 source.pages(if (named == null) args else emptyList(), function.shape) { page ->
                     val values = when {
-                        named != null -> named.of(page, srs!!)
+                        named != null -> named.of(page, srs!!, layer)
                         srs != null -> shapes(function.name, page, srs)
                         else -> page.map { Functions.of(function.name, it.args, today(), zone()) }
                     }
@@ -169,6 +170,18 @@ internal class Expressions(private val project: Project, private val today: () -
             }
         }
         return "(SELECT v FROM temp.$table WHERE f = fid)"
+    }
+
+    // A position written out in numbers, in degrees for a layer in metres or the other way round, or its latitude first, would
+    // quietly be some other place.
+    private fun checkPosition(name: String, args: List<String>, srs: String) {
+        val (x, y) = args.map { a -> a.trim().takeIf { WRITTEN.matches(it) }?.filterNot(Char::isWhitespace)?.toDoubleOrNull() ?: return }
+        if (Across180.geographic(srs)) {
+            if (kotlin.math.abs(x) <= 90 && kotlin.math.abs(y) in 90.0..180.0) throw BadFunction(BadFunction.ORDER, "$name: the longitude comes first, then the latitude")
+            if (kotlin.math.abs(x) > 360 || kotlin.math.abs(y) > 90) throw BadFunction(BadFunction.DEGREES, "$name: the layer's coordinates are degrees, not metres")
+        } else if (kotlin.math.abs(x) <= 180 && kotlin.math.abs(y) <= 180 && (x != 0.0 || y != 0.0)) {
+            throw BadFunction(BadFunction.METRES, "$name: the layer's coordinates are metres ($srs), not degrees")
+        }
     }
 
     // What function [name] of a feature's own shape comes to for each of [page], in CRS [srs].
@@ -196,20 +209,25 @@ internal class Expressions(private val project: Project, private val today: () -
     }
 
     // Another layer that function [function] looks at: its saved features' shapes, read once.
-    private inner class Other(private val function: String, layer: String) {
+    private inner class Other(private val function: String, private val layer: String) {
+        private var places: Map<Long, Int> = emptyMap()
+
         private val geometries: List<JsonObject?> = run {
             val own = project.layers.firstOrNull { it.name == layer } ?: throw BadFunction(BadFunction.LAYER, "$function: the project has no layer $layer")
             val srs = own.srs ?: throw BadFunction(BadFunction.CRS, "$function: $layer does not say its CRS")
-            val read = project.target(layer).store.packed().map { it.geometry }
-            Crs.transform(read, srs, Crs.LONGITUDE_LATITUDE).filter { Places.positions(it).isNotEmpty() }.also { found ->
+            val read = project.target(layer).store.packed()
+            val at = Crs.transform(read.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
+            val some = at.indices.filter { Places.positions(at[it]).isNotEmpty() }
+            places = some.withIndex().associate { (place, i) -> read[i].fid to place }
+            some.map { at[it] }.also { found ->
                 if (function == "in_area" && found.none { Shapes.areas(it).isNotEmpty() }) throw BadFunction(BadFunction.AREAS, "$function: $layer has no areas")
             }
         }
         private val boxes = geometries.map { if (Shapes.areas(it).isEmpty()) null else Shapes.box(it) }
 
-        fun of(page: List<Row>, srs: String): List<Any?> {
+        fun of(page: List<Row>, srs: String, of: String): List<Any?> {
             val at = Crs.transform(page.map { it.geometry }, srs, Crs.LONGITUDE_LATITUDE)
-            return if (function == "in_area") at.map { g -> ShapeValues.place(g)?.let { if (within(it)) 1L else 0L } } else distances(at.map(ShapeValues::middle))
+            return if (function == "in_area") at.map { g -> ShapeValues.place(g)?.let { if (within(it)) 1L else 0L } } else distances(at, if (of == layer) page.map { places[it.fid] ?: Nearest.NONE } else null)
         }
 
         // Also as the same place is written on the other side of the 180th meridian.
@@ -218,15 +236,20 @@ internal class Expressions(private val project: Project, private val today: () -
             geometries.indices.any { i -> boxes[i]?.contains(q) == true && Shapes.inArea(q, geometries[i], boxes[i]) }
         }
 
-        // Metres from each of [places] to the nearest: in a projection of the region round it, so that they are true to a few parts in ten thousand.
-        private fun distances(places: List<Xy?>): List<Double?> {
-            val found = arrayOfNulls<Double>(places.size)
-            for ((_, some) in places.indices.filter { places[it] != null }.groupBy { i -> places[i]!!.let { Math.floor(it.x / CELL) to Math.floor(it.y / CELL) } }) {
+        // Metres from the closest place of each of [shapes] to the nearest, but for the one at its place in [own], itself: in a
+        // projection of the region round it, so that they are true to a few parts in ten thousand.
+        private fun distances(shapes: List<JsonObject?>, own: List<Int>?): List<Double?> {
+            val found = arrayOfNulls<Double>(shapes.size)
+            val middles = shapes.map(ShapeValues::middle)
+            for ((_, some) in shapes.indices.filter { middles[it] != null }.groupBy { i -> middles[i]!!.let { Math.floor(it.x / CELL) to Math.floor(it.y / CELL) } }) {
                 LongWork.check()
-                val metric = localMetres(some.map { places[it]!!.x }.average(), some.map { places[it]!!.y }.average())
+                val metric = localMetres(some.map { middles[it]!!.x }.average(), some.map { middles[it]!!.y }.average())
                 val near = Nearest(Crs.transform(geometries, Crs.LONGITUDE_LATITUDE, metric))
-                val xy = Crs.transform(Crs.LONGITUDE_LATITUDE, metric, DoubleArray(some.size * 2) { i -> places[some[i / 2]]!!.let { if (i % 2 == 0) it.x else it.y } })
-                for ((k, i) in some.withIndex()) if (xy[2 * k].isFinite()) found[i] = near.of(Xy(xy[2 * k], xy[2 * k + 1]))?.second
+                val at = Crs.transform(some.map { shapes[it] }, Crs.LONGITUDE_LATITUDE, metric)
+                for ((k, i) in some.withIndex()) {
+                    if (k % 100 == 0) LongWork.check()
+                    found[i] = near.of(at[k], own?.get(i) ?: Nearest.NONE)?.second
+                }
             }
             return found.toList()
         }
@@ -247,6 +270,7 @@ internal class Expressions(private val project: Project, private val today: () -
 
         // How wide the regions are that distances to another layer are measured in, in degrees.
         private const val CELL = 2.0
+        private val WRITTEN = Regex("""[+-]?\s*\d+(\.\d*)?""")
         private const val PAGE_ROWS = 5_000L
         private const val PAGE_CORNERS = 100_000L
         private const val INSERTED = 500

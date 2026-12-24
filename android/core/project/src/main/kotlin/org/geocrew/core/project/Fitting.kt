@@ -59,9 +59,11 @@ data class Fitting(val value: JsonPrimitive?, val why: String? = null) {
                     else -> return Fitting(null, NOT_YES_NO)
                 }
                 FieldType.DATE -> JsonPrimitive(day(value) ?: return Fitting(null, NOT_DATE))
-                FieldType.DATETIME -> JsonPrimitive(
-                    (value as? String)?.trim()?.takeIf { it.length > 10 && day(it.take(10)) != null && FieldType.DATETIME.accepts(JsonPrimitive(it)) } ?: (value as? String)?.takeIf { it.trim().length == 10 }?.let(::day)?.let { "${it}T00:00:00" } ?: return Fitting(null, NOT_DATE),
-                )
+                FieldType.DATETIME -> {
+                    val day = day(value) ?: return Fitting(null, NOT_DATE)
+                    val written = Functions.date(value as String)
+                    JsonPrimitive(if (written.length == 10) "${day}T00:00:00" else written.takeIf { FieldType.DATETIME.accepts(JsonPrimitive(it)) } ?: return Fitting(null, NOT_DATE))
+                }
                 FieldType.OTHER -> JsonNull
             }
             if (field.range?.accepts(fitted) == false) return Fitting(null, OUT_OF_RANGE)
@@ -74,7 +76,7 @@ data class Fitting(val value: JsonPrimitive?, val why: String? = null) {
 
         // The day [v] is, as 2026-12-24; of a date and time, its first ten characters.
         private fun day(v: Any): String? {
-            val s = (v as? String)?.trim()?.takeIf { it.length == 10 || it.length > 10 && it[10] in "T " }?.take(10) ?: return null
+            val s = (v as? String)?.let(Functions::date)?.takeIf { it.length == 10 || it.length > 10 && it[10] in "T " }?.take(10) ?: return null
             return try {
                 LocalDate.parse(s).toString()
             } catch (_: DateTimeException) {

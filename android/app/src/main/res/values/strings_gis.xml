@@ -17,6 +17,10 @@
     <string name="expression_failed_layer">The project has no layer of the name in the condition. Write it as the layer list does, in single quotes</string>
     <string name="expression_failed_areas">The layer named in in_area has no areas. Name a layer of areas</string>
     <string name="expression_failed_crs">A layer has no coordinate system, so lengths, areas and positions can\'t be worked out</string>
+    <string name="expression_failed_metres">This layer\'s coordinates are meters, not degrees: write meters east first, then meters north</string>
+    <string name="expression_failed_degrees">This layer\'s coordinates are degrees: write the longitude first, then the latitude</string>
+    <string name="expression_failed_order">Longitude and latitude are the wrong way round: write the longitude first</string>
+    <string name="expression_failed_wide">Brackets, commas, quotation marks and &lt; &gt; = must be plain ones: some here come from a Chinese keyboard</string>
     <string name="function_line_length">Length of a line, in meters</string>
     <string name="function_area">Size of an area, in square meters, without its holes</string>
     <string name="function_perimeter">Length round an area, in meters, holes included</string>
@@ -27,7 +31,7 @@
     <string name="function_distance_to">Meters to a position: longitude (or the coordinate east) first, then latitude (or north)</string>
     <string name="function_azimuth_to">Direction from here to a position, clockwise from true north, 0 to 360</string>
     <string name="function_in_area">Whether it lies in a layer\'s areas: 1 if it does, 0 if not. A line or area goes by a place in its middle</string>
-    <string name="function_distance_to_layer">Meters to the nearest feature of another layer</string>
+    <string name="function_distance_to_layer">Meters to the nearest feature of a layer, from the closest place; 0 where they touch. For this same layer, to the nearest other feature</string>
     <string name="function_regex_match">Whether text fits a pattern (regular expression): 1 if it does, 0 if not</string>
     <string name="function_regex_extract">The part of a text that fits a pattern</string>
     <string name="function_regex_replace">Replaces every part of a text that fits a pattern</string>
@@ -61,7 +65,7 @@
     <string name="function_degrees">Radians to degrees</string>
     <string name="function_pi">Pi</string>
     <string name="function_today">Today\'s date</string>
-    <string name="function_date_add">A later date; a minus makes it earlier</string>
+    <string name="function_date_add">A later date; a minus makes it earlier. A date without a time goes by whole days</string>
     <string name="function_days_between">Days from the first date to the second</string>
     <string name="function_year">The year of a date</string>
     <string name="function_month">The month of a date</string>

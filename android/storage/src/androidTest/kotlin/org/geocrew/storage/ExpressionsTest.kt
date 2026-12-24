@@ -115,6 +115,8 @@ class ExpressionsTest : AnalysisBench("expressions") {
         done(run(Workspace.LAYER_DELETE, """{"layer": "新'区"}"""))
         assertEquals("true", done(run(Workspace.FEATURES, """{"layer": "散点", "filtered": true}""")).getValue("filter_broken").jsonPrimitive.content)
         assertTrue(values(layer, "distance_to_layer('杂 EPSG:4490')").let { it["没有图形"] == null && it["点"] == 0.0 })
+        // Its own layer: how far the nearest other one is, not itself. The point lies within the line's loop of 杂, 440.060 from its edge (pyproj).
+        assertEquals(440.06, values(layer, "distance_to_layer('$layer')")["点"] as Double, 0.1)
     }
 
     @Test
@@ -211,10 +213,18 @@ class ExpressionsTest : AnalysisBench("expressions") {
             "area(5) > 1" to BadFunction.ARGUMENTS, "sqrt(area() > 1" to BadFunction.OPEN, "regex_match(\"样号\", '(') = 1" to BadFunction.PATTERN, "in_area('没有这层') = 1" to BadFunction.LAYER,
             "in_area(\"样号\") = 1" to BadFunction.ARGUMENTS, "date_add(\"日期\", 1, '旬') = ''" to BadFunction.UNIT, "sqrt(\"没有这个字段\") > 1" to AnalysisActions.EXPRESSION_FIELD,
             "in_area('散点') = 1" to BadFunction.AREAS, "(SELECT 1) = area()" to BadFunction.SELECT, "\"深度\" >" to AnalysisActions.BAD_CONDITION, "arae() > 1" to AnalysisActions.BAD_CONDITION,
+            // As a Chinese keyboard gives them; within a text they are only text.
+            "sqrt（\"深度\"） > 2" to BadFunction.WIDE, "power(\"深度\"，2) > 1" to BadFunction.WIDE, "\"深度\" ＞ 2" to BadFunction.WIDE, "“深度” > 2" to BadFunction.WIDE, "\"样号\" = '（1，2）' >" to AnalysisActions.BAD_CONDITION,
+            // The latitude first; metres.
+            "distance_to(30.6, 114.3) < 500" to BadFunction.ORDER, "azimuth_to(529726, 3387777) > 0" to BadFunction.DEGREES,
         )) {
             val o = run(Workspace.LAYER_FILTER, """{"layer": "$layer", "filter": ${JsonPrimitive(filter)}}""")
             assertTrue(o is org.geocrew.core.action.Outcome.Failed && o.code == code && o.code in AnalysisActions.FAILURES, "$filter: $o")
             assertNull(LayerFilters.of(workspace.current!!, layer))
         }
+        // The example's degrees, in a layer of metres; a position worked out, or from fields, is taken as it comes.
+        val refused = run(Workspace.LAYER_FILTER, """{"layer": "杂 EPSG:4547", "filter": "distance_to(114.3, 30.6) < 500"}""")
+        assertEquals(BadFunction.METRES, failure(refused))
+        done(run(Workspace.LAYER_FILTER, """{"layer": "杂 EPSG:4547", "filter": "distance_to(x(), y()) < 500"}"""))
     }
 }
