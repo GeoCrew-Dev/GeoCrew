@@ -42,6 +42,8 @@
 | Preact | MIT | 网页端，编进服务端，见 ADR 0023 |
 | MapLibre GL JS | BSD-3-Clause | 网页端的地图，编进服务端，见 ADR 0023。它的构建里带着自己的依赖（earcut、pbf、kdbush、geojson-vt、gl-matrix 等，许可都是 MIT、ISC、BSD）；网页的开源许可页（`/licenses.txt`）由构建时按实际打进去的包生成，附版权声明和许可证全文 |
 | qrcode-generator | MIT | 网页端登录页的二维码，见 ADR 0023 |
+| proj4（proj4js），连同它的依赖 mgrs、wkt-parser | MIT | 网页端把投影坐标系的图层换算成经纬度，编进服务端，见 ADR 0023 的补充 |
+| @playwright/test | Apache-2.0 | 只在 CI 里走查网页端时用，不随程序发布，见 ADR 0023 的补充 |
 | Vite、@preact/preset-vite | MIT | 只在构建网页端时用，不随程序发布 |
 
 服务端的间接依赖（golang.org/x 系列、google/uuid、modernc 系列等）都是 BSD 或 MIT 类许可，发布前用工具生成完整清单。
