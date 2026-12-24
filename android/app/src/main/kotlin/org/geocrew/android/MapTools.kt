@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.ShareLocation
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Satellite
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -85,6 +86,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     UNDO("undo", R.string.menu_edit, R.string.map_undo, Icons.AutoMirrored.Rounded.Undo),
     REDO("redo", R.string.menu_edit, R.string.map_redo, Icons.AutoMirrored.Rounded.Redo),
     ADD_FEATURE("add_feature", R.string.menu_edit, R.string.tool_add_feature, Icons.Rounded.AddCircleOutline),
+    SPEAK("speak", R.string.menu_edit, R.string.spoken_title, Icons.Rounded.RecordVoiceOver),
     CIRCLE("circle", R.string.menu_edit, R.string.tool_circle, Icons.Rounded.HighlightAlt),
     SNAP("snap", R.string.menu_edit, R.string.tool_snap, Icons.Rounded.FilterCenterFocus),
     SHOW_ALL("show_all", R.string.menu_map, R.string.tool_show_all, Icons.Rounded.ZoomOutMap),

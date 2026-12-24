@@ -495,6 +495,7 @@ fun MapScreen(
             MapTool.UNDO -> edits.once { edits.act(ActionRegistry.UNDO, projectScope) }
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> adds.pickLayer()
+            MapTool.SPEAK -> open.speaking = true
             MapTool.SHOW_ALL -> showAll()
             MapTool.GO_TO -> open.goingTo = true
             MapTool.NORTH_UP -> northUp()

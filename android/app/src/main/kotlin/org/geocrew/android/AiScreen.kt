@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -90,6 +92,7 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
     var clearing by rememberSaveable { mutableStateOf(false) }
     var ruling by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { talk.show() }
+    ReadsAloud(graph, talk)
     // What a button pressed on the map says is asked once the page has its conversation.
     LaunchedEffect(talk.toSay) {
         val words = talk.toSay ?: return@LaunchedEffect
@@ -113,7 +116,7 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
             },
             bottomBar = {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp)) { Asking(talk, settings, where) }
+                    Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp)) { Asking(graph, talk, settings, where) }
                 }
             },
         ) { padding ->
@@ -152,6 +155,36 @@ fun AiScreen(graph: AppGraph, where: String, onFeature: (layer: String, fid: Lon
         }
         if (settings.asking) AiModelsDialog(settings)
         if (ruling) RulesDialog(graph) { ruling = false }
+    }
+}
+
+// What came of the last thing said is read out, as much of it as the user wants; not what was there when the page opened.
+@Composable
+private fun ReadsAloud(graph: AppGraph, talk: Assistant) {
+    val context = LocalContext.current
+    val aloud = graph.speech.aloud
+    val mouth = remember { Mouth(context) }
+    DisposableEffect(mouth) { onDispose { mouth.close() } }
+    val t = talk.turns.lastOrNull()
+    var before by remember { mutableStateOf(t?.at to t?.state) }
+    val asks = stringResource(R.string.ai_will_do)
+    val done = stringResource(R.string.ai_done)
+    val steps = t?.steps.orEmpty().map { stepName(it) }
+    val changed = if (t != null && t.alone) t.steps.mapIndexed { i, s -> aloneText(s, t.back.getOrNull(t.steps.lastIndex - i)) } else emptyList()
+    val counts = t?.answers.orEmpty().mapNotNull { a -> (a.output["count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let { pluralStringResource(R.plurals.ai_answer_count, it, it) } }
+    LaunchedEffect(t?.at, t?.state) {
+        if (t == null || before == (t.at to t.state)) return@LaunchedEffect
+        before = t.at to t.state
+        if (aloud == Aloud.NOTHING || t.state == Turn.State.ASKING || t.state == Turn.State.RUNNING || t.state == Turn.State.DECLINED) return@LaunchedEffect mouth.hush()
+        val short = when {
+            t.failure != null -> listOf(t.failure!!)
+            changed.isNotEmpty() -> changed
+            t.state == Turn.State.WAITING -> listOf(asks) + steps
+            steps.isNotEmpty() -> listOf(done) + steps
+            else -> counts
+        }
+        val said = if (aloud == Aloud.ALL || short.isEmpty()) listOfNotNull(t.text) + short else short
+        mouth.say(said.joinToString("。"), AppLanguage.speaking(context) != "en")
     }
 }
 
@@ -264,7 +297,7 @@ private fun KeepAsButton(t: Turn, project: String?, again: Boolean, onButton: (Q
 
 /** What to say, and with which model and how hard it is to think; a reply on its way is stopped here too. */
 @Composable
-private fun Asking(talk: Assistant, settings: AiSettings, where: String) {
+private fun Asking(graph: AppGraph, talk: Assistant, settings: AiSettings, where: String) {
     val own = settings.current
     val team = talk.team
     if (team != null) {
@@ -309,6 +342,7 @@ private fun Asking(talk: Assistant, settings: AiSettings, where: String) {
         if (talk.turns.lastOrNull()?.state == Turn.State.ASKING) {
             FilledIconButton(onClick = { talk.stop() }, Modifier.size(48.dp)) { Icon(Icons.Rounded.Stop, stringResource(R.string.ai_stop)) }
         } else {
+            MicButton(graph) { heard -> talk.draft = listOf(talk.draft.trim(), heard).filter { it.isNotEmpty() }.joinToString(" ").take(MOST_SAID) }
             FilledIconButton(onClick = { talk.ask(where) }, Modifier.size(48.dp), enabled = talk.draft.isNotBlank() && !talk.busy) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.ai_send)) }
         }
     }

@@ -129,6 +129,33 @@ These do not go through the model and send nothing out, but still show a confirm
 
 Say only one of these, and nothing else. Spaces before or after, a full stop at the end, and capitals do not count; but with one more word (for example "please save") it no longer counts, and with no model service set, **AI model service** opens for you to set one.
 
+## Speaking and reading out
+
+**Speaking to the assistant**: hold the microphone to the right of the field and speak; let go, and your words are put in the field. Look at them, then tap **Ask**. A short tap works too: one to begin, another when you are done.
+
+**Reading answers out**: **Settings** → **Speaking and reading out** → **Read answers out**: nothing; the result only (how many, what was done, what waits for your yes); or all of it. It uses the phone's own voice; when nothing is heard, add an English voice in the phone's settings.
+
+**Who writes down what you say** is on the same page:
+
+- **The phone**: where it recognises speech offline, your voice stays on the phone; otherwise it needs the internet, and your voice goes to the phone's maker or the company behind it. Some phones have none.
+- **Your own model service**: give its address, model and key. What you say is recorded, sent there, and deleted once it is words. The service has to turn speech into text (as OpenAI's `/audio/transcriptions` does); one that only chats will not do.
+
+The first time, you are told where your voice goes, and the microphone comes on only when you agree. It listens only while you hold.
+
+### Note points by voice
+
+In gloves, without looking at the screen, one point after another: **Menu** → **Edit** → **Note points by voice** (put it on the toolbar if you use it often).
+
+1. When there are several point layers, pick the one to note them in.
+2. Stand at the point, hold the big area at the bottom of the screen and describe it: "limestone, dip direction 120, dip 35, many joints". **Holding a volume key does the same**, without looking.
+3. Let go. A point is noted, and what was understood is read to you: "Noted D013, limestone, Dip direction 120, Dip 35, many joints, within 4 metres". Its position is where you were when you pressed.
+
+- A number after a field's name goes into that field; a word the layer already has (or offers) is known without the field's name; everything else goes into the description, so nothing is lost.
+- What was not clear is said, for example "Dip was not clear, it is in the description". Put it right in the form later.
+- Say "undo" to take the last one away, "repeat" to hear it again, "stop" to leave.
+- With no position, nothing is noted, and you are told. This does not use the assistant or any model.
+- These points are like any others: back on the map, tap **Save** to write them into the project.
+
 ## Small things without asking
 
 At first the assistant shows you everything before doing it. If tapping **Do it** each time is a nuisance, loosen it under **Settings** → **Ask me before doing anything**.

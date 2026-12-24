@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
@@ -270,6 +271,15 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                 )
             }
             item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.speech)) },
+                    supportingContent = { Text(stringResource(if (graph.speech.service != null) R.string.speech_service else R.string.speech_phone) + " · " + stringResource(when (graph.speech.aloud) { Aloud.NOTHING -> R.string.speech_aloud_nothing; Aloud.RESULT -> R.string.speech_aloud_result; Aloud.ALL -> R.string.speech_aloud_all })) },
+                    leadingContent = { Icon(Icons.Rounded.RecordVoiceOver, null) },
+                    modifier = Modifier.clickable { graph.speech.asking = true },
+                )
+            }
+            item {
                 val rules = graph.rules.rules
                 ListItem(
                     colors = clear,
@@ -439,6 +449,7 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
     }
     if (graph.ai.asking) AiModelsDialog(graph.ai)
     if (ruling) RulesDialog(graph) { ruling = false }
+    if (graph.speech.asking) SpeechDialog(graph) { graph.speech.asking = false }
     if (trusting) TrustDialog(settings) { trusting = false }
     if (askKey) {
         KeyDialog(current = key.orEmpty(), onDismiss = { askKey = false }, onSave = {

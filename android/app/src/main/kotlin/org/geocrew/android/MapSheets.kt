@@ -19,8 +19,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.ActionSpec
 import org.geocrew.core.action.Outcome
 import org.geocrew.storage.Crs
@@ -54,6 +57,9 @@ internal class OpenSheets {
 
     /** What a ring drawn on the map took in of several layers, to say which layer's to go on with. */
     var circled by mutableStateOf<List<Pair<String, Set<Long>>>>(emptyList())
+
+    /** Points noted by speaking. */
+    var speaking by mutableStateOf(false)
 
     var clinometer by mutableStateOf(false)
     var lineation by mutableStateOf(false)
@@ -165,6 +171,16 @@ internal fun MapToolSheets(
             onDismiss = { open.choosingBasemap = false },
         )
     }
+    if (open.speaking) SpokenPointsDialog(
+        graph, layers = data.layers.filter { "POINT" in it.text("geometry").orEmpty().uppercase() }.mapNotNull { it.text("name") }, first = data.id?.let(graph.settings::placingLayer)?.let { id -> data.layers.firstOrNull { it.text("id") == id }?.text("name") },
+        namesOf = { layer ->
+            val collection = data.collections[layer]
+            val field = nameField(collection)
+            allFeatures(collection).map { f -> field?.let { ((f["properties"] as? JsonObject)?.get(it) as? JsonPrimitive)?.contentOrNull } }
+        },
+        onAdd = edits::addSpoken, onUndo = { edits.act(ActionRegistry.UNDO, buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) }) },
+        onDismiss = { open.speaking = false },
+    )
     if (open.lan) LanDialog(graph, project) { open.lan = false }
     if (open.webLogin) WebLoginDialog(graph, open.webLoginCode.orEmpty()) {
         open.webLogin = false

@@ -87,6 +87,7 @@ class AppGraph(private val app: Application) {
 
     /** The AI assistant's model service, the user's own (ADR 0011). */
     val ai = AiSettings(app)
+    val speech = SpeechSettings(app)
 
     /** The conversation with the assistant about the open project. */
     val assistant by lazy { Assistant(app, this) }

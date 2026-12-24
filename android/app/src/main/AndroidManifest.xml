@@ -26,6 +26,16 @@
     <!-- Whether the network counts the data: nightly builds come down at once only on one that does not. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Speech to words and words to speech are other apps' work, and which there are is asked of the system. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- largeHeap: a project's layers are held whole while it is open, and an imported one may have tens of thousands of features. -->
     <application
         android:name=".GeoCrewApplication"

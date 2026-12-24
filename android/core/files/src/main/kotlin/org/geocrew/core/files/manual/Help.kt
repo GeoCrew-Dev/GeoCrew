@@ -43,6 +43,7 @@ enum class Help(val chapter: Int, val heading: String) {
     LAN(11, "组长：开启"),
     ASSISTANT(12, "用助手"),
     RULES(12, "规则"),
+    SPEAKING(12, "说话记点"),
     ;
 
     /** Which section of its chapter, from the headings of the Chinese manual's [chapters]. */
