@@ -377,6 +377,8 @@ type Store interface {
 	AI
 	// Tasks is protocol section 14.
 	Tasks
+	// Reviews is protocol section 15.
+	Reviews
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first

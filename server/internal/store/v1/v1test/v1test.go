@@ -60,6 +60,7 @@ func Run(t *testing.T, open Opener) {
 		{"BadChanges", badChanges},
 		{"LayerDefaultsBumpAccess", layerDefaultsBumpAccess},
 		{"Tasks", tasks},
+		{"Reviews", reviews},
 		{"TaskReports", taskReports},
 		{"TaskFeature", taskFeature},
 		{"TaskPages", taskPages},

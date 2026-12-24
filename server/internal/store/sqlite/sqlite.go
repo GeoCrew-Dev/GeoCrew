@@ -471,4 +471,22 @@ var migrations = []string{
 		body         TEXT NOT NULL DEFAULT '{}',
 		PRIMARY KEY (workspace_id, message_id, member_id)
 	);`,
+	// Reviews (protocol 15), numbered per workspace: the layers under review,
+	// and the rows someone reviewed. Rows without one are still to be reviewed.
+	`ALTER TABLE v1_workspaces ADD COLUMN last_review_seq INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_review_layers (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		layer_id     TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, layer_id)
+	);
+	CREATE TABLE v1_reviews (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		row_id       TEXT NOT NULL,
+		layer_id     TEXT NOT NULL,
+		seq          INTEGER NOT NULL,
+		state        TEXT NOT NULL,
+		verdict      TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (workspace_id, row_id)
+	);
+	CREATE INDEX v1_reviews_seq ON v1_reviews(workspace_id, seq);`,
 }
