@@ -205,7 +205,9 @@ fun WordsScreen(graph: AppGraph, onBack: () -> Unit) {
         buildJsonObject { put("list", list.id); put("path", file.path); column?.let { put("column", it) } },
     ) { o ->
         val n = o.getValue("added").jsonPrimitive.int
-        said = context.resources.getQuantityString(R.plurals.geo_words_added, n, n)
+        val first = (o["first"] as? JsonPrimitive)?.content
+        val taken = if ((o["first_is"] as? JsonPrimitive)?.content == "heading") R.string.geo_words_first_heading else R.string.geo_words_first_word
+        said = context.resources.getQuantityString(R.plurals.geo_words_added, n, n) + first?.let { "\n" + context.getString(taken, it) }.orEmpty()
         file.delete()
     }
 

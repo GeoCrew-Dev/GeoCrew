@@ -245,4 +245,6 @@
     <string name="table_too_big">这个表太大，手机装不下：最多 %1$d 行。请先在电脑上拆开。</string>
     <string name="table_old_excel">这是老格式的 Excel 文件（.xls），读不了。请用 Excel 或 WPS 另存为 .xlsx。</string>
     <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
+    <string name="pdf_withheld">团队不让带出去的要素没有画。</string>
+    <string name="pdf_all_withheld">要印的范围里都是团队不让带出去的要素，没有能画的</string>
 </resources>

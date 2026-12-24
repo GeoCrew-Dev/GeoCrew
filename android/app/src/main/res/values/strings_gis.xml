@@ -258,4 +258,6 @@
     <string name="table_too_big">This table is too big for a phone: %1$d rows at most. Split it on a computer first.</string>
     <string name="table_old_excel">This is an older Excel file (.xls), which can\'t be read. Save it as .xlsx in Excel or WPS.</string>
     <string name="table_locked">This Excel file has a password. Save a copy without one first.</string>
+    <string name="pdf_withheld">Features the team does not let you take away are not on it.</string>
+    <string name="pdf_all_withheld">All that is in the area to print is the team\'s, which does not let you take it away</string>
 </resources>

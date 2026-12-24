@@ -185,7 +185,7 @@ Rocks, ages and other words you keep typing, filled in with a tap.
 
 Menu → Data → **Check before handing over** goes through the layers you hand over and lists what is missing or wrong; a tap takes you there to fix it. Then it packs everything in one file.
 
-1. Pick the **Layers to look at**. If a layer holds the outline of the work area, pick it under **Work area**.
+1. Pick the **Layers to hand over**: the others are not looked at, and nothing of them goes in the package. If a layer holds the outline of the work area, pick it under **Work area**; it goes along.
 2. Below, what was found, by kind and with how many. Open a kind and tap one: the map opens that feature (two areas over each other are both selected, a gap is shown). Fix it, save, and open the page again to look anew.
 3. **Pack**, at the top right, makes a zip in `GeoCrew/导出` on the phone, ready to share.
 
@@ -197,17 +197,18 @@ Menu → Data → **Check before handing over** goes through the layers you hand
 | No photo | In layers of points |
 | Photos not on this phone | A teammate's photo that has not been downloaded: sync first |
 | Outside the work area | A corner more than 1 m outside; it says how far the farthest is |
-| Areas over each other, gaps between areas | Within one layer of areas; from 1 m² on, or what you pick under **List overlaps and gaps of** |
+| Areas over each other, gaps between areas | Within one layer of areas; from 1 m² on, or what you pick under **List overlaps and gaps of**. Neighbours that share an edge do not overlap |
 
 - Only saved data is looked at. Features a filter hides are looked at too, as they are handed over as well.
-- Ground left empty on purpose, such as a lake, is listed as a gap: you be the judge. A ragged outer edge is no gap.
+- Ground left empty on purpose, such as a lake, is listed as a gap: you be the judge.
+- A gap open at one end is found when it is under 10 m wide and runs between two areas for 20 m or more; a wider one counts as outside. With a **Work area** chosen, and a layer that covers more than half of it, all ground left empty within it is listed: the surest way.
 - What could not be looked at is said below, with the reason. If your fields have other names, pick them under **Field with the points' names** and **Field with the descriptions**.
 - A layer with more than 3000 areas is not looked at for overlaps and gaps.
 
 The package holds:
 
-- `project.gpkg`: every layer, for QGIS and ArcGIS.
-- `Map.pdf`: the layers that show, on one sheet of A4, with no basemap. If they reach too far or there is nothing to draw, it is left out, and that is said.
+- `project.gpkg`: the layers you chose, for QGIS and ArcGIS.
+- `Map.pdf`: of these layers, those that show, on one sheet of A4, with no basemap. If they reach too far or there is nothing to draw, it is left out, and that is said.
 - `Field notebook`: the records of the layers of points, as PDF or Word. Where a filter is on, only what it lets through.
 - `Photos`: photos and recordings named after their points (`D001-1.jpg`, `D001-2.jpg`). `Photos.csv` in it says which is of which point, when it was taken and which way it faces.
 - `Contents`: what is in the package, how many features each layer has and in which CRS, and what is still wrong.

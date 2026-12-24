@@ -146,6 +146,58 @@ class DeliveryActionsTest : AnalysisBench("delivery") {
         ZipFile(File(small.getValue("path").jsonPrimitive.content)).use { zip -> assertEquals(listOf("交付.gpkg", "Contents.docx"), zip.entries().toList().map { it.name }) }
     }
 
+    /** What was not chosen is not in the package at all: every byte of the GeoPackage is looked through for its words. */
+    @Test
+    fun aLayerNotChosenLeavesNoTraceInThePackage() {
+        done(run(Workspace.LAYER_CREATE, """{"name": "内部备忘", "language": "zh", "template": "field-point"}"""))
+        add("内部备忘", Triple(point(0.003, 0.003), "\"点名\": \"秘密一号\", \"描述\": \"不能给甲方看\"", listOf(photo("secret.jpg"))))
+        done(run(Workspace.LAYER_STYLE, """{"layer": "内部备忘", "style": {"color": "#123456", "rules": [{"where": "\"描述\" = '不能给甲方看'", "color": "#654321", "name": "机密样式"}]}}"""))
+        done(run(Workspace.LAYER_FILTER, """{"layer": "内部备忘", "filter": "\"点名\" LIKE '秘密%'"}"""))
+        done(run(Workspace.GROUP_CREATE, """{"name": "内部分组", "layers": ["内部备忘"]}"""))
+        val made = done(run(DeliveryActions.PACK, """{"layers": ["露头", "地层"], "area": "工作区", "language": "zh"}"""))
+        assertEquals("3", made["photos"].toString())
+        val gpkg = File(outside, "取出.gpkg")
+        ZipFile(File(made.getValue("path").jsonPrimitive.content)).use { zip ->
+            assertTrue(zip.entries().toList().none { "内部" in it.name || "秘密" in it.name })
+            zip.getInputStream(zip.getEntry("交付.gpkg")).use { from -> gpkg.outputStream().use { from.copyTo(it) } }
+        }
+        // As Latin letters a byte is a letter, so a word's bytes are found wherever they lie.
+        val bytes = String(gpkg.readBytes(), Charsets.ISO_8859_1)
+        for (word in listOf("内部", "秘密一号", "不能给甲方看", "机密样式", "secret.jpg")) assertTrue(String(word.toByteArray(), Charsets.ISO_8859_1) !in bytes, word)
+        org.geocrew.nativelib.VectorDataset.open(gpkg.path, update = false, wal = false).use { assertEquals(setOf("露头", "地层", "工作区"), it.layers.filter { l -> !l.startsWith("geocrew") && !l.startsWith("gpkg") && !l.startsWith("attachments") }.toSet()) }
+        // The project itself has it all still.
+        assertEquals("秘密一号", done(run(Workspace.FEATURES, """{"layer": "内部备忘"}""")).getValue("features").jsonArray.single().jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content)
+        assertEquals(listOf("内部分组"), workspace.current!!.groups.map { it.name })
+        assertTrue(File(outside.parentFile!!.path).walkTopDown().none { it.name.startsWith("export-copy-") || it.name.startsWith(".delivery") })
+    }
+
+    /** Two beds that should share an edge, drawn 5 m apart: the gap is open at both ends. 95.86 km and 110.85 km to a degree there. */
+    @Test
+    fun aGapOpenAtItsEndsIsFoundWhereItIsNarrow() {
+        for (name in listOf("条", "范围")) done(run(Workspace.LAYER_CREATE, """{"name": "$name", "language": "zh", "template": "field-polygon"}"""))
+        val five = 5 / 95_860.0
+        fun box(x0: Double, y0: Double, x1: Double, y1: Double) = area(ring(x0, y0, x1, y0, x1, y1, x0, y1, x0, y0))
+        add(
+            "条",
+            Triple(box(0.001, 0.001, 0.003, 0.002), "\"名称\": \"甲\"", emptyList()),
+            Triple(box(0.003 + five, 0.001, 0.005, 0.002), "\"名称\": \"乙\"", emptyList()),
+            // Shares an edge with the first: neither an overlap nor a gap, however small one asks for. A cut 5 m wide in its own side is none between two areas.
+            Triple(area(ring(0.001, 0.002, 0.003, 0.002, 0.003, 0.003, 0.002 + five, 0.003, 0.002 + five, 0.0025, 0.002, 0.0025, 0.002, 0.003, 0.001, 0.003, 0.001, 0.002)), "\"名称\": \"丙\"", emptyList()),
+        )
+        val found = done(run(DeliveryActions.CHECK, """{"layers": ["条"], "least": 0, "kinds": ["gap", "overlap"]}""")).problems()
+        assertEquals(listOf("gap"), found.map { it.getValue("what").jsonPrimitive.content })
+        assertEquals(5 * 0.001 * 110_850, found.single().size(), 6.0)
+        // Its north end goes on some 5 m beside the third.
+        listOf(114.303, 30.601, 114.303 + five, 30.602).zip(found.single().getValue("bounds").jsonArray) { want, got -> assertEquals(want, got.jsonPrimitive.double, 5e-5) }
+        // With the ground they were to fill: all that is left of it, the strip, the cut and the corner nobody drew, in one piece here.
+        add("范围", Triple(box(0.001, 0.001, 0.005, 0.003), "\"名称\": \"图幅\"", emptyList()))
+        val left = done(run(DeliveryActions.CHECK, """{"layers": ["条"], "area": "范围", "kinds": ["gap"]}""")).problems()
+        val corner = (0.002 * 95_860) * (0.001 * 110_850)
+        assertEquals(setOf(Math.round((corner + 5 * 110.85) / 100), Math.round(5 * 0.0005 * 110_850 / 100)), left.map { Math.round(it.size() / 100) }.toSet())
+        // A layer that is not meant to fill it, one bed alone, is left alone.
+        assertEquals(0, done(run(DeliveryActions.CHECK, """{"layers": ["范围"], "area": "工作区", "kinds": ["gap"]}""")).problems().size)
+    }
+
     @Test
     fun aPhotoThatIsNotHereIsSaidAndLeftOut() {
         workspace.current!!.attachments.listFiles()!!.filter { it.isFile }.forEach { it.delete() }

@@ -475,6 +475,8 @@
         <item quantity="one">%1$d word added; those already there were not added twice</item>
         <item quantity="other">%1$d words added; those already there were not added twice</item>
     </plurals>
+    <string name="geo_words_first_heading">The first line, “%1$s”, was taken for a heading and not added</string>
+    <string name="geo_words_first_word">The first line, “%1$s”, was taken for a word too</string>
     <string name="geo_words_none_in_file">There are no words in this file</string>
     <string name="geo_words_file_too_big">This file is too large to be a word list: 2 MB at most</string>
     <string name="geo_words_unread">This file cannot be read. Pick another, or save it as CSV on a computer first</string>
@@ -489,7 +491,7 @@
     <string name="geo_col_saved_without">Not drawn, as no bed of theirs has depths that can be used: %1$s</string>
     <string name="geo_col_saved_odd">With beds that overlap, leave a gap or are not drawn: %1$s. Pick the hole on this page to see which</string>
     <string name="geo_hand">Check before handing over</string>
-    <string name="geo_hand_layers">Layers to look at</string>
+    <string name="geo_hand_layers">Layers to hand over</string>
     <string name="geo_hand_area">Work area</string>
     <string name="geo_hand_no_area">Do not check</string>
     <string name="geo_hand_checking">Checking</string>
@@ -512,8 +514,8 @@
     <string name="geo_hand_all">Any size</string>
     <string name="geo_hand_square">%1$d m² or more</string>
     <string name="geo_hand_inside">What goes in the package</string>
-    <string name="geo_hand_always">A GeoPackage and a list of contents always do. The list says what is still wrong</string>
-    <string name="geo_hand_map">Map as PDF (the layers that show, no basemap)</string>
+    <string name="geo_hand_always">A GeoPackage and a list of contents always do. The list says what is still wrong. Layers not chosen are left out altogether</string>
+    <string name="geo_hand_map">Map as PDF (of these layers, those that show; no basemap)</string>
     <string name="geo_hand_photos">Photos and recordings, named after their points</string>
     <string name="geo_hand_format">Notebook and list as</string>
     <string name="geo_hand_pack">Pack</string>

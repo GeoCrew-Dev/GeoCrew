@@ -130,20 +130,21 @@ class DeliveryActions(private val workspace: Workspace, private val root: File, 
         val word = p.text("format") == "docx"
         val (all, why) = checked(p)
         val found = (all ?: return why!!).let { if (workspace.isOnline(project.name)) kept(project, it) else it }
-        val layers = layersOf(project, p)
+        // The work area goes along with what was looked at against it; a layer nobody asked for does not.
+        val layers = layersOf(project, p).let { l -> l + project.layers.filter { it.name == p.text("area") && it !in l } }
         if (layers.isEmpty()) return ActionResult.Failed(Workspace.NOTHING_TO_EXPORT, "the project has no layers to hand over")
 
         var gone = 0
         val photos = if ((p["photos"] as? JsonPrimitive)?.booleanOrNull == false) emptyList() else named(project, layers, p.text("name_field"), zh) { gone++ }
-        val need = photos.sumOf { it.file.length() } + project.file.length() * 2 + (map?.length() ?: 0)
+        val need = photos.sumOf { it.file.length() } + project.file.length() * 3 + (map?.length() ?: 0)
         exports.mkdirs()
         if (exports.usableSpace in 1 until need) return ActionResult.Failed(NO_SPACE, "the package needs some ${need / 1_000_000} MB")
 
-        val work = File(exports, ".delivery-${System.nanoTime()}")
+        val work = workspace.workplace(project)
         work.mkdirs()
         try {
             // A project online goes without what may not leave the team, as an export of it does.
-            val data = workspace.handedOut(project) { Exports(work).export(it, ExportFormat.GPKG) }
+            val data = workspace.handedOut(project, layers.mapTo(HashSet()) { it.name }) { Exports(work).export(it, ExportFormat.GPKG) }
             var noBook: String? = null
             var hidden = 0
             val book = if ((p["notebook"] as? JsonPrimitive)?.booleanOrNull == false) null else {
@@ -170,7 +171,7 @@ class DeliveryActions(private val workspace: Workspace, private val root: File, 
                             if (about != null) inside += name to about
                         }
                         val plain = project.name.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_")
-                        put("$plain.gpkg", data, if (zh) "全部图层，QGIS、ArcGIS 直接打开" else "every layer, for QGIS and ArcGIS")
+                        put("$plain.gpkg", data, if (zh) "下面列的图层，QGIS、ArcGIS 直接打开" else "the layers listed below, for QGIS and ArcGIS")
                         map?.let { put(if (zh) "地图.pdf" else "Map.pdf", it, if (zh) "地图" else "the map") }
                         book?.let { put((if (zh) "野外记录簿." else "Field notebook.") + it.extension, it, if (zh) "每个点的记录和照片" else "each point's record and photos") }
                         photos.forEachIndexed { i, n ->
@@ -334,7 +335,7 @@ class DeliveryActions(private val workspace: Workspace, private val root: File, 
 
         val PACK_SPEC = ActionSpec(
             PACK, "Pack a project to hand over",
-            "Makes one zip in the export folder: the project's GeoPackage, the field notebook, photos and recordings named after their points (D001-1.jpg) with a list of them, a map when the path of a PDF of it is given, " +
+            "Makes one zip in the export folder: a GeoPackage of layers and area (all layers by default, and nothing of the others), the field notebook, photos and recordings named after their points (D001-1.jpg) with a list of them, a map when the path of a PDF of it is given, " +
                 "and a list of contents with what the check still finds. $HOW. A layer with several fields of dates needs date_field, or the notebook is left out (no_notebook says why). " +
                 "Of a team's online project only what may leave the app",
             Json.parseToJsonElement(

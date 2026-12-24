@@ -63,14 +63,14 @@ class WordActions(private val store: WordStore, private val folder: File) {
     }
 
     // With [words] in the list called [name], made when there is none.
-    private fun added(name: String, words: List<String>): ActionResult {
+    private fun added(name: String, words: List<String>, more: Map<String, JsonPrimitive> = emptyMap()): ActionResult {
         if (words.none { it.isNotBlank() }) return ActionResult.Failed(NO_WORDS, "there are no words to add")
         val before = store.now.value
         val found = find(name)
         val (lists, id) = if (found != null) before to found.id else before.make(name)
         val had = lists.list(id, true)?.words.orEmpty().size
         val now = lists.add(id, words)
-        return kept(now, mapOf("list" to JsonPrimitive(id), "added" to JsonPrimitive(now.list(id, true)!!.words.size - had)))
+        return kept(now, more + mapOf("list" to JsonPrimitive(id), "added" to JsonPrimitive(now.list(id, true)!!.words.size - had)))
     }
 
     private fun import(caller: Caller, p: JsonObject): ActionResult {
@@ -90,8 +90,10 @@ class WordActions(private val store: WordStore, private val folder: File) {
             else -> 0
         }
         val name = p.text("list")!!
-        val called = wide > 1 || head[0].equals(find(name)?.name ?: name, ignoreCase = true) || find(name)?.fields.orEmpty().any { it.equals(head[0], ignoreCase = true) }
-        return added(name, rows.drop(if (called) 1 else 0).mapNotNull { it.getOrNull(at) })
+        val called = wide > 1 || (listOf(find(name)?.name ?: name) + find(name)?.fields.orEmpty() + HEADINGS).any { it.equals(head[0], ignoreCase = true) }
+        // Of a single column: what its first row was taken for, as it may have been the other.
+        val first = if (wide > 1) emptyMap() else mapOf("first" to JsonPrimitive(head[0]), "first_is" to JsonPrimitive(if (called) "heading" else "word"))
+        return added(name, rows.drop(if (called) 1 else 0).mapNotNull { it.getOrNull(at) }, first)
     }
 
     val actions: List<Action> = listOf(
@@ -175,6 +177,9 @@ class WordActions(private val store: WordStore, private val folder: File) {
 
         /** The first row of a CSV [file], what its columns are called; none for one that is empty or too large. */
         fun columns(file: File): List<String> = if (file.length() > BIGGEST) emptyList() else csv(textOf(file.readBytes())).firstOrNull().orEmpty()
+
+        // What a column of words is often called, whatever the list is.
+        private val HEADINGS = listOf("名称", "岩性名称", "地层名称", "岩石名称", "词", "词条", "name", "names", "word", "words", "term")
 
         private const val BIGGEST = 2L * 1024 * 1024
 

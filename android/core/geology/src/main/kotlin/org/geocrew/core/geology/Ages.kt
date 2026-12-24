@@ -85,8 +85,8 @@ object Ages {
         // 晚侏罗世 names the epoch, not the period.
         val stem = named ?: ALL.mapNotNull { age -> age.zh.takeIf { it.length > 2 }?.dropLast(1)?.let { w -> at(low, w)?.let { Triple(it, w.length, age) } } }.minWithOrNull(compareBy({ it.first }, { -it.second }))
         val epoch = EPOCHS.mapNotNull { (w, code, part) -> at(low, w)?.let { Triple(it, AgeSaid(BY_CODE.getValue(code), part), w) } }.minByOrNull { it.first }
-        // The Pleistocene has parts of its own: 上更新统 is Qp3.
-        if (epoch != null && (stem == null || epoch.first <= stem.first)) return epoch.second.let { e -> if (epoch.third in listOf("更新", "pleistocene")) e.copy(part = partBefore(low.substring(0, epoch.first), "", 3) ?: 1) else e }
+        // The Pleistocene has parts of its own: 上更新统 is Qp3. An epoch after its own period, 第四系全新统, says more than that does.
+        if (epoch != null && (stem == null || epoch.first <= stem.first || epoch.second.age == stem.third)) return epoch.second.let { e -> if (epoch.third in listOf("更新", "pleistocene")) e.copy(part = partBefore(low.substring(0, epoch.first), "", 3) ?: 1) else e }
         if (stem == null) return null
         return AgeSaid(stem.third, partBefore(low.substring(0, stem.first), low.substring(stem.first + stem.second), if (stem.third.code in TWO_PARTS) 2 else 3))
     }

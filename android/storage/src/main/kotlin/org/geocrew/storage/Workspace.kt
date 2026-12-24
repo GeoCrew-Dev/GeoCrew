@@ -105,6 +105,14 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
 
     /** Does [block] with what of [project] may be handed out: all of it, or of a team's online project a copy without what may not leave the app (ADR 0018, 0019). */
     internal fun <T> handedOut(project: Project, block: (Project) -> T): T = if (isOnline(project.name)) projects.copied(project, {}, files = false, block = block) else block(project)
+
+    /** As [handedOut], of [layers] alone (their names): of the others nothing goes, not even that there are any. */
+    internal fun <T> handedOut(project: Project, layers: Set<String>, block: (Project) -> T): T =
+        if (project.layers.all { it.name in layers }) handedOut(project, block) else projects.copied(project, { it.onlyLayers(layers) }, files = false, block = block)
+
+    /** A new folder to put together in what goes out of [project], out of sight and swept when the app starts, should this be cut short ([Projects.putAwayLeftovers]). */
+    internal fun workplace(project: Project): File = projects.workplace(project)
+
     /** Draws layer [layer] of [project] in [style], as [Project.setStyle] takes it, here and, for a linked project, with the team (protocol v1 7.1). */
     internal fun style(project: Project, layer: String, style: JsonObject) {
         project.setStyle(layer, style)
@@ -206,7 +214,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 "lets through, with filter, how many it leaves out as hidden, and filter_broken when the layer cannot use it and everything is given; " +
                 "for a layer drawn by rules (layer.style) each feature has rule, the place (from 0) of the first it meets, and rules_broken lists those the layer cannot use; " +
                 "for one labelled by an expression each has label, what it comes to, and label_broken is true when the layer cannot use it; " +
-                "a layer too big for this phone's memory is not read (too_big), unless filtered gives few enough of it; with fids only those features, whatever the filter. revision stands for the features given: given back as revision with the " +
+                "a layer too big for this phone's memory is not read (too_big), unless filtered gives few enough of it; with fids only those features, whatever the filter; with leaving true, " +
+                "of a team's online project only what this member may take out of the app, stays saying how many are left out (online_project when that is the whole layer). revision stands for the features given: given back as revision with the " +
                 "same srs and filtered, the answer is unchanged and has no features while they would be the same",
             Risk.VIEW, FEATURES_PARAMS, """{"layer": "野外点", "srs": "EPSG:4490"}""",
         ) { p ->
@@ -215,6 +224,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             val store = project.target(layer).store
             val wanted = (p["srs"] as? JsonPrimitive)?.contentOrNull
             val filtered = p.flag("filtered") == true
+            // For a file that leaves the app: teammates' features stay, as they do from an export (ADR 0018, 0019).
+            val stay = if (p.flag("leaving") == true && isOnline(project.name)) {
+                project.notKept(layer) ?: return@WorkspaceAction ActionResult.Failed(ONLINE_PROJECT, "$layer does not leave the app")
+            } else {
+                emptySet()
+            }
             val revision = revision(project, layer, wanted, filtered)
             // What is asked of a layer however its features stand.
             fun JsonObjectBuilder.state() {
@@ -271,7 +286,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (shown?.broken == true) put("filter_broken", true)
                     if (ruled != null && ruled.broken.isNotEmpty()) putJsonArray("rules_broken") { ruled.broken.forEach { add(it) } }
                     if (words != null && worded == null) put("label_broken", true)
-                    put("features", listed(features))
+                    put("features", listed(if (stay.isEmpty()) features else features.filter { it.fid !in stay }))
+                    if (stay.isNotEmpty()) put("stays", features.count { it.fid in stay })
                     if (shown != null && shown.hidden > 0) put("hidden", shown.hidden)
                     state()
                 },
@@ -1307,7 +1323,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val FEATURES_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"], "properties": {"layer": {"type": "string"}, "srs": {"type": "string"}, "filtered": {"type": "boolean"},
-                "fids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1000}, "revision": {"type": "string"}}}""",
+                "fids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1000}, "leaving": {"type": "boolean"}, "revision": {"type": "string"}}}""",
         )
         private val FILTER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "filter"],

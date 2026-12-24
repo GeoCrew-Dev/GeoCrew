@@ -204,7 +204,7 @@ fun DeliveryScreen(graph: AppGraph, project: String, onBack: () -> Unit, onZoom:
         try {
             var noMap: Int? = null
             if (map) {
-                val drawn = wholeMap(graph, project, about ?: return@launch, { rangeText.format(boundText(it.from), boundText(it.to)) }, { rules[it] ?: it.name ?: it.where }) { moreText.format(it) }
+                val drawn = wholeMap(graph, project, about ?: return@launch, picked.toSet() + within, context.cacheDir, { rangeText.format(boundText(it.from), boundText(it.to)) }, { rules[it] ?: it.name ?: it.where }) { moreText.format(it) }
                 pdf = drawn.file
                 noMap = drawn.problem
             }
@@ -362,10 +362,10 @@ private fun Results(c: Checked, zh: Boolean, open: List<String>, toggle: (String
 
 private const val PAGE = 25
 
-/** All the layers that show of [about], a project as project.current has it, as a PDF on one sheet, drawn as "Map to PDF" does what the screen shows. */
-private suspend fun wholeMap(graph: AppGraph, project: String, about: JsonObject, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String): PdfMade {
+/** Those of [names] of [about]'s layers, a project as project.current has it, that show, as a PDF on one sheet in [dir], drawn as "Map to PDF" does what the screen shows. */
+private suspend fun wholeMap(graph: AppGraph, project: String, about: JsonObject, names: Set<String>, dir: File, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String): PdfMade {
     val corners = ArrayList<Pair<Double, Double>>()
-    val shown = layerObjects(about).filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" }
+    val shown = layerObjects(about).filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" && (it["name"] as? JsonPrimitive)?.contentOrNull in names }
     for (layer in shown) {
         val name = (layer["name"] as? JsonPrimitive)?.contentOrNull ?: continue
         val srs = (layer["srs"] as? JsonPrimitive)?.contentOrNull ?: continue
@@ -382,5 +382,5 @@ private suspend fun wholeMap(graph: AppGraph, project: String, about: JsonObject
     val (plan, problem) = planPdf(edges, 0.0, { crsName(graph, it) }) { at, to -> convertPosition(graph, at, to) }
     if (plan == null) return PdfMade(problem = problem)
     val zoom = zoomFor(plan.sheet.scale, corners.map { it.second }.average())
-    return makePdf(graph, PdfPlan(plan.srs, plan.srsName, plan.sheet, plan.north, zoom), plan.sheet.scale, project, project, shown, range, rule, more)
+    return makePdf(graph, PdfPlan(plan.srs, plan.srsName, plan.sheet, plan.north, zoom), plan.sheet.scale, project, project, shown, range, rule, more, dir)
 }

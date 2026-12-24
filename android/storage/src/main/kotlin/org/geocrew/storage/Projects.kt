@@ -420,8 +420,7 @@ class Projects(private val root: File, private val journals: File, online: File?
     fun <T> copied(project: Project, prepare: (Project) -> Unit, files: Boolean = true, block: (Project) -> T): T {
         project.checkpoint()
         val online = isOnline(project.name)
-        val place = if (online) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root
-        val root = File(place, "$EXPORT_COPY${System.nanoTime()}")
+        val root = workplace(project)
         try {
             val to = File(File(root, ProjectFormat.PROJECTS), project.name)
             for (part in project.folder.listFiles().orEmpty()) {
@@ -447,6 +446,10 @@ class Projects(private val root: File, private val journals: File, online: File?
             root.deleteRecursively()
         }
     }
+
+    /** The name of a new folder for copies on their way out of [project]: in the app's own files for an online one; what is left in it is swept by [putAwayLeftovers]. */
+    internal fun workplace(project: Project): File =
+        File(if (isOnline(project.name)) checkNotNull(onlineDir) { "no place for online projects" }.parentFile else root, "$EXPORT_COPY${System.nanoTime()}")
 
     /** Closes [project] and opens it again, as GDAL learns a table's columns when it opens the file. */
     fun reopen(project: Project): Project {
@@ -2444,6 +2447,27 @@ class Project internal constructor(
         dropTable(Keeping.TABLE)
         fixFeatureCounts(ds, layers.map { it.name })
         // SQLite leaves what is deleted in the file's free pages: an exported GeoPackage would still hold it.
+        ds.sql("VACUUM")
+    }
+
+    /**
+     * Leaves this project the layers named in [names] alone: of the others
+     * neither features, fields, styles and attachments nor names stay in the
+     * file, nor the groups and what was kept for a team. For a copy to hand
+     * over ([Projects.copied]), never the project itself.
+     */
+    internal fun onlyLayers(names: Set<String>) {
+        val ds = dataset
+        fun has(table: String) = rows(ds, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(table)}").isNotEmpty()
+        for (l in layers.toList()) if (l.name !in names) deleteLayer(l.name)
+        dropUnheldAttachments(ds, ::has)
+        // A group may be named after what was in it.
+        val held = if (has(ProjectFormat.DISPLAY_TABLE)) rows(ds, "SELECT parent FROM ${ProjectFormat.DISPLAY_TABLE} WHERE parent IS NOT NULL").mapNotNull { it["parent"] }.toSet() else emptySet()
+        if (has(ProjectFormat.GROUPS_TABLE)) for (g in rows(ds, "SELECT id FROM ${ProjectFormat.GROUPS_TABLE}").mapNotNull { it["id"] }) if (g !in held) {
+            ds.sql("DELETE FROM ${ProjectFormat.GROUPS_TABLE} WHERE id = ${quote(g)}")
+        }
+        unlink()
+        dropTable(Keeping.TABLE)
         ds.sql("VACUUM")
     }
 

@@ -449,6 +449,8 @@
     <plurals name="geo_words_added">
         <item quantity="other">加了 %1$d 个词，原来就有的没有重复加</item>
     </plurals>
+    <string name="geo_words_first_heading">第一行“%1$s”当成了列名，没有加进来</string>
+    <string name="geo_words_first_word">第一行“%1$s”也当成一个词加进来了</string>
     <string name="geo_words_none_in_file">这个文件里没有词</string>
     <string name="geo_words_file_too_big">这个文件太大，不像是词表。最大 2 MB</string>
     <string name="geo_words_unread">读不了这个文件。换一个，或者先在电脑上另存成 CSV</string>
@@ -463,7 +465,7 @@
     <string name="geo_col_saved_without">这些孔没有画，因为没有一层有能用的深度：%1$s</string>
     <string name="geo_col_saved_odd">这些孔里有重叠、缺段，或者没有画的层：%1$s。在这一页选那个孔，能看到是哪几层</string>
     <string name="geo_hand">交付前检查</string>
-    <string name="geo_hand_layers">检查哪些图层</string>
+    <string name="geo_hand_layers">要交哪些图层</string>
     <string name="geo_hand_area">工作范围</string>
     <string name="geo_hand_no_area">不查范围</string>
     <string name="geo_hand_checking">正在检查</string>
@@ -485,8 +487,8 @@
     <string name="geo_hand_all">全部</string>
     <string name="geo_hand_square">%1$d 平方米以上</string>
     <string name="geo_hand_inside">打包时放进去</string>
-    <string name="geo_hand_always">GeoPackage 和清单一定有，清单里写着还有哪些问题没改</string>
-    <string name="geo_hand_map">PDF 地图（正在显示的图层，不含底图）</string>
+    <string name="geo_hand_always">GeoPackage 和清单一定有，清单里写着还有哪些问题没改。没选的图层不会放进去</string>
+    <string name="geo_hand_map">PDF 地图（选了并且正在显示的图层，不含底图）</string>
     <string name="geo_hand_photos">照片和录音，按点名命名</string>
     <string name="geo_hand_format">记录簿和清单的格式</string>
     <string name="geo_hand_pack">打包</string>

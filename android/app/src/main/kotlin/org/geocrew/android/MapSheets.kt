@@ -109,6 +109,7 @@ internal fun MapToolSheets(
     val density = LocalDensity.current.density
     val failedText = stringResource(R.string.profile_save_failed)
     val withoutText = stringResource(R.string.pdf_without)
+    val withheldText = stringResource(R.string.pdf_withheld)
     val separator = stringResource(R.string.list_separator)
     val outsideText = stringResource(R.string.go_to_outside)
     // Out of the way while something is drawn or placed; an online project's data does not leave the app (ADR 0018).
@@ -177,11 +178,14 @@ internal fun MapToolSheets(
         open.webLoginCode = null
     }
     if (open.pdf) {
-        PdfDialog(graph, project, mapView, data.layers, onDismiss = { open.pdf = false }) { file, without ->
+        PdfDialog(graph, project, mapView, data.layers, onDismiss = { open.pdf = false }) { made ->
             open.pdf = false
             open.lostInGbk = null
-            open.leftOut = if (without.isEmpty()) null else withoutText.format(without.joinToString(separator))
-            open.exported = file
+            open.leftOut = listOfNotNull(
+                made.without.takeIf { it.isNotEmpty() }?.let { withoutText.format(it.joinToString(separator)) },
+                withheldText.takeIf { made.withheld },
+            ).joinToString("\n").ifEmpty { null }
+            open.exported = made.file
         }
     }
     if (open.converting) {

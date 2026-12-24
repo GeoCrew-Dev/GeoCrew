@@ -64,7 +64,8 @@ class Findings(val found: List<Finding>, val notLooked: List<NotLooked>, val fea
  * layer with a field for it, for a description. With [area], a layer of areas,
  * whatever has a corner outside it by more than a metre. Areas are looked at
  * for others lying over them and for ground left between them, from [least]
- * square metres on.
+ * square metres on: also for a narrow strip open at its end, and in a layer
+ * that fills most of [area], for whatever of that is left.
  */
 class DeliveryCheck(
     private val project: Project,
@@ -175,14 +176,20 @@ class DeliveryCheck(
                 }
             }
             if (Wrong.GAP in kinds) {
+                val target = area?.takeIf { it.srs != null }?.let { a -> Crs.transform(project.target(a.name).store.packed().map { it.geometry }, a.srs!!, srs) }?.filterNotNull()?.filter { Shapes.kind(it) == Shapes.AREA }.orEmpty()
+                val unfilled = if (target.isEmpty()) null else unfilled(layer, target, srs, work)
                 val round = checkNotNull(Shapes.box(rows.flatMap { (_, g) -> Shapes.areas(g).flatten().flatten() }))
                 val wide = maxOf(round.maxX - round.minX, round.maxY - round.minY) * 0.05
                 val box = Box(round.minX - wide, round.minY - wide, round.maxX + wide, round.maxY + wide)
                 write(frame, srs, listOf(0L to polygon(listOf(listOf(Xy(box.minX, box.minY), Xy(box.maxX, box.minY), Xy(box.maxX, box.maxY), Xy(box.minX, box.maxY), Xy(box.minX, box.minY))))))
                 overlay(algebraArgs("erase", frame, work, null, left, "made"), layer.name to work)
                 // What reaches the frame is the ground round the areas; the rest lies between them.
-                val between = read(left).flatMap { Shapes.areas(it.geometry) }.filter { rings -> rings.first().none { it.x == box.minX || it.x == box.maxX || it.y == box.minY || it.y == box.maxY } }
-                measured(between.map(::polygon), srs) { _, size, at -> found += Finding(Wrong.GAP, layer.name, null, null, size = size, box = at) }
+                val (outer, between) = read(left).flatMap { Shapes.areas(it.geometry) }.partition { rings -> rings.first().any { it.x == box.minX || it.x == box.maxX || it.y == box.minY || it.y == box.maxY } }
+                val open = between + strips(outer, rows, srs)
+                // In a work area it fills, what is left of that says it all; outside, what lies between as before.
+                val ground = target.flatMap { Shapes.areas(it) }
+                val gaps = if (unfilled == null) open else unfilled + open.filter { rings -> !Shapes.inAreas(rings.first().let { r -> Xy(r.sumOf { it.x } / r.size, r.sumOf { it.y } / r.size) }, ground) }
+                measured(gaps.map(::polygon), srs) { _, size, at -> found += Finding(Wrong.GAP, layer.name, null, null, size = size, box = at) }
             }
         } catch (e: InvalidShapes) {
             found.removeAll { it.layer == layer.name && (it.what == Wrong.OVERLAP || it.what == Wrong.GAP) }
@@ -192,11 +199,69 @@ class DeliveryCheck(
         }
     }
 
+    // What the areas in [work] leave of the work area's [target], when they fill half of it or more; null for a layer not meant to, of lakes say.
+    private fun unfilled(layer: Project.Layer, target: List<JsonObject>, srs: String, work: File): List<List<List<Xy>>>? {
+        val frame = File.createTempFile("geocrew-frame", ".gpkg").also { it.delete() }
+        val left = File.createTempFile("geocrew-left", ".gpkg").also { it.delete() }
+        try {
+            write(frame, srs, target.mapIndexed { i, g -> i.toLong() to g })
+            overlay(algebraArgs("erase", frame, work, null, left, "made"), layer.name to work, area!!.name to frame)
+            val rest = read(left).flatMap { Shapes.areas(it.geometry) }
+            fun ground(shapes: List<JsonObject?>) = Crs.transform(shapes, srs, Crs.LONGITUDE_LATITUDE).sumOf { g -> Shapes.areas(g).sumOf { Areas.area(it) } }
+            return rest.takeIf { ground(rest.map(::polygon)) <= ground(target) / 2 }
+        } finally {
+            frame.delete()
+            left.delete()
+        }
+    }
+
+    /**
+     * Of the ground round the areas of [rows] ([outer]), the strips no wider than [STRIP] metres that run between two of
+     * them for [ALONG] metres or more, though they are open at an end: what is lost of that ground when it is drawn in by
+     * half a strip's width and let out again.
+     */
+    private fun strips(outer: List<List<List<Xy>>>, rows: List<Pair<Long, JsonObject>>, srs: String): List<List<List<Xy>>> {
+        if (rows.size < 2 || outer.isEmpty()) return emptyList()
+        val round = Crs.transform(listOf(polygon(outer.maxBy { it.first().size })), srs, Crs.LONGITUDE_LATITUDE).single()?.let(Shapes::box) ?: return emptyList()
+        val metric = localMetres((round.minX + round.maxX) / 2, (round.minY + round.maxY) / 2)
+        val ground = Crs.transform(outer.map(::polygon), srs, metric).filterNotNull()
+        val areas = Crs.transform(rows.map { it.second }, srs, metric)
+        val files = List(4) { File.createTempFile("geocrew-strip", ".gpkg").also { f -> f.delete() } }
+        val (whole, small, back, lost) = files
+        try {
+            write(whole, metric, ground.mapIndexed { i, g -> i.toLong() to g })
+            gdal(grown(whole, WORK_LAYER, -STRIP / 2, small, WORK_LAYER))
+            // Out by a hair more, so that straight edges are met again.
+            gdal(grown(small, WORK_LAYER, STRIP / 2 + 0.01, back, WORK_LAYER))
+            gdal(algebraArgs("erase", whole, back, null, lost, "made"))
+            val edges = areas.map { g -> Shapes.areas(g).flatten().let { r -> (Shapes.box(r.flatten()) ?: Box(0.0, 0.0, 0.0, 0.0)) to r } }
+            val found = read(lost).flatMap { Shapes.areas(it.geometry) }.filter { rings ->
+                LongWork.check()
+                val along = HashMap<Int, Double>()
+                for (ring in rings) ring.zipWithNext { a, b ->
+                    val m = Xy((a.x + b.x) / 2, (a.y + b.y) / 2)
+                    val whose = edges.indices.firstOrNull { i -> edges[i].let { (box, rs) -> m.x >= box.minX - NEAR && m.x <= box.maxX + NEAR && m.y >= box.minY - NEAR && m.y <= box.maxY + NEAR && rs.any { r -> on(m, r) } } }
+                    if (whose != null) along.merge(whose, hypot(b.x - a.x, b.y - a.y), Double::plus)
+                }
+                along.values.count { it >= ALONG } >= 2
+            }
+            return Crs.transform(found.map(::polygon), metric, srs).flatMap { Shapes.areas(it) }
+        } finally {
+            files.forEach { it.delete() }
+        }
+    }
+
+    private fun grown(from: File, layer: String, metres: Double, to: File, name: String): Array<String> =
+        arrayOf("vector", "buffer", "--distance=${metresArg(metres)}", "--input-layer", layer, "--output-format", "GPKG", "--output-layer", name, from.path, to.path)
+
+    // Whether [p] is on [ring], but for a few centimetres.
+    private fun on(p: Xy, ring: List<Xy>): Boolean = (1 until ring.size).any { i -> away(p, ring[i - 1], ring[i]) <= NEAR }
+
     // Those of [shapes] of [least] square metres or more, the largest first: which it is, its size and its box in degrees.
     private fun measured(shapes: List<JsonObject?>, srs: String, each: (Int, Double, List<Double>?) -> Unit) {
         val placed = Crs.transform(shapes, srs, Crs.LONGITUDE_LATITUDE)
         val sizes = placed.map { g -> Shapes.areas(g).sumOf { Areas.area(it) } }
-        for (i in shapes.indices.filter { sizes[it] >= least }.sortedByDescending { sizes[it] }) each(i, sizes[i], Shapes.box(placed[i])?.list())
+        for (i in shapes.indices.filter { sizes[it] >= maxOf(least, TOUCHING) }.sortedByDescending { sizes[it] }) each(i, sizes[i], Shapes.box(placed[i])?.list())
     }
 
     private fun write(file: File, srs: String, rows: List<Pair<Long, JsonObject>>) = VectorDataset.create(file.path, "GPKG").use { ds ->
@@ -242,13 +307,6 @@ class DeliveryCheck(
 
         private fun edge(p: Xy): Double = areas.minOf { rings -> rings.minOf { r -> r.zipWithNext { a, b -> away(p, a, b) }.minOrNull() ?: Double.MAX_VALUE } }
 
-        private fun away(p: Xy, a: Xy, b: Xy): Double {
-            val dx = b.x - a.x
-            val dy = b.y - a.y
-            val long = dx * dx + dy * dy
-            val t = if (long == 0.0) 0.0 else (((p.x - a.x) * dx + (p.y - a.y) * dy) / long).coerceIn(0.0, 1.0)
-            return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
-        }
     }
 
     companion object {
@@ -260,6 +318,23 @@ class DeliveryCheck(
 
         /** The most areas of a layer laid over each other: more take minutes, and cannot be stopped on the way. */
         const val MOST_AREAS = 3_000
+
+        // How far [p] is from the line between [a] and [b].
+        private fun away(p: Xy, a: Xy, b: Xy): Double {
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val long = dx * dx + dy * dy
+            val t = if (long == 0.0) 0.0 else (((p.x - a.x) * dx + (p.y - a.y) * dy) / long).coerceIn(0.0, 1.0)
+            return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+        }
+
+        // Neighbours that share an edge lie over each other by nothing, or by what rounding makes of it, in square metres.
+        private const val TOUCHING = 0.01
+
+        // A strip left open between two areas: the widest looked for, how long each has to run along it, and how close to an edge is on it, in metres.
+        private const val STRIP = 10.0
+        private const val ALONG = 20.0
+        private const val NEAR = 0.05
 
         // A metre: less is how finely a point was set, or two CRSs differ.
         private const val LEAST_OUTSIDE = 1.0

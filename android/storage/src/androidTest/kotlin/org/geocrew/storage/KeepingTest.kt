@@ -179,11 +179,16 @@ class KeepingTest {
             assertTrue(rows(ds, "SELECT name FROM sqlite_master WHERE name = '${ProjectFormat.ROWS_TABLE}'").isEmpty())
         }
         assertTrue(!String(gpkg.readBytes(), Charsets.UTF_8).contains("D2"), "not in free pages either")
+        // What a map on paper is drawn from says how many stay; the screen's map has them all.
+        val leaving = run(Workspace.FEATURES, """{"layer": "野外点", "leaving": true}""")
+        assertEquals(listOf("D1", "D4") to "2", leaving.getValue("features").jsonArray.map { it.jsonObject.getValue("properties").jsonObject.getValue("点名").jsonPrimitive.content }.sorted() to leaving["stays"].toString())
+        assertEquals(4, run(Workspace.FEATURES, """{"layer": "野外点"}""").getValue("features").jsonArray.size)
         // The project itself still has the team's rows.
         assertEquals(setOf("D1", "D2", "D3", "D4"), points())
         rules(layer, Level.NONE, export = true)
         val none = runBlocking { registry.invoke(Caller.USER, Workspace.EXPORT, Json.parseToJsonElement("""{"format": "geojson", "layer": "野外点"}""").jsonObject) }
         assertEquals(Workspace.ONLINE_PROJECT, (none as Outcome.Failed).code, "a layer kept nowhere does not go out")
+        assertEquals(Workspace.ONLINE_PROJECT, (runBlocking { registry.invoke(Caller.USER, Workspace.FEATURES, Json.parseToJsonElement("""{"layer": "野外点", "leaving": true}""").jsonObject) } as Outcome.Failed).code)
     }
 
     @Test

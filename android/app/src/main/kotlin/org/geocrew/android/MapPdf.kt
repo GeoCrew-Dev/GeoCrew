@@ -264,37 +264,39 @@ private fun writePdf(sheet: MapSheet, north: Double, words: PrintWords, layers: 
     }
 }
 
-/** What came of a PDF: the [file], and the layers it is without; or [problem], a sentence, in the way of it. */
-internal class PdfMade(val file: File? = null, val without: List<String> = emptyList(), val problem: Int? = null)
+/** What came of a PDF: the [file], the layers it is without and whether there are things the team lets nobody take away ([withheld]); or [problem], a sentence, in the way of it. */
+internal class PdfMade(val file: File? = null, val without: List<String> = emptyList(), val problem: Int? = null, val withheld: Boolean = false)
 
-/** Makes the PDF of [plan] at [scale]: each of [layers] that shows, read in its CRS one after the other, only what is on the sheet kept. */
-internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: String, project: String, layers: List<JsonObject>, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String): PdfMade {
+/** Makes the PDF of [plan] at [scale], in [dir]: each of [layers] that shows, read in its CRS one after the other, only what is on the sheet kept. */
+internal suspend fun makePdf(graph: AppGraph, plan: PdfPlan, scale: Int, title: String, project: String, layers: List<JsonObject>, range: (StyleRange) -> String, rule: (StyleRule) -> String, more: (Int) -> String, dir: File = File(graph.root, Projects.EXPORTS)): PdfMade {
     val sheet = MapSheet(plan.sheet.landscape, scale, plan.sheet.centre)
     // A point just off the sheet still shows a little.
     val near = scale / 100.0
     val ground = sheet.ground.let { Box(it.minX - near, it.minY - near, it.maxX + near, it.maxY + near) }
     val without = ArrayList<String>()
+    var withheld = false
     val printed = atZoom(layers, plan.zoom.toInt()).filter { (it["visible"] as? JsonPrimitive)?.contentOrNull != "false" }.mapNotNull { layer ->
         val name = (layer["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-        val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", plan.srs); put("filtered", true) })
+        val read = graph.invoke(Workspace.FEATURES, buildJsonObject { put("layer", name); put("srs", plan.srs); put("filtered", true); put("leaving", true) })
         if (read !is Outcome.Done) {
-            without.add(name)
+            if ((read as? Outcome.Failed)?.code == Workspace.ONLINE_PROJECT) withheld = true else without.add(name)
             return@mapNotNull null
         }
+        if ("stays" in read.output.jsonObject) withheld = true
         withContext(Dispatchers.Default) { printedLayer(layer, read.output.jsonObject, ground, plan.zoom, range, rule) { ensureActive() } }
     }
-    if (printed.all { it.features.isEmpty() }) return PdfMade(without = without, problem = R.string.pdf_empty)
+    if (printed.all { it.features.isEmpty() }) return PdfMade(without = without, problem = if (withheld) R.string.pdf_all_withheld else R.string.pdf_empty)
     val words = PrintWords(title.trim(), listOf(plan.srsName, LocalDate.now().toString()), printed.flatMap { it.legend }, more)
     val file = withContext(Dispatchers.IO) {
         try {
-            writePdf(sheet, plan.north, words, printed.reversed(), File(graph.root, Projects.EXPORTS), title.trim().ifEmpty { project }) { ensureActive() }
+            writePdf(sheet, plan.north, words, printed.reversed(), dir, title.trim().ifEmpty { project }) { ensureActive() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         }
     }
-    return PdfMade(file, without, if (file == null) R.string.pdf_failed else null)
+    return PdfMade(file, without, if (file == null) R.string.pdf_failed else null, withheld)
 }
 
 /** 1:10 000, as a scale is written. */
@@ -308,7 +310,7 @@ internal fun scalesNear(fits: Int): List<Int> = MapSheet.SCALES.indexOf(fits).le
  * what is not printed said. While it is made, it can be stopped.
  */
 @Composable
-internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layers: List<JsonObject>, onDismiss: () -> Unit, onMade: (File, List<String>) -> Unit) {
+internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layers: List<JsonObject>, onDismiss: () -> Unit, onMade: (PdfMade) -> Unit) {
     val rangeText = stringResource(R.string.style_range)
     val moreText = stringResource(R.string.pdf_more)
     val scope = rememberCoroutineScope()
@@ -373,7 +375,7 @@ internal fun PdfDialog(graph: AppGraph, project: String, mapView: MapView, layer
                                 range = { rangeText.format(boundText(it.from), boundText(it.to)) },
                                 rule = { rules[it] ?: it.name ?: it.where }, more = { moreText.format(it) },
                             )
-                            if (made.file != null) onMade(made.file, made.without) else problem = made.problem
+                            if (made.file != null) onMade(made) else problem = made.problem
                         } catch (e: OutOfMemoryError) {
                             problem = R.string.failure_out_of_memory
                         } finally {

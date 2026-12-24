@@ -76,6 +76,11 @@ class WordActionsTest {
         assertEquals(listOf("含砾, 钙质砂岩", "鲕状灰岩"), words(WordLists.ROCKS).take(2))
         // One column without a head: all of it words. With a byte order mark.
         assertEquals(2, done(run(WordActions.IMPORT, """{"list": "地貌", "path": ${file("无头.csv", "\uFEFF阶地\n洪积扇\n")}}""")).getValue("added").jsonPrimitive.int)
+        // One column under a name such as people give it: a heading, and said; a plain word is told as one.
+        fun first(o: JsonObject) = listOf("added", "first", "first_is").map { o.getValue(it).jsonPrimitive.content }
+        assertEquals(listOf("1", "岩性名称", "heading"), first(done(run(WordActions.IMPORT, """{"list": "地貌", "path": ${file("有头.csv", "岩性名称\n冲积扇\n")}}"""))))
+        assertEquals(listOf("2", "漫滩", "word"), first(done(run(WordActions.IMPORT, """{"list": "地貌", "path": ${file("没头.csv", "漫滩\n牛轭湖\n")}}"""))))
+        assertEquals(setOf("牛轭湖", "漫滩", "冲积扇", "阶地", "洪积扇"), store.now.value.all(true).single { it.name == "地貌" }.words.toSet())
         // Several columns: which one is asked, not guessed.
         val several = file("几列.csv", "代号;名称;备注\nD1;灰绿色砂岩;常见\nD2;;\n")
         assertEquals(WordActions.WHICH_COLUMN, failure(run(WordActions.IMPORT, """{"list": "岩性", "path": $several}""")))

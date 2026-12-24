@@ -13,7 +13,7 @@ class AgesTest {
         val expected = mapOf(
             "J2s" to "J2", "J₂s" to "J2", " K1 " to "K1", "T3x" to "T3", "Q" to "Q", "Qh" to "Q4", "Qhal" to "Q4", "Qp3" to "Q3", "Q4al" to "Q4", "Qal" to "Q", "∈1" to "∈1", "Є" to "∈", "Pt2-3" to "Pt2", "Nh" to "Nh", "Ch" to "Ch",
             "C2b" to "C2", "P" to "P", "J-K" to "J", "Pz2" to "Pz2", "ZnD" to null,
-            "侏罗系" to "J", "中侏罗统沙溪庙组" to "J2", "晚侏罗世" to "J3", "侏罗系上统" to "J3", "早白垩世" to "K1", "全新统" to "Q4", "上更新统" to "Q3", "更新统" to "Q1", "上白垩统" to "K2", "Upper Cretaceous" to "K2", "上石炭统" to "C2", "中新统" to "N1", "上新世" to "N2", "渐新统" to "E3",
+            "侏罗系" to "J", "中侏罗统沙溪庙组" to "J2", "晚侏罗世" to "J3", "侏罗系上统" to "J3", "第四系全新统" to "Q4", "第四系上更新统" to "Q3", "新近系上新统" to "N2", "古近系始新统" to "E2", "早白垩世" to "K1", "全新统" to "Q4", "上更新统" to "Q3", "更新统" to "Q1", "上白垩统" to "K2", "Upper Cretaceous" to "K2", "上石炭统" to "C2", "中新统" to "N1", "上新世" to "N2", "渐新统" to "E3",
             "上第三系" to "N", "下第三系" to "E", "第三系" to "R", "前寒武系" to "An∈", "寒武系" to "∈", "震旦系灯影组" to "Z", "二叠系-三叠系" to "P",
             "Upper Permian" to "P3", "Early Cretaceous" to "K1", "Jurassic sandstone" to "J", "Middle Triassic" to "T2", "Miocene" to "N1", "Precambrian" to "An∈", "Cambrian" to "∈", "Eocene" to "E2", "Paleocene" to "E1", "Archean" to "Ar",
         )
