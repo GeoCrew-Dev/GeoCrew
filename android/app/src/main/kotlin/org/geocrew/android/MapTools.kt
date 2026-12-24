@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.HighlightAlt
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -107,7 +108,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     SHARE_POSITION("share_position", R.string.menu_location, R.string.tool_share_position, Icons.Rounded.ShareLocation),
     GNSS("gnss", R.string.menu_location, R.string.gnss_title, Icons.Rounded.SatelliteAlt),
     RECEIVER("receiver", R.string.menu_location, R.string.rtk_title, Icons.Rounded.Sensors),
-    SKY("sky", R.string.menu_location, R.string.sky_title, Icons.Rounded.WbSunny),
+    SKY("sky", R.string.menu_location, R.string.sky_title, Icons.Rounded.LightMode),
     CONVERT("convert", R.string.menu_analysis, R.string.tool_convert, Icons.Rounded.Transform),
     SYNC("sync", R.string.menu_data, R.string.tool_sync, Icons.Rounded.Sync),
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),

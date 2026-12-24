@@ -240,7 +240,7 @@ GeoCrew comes with no place names; you find your own. With the search box empty,
 |---|---|
 | A table as CSV or txt | A first line with the columns' names: one for the name (name, 名称, 地名), longitude (lon) and latitude (lat) in degrees; a kind (type) and other names (alias) are used when there. In UTF-8, or as Excel in Chinese saves it |
 | GeoPackage | Layers with a field for the name, in any CRS; for areas and lines the middle is taken |
-| GeoNames txt | A country's file from geonames.org, such as CN.zip: pick it as it is with **Add a place-name file**, it is unzipped for you; unzip it first when you put it in the folder yourself (the data is under CC BY: name the source where you use it) |
+| GeoNames txt | A country's file from geonames.org, such as CN.zip: pick it as it is with **Add a file of place names**, it is unzipped for you; unzip it first when you put it in the folder yourself (the data is under CC BY: name the source where you use it) |
 
 The first time a file is gone through, which shows how many names so far; after that only when it changes. Delete those you no longer want in **Files**.
 
