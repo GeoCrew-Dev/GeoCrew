@@ -242,8 +242,19 @@ class BasemapsWalk : Walk() {
         }
         val red = near { Color.red(it) > 0xd0 && Color.green(it) < 0x40 && Color.blue(it) < 0x40 }
         onMap { _, map -> map.style!!.apply { removeLayer("walk-red"); removeSource("walk-red") } }
-        Log.w("walk", "name on the vector tile: in its place $there, its picture made $made; a red picture there shows $red")
-        return if (there && made && !red) null else "no name on the map at $longitude, $latitude: in its place $there, its picture made $made; a red picture there shows $red; the colours there $said"
+        // The same picture for the tile's own place: tells the tile from the name.
+        if (there) onMap { _, map ->
+            val style = map.style!!
+            val names = style.layers.filterIsInstance<SymbolLayer>().first { it.sourceLayer.isNotEmpty() && map.queryRenderedFeatures(map.projection.toScreenLocation(LatLng(latitude, longitude)), it.id).isNotEmpty() }
+            style.addLayer(
+                SymbolLayer("walk-red", names.sourceId).apply { sourceLayer = names.sourceLayer }
+                    .withProperties(PropertyFactory.iconImage("walk-red"), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true)),
+            )
+        }
+        val own = there && near { Color.red(it) > 0xd0 && Color.green(it) < 0x40 && Color.blue(it) < 0x40 }
+        onMap { _, map -> map.style!!.removeLayer("walk-red") }
+        Log.w("walk", "name on the vector tile: in its place $there, its picture made $made; a red picture there shows $red, of the tile's own $own")
+        return if (there && made && !red) null else "no name on the map at $longitude, $latitude: in its place $there, its picture made $made; a red picture there shows $red, of the tile's own $own; the colours there $said"
     }
 
     /** What a map service or a provider answers, by a word in the address asked. */

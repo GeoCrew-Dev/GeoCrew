@@ -11,6 +11,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.SymbolLayer
 
 /**
@@ -52,6 +53,12 @@ internal object BaseNames {
             PropertyFactory.iconPadding(3f),
         )
     }
+
+    // Worked out for each name, though it is the same for all: MapLibre drew no icon with an opacity that depends on nothing of
+    // the feature's, as for the marks of conflicts. A layer shows only what has one of [names].
+    fun opacity(opacity: Float, names: List<String>): PropertyValue<Expression> = PropertyFactory.iconOpacity(
+        Expression.switchCase(Expression.any(*names.map { Expression.has(it) }.toTypedArray()), Expression.literal(opacity), Expression.literal(0f)),
+    )
 
     /** The colour and the lines the picture called [id] shows; null for a picture that is no name. An empty name has no line. */
     internal fun read(id: String): Pair<String, List<String>>? {

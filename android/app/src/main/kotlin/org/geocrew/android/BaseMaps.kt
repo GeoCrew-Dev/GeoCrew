@@ -130,7 +130,7 @@ internal fun showBases(style: Style, bases: List<Triple<ShownBase, Boolean, Floa
                     VectorStyle.Shape.AREA -> PropertyFactory.fillOpacity(rule.opacity * opacity)
                     VectorStyle.Shape.LINE -> PropertyFactory.lineOpacity(rule.opacity * opacity)
                     VectorStyle.Shape.POINT -> PropertyFactory.circleOpacity(rule.opacity * opacity)
-                    VectorStyle.Shape.NAME -> PropertyFactory.iconOpacity(rule.opacity * opacity)
+                    VectorStyle.Shape.NAME -> BaseNames.opacity(rule.opacity * opacity, base.names)
                 },
             )
         }
