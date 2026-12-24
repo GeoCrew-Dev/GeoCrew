@@ -126,10 +126,10 @@ class TableImportTest {
     fun aTableJoinsALayerByItsField() {
         done(run(Workspace.LAYER_CREATE, """{"name": "采样点", "template": "field-point", "language": "zh"}"""))
         done(run("layer.edit.start", """{"layer": "采样点"}"""))
-        for (name in listOf("008", "099")) done(run("feature.add", """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [110.5, 30.5]}, "properties": {"名称": "$name"}}"""))
+        for (name in listOf("008", "099")) done(run("feature.add", """{"layer": "采样点", "geometry": {"type": "Point", "coordinates": [110.5, 30.5]}, "properties": {"点名": "$name"}}"""))
         done(run("edits.save", "{}"))
         done(import(csv("化验.csv", assays)))
-        done(run(AnalysisActions.FIELD_JOIN, """{"layer": "采样点", "field": "名称", "other": "化验", "other_field": "样品编号", "name": "连好的"}"""))
+        done(run(AnalysisActions.FIELD_JOIN, """{"layer": "采样点", "field": "点名", "other": "化验", "other_field": "样品编号", "name": "连好的"}"""))
         val joined = rows("连好的")
         assertEquals(listOf("砂岩,细粒", null), joined.map { (it["properties"] as JsonObject).entries.single { (k, _) -> k.endsWith("岩性") }.value.let { v -> (v as? JsonPrimitive)?.contentOrNull } })
         assertTrue(joined.all { it["geometry"] is JsonObject })

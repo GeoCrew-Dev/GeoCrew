@@ -527,9 +527,15 @@ private fun addLayer(ds: VectorDataset, layer: String, geometry: String, crs: St
     }
     val table = quote(layer)
     ds.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES ($table, ${quote(UUID.randomUUID().toString())}, ${template?.let(::quote) ?: "NULL"})")
+    listTable(ds, layer, geometry)
     for (f in fields) {
         ds.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES ($table, ${quote(f.name)}, ${quote(UUID.randomUUID().toString())})")
     }
+}
+
+// A layer without shapes is in the file's own list of contents too, or an export, which reads no other tables, would not see it.
+private fun listTable(ds: VectorDataset, layer: String, geometry: String) {
+    if (geometry == NO_SHAPES) ds.sql("INSERT OR IGNORE INTO gpkg_contents (table_name, data_type, identifier) VALUES (${quote(layer)}, 'attributes', ${quote(layer)})")
 }
 
 // What each of a new layer's fields [names] is called in it: itself, or numbered ("fid 2") where a table's own columns
@@ -2230,6 +2236,7 @@ class Project internal constructor(
         fieldsPerLayer()
         dataset.createLayer(name, geometry, crs, described.toString())
         dataset.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES (${quote(name)}, ${quote(id)}, NULL)")
+        listTable(dataset, name, geometry)
         for ((fieldId, field, _) in fields) {
             dataset.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES (${quote(name)}, ${quote(field)}, ${quote(fieldId)})")
         }
