@@ -69,4 +69,53 @@ class LayerTreeTest {
         assertEquals(listOf("a", "b", "c"), LayerTree.drawOrder(nodes))
         assertTrue(nodes.all { it.parent == null })
     }
+
+    @Test
+    fun rastersAndBasemapsOfAProjectOfBeforeAreUnderItsLayers() {
+        // Layers never put in order beside a group that was, as an old project can be.
+        val nodes = listOf(TreeNode("a", false, made = 0), TreeNode("b", false, made = 1), TreeNode("c", false, parent = "g", sort = 0, made = 2), TreeNode("g", true, sort = 0))
+        val over = LayerTree.over(nodes, listOf("r1", "r2", "m"))
+        assertEquals(LayerTree.drawOrder(nodes) + listOf("r1", "r2", "m"), LayerTree.drawOrder(over))
+        assertEquals(listOf("c", "a", "r1", "b", "r2", "m"), LayerTree.drawOrder(apply(over, LayerTree.move(over, "r1", null, 2))))
+    }
+
+    @Test
+    fun aNodeGoesBesideAnother() {
+        val nodes = LayerTree.over(listOf(TreeNode("a", false), TreeNode("g", true, sort = 0), TreeNode("c", false, parent = "g", sort = 0), TreeNode("d", false, parent = "g", sort = 1)), listOf("r1", "r2"))
+        assertEquals(null to 2, LayerTree.beside(nodes, "r2", "r1"))
+        assertEquals(null to 2, LayerTree.beside(nodes, "r1", "r2"), "counted without itself")
+        assertEquals("g" to 2, LayerTree.beside(nodes, "r1", "d", under = true))
+        assertFailsWith<IllegalArgumentException> { LayerTree.beside(nodes, "a", "x") }
+    }
+
+    @Test
+    fun basemapsMoveAmongThemselvesAndTheRestStays() {
+        val ours = { id: String -> id.startsWith("m") }
+        val order = listOf("m1", "a", "m2", "b", "m3")
+        assertEquals(order, LayerTree.follow(order, listOf("m1", "m2", "m3"), ours = ours))
+        assertEquals(listOf("a", "m2", "b", "m3"), LayerTree.follow(order, listOf("m2", "m3"), ours = ours), "one that goes")
+        assertEquals(listOf("m1", "a", "m9", "m2", "b", "m3"), LayerTree.follow(order, listOf("m1", "m9", "m2", "m3"), ours = ours), "a new one right over the next")
+        assertEquals(order + "m9", LayerTree.follow(order, listOf("m1", "m2", "m3", "m9"), ours = ours))
+        assertEquals(listOf("m3", "m1", "a", "m2", "b"), LayerTree.follow(order, listOf("m3", "m1", "m2"), moved = "m3", ours = ours), "the one moved goes, not those it passed")
+        assertEquals(listOf("a", "m2", "b", "m1", "m3"), LayerTree.follow(order, listOf("m2", "m1", "m3"), ours = ours), "without knowing which was moved, the later one goes, right over the next")
+        assertEquals(listOf("a", "b", "m9"), LayerTree.follow(listOf("a", "b"), listOf("m9"), ours = ours))
+        assertEquals(listOf("a", "b"), LayerTree.follow(order, emptyList(), ours = ours))
+    }
+
+    @Test
+    fun whatIsDrawnIsSheetsWithRunsOfLayersBetween() {
+        fun slots(vararg order: String) = LayerTree.slots(order.toList()) { it.startsWith("r") }.map { it.sheet ?: it.layers.joinToString("+", "[", "]") }
+        assertEquals(listOf("[a+b]", "r1", "[c]", "r2", "r3"), slots("a", "b", "r1", "c", "r2", "r3"))
+        assertEquals(listOf("[]", "r1", "[a]"), slots("r1", "a"))
+        assertEquals(listOf("[]"), slots())
+    }
+
+    @Test
+    fun asLittleAsCanBeIsTakenOutToPutInOrder() {
+        fun gone(there: String, wanted: String) = there.map { it.toString() }.let { t -> (t - LayerTree.kept(t, wanted.map { it.toString() })).joinToString("") }
+        assertEquals("", gone("abc", "abcd"))
+        assertEquals("a", gone("abcd", "bcda"))
+        assertEquals("x", gone("axb", "ab"))
+        assertEquals("abc", gone("abc", ""))
+    }
 }

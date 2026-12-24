@@ -1071,24 +1071,27 @@ class Project internal constructor(
                 val breaks = (looks[id]?.get("breaks") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }?.takeIf(::validBreaks).orEmpty()
                 Raster(id, row["name"].orEmpty(), file, info, display[id] ?: Display(), row["added"].orEmpty(), render, light, ramp, breaks,
                     shade = (looks[id]?.get("shade") as? JsonPrimitive)?.booleanOrNull == true)
-            }.sortedBy { it.display.sort ?: -1 }
+            }.let { found ->
+                if (!mixed) return@let found.sortedBy { it.display.sort ?: -1 }
+                val order = LayerTree.drawOrder(treeNodes(layers, groups) + found.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) }).withIndex().associate { (i, id) -> id to i }
+                found.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+            }
         }
 
     /**
-     * Moves raster [name] to place [to] among the rasters, 0 on top; the
-     * others keep their order. Saved at once (as each raster's sort in the
-     * display table), not undone.
+     * Moves raster [name] to place [to] among the rasters, 0 on top: right
+     * over the one that was there, or under the last; the others stay where
+     * they are. Saved at once, not undone.
      */
     fun moveRaster(name: String, to: Int) {
         val listed = rasters
         val found = listed.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no raster $name")
         require(to in listed.indices) { "a raster goes to a place from 0 to ${listed.size - 1}" }
-        val order = (listed - found).toMutableList().apply { add(to, found) }
-        dataset.sql(ProjectFormat.DISPLAY_SCHEMA)
-        for ((i, raster) in order.withIndex()) {
-            dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.DISPLAY_TABLE} (layer_id) VALUES (${quote(raster.id)})")
-            dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = $i WHERE layer_id = ${quote(raster.id)}")
-        }
+        val others = listed - found
+        if (others.isEmpty() || listed[to] == found) return
+        val now = nodes()
+        val (group, at) = if (to < others.size) LayerTree.beside(now, found.id, others[to].id) else LayerTree.beside(now, found.id, others.last().id, under = true)
+        arrange(LayerTree.move(now, found.id, group, at))
     }
 
     /**
@@ -1115,6 +1118,14 @@ class Project internal constructor(
             "INSERT INTO ${ProjectFormat.RASTERS_TABLE} (id, name, path, added, info) VALUES " +
                 "(${quote(id)}, ${quote(chosen)}, ${quote(inside?.path ?: file.canonicalPath)}, ${quote(Instant.now().toString())}, ${quote(info.toString())})",
         )
+        // Among the layers a raster goes over the other rasters, or with none over the basemaps: under what is drawn on it.
+        if (mixed) {
+            val now = nodes()
+            val top = LayerTree.tree(now).map { it.first.id }.filter { it != id }
+            val others = rasters.map { it.id }.toSet()
+            val at = top.indexOfFirst { it in others }.takeIf { it >= 0 } ?: top.indexOfFirst { it.startsWith(Basemaps.PREFIX) }.takeIf { it >= 0 } ?: top.size
+            arrange(LayerTree.move(now, id, null, at))
+        }
         return rasters.single { it.id == id }
     }
 
@@ -1246,9 +1257,44 @@ class Project internal constructor(
             }
         }
 
+    /** One line of the layer list: a layer, a raster or a basemap. */
+    sealed interface Entry {
+        data class OfLayer(val layer: Layer) : Entry
+        data class OfRaster(val raster: Raster) : Entry
+        data class OfBasemap(val basemap: Basemap) : Entry
+    }
+
+    /** The whole layer list (ADR 0017), layers, rasters and basemaps in one: the nodes at the top in order, one alone or a group with what is in it, the first drawn on top. */
+    val list: List<Pair<Group?, List<Entry>>>
+        get() {
+            val byKey = layers.associate { it.id to Entry.OfLayer(it) } + rasters.associate { it.id to Entry.OfRaster(it) } + basemaps.list.associate { Basemaps.key(it.id) to Entry.OfBasemap(it) }
+            val groupsByKey = groups.associateBy { groupKey(it.id) }
+            return LayerTree.tree(nodes()).mapNotNull { (node, children) ->
+                if (node.group) groupsByKey[node.id]?.let { it to children.mapNotNull { c -> byKey[c.id] } } else byKey[node.id]?.let { null to listOf(it) }
+            }
+        }
+
+    // Whether rasters and basemaps have places among the layers. Until something is moved they have not, as in a project of
+    // before: the rasters are under all layers and the basemaps under all rasters, each numbered from 0 on its own.
+    private val mixed: Boolean get() = rows(dataset, "SELECT value FROM ${ProjectFormat.PROJECT_TABLE} WHERE key = '${ProjectFormat.TREE_KEY}'").isNotEmpty()
+
+    // Every node of the layer list: layers, groups, rasters and basemaps.
+    private fun nodes(): List<TreeNode> {
+        val own = treeNodes(layers, groups)
+        val rasters = rasters
+        if (!mixed) return LayerTree.over(own, rasters.map { it.id } + basemaps.list.map { Basemaps.key(it.id) })
+        val display = readDisplay(dataset)
+        return own + rasters.map { TreeNode(it.id, group = false, parent = it.display.parent, sort = it.display.sort) } +
+            basemaps.list.map { b -> TreeNode(Basemaps.key(b.id), group = false, sort = display[Basemaps.key(b.id)]?.sort) }
+    }
+
     /** Whether layer [layer] shows on the map: its own switch, and its group's. */
-    fun shows(layer: Layer): Boolean =
-        layer.display.visible && (layer.display.parent?.let { key -> groups.firstOrNull { groupKey(it.id) == key } }?.display?.visible ?: true)
+    fun shows(layer: Layer): Boolean = shows(layer.display)
+
+    /** Whether raster [raster] shows on the map: its own switch, and its group's. */
+    fun shows(raster: Raster): Boolean = shows(raster.display)
+
+    private fun shows(display: Display): Boolean = display.visible && (display.parent?.let { key -> groups.firstOrNull { groupKey(it.id) == key } }?.display?.visible ?: true)
 
     /**
      * Makes a group named [name], a [vector] layer or not, with layers [inside]
@@ -1267,11 +1313,11 @@ class Project internal constructor(
                 dataset.sql("INSERT INTO ${ProjectFormat.GROUPS_TABLE} (id, name, vector) VALUES (${quote(id)}, ${quote(trimmed)}, ${if (vector) 1 else 0})")
                 // Where the first layer is at the top (or the group it is in), before it goes in.
                 val at = ids.firstOrNull()?.let { first ->
-                    val tree = LayerTree.tree(treeNodes(layers, groups))
+                    val tree = LayerTree.tree(nodes())
                     tree.indexOfFirst { (node, children) -> node.id == first || children.any { it.id == first } }.takeIf { it >= 0 }
                 } ?: 0
                 reload()
-                var nodes = treeNodes(layers, groups)
+                var nodes = nodes()
                 nodes = placed(nodes, LayerTree.move(nodes, groupKey(id), null, at))
                 for ((i, layer) in ids.withIndex()) nodes = placed(nodes, LayerTree.move(nodes, layer, groupKey(id), i))
                 writePlaces(nodes)
@@ -1338,7 +1384,7 @@ class Project internal constructor(
     /** Takes group [id] away; its layers stay, at its place at the top. Saved at once. */
     fun removeGroup(id: String) {
         require(groups.any { it.id == id }) { "there is no group $id" }
-        val places = LayerTree.ungroup(treeNodes(layers, groups), groupKey(id))
+        val places = LayerTree.ungroup(nodes(), groupKey(id))
         try {
             dataset.transaction {
                 writePlaces(places)
@@ -1360,20 +1406,29 @@ class Project internal constructor(
     }
 
     /**
-     * Moves layer [layer] or group [group] to place [index] (0 first) among
-     * the nodes of group [into] (null for the top; a group always goes at the
-     * top); saved at once.
+     * Moves layer [layer], raster [raster], basemap [basemap] (by its id) or
+     * group [group] to place [index] (0 first) among all the nodes of group
+     * [into] (null for the top; a group and a basemap always go at the top);
+     * saved at once.
      */
-    fun move(layer: String? = null, group: String? = null, into: String? = null, index: Int) {
-        require((layer == null) != (group == null)) { "a layer or a group, not both" }
+    fun move(layer: String? = null, group: String? = null, into: String? = null, index: Int, raster: String? = null, basemap: String? = null) {
+        require(listOfNotNull(layer, group, raster, basemap).size == 1) { "a layer, a raster, a basemap or a group: one of them" }
+        require(basemap == null || into == null) { "a basemap goes in no group" }
         val key = when {
             layer != null -> layers.firstOrNull { it.name == layer }?.id ?: throw IllegalArgumentException("there is no layer $layer")
             group != null -> group.takeIf { g -> groups.any { it.id == g } }?.let(::groupKey) ?: throw IllegalArgumentException("there is no group $group")
-            else -> throw IllegalArgumentException("a layer or a group")
+            raster != null -> rasters.firstOrNull { it.name == raster }?.id ?: throw IllegalArgumentException("there is no raster $raster")
+            else -> basemaps.list.firstOrNull { it.id == basemap }?.let { Basemaps.key(it.id) } ?: throw IllegalArgumentException("there is no basemap $basemap")
         }
         val parent = into?.let { g -> g.takeIf { groups.any { it.id == g } }?.let(::groupKey) ?: throw IllegalArgumentException("there is no group $g") }
         require(index >= 0) { "a place is 0 or more" }
-        val places = LayerTree.move(treeNodes(layers, groups), key, parent, index)
+        // A vector layer's points, lines and areas are its parts: nothing else goes in.
+        require(raster == null || groups.none { it.vector && groupKey(it.id) == parent }) { "a raster is no part of a vector layer" }
+        arrange(LayerTree.move(nodes(), key, parent, index))
+    }
+
+    // Writes [places], of every node the tree has, all or none.
+    private fun arrange(places: Map<String, Place>) {
         try {
             dataset.transaction { writePlaces(places) }
         } finally {
@@ -1385,7 +1440,7 @@ class Project internal constructor(
     private fun placed(nodes: List<TreeNode>, places: Map<String, Place>): List<TreeNode> =
         nodes.map { n -> places[n.id]?.let { n.copy(parent = it.parent, sort = it.sort) } ?: n }
 
-    // Every node's place, as the tree has it.
+    // Every node's place, as the tree has it, rasters and basemaps too: from then on they are among the layers.
     private fun writePlaces(nodes: List<TreeNode>) = writePlaces(nodes.associate { it.id to Place(it.parent, it.sort ?: 0) })
 
     private fun writePlaces(places: Map<String, Place>) {
@@ -1397,6 +1452,7 @@ class Project internal constructor(
                 "UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = ${place.sort}, parent = ${place.parent?.let(::quote) ?: "NULL"} WHERE layer_id = ${quote(key)}",
             )
         }
+        dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.PROJECT_TABLE} (key, value) VALUES ('${ProjectFormat.TREE_KEY}', '1')")
     }
 
     private fun reload() {
@@ -1404,8 +1460,15 @@ class Project internal constructor(
         layers = readLayers(dataset)
     }
 
-    /** The maps shown under the layers. */
-    val basemaps = Basemaps(dataset)
+    /** The maps shown under the layers, or among them once moved there. */
+    val basemaps: Basemaps = Basemaps(dataset) { wanted, moved ->
+        if (!mixed) return@Basemaps false
+        // One just added has no place yet.
+        val top = LayerTree.tree(nodes().filter { it.sort != null || !it.id.startsWith(Basemaps.PREFIX) }).map { it.first.id }
+        writePlaces(LayerTree.follow(top, wanted.map(Basemaps::key), moved?.let(Basemaps::key)) { it.startsWith(Basemaps.PREFIX) }.withIndex().associate { (i, id) -> id to Place(null, i) })
+        reload()
+        true
+    }
 
     /**
      * Shows or hides layer [layer] or basemap [basemap] (by its id) and sets
@@ -1437,13 +1500,18 @@ class Project internal constructor(
         require(names.size == layers.size && names.toSet() == layers.map { it.name }.toSet()) { "name every layer once" }
         val at = names.withIndex().associate { (i, n) -> layers.single { it.name == n }.id to i }
         val places = LinkedHashMap<String, Place>()
-        val top = LayerTree.tree(treeNodes(layers, groups)).sortedBy { (node, children) ->
-            if (node.group) children.minOfOrNull { at.getValue(it.id) } ?: Int.MAX_VALUE else at.getValue(node.id)
+        // The layers go where layers were: rasters and basemaps, and groups of them alone, keep their places among them.
+        fun <T> sorted(all: List<T>, moves: (T) -> Boolean, by: (T) -> Int): List<T> {
+            val next = all.filter(moves).sortedBy(by).iterator()
+            return all.map { if (moves(it)) next.next() else it }
+        }
+        val top = sorted(LayerTree.tree(nodes()), { (node, children) -> node.id in at || node.group && (children.isEmpty() || children.any { it.id in at }) }) { (node, children) ->
+            if (node.group) children.mapNotNull { at[it.id] }.minOrNull() ?: Int.MAX_VALUE else at.getValue(node.id)
         }
         for ((i, pair) in top.withIndex()) {
             val (node, children) = pair
             places[node.id] = Place(null, i)
-            children.sortedBy { at.getValue(it.id) }.forEachIndexed { j, c -> places[c.id] = Place(node.id, j) }
+            sorted(children, { it.id in at }) { at.getValue(it.id) }.forEachIndexed { j, c -> places[c.id] = Place(node.id, j) }
         }
         try {
             dataset.transaction { writePlaces(places) }
@@ -1996,9 +2064,8 @@ class Project internal constructor(
 
     // A new layer goes on top of a list that has been put in order, as in QGIS; an unordered list keeps the order layers were made.
     private fun putOnTop(name: String) {
-        val nodes = treeNodes(layers, groups)
-        if (!LayerTree.ordered(nodes)) return
-        writePlaces(LayerTree.move(nodes, layers.single { it.name == name }.id, null, 0))
+        if (!mixed && !LayerTree.ordered(treeNodes(layers, groups))) return
+        writePlaces(LayerTree.move(nodes(), layers.single { it.name == name }.id, null, 0))
         reload()
     }
 

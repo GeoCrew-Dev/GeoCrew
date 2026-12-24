@@ -18,6 +18,9 @@ object ProjectFormat {
     const val SNAPSHOTS = "快照"
 
     const val PROJECT_TABLE = "geocrew_project"
+
+    /** The key in it that says rasters and basemaps have places among the layers (ADR 0017): their sort in the display table is one numbering with the layers'. */
+    const val TREE_KEY = "tree"
     const val LAYERS_TABLE = "geocrew_layers"
     const val FIELDS_TABLE = "geocrew_fields"
 

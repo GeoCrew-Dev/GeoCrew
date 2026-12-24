@@ -18,7 +18,11 @@ data class Basemap(val id: String, val source: String, val name: String, val vis
  * node of the layer tree has them. A project that never changed them has
  * Tianditu's imagery and its labels, under the ids img and cia.
  */
-class Basemaps internal constructor(private val dataset: VectorDataset) {
+class Basemaps internal constructor(
+    private val dataset: VectorDataset,
+    /** Puts them, by id and the first on top, in their places among the layers, the one moved given; false in a project whose basemaps are all under them. */
+    private val arrange: (wanted: List<String>, moved: String?) -> Boolean = { _, _ -> false },
+) {
     private val made get() = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.BASEMAPS_TABLE}'").isNotEmpty()
 
     /** Whether the project says which it has, rather than having the usual ones for want of a word. */
@@ -54,7 +58,7 @@ class Basemaps internal constructor(private val dataset: VectorDataset) {
         val one = find(id)
         val rest = list - one
         require(to in 0..rest.size) { "a place is from 0 to ${rest.size}" }
-        write(rest.toMutableList().apply { add(to, one) })
+        write(rest.toMutableList().apply { add(to, one) }, moved = id)
     }
 
     /**
@@ -79,22 +83,25 @@ class Basemaps internal constructor(private val dataset: VectorDataset) {
         return Basemap(usual ?: UUID.randomUUID().toString(), source, name.trim().take(ProjectFormat.MAX_NAME))
     }
 
-    private fun write(now: List<Basemap>) = dataset.transaction {
+    private fun write(now: List<Basemap>, moved: String? = null) = dataset.transaction {
         dataset.sql(ProjectFormat.BASEMAPS_SCHEMA)
         dataset.sql(ProjectFormat.DISPLAY_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.BASEMAPS_TABLE}")
         val ids = now.joinToString(", ") { quote(it.id) }
         val keys = now.joinToString(", ") { quote(key(it.id)) }
         dataset.sql("DELETE FROM ${ProjectFormat.DISPLAY_TABLE} WHERE layer_id LIKE '$PREFIX%'" + if (ids.isEmpty()) "" else " AND layer_id NOT IN ($keys)")
-        for ((i, b) in now.withIndex()) {
+        for (b in now) {
             dataset.sql("INSERT INTO ${ProjectFormat.BASEMAPS_TABLE} (id, source, name) VALUES (${quote(b.id)}, ${quote(b.source)}, ${quote(b.name)})")
             dataset.sql("INSERT OR IGNORE INTO ${ProjectFormat.DISPLAY_TABLE} (layer_id) VALUES (${quote(key(b.id))})")
-            dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = $i, visible = ${if (b.visible) 1 else 0}, opacity = ${b.opacity} WHERE layer_id = ${quote(key(b.id))}")
+            dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET visible = ${if (b.visible) 1 else 0}, opacity = ${b.opacity} WHERE layer_id = ${quote(key(b.id))}")
+        }
+        if (!arrange(now.map { it.id }, moved)) {
+            for ((i, b) in now.withIndex()) dataset.sql("UPDATE ${ProjectFormat.DISPLAY_TABLE} SET sort = $i WHERE layer_id = ${quote(key(b.id))}")
         }
     }
 
     companion object {
-        private const val PREFIX = "basemap:"
+        internal const val PREFIX = "basemap:"
 
         /** A basemap's row in the display table. */
         fun key(id: String) = PREFIX + id

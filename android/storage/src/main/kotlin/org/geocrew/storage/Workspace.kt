@@ -738,8 +738,9 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         },
         WorkspaceAction(
             LAYER_MOVE, "Move in layer list",
-            "Moves a layer or a group of the open project's layer list to a place (0 first, drawn on top) at the top or in a group " +
-                "(into: the group's id; groups always go at the top); saved at once",
+            "Moves a layer, a raster, a basemap (by its id) or a group (by its id) of the open project's layer list to a place (0 first, drawn on top) at the top or in a group " +
+                "(into: the group's id; groups and basemaps always go at the top, and a raster in no vector layer). They are all in one list, tree in project.current, and index counts them all: " +
+                "a raster can go over layers, and a layer under one. Saved at once, on this phone only but for the order of the layers",
             Risk.EDIT, MOVE_PARAMS, """{"layer": "泉点", "into": "…", "index": 0}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
@@ -749,6 +750,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                 group = (p["group"] as? JsonPrimitive)?.contentOrNull,
                 into = (p["into"] as? JsonPrimitive)?.contentOrNull,
                 index = p.getValue("index").jsonPrimitive.content.toInt(),
+                raster = (p["raster"] as? JsonPrimitive)?.contentOrNull,
+                basemap = (p["basemap"] as? JsonPrimitive)?.contentOrNull,
             )
             sendOrder(project, before)
             ActionResult.Done(about(project))
@@ -1086,13 +1089,22 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             }
         }
         putJsonArray("tree") {
-            for ((group, layers) in project.tree) {
+            fun kotlinx.serialization.json.JsonObjectBuilder.name(entry: Project.Entry) {
+                when (entry) {
+                    is Project.Entry.OfLayer -> put("layer", entry.layer.name)
+                    is Project.Entry.OfRaster -> put("raster", entry.raster.name)
+                    is Project.Entry.OfBasemap -> put("basemap", entry.basemap.id)
+                }
+            }
+            for ((group, entries) in project.list) {
                 addJsonObject {
                     if (group == null) {
-                        put("layer", layers.single().name)
+                        name(entries.single())
                     } else {
                         put("group", group.id)
-                        putJsonArray("layers") { layers.forEach { add(it.name) } }
+                        putJsonArray("layers") { entries.forEach { e -> if (e is Project.Entry.OfLayer) add(e.layer.name) } }
+                        // All that is in it, in order, when there is more than layers.
+                        if (entries.any { it !is Project.Entry.OfLayer }) putJsonArray("nodes") { entries.forEach { e -> addJsonObject { name(e) } } }
                     }
                 }
             }
@@ -1107,7 +1119,8 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
                     if (!raster.file.exists()) put("missing", true)
                     // Big, with no smaller copies to draw it from: slow on the map zoomed out ([Pyramids]).
                     if (Pyramids.wanted(raster.info, raster.file)) put("wants_pyramid", Pyramids.bytes(raster.info))
-                    put("visible", raster.display.visible)
+                    put("visible", project.shows(raster))
+                    put("ownVisible", raster.display.visible)
                     put("opacity", raster.display.opacity)
                     put("render", raster.render)
                     put("light", raster.light)
@@ -1353,7 +1366,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         )
         private val MOVE_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["index"],
-                "properties": {"layer": {"type": "string"}, "group": {"type": "string"}, "into": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}}""",
+                "properties": {"layer": {"type": "string"}, "raster": {"type": "string"}, "basemap": {"type": "string"}, "group": {"type": "string"}, "into": {"type": "string"}, "index": {"type": "integer", "minimum": 0}}}""",
         )
         private val ORDER_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layers"], "properties": {"layers": {"type": "array", "items": {"type": "string"}}}}""",
