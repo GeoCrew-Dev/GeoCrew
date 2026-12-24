@@ -1,0 +1,64 @@
+package org.geocrew.core.files.manual
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The manual itself (manual/ in the repository) is held to what the app needs of it, and searched. */
+class ManualTest {
+    private val folder = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "manual") }.first { File(it, "zh/README.md").isFile }
+
+    // As the app is built with it: by number.
+    private fun manual(language: String): Manual = Manual.of(
+        File(folder, language).listFiles { f -> f.name.endsWith(".md") }!!.associate { it.name to it.readText() },
+    )
+
+    private val zh = manual("zh")
+    private val en = manual("en")
+
+    @Test
+    fun bothLanguagesHaveTheSameSections() {
+        assertEquals((0..13).toList(), zh.chapters.map { it.number })
+        assertEquals(zh.chapters.map { it.number }, en.chapters.map { it.number })
+        for (c in zh.chapters) assertEquals(c.sections.map { it.level }, en.chapter(c.number)!!.sections.map { it.level }, "chapter ${c.number}: a heading is missing in one language, or of another level")
+    }
+
+    @Test
+    fun everyPagesHelpIsThere() {
+        for (h in Help.entries) assertTrue(h.section(zh) > 0, "no section \"${h.heading}\" in chapter ${h.chapter}, for $h")
+    }
+
+    @Test
+    fun linksLeadToChaptersThatAreThere() {
+        for (m in listOf(zh to "zh", en to "en")) for (c in m.first.chapters) for (s in c.blocks.flatMap { it.spans }) {
+            val to = s.link?.takeUnless { ':' in it } ?: continue
+            assertTrue(File(folder, "${m.second}/${to.substringBefore('#')}").exists(), "chapter ${c.number}: $to")
+        }
+    }
+
+    @Test
+    fun findsWhatIsSearchedFor() {
+        fun first(q: String, m: Manual = zh) = m.find(q).firstOrNull()?.let { it.chapter.number to it.chapter.sections[it.section].title }
+        assertEquals(4 to "测产状", first("测产状"))
+        // Two words, apart: both must be there.
+        assertTrue(first("shapefile 乱码")!!.second.contains("Shapefile"))
+        // Full-width letters and capitals are the same letters.
+        assertEquals(zh.find("KMZ").size, zh.find("ｋｍｚ").size)
+        assertTrue(zh.find("KMZ").isNotEmpty())
+        // A question, typed as it is asked.
+        assertTrue(first("怎么测产状？")!!.second.contains("产状"), first("怎么测产状？").toString())
+        assertTrue(zh.find("手机丢了怎么办").any { it.chapter.number == 9 && it.chapter.sections[it.section].title == "手机丢了" })
+        assertTrue(first("how do I join a team", en)!!.first == 9, first("how do I join a team", en).toString())
+        assertEquals(emptyList(), zh.find("  ，"))
+        assertEquals(emptyList(), en.find("xyzzy"))
+    }
+
+    @Test
+    fun marksWhatWasFoundInThePassage() {
+        val m = Manual.of(mapOf("01.md" to "# 一\n\n## 甲\n\n很长的一段话说着别的事情，说了很久很久很久很久以后才说到产状，然后倾角ＡＢ。\n"))
+        val f = m.find("产状 ab").single()
+        assertEquals(listOf("产状", "ＡＢ"), f.marks.map { f.passage.substring(it) })
+        assertTrue(f.passage.startsWith("…"))
+    }
+}
