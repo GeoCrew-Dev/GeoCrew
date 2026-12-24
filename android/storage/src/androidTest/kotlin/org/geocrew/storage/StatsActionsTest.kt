@@ -33,6 +33,7 @@ class StatsActionsTest {
     private val accountsDir = File(context.noBackupFilesDir, "stats-test")
     private val asked = mutableListOf<String>()
     private var answer: () -> Reply = { throw IOException("no signal") }
+    private var members: () -> Reply = { throw IOException("no signal") }
     private lateinit var registry: ActionRegistry
     private lateinit var workspace: Workspace
 
@@ -45,7 +46,7 @@ class StatsActionsTest {
         val server = object : Transport {
             override fun send(method: String, path: String, token: String?, body: String?): Reply {
                 asked += path.substringAfter("/w1/")
-                return answer()
+                return if (path.endsWith("/members")) members() else answer()
             }
         }
         registry = ActionRegistry().apply {
@@ -83,12 +84,25 @@ class StatsActionsTest {
                 {"day": "2026-12-24", "member": "m9", "layer": "rd", "rows": 1, "metres": 10}, {"day": "2026-12-24", "member": "m2", "layer": "new", "rows": 7}]}""")
         }
         val o = output(run(StatsActions.READ, """{"from": "2026-12-18", "to": "2026-12-24"}"""))
-        assertEquals("stats?tz=Asia%2FShanghai&from=2026-12-18&to=2026-12-24", asked.single())
+        assertEquals("stats?tz=Asia%2FShanghai&from=2026-12-18&to=2026-12-24", asked.first())
         val cells = o.getValue("cells").jsonArray.map { it.jsonObject }
         assertEquals(listOf("甲" to "true", "乙" to null, null to null, "乙" to null), cells.map { it.str("name") to it.str("me") })
         assertEquals(listOf("野外点", "Walks", "路", null), cells.map { it.str("layer_name") })
         assertEquals(listOf(null, "true", null, null), cells.map { it.str("track") })
         assertEquals("8421.7" to "1", cells[1].str("metres") to o.str("unmeasured"))
+        // m9 is nobody this phone knows, and the server could not be asked: not said to have left.
+        assertEquals("true" to null, cells[2].str("unnamed") to cells[2].str("left"))
+
+        // Joined since the last sync: the server says who, and the phone keeps it.
+        fun ninth() = output(run(StatsActions.READ)).getValue("cells").jsonArray[2].jsonObject
+        fun member(id: String, name: String) = """{"id": "$id", "nickname": "$name", "leader": false, "roles": [], "joined_at": "2026-12-24T01:00:00Z"}"""
+        members = { Reply(200, """[${member("m1", "甲")}, ${member("m2", "乙")}, ${member("m9", "新来的")}]""") }
+        assertEquals("新来的", ninth().str("name"))
+        assertEquals("新来的", SyncAccounts(accountsDir).nicknames(project.id)["m9"])
+        // No longer in the team.
+        SyncAccounts(accountsDir).putNicknames(project.id, mapOf("m1" to "甲", "m2" to "乙"))
+        members = { Reply(200, """[${member("m1", "甲")}, ${member("m2", "乙")}]""") }
+        assertEquals("true" to null, ninth().let { it.str("left") to it.str("unnamed") })
     }
 
     @Test

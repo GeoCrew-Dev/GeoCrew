@@ -335,4 +335,10 @@
     <string name="conflict_edited_by">Changed: %1$s</string>
     <string name="settings_sync_on_save">Sync by itself after saving</string>
     <string name="settings_sync_on_save_body">When a team project is saved, its changes go to the team at once and your teammates\' come in. With no signal they wait on the phone</string>
+    <string name="stats_unnamed">Name not synced yet</string>
+    <string name="review_listed">%1$d listed here, %2$d more waiting. Review these, then refresh</string>
+    <plurals name="names_uncollected">
+        <item quantity="one">%1$d has no name: it came before GeoCrew was updated, and who collected it is not known</item>
+        <item quantity="other">%1$d have no name: they came before GeoCrew was updated, and who collected them is not known</item>
+    </plurals>
 </resources>

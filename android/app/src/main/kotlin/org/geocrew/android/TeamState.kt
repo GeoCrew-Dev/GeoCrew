@@ -35,6 +35,9 @@ class TeamState {
     var namesShown by mutableStateOf(NamesShown.NONE)
     var editors by mutableStateOf<Map<String, Map<Long, String>>>(emptyMap())
 
+    /** How many features on the map came before the phone kept who collected them, while collectors are shown. */
+    var uncollected = 0
+
     /**
      * The features with conflicts to settle (protocol v1 6.5), by layer and fid, marked on the map, each with the other
      * places conflicts of its geometry have.

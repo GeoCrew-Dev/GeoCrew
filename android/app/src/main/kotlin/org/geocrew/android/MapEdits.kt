@@ -95,10 +95,15 @@ internal class MapEdits(
 
     /** Who last edited, or who collected, each feature of layers [names], as the user chose; none when neither is shown. */
     suspend fun loadNames(names: Collection<String>): Map<String, Map<Long, String>> {
+        team.uncollected = 0
         if (!team.linked || team.namesShown == NamesShown.NONE) return emptyMap()
         return names.associateWith { name ->
             val asked = buildJsonObject { put("layer", name); if (team.namesShown == NamesShown.COLLECTOR) put("collected", true) }
             val done = invoke(SyncActions.EDITORS, asked) as? Outcome.Done ?: return@associateWith emptyMap()
+            done.output.jsonObject["unknown"]?.jsonArray?.let { unknown ->
+                val here = data.collections[name]?.get("features")?.jsonArray.orEmpty().mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull }.toSet()
+                team.uncollected += unknown.count { (it as? JsonPrimitive)?.longOrNull in here }
+            }
             done.output.jsonObject["editors"]?.jsonArray.orEmpty().mapNotNull { e ->
                 val o = e.jsonObject
                 val fid = (o["fid"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null

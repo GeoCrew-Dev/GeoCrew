@@ -325,4 +325,9 @@
     <string name="conflict_edited_by">修改：%1$s</string>
     <string name="settings_sync_on_save">保存后自动同步一次</string>
     <string name="settings_sync_on_save_body">团队工程点「保存」后，马上把修改传给团队，也收队友的。没信号时先留在手机上，连上再传</string>
+    <string name="stats_unnamed">名字还没同步</string>
+    <string name="review_listed">这里列出 %1$d 条，还有 %2$d 条。先审这些，再刷新</string>
+    <plurals name="names_uncollected">
+        <item quantity="other">有 %1$d 个没标名字：同勘升级以前收到的，不知道是谁采的</item>
+    </plurals>
 </resources>

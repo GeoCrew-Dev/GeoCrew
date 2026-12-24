@@ -837,7 +837,7 @@ class SyncActions(
         SyncAction(
             EDITORS, "Feature editors",
             "Who last edited each feature of a layer of the open project, or with [collected] who collected it, as the team's workspace says " +
-                "(protocol v1 6.1, 8.2): by fid, the member's nickname, mine for this phone's user, or left for someone no longer in the team. Features it is not known of are left out",
+                "(protocol v1 6.1, 8.2): by fid, the member's nickname, mine for this phone's user, or left for someone no longer in the team. Features it is not known of are left out; with [collected], unknown lists those that came before the phone kept who collected them",
             Risk.VIEW, EDITORS_PARAMS, """{"layer": "野外点"}""",
         ) { p ->
             val project = workspace.current ?: return@SyncAction ActionResult.Failed(NO_PROJECT, "no project is open")
@@ -858,6 +858,7 @@ class SyncActions(
                             add(buildJsonObject { put("fid", fid); if (mine) put("mine", true) else if (nickname != null) put("nickname", nickname) else put("left", true) })
                         }
                     }
+            val unknown = if (collected) project.data { Outbox.unowned(it, id) } else emptyList()
                 },
             )
         },
@@ -869,6 +870,7 @@ class SyncActions(
         ) { p -> changeField(p.text("layer")!!, p.text("field")!!, p.text("to")!!.trim()) },
         SyncAction(
             FIELD_DELETE, "Delete shared field",
+                    if (unknown.isNotEmpty()) putJsonArray("unknown") { unknown.forEach { add(JsonPrimitive(it)) } }
             "Deletes a field of a layer the open project shares with its team, there (its values stay in the server's history) and " +
                 "here with every value in it, online only; it cannot be undone. The team having changed the layer meanwhile fails stale",
             Risk.DELETE, FIELD_DELETE_PARAMS, """{"layer": "野外点", "field": "备注"}""",

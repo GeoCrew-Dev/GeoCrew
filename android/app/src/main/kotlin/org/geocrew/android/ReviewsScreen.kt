@@ -73,7 +73,8 @@ fun ReviewsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
     val scope = rememberCoroutineScope()
     // The features picked to be reviewed together, by layer and number; null while none are being picked.
     var picked by remember { mutableStateOf<Set<Pair<String, Long>>?>(null) }
-    BackHandler(enabled = picked != null) { picked = null }
+    // What came of marking several is said at the end: until then the picking stays.
+    BackHandler(enabled = picked != null) { if (!desk.busy) picked = null }
     LaunchedEffect(project) {
         desk.pendingToo = true
         val opened = graph.open(project)
@@ -96,7 +97,7 @@ fun ReviewsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                 actions = {
                     if (picked != null) {
-                        IconButton(onClick = { picked = null }) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
+                        IconButton(onClick = { picked = null }, enabled = !desk.busy) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
                     } else if (desk.busy) {
                         CircularProgressIndicator(Modifier.padding(end = 16.dp).size(24.dp), strokeWidth = 3.dp)
                     } else {
@@ -123,7 +124,10 @@ fun ReviewsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
             // One after the other is how to look at them; many of a kind are passed at once.
             if (picking == null && todo.values.sumOf { it.size } > 1) item(key = "several") { OutlinedButton(onClick = { picked = emptySet() }) { Text(stringResource(R.string.review_several)) } }
             if (picking != null) {
-                for ((layer, features) in todo) pickable(layer, features, picking) { picked = it }
+                for ((layer, features) in todo) {
+                    val all = layers.firstOrNull { it.text("layer") == layer }?.text("pending")?.toIntOrNull() ?: 0
+                    pickable(layer, features, maxOf(all, features.size), picking) { picked = it }
+                }
                 return@LazyColumn
             }
             if (layers.isEmpty() || mine.isEmpty() && others.isEmpty() && todo.isEmpty()) {
@@ -148,16 +152,18 @@ fun ReviewsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeatur
 
 internal fun placeIn(f: JsonObject): Pair<String, Long> = f.text("layer").orEmpty() to (f.text("fid")?.toLongOrNull() ?: -1)
 
-// The features of [layer] still to be reviewed, to pick from: one with a change that has not gone cannot be.
-private fun LazyListScope.pickable(layer: String, features: List<JsonObject>, picked: Set<Pair<String, Long>>, onPicked: (Set<Pair<String, Long>>) -> Unit) {
+// The features [features] of [layer], of [waiting] still to be reviewed, to pick from: one with a change that has not gone cannot be.
+private fun LazyListScope.pickable(layer: String, features: List<JsonObject>, waiting: Int, picked: Set<Pair<String, Long>>, onPicked: (Set<Pair<String, Long>>) -> Unit) {
     val can = features.filter { it.text("unsent") != "true" }.map(::placeIn).toSet()
     val all = can.isNotEmpty() && picked.containsAll(can)
     item(key = "pick-$layer") {
         Row(Modifier.fillMaxWidth().toggleable(all, enabled = can.isNotEmpty(), role = Role.Checkbox) { onPicked(if (it) picked + can else picked - can) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(all, onCheckedChange = null, enabled = can.isNotEmpty())
-            Text(stringResource(R.string.review_pending, layer) + " (${features.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp))
+            Text(stringResource(R.string.review_pending, layer) + " ($waiting)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 12.dp))
         }
     }
+    // Said beside what picks them all: the box is for those listed here only.
+    if (waiting > features.size) item(key = "pick-$layer-more") { Text(stringResource(R.string.review_listed, features.size, waiting - features.size), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }
     items(features, key = { "pick/" + it.text("layer") + "/" + it.text("fid") }) { f ->
         val it = placeIn(f)
         ReviewCard(f, picked = it in picked) { if (it in can) onPicked(if (it in picked) picked - it else picked + it) }

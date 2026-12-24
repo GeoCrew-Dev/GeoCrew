@@ -493,7 +493,11 @@ fun MapScreen(
             team.namesShown = picked
             data.id?.let { graph.settings.showNames(it, picked) }
             // Only the labels change: not held up by another map action.
-            scope.launch { team.editors = edits.loadNames(data.collections.keys) }
+            scope.launch {
+                team.editors = edits.loadNames(data.collections.keys)
+                val n = team.uncollected
+                if (n > 0) snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.names_uncollected, n, n), duration = SnackbarDuration.Long)
+            }
         }
     }
     ReviewsOnMap(mapView, reviews, team.linked, team.reviewReminders, data.layers, data.collections, shown.styleLoads, pictures)

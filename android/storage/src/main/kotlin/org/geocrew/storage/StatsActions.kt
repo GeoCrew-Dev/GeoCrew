@@ -28,6 +28,7 @@ import org.geocrew.core.sync.HttpTransport
 import org.geocrew.core.sync.KeyChanged
 import org.geocrew.core.sync.ServerError
 import org.geocrew.core.sync.StatsClient
+import org.geocrew.core.sync.SyncClient
 import org.geocrew.core.sync.Transport
 import org.geocrew.core.sync.Untrusted
 
@@ -83,15 +84,23 @@ class StatsActions(
         val layer = p.text("layer")?.let { name -> project.layers.firstOrNull { it.name == name } ?: throw IllegalArgumentException("there is no layer $name") }
         val field = p.text("field")?.let { f -> project.fieldIds(requireNotNull(layer) { "a field is of a layer" }.name)[f] ?: throw IllegalArgumentException("there is no field $f") }
         val tracks = project.layers.filter { isTrack(project, it) }.map { it.id }.toSet()
-        val stats = StatsClient(AsideTransport(transport(account.server, account.pin), lock))
+        val server = AsideTransport(transport(account.server, account.pin), lock)
+        val stats = StatsClient(server)
             .read(account.workspace, account.token, zone().id, p.text("from")?.let(LocalDate::parse), p.text("to")?.let(LocalDate::parse), layer?.id, field)
-        val names = accounts.nicknames(project.id)
+        var names = accounts.nicknames(project.id)
+        // Someone who joined since the last sync is counted already: asked for, so as not to be taken for one who left.
+        val stranger = stats.cells.any { it.member !in names }
+        val asked = if (stranger) runCatching { SyncClient(server).members(account.workspace, account.token).associate { it.id to it.nickname } }.getOrNull() else null
+        if (asked != null) {
+            names = asked
+            runCatching { if (accounts.of(project.id)?.token == account.token) accounts.putNicknames(project.id, asked) }
+        }
         return buildJsonObject {
             putJsonArray("cells") {
                 for (c in stats.cells) addJsonObject {
                     put("day", c.day.toString())
                     put("member", c.member)
-                    names[c.member]?.let { put("name", it) }
+                    names[c.member]?.let { put("name", it) } ?: if (asked == null) put("unnamed", true) else put("left", true)
                     if (c.member == account.member) put("me", true)
                     put("layer", c.layer)
                     // One the phone has not got yet goes without a name.

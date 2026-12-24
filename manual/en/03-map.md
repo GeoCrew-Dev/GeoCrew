@@ -360,6 +360,8 @@ It is remembered for each project.
 
 **Who collected it** is whoever first recorded the feature and never changes; **Who last changed it** does.
 
+With **Who collected it**, features that came before GeoCrew was updated to a version with this feature have no name, as who collected them is not known; a message says how many. They get a name once someone changes them and it syncs.
+
 ## Editing the toolbar
 
 The toolbar column on the right can be set up the way you like:

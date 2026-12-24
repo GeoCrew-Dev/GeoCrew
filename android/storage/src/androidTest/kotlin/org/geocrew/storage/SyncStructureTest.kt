@@ -884,4 +884,5 @@ class SyncStructureTest {
     }
 }
 
+        assertEquals(listOf(theirs), output(run(SyncActions.EDITORS, """{"layer": "野外点", "collected": true}""")).getValue("unknown").jsonArray.map { it.jsonPrimitive.long })
 private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()

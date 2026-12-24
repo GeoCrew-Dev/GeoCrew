@@ -425,6 +425,14 @@ internal object Outbox {
             }.toMap()
     }
 
+    /** The features of layer [layerId] whose collector this phone was not told ([owners] leaves them out), by fid. */
+    fun unowned(ds: VectorDataset, layerId: String): List<Long> {
+        if (!exists(ds, ProjectFormat.ROWS_TABLE)) return emptyList()
+        val known = rows(ds, "SELECT name FROM pragma_table_info(${quote(ProjectFormat.ROWS_TABLE)}) WHERE name = 'owner'").isNotEmpty()
+        return rows(ds, "SELECT fid AS feature FROM ${ProjectFormat.ROWS_TABLE} WHERE layer_id = ${quote(layerId)} AND seq > 0${if (known) " AND (owner IS NULL OR owner = '')" else ""} ORDER BY fid")
+            .mapNotNull { it["feature"]?.toLongOrNull() }
+    }
+
     /** The feature of layer [layerId] that row [uuid] is, if it has been here. */
     // Named otherwise: GDAL takes a result's column called fid for the result feature's own id, not a value of it.
     fun fidOf(ds: VectorDataset, layerId: String, uuid: String): Long? =

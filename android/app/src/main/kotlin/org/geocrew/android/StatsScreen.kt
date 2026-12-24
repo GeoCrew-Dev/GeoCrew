@@ -86,6 +86,9 @@ private class Counted(val o: JsonObject) {
         )
     }
     val names: Map<String, String> = o.objects("cells").mapNotNull { c -> c.text("name")?.let { c.text("member").orEmpty() to it } }.toMap()
+
+    /** Counted by the server, but not among the members this phone knows, which it could not ask for: they may be new. */
+    val unnamed: Set<String> = o.objects("cells").filter { it.text("unnamed") == "true" }.mapNotNull { it.text("member") }.toSet()
     val layers: Map<String, String> = o.objects("cells").mapNotNull { c -> c.text("layer_name")?.let { c.text("layer").orEmpty() to it } }.toMap()
     val tracks: Set<String> = o.objects("cells").filter { it.text("track") == "true" }.mapNotNull { it.text("layer") }.toSet()
     val unmeasured = o.text("unmeasured")?.toIntOrNull() ?: 0
@@ -119,7 +122,8 @@ fun StatsScreen(graph: AppGraph, project: String, onBack: () -> Unit) {
     val to = if (range == StatRange.OWN) last?.let(LocalDate::parse) else today.takeIf { range != StatRange.ALL }
     val wrong = from != null && to != null && from > to
 
-    LaunchedEffect(project, from, to, layer, field, asks) {
+    // A layer coloured by nothing goes from null to "", which asks the same.
+    LaunchedEffect(project, from, to, layer, field.orEmpty(), asks) {
         if (wrong) return@LaunchedEffect
         busy = true
         graph.open(project)
@@ -250,6 +254,10 @@ private fun Counting(name: String, says: String, share: Float, onClick: (() -> U
     }
 }
 
+@Composable
+private fun personText(shown: Counted, member: String): String =
+    shown.names[member] ?: stringResource(if (member in shown.unnamed) R.string.stats_unnamed else R.string.task_someone_left)
+
 private fun LazyListScope.people(shown: Counted) {
     val sums = shown.cells.summed(name = { shown.names[it].orEmpty() }) { it.member }
     val walked = shown.cells.filter { it.layer in shown.tracks }.summed { it.member }.toMap()
@@ -257,7 +265,7 @@ private fun LazyListScope.people(shown: Counted) {
     item(key = "people") { Title(stringResource(R.string.stats_by_person)) }
     items(sums, key = { "person/" + it.first }) { (member, sum) ->
         val track = walked[member]?.metres?.let { stringResource(R.string.stats_tracks, distanceText(it)) }
-        Counting(shown.names[member] ?: stringResource(R.string.task_someone_left), listOfNotNull(rowsText(sum.rows), track).joinToString(" · "), sum.rows / most.toFloat())
+        Counting(personText(shown, member), listOfNotNull(rowsText(sum.rows), track).joinToString(" · "), sum.rows / most.toFloat())
     }
 }
 
@@ -296,14 +304,17 @@ private fun DaysTable(shown: Counted, from: LocalDate?, to: LocalDate?) {
     val sums = remember(shown, columns) { shown.cells.groupBy { it.member }.mapValues { (_, cells) -> columns.map { days -> cells.filter { it.day in days }.sumOf { it.rows } } } }
     val locale = LocalConfiguration.current.locales[0]
     val short = DateTimeFormatter.ofPattern("M/d", locale)
-    fun head(d: StatDays) = if (d.from == d.to) short.format(d.from) else "${short.format(d.from)}–${short.format(d.to)}"
+    // Columns of a month each say which, year and all: a project may go on past New Year.
+    val monthly = columns.any { it.from.dayOfMonth == 1 && it.to.dayOfMonth == it.to.lengthOfMonth() }
+    val month = DateTimeFormatter.ofPattern("yyyy-MM", locale)
+    fun head(d: StatDays) = if (monthly) month.format(d.from) else if (d.from == d.to) short.format(d.from) else "${short.format(d.from)}–${short.format(d.to)}"
     val cell = Modifier.heightIn(min = 36.dp).padding(horizontal = 8.dp, vertical = 8.dp)
     Column {
         Title(stringResource(R.string.stats_by_day))
         Row {
             Column(Modifier.width(112.dp)) {
                 Text("", cell)
-                for (m in members) Text(shown.names[m] ?: stringResource(R.string.task_someone_left), cell.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                for (m in members) Text(personText(shown, m), cell.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 columns.forEachIndexed { i, days ->
