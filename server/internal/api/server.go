@@ -46,6 +46,9 @@ type Server struct {
 	// phones pin (protocol v1 3.4); empty when the server speaks plain HTTP.
 	Fingerprint string
 
+	// The review seq each workspace was last told of (protocol v1 15.4).
+	reviewsTold sync.Map
+
 	// MaxPushFeatures bounds one push request.
 	MaxPushFeatures int
 	// MaxPullFeatures bounds one pull page.

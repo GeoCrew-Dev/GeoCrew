@@ -138,6 +138,7 @@ func (s *Server) v1Notify(kind liveKind, next http.HandlerFunc) http.HandlerFunc
 		case liveChanges:
 			if seq, err := s.V1.Seq(ctx, ws); err == nil {
 				s.Live.Changes(ws, seq)
+				s.v1ReviewsChanged(ctx, ws)
 			} else {
 				s.logger().Warn("realtime: seq", "err", err)
 			}
