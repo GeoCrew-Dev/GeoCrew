@@ -121,6 +121,60 @@ object Templates {
         ),
     )
 
+    /**
+     * The legs of a traverse along which a section is measured: which section
+     * each is of, its number, the way it goes, its slope and its length. The
+     * point stands where the leg starts.
+     */
+    val SECTION_LEG = LayerTemplate(
+        id = "section-leg",
+        names = mapOf("zh" to "剖面导线", "en" to "Section legs"),
+        geometryType = "POINT",
+        crs = "EPSG:4490",
+        fields = listOf(
+            TemplateField(NAME, FieldType.STRING, mapOf("zh" to "导线号", "en" to "Leg"), "the leg's number, by the stops it goes between: 0-1, 1-2 and on"),
+            TemplateField(SECTION, FieldType.STRING, mapOf("zh" to "剖面号", "en" to "Section"), "the section it is of; the same in the layer of its beds"),
+            TemplateField(AZIMUTH, FieldType.REAL, mapOf("zh" to "导线方位（°）", "en" to "Leg azimuth (°)"), "the way it goes, in degrees clockwise from true north, 0 to 360"),
+            TemplateField(SLOPE, FieldType.REAL, mapOf("zh" to "坡度（°）", "en" to "Slope (°)"), "how steeply it goes up, in degrees; down with a minus; 0 on the level"),
+            TemplateField(SLOPE_LENGTH, FieldType.REAL, mapOf("zh" to "斜距（米）", "en" to "Slope length (m)"), "how long it is along the ground, in metres"),
+            TemplateField(START_HEIGHT, FieldType.REAL, mapOf("zh" to "起点高程（米）", "en" to "Start height (m)"), "how high it starts, in metres; only the first leg's counts, and it may be left empty"),
+            TemplateField(DESCRIPTION, FieldType.STRING, mapOf("zh" to "描述", "en" to "Description"), "what was seen on it"),
+        ),
+    )
+
+    /**
+     * The beds met along such a traverse, in the order they were walked
+     * through: each from where the one before it ends to some way along a leg.
+     */
+    val SECTION_BED = LayerTemplate(
+        id = "section-bed",
+        names = mapOf("zh" to "剖面分层", "en" to "Section beds"),
+        geometryType = "POINT",
+        crs = "EPSG:4490",
+        fields = listOf(
+            TemplateField(NAME, FieldType.STRING, mapOf("zh" to "层号", "en" to "Bed"), "the bed's number, 1, 2 and on as they are walked through"),
+            TemplateField(SECTION, FieldType.STRING, mapOf("zh" to "剖面号", "en" to "Section"), "the section it is of; the same in the layer of its legs"),
+            TemplateField(END_LEG, FieldType.STRING, mapOf("zh" to "到哪条导线", "en" to "Ends on leg"), "the number of the leg it ends on"),
+            TemplateField(END_AT, FieldType.REAL, mapOf("zh" to "到导线的多少米", "en" to "Ends at (m)"), "how far along that leg it ends, in metres along the slope from the leg's start; empty for the leg's end"),
+            TemplateField(ROCK, FieldType.STRING, mapOf("zh" to "岩性", "en" to "Rock"), "what it is of, such as grey limestone"),
+            TemplateField(UNIT, FieldType.STRING, mapOf("zh" to "地层", "en" to "Unit"), "the formation or age it belongs to"),
+            TemplateField(DIP_DIRECTION, FieldType.REAL, mapOf("zh" to "倾向", "en" to "Dip direction"), "the way it dips, 0 to 360 degrees; empty where it was not measured"),
+            TemplateField(DIP, FieldType.REAL, mapOf("zh" to "倾角", "en" to "Dip"), "how steeply it dips, 0 to 90 degrees"),
+            TemplateField(DESCRIPTION, FieldType.STRING, mapOf("zh" to "描述", "en" to "Description"), "what it looks like"),
+        ),
+    )
+
+    const val SECTION = "section"
+    const val AZIMUTH = "azimuth"
+    const val SLOPE = "slope"
+    const val SLOPE_LENGTH = "slope-length"
+    const val START_HEIGHT = "start-height"
+    const val END_LEG = "end-leg"
+    const val END_AT = "end-at"
+    const val ROCK = "rock"
+    const val UNIT = "unit"
+    const val DIP_DIRECTION = "dip-direction"
+    const val DIP = "dip"
     const val SAMPLE_KIND = "sample-kind"
     const val SAMPLED = "sampled"
     const val DEPTH = "depth"
@@ -131,7 +185,7 @@ object Templates {
     const val ENDED = "ended"
     const val LENGTH = "length"
 
-    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK, SAMPLE)
+    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK, SAMPLE, SECTION_LEG, SECTION_BED)
 
     fun byId(id: String?): LayerTemplate? = all.firstOrNull { it.id == id }
 

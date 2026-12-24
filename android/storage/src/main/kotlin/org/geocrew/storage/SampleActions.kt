@@ -28,12 +28,12 @@ import org.geocrew.core.action.Stability
 import org.geocrew.core.edit.Feature
 import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
+import org.geocrew.core.geology.NumberOrder
 import org.geocrew.core.geology.Values
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Templates
 import org.geocrew.core.report.Docx
 import org.geocrew.core.report.LabelSheet
-import org.geocrew.core.report.NumberOrder
 import org.geocrew.core.report.PdfReport
 import org.geocrew.core.report.SampleForm
 import org.geocrew.core.report.SampleLabel

@@ -1,5 +1,6 @@
 package org.geocrew.core.report
 
+import org.geocrew.core.geology.NumberOrder
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
