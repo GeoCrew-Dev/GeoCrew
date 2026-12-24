@@ -192,6 +192,7 @@
     <string name="place_nowhere">With this system it is nowhere on the earth. Try another.</string>
     <string name="place_empty">Nothing in it has coordinates, so any will do.</string>
     <string name="place_degrees">The file has longitudes and latitudes.</string>
+    <string name="place_zoned_or_web">Eastings such as %1$s can be either: a web map\'s (Web Mercator), or a %3$d-degree zone, number %2$d, central meridian %4$d°E. See on the map which is right.</string>
     <string name="place_zoned">The easting is %1$s. The %2$d in front is the number of a %3$d-degree zone, with central meridian %4$d°E.</string>
     <string name="place_unzoned">The easting is %1$s, with no zone number in front, so the central meridian cannot be told.</string>
     <string name="place_mercator">The coordinates look like those of online maps (Web Mercator).</string>
@@ -238,6 +239,10 @@
     <string name="half_drop">Discard it</string>
     <string name="half_layer_gone">That layer is not there any more. Put it into another layer, or copy what you wrote.</string>
     <string name="half_feature_gone">That feature is not there any more; a teammate may have deleted it. You can copy what you wrote.</string>
+    <string name="half_layer_big">That layer has grown too big to be shown, so its features can\'t be opened now. Set a filter on it first; you can copy what you wrote.</string>
+    <string name="half_shape_changed">Its shape has been changed since, maybe by a teammate. If you go on and finish, yours takes its place.</string>
+    <string name="half_overtaken">This was “%1$s” when you typed; it is “%2$s” now. Saving puts yours in its place.</string>
+    <string name="half_empty">empty</string>
     <string name="half_copy">Copy what I wrote</string>
     <string name="half_other_layer">Put into another layer</string>
     <string name="half_pick_layer">Into which layer</string>
@@ -252,6 +257,10 @@
         <item quantity="one">%1$d row in all. Tap its name on the layers page to see it.</item>
         <item quantity="other">%1$d rows in all. Tap its name on the layers page to see them.</item>
     </plurals>
+    <plurals name="import_unnamed">
+        <item quantity="one">The first row is values, not column names, so the columns are called 1, 2, 3… Rename them under ⋮ → Fields on the layers page.</item>
+        <item quantity="other">In %1$d tables the first row is values, not column names, so the columns are called 1, 2, 3… Rename them under ⋮ → Fields on the layers page.</item>
+    </plurals>
     <string name="ai_action_layer_tables">Look at the tables in a file</string>
     <string name="table_add_row">Add a row</string>
     <string name="table_none">No table was found in this file. It needs a row of column names and at least one row of values under it.</string>
@@ -260,4 +269,123 @@
     <string name="table_locked">This Excel file has a password. Save a copy without one first.</string>
     <string name="pdf_withheld">Features the team does not let you take away are not on it.</string>
     <string name="pdf_all_withheld">All that is in the area to print is the team\'s, which does not let you take it away</string>
+    <!-- What the form fills in and asks for -->
+    <string name="rule_item">Default and checks</string>
+    <string name="rule_title">“%1$s”: default and checks</string>
+    <string name="rule_default">Fill in for a new feature</string>
+    <string name="rule_none">Nothing</string>
+    <string name="rule_now">The time now</string>
+    <string name="rule_me">My nickname</string>
+    <string name="rule_last">Same as the last one</string>
+    <string name="rule_value">A fixed value</string>
+    <string name="rule_expr">Work it out</string>
+    <string name="rule_value_label">Value</string>
+    <string name="rule_value_not_taken">This field does not take that value: see its range or list</string>
+    <string name="rule_expr_label">Expression</string>
+    <string name="rule_yes">Yes</string>
+    <string name="rule_no">No</string>
+    <string name="rule_me_about">The nickname you joined the team with.</string>
+    <string name="rule_me_no_team">Nicknames come with a team. This project has none yet, so nothing is filled in until it does.</string>
+    <string name="rule_checks">Check</string>
+    <string name="rule_required">Must be filled in</string>
+    <string name="rule_unique">No repeats</string>
+    <string name="rule_check">A condition of my own</string>
+    <string name="rule_check_label">Condition a value must meet</string>
+    <string name="rule_message">What to say when it doesn\'t (optional)</string>
+    <string name="rule_checks_about">The form says so when a value isn\'t right. It can still be saved.</string>
+    <string name="rule_team">The whole team gets this.</string>
+    <string name="rule_missing">Not filled in</string>
+    <string name="rule_repeated">Same as “%1$s”</string>
+    <string name="rule_not_met">Doesn\'t meet the condition set for this field</string>
+    <string name="rule_label_required">%1$s *</string>
+    <plurals name="rule_warn_title">
+        <item quantity="one">%1$d thing to check</item>
+        <item quantity="other">%1$d things to check</item>
+    </plurals>
+    <string name="rule_warn_line">%1$s: %2$s</string>
+    <string name="rule_warn_back">Go back</string>
+    <string name="rule_warn_save">Save anyway</string>
+    <string name="rule_summary_fills">fills in: %1$s</string>
+    <string name="rule_summary_required">must be filled in</string>
+    <string name="rule_summary_unique">no repeats</string>
+    <string name="rule_summary_check">has a condition</string>
+    <string name="rule_summary_broken">its expression uses a field that is gone</string>
+    <string name="ai_action_layer_field_rule">Set a field\'s default and checks</string>
+    <string name="ai_action_form_defaults">Values for a new feature</string>
+    <string name="ai_action_form_check">Check a feature</string>
+    <string name="ai_action_child_create">Make a table of records</string>
+    <string name="ai_action_child_list">Read the records of a feature</string>
+    <string name="ai_action_child_add">Add a record</string>
+    <string name="ai_action_feature_delete_whole">Delete features with their records</string>
+    <string name="records_title">Records under it</string>
+    <string name="records_about">Several readings or samples at one place go here, each on its own.</string>
+    <string name="records_count">%1$s: %2$d</string>
+    <string name="records_empty">(nothing filled in)</string>
+    <string name="records_add">Add to %1$s</string>
+    <string name="records_new_kind">New kind of records</string>
+    <string name="records_attitude">Attitudes</string>
+    <string name="records_sample">Samples</string>
+    <string name="records_bed">Beds</string>
+    <string name="records_note">Notes</string>
+    <string name="records_name">Name</string>
+    <string name="records_kind_about">Every feature of this layer can then have as many as you like. They are kept in a table of their own, which is in the layer list. Fields can be added there.</string>
+    <string name="records_make">Create</string>
+    <string name="records_delete">Delete record</string>
+    <string name="records_delete_title">Delete this record?</string>
+    <plurals name="records_go_too">
+        <item quantity="one">%1$d record under it is deleted too.</item>
+        <item quantity="other">%1$d records under it are deleted too.</item>
+    </plurals>
+    <!-- The attribute table: sorting, groups, columns, sums, find and replace, copying -->
+    <string name="table_column_menu">What else this column can do</string>
+    <string name="table_sort_then">Then sort by this one</string>
+    <string name="table_group">Group by this</string>
+    <string name="table_ungroup">Stop grouping</string>
+    <string name="table_pin">Keep at the left</string>
+    <string name="table_pin_named">Keep %1$s at the left</string>
+    <string name="table_hide">Hide</string>
+    <string name="table_wider">Wider</string>
+    <string name="table_narrower">Narrower</string>
+    <string name="table_columns">Columns to show</string>
+    <string name="table_columns_reset">Back to normal</string>
+    <string name="table_totals">Sum and mean</string>
+    <string name="table_sum">Sum %1$s</string>
+    <string name="table_mean">Mean %1$s</string>
+    <string name="table_group_head">%1$s: %2$s</string>
+    <string name="table_group_none">(empty)</string>
+    <string name="table_group_open">Open</string>
+    <string name="table_group_closed">Closed</string>
+    <plurals name="table_group_rows">
+        <item quantity="one">%1$d row</item>
+        <item quantity="other">%1$d rows</item>
+    </plurals>
+    <string name="table_close_all">Close all groups</string>
+    <string name="table_open_all">Open all groups</string>
+    <string name="table_copy_text">Copy as text</string>
+    <plurals name="table_copied">
+        <item quantity="one">%1$d row copied. Paste it into Excel or a chat</item>
+        <item quantity="other">%1$d rows copied. Paste them into Excel or a chat</item>
+    </plurals>
+    <plurals name="table_copy_left">
+        <item quantity="one">%1$d row was not copied: it is a teammate\'s, and the team lets you keep only your own</item>
+        <item quantity="other">%1$d rows were not copied: they are teammates\', and the team lets you keep only your own</item>
+    </plurals>
+    <string name="table_copy_too_much">That is more than the clipboard holds. Search or pick some of the rows first, or export the layer as a table file.</string>
+    <string name="table_replace">Find and replace</string>
+    <string name="table_replace_in">Column to look in</string>
+    <string name="table_replace_find">Find</string>
+    <string name="table_replace_with">Replace with</string>
+    <string name="table_replace_with_hint">Leave it empty to take the found text out</string>
+    <string name="table_replace_whole">Only where it is the whole cell</string>
+    <string name="table_replace_case">Match case</string>
+    <plurals name="table_replace_shown">
+        <item quantity="one">The %1$d row found</item>
+        <item quantity="other">The %1$d rows found</item>
+    </plurals>
+    <plurals name="table_replace_found">
+        <item quantity="one">Found in %1$d row</item>
+        <item quantity="other">Found in %1$d rows</item>
+    </plurals>
+    <string name="table_replace_none">“%2$s” is nowhere in the column %1$s.</string>
+    <string name="table_replace_not_yours">You may not change this layer in the team. Ask the leader.</string>
 </resources>

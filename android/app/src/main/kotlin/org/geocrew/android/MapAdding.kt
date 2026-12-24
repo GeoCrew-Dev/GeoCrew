@@ -192,14 +192,15 @@ internal class MapAdding(
         val names = fieldNames(collection)
         val own = if (RowNumbers.knows(names)) RowNumbers.first(names, edits.all(layer), idOf(layer)?.let(lastNumber), shared()) else null
         val values = own ?: if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
-        adding.draft = Draft(layer, round7(at.longitude), round7(at.latitude), JsonObject(values))
+        val (longitude, latitude) = round7(at.longitude) to round7(at.latitude)
+        adding.draft = Draft(layer, longitude, latitude, edits.startValues(layer, point(longitude to latitude), JsonObject(values)))
     }
 
     /** The form of a point placed before the app was closed, again. */
     suspend fun placeAgain(layer: String, longitude: Double, latitude: Double) {
         val field = nameField(data.collections[layer])
         val values = if (field == null) emptyMap() else mapOf(field to JsonPrimitive(edits.nextName(layer, field)))
-        adding.draft = Draft(layer, longitude, latitude, JsonObject(values))
+        adding.draft = Draft(layer, longitude, latitude, edits.startValues(layer, point(longitude to latitude), JsonObject(values)))
     }
 }
 

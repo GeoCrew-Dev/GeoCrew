@@ -123,8 +123,8 @@ data class FieldDef(val id: String, val name: String, val type: String, val opti
 
 /**
  * A shared layer to create (protocol v1 5.6): its id is the client's, kept
- * from the local project; with its [style] (ADR 0006) and [order] (its place,
- * 0 drawn on top) when it has them (7.1).
+ * from the local project; with its [style] (ADR 0006), [form] (ADR 0004) and
+ * [order] (its place, 0 drawn on top) when it has them (7.1).
  */
 data class LayerSpec(
     val id: String,
@@ -134,6 +134,7 @@ data class LayerSpec(
     val fields: List<FieldDef>,
     val style: JsonObject? = null,
     val order: Double? = null,
+    val form: JsonObject? = null,
 )
 
 /** One row's edits to push (protocol v1 6.2, 8.1); [id] is the change's, the same again when it is retried. */
@@ -150,7 +151,7 @@ data class PushResult(val id: String, val status: String, val seq: Long?, val co
 
 /**
  * A shared layer as a pull gives it (protocol v1 7.1, 8.2). Its merged
- * [style] is null when nobody set one, JsonNull when it was cleared; [order]
+ * [style], and its [form] likewise, is null when nobody set one, JsonNull when it was cleared; [order]
  * null when nobody set one.
  */
 data class PulledLayer(
@@ -164,6 +165,7 @@ data class PulledLayer(
     val seq: Long,
     val style: JsonElement? = null,
     val order: Double? = null,
+    val form: JsonElement? = null,
 )
 
 /** A row as a pull gives it: every field with who set it, when and at which seq. */
@@ -440,6 +442,7 @@ class SyncClient(private val transport: Transport) {
             put("crs", layer.crs)
             putJsonArray("fields") { for (f in layer.fields) add(fieldJson(f)) }
             layer.style?.let { put("style", it) }
+            layer.form?.let { put("form", it) }
             layer.order?.let { put("order", it) }
         }
         return layerOf(call("POST", "/api/v1/workspaces/${segment(workspace)}/layers", token, body))
@@ -623,6 +626,7 @@ class SyncClient(private val transport: Transport) {
         seq = o.long("seq"),
         style = (o["style"] as? JsonObject)?.let { it["value"] ?: JsonNull },
         order = ((o["order"] as? JsonObject)?.get("value") as? JsonPrimitive)?.doubleOrNull,
+        form = (o["form"] as? JsonObject)?.let { it["value"] ?: JsonNull },
     )
 
     private fun pulledConflictOf(o: JsonObject) =

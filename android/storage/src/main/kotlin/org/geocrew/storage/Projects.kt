@@ -41,6 +41,7 @@ import org.geocrew.core.layers.TreeNode
 import org.geocrew.core.project.Attitudes
 import org.geocrew.core.project.Beijing54
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.LayerForm
 import org.geocrew.core.project.LayerTemplate
 import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
@@ -522,23 +523,51 @@ private fun addLayer(ds: VectorDataset, layer: String, geometry: String, crs: St
         for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
     }
     try {
-        ds.createLayer(layer, geometry, crs, described.toString())
+        if (geometry == NO_SHAPES) emptyTable(ds, layer, fields) else ds.createLayer(layer, geometry, crs, described.toString())
     } catch (e: Throwable) {
         // Refused at one of its fields, the table is there with those before it.
-        runCatching { if (layer in ds.layers) ds.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
+        runCatching { if (geometry != NO_SHAPES && layer in ds.layers) ds.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
         throw e
     }
     val table = quote(layer)
     ds.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES ($table, ${quote(UUID.randomUUID().toString())}, ${template?.let(::quote) ?: "NULL"})")
-    listTable(ds, layer, geometry)
     for (f in fields) {
         ds.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES ($table, ${quote(f.name)}, ${quote(UUID.randomUUID().toString())})")
     }
 }
 
-// A layer without shapes is in the file's own list of contents too, or an export, which reads no other tables, would not see it.
-private fun listTable(ds: VectorDataset, layer: String, geometry: String) {
-    if (geometry == NO_SHAPES) ds.sql("INSERT OR IGNORE INTO gpkg_contents (table_name, data_type, identifier) VALUES (${quote(layer)}, 'attributes', ${quote(layer)})")
+// Makes table [name] with [fields] for a layer without shapes, which VectorDataset.createLayer does not make, and puts it in
+// the file's own list of contents, or GDAL and an export would not see it. GDAL sees it once the file is opened again.
+internal fun emptyTable(ds: VectorDataset, name: String, fields: List<Field>) {
+    // GeoPackage's names of the types (its table 1), as GDAL gives them to a layer of its own.
+    val columns = fields.map { f ->
+        ProjectFormat.identifier(f.name) + " " + when (f.type) {
+            FieldType.INTEGER -> "MEDIUMINT"
+            FieldType.INTEGER64 -> "INTEGER"
+            FieldType.REAL -> "REAL"
+            FieldType.DATE -> "DATE"
+            FieldType.DATETIME -> "DATETIME"
+            FieldType.BOOLEAN -> "BOOLEAN"
+            FieldType.STRING, FieldType.OTHER -> "TEXT"
+        }
+    }
+    ds.sql("CREATE TABLE ${ProjectFormat.identifier(name)} (" + (listOf("\"fid\" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL") + columns).joinToString() + ")")
+    ds.sql("INSERT INTO gpkg_contents (table_name, data_type, identifier) VALUES (${quote(name)}, 'attributes', ${quote(name)})")
+}
+
+/** Makes GeoPackage [file] with layer [name] of [geometry], or a table for [NO_SHAPES], to put rows in with [fill]. */
+internal fun <T> newGeoPackage(file: File, name: String, geometry: String, srs: String?, fields: List<Field>, fill: (VectorDataset) -> T): T {
+    if (geometry == NO_SHAPES) {
+        VectorDataset.create(file.path, "GPKG").use { emptyTable(it, name, fields) }
+        return VectorDataset.open(file.path, update = true).use(fill)
+    }
+    val described = buildJsonArray {
+        for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
+    }.toString()
+    return VectorDataset.create(file.path, "GPKG").use { ds ->
+        ds.createLayer(name, geometry, srs, described)
+        fill(ds)
+    }
 }
 
 // What each of a new layer's fields [names] is called in it: itself, or numbered ("fid 2") where a table's own columns
@@ -808,13 +837,16 @@ const val RESTORED_PREFIX = "恢复前-"
 class Project internal constructor(
     val name: String,
     val folder: File,
-    private val dataset: VectorDataset,
+    dataset: VectorDataset,
     val id: String,
     layers: List<Layer>,
     internal val journals: File,
 ) : AutoCloseable {
+    @Volatile
+    private var dataset: VectorDataset = dataset
+
     /** Which layers' saved features changed, for those who hold them. */
-    internal val changes = Changes(dataset)
+    internal val changes = Changes { this.dataset }
 
     /** The expressions of its layers, with GeoCrew's own functions in them, made ready for SQLite. */
     internal val expressions = Expressions(this)
@@ -845,6 +877,61 @@ class Project internal constructor(
                 id to style
             }.toMap()
         }
+
+    /** What each layer's form fills in and asks for ([LayerForm]) by layer id, for those that have any. */
+    val forms: Map<String, JsonObject>
+        get() {
+            if (rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.FORMS_TABLE}'").isEmpty()) return emptyMap()
+            return rows(dataset, "SELECT layer_id, form FROM ${ProjectFormat.FORMS_TABLE}").mapNotNull { row ->
+                val id = row["layer_id"] ?: return@mapNotNull null
+                val form = runCatching { Json.parseToJsonElement(row["form"].orEmpty()).jsonObject }.getOrNull() ?: return@mapNotNull null
+                id to form
+            }.toMap()
+        }
+
+    /** Gives layer [id] form [form], as this phone or the team has it; none for JsonNull or an empty one. */
+    internal fun setForm(id: String, form: JsonElement): Unit = changes.known {
+        if (form is JsonObject && form.isNotEmpty()) {
+            dataset.sql(ProjectFormat.FORMS_SCHEMA)
+            dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.FORMS_TABLE} (layer_id, form) VALUES (${quote(id)}, ${quote(form.toString())})")
+        } else if (id in forms) {
+            dataset.sql("DELETE FROM ${ProjectFormat.FORMS_TABLE} WHERE layer_id = ${quote(id)}")
+        }
+        Children.register(dataset)
+    }
+
+    // [addLayer] in this project's file, which then knows the new layer.
+    private fun added(layer: String, geometry: String, crs: String, template: String?, fields: List<Field>) {
+        addLayer(dataset, layer, geometry, crs, template, fields)
+        if (geometry == NO_SHAPES) relearn()
+    }
+
+    // GDAL learns of a table made by SQL only as it opens the file: opened anew, under those who read and edit layers of it.
+    private fun relearn() {
+        dataset.close()
+        dataset = VectorDataset.open(file.path, update = true, wal = true)
+        changes.reopened()
+    }
+
+    /** Makes layer [name] without shapes, with [fields], their ranges and options, on top. */
+    internal fun createTable(name: String, fields: List<Field>): Layer = changes.known {
+        checkNewName(name)
+        added(name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields)
+        for (f in fields) {
+            f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
+            f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
+        }
+        layers = readLayers(dataset)
+        putOnTop(name)
+        layers.single { it.name == name }
+    }
+
+    // Layer [to] asks and fills in what layer [from] does, each by its own fields' ids.
+    private fun copyForm(from: Layer, to: Layer) {
+        val form = forms[from.id] ?: return
+        val into = fieldIds(to.name)
+        setForm(to.id, LayerForm.moved(form, fieldIds(from.name).mapNotNull { (name, id) -> into[name]?.let { id to it } }.toMap()))
+    }
 
     /**
      * Draws layer [id] as the team's workspace has it (protocol v1 7.1): with
@@ -1390,13 +1477,14 @@ class Project internal constructor(
         // A field template goes with the kind; another (a track's) stays with its layer.
         val fieldTemplates = listOf("POINT", "LINESTRING", "POLYGON").mapNotNull(Templates::forGeometry).map { it.id }
         val kept = if (source.template in fieldTemplates) template.id else null
-        addLayer(dataset, name, geometry, source.srs ?: "EPSG:4490", kept, fields)
+        added(name, geometry, source.srs ?: "EPSG:4490", kept, fields)
         for (f in fields) {
             f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
             f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
         }
         layers = readLayers(dataset)
         val made = layers.single { it.name == name }
+        copyForm(source, made)
         val style = styles[source.id]
         if (style != null) {
             dataset.sql("INSERT OR REPLACE INTO ${ProjectFormat.STYLE_TABLE} (layer_id, style) VALUES (${quote(made.id)}, ${quote(style.toString())})")
@@ -1497,7 +1585,7 @@ class Project internal constructor(
     }
 
     /** The maps shown under the layers, or among them once moved there. */
-    val basemaps: Basemaps = Basemaps(dataset) { wanted, moved ->
+    val basemaps: Basemaps = Basemaps({ this.dataset }) { wanted, moved ->
         if (!mixed) return@Basemaps false
         // One just added has no place yet.
         val top = LayerTree.tree(nodes().filter { it.sort != null || !it.id.startsWith(Basemaps.PREFIX) }).map { it.first.id }
@@ -1662,6 +1750,8 @@ class Project internal constructor(
     internal fun adoptFieldId(layer: String, layerId: String, column: String, to: String) {
         val from = Outbox.fieldIds(dataset, layer)[column] ?: return
         dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET id = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(column)}")
+        // What the layers' forms say by the old id they say by the new one.
+        for ((id, form) in forms) LayerForm.readdressed(form, id, layerId, from, to).takeIf { it != form }?.let { setForm(id, it) }
         val outbox = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${quote(ProjectFormat.OUTBOX_TABLE)}").isNotEmpty()
         if (outbox) dataset.sql("UPDATE ${ProjectFormat.OUTBOX_TABLE} SET field = ${quote(to)} WHERE layer_id = ${quote(layerId)} AND field = ${quote(from)}")
     }
@@ -1700,7 +1790,7 @@ class Project internal constructor(
         checkFieldRename(layer, field, to)
         val id = layers.single { it.name == layer }.id
         val table = ProjectFormat.identifier(layer)
-        return changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             FieldConstraints.renamingColumn(dataset, layer, field, to) {
                 // SQLite takes column names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(field, ignoreCase = true)) "geocrew_" + UUID.randomUUID().toString().replace("-", "") else field
@@ -1709,11 +1799,13 @@ class Project internal constructor(
             }
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET column_name = ${quote(to)} WHERE table_name = ${quote(layer)} AND column_name = ${quote(field)}")
             restyle(id, field, to)
+            TableLooks.renamed(dataset, id, field, to)
+            forms[id]?.let { had -> LayerForm.renamed(had, field, to).takeIf { it != had }?.let { setForm(id, it) } }
             val filter = filter(id) ?: return@changing false
             val now = Filters.renamed(filter, field, to)
             if (now != filter) dataset.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
             Filters.bareName(filter, field)
-        }
+        } }
     }
 
     /** Throws unless [layer] has field [field] to delete. */
@@ -1732,7 +1824,7 @@ class Project internal constructor(
         checkFieldDelete(layer, field)
         val id = layers.single { it.name == layer }.id
         val fieldId = Outbox.fieldIds(dataset, layer)[field]
-        return changing {
+        return Children.apart({ dataset }, ::relearn) { changing {
             fieldId?.let { Outbox.forgetField(dataset, id, it) }
             FieldConstraints.columnDropped(dataset, layer, field)
             dataset.sql("ALTER TABLE ${ProjectFormat.identifier(layer)} DROP COLUMN ${ProjectFormat.identifier(field)}")
@@ -1741,7 +1833,7 @@ class Project internal constructor(
             val filtered = filter(id)?.let { Filters.uses(it, field) } == true
             if (filtered) dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(id)}")
             filtered
-        }
+        } }
     }
 
     // Layer [id]'s filter as the file has it; null for none. A project has the table once a filter was set.
@@ -1836,7 +1928,7 @@ class Project internal constructor(
     fun createLayer(name: String, template: LayerTemplate, language: String, srs: String? = null): Layer = changes.known {
         checkNewName(name)
         if (srs != null) Crs.describe(srs) // a CRS GDAL does not know is refused before anything is made
-        addLayer(dataset, name, template.geometryType, srs ?: template.crs, template.id, template.fields(language))
+        added(name, template.geometryType, srs ?: template.crs, template.id, template.fields(language))
         layers = readLayers(dataset)
         putOnTop(name)
         layers.single { it.name == name }
@@ -1890,7 +1982,7 @@ class Project internal constructor(
         // A Shapefile calls a layer of multi-part lines or areas single-part: such a layer comes in as multi-part.
         val multi = features.any { (it.geometry?.get("type") as? JsonPrimitive)?.contentOrNull?.startsWith("Multi") == true }
         val geometry = if (multi && !declared.startsWith("MULTI") && !declared.startsWith("GEOMETRY")) "MULTI$declared" else declared
-        addLayer(dataset, name, geometry, srs, null, fields.map { it.copy(name = names.getValue(it.name)) })
+        added(name, geometry, srs, null, fields.map { it.copy(name = names.getValue(it.name)) })
         try {
             // Where it came from, as the layer's info says it: GeoPackage's own description of the table.
             if (!from.isNullOrBlank()) dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
@@ -1919,7 +2011,7 @@ class Project internal constructor(
         // A field called like the layer's own feature id takes a number.
         val names = freeOfReserved(fields.map { it.name })
         val called = fields.map { names.getValue(it.name) }
-        addLayer(dataset, name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields.mapIndexed { i, f -> f.copy(name = called[i]) })
+        added(name, NO_SHAPES, Crs.LONGITUDE_LATITUDE, null, fields.mapIndexed { i, f -> f.copy(name = called[i]) })
         try {
             dataset.sql("UPDATE gpkg_contents SET description = ${quote(from)} WHERE table_name = ${quote(name)}")
             dataset.transaction {
@@ -1986,12 +2078,13 @@ class Project internal constructor(
         checkNewName(name)
         val source = layers.firstOrNull { it.name == like } ?: throw IllegalArgumentException("there is no layer $like")
         val fields = VectorLayerStore(dataset, like).fields.filter { it.type != FieldType.OTHER } // fields GeoCrew cannot edit stay behind
-        addLayer(dataset, name, source.geometry ?: "POINT", source.srs ?: "EPSG:4490", source.template, fields)
+        added(name, source.geometry ?: "POINT", source.srs ?: "EPSG:4490", source.template, fields)
         for (f in fields) {
             f.range?.let { FieldConstraints.set(dataset, name, f.name, it) }
             f.options?.let { FieldConstraints.setOptions(dataset, name, f.name, it) }
         }
         layers = readLayers(dataset)
+        copyForm(source, layers.single { it.name == name })
         // Its style too, so a feature moved across keeps its look.
         styles[source.id]?.let { style ->
             val made = layers.single { it.name == name }.id
@@ -2107,7 +2200,7 @@ class Project internal constructor(
         require(layers.any { it.name == layer }) { "there is no layer $layer" }
         checkNewName(to, besides = layer)
         // All or nothing: a table renamed without GeoCrew's rows would drop out of the project.
-        dataset.transaction {
+        Children.apart({ dataset }, ::relearn) { dataset.transaction {
             FieldConstraints.renamingTable(dataset, layer, to) {
                 // SQLite takes table names in any case as the same, so a change of case goes by way of another name.
                 val via = if (to.equals(layer, ignoreCase = true)) "geocrew_renaming" else layer
@@ -2118,7 +2211,7 @@ class Project internal constructor(
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             AttachmentTables.tableRenamed(dataset, layers.single { it.name == layer }.id, to)
             LayerFilters.layerRenamed(this, layer, to)
-        }
+        } }
     }
 
     /**
@@ -2126,7 +2219,9 @@ class Project internal constructor(
      * GeoCrew's tables, and its journal. It cannot be undone. Open the project
      * again afterwards, see [Projects.reopen].
      */
-    fun deleteLayer(layer: String) {
+    fun deleteLayer(layer: String) = Children.apart({ dataset }, ::relearn) { deleteAlone(layer) }
+
+    private fun deleteAlone(layer: String) {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         AttachmentTables.droppingTable(dataset, found.id) {
             FieldConstraints.droppingTable(dataset, layer) { dataset.sql("DROP TABLE ${ProjectFormat.identifier(layer)}") }
@@ -2139,6 +2234,8 @@ class Project internal constructor(
         dataset.sql("DELETE FROM ${ProjectFormat.STYLE_TABLE} WHERE layer_id = ${quote(found.id)}")
         dataset.sql(ProjectFormat.FILTER_SCHEMA)
         dataset.sql("DELETE FROM ${ProjectFormat.FILTER_TABLE} WHERE layer_id = ${quote(found.id)}")
+        TableLooks.forget(dataset, found.id)
+        setForm(found.id, JsonNull)
         Outbox.forgetLayer(dataset, found.id)
         File(journals, "${found.id}.jsonl").delete()
     }
@@ -2198,7 +2295,7 @@ class Project internal constructor(
     fun target(layer: String): EditTarget {
         val found = layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
         journals.mkdirs()
-        return EditTarget(VectorLayerStore(dataset, found.name, found.id, changes), FileJournal(journal(found.id)), found.srs)
+        return EditTarget(VectorLayerStore({ dataset }, found.name, found.id, changes), FileJournal(journal(found.id)), found.srs)
     }
 
     /**
@@ -2254,12 +2351,14 @@ class Project internal constructor(
             for ((_, field, type) in fields) add(buildJsonObject { put("name", field); put("type", type.name.lowercase()) })
         }
         fieldsPerLayer()
-        dataset.createLayer(name, geometry, crs, described.toString())
+        if (geometry == NO_SHAPES) emptyTable(dataset, name, fields.map { (_, field, type) -> Field(field, type) }) else dataset.createLayer(name, geometry, crs, described.toString())
         dataset.sql("INSERT INTO ${ProjectFormat.LAYERS_TABLE} VALUES (${quote(name)}, ${quote(id)}, NULL)")
-        listTable(dataset, name, geometry)
         for ((fieldId, field, _) in fields) {
             dataset.sql("INSERT INTO ${ProjectFormat.FIELDS_TABLE} VALUES (${quote(name)}, ${quote(field)}, ${quote(fieldId)})")
         }
+        if (geometry == NO_SHAPES) relearn()
+        // A layer whose records came before it is known as theirs from now on.
+        Children.register(dataset)
         layers = readLayers(dataset)
         return layers.single { it.name == name }
     }

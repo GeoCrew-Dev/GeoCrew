@@ -68,12 +68,8 @@ const val WORK_LAYER = "work"
 internal fun copyOut(project: Project, layer: Project.Layer, features: List<Pair<JsonObject?, Map<String, JsonElement>>>, file: File, geometry: String? = null, srs: String? = null) {
     val store = project.target(layer.name).store
     val fields = store.fields.filter { it.type != FieldType.OTHER }
-    val described = buildJsonArray {
-        for (f in fields) add(buildJsonObject { put("name", f.name); put("type", f.type.name.lowercase()) })
-    }.toString()
     val kept = fields.map { it.name }.toSet()
-    VectorDataset.create(file.path, "GPKG").use { ds ->
-        ds.createLayer(WORK_LAYER, geometry ?: layer.geometry ?: "GEOMETRY", srs ?: layer.srs, described)
+    newGeoPackage(file, WORK_LAYER, geometry ?: layer.geometry ?: "GEOMETRY", srs ?: layer.srs, fields) { ds ->
         ds.begin()
         for ((geometry, properties) in features) {
             LongWork.check()

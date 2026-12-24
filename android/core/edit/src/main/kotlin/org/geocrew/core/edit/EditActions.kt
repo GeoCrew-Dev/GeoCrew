@@ -93,6 +93,48 @@ class Editing(
         return Undo(scopeOf(layer), redo = { live(layer, buffer).reapply(edits) }) { live(layer, buffer).revert(edits) }
     }
 
+    /** One change of several made together ([together]): of [layer], which is being edited. */
+    sealed interface Step {
+        val layer: String
+
+        class Add(override val layer: String, val geometry: JsonObject?, val properties: JsonObject, val attachments: List<Attachment> = emptyList()) : Step
+
+        class Change(override val layer: String, val fid: Long, val values: JsonObject) : Step
+
+        class Delete(override val layer: String, val fid: Long) : Step
+    }
+
+    /**
+     * Makes [steps], in their order and in whichever layers they are, all of
+     * them or, when one cannot be made, none: the fid of each and the undo of
+     * them all in one step, for an action to return. Inside an action only; the
+     * layers share an undo history.
+     */
+    fun together(steps: List<Step>): Pair<List<Long>, Undo> {
+        val done = ArrayList<Triple<String, EditBuffer, Edit>>()
+        try {
+            for (s in steps) {
+                val buffer = buffers[s.layer] ?: throw IllegalStateException("layer ${s.layer} is not being edited")
+                check(scopeOf(s.layer) == scopeOf(steps.first().layer)) { "changes made together need one undo history" }
+                val edit = when (s) {
+                    is Step.Add -> buffer.add(s.geometry, s.properties, s.attachments)
+                    is Step.Change -> buffer.changeValues(s.fid, s.values)
+                    is Step.Delete -> buffer.delete(s.fid)
+                }
+                done += Triple(s.layer, buffer, edit)
+            }
+        } catch (e: Throwable) {
+            runCatching { done.asReversed().forEach { (_, buffer, edit) -> buffer.revert(edit) } }.exceptionOrNull()?.let(e::addSuppressed)
+            throw e
+        }
+        // All of the layers still being edited, or none of it goes back.
+        fun whole() = done.forEach { (layer, buffer, _) -> live(layer, buffer) }
+        return done.map { it.third.fid } to Undo(
+            scopeOf(steps.first().layer),
+            redo = { whole(); done.forEach { (_, buffer, edit) -> buffer.reapply(edit) } },
+        ) { whole(); done.asReversed().forEach { (_, buffer, edit) -> buffer.revert(edit) } }
+    }
+
     /**
      * Stops editing [layer] when it has nothing to save, as when its file must be
      * opened again; says whether it is no longer being edited. Inside an action

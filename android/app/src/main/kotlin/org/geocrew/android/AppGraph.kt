@@ -37,8 +37,10 @@ import org.geocrew.storage.ChatActions
 import org.geocrew.storage.CutActions
 import org.geocrew.storage.DeliveryActions
 import org.geocrew.storage.FigureActions
+import org.geocrew.storage.ChildActions
 import org.geocrew.storage.DraftActions
 import org.geocrew.storage.CoordinateTool
+import org.geocrew.storage.FormActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -53,6 +55,7 @@ import org.geocrew.storage.StyleActions
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.WordActions
 import org.geocrew.storage.WordStore
+import org.geocrew.storage.TableActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -273,7 +276,10 @@ class AppGraph(private val app: Application) {
         CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         DeliveryActions(ws, folder, AndroidReportHands, aside = registry).actions.forEach(registry::register)
         WordActions(words, folder).actions.forEach(registry::register)
+        TableActions(ws).actions.forEach(registry::register)
         DraftActions(ws).actions.forEach(registry::register)
+        FormActions(ws) { sync?.me(it) }.actions.forEach(registry::register)
+        ChildActions(ws).actions.forEach(registry::register)
         StyleActions(ws, File(folder, Projects.EXPORTS)).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
@@ -383,6 +389,9 @@ class AppGraph(private val app: Application) {
 
     /** Whether [project] may be exported: not an online project, or a team's that lets what may stay out (protocol v1 4.9). */
     fun exportable(project: String): Boolean = workspace?.exportable(project) != false
+
+    /** Of layer [layer] of [project], the rows that may not be taken out of it, as an export leaves them out (protocol v1 4.9): none unless it is a team's online project; null when nothing of it may. */
+    fun notTaken(project: String, layer: String): Set<Long>? = workspace?.notTaken(project, layer)
 
     /** Goes up each time a project moved in or out of the online ones while shown, for pages that depend on it to look again. */
     var storageMoves by mutableIntStateOf(0)

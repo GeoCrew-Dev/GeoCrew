@@ -289,7 +289,28 @@ Only text fields can have one.
 
 Once set, the form and the attribute table pick from the list. Values filled in earlier that aren't in the list still show, marked **Not in the list**.
 
-(Later: "can't be empty".)
+### Default and checks
+
+Let the form fill things in for you, and watch for what is missing or wrong.
+
+1. Tap the menu on the right of the field, then **Default and checks**.
+2. Under **Fill in for a new feature**, choose one:
+   - **The time now**: for date, date and time, and text fields.
+   - **My nickname**: the one you joined the team with. A project without a team fills in nothing yet.
+   - **Same as the last one**: whatever the feature you added before has. Good for a route number or a crew that stays the same all day. In a team it looks at the ones you added, not your teammates'.
+   - **A fixed value**: the same every time.
+   - **Work it out**: an expression, written as for filters and calculating a field, with the same **Functions**. For example `round(longitude(), 3)`. It can also use what was just filled in for other fields.
+3. Under **Check**, turn on what you want:
+   - **Must be filled in**: the field has a * after its name in the form.
+   - **No repeats**: compared with every other feature of the layer, capital letters or not. Turn it on for the name, and two D012s show at once.
+   - **A condition of my own**: what a value must meet, for example `"Dip" <= 90`, and what to say when it doesn't. An empty field doesn't break it.
+4. Tap **Save**. The field's row says what is set.
+
+What is filled in can be changed or cleared like anything you type. When a value isn't right, there are red words under the field, and saving lists them once more: **Go back**, or **Save anyway**. There is always an exception in the field, so nothing stops you. A value range or a dropdown list is different: a wrong value there can't be saved.
+
+- This is only for features added in the form. Imported ones, ones made by tools and ones from teammates are neither filled in nor checked.
+- On a team's layer, one person sets it and everyone has it.
+- If a field used in a condition is deleted, the condition is ignored and the field's row says **its expression uses a field that is gone**.
 
 ### Calculating a field
 

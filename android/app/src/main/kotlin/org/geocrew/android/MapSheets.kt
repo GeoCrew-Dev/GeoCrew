@@ -247,7 +247,7 @@ internal fun MeterSheets(graph: AppGraph, open: OpenSheets) {
 
 /** What is asked before a drawing is dropped, or the map is left with edits not saved. */
 @Composable
-internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
+internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onDrop: () -> Unit, onSave: () -> Unit, onDiscard: () -> Unit) {
     if (draw.cancelling) {
         DropDrawingDialog(
             onDrop = {
@@ -262,7 +262,7 @@ internal fun LeavingSheets(open: OpenSheets, draw: DrawingState, onLeave: () -> 
             onDrop = {
                 draw.dropping = false
                 draw.drawing = null
-                onLeave()
+                onDrop()
             },
             onDismiss = { draw.dropping = false },
         )

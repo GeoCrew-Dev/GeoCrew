@@ -183,6 +183,7 @@
     <string name="place_nowhere">按这个坐标系，落不到地球上。换一个试试。</string>
     <string name="place_empty">里面的要素都没有坐标，选哪个都行。</string>
     <string name="place_degrees">文件里的坐标是经纬度。</string>
+    <string name="place_zoned_or_web">横坐标是 %1$s，两种都可能：网上地图用的（Web 墨卡托），或者 %3$d 度带、带号 %2$d、中央经线 %4$d°E。看地图上哪个对。</string>
     <string name="place_zoned">横坐标是 %1$s，开头的 %2$d 是 %3$d 度带的带号，中央经线 %4$d°E。</string>
     <string name="place_unzoned">横坐标是 %1$s，前面没有带号，看不出中央经线。</string>
     <string name="place_mercator">坐标像是网上地图用的（Web 墨卡托）。</string>
@@ -227,6 +228,10 @@
     <string name="half_drop">不要了</string>
     <string name="half_layer_gone">这个图层已经不在了。可以放到别的图层，或者把写过的字复制下来。</string>
     <string name="half_feature_gone">这个要素已经不在了（可能是队友删的）。写过的字可以复制下来。</string>
+    <string name="half_layer_big">这个图层现在太大，没有显示，里面的要素暂时打不开。先给它设个筛选；写的字可以先复制下来。</string>
+    <string name="half_shape_changed">它的形状后来被改过，可能是队友改的。接着画完，会换成你画的。</string>
+    <string name="half_overtaken">你写的时候这里是「%1$s」，现在是「%2$s」。保存会换成你写的。</string>
+    <string name="half_empty">空的</string>
     <string name="half_copy">复制写过的字</string>
     <string name="half_other_layer">放到别的图层</string>
     <string name="half_pick_layer">放到哪个图层</string>
@@ -239,6 +244,9 @@
     <plurals name="import_rows">
         <item quantity="other">一共 %1$d 行，在图层页里点它的名字就能看。</item>
     </plurals>
+    <plurals name="import_unnamed">
+        <item quantity="other">第一行就是数据，没有列名，列名先叫 1、2、3……。到图层页的 ⋮ →「字段」里可以改名。</item>
+    </plurals>
     <string name="ai_action_layer_tables">看文件里有哪些表</string>
     <string name="table_add_row">加一行</string>
     <string name="table_none">这个文件里没有找到表格：要有一行列名，下面至少有一行数据。</string>
@@ -247,4 +255,116 @@
     <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
     <string name="pdf_withheld">团队不让带出去的要素没有画。</string>
     <string name="pdf_all_withheld">要印的范围里都是团队不让带出去的要素，没有能画的</string>
+    <!-- 表单自动填什么、检查什么 -->
+    <string name="rule_item">默认值和检查</string>
+    <string name="rule_title">「%1$s」的默认值和检查</string>
+    <string name="rule_default">新加要素时自动填</string>
+    <string name="rule_none">不填</string>
+    <string name="rule_now">现在的时间</string>
+    <string name="rule_me">我的昵称</string>
+    <string name="rule_last">和上一个一样</string>
+    <string name="rule_value">固定的值</string>
+    <string name="rule_expr">用算式算</string>
+    <string name="rule_value_label">填什么</string>
+    <string name="rule_value_not_taken">这个字段不收这个值，看看它的取值范围或下拉列表</string>
+    <string name="rule_expr_label">算式</string>
+    <string name="rule_yes">是</string>
+    <string name="rule_no">否</string>
+    <string name="rule_me_about">你加入团队时起的昵称。</string>
+    <string name="rule_me_no_team">昵称是团队里用的。这个工程还没有团队，先不会填。</string>
+    <string name="rule_checks">检查</string>
+    <string name="rule_required">一定要填</string>
+    <string name="rule_unique">不能重复</string>
+    <string name="rule_check">自己写条件</string>
+    <string name="rule_check_label">填的值要满足的条件</string>
+    <string name="rule_message">不满足时提示什么（可以不填）</string>
+    <string name="rule_checks_about">填得不对时，表单里会当场说，但还是能存。</string>
+    <string name="rule_team">全队都会用上。</string>
+    <string name="rule_missing">还没填</string>
+    <string name="rule_repeated">和「%1$s」重复了</string>
+    <string name="rule_not_met">不满足这个字段设的条件</string>
+    <string name="rule_label_required">%1$s *</string>
+    <plurals name="rule_warn_title">
+        <item quantity="other">有 %1$d 处要看一下</item>
+    </plurals>
+    <string name="rule_warn_line">%1$s：%2$s</string>
+    <string name="rule_warn_back">回去改</string>
+    <string name="rule_warn_save">照样存</string>
+    <string name="rule_summary_fills">自动填：%1$s</string>
+    <string name="rule_summary_required">一定要填</string>
+    <string name="rule_summary_unique">不能重复</string>
+    <string name="rule_summary_check">有条件</string>
+    <string name="rule_summary_broken">算式里的字段已经没有了</string>
+    <string name="ai_action_layer_field_rule">设字段的默认值和检查</string>
+    <string name="ai_action_form_defaults">新要素自动填的值</string>
+    <string name="ai_action_form_check">检查一个要素</string>
+    <string name="ai_action_child_create">建一张子记录表</string>
+    <string name="ai_action_child_list">看一个要素的子记录</string>
+    <string name="ai_action_child_add">加一条子记录</string>
+    <string name="ai_action_feature_delete_whole">删除要素和它的子记录</string>
+    <string name="records_title">下面的记录</string>
+    <string name="records_about">一个地方量了几条产状、取了几个样，一条一条记在这里。</string>
+    <string name="records_count">%1$s：%2$d 条</string>
+    <string name="records_empty">（没有填）</string>
+    <string name="records_add">加一条%1$s</string>
+    <string name="records_new_kind">新的一类记录</string>
+    <string name="records_attitude">产状</string>
+    <string name="records_sample">样品</string>
+    <string name="records_bed">分层</string>
+    <string name="records_note">记事</string>
+    <string name="records_name">名称</string>
+    <string name="records_kind_about">这个图层的每个要素下面都能记，条数不限。它们单独存成一张表，图层列表里能看到，也能在那里加字段。</string>
+    <string name="records_make">新建</string>
+    <string name="records_delete">删除这条记录</string>
+    <string name="records_delete_title">删除这条记录？</string>
+    <plurals name="records_go_too">
+        <item quantity="other">下面的 %1$d 条记录也会一起删掉。</item>
+    </plurals>
+    <!-- 属性表：排序、分组、列、合计、查找替换、复制 -->
+    <string name="table_column_menu">这一列还能做什么</string>
+    <string name="table_sort_then">前面一样的，再按它排</string>
+    <string name="table_group">按它分组</string>
+    <string name="table_ungroup">不分组了</string>
+    <string name="table_pin">钉在左边</string>
+    <string name="table_pin_named">把「%1$s」钉在左边</string>
+    <string name="table_hide">藏起来</string>
+    <string name="table_wider">宽一点</string>
+    <string name="table_narrower">窄一点</string>
+    <string name="table_columns">显示哪些列</string>
+    <string name="table_columns_reset">恢复原样</string>
+    <string name="table_totals">合计和平均</string>
+    <string name="table_sum">合计 %1$s</string>
+    <string name="table_mean">平均 %1$s</string>
+    <string name="table_group_head">%1$s：%2$s</string>
+    <string name="table_group_none">（空）</string>
+    <string name="table_group_open">展开着</string>
+    <string name="table_group_closed">收起了</string>
+    <plurals name="table_group_rows">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="table_close_all">全部收起</string>
+    <string name="table_open_all">全部展开</string>
+    <string name="table_copy_text">复制成文字</string>
+    <plurals name="table_copied">
+        <item quantity="other">已复制 %1$d 行，可以粘到 Excel、WPS 或聊天里</item>
+    </plurals>
+    <plurals name="table_copy_left">
+        <item quantity="other">有 %1$d 行没有复制：是队友的，团队规定你只能留自己的</item>
+    </plurals>
+    <string name="table_copy_too_much">太多了，剪贴板放不下。先搜索或选中一部分再复制，或者用「导出」存成表格文件。</string>
+    <string name="table_replace">查找替换</string>
+    <string name="table_replace_in">在哪一列里找</string>
+    <string name="table_replace_find">找什么</string>
+    <string name="table_replace_with">换成什么</string>
+    <string name="table_replace_with_hint">空着就是把找到的字去掉</string>
+    <string name="table_replace_whole">整格都一样才换</string>
+    <string name="table_replace_case">区分大小写</string>
+    <plurals name="table_replace_shown">
+        <item quantity="other">搜出来的 %1$d 行</item>
+    </plurals>
+    <plurals name="table_replace_found">
+        <item quantity="other">找到 %1$d 行</item>
+    </plurals>
+    <string name="table_replace_none">「%1$s」这一列里没有找到「%2$s」。</string>
+    <string name="table_replace_not_yours">团队里你不能改这个图层。要改的话找组长。</string>
 </resources>

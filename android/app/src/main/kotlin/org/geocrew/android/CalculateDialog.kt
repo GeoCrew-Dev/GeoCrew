@@ -332,7 +332,7 @@ fun CalculateDialog(graph: AppGraph, layer: String, fields: List<FormField>, fil
 
 // The first few features: what each has and what it gets, or why it gets nothing; then how many of the rest do not.
 @Composable
-private fun Look(look: CalculateLook, type: String) {
+internal fun Look(look: CalculateLook, type: String, some: String? = null) {
     if (look.asked == 0) {
         Text(stringResource(R.string.no_features))
         return
@@ -347,7 +347,7 @@ private fun Look(look: CalculateLook, type: String) {
     } else text.ifEmpty { empty }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            if (look.asked > look.first.size) stringResource(R.string.calculate_first, look.first.size) else pluralStringResource(R.plurals.calculate_looked, look.asked, look.asked),
+            some ?: if (look.asked > look.first.size) stringResource(R.string.calculate_first, look.first.size) else pluralStringResource(R.plurals.calculate_looked, look.asked, look.asked),
             style = MaterialTheme.typography.labelLarge,
         )
         for (row in look.first) {
@@ -370,7 +370,7 @@ private fun Look(look: CalculateLook, type: String) {
 
 // How many features get no value, a line for each reason.
 @Composable
-private fun LeftOut(look: CalculateLook, cleared: Boolean) {
+internal fun LeftOut(look: CalculateLook, cleared: Boolean) {
     for ((why, count) in look.left) {
         val reason = stringResource(CALCULATE_WHY[why] ?: R.string.calculate_empty)
         Text(pluralStringResource(if (cleared && why !in CalculateLook.KEPT) R.plurals.calculate_cleared else R.plurals.calculate_left, count, count, reason), style = MaterialTheme.typography.bodyMedium)

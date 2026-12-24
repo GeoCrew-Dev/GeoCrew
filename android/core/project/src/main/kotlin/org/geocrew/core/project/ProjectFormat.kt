@@ -68,6 +68,10 @@ object ProjectFormat {
     const val STYLE_TABLE = "geocrew_layer_style"
     const val STYLE_SCHEMA = "CREATE TABLE IF NOT EXISTS $STYLE_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, style TEXT NOT NULL)"
 
+    /** What each layer's form fills in and asks for (ADR 0004), as JSON ([LayerForm]). Made with the first one set. */
+    const val FORMS_TABLE = "geocrew_forms"
+    const val FORMS_SCHEMA = "CREATE TABLE IF NOT EXISTS $FORMS_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, form TEXT NOT NULL)"
+
     /**
      * Each layer's filter (ADR 0007): one SQLite expression on its table,
      * true for the features shown. Like the display, kept on this phone and
@@ -75,6 +79,15 @@ object ProjectFormat {
      */
     const val FILTER_TABLE = "geocrew_layer_filter"
     const val FILTER_SCHEMA = "CREATE TABLE IF NOT EXISTS $FILTER_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, expression TEXT NOT NULL)"
+
+    /**
+     * How each layer's attribute table is laid out ([TableLook]), as JSON:
+     * columns pinned, hidden and made wider, sums, groups and what it is sorted
+     * by. Like the display, kept on this phone and not synced; made when a
+     * table is first changed.
+     */
+    const val TABLES_TABLE = "geocrew_layer_table"
+    const val TABLES_SCHEMA = "CREATE TABLE IF NOT EXISTS $TABLES_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, look TEXT NOT NULL)"
 
     /**
      * Rasters shown under the layers (GeoTIFF and the like), kept where they

@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -105,10 +108,12 @@ import org.geocrew.core.edit.FormDraft
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.Degrees
+import org.geocrew.core.project.FieldRule
 import org.geocrew.core.project.Numbers
+import org.geocrew.storage.FormActions
 
-/** A field of a layer, as layer.features describes it. */
-data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null) {
+/** A field of a layer, as layer.features describes it; [number] for a record number that tells whose a record is (ADR 0026), which nobody types. */
+data class FormField(val name: String, val type: String, val range: ValueRange? = null, val unsent: Boolean = false, val options: List<String>? = null, val rule: FieldRule? = null, val ruleBroken: Boolean = false, val number: Boolean = false) {
     /** The field as the edit buffer checks values against it. */
     fun field(): Field = Field(name, FieldType.of(type), range, options)
 }
@@ -153,6 +158,10 @@ private const val DEGREES_CRS = "EPSG:4490"
  * that measures them with the phone (ClinometerScreen) and fills them in,
  * the strike too when the layer has it; one with trend and plunge fields
  * (lineationFields) gets one that measures a lineation.
+ *
+ * What a field asks for beyond its type ([FieldRule]) is said under it, by
+ * [check], once the typing pauses, and once more before a save, which it does
+ * not keep from being made.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,11 +192,17 @@ fun FeatureForm(
     // yet, all of it each time; null while all is as it was.
     typed: FormDraft.Typed? = null,
     onTyped: ((FormDraft.Typed?) -> Unit)? = null,
+    // What of these values, and of the position when it changed, is not as the layer's fields ask ([FieldRule]).
+    check: (suspend (values: JsonObject, position: Position?) -> List<RuleBreak>)? = null,
+    // A record under a feature (ADR 0026), not a feature of the map; and for a feature the records under it, how many go with it.
+    record: Boolean = false,
+    records: (@Composable () -> Unit)? = null,
+    recordCount: Int = 0,
 ) {
     val onlineText = stringResource(R.string.online_no_hand_out)
     // What is deleted: a point, or with [area] a line (false) or an area (true).
-    val deleteText = stringResource(when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
-    val deleteTitle = stringResource(when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
+    val deleteText = stringResource(if (record) R.string.records_delete else when (area) { null -> R.string.feature_delete; false -> R.string.line_delete; true -> R.string.area_delete })
+    val deleteTitle = stringResource(if (record) R.string.records_delete_title else when (area) { null -> R.string.feature_delete_title; false -> R.string.line_delete_title; true -> R.string.area_delete_title })
     val original = remember(properties) { fields.associate { it.name to fieldText(properties[it.name]) } }
     val texts = remember(properties) { mutableStateMapOf<String, String>().apply { putAll(original) } }
     // As it opened: what the user has not touched is left without a word. Then what was typed before.
@@ -226,7 +241,7 @@ fun FeatureForm(
     var picking by remember { mutableStateOf<FormField?>(null) }
     var locating by remember { mutableStateOf(false) }
     var accuracy by remember { mutableStateOf<Float?>(null) }
-    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let { addAll(before?.files ?: it) } } }
+    val files = remember(attachments) { mutableStateListOf<JsonObject>().apply { attachments?.let { addAll(before?.filesOver(it) ?: it) } } }
     var adding by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<JsonObject?>(null) }
     // A photo shown by its thumbnail, its original not here: why.
@@ -316,30 +331,58 @@ fun FeatureForm(
         }
     }
 
+    // Positions compare as typed: a value read with more decimals than shown is no change. Null too for what is no position.
+    fun position(): Position? = when {
+        start == null || !positionOk -> null
+        byXY && crs != null -> {
+            val first = startXY
+            val moved = isNew || first == null || easting != first.first || northing != first.second
+            if (moved) Position(Numbers.double(easting)!!, Numbers.double(northing)!!, crs.srs) else null
+        }
+        else -> {
+            val moved = isNew || longitude != start.first || latitude != start.second
+            if (moved) Position(Degrees.parse(longitude, Degrees.Axis.LONGITUDE)!!, Degrees.parse(latitude, Degrees.Axis.LATITUDE)!!, DEGREES_CRS) else null
+        }
+    }
+
     fun save() {
         val values = fields.filter {
             val text = texts[it.name].orEmpty()
             settable(it.type) && if (isNew) text.isNotBlank() else text != original[it.name]
         }
-        // Positions compare as typed: a value read with more decimals than shown is no change.
-        val position = when {
-            start == null -> null
-            byXY && crs != null -> {
-                val first = startXY
-                val moved = isNew || first == null || easting != first.first || northing != first.second
-                if (moved) Position(Numbers.double(easting)!!, Numbers.double(northing)!!, crs.srs) else null
-            }
-            else -> {
-                val moved = isNew || longitude != start.first || latitude != start.second
-                if (moved) Position(Degrees.parse(longitude, Degrees.Axis.LONGITUDE)!!, Degrees.parse(latitude, Degrees.Axis.LATITUDE)!!, DEGREES_CRS) else null
-            }
-        }
         val attached = files.toList().takeIf { attachments != null && it != attachments }
-        onSave(JsonObject(values.associate { it.name to fieldValue(it.type, texts[it.name].orEmpty()) }), position, attached)
+        onSave(JsonObject(values.associate { it.name to fieldValue(it.type, texts[it.name].orEmpty()) }), position(), attached)
+    }
+
+    // What is not as the fields ask, as of the last look; and whether a save was tried, after which what is still empty counts as forgotten.
+    val asks = check != null && fields.any { it.rule?.run { required || unique || this.check != null } == true }
+    var breaks by remember { mutableStateOf<List<RuleBreak>>(emptyList()) }
+    var tried by rememberSaveable { mutableStateOf(!isNew) }
+    var warned by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    // A value that is none of its type is said as that; nothing can be worked out with it.
+    suspend fun look(): List<RuleBreak> = check?.invoke(JsonObject(fields.filter { settable(it.type) && problems[it.name] == null }.associate { it.name to fieldValue(it.type, texts[it.name].orEmpty()) }), position()).orEmpty()
+    if (asks) LaunchedEffect(texts.toMap(), longitude, latitude, easting, northing) {
+        delay(PAUSE_MS)
+        breaks = look()
+    }
+    fun said(field: String): RuleBreak? = breaks.firstOrNull { it.field == field && (tried || it.what != FormActions.REQUIRED || texts[field].orEmpty() != opened[field].orEmpty()) }
+    fun trySave() {
+        if (!asks) return save()
+        if (checking) return
+        checking = true
+        scope.launch {
+            breaks = look()
+            checking = false
+            tried = true
+            if (breaks.isEmpty()) save() else warned = true
+        }
     }
 
     val now = FormNow(texts.toMap(), longitude, latitude, easting, northing, byXY, attachments?.let { files.toList() })
     val unsaved = unsavedIn(now, FormNow(opened, start?.first.orEmpty(), start?.second.orEmpty(), startXY?.first.orEmpty(), startXY?.second.orEmpty(), byXY, attachments))
+    // Fields somebody has changed since this was typed into them: what they have now.
+    val overtaken = remember(before, properties) { before?.overtaken(original).orEmpty() }
     val homeless = remember(before, fields) { before?.homeless(fields.map { it.name }).orEmpty() }
     LaunchedEffect(unsaved, homeless) { onTyped?.invoke(if (homeless.isEmpty()) unsaved else (unsaved ?: FormDraft.Typed()).let { it.copy(texts = homeless + it.texts) }) }
     var leaving by remember { mutableStateOf(false) }
@@ -363,7 +406,7 @@ fun FeatureForm(
                     navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) } },
                     actions = {
                         HelpButton(Help.FORM)
-                        FilledIconButton(enabled = canSave, onClick = ::save, modifier = Modifier.padding(end = 8.dp)) {
+                        FilledIconButton(enabled = canSave && !checking, onClick = ::trySave, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Rounded.Check, stringResource(R.string.save))
                         }
                     },
@@ -432,7 +475,7 @@ fun FeatureForm(
                             // The attitude, a field of its own kind: dip direction and dip side by side, measured with the phone.
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (part in listOf(attitude.dipDirection, attitude.dip)) {
-                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f))
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text() ?: overtakenText(part.name, before, overtaken, texts))
                                 }
                                 FilledTonalIconButton(onClick = { measuring = true }) { Icon(Icons.Rounded.Explore, stringResource(R.string.clino_title)) }
                             }
@@ -443,14 +486,15 @@ fun FeatureForm(
                             // The lineation likewise: trend and plunge side by side, measured with the phone.
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (part in listOf(lineation.trend, lineation.plunge)) {
-                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f))
+                                    FieldInput(part, texts[part.name].orEmpty(), onChange = { texts[part.name] = it }, onPick = {}, modifier = Modifier.weight(1f), said = said(part.name)?.text() ?: overtakenText(part.name, before, overtaken, texts))
                                 }
                                 FilledTonalIconButton(onClick = { measuringLine = true }) { Icon(Icons.Rounded.Straighten, stringResource(R.string.clino_line_title)) }
                             }
                             continue
                         }
-                        FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field })
+                        FieldInput(field, texts[field.name].orEmpty(), onChange = { texts[field.name] = it }, onPick = { picking = field }, said = said(field.name)?.text() ?: overtakenText(field.name, before, overtaken, texts))
                     }
+                    records?.invoke()
                     if (attachments != null) {
                         FormHeader(stringResource(R.string.attachments))
                         AttachmentStrip(
@@ -551,6 +595,24 @@ fun FeatureForm(
                 }
             }
         }
+    }
+    if (warned) {
+        AppDialog(
+            onDismissRequest = { warned = false },
+            title = { Text(pluralStringResource(R.plurals.rule_warn_title, breaks.size, breaks.size)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (b in breaks) Text(stringResource(R.string.rule_warn_line, b.field, b.text()))
+                }
+            },
+            confirmButton = { TextButton(onClick = { warned = false }) { Text(stringResource(R.string.rule_warn_back)) } },
+            dismissButton = {
+                TextButton(onClick = {
+                    warned = false
+                    save()
+                }) { Text(stringResource(R.string.rule_warn_save)) }
+            },
+        )
     }
     viewing?.let { PhotoViewer(it, note = viewingNote, handOut = handOut, onDismiss = { viewing = null }) }
     if (fetching) {
@@ -671,7 +733,10 @@ fun FeatureForm(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Rounded.DeleteOutline, null) },
             title = { Text(deleteTitle) },
-            text = { Text(stringResource(R.string.feature_delete_body)) },
+            text = {
+                val undone = stringResource(R.string.feature_delete_body)
+                Text(if (recordCount == 0) undone else pluralStringResource(R.plurals.records_go_too, recordCount, recordCount) + "\n" + undone)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -690,17 +755,21 @@ fun FeatureForm(
  * ([onPick]); a date and time is chosen, and can be cleared.
  */
 @Composable
-internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Unit, onPick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
+internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Unit, onPick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), said: String? = null) {
+    val name = if (field.rule?.required == true) stringResource(R.string.rule_label_required, field.name) else field.name
     if (field.type == "boolean") {
-        Row(modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(field.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = text == "true" || text == "1", onCheckedChange = { onChange(it.toString()) })
+        Column(modifier.padding(vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Switch(checked = text == "true" || text == "1", onCheckedChange = { onChange(it.toString()) })
+            }
+            said?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
         return
     }
     val options = field.options
     if (field.type == "string" && options != null) {
-        OptionInput(field.name, options, text, onChange, modifier)
+        OptionInput(name, options, text, onChange, modifier, said)
         return
     }
     val problem = valueProblem(field, text)
@@ -711,7 +780,7 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
     OutlinedTextField(
         value = if (editable(field.type)) text else shownDateTime(field.type, text, LocalConfiguration.current.locales[0]),
         onValueChange = onChange,
-        label = { Text(field.name) },
+        label = { Text(name) },
         placeholder = if (field.type == "date") ({ Text("2026-11-26") }) else null,
         trailingIcon = if (field.type == "date" || field.type == "datetime") {
             {
@@ -730,8 +799,8 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
         // A date and time, chosen and not typed, wraps rather than losing its seconds in a narrow dialog.
         singleLine = field.type != "string" && field.type != "datetime",
         readOnly = !editable(field.type),
-        isError = problem != null,
-        supportingText = problem?.let { { Text(it.message()) } },
+        isError = problem != null || said != null,
+        supportingText = (problem?.message() ?: said)?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard(field.type)),
         modifier = modifier,
     )
@@ -744,7 +813,7 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OptionInput(name: String, options: List<String>, text: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun OptionInput(name: String, options: List<String>, text: String, onChange: (String) -> Unit, modifier: Modifier, said: String? = null) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
         OutlinedTextField(
@@ -753,7 +822,8 @@ private fun OptionInput(name: String, options: List<String>, text: String, onCha
             readOnly = true,
             label = { Text(name) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
-            supportingText = if (text.isNotEmpty() && text !in options) ({ Text(stringResource(R.string.field_option_other)) }) else null,
+            isError = said != null,
+            supportingText = (said ?: if (text.isNotEmpty() && text !in options) stringResource(R.string.field_option_other) else null)?.let { { Text(it) } },
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -796,7 +866,7 @@ internal fun FieldPicker(field: FormField, text: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun FormHeader(text: String) {
+internal fun FormHeader(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -853,6 +923,14 @@ private fun degrees(value: Double): String = BigDecimal.valueOf(value).setScale(
 /** A value as a form keeps it: its text, empty for none. */
 internal fun fieldText(value: JsonElement?): String = (value as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull.orEmpty()
 
+// Said under a field that has got another value since its text was typed, for as long as that text is still what is to be saved.
+@Composable
+private fun overtakenText(field: String, before: FormDraft.Typed?, overtaken: Map<String, String>, texts: Map<String, String>): String? {
+    val now = overtaken[field]?.takeIf { texts[field] == before?.texts?.get(field) } ?: return null
+    val empty = stringResource(R.string.half_empty)
+    return stringResource(R.string.half_overtaken, before?.was?.get(field).orEmpty().ifEmpty { empty }, now.ifEmpty { empty })
+}
+
 /** What is wrong with the text for [field]: not of its type, or out of its range; null when nothing is. */
 internal fun valueProblem(field: FormField, text: String): ValueProblem? {
     if (text.isBlank()) return null
@@ -902,3 +980,6 @@ internal fun fieldValue(type: String, text: String): JsonElement = when {
     type == "date" -> JsonPrimitive(Numbers.plain(text))
     else -> JsonPrimitive(text)
 }
+
+// How long the typing pauses before what is there is looked at.
+private const val PAUSE_MS = 500L

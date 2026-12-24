@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.edit.Editing
 import org.junit.Before
 import org.junit.runner.RunWith
 
@@ -133,6 +134,24 @@ class TableImportTest {
         val joined = rows("连好的")
         assertEquals(listOf("砂岩,细粒", null), joined.map { (it["properties"] as JsonObject).entries.single { (k, _) -> k.endsWith("岩性") }.value.let { v -> (v as? JsonPrimitive)?.contentOrNull } })
         assertTrue(joined.all { it["geometry"] is JsonObject })
+    }
+
+    /** The file is opened again to know a new table: what is being edited in another layer goes on, saves, and is read anew. */
+    @Test
+    fun editsGoOnWhileATableComesIn() {
+        val layer = "野外点"
+        done(run(Workspace.LAYER_CREATE, """{"name": "$layer", "language": "zh"}"""))
+        done(run(Editing.START, """{"layer": "$layer"}"""))
+        fun add(name: String) = done(run(Editing.ADD, """{"layer": "$layer", "geometry": {"type": "Point", "coordinates": [108.7, 34.0]}, "properties": {"点名": "$name"}}"""))
+        add("D001")
+        val before = done(run(Workspace.FEATURES, """{"layer": "$layer"}""")).text("revision")
+        done(import(csv("化验.csv", assays)))
+        assertEquals(listOf<String?>("D001"), values(layer, "点名"))
+        add("D002")
+        done(run(Editing.SAVE, """{"layer": "$layer"}"""))
+        assertEquals(listOf<String?>("D001", "D002"), values(layer, "点名"))
+        assertEquals(3, rows("化验").size)
+        assertTrue(before != done(run(Workspace.FEATURES, """{"layer": "$layer"}""")).text("revision"))
     }
 
     /** A CSV with shapes in it is what it was before: a layer with a place on the map. */

@@ -19,10 +19,12 @@ data class Basemap(val id: String, val source: String, val name: String, val vis
  * Tianditu's imagery and its labels, under the ids img and cia.
  */
 class Basemaps internal constructor(
-    private val dataset: VectorDataset,
+    private val from: () -> VectorDataset,
     /** Puts them, by id and the first on top, in their places among the layers, the one moved given; false in a project whose basemaps are all under them. */
     private val arrange: (wanted: List<String>, moved: String?) -> Boolean = { _, _ -> false },
 ) {
+    private val dataset: VectorDataset get() = from()
+
     private val made get() = rows(dataset, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${ProjectFormat.BASEMAPS_TABLE}'").isNotEmpty()
 
     /** Whether the project says which it has, rather than having the usual ones for want of a word. */

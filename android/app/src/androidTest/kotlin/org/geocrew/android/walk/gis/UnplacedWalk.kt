@@ -63,6 +63,7 @@ class UnplacedWalk : Walk() {
         tap(R.string.close)
         tap(R.string.place_xian_80)
         tap(R.string.import_go)
-        see(words(R.string.files_imported_to, sample.project), seconds = 30)
+        // Xian 80's coordinates are only near on this map: said along with it.
+        see(words(R.string.files_imported_to, sample.project) + "\n" + counted(R.plurals.import_rough, 1), seconds = 30)
     }
 }

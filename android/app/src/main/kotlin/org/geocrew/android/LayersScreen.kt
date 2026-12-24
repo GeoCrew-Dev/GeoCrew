@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -86,6 +87,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -376,6 +378,8 @@ fun LayersScreen(
     var renamingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var deletingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var rangingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
+    // The layer and field whose rule in the form is being set, by their names, for the page may be made anew meanwhile.
+    var ruling by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var optionsField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
     var saveFirst by remember { mutableStateOf<FieldChange?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -434,7 +438,7 @@ fun LayersScreen(
                     layer.copy(
                         count = described["count"]?.jsonPrimitive?.intOrNull ?: 0,
                         filtered = described["filtered"]?.jsonPrimitive?.intOrNull,
-                        fields = formFields(described),
+                        fields = shownFields(described),
                         unsent = described["unsent"] == JsonPrimitive(true),
                         modified = described["modified"] == JsonPrimitive(true),
                         tooBig = described["too_big"] == JsonPrimitive(true),
@@ -1004,7 +1008,8 @@ fun LayersScreen(
                 detail = { field ->
                     val kind = field.range?.let { stringResource(R.string.field_type_range, typeName(field.type), rangeText(it)) } ?: typeName(field.type)
                     val options = field.options?.let { pluralStringResource(R.plurals.field_options_count, it.size, it.size) }
-                    listOfNotNull(kind, options, unsentText.takeIf { field.unsent }).joinToString(" · ")
+                    val rule = field.rule?.let { ruleSummary(it) }
+                    listOfNotNull(kind, options, rule, stringResource(R.string.rule_summary_broken).takeIf { field.ruleBroken }, unsentText.takeIf { field.unsent }).joinToString(" · ")
                 },
                 icon = { fieldIcon(it.type) },
                 menu = { field ->
@@ -1012,6 +1017,7 @@ fun LayersScreen(
                         onRename = { renamingField = layer to field },
                         onRange = if (field.type in NUMBER_TYPES) ({ rangingField = layer to field }) else null,
                         onOptions = if (field.type == "string") ({ optionsField = layer to field }) else null,
+                        onRule = if (settable(field.type)) ({ ruling = layer.name to field.name }) else null,
                         onDelete = { deletingField = layer to field },
                     )
                 },
@@ -1275,6 +1281,12 @@ fun LayersScreen(
             },
         )
     }
+    ruling?.let { (layer, name) ->
+        val fields = layers.firstOrNull { it.name == layer }?.fields.orEmpty()
+        fields.firstOrNull { it.name == name }?.let { field ->
+            FieldRuleDialog(graph, layer, field, fields, linked = linked, onSaved = { ruling = null; loads++ }, onDismiss = { ruling = null })
+        }
+    }
     rangingField?.let { (layer, field) ->
         RangeDialog(field, onlyHere = linked, onDismiss = { rangingField = null }) { min, max ->
             rangingField = null
@@ -1372,10 +1384,10 @@ fun LayersScreen(
 /**
  * What can be done to a field from its row: rename it, set the numbers it takes
  * ([onRange], for number fields) or the texts to pick from ([onOptions], for
- * text fields), delete it.
+ * text fields), what the form fills in and asks for ([onRule]), delete it.
  */
 @Composable
-private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (() -> Unit)?, onDelete: () -> Unit) {
+private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (() -> Unit)?, onRule: (() -> Unit)?, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.files_more)) }
@@ -1405,6 +1417,16 @@ private fun FieldMenu(onRename: () -> Unit, onRange: (() -> Unit)?, onOptions: (
                     onClick = {
                         open = false
                         onOptions()
+                    },
+                )
+            }
+            if (onRule != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.rule_item)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Rule, null) },
+                    onClick = {
+                        open = false
+                        onRule()
                     },
                 )
             }

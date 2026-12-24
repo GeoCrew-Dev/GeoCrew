@@ -76,6 +76,7 @@ import org.geocrew.core.project.maps.MapSource
 import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
+import org.geocrew.storage.DraftActions
 import org.geocrew.storage.Projects
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
@@ -733,7 +734,8 @@ fun MapScreen(
     )
     LeavingSheets(
         open, draw,
-        onLeave = ::requestLeave,
+        // What is kept of it goes first: once the project is closed there is nobody to do it, and it would be asked about again.
+        onDrop = { scope.launch { graph.invoke(DraftActions.DROP); requestLeave() } },
         onSave = { edits.once { if (edits.act(Editing.SAVE_ALL, NONE)) close() } },
         onDiscard = { edits.once { if (edits.act(Editing.DISCARD_ALL, NONE)) close() } },
     )

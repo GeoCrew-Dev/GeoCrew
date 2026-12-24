@@ -125,7 +125,13 @@ internal fun PlaceDialog(graph: AppGraph, name: String, asked: Unplaced, step: P
     var picking by remember { mutableStateOf(false) }
     val srs = other ?: guess.srs(datum, meridian)
     // The datums lie within a hundred metres or so of each other: any of them shows the place, before one is chosen.
-    val shown = srs ?: guess.srs(CrsGuess.Datum.CHINA_2000, meridian)
+    // Numbers that may be Web Mercator's as well show there first when that is nearer the project's own data, or there are none:
+    // the east of the country has far more of those than its far west has of old wide zones.
+    val web = guess.mercatorToo && asked.x != null && run {
+        val x = if (swapped) asked.y ?: asked.x else asked.x
+        near == null || abs(x / METRES_A_DEGREE - near.first) < abs(guess.meridian - near.first)
+    }
+    val shown = srs ?: if (web) MERCATOR else guess.srs(CrsGuess.Datum.CHINA_2000, meridian)
     var placed by remember(asked) { mutableStateOf<Placed?>(null) }
     LaunchedEffect(asked, shown, swapped) { placed = shown?.let { place(graph, asked, it, swapped) } }
     val middle = placed?.middle
@@ -209,7 +215,7 @@ private fun told(asked: Unplaced): String {
     val easting = plainNumber(Math.round(if (guess.swapped) y else x).toDouble())
     return when (guess.kind) {
         CrsGuess.Kind.DEGREES -> stringResource(R.string.place_degrees)
-        CrsGuess.Kind.ZONED -> stringResource(R.string.place_zoned, easting, guess.zone, guess.width, guess.meridian)
+        CrsGuess.Kind.ZONED -> stringResource(if (guess.mercatorToo) R.string.place_zoned_or_web else R.string.place_zoned, easting, guess.zone, guess.width, guess.meridian)
         CrsGuess.Kind.UNZONED -> stringResource(R.string.place_unzoned, easting)
         CrsGuess.Kind.MERCATOR -> stringResource(R.string.place_mercator)
         CrsGuess.Kind.UNKNOWN -> stringResource(R.string.place_unknown, plainNumber(Math.round(x * 100) / 100.0), plainNumber(Math.round(y * 100) / 100.0))
@@ -339,3 +345,6 @@ private const val AWAY = 50_000.0
 private const val FAR = 500_000.0
 private const val CLOSEST = 12.0
 private const val LEAST = 0.001
+
+// How far a degree of longitude is in Web Mercator, everywhere.
+private const val METRES_A_DEGREE = 111_319.49079327358

@@ -106,7 +106,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                     runCatching { project.takeBack(made) }.onFailure(e::addSuppressed)
                     throw e
                 }
-                return ActionResult.Done(JsonObject(workspace.about() + mapOf(ROWS to JsonPrimitive(found.filter { wanted == null || it.name in wanted }.sumOf { it.rows.size }))))
+                return ActionResult.Done(JsonObject(workspace.about() + found.filter { wanted == null || it.name in wanted }.let { taken ->
+                    mapOf(ROWS to JsonPrimitive(taken.sumOf { it.rows.size })) + (UNNAMED to taken.count { !it.headed }).let { (key, n) -> if (n == 0) emptyMap() else mapOf(key to JsonPrimitive(n)) }
+                }))
             }
 
             // What the user says of [layer], which does not say its CRS: the CRS, and whether its coordinates are the other way round.
@@ -328,6 +330,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
 
         /** In the result, when tables came in: how many rows. */
         const val ROWS = "rows"
+
+        /** How many of the tables imported had no row of names: their columns go by numbers. */
+        const val UNNAMED = "unnamed"
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), and what is wrong with the file. */
         const val NO_PROJECT = "no_project"
