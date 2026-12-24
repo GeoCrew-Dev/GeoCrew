@@ -146,4 +146,39 @@
     <string name="style_label_halo">Colour round the letters</string>
     <string name="style_label_right">Moved right by %1$d</string>
     <string name="style_label_down">Moved down by %1$d</string>
+    <!-- A style on other layers, and in a file. -->
+    <string name="style_use">Copy or save style</string>
+    <string name="style_use_title">Style of “%1$s”</string>
+    <string name="style_use_copy">Copy to other layers</string>
+    <string name="style_use_save">Save to a file</string>
+    <string name="style_use_file">Take from a file</string>
+    <string name="style_copy_to">Copy it to which layers? The styles they have now are replaced; this cannot be undone.</string>
+    <string name="style_copy_none">This project has no other layer. Save the style to a file to use it in another project.</string>
+    <string name="style_copy_do">Copy</string>
+    <string name="style_save_hint">Saves a small file. In another project, or on a teammate\'s phone, choose “Take from a file” to use it. It holds the style only, no features.</string>
+    <string name="style_save_do">Save</string>
+    <string name="style_file_none">No style is saved in the export folder yet. To use one someone sent you, choose it below.</string>
+    <string name="style_file_which">Use which one? This layer\'s style is replaced; this cannot be undone.</string>
+    <string name="style_file_of">Saved from layer “%1$s”</string>
+    <string name="style_file_other">Choose another file on this phone</string>
+    <string name="style_file_do">Use it</string>
+    <plurals name="style_copied">
+        <item quantity="one">%1$d layer has the new style.</item>
+        <item quantity="other">%1$d layers have the new style.</item>
+    </plurals>
+    <string name="style_lost_field">“%1$s” has no field “%2$s” to colour by, so all of it is one colour.</string>
+    <string name="style_lost_numbers">Field “%2$s” of “%1$s” holds no numbers to range over, so all of it is one colour.</string>
+    <plurals name="style_lost_rules">
+        <item quantity="one">%2$d rule was left out: “%1$s” cannot use it, most likely for want of a field.</item>
+        <item quantity="other">%2$d rules were left out: “%1$s” cannot use them, most likely for want of a field.</item>
+    </plurals>
+    <string name="style_lost_label">“%1$s” has no field “%2$s”, so its features are labelled by name.</string>
+    <string name="style_lost_words">“%1$s” cannot use the labels\' expression, most likely for want of a field, so its features are labelled by name.</string>
+    <string name="style_not_style">There is no style in this file. Choose a .json file made with “Save to a file”.</string>
+    <string name="style_newer">A newer version of GeoCrew saved this style. Update the app, then try again.</string>
+    <string name="style_no_file">This file is gone. Choose another.</string>
+    <string name="style_unread">This file could not be read. Save it to the phone, then choose it again.</string>
+    <string name="ai_action_style_copy">Copy the style to other layers</string>
+    <string name="ai_action_style_save">Save the style to a file</string>
+    <string name="ai_action_style_use">Use a style from a file</string>
 </resources>

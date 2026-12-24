@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -373,6 +374,7 @@ fun LayersScreen(
     var naming by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LayerInfo?>(null) }
     var styling by remember { mutableStateOf<LayerInfo?>(null) }
+    var reusing by remember { mutableStateOf<LayerInfo?>(null) }
     var deleting by remember { mutableStateOf<LayerInfo?>(null) }
     var adding by remember { mutableStateOf<LayerInfo?>(null) }
     var renamingField by remember { mutableStateOf<Pair<LayerInfo, FormField>?>(null) }
@@ -550,6 +552,7 @@ fun LayersScreen(
                                     .takeIf { layer.point && profileFields(layer.fields) != null },
                             ) + listOf(
                                 MoreItem(R.string.style, Icons.Rounded.Palette) { styling = layer },
+                                MoreItem(R.string.style_use, Icons.Rounded.FormatPaint) { reusing = layer },
                                 MoreItem(R.string.layer_fields, Icons.AutoMirrored.Rounded.List) { fieldsOf = layer.name },
                                 MoreItem(R.string.calculate, Icons.Rounded.Calculate, enabled = !layer.tooBig) { calculating = layer },
                                 MoreItem(R.string.layer_filter, Icons.Rounded.FilterAlt) { filtering = layer },
@@ -1148,6 +1151,9 @@ fun LayersScreen(
     }
     extracting?.let { layer ->
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
+    }
+    reusing?.let { layer ->
+        StyleShareDialog(graph, project, layer.name, layers.filter { it.name != layer.name }, onChanged = { loads++ }, onDismiss = { reusing = null })
     }
     styling?.let { layer ->
         val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }

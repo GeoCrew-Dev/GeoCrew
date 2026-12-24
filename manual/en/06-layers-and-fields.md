@@ -57,6 +57,7 @@ A vector layer's ⋮ has:
 | **Attribute table** | Opens the attribute table; see chapter 7 |
 | **Show profile chart** | Only on layers made by **Elevation profile**; see "Profile chart" in chapter 3 |
 | **Style** | Colour, size, colouring by value, labels; see below |
+| **Copy or save style** | Puts the style on other layers, saves it to a file, or takes one from a file; see below |
 | **Fields** | Add, delete and rename fields, value ranges, dropdown lists; see below |
 | **Calculate field** | Fills a whole field with what an expression comes to; see below |
 | **Filter**, **Clear filter** | Shows only the features that match; see "Filter" below |
@@ -200,6 +201,16 @@ Further down:
 Tap **Save** when you're done. The map, the list of layers and the list of layers when placing points all use this colour.
 
 When a layer's row is unfolded, its legend shows what value, range or rule each colour stands for.
+
+### Using a style on other layers
+
+A layer's ⋮ → **Copy or save style**, then pick what to do at the top:
+
+- **Copy to other layers**: tick the layers to change and tap **Copy**. The styles they had are replaced; this can't be undone.
+- **Save to a file**: makes a small file in the export folder (the layer's name and "style", `.json`), and **Share** sends it to someone. It holds the style only, no features. When the team doesn't let its data leave the app, it can't be saved.
+- **Take from a file**: lists the styles saved in the export folder; pick one and tap **Use it**. For one someone sent you, tap **Choose another file on this phone**. It works in another project and on another phone.
+
+When a layer lacks a field the style needs, it gets what it can take, and what it can't is written out: without the field that classes or ranges go by, all of it is one colour; rules it can't use are left out; without the field for labels, its features are labelled by name.
 
 ### Picking a colour
 

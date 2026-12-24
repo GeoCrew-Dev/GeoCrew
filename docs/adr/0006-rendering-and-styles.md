@@ -88,3 +88,11 @@
 
 - 标注的文字由存储层算，`layer.features` 给每个要素带 `label`；表达式用不了时说 `label_broken`，改按字段标。
 - 虚线的一划一空是线宽的几倍（`LineKind.pattern`）。模拟器（安卓 12、16）上 MapLibre 的 `lineDasharray` 不管颜色从哪里来，一根线也不画；`linePattern` 从要素属性里取图片名能画，所以每种样子画一张小图片沿线铺。没有图片的线在这样的图层里不画，所以虚线单独一个图层，在实线上面。
+
+2026-12-24 样式在图层之间用（duet 第四路，负责人的任务）：
+
+- 面多一个可以没有的键 `pattern`，整个图层和每一类、每一段、每条规则都可以有，值是花纹的 id（小写字母、数字、连字符，`core:geology` 的 `RockPattern.id`）。这里只存、只传；认不得的花纹当没有，画由第五路做。
+- `layer.style.copy` 把一个图层的样式给别的图层，`layer.style.save` 存成「导出」文件夹里的 `.json`，`layer.style.use` 从文件取。文件是 `{"geocrew_style": 1, "layer", "geometry", "style"}`，`style` 就是 `layer.style` 收的那份。
+- 图层没有样式要用的字段时，由 `core:style` 的 `fittedTo` 去掉那一部分，其余照用，去掉了什么写在结果的 `lost` 里。不拦住整份，是因为换个图层多半只差一两个字段；也不照抄，因为要素会一声不响地全成了「其他」。
+- 在线工程的样式里有字段的值，团队不让带出去时不能存成文件。
+- 每一类自己的样子有了和网页共用的样例：`protocol/testdata/styles/class-looks.json`，手机这边是 `ClassLooksTest`。

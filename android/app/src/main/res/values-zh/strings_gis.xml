@@ -139,4 +139,37 @@
     <string name="style_label_halo">文字描边</string>
     <string name="style_label_right">向右移 %1$d</string>
     <string name="style_label_down">向下移 %1$d</string>
+    <!-- 样式给别的图层用、存成文件。 -->
+    <string name="style_use">复制、保存样式</string>
+    <string name="style_use_title">“%1$s”的样式</string>
+    <string name="style_use_copy">复制给别的图层</string>
+    <string name="style_use_save">存成文件</string>
+    <string name="style_use_file">换成文件里的</string>
+    <string name="style_copy_to">复制给哪些图层？它们现在的样式会被换掉，不能撤销。</string>
+    <string name="style_copy_none">这个工程里没有别的图层。可以先存成文件，到别的工程里再用。</string>
+    <string name="style_copy_do">复制</string>
+    <string name="style_save_hint">存成一个小文件，在别的工程、别人的手机上选「换成文件里的」就能用。里面只有样式，没有要素。</string>
+    <string name="style_save_do">保存</string>
+    <string name="style_file_none">「导出」文件夹里还没有存过的样式。别人发来的，点下面选。</string>
+    <string name="style_file_which">用哪个？这个图层现在的样式会被换掉，不能撤销。</string>
+    <string name="style_file_of">从图层“%1$s”存的</string>
+    <string name="style_file_other">选手机里别的文件</string>
+    <string name="style_file_do">换上</string>
+    <plurals name="style_copied">
+        <item quantity="other">换好了 %1$d 个图层的样式。</item>
+    </plurals>
+    <string name="style_lost_field">“%1$s”没有字段“%2$s”，分不了颜色，全部用一种颜色。</string>
+    <string name="style_lost_numbers">“%1$s”的字段“%2$s”不是数字，分不了级，全部用一种颜色。</string>
+    <plurals name="style_lost_rules">
+        <item quantity="other">有 %2$d 条规则“%1$s”用不了（多半是缺字段），没有带过去。</item>
+    </plurals>
+    <string name="style_lost_label">“%1$s”没有字段“%2$s”，标注改成标名称。</string>
+    <string name="style_lost_words">标注的表达式“%1$s”用不了（多半是缺字段），改成标名称。</string>
+    <string name="style_not_style">这个文件里没有样式。要选用「存成文件」存出来的 .json 文件。</string>
+    <string name="style_newer">这个样式是新版本的同勘存的，先更新应用再用。</string>
+    <string name="style_no_file">这个文件已经不在了，换一个。</string>
+    <string name="style_unread">读不到这个文件。把它存到手机里再选一次。</string>
+    <string name="ai_action_style_copy">把样式复制给别的图层</string>
+    <string name="ai_action_style_save">把样式存成文件</string>
+    <string name="ai_action_style_use">换成文件里的样式</string>
 </resources>
