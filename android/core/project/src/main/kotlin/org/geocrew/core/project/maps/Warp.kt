@@ -12,8 +12,10 @@ import kotlin.math.min
  * The map's tile [x], [y] at zoom [z] (Web Mercator, [size] pixels a side) as
  * it lies in another system: where each of its pixels is there, worked out at
  * every [step]th and evenly between, which is right to a small part of a pixel.
+ * [shifted]: the map is one in GCJ-02 ([Gcj02]), and what is drawn on it from
+ * a picture that is where it truly is has to go with it.
  */
-class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
+class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256, shifted: Boolean = false) {
     /** A box in the system's units. */
     data class Box(val west: Double, val south: Double, val east: Double, val north: Double)
 
@@ -36,7 +38,8 @@ class Warp(val crs: MapCrs, z: Int, x: Int, y: Int, val size: Int = 256) {
         for (row in 0 until side) for (column in 0 until side) {
             val mx = -world / 2 + (x + column.toDouble() * step / size) * tile
             val my = world / 2 - (y + row.toDouble() * step / size) * tile
-            crs.of(MapCrs.longitude(mx), MapCrs.latitude(my), at)
+            val (longitude, latitude) = if (shifted) Gcj02.real(MapCrs.longitude(mx), MapCrs.latitude(my)) else MapCrs.longitude(mx) to MapCrs.latitude(my)
+            crs.of(longitude, latitude, at)
             easts[row * side + column] = at[0]
             norths[row * side + column] = at[1]
         }
