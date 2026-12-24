@@ -385,6 +385,42 @@ fun TeamScreen(
                     )
                 }
             } else {
+                // First what waits for the user, or on a small screen it is found only by scrolling.
+                // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.
+                (team?.number("conflicts") ?: 0).takeIf { it > 0 }?.let { open ->
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.conflicts)) },
+                            supportingContent = { Text(pluralStringResource(R.plurals.conflicts_open, open, open)) },
+                            leadingContent = { Icon(Icons.Rounded.Warning, null) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy, onClick = onConflicts),
+                        )
+                    }
+                }
+                // Changes the server refused (protocol v1 4.6), to send again or give up.
+                (team?.number("rejected") ?: 0).takeIf { it > 0 }?.let { refused ->
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.rejected_title)) },
+                            supportingContent = { Text(pluralStringResource(R.plurals.rejected_count, refused, refused)) },
+                            leadingContent = { Icon(Icons.Rounded.CloudOff, null) },
+                            colors = clear,
+                            modifier = Modifier.clickable(enabled = !busy, onClick = onRejected),
+                        )
+                    }
+                }
+                // Files the server refused as over its limit (protocol v1 9.2): said once, not counted as waiting.
+                (team?.number("too_large") ?: 0).takeIf { it > 0 }?.let { big ->
+                    item {
+                        val limit = team?.text("max_file_size")?.toLongOrNull() ?: 0
+                        ListItem(
+                            headlineContent = { Text(pluralStringResource(R.plurals.team_too_large, big, big, sizeLimit(limit))) },
+                            leadingContent = { Icon(Icons.Rounded.Block, null) },
+                            colors = clear,
+                        )
+                    }
+                }
                 item {
                     val serverVersion = team?.text("server_version")
                     // The leader's phone is the server itself (ADR 0021): that is always here.
@@ -474,41 +510,6 @@ fun TeamScreen(
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onDesktop),
                     )
-                }
-                // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.
-                (team?.number("conflicts") ?: 0).takeIf { it > 0 }?.let { open ->
-                    item {
-                        ListItem(
-                            headlineContent = { Text(stringResource(R.string.conflicts)) },
-                            supportingContent = { Text(pluralStringResource(R.plurals.conflicts_open, open, open)) },
-                            leadingContent = { Icon(Icons.Rounded.Warning, null) },
-                            colors = clear,
-                            modifier = Modifier.clickable(enabled = !busy, onClick = onConflicts),
-                        )
-                    }
-                }
-                // Changes the server refused (protocol v1 4.6), to send again or give up.
-                (team?.number("rejected") ?: 0).takeIf { it > 0 }?.let { refused ->
-                    item {
-                        ListItem(
-                            headlineContent = { Text(stringResource(R.string.rejected_title)) },
-                            supportingContent = { Text(pluralStringResource(R.plurals.rejected_count, refused, refused)) },
-                            leadingContent = { Icon(Icons.Rounded.CloudOff, null) },
-                            colors = clear,
-                            modifier = Modifier.clickable(enabled = !busy, onClick = onRejected),
-                        )
-                    }
-                }
-                // Files the server refused as over its limit (protocol v1 9.2): said once, not counted as waiting.
-                (team?.number("too_large") ?: 0).takeIf { it > 0 }?.let { big ->
-                    item {
-                        val limit = team?.text("max_file_size")?.toLongOrNull() ?: 0
-                        ListItem(
-                            headlineContent = { Text(pluralStringResource(R.plurals.team_too_large, big, big, sizeLimit(limit))) },
-                            leadingContent = { Icon(Icons.Rounded.Block, null) },
-                            colors = clear,
-                        )
-                    }
                 }
                 // The workspace type (ADR 0019): the leader picks, the others see it.
                 item {
