@@ -289,7 +289,7 @@ private fun Page(manual: Manual, chapter: Chapter, section: Int, jump: Int, lang
     fun follow(link: String) {
         val number = link.substringAfterLast('/').takeWhile { it.isDigit() }.toIntOrNull()
         when {
-            ':' in link -> openPage(context, link)
+            ':' in link -> openLink(context, link)
             number != null && manual.chapter(number) != null -> onChapter(number)
             else -> onChapters()
         }
@@ -303,7 +303,7 @@ private fun Page(manual: Manual, chapter: Chapter, section: Int, jump: Int, lang
     }
 }
 
-private fun openPage(context: Context, link: String) {
+private fun openLink(context: Context, link: String) {
     if (!link.startsWith("https://")) return
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
