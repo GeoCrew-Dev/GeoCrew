@@ -69,7 +69,8 @@ class TableLayoutWalk : Walk() {
         tap(R.string.back)
         tap(R.string.files_more, beside = sample.points)
         tap(R.string.attribute_table)
-        see(words(R.string.table_group_head, rock, "$limestone 2"))
+        // In large letters it is further down than the screen goes.
+        scrollTo(words(R.string.table_group_head, rock, "$limestone 2"))
         gone("fid")
         shot("again")
     }
