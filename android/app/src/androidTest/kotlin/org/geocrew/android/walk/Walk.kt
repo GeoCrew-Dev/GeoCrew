@@ -37,6 +37,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -135,9 +136,19 @@ abstract class Walk {
         return result!!.getOrThrow()
     }
 
-    /** Runs action [action] as the user, to have something to look at before a walk; it must be done. Its output. */
+    /**
+     * Runs action [action] as the user, to have something to look at before a walk; it must be done. Its output.
+     * The app's own time goes on meanwhile: an action of the app's that waits for it holds up all others, this one too.
+     */
     fun act(action: String, params: String = "{}"): JsonElement {
-        val done = runBlocking { graph.invoke(action, Json.parseToJsonElement(params).jsonObject) }
+        val running = CompletableFuture.supplyAsync { runBlocking { graph.invoke(action, Json.parseToJsonElement(params).jsonObject) } }
+        val end = System.nanoTime() + ACTION_PATIENCE_MS * 1_000_000
+        while (!running.isDone) {
+            check(System.nanoTime() < end) { "$action was not done in ${ACTION_PATIENCE_MS / 1000} s" }
+            if (scenario != null) compose.mainClock.advanceTimeBy(50)
+            Thread.sleep(5)
+        }
+        val done = running.get()
         check(done is Outcome.Done) { "$action: $done" }
         return done.output
     }
@@ -668,6 +679,7 @@ abstract class Walk {
 
         private const val PATIENCE = 15
         private const val MAP_PATIENCE_MS = 4_000L
+        private const val ACTION_PATIENCE_MS = 120_000L
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
