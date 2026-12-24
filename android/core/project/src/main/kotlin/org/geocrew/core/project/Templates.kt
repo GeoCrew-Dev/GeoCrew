@@ -101,13 +101,37 @@ object Templates {
         ),
     )
 
+    /**
+     * Samples taken in the field, of rock, soil, water or anything else: each
+     * with a number of its own, which its label and the form that goes to the
+     * laboratory carry too.
+     */
+    val SAMPLE = LayerTemplate(
+        id = "sample",
+        names = mapOf("zh" to "样品", "en" to "Samples"),
+        geometryType = "POINT",
+        crs = "EPSG:4490",
+        fields = listOf(
+            TemplateField(NAME, FieldType.STRING, mapOf("zh" to "样品编号", "en" to "Sample number"), "the sample's own number, YP001 and on by default (S001 in English), going on from the last one's own way of numbering"),
+            TemplateField(SAMPLE_KIND, FieldType.STRING, mapOf("zh" to "样品类型", "en" to "Sample type"), "what it is of: rock, soil, water"),
+            TemplateField(SAMPLED, FieldType.DATETIME, mapOf("zh" to "采样时间", "en" to "Sampled"), "when it was taken"),
+            TemplateField(DEPTH, FieldType.REAL, mapOf("zh" to "采样深度（米）", "en" to "Sampling depth (m)"), "how far below the ground it was taken, in metres; empty at the surface"),
+            TemplateField(TESTS, FieldType.STRING, mapOf("zh" to "测试项目", "en" to "Tests"), "what the laboratory is to measure in it"),
+            TemplateField(DESCRIPTION, FieldType.STRING, mapOf("zh" to "描述", "en" to "Description"), "what the sample is like"),
+        ),
+    )
+
+    const val SAMPLE_KIND = "sample-kind"
+    const val SAMPLED = "sampled"
+    const val DEPTH = "depth"
+    const val TESTS = "tests"
     const val NAME = "name"
     const val DESCRIPTION = "description"
     const val STARTED = "started"
     const val ENDED = "ended"
     const val LENGTH = "length"
 
-    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK)
+    val all: List<LayerTemplate> = listOf(FIELD_POINT, FIELD_LINE, FIELD_POLYGON, TRACK, SAMPLE)
 
     fun byId(id: String?): LayerTemplate? = all.firstOrNull { it.id == id }
 
