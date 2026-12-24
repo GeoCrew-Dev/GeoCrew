@@ -449,14 +449,14 @@ internal fun ClipBar(clip: Clip, canPaste: Boolean, onCancel: () -> Unit, onPast
 
 /**
  * Which layers of a file to import ([layers] as file.probe gives them): each
- * with its geometry and how many features it has, all ticked to start with
- * but those that do not say where they are: with one of them, none come in.
+ * with its geometry and how many features it has, all ticked to start with.
+ * One that does not say its CRS says so: it is asked about next.
  */
 @Composable
 internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImport: (List<String>) -> Unit) {
     val names = layers.mapNotNull { (it["name"] as? JsonPrimitive)?.contentOrNull }
-    val lost = remember(layers) { layers.filter { it["crs"] !is JsonObject }.mapNotNullTo(HashSet()) { (it["name"] as? JsonPrimitive)?.contentOrNull } }
-    var ticked by remember { mutableStateOf(names.toSet() - lost) }
+    val lost = remember(layers) { layers.filterNot(ImportActions::placed).mapNotNullTo(HashSet()) { (it["name"] as? JsonPrimitive)?.contentOrNull } }
+    var ticked by remember { mutableStateOf(names.toSet()) }
     AppDialog(
         onDismissRequest = onDismiss,
         twoPane = true,
@@ -480,7 +480,7 @@ internal fun ImportDialog(layers: List<JsonObject>, onDismiss: () -> Unit, onImp
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(name, style = MaterialTheme.typography.bodyLarge)
-                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.raster_no_crs) else null).joinToString(" · ")
+                            val detail = listOfNotNull(kind, count?.let { pluralStringResource(R.plurals.files_features, it, it) }, if (name in lost) stringResource(R.string.import_place_later) else null).joinToString(" · ")
                             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

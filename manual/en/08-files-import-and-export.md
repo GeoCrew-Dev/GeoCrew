@@ -98,8 +98,9 @@ A Shapefile, KML, GPX or similar file someone gave you can be copied into a proj
 1. First open the project to import into.
 2. Open the file manager and find the data file. A Shapefile can stay in its zip (`.zip`); there is no need to unzip it.
 3. Tap the file, then **Import into “project name”**.
-4. If the file has several layers, tick the ones you want and tap **Import**. Layers without a coordinate system start unticked; tables without geometry, such as the styles QGIS keeps in the file, aren't listed.
-5. When it is done you see **Imported into “project name”**.
+4. If the file has several layers, tick the ones you want and tap **Import**. A layer that does not say its coordinate system has **Does not say its coordinate system: you choose next** under it; tables without geometry, such as the styles QGIS keeps in the file, aren't listed.
+5. A file that does not say its coordinate system asks you for it now; see "The file does not say its coordinate system" below. One that says it does not ask.
+6. When it is done you see **Imported into “project name”**.
 
 Formats you can import: GeoPackage, Shapefile (also inside a zip), GeoJSON, KML, GPX, and other vector formats GDAL can read.
 
@@ -111,7 +112,7 @@ Some things to know:
 - Features, the coordinate system and the fields are copied in together. What comes in is a copy; the original file does not change.
 - Fields GeoCrew cannot edit (binary, lists and the like) are left out. Of two field names that differ only in capitals (such as `Name` and `NAME`), only the first is kept. A field called `fid` or `geom` comes in as `fid 2` or `geom 2`, with its values as they were: the layer uses those two names itself.
 - A file with one layer gives the layer the file's name; a file with several keeps each layer's own name. A number is added when a name is already taken.
-- **Data without a coordinate system cannot be imported.** You see **It does not say where it is**. A Shapefile missing its `.prj` is one example; a file in a site's own grid that doesn't say where on the earth it lies ("Non-Earth" in MapInfo) is another. A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates, and the file has no coordinate system either. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
+- A CSV has no **Import into** in the file manager (it counts as a document, as said above). Even if you ask the assistant to import one, a table with only longitude and latitude columns isn't recognised as coordinates. Turn the table into GeoPackage or GeoJSON in QGIS on a computer first, then import that.
 - For a big file, **Importing** comes up, saying **x of y**. Tap **Cancel** and it says **Stopping…**; once it has stopped, none of the layers and photos of this import are left. What was in the project before stays as it was.
 - A failed import leaves nothing behind. When several layers are imported at once and one of them can't come in, none of them do.
 - A KMZ's photos come in with it: pictures shown in a placemark's description, or written in the placemark's extra information, are attached to the matching features, and you see them when you open a feature. Pictures on the web are not downloaded. Paths with `..` in them, or paths pointing elsewhere on the phone, are not taken. When it is done you are told how many photos came and how many were left out. Photos are matched to features by the placemark's name and position; when it isn't clear which one, the photo is left out rather than put on the wrong one.
@@ -127,8 +128,19 @@ When no project is open, the file menu says **Import into a project**. First **C
 
 ### Common things when importing
 
-**It says there is no coordinate system.**
-The file doesn't say which coordinate system it uses, and GeoCrew won't guess. For a Shapefile, ask the sender for the `.prj` file, put it in the same folder as the `.shp` (or in the same zip), and import again.
+**The file does not say its coordinate system.**
+Usual for a Shapefile without its `.prj`, a CAD drawing (DXF), and a MapInfo file in "Non-Earth" coordinates. When you tap import, a box opens with a small map on top: red is what is in the file, the blue dot is what this project already has.
+
+1. Read what the numbers tell:
+   - An easting of eight digits has the zone's number in front (the 36 of `36586577`), and that settles the central meridian.
+   - An easting of six digits has no zone in front: choose under **Central meridian**. Those near this project come first, and **More** has them all. The map's frame usually says which.
+   - Longitudes and latitudes are said to be so.
+2. Choose **Which datum**: CGCS2000, Xian 1980, Beijing 1954 or WGS 84. The numbers do not tell, so nothing is chosen for you: see what is written under the map's frame, or ask who gave you the file. With the wrong one the points are off by some tens of metres to over a hundred, and still look right.
+3. Look at the small map, at the longitude and latitude after **It lies at**, and at how far it is from what the project has. When that is very far the line is red: most likely the central meridian is wrong. Choose another and look again.
+4. If none is right, tap **Choose another system** to find one yourself, or to fill in seven parameters.
+5. When it is right, tap **Import**.
+
+Several layers in one file that do not say it, with coordinates alike, are asked about once. Those that are not alike (one in degrees, one in metres) are asked about one after the other, with which of how many after the title. When a file has northings (latitudes) before eastings, that is noticed and said: **The file has northings (latitudes) first: swap them**; tap it if that is not so. The file itself is not changed, and no `.prj` is put beside it.
 
 **It says some features are off the map.**
 The file says it is in longitude and latitude, but the numbers in it are hundreds of thousands or millions (metres): whoever made it set the wrong coordinate system. The features are in the layer and in its attribute table, but the map can't draw them. Open the menu, **Analysis** → **Shapes** → **Change coordinate system**, choose the layer, choose the right one under **What it is really in** (most likely a Gauss-Kruger zone; ask the sender if you don't know) and CGCS2000 under **Into coordinate system**. A new layer in the right place is saved, and you can delete the old one.
@@ -150,12 +162,12 @@ For a Shapefile that doesn't say its encoding (no `.cpg` file), or a MapInfo fil
 (To be checked: the menu names in different versions of QGIS.)
 
 **I ticked several layers and none came in.**
-One of them couldn't, and then none of them stay, so you are never left with half of it. Most often a layer has no coordinate system: leave out the ones marked **It does not say where it is** in the list, and import the others again.
+One of them couldn't, and then none of them stay, so you are never left with half of it. Tick fewer and import them in several goes to find which one it is.
 
 ### Why it works this way
 
 - Importing makes a copy instead of opening the other person's file: that file may be in WeChat or the Downloads folder and can be cleared at any time. Once it is copied into the project, the data goes with the project, and backups, sync and export all treat it the same.
-- No coordinate system, no import: with a wrong guess the points land hundreds of kilometres away and still look fine, which is more dangerous than not importing at all.
+- A file that does not say its coordinate system always asks, and never guesses for you: with a wrong guess the points land hundreds of kilometres away, or only a hundred metres off and looking fine, which is more dangerous than not importing at all.
 
 ## Adding a raster
 

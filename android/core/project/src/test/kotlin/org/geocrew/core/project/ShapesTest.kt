@@ -7,7 +7,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import org.geocrew.core.edit.Positions
 import org.geocrew.core.project.Shapes.Xy
 
 class ShapesTest {
@@ -116,5 +118,17 @@ class ShapesTest {
         assertEquals(already, Shapes.multi(already))
         assertEquals(listOf(listOf(Xy(0.1, 0.2), Xy(0.3, 0.4))), Shapes.lines(Shapes.multi(g("""{"type": "LineString", "coordinates": [[0.1, 0.2], [0.3, 0.4]]}"""))))
         assertNull(Shapes.multi(null))
+    }
+
+    @Test
+    fun theOtherWayRoundIsXAndYAloneAndPackedStaysPacked() {
+        val there = g("""{"type": "MultiPolygon", "coordinates": [[[[1.5, 2.0, 300.0], [3.0, 4.0, 301.0], [5.0, 6.0, 302.0], [1.5, 2.0, 300.0]]]]}""")
+        val turned = g("""{"type": "MultiPolygon", "coordinates": [[[[2.0, 1.5, 300.0], [4.0, 3.0, 301.0], [6.0, 5.0, 302.0], [2.0, 1.5, 300.0]]]]}""")
+        assertEquals(turned, Shapes.swapped(there))
+        val packed = Shapes.swapped(Positions.pack(there))
+        assertEquals(turned.toString(), packed.toString())
+        assertTrue(Positions.of(packed.getValue("coordinates").jsonArray[0].jsonArray[0].jsonArray) != null)
+        assertEquals(g("""{"type": "Point", "coordinates": [34.26, 108.94, 400]}"""), Shapes.swapped(g("""{"type": "Point", "coordinates": [108.94, 34.26, 400]}""")))
+        assertEquals(g("""{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [2, 1]}, {"type": "Point", "coordinates": []}]}"""), Shapes.swapped(g("""{"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [1, 2]}, {"type": "Point", "coordinates": []}]}""")))
     }
 }

@@ -290,6 +290,8 @@ abstract class Walk {
         val wanted = Color.parseColor(colour)
         mapSettled()
         val end = System.nanoTime() + PATIENCE * 1_000_000_000L
+        // Gone for a second and more: while the map is drawn anew there is nothing on it at all.
+        var times = 0
         while (true) {
             val at = onScreen(longitude, latitude)
             val screen = checkNotNull(Phone.automation.takeScreenshot()) { "no picture of the screen" }.let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
@@ -300,7 +302,8 @@ abstract class Walk {
                 }
             }
             screen.recycle()
-            if (!left) return
+            times = if (left) 0 else times + 1
+            if (times > 5) return
             if (System.nanoTime() > end) throw AssertionError("$colour is still on the map at $longitude, $latitude")
             compose.mainClock.advanceTimeBy(50)
             Thread.sleep(200)

@@ -38,8 +38,11 @@ class StylesWalk : Walk() {
         shot("legend")
 
         more(sample.areas, R.string.style_use)
-        tap(sample.points)
-        tap(sample.lines)
+        // Scrolled to first: a tap that had to scroll is done again when nothing seems to change, and unticks it.
+        for (layer in listOf(sample.points, sample.lines)) {
+            scrollTo(layer)
+            tap(layer)
+        }
         shot("copy")
         tap(R.string.style_copy_do)
         see(counted(R.plurals.style_copied, 2))

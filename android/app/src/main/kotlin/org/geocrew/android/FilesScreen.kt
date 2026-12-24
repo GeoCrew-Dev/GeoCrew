@@ -159,6 +159,8 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     val openText = stringResource(R.string.files_open)
     // A file of several layers, while the user picks which to import: its path and its layers as file.probe gives them.
     var importing by remember { mutableStateOf<Pair<String, List<JsonObject>>?>(null) }
+    // A file with layers that do not say their CRS, while the user says it ([PlaceDialog]).
+    var placing by remember { mutableStateOf<Placing?>(null) }
     val copiedText = stringResource(R.string.files_copied)
     val movedText = stringResource(R.string.files_moved)
     val zippedText = stringResource(R.string.files_zipped)
@@ -297,14 +299,25 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
         if (snackbar.tell((listOf(said.format(into)) + more).joinToString("\n"), openText.takeIf { opened }) == SnackbarResult.ActionPerformed) onOpenProject(into)
     }
 
-    // Imports the file at [path] into [into], open now: its layers [layers], or all. Stopped by the user, nothing of it is left and nothing is said.
-    suspend fun importFile(path: String, into: String, layers: List<String>? = null) {
+    // Imports the file at [path] into [into], open now: its layers [layers], or all, those in [places] with what the user said of
+    // them. Stopped by the user, nothing of it is left and nothing is said.
+    suspend fun importFile(path: String, into: String, layers: List<String>? = null, places: Map<String, JsonObject> = emptyMap()) {
         val params = buildJsonObject {
             put("path", path)
             layers?.let { names -> putJsonArray("layers") { names.forEach { add(it) } } }
+            if (places.isNotEmpty()) put("places", JsonObject(places))
         }
         val outcome = stoppable(ImportActions.IMPORT, params) ?: return giveBack()
         finish(into, outcome, importedText)
+    }
+
+    // Imports [layers] of [read] (all, when null), having asked where those lie that do not say it: once for those that look alike.
+    suspend fun placeAndImport(path: String, into: String, read: List<JsonObject>, layers: List<String>? = null) {
+        fun nameOf(l: JsonObject) = (l["name"] as? JsonPrimitive)?.contentOrNull
+        val unsaid = read.filterNot(ImportActions::placed).mapNotNull(::nameOf).filter { layers == null || it in layers }
+        val looked = if (unsaid.isEmpty()) null else graph.invoke(ImportActions.LOOK, buildJsonObject { put("path", path); putJsonArray("layers") { unsaid.forEach { add(it) } } })
+        val (groups, near) = (looked as? Outcome.Done)?.let { unplacedOf(it.output.jsonObject) } ?: (emptyList<Unplaced>() to null)
+        if (groups.isEmpty()) importFile(path, into, layers) else placing = Placing(path, into, layers, groups, near)
     }
 
     // Adds [entry] to project [into], open now: a raster goes under its layers, staying where it is; vector data (a zip
@@ -321,7 +334,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                 failure = texts.unreadable
             }
             layers != null && layers.size > 1 -> importing = entry.path to layers
-            else -> importFile(entry.path, into)
+            else -> placeAndImport(entry.path, into, layers.orEmpty())
         }
     }
 
@@ -670,7 +683,25 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
             },
             onImport = { names ->
                 importing = null
-                scope.launch { importFile(path, into, names) }
+                scope.launch { placeAndImport(path, into, layers, names) }
+            },
+        )
+    }
+    placing?.let { p ->
+        PlaceDialog(
+            graph, File(p.path).name, p.groups[p.places.size], p.places.size + 1 to p.groups.size, p.near,
+            onPick = { srs, swapped ->
+                val said = p.copy(places = p.places + (srs to swapped))
+                if (said.places.size < p.groups.size) {
+                    placing = said
+                } else {
+                    placing = null
+                    scope.launch { importFile(p.path, p.into, p.layers, said.byLayer()) }
+                }
+            },
+            onDismiss = {
+                placing = null
+                scope.launch { giveBack() }
             },
         )
     }

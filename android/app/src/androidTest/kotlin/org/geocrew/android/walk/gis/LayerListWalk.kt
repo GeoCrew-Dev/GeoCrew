@@ -25,18 +25,25 @@ class LayerListWalk : Walk() {
         see(sample.dem)
         scrollTo(R.string.basemap_img)
         shot("list")
-        // Over the units of rock and over the fault; the outcrops stay on top.
-        more(sample.dem, R.string.move_up)
-        more(sample.dem, R.string.move_up)
+        // Units, faults, outcrops, DEM is the order they are listed in: the DEM goes over them all.
+        repeat(3) { more(sample.dem, R.string.move_up) }
         shot("raster-up")
         tap(R.string.back)
         see(R.string.map_menu)
         goneFromMap("#e57373", edge.first, edge.second)
-        seeOnMap("#fdd835", Sample.LONGITUDE, Sample.LATITUDE)
-        shot("raster-over-units")
+        goneFromMap("#fdd835", Sample.LONGITUDE, Sample.LATITUDE)
+        shot("raster-over-all")
+        // The outcrops over it again, the units still under it.
         tap(R.string.map_menu)
         tap(R.string.map_layers)
-        more(sample.areas, R.string.move_up)
+        repeat(3) { more(sample.points, R.string.move_up) }
+        tap(R.string.back)
+        see(R.string.map_menu)
+        seeOnMap("#fdd835", Sample.LONGITUDE, Sample.LATITUDE)
+        goneFromMap("#e57373", edge.first, edge.second)
+        shot("raster-between")
+        tap(R.string.map_menu)
+        tap(R.string.map_layers)
         more(sample.areas, R.string.move_up)
         tap(R.string.back)
         see(R.string.map_menu)

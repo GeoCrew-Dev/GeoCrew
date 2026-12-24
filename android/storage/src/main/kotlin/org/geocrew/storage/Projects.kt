@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -44,6 +45,7 @@ import org.geocrew.core.project.Limits
 import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.Places
 import org.geocrew.core.project.ProjectFormat
+import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.ProjectFormat.quote
 import org.geocrew.core.project.Templates
 import org.geocrew.core.style.patternOf
@@ -1830,11 +1832,13 @@ class Project internal constructor(
      * and [at] which of how many is next: what it throws ends the copy.
      * [offMap], when given, hears how many have a place the map cannot show.
      * [dress], when given, makes of the fields and features read what is to go in.
+     * [place] is for a layer that does not say its CRS: the one it is in, by the
+     * user, and whether it has the northing before the easting.
      */
-    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
+    fun importLayer(source: VectorDataset, sourceLayer: String, name: String, from: String? = null, shape: (srs: String) -> ((JsonObject) -> JsonObject)? = { null }, added: (Long, Long) -> Unit = { _, _ -> }, at: (Int, Int) -> Unit = { _, _ -> }, offMap: ((Int) -> Unit)? = null, place: Pair<String, Boolean>? = null, dress: ((List<Field>, List<Feature>) -> Pair<List<Field>, List<Feature>>)? = null): Layer = changes.known {
         checkNewName(name)
         val info = Json.parseToJsonElement(source.layerInfo(sourceLayer)).jsonObject
-        val srs = (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val srs = place?.first ?: (info["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: throw NoCrs("$sourceLayer does not say its CRS")
         // It would come in and then never show: not on the map, nor in a KML or GeoJSON of it.
         if (!Crs.onEarth(srs)) throw NoCrs("$sourceLayer is in coordinates of its own, which do not say where on the earth they are")
@@ -1843,7 +1847,7 @@ class Project internal constructor(
         val read = info.getValue("fields").jsonArray.map { f ->
             Field(f.jsonObject.getValue("name").jsonPrimitive.content, FieldType.of(f.jsonObject.getValue("type").jsonPrimitive.content))
         }.filter { it.type != FieldType.OTHER && it.name.isNotBlank() }.distinctBy { it.name.lowercase() }
-        val change = shape(srs)
+        val change = if (place?.second == true) Shapes::swapped else shape(srs)
         val (fields, features) = (pagedFrom(source, sourceLayer) ?: packedFeatures(source.features(sourceLayer))).map(Feature::straight).let { all -> if (change == null) all else all.map { f -> f.copy(geometry = f.geometry?.let(change)) } }.let { all -> if (dress == null) read to all else dress(read, all) }
         // A field called like the layer's own feature id or geometry column takes a number: its values are not those.
         val names = freeOfReserved(fields.map { it.name })
@@ -1891,6 +1895,21 @@ class Project internal constructor(
         }
         // Without it again: the list would go on offering a layer that is not there.
         runCatching { layers = readLayers(dataset) }
+    }
+
+    /**
+     * About where the project's data lie (longitude, latitude), by the box GeoPackage keeps for each layer: the middle
+     * one of the layers' middles. Null with nothing in it.
+     */
+    internal fun middle(): Pair<Double, Double>? {
+        val boxes = rows(dataset, "SELECT table_name, min_x, min_y, max_x, max_y FROM gpkg_contents WHERE data_type = 'features' AND min_x IS NOT NULL")
+        val middles = boxes.mapNotNull { box ->
+            val srs = layers.firstOrNull { it.name == box["table_name"] }?.srs ?: return@mapNotNull null
+            val (west, south, east, north) = listOf("min_x", "min_y", "max_x", "max_y").map { box[it]?.toDoubleOrNull() ?: return@mapNotNull null }
+            val at = runCatching { Crs.transform(srs, Crs.LONGITUDE_LATITUDE, doubleArrayOf((west + east) / 2, (south + north) / 2)) }.getOrNull()
+            at?.takeIf { it.all(Double::isFinite) && abs(it[0]) <= 180 && abs(it[1]) <= 90 }?.let { it[0] to it[1] }
+        }
+        return if (middles.isEmpty()) null else middles.map { it.first }.sorted()[middles.size / 2] to middles.map { it.second }.sorted()[middles.size / 2]
     }
 
     /** Where layer [layer] came from (the file it was imported from), when that was noted; null otherwise. */

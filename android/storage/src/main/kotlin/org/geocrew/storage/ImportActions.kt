@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,11 +40,12 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 "Copies the layers of the vector file at [path] (GeoPackage, Shapefile or a zip of one, GeoJSON, KML, GPX, CSV with " +
                     "geometry and others GDAL reads) into the open project as new layers: those named in [layers], or all. A file with " +
                     "one layer gives a layer named after the file, others keep their layers' names; a name taken gets a number. " +
-                    "Fields GeoCrew cannot edit stay behind; a layer without a CRS is refused, and off_map counts features whose place is nowhere on the earth, as when the file says the wrong CRS. A KMZ's pictures, shown in a placemark's " +
+                    "Fields GeoCrew cannot edit stay behind. A layer that does not say its CRS is refused, unless [srs] says which all of those are in, or [places] of one by its name, " +
+                    "with swapped when the file has northings (or latitudes) first; layer.look tells which it may be, but ask the user, for the datum cannot be told. Neither is used for a layer that says its CRS. off_map counts features whose place is nowhere on the earth, as when the file says the wrong CRS. A KMZ's pictures, shown in a placemark's " +
                     "description or named in its ExtendedData, become the feature's attachments; pictures on the web are not fetched. A description that is a web page (a table, as Google Earth shows it) comes in as text, a line for each row. Files a GeoPackage has in it, tied to its features (Related Tables Extension, media), become their attachments. " +
                     "A zip's Shapefiles are found in whatever folder of it they are. The KMLs a KMZ's KML links to are read too when the KMZ holds them; links to the web are not followed",
                 PARAMS, Risk.EDIT, Stability.PREVIEW,
-                examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject),
+                examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/Download/WeiXin/路线.kml"}""").jsonObject, Json.parseToJsonElement("""{"path": "/storage/emulated/0/GeoCrew/导入/界线.shp", "srs": "EPSG:4524"}""").jsonObject),
             )
 
             override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
@@ -73,6 +75,13 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 }
             }
 
+            // What the user says of [layer], which does not say its CRS: the CRS, and whether its coordinates are the other way round.
+            private fun place(params: JsonObject, layer: String): Pair<String, Boolean>? {
+                val own = (params["places"] as? JsonObject)?.get(layer) as? JsonObject
+                val srs = ((own ?: params)["srs"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+                return srs to ((own?.get("swapped") as? JsonPrimitive)?.booleanOrNull == true)
+            }
+
             private fun importFrom(file: File, read: JsonObject, params: JsonObject, project: Project, kmz: Kmz?): ActionResult {
                 if ((read["kind"] as? JsonPrimitive)?.contentOrNull != "vector") return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no vector data")
                 fun text(o: JsonObject, key: String) = (o[key] as? JsonPrimitive)?.contentOrNull
@@ -88,6 +97,12 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 val unknown = wanted - found.keys
                 if (unknown.isNotEmpty()) return ActionResult.Failed(NOT_FOUND, "${file.name} has no layer ${unknown.joinToString()}")
                 if (wanted.isEmpty()) return ActionResult.Failed(NOT_VECTOR, "${file.name} has no layers")
+                // One the user is to say the CRS of first: before anything is made.
+                val places = wanted.filterNot { Unplaced.placed(found.getValue(it)) }.associateWith { place(params, it) }
+                for ((layer, place) in places) {
+                    if (place == null) return ActionResult.Failed(NO_CRS, "$layer does not say its CRS")
+                    if (!Crs.onEarth(place.first)) return ActionResult.Failed(UNKNOWN_CRS, "${place.first} is no CRS on the earth")
+                }
                 // A Shapefile in GBK that does not say so (review finding 43) is read through a GeoPackage made with GBK
                 // given, as GDAL would read its Chinese wrong; its layers keep their names. Of a zip, only the layers in
                 // GBK are taken from there: the others are read as they are.
@@ -149,7 +164,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                                 if (kmlFile != null && kmlFile !in marked) marked[kmlFile] = KmlFields.marked(kmlFile, File(marking, "${marked.size}"))
                                 val values = marked[kmlFile]
                                 val source = if (kmlFile != null) opened((values?.file ?: kmlFile).path) else if (mapInfo != null) opened(mapInfo.path) else if (readable != file) opened(readable.path) else shapefile(folder?.gdalPath(file) ?: gdalPath(file), own, folder)
-                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, dress = if (kmlFile == null) null else { fields, features -> KmlFields.readable(values?.dressed(fields, features) ?: (fields to features)) })
+                                project.importLayer(source, own, name, if (there.size == 1) file.name else "${file.name}: $layer", added = { was, now -> fids[was] = now }, at = { i, of -> LongWork.at(i, of) }, offMap = { offMap += it }, place = places[layer], dress = if (kmlFile == null) null else { fields, features -> KmlFields.readable(values?.dressed(fields, features) ?: (fields to features)) })
                                 made += name
                                 if (packs) {
                                     val counts = PackedFiles.attach(source, own, project, name, fids, files)
@@ -194,6 +209,32 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
                 return ActionResult.Done(JsonObject(workspace.about() + placed + counts.mapValues { JsonPrimitive(it.value) }))
             }
         },
+        object : Action {
+            override val spec = ActionSpec(
+                LOOK, "Look where layers may lie",
+                "For the layers ([layers], or all) of the vector file at [path] that do not say their CRS, as a Shapefile without its .prj: what their coordinates look like. Layers that look alike are one group, " +
+                    "with a position in the middle of it as the file has it (x, y), kind (degrees, zoned: the zone's number is in front of the eastings, unzoned: no telling the central meridian, mercator, unknown), " +
+                    "swapped when the file has northings first, guesses: the CRSs it may be in, and shapes: some of the features, each as x, y, x, y, .... project is about where the open project's own data lie (longitude, latitude): a CRS that puts the file far from it is most likely wrong. Changes nothing",
+                LOOK_PARAMS, Risk.VIEW, Stability.PREVIEW,
+                examples = listOf(Json.parseToJsonElement("""{"path": "/storage/emulated/0/GeoCrew/导入/界线.shp"}""").jsonObject),
+            )
+
+            override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+                val file = File((params["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()).canonicalFile
+                if (caller != Caller.USER && !within(file, geocrew.canonicalFile)) return ActionResult.Failed(OUTSIDE, "${file.path} is outside ${geocrew.path}")
+                if (!file.isFile) return ActionResult.Failed(NOT_FOUND, "${file.path} is not there")
+                return try {
+                    val read = probe(file)
+                    if ((read["kind"] as? JsonPrimitive)?.contentOrNull != "vector") return ActionResult.Failed(NOT_VECTOR, "${file.name} holds no vector data")
+                    val wanted = (params["layers"] as? JsonArray)?.map { it.jsonPrimitive.content }
+                    val unsaid = (read["layers"] as? JsonArray).orEmpty().map { it.jsonObject }
+                        .filterNot(::placed).map { it.getValue("name").jsonPrimitive.content }
+                    ActionResult.Done(Unplaced.look(file, read, unsaid.filter { wanted == null || it in wanted }, workspace.current))
+                } catch (e: Exception) {
+                    ActionResult.Failed(UNREADABLE, e.message ?: "the file cannot be read")
+                }
+            }
+        },
     )
 
     // A KMZ being imported: open, with its KMLs taken out, and the folder they and its pictures are unpacked in.
@@ -203,6 +244,7 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
 
     companion object {
         const val IMPORT = "layer.import"
+        const val LOOK = "layer.look"
 
         /** Failure codes: no project open, a file outside the GeoCrew folder (for the AI), and what is wrong with the file. */
         const val NO_PROJECT = "no_project"
@@ -211,6 +253,9 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
         const val UNREADABLE = "unreadable"
         const val NOT_VECTOR = "not_vector"
         const val NO_CRS = "no_crs"
+
+        /** The CRS given for a layer that does not say its own is none GDAL knows, or not one on the earth. */
+        const val UNKNOWN_CRS = "unknown_crs"
         const val ONLY_LINKS = "only_links"
 
         /** In the result: how many features have a place the map cannot show, as in a file that says the wrong CRS. */
@@ -219,12 +264,23 @@ class ImportActions(private val workspace: Workspace, private val geocrew: File,
         /** In the result: how many layers are on a datum PROJ takes onto the map only by estimate ([Datums.rough]), tens of metres off at worst. */
         const val ROUGH = "rough_datum"
 
+        /** Whether [layer], as file.probe gives it, says where on the earth it is; one that does not needs that said when it is imported. */
+        fun placed(layer: JsonObject): Boolean = (layer["geometry"] as? JsonPrimitive)?.contentOrNull == "None" || Unplaced.placed(layer)
+
         /** How GDAL is to open [file]: a zip from inside, as the Shapefile it holds. */
         fun gdalPath(file: File): String = if (isZip(file)) "/vsizip/${file.path}" else file.path
 
         internal fun isZip(file: File): Boolean = file.extension.equals("zip", ignoreCase = true)
 
         private val PARAMS = Json.parseToJsonElement(
+            """{"type": "object", "additionalProperties": false, "required": ["path"],
+                "properties": {"path": {"type": "string"}, "layers": {"type": "array", "items": {"type": "string"}},
+                    "srs": {"type": "string"},
+                    "places": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["srs"],
+                        "properties": {"srs": {"type": "string"}, "swapped": {"type": "boolean"}}}}}}""",
+        ).jsonObject
+
+        private val LOOK_PARAMS = Json.parseToJsonElement(
             """{"type": "object", "additionalProperties": false, "required": ["path"],
                 "properties": {"path": {"type": "string"}, "layers": {"type": "array", "items": {"type": "string"}}}}""",
         ).jsonObject
