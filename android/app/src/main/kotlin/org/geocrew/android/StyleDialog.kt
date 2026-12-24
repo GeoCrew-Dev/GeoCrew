@@ -66,6 +66,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.style.BreakMethod
 import org.geocrew.core.style.DEFAULT_RANGES
@@ -84,6 +86,7 @@ import org.geocrew.core.style.ValuesFound
 import org.geocrew.core.style.boundText
 import org.geocrew.core.style.boundsOf
 import org.geocrew.core.style.classesFor
+import org.geocrew.core.style.labelOf
 import org.geocrew.core.style.manualRanges
 import org.geocrew.core.style.nextRuleColor
 import org.geocrew.core.style.nextScale
@@ -100,7 +103,18 @@ import org.geocrew.core.style.valuesLeftOut
 fun ruleText(rule: StyleRule): String = rule.name ?: filterSummary(rule.where)
 
 /** How this style's labels are drawn on the map. */
-internal fun LayerStyle.labelLook() = LabelLook(labelSize, labelColor.toArgb(), labelZoom)
+internal fun LayerStyle.labelLook(collection: JsonObject?) = LabelLook(labelSize, labelColor.toArgb(), labelZoom, labelHalo?.toArgb(), labelOffset, worded(collection))
+
+// Whether the labels of a layer in this style are worded by its expression: not when the layer cannot use it, and its field labels them.
+private fun LayerStyle.worded(collection: JsonObject?): Boolean =
+    labelExpr != null && collection != null && (collection["label_broken"] as? JsonPrimitive)?.contentOrNull != "true"
+
+/** What gives a feature of [collection] drawn in [style] the text of its label; null when its layer has none. */
+internal fun labelWords(style: LayerStyle, collection: JsonObject?): ((JsonObject) -> String?)? {
+    if (style.worded(collection)) return ::labelOf
+    val field = labelField(style, collection) ?: return null
+    return { f -> ((f["properties"] as? JsonObject)?.get(field) as? JsonPrimitive)?.contentOrNull }
+}
 
 /** The field that labels a layer's features on the map, by its [style]: null for none. */
 fun labelField(style: LayerStyle, collection: JsonObject?): String? = labelField(style, fieldNames(collection))
@@ -295,6 +309,11 @@ fun StyleDialog(
                             shape = shape,
                             rules = rules.takeIf { mode == StyleMode.RULES },
                             zoom = from,
+                            line = style.line,
+                            stroke = style.stroke,
+                            labelExpr = style.labelExpr,
+                            labelHalo = style.labelHalo,
+                            labelOffset = style.labelOffset,
                         ),
                     )
                 },

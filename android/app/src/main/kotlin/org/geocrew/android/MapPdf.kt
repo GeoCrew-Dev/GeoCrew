@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -58,6 +59,7 @@ import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Shapes.Box
 import org.geocrew.core.project.Shapes.Xy
 import org.geocrew.core.style.LayerStyle
+import org.geocrew.core.style.PointShape
 import org.geocrew.core.style.StyleRange
 import org.geocrew.core.style.StyleRule
 import org.geocrew.core.style.boundText
@@ -118,11 +120,15 @@ internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box
     val name = (layer["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     val style = styleOf(layer, layerColor(madeIndex(layer)))
     val opacity = (layer["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
-    val label = labelField(style, collection)?.takeIf { style.labelZoom <= zoom }
+    val label = labelWords(style, collection)?.takeIf { style.labelZoom <= zoom }
     val ownColor = style.labelColor.toArgb()
-    val labelColor = if (MapLabels.haloFor(ownColor) == android.graphics.Color.WHITE) ownColor else MapDrawing.INK
+    // Letters and what is round them as the style says, or as they read best on paper.
+    val halo = style.labelHalo?.toArgb()?.takeIf { it ushr 24 != 0 }
+    val labelColor = if (halo != null || MapLabels.haloFor(ownColor) == android.graphics.Color.WHITE) ownColor else MapDrawing.INK
+    val labelHalo = if (style.labelHalo == null) MapDrawing.WHITE else halo
+    val offset = Xy(style.labelOffset.first * MapDrawing.MM_PER_DP, style.labelOffset.second * MapDrawing.MM_PER_DP)
     val attitude = if (style.attitude && (layer["geometry"] as? JsonPrimitive)?.contentOrNull == "POINT") attitudeFields(formFields(collection)) else null
-    val outline = style.shape.outline.map { (x, y) -> Xy(x.toDouble(), y.toDouble()) }
+    val outlines = PointShape.entries.associateWith { s -> s.outline.map { (x, y) -> Xy(x.toDouble(), y.toDouble()) } }
     val seen = HashMap<Any?, PrintLook>()
     val features = (collection["features"] as? JsonArray).orEmpty().mapNotNull { f ->
         look()
@@ -130,17 +136,20 @@ internal fun printedLayer(layer: JsonObject, collection: JsonObject, ground: Box
         if (Shapes.box(geometry)?.meets(ground) != true) return@mapNotNull null
         val properties = f["properties"] as? JsonObject
         val by = ruleOf(f)
+        val own = style.drawnFor(properties, by)
         val drawn = PrintLook(
-            Shapes.kind(geometry) ?: Shapes.AREA, MapDrawing.faded(style.colorFor(properties, by).toArgb(), opacity),
-            style.sizeFor(properties, by) * MapDrawing.MM_PER_DP, style.widthFor(properties, by) * MapDrawing.MM_PER_DP, style.fill.toDouble(), outline,
+            Shapes.kind(geometry) ?: Shapes.AREA, MapDrawing.faded(own.color.toArgb(), opacity),
+            own.size * MapDrawing.MM_PER_DP, own.width * MapDrawing.MM_PER_DP, style.fill.toDouble(), outlines.getValue(own.shape),
+            own.stroke?.let { MapDrawing.faded(it.toArgb(), opacity) }, own.line.pattern.map { it * own.width * MapDrawing.MM_PER_DP },
         )
         seen.putIfAbsent(classOf(style, properties, by), drawn)
         val mark = attitude?.let { MapLabels.attitudeOf(properties, it.dipDirection.name, it.dip.name) }
         PrintFeature(
             geometry, drawn,
-            label = label?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull }?.let(MapLabels::shown),
+            label = label?.invoke(f)?.let(MapLabels::shown),
             labelSize = style.labelSize * MapDrawing.MM_PER_DP, labelColor = labelColor,
             attitude = mark, reach = if (mark == null) 0.0 else MapLabels.attitudeReach(mark.first) * MapDrawing.MM_PER_DP,
+            labelHalo = labelHalo, labelOffset = offset,
         )
     }
     // In the style's order, only what shows; the layer's own colour last where it has classes, for all the rest.
@@ -184,8 +193,16 @@ private class CanvasPaper(private val canvas: Canvas, private val unit: Double) 
         canvas.drawPath(path, fill.apply { this.color = color })
     }
 
-    override fun line(points: List<Xy>, width: Double, color: Int) {
-        canvas.drawPath(Path().also { trace(it, points) }, stroke.apply { this.color = color; strokeWidth = px(width) })
+    override fun line(points: List<Xy>, width: Double, color: Int, dashes: List<Double>) {
+        canvas.drawPath(
+            Path().also { trace(it, points) },
+            stroke.apply {
+                this.color = color
+                strokeWidth = px(width)
+                strokeCap = if (dashes.isEmpty()) Paint.Cap.ROUND else Paint.Cap.BUTT
+                pathEffect = if (dashes.isEmpty()) null else DashPathEffect(FloatArray(dashes.size) { px(dashes[it]) }, 0f)
+            },
+        )
     }
 
     private fun typed(size: Double, bold: Boolean) = type.apply {

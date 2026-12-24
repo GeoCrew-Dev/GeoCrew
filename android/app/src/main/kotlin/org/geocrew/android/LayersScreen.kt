@@ -529,7 +529,7 @@ fun LayersScreen(
                     ).joinToString(" · "),
                     visible = layer.visible,
                     onToggle = { display(Workspace.LAYER_DISPLAY, buildJsonObject { put("layer", layer.name); put("visible", !layer.visible) }) },
-                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.shape) },
+                    swatch = { LegendSwatch(layer.geometry, legendColors(layer), layer.shown, layer.style.drawnFor(null)) },
                     onClick = { open[layer.name] = !expanded },
                     modifier = Modifier.alpha(if (groupShown) 1f else 0.6f),
                     indent = indent,
@@ -586,13 +586,13 @@ fun LayersScreen(
                 )
                 AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column(Modifier.padding(start = ROW_TEXT + indent, end = 16.dp, bottom = 8.dp)) {
-                        // The legend of a style by values, ranges or rules: each colour and what it stands for, then the rest.
+                        // The legend of a style by values, ranges or rules: each symbol and what it stands for, then the rest.
                         if (layer.style.mode != StyleMode.SINGLE) {
-                            val legend = layer.style.rules?.map { ruleText(it) to it.color }
-                                ?: layer.style.ranges?.map { rangeText(it) to it.color } ?: layer.style.classes.map { it.value to it.color }
-                            for ((text, shown) in legend + (stringResource(R.string.style_other) to layer.style.color)) {
+                            val names = layer.style.rules?.map { ruleText(it) } ?: layer.style.ranges?.map { rangeText(it) } ?: layer.style.classes.map { it.value }
+                            val looks = layer.style.looks()
+                            for ((text, look) in (names + stringResource(R.string.style_other)).zip(looks.drop(1) + looks.first())) {
                                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ColorDot(shown.ui, 16.dp)
+                                    LegendSwatch(layer.geometry, listOf(look.color.ui), visible = true, look)
                                     Spacer(Modifier.width(12.dp))
                                     Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }

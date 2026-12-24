@@ -109,7 +109,7 @@ internal fun MapSetup(
             val reach = 24 * density
             val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
             val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
-                ?: map.queryRenderedFeatures(near, FEATURE_LINE).firstOrNull()
+                ?: map.queryRenderedFeatures(near, FEATURE_LINE, FEATURE_DASHES).firstOrNull()
                 ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()
             // Ids name the layer and the feature: points of every layer share the source.
             val id = hit?.id() ?: return@addOnMapClickListener false

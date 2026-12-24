@@ -41,7 +41,7 @@ class RuleStyleTest {
         assertEquals(listOf(9f, 6f, 6f), listOf(0, 1, null).map { style.sizeFor(none, it) })
         assertEquals(listOf(4.5f, 3f, 3f), listOf(0, 1, null).map { style.widthFor(none, it) })
         // Every look a point can have, for the pictures of other shapes to be there.
-        assertEquals(setOf(grey.toArgb() to 6f, red.toArgb() to 9f, blue.toArgb() to 6f), style.pointLooks())
+        assertEquals(listOf(grey to 6f, red to 9f, blue to 6f), style.looks().map { it.color to it.size })
     }
 
     @Test

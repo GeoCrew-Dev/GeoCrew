@@ -3,6 +3,7 @@ package org.geocrew.core.style
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -14,8 +15,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.geocrew.core.project.Filters
 
-/** One value of a categorized style's field and the colour it is drawn in. */
-data class StyleClass(val value: String, val color: StyleColor, val scale: Float? = null)
+/** One value of a categorized style's field, the colour it is drawn in, and what else it does not share with its layer. */
+data class StyleClass(val value: String, val color: StyleColor, val scale: Float? = null, val look: Look = Look.PLAIN)
 
 /** The sizes a class can take, as times the layer's own size or width: null for the layer's. */
 val CLASS_SCALES: List<Float?> = listOf(null, 0.6f, 1.5f, 2f)
@@ -23,15 +24,15 @@ val CLASS_SCALES: List<Float?> = listOf(null, 0.6f, 1.5f, 2f)
 /** The class size after [scale] in [CLASS_SCALES], round to the first; one not listed goes back to the first too. */
 fun nextScale(scale: Float?): Float? = CLASS_SCALES[(CLASS_SCALES.indexOf(scale) + 1) % CLASS_SCALES.size]
 
-/** One range of a graduated style's field, from [from] up to [to] (the last range takes [to] too), and its colour. */
-data class StyleRange(val from: Double, val to: Double, val color: StyleColor)
+/** One range of a graduated style's field, from [from] up to [to] (the last range takes [to] too), its colour and its own [look]. */
+data class StyleRange(val from: Double, val to: Double, val color: StyleColor, val look: Look = Look.PLAIN)
 
 /**
  * One rule of a style by rules: features that meet [where] (an SQLite
  * expression, as a filter is) are drawn in [color], [scale] times the layer's
- * size or width; [name] is what the legend calls it, null for the condition itself.
+ * size or width, or by their own [look]; [name] is what the legend calls it, null for the condition itself.
  */
-data class StyleRule(val where: String, val color: StyleColor, val scale: Float? = null, val name: String? = null)
+data class StyleRule(val where: String, val color: StyleColor, val scale: Float? = null, val name: String? = null, val look: Look = Look.PLAIN)
 
 /** Whether a rule by [where] cannot be used on a layer with [fields]: a field it names has gone. */
 fun ruleBroken(where: String, fields: List<String>): Boolean =
@@ -42,6 +43,12 @@ fun ruleOf(feature: JsonObject?): Int? = (feature?.get(RULE) as? JsonPrimitive)?
 
 /** The member of a feature [ruleOf] reads. */
 const val RULE = "rule"
+
+/** What a label by an expression ([LayerStyle.labelExpr]) says of [feature], as layer.features gives it; null for nothing. */
+fun labelOf(feature: JsonObject?): String? = (feature?.get(LABEL_TEXT) as? JsonPrimitive)?.contentOrNull
+
+/** The member of a feature [labelOf] reads. */
+const val LABEL_TEXT = "label"
 
 /** How a style colours its features: in one colour, by the values of a field, by ranges of a number field, or by rules. */
 enum class StyleMode { SINGLE, CATEGORIZED, GRADUATED, RULES }
@@ -82,6 +89,16 @@ data class LayerStyle(
     val rules: List<StyleRule>? = null,
     /** The map zoom from which the layer is drawn at all: 0 for always. */
     val zoom: Int = 0,
+    /** How its lines and its areas' edges run. */
+    val line: LineKind = LineKind.SOLID,
+    /** The colour round its points and areas; null for the usual one, white round a point and its own round an area. */
+    val stroke: StyleColor? = null,
+    /** An expression whose value labels each feature, in place of the field [label] names; the project works it out ([labelOf]). */
+    val labelExpr: String? = null,
+    /** The colour round its labels' letters; null for black round a light one and white round a dark one. */
+    val labelHalo: StyleColor? = null,
+    /** How far its labels are moved from their place, in dp to the right and down. */
+    val labelOffset: Pair<Float, Float> = NO_OFFSET,
 ) {
     /** How it colours its features. */
     val mode: StyleMode
@@ -93,51 +110,44 @@ data class LayerStyle(
             else -> StyleMode.CATEGORIZED
         }
 
-    private val byValue: Map<String, String> by lazy { classes.associate { it.value to mapColor(it.color) } }
-    private val byRange: List<String> by lazy { ranges.orEmpty().map { mapColor(it.color) } }
-    private val byRule: List<String> by lazy { rules.orEmpty().map { mapColor(it.color) } }
-    private val scales: Map<String, Float> by lazy { classes.mapNotNull { c -> c.scale?.let { c.value to it } }.toMap() }
+    private val byValue: Map<String, StyleClass> by lazy { classes.associateBy { it.value } }
 
-    // How many times its layer's size or width a feature with [properties], by rule [rule], is drawn: a class or a rule says.
-    private fun scaleFor(properties: JsonObject?, rule: Int?): Float {
-        if (rules != null) return rule?.let(rules::getOrNull)?.scale ?: 1f
-        if (ranges != null || scales.isEmpty()) return 1f
-        val field = field ?: return 1f
-        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return 1f
-        return scales[value] ?: 1f
+    // The colour, the size times the layer's, and the look of its own that a feature with [properties], by rule [rule], is drawn in; null for the layer's.
+    private fun partFor(properties: JsonObject?, rule: Int?): Triple<StyleColor, Float?, Look>? {
+        if (rules != null) return rule?.let(rules::getOrNull)?.let { Triple(it.color, it.scale, it.look) }
+        val field = field ?: return null
+        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return null
+        val ranges = ranges ?: return byValue[value]?.let { Triple(it.color, it.scale, it.look) }
+        return rangeOf(ranges, value.toDoubleOrNull() ?: return null)?.let { ranges[it] }?.let { Triple(it.color, null, it.look) }
     }
+
+    private fun drawn(part: Triple<StyleColor, Float?, Look>?): Drawn {
+        val (own, scale, look) = part ?: return Drawn(color, size, width, shape, line, stroke)
+        val times = scale ?: 1f
+        return Drawn(own, look.size ?: (size * times), look.width ?: (width * times), look.shape ?: shape, look.line ?: line, look.stroke ?: stroke)
+    }
+
+    /** What a feature with [properties], by rule [rule] ([ruleOf]), is drawn in: its class, range or rule says where it has something of its own, its layer the rest. */
+    fun drawnFor(properties: JsonObject?, rule: Int? = null): Drawn = drawn(partFor(properties, rule))
 
     /** A point's size for a feature with [properties], by rule [rule] ([ruleOf]): its class's or rule's own where it has one. */
-    fun sizeFor(properties: JsonObject?, rule: Int? = null): Float = size * scaleFor(properties, rule)
+    fun sizeFor(properties: JsonObject?, rule: Int? = null): Float = drawnFor(properties, rule).size
 
     /** A line's width for a feature with [properties], by rule [rule] ([ruleOf]): its class's or rule's own where it has one. */
-    fun widthFor(properties: JsonObject?, rule: Int? = null): Float = width * scaleFor(properties, rule)
+    fun widthFor(properties: JsonObject?, rule: Int? = null): Float = drawnFor(properties, rule).width
 
     /** The colour a feature with [properties], by rule [rule] ([ruleOf]), is drawn in, as MapLibre takes it (see [mapColor]). */
-    fun mapColorFor(properties: JsonObject?, rule: Int? = null): String {
-        val other = mapColor(color)
-        if (rules != null) return rule?.let(byRule::getOrNull) ?: other
-        val field = field ?: return other
-        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return other
-        val ranges = ranges ?: return byValue[value] ?: other
-        return rangeOf(ranges, value.toDoubleOrNull() ?: return other)?.let { byRange[it] } ?: other
-    }
+    fun mapColorFor(properties: JsonObject?, rule: Int? = null): String = mapColor(colorFor(properties, rule))
 
     /** The colour a feature with [properties], by rule [rule] ([ruleOf]), is drawn in. */
-    fun colorFor(properties: JsonObject?, rule: Int? = null): StyleColor {
-        if (rules != null) return rule?.let(rules::getOrNull)?.color ?: color
-        val field = field ?: return color
-        val value = (properties?.get(field) as? JsonPrimitive)?.contentOrNull ?: return color
-        val ranges = ranges ?: return classes.firstOrNull { it.value == value }?.color ?: color
-        return rangeOf(ranges, value.toDoubleOrNull() ?: return color)?.let { ranges[it].color } ?: color
-    }
+    fun colorFor(properties: JsonObject?, rule: Int? = null): StyleColor = drawnFor(properties, rule).color
 
-    /** Every colour (ARGB) and size a point may be drawn in: the layer's own, and those of its classes, ranges or rules. */
-    fun pointLooks(): Set<Pair<Int, Float>> {
-        val own = color.toArgb() to size
-        if (rules != null) return setOf(own) + rules.map { it.color.toArgb() to size * (it.scale ?: 1f) }
-        if (field == null) return setOf(own)
-        return setOf(own) + (ranges?.map { it.color.toArgb() to size } ?: classes.map { it.color.toArgb() to size * (it.scale ?: 1f) })
+    /** Everything a feature may be drawn in: the layer's own first, then what its classes, ranges or rules make of it, in their order. */
+    fun looks(): List<Drawn> = listOf(drawn(null)) + when (mode) {
+        StyleMode.SINGLE -> emptyList()
+        StyleMode.CATEGORIZED -> classes.map { drawn(Triple(it.color, it.scale, it.look)) }
+        StyleMode.GRADUATED -> ranges.orEmpty().map { drawn(Triple(it.color, null, it.look)) }
+        StyleMode.RULES -> rules.orEmpty().map { drawn(Triple(it.color, it.scale, it.look)) }
     }
 
     /** As layer.style takes it. */
@@ -151,7 +161,7 @@ data class LayerStyle(
             val ranges = ranges
             if (ranges != null) {
                 putJsonArray("ranges") {
-                    for (r in ranges) addJsonObject { put("from", r.from); put("to", r.to); put("color", colorHex(r.color)) }
+                    for (r in ranges) addJsonObject { put("from", r.from); put("to", r.to); put("color", colorHex(r.color)); r.look.put(this) }
                 }
                 method?.let { put("method", it.name.lowercase()) }
             } else {
@@ -161,6 +171,7 @@ data class LayerStyle(
                             put("value", c.value)
                             put("color", colorHex(c.color))
                             c.scale?.let { put("scale", it.toDouble()) }
+                            c.look.put(this)
                         }
                     }
                 }
@@ -175,6 +186,7 @@ data class LayerStyle(
                         put("color", colorHex(r.color))
                         r.scale?.let { put("scale", it.toDouble()) }
                         r.name?.let { put("name", it) }
+                        r.look.put(this)
                     }
                 }
             }
@@ -186,6 +198,11 @@ data class LayerStyle(
         if (labelZoom != 0) put("label_zoom", labelZoom)
         if (zoom != 0) put("zoom", zoom)
         if (shape != PointShape.CIRCLE) put("shape", shape.key)
+        if (line != LineKind.SOLID) put("line", line.key)
+        stroke?.let { put("stroke", colorHex(it)) }
+        labelExpr?.let { put("label_expr", it) }
+        labelHalo?.let { put("label_halo", colorHex(it)) }
+        if (labelOffset != NO_OFFSET) putJsonArray("label_offset") { add(labelOffset.first.toDouble()); add(labelOffset.second.toDouble()) }
     }
 
     companion object {
@@ -194,6 +211,10 @@ data class LayerStyle(
         const val DEFAULT_SIZE = 6f
         const val DEFAULT_WIDTH = 3f
         const val DEFAULT_FILL = 0.25f
+
+        /** Labels where they are put, and how far they can be moved, in dp each way. */
+        val NO_OFFSET = 0f to 0f
+        const val MOST_OFFSET = 60f
     }
 }
 
@@ -209,22 +230,24 @@ fun styleOf(layer: JsonObject, fallback: StyleColor): LayerStyle {
         val shown = (o["color"] as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: return@mapNotNull null
         // A size the style left out, or one past what the action takes, is the layer's own.
         val scale = (o["scale"] as? JsonPrimitive)?.floatOrNull?.takeIf { it in 0.25f..4f }
-        StyleClass(value, shown, scale)
+        StyleClass(value, shown, scale, Look.of(o))
     }
     val ranges = (style?.get("ranges") as? JsonArray)?.mapNotNull { r ->
         val o = r as? JsonObject ?: return@mapNotNull null
         val from = (o["from"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val to = (o["to"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
         val shown = (o["color"] as? JsonPrimitive)?.contentOrNull?.let(::colorOf) ?: return@mapNotNull null
-        StyleRange(from, to, shown)
+        StyleRange(from, to, shown, Look.of(o))
     }
     // One that cannot be read keeps its place, for a feature's rule is a place in the list: it is drawn as the rest.
     val rules = (style?.get("rules") as? JsonArray)?.map { r ->
         val o = r as? JsonObject
         fun text(key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
         val scale = (o?.get("scale") as? JsonPrimitive)?.floatOrNull?.takeIf { it in 0.25f..4f }
-        StyleRule(text("where").orEmpty(), text("color")?.let(::colorOf) ?: color ?: fallback, scale, text("name")?.takeIf { it.isNotBlank() })
+        StyleRule(text("where").orEmpty(), text("color")?.let(::colorOf) ?: color ?: fallback, scale, text("name")?.takeIf { it.isNotBlank() }, Look.of(o))
     }?.takeIf { it.isNotEmpty() && field == null }
+    val offset = (style?.get("label_offset") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.floatOrNull?.coerceIn(-LayerStyle.MOST_OFFSET, LayerStyle.MOST_OFFSET) }
+        ?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
     return LayerStyle(
         color ?: fallback,
         number("size") ?: LayerStyle.DEFAULT_SIZE,
@@ -242,5 +265,10 @@ fun styleOf(layer: JsonObject, fallback: StyleColor): LayerStyle {
         PointShape.of((style?.get("shape") as? JsonPrimitive)?.contentOrNull),
         rules,
         number("zoom")?.toInt()?.coerceIn(0, 22) ?: 0,
+        LineKind.of((style?.get("line") as? JsonPrimitive)?.contentOrNull) ?: LineKind.SOLID,
+        (style?.get("stroke") as? JsonPrimitive)?.contentOrNull?.let(::colorOf),
+        (style?.get("label_expr") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
+        (style?.get("label_halo") as? JsonPrimitive)?.contentOrNull?.let(::colorOf),
+        offset ?: LayerStyle.NO_OFFSET,
     )
 }

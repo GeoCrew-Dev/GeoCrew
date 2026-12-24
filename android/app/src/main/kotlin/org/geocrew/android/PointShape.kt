@@ -18,6 +18,7 @@ import kotlin.math.ceil
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.geocrew.core.style.Drawn
 import org.geocrew.core.style.LayerStyle
 import org.geocrew.core.style.PointShape
 
@@ -35,10 +36,10 @@ val PointShape.label: Int
 /** The white rim round a point, in dp. */
 internal const val POINT_RIM = 2f
 
-/** Draws a point of [shape] at [center]: [radius] big, filled with [brush], in a white rim [rim] wide; all in pixels. */
-fun DrawScope.drawPoint(shape: PointShape, center: Offset, radius: Float, rim: Float, brush: Brush) {
+/** Draws a point of [shape] at [center]: [radius] big, filled with [brush], in a rim [rim] wide of colour [round]; all in pixels. */
+fun DrawScope.drawPoint(shape: PointShape, center: Offset, radius: Float, rim: Float, brush: Brush, round: Color = Color.White) {
     if (shape == PointShape.CIRCLE) {
-        drawCircle(Color.White, radius = radius + rim, center = center)
+        drawCircle(round, radius = radius + rim, center = center)
         drawCircle(brush, radius = radius, center = center)
         return
     }
@@ -46,8 +47,8 @@ fun DrawScope.drawPoint(shape: PointShape, center: Offset, radius: Float, rim: F
         shape.outline.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(center.x + x * radius, center.y + y * radius) else lineTo(center.x + x * radius, center.y + y * radius) }
         close()
     }
-    drawPath(path, Color.White)
-    drawPath(path, Color.White, style = Stroke(2 * rim, join = StrokeJoin.Round))
+    if (round.alpha == 1f) drawPath(path, round)
+    drawPath(path, round, style = Stroke(2 * rim, join = StrokeJoin.Round))
     drawPath(path, brush)
 }
 
@@ -58,23 +59,24 @@ internal object PointPictures {
 
     /**
      * Whether the points of [layers] are drawn as pictures: when a layer that
-     * shows has another shape than a circle. Then those of all are, so that
+     * shows has another shape than a circle, for all its points or some. Then those of all are, so that
      * the points of a layer lie over those of the layers below it, whichever
      * shapes they have.
      */
     fun wanted(layers: List<JsonObject>): Boolean = layers.any { l ->
-        (l["visible"] as? JsonPrimitive)?.contentOrNull != "false" && styleOf(l, Color.Black).shape != PointShape.CIRCLE
+        (l["visible"] as? JsonPrimitive)?.contentOrNull != "false" && styleOf(l, Color.Black).looks().any { it.shape != PointShape.CIRCLE }
     }
 
-    /** The picture of a point of [shape], [size] dp big, in [color] (ARGB). */
-    fun name(shape: PointShape, size: Float, color: Int): String = "point:${shape.key}:$size:${Integer.toHexString(color)}"
+    /** The picture of a point drawn as [look]. */
+    fun name(look: Drawn): String = "point:${look.shape.key}:${look.size}:${Integer.toHexString(look.color.toArgb())}" + (look.stroke?.let { ":" + Integer.toHexString(it.toArgb()) } ?: "")
 
     /** Puts the picture of every look a layer drawn in [style] can give a point in [pictures]. */
     fun add(style: LayerStyle, pictures: Pictures, density: Float) {
-        for ((color, size) in style.pointLooks()) pictures.add(name(style.shape, size, color)) { draw(style.shape, size, color, density) }
+        for (look in style.looks()) pictures.add(name(look)) { draw(look, density) }
     }
 
-    private fun draw(shape: PointShape, size: Float, color: Int, density: Float): Bitmap {
+    private fun draw(look: Drawn, density: Float): Bitmap {
+        val (shape, size) = look.shape to look.size
         val reach = (shape.outline.flatMap { listOf(it.first, it.second) }.maxOfOrNull { kotlin.math.abs(it) } ?: 1f) * size + POINT_RIM + 1
         val side = 2 * ceil(reach * density).toInt()
         val bitmap = createBitmap(side, side)
@@ -87,14 +89,14 @@ internal object PointPictures {
             close()
         }
         canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = android.graphics.Color.WHITE
+            color = look.stroke?.toArgb() ?: android.graphics.Color.WHITE
             style = Paint.Style.STROKE
             strokeWidth = 2 * POINT_RIM * density
             strokeJoin = Paint.Join.ROUND
         })
         // The colour itself, not over the rim's inner half: a see-through one shows the map, as MapLibre's circles do.
         canvas.drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
+            color = look.color.toArgb()
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
         })
         return bitmap

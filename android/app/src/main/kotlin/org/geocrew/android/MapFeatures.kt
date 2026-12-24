@@ -18,8 +18,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.edit.toGeoJson
+import org.geocrew.core.style.LABEL_TEXT
 import org.geocrew.core.style.LayerStyle
 import org.geocrew.core.style.RULE
+import org.geocrew.core.style.mapColor
 import org.geocrew.core.style.ruleOf
 
 // What the map draws of the project's [layers] (as the layer list gives them), from [collections] (each layer as
@@ -66,7 +68,7 @@ internal fun mapFeatures(layers: List<JsonObject>, collections: Map<String, Json
         val field = labelField(look, collection)
         // Under its name, who last edited it, while that shows.
         val who = editors[l.name()].orEmpty()
-        val labelled = if (point && (field != null || who.isNotEmpty())) MapLabels.label(own, field, look.labelLook()) { fidOf(it)?.let(who::get) } else own
+        val labelled = if (point && (field != null || look.labelExpr != null || who.isNotEmpty())) MapLabels.label(own, field, look.labelLook(collection)) { fidOf(it)?.let(who::get) } else own
         // A point with an attitude symbol has no dot under it, and its name clear of it.
         val attitude = if (point && look.attitude) attitudeFields(formFields(collection)) else null
         labelled.asSequence().map { it.jsonObject }.map { f ->
@@ -84,10 +86,10 @@ internal fun shapeLabels(layers: List<JsonObject>, collections: Map<String, Json
     val look = styleOf(l, layerColor(madeIndex(l)))
     val field = labelField(look, collection)
     val who = editors[l.name()].orEmpty()
-    if (field == null && who.isEmpty()) return@flatMap emptySequence()
+    if (field == null && look.labelExpr == null && who.isEmpty()) return@flatMap emptySequence()
     val opacity = (l["opacity"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull() ?: 1.0
     val features = collection["features"] as? JsonArray ?: return@flatMap emptySequence()
-    MapLabels.shapes(features, field, look.labelLook(), second = { f -> fidOf(f)?.let(who::get) }) { label ->
+    MapLabels.shapes(features, field, look.labelLook(collection), second = { f -> fidOf(f)?.let(who::get) }) { label ->
         JsonObject(label + ("properties" to JsonObject((label["properties"] as JsonObject) + (OPACITY to JsonPrimitive(opacity)))))
     }
 }
@@ -120,9 +122,10 @@ internal fun mapPictures(layers: List<JsonObject>, collections: Map<String, Json
         val features = collection["features"] as? JsonArray ?: continue
         val look = styleOf(l, layerColor(madeIndex(l)))
         if (drawn) PointPictures.add(look, pictures, density)
+        LinePictures.add(l, look, pictures, density)
         val field = labelField(look, collection)
         val who = editors[l.name()].orEmpty()
-        if (field != null || who.isNotEmpty()) MapLabels.pictures(features, field, pictures, density, look.labelLook()) { fidOf(it)?.let(who::get) }
+        if (field != null || look.labelExpr != null || who.isNotEmpty()) MapLabels.pictures(features, field, pictures, density, look.labelLook(collection)) { fidOf(it)?.let(who::get) }
         if (!look.attitude || (l["geometry"] as? JsonPrimitive)?.contentOrNull != "POINT") continue
         val fields = attitudeFields(formFields(collection)) ?: continue
         MapLabels.attitudePictures(features, fields.dipDirection.name, fields.dip.name, pictures, density) { look.colorFor(it["properties"] as? JsonObject, ruleOf(it)).toArgb() }
@@ -227,19 +230,25 @@ internal fun tagged(feature: JsonObject, layer: String, style: LayerStyle, opaci
     val properties = feature["properties"] as? JsonObject ?: JsonObject(emptyMap())
     val fid = (feature["id"] as? JsonPrimitive)?.contentOrNull
     val rule = ruleOf(feature)
-    val size = style.sizeFor(properties, rule)
-    val picture = if (drawn && reach == null && isPoint(feature)) PointPictures.name(style.shape, size, style.colorFor(properties, rule).toArgb()) else null
-    val shown = properties + (FEATURE_COLOR to JsonPrimitive(style.mapColorFor(properties, rule))) + (OPACITY to JsonPrimitive(opacity)) +
-        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties, rule))) + (FILL to JsonPrimitive(style.fill)) +
+    val look = style.drawnFor(properties, rule)
+    val size = look.size
+    val picture = if (drawn && reach == null && isPoint(feature)) PointPictures.name(look) else null
+    val shown = properties + (FEATURE_COLOR to JsonPrimitive(mapColor(look.color))) + (OPACITY to JsonPrimitive(opacity)) +
+        (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(look.width)) + (FILL to JsonPrimitive(style.fill)) +
         (DOT_OPACITY to JsonPrimitive(if (reach == null && picture == null) opacity else 0.0)) +
         // The name label starts just right of the point, however big the point is, or of its attitude symbol.
-        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive(if (reach == null) size * style.shape.right + 2 else reach + 3), JsonPrimitive(0)))) +
-        (if (picture == null) emptyMap() else mapOf(PointPictures.PROPERTY to JsonPrimitive(picture)))
-    return JsonObject(feature - RULE + ("id" to JsonPrimitive(mapId(layer, fid.orEmpty()))) + ("properties" to JsonObject(shown)))
+        (LABEL_OFFSET to JsonArray(listOf(JsonPrimitive((if (reach == null) (size * look.shape.right + 2).toDouble() else reach + 3) + style.labelOffset.first), JsonPrimitive(style.labelOffset.second)))) +
+        (if (picture == null) emptyMap() else mapOf(PointPictures.PROPERTY to JsonPrimitive(picture))) +
+        (if (isPoint(feature)) emptyMap() else LinePictures.name(look, isArea(feature))?.let { mapOf(LinePictures.PROPERTY to JsonPrimitive(it)) } ?: emptyMap()) +
+        (look.stroke?.let { mapOf(STROKE to JsonPrimitive(mapColor(it))) } ?: emptyMap())
+    return JsonObject(feature - RULE - LABEL_TEXT + ("id" to JsonPrimitive(mapId(layer, fid.orEmpty()))) + ("properties" to JsonObject(shown)))
 }
 
-private fun isPoint(feature: JsonObject): Boolean =
-    ((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull.let { it == "Point" || it == "MultiPoint" }
+private fun isPoint(feature: JsonObject): Boolean = typeOf(feature).let { it == "Point" || it == "MultiPoint" }
+
+private fun isArea(feature: JsonObject): Boolean = typeOf(feature).let { it == "Polygon" || it == "MultiPolygon" }
+
+private fun typeOf(feature: JsonObject): String? = ((feature["geometry"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull
 
 /**
  * What names layer [l] in its features' ids on the map: its id, not its place

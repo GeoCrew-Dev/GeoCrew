@@ -57,6 +57,23 @@ class MapPdfTest {
         assertEquals(null to R.string.pdf_outside, planPdf(corners, 14.0, { null }) { _, _ -> null })
     }
 
+    /** What a style says since each class can have a look of its own is on paper as on the phone. */
+    @Test
+    fun dashesOutlinesAndWordedLabelsAreOnPaperToo() {
+        val layer = """{"name": "断层", "geometry": "LINESTRING", "style": {"color": "#000000", "width": 2, "field": "类型", "stroke": "#1e88e5", "label_expr": "x", "label_halo": "#ffff00", "label_offset": [6.4, -3.2],
+            "classes": [{"value": "推测", "color": "#e53935", "width": 4, "line": "dash"}]}}"""
+        fun line(type: String, label: String) = """{"id": 1, "geometry": {"type": "LineString", "coordinates": [[500100, 3000100], [500200, 3000100]]}, "properties": {"类型": "$type"}$label}"""
+        val out = printed(layer, listOf(line("推测", """, "label": "F1 推测""""), line("实测", "")), fields = """{"name": "点名", "type": "string"}""")
+        val dashed = out.features[0]
+        assertEquals(listOf(4.0, 2.0).map { it * 4 * 25.4 / 160 }, dashed.look.dashes)
+        assertEquals(emptyList(), out.features[1].look.dashes)
+        assertEquals("F1 推测" to null, dashed.label to out.features[1].label)
+        assertEquals(0xffffff00.toInt(), dashed.labelHalo)
+        assertEquals(android.graphics.Color.WHITE, dashed.labelColor, "with a halo of its own, the letters are as chosen")
+        assertEquals(6.4 * 25.4 / 160, dashed.labelOffset.x, 1e-6)
+        assertEquals(0xff1e88e5.toInt(), dashed.look.stroke)
+    }
+
     @Test
     fun onlyWhatIsOnTheSheetIsKeptAndTheLegendListsWhatItShows() {
         val layer = """{"name": "岩石", "geometry": "POINT", "opacity": "0.5", "style": {"color": "#757575", "size": 6, "field": "岩性", "classes": [
