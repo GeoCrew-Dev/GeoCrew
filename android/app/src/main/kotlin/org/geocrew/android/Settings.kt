@@ -67,6 +67,25 @@ class AppSettings(context: Context) {
         prefs.edit { putString(THEME, mode.name) }
     }
 
+    /** Black on white, or white on black, with nothing see-through: for the sun on the screen, and for eyes that need it. */
+    var highContrast by mutableStateOf(prefs.getBoolean(HIGH_CONTRAST, false))
+        private set
+
+    fun changeHighContrast(on: Boolean) {
+        highContrast = on
+        prefs.edit { putBoolean(HIGH_CONTRAST, on) }
+    }
+
+    /** Bigger buttons, farther apart, for fingers in gloves ([gloved]). */
+    var gloves by mutableStateOf(prefs.getBoolean(GLOVES, false))
+        private set
+
+    fun changeGloves(on: Boolean) {
+        gloves = on
+        // Read again by the screen that is made anew at once.
+        prefs.edit(commit = true) { putBoolean(GLOVES, on) }
+    }
+
     fun setDynamic(on: Boolean) {
         dynamicColor = on
         prefs.edit { putBoolean(DYNAMIC, on) }
@@ -276,6 +295,8 @@ class AppSettings(context: Context) {
         const val PLACING_LAYER = "placing_layer:"
         const val UNSNAPPED = "unsnapped_layers:"
         const val DYNAMIC = "dynamic_color"
+        const val HIGH_CONTRAST = "high_contrast"
+        const val GLOVES = "gloves"
         const val OWN_FOLDER = "own_folder"
         const val LOCATION_ASKED = "location_asked"
         const val CAMERA_ASKED = "camera_asked"

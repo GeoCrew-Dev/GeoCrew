@@ -73,7 +73,7 @@ internal fun OwnButton(button: QuickButton, onClick: () -> Unit) {
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = TRANSLUCENT),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = translucency),
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = translucentEdge(),
             // Read out by its whole name, once.

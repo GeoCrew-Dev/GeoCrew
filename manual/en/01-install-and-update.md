@@ -135,6 +135,8 @@ On the home screen, tap **Settings**. At the top is the **Appearance** section:
 
 1. For **Theme**, choose **System**, **Light** or **Dark**. The default follows the system. If you cannot see well in strong sunlight in the field, set it to **Light**.
 2. **Dynamic colour** (colours made from your wallpaper) is on by default. Turn it off to use GeoCrew's own colours.
+3. **High contrast** (experimental): black words on white (white on black in the dark theme), black edges, and no see-through buttons or panels on the map. Turn it on when the sun washes the screen out. The colours of your wallpaper are not used then.
+4. **Gloves** (experimental): buttons, fields and the gaps between them are a fifth bigger; the letters stay as they were. Less fits on the screen, so you scroll a little more. The screen is drawn anew when you turn it on or off.
 
 In the **Language** section you can choose **System**, **中文** or **English**. Phones below Android 13 cannot set a language for GeoCrew alone; there it says **Follows the system on this version of Android**, and you change the phone's own language instead.
 

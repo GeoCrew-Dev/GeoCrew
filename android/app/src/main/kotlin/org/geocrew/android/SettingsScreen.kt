@@ -1,6 +1,7 @@
 package org.geocrew.android
 
 import android.text.format.Formatter
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +23,9 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FrontHand
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -148,6 +151,31 @@ fun SettingsScreen(graph: AppGraph, onBack: () -> Unit, onAbout: () -> Unit, onP
                     leadingContent = { Icon(Icons.Rounded.Palette, null) },
                     trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = settings::setDynamic) },
                     modifier = Modifier.clickable { settings.setDynamic(!settings.dynamicColor) },
+                )
+            }
+            item {
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_contrast)) },
+                    supportingContent = { Text(stringResource(R.string.settings_contrast_body)) },
+                    leadingContent = { Icon(Icons.Rounded.Contrast, null) },
+                    trailingContent = { Switch(checked = settings.highContrast, onCheckedChange = settings::changeHighContrast) },
+                    modifier = Modifier.clickable { settings.changeHighContrast(!settings.highContrast) },
+                )
+            }
+            item {
+                val activity = LocalActivity.current
+                fun wear(on: Boolean) {
+                    settings.changeGloves(on)
+                    activity?.recreate()
+                }
+                ListItem(
+                    colors = clear,
+                    headlineContent = { Text(stringResource(R.string.settings_gloves)) },
+                    supportingContent = { Text(stringResource(R.string.settings_gloves_body)) },
+                    leadingContent = { Icon(Icons.Rounded.FrontHand, null) },
+                    trailingContent = { Switch(checked = settings.gloves, onCheckedChange = ::wear) },
+                    modifier = Modifier.clickable { wear(!settings.gloves) },
                 )
             }
             if (graph.updates.checks) {

@@ -317,7 +317,7 @@ private fun NoKey(onSettings: () -> Unit) {
     // A colour with alpha matches no theme colour, so the text colour is given: it would be black on dark.
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = TRANSLUCENT),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = translucency),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = translucentEdge(),
         modifier = Modifier.widthIn(max = 560.dp),

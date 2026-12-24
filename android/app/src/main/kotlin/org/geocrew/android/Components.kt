@@ -52,7 +52,7 @@ fun SectionHeader(text: String) {
 
 /** The edge of something translucent over the map, in place of a shadow, which would show through it, eight-cornered as the system draws one. */
 @Composable
-internal fun translucentEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = TRANSLUCENT))
+internal fun translucentEdge(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = translucency))
 
 /**
  * A round icon button with a ripple, floating over the map: translucent by
@@ -81,7 +81,7 @@ fun RoundButton(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (solid) container else container.copy(alpha = TRANSLUCENT),
+            color = if (solid) container else container.copy(alpha = translucency),
             contentColor = content,
             shadowElevation = if (solid) 3.dp else 0.dp,
             border = if (solid) null else translucentEdge(),

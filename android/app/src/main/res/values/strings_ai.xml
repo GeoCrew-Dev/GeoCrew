@@ -243,4 +243,8 @@
     <string name="spoken_metres">Within %1$d metres</string>
     <string name="spoken_undo">Take %1$s away</string>
     <string name="spoken_silent">This phone has no English voice, so nothing is read out. You can add one in the system settings.</string>
+    <string name="settings_contrast">High contrast</string>
+    <string name="settings_contrast_body">Black and white, and no see-through buttons on the map, for bright sun</string>
+    <string name="settings_gloves">Gloves</string>
+    <string name="settings_gloves_body">Bigger buttons, farther apart, for fingers in gloves</string>
 </resources>
