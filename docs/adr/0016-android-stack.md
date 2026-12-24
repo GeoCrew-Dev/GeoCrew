@@ -55,6 +55,8 @@
 
 2026-12-23 再补充：`core:files` 还放读 zip 的 `ZipReader` 和认国标编码的 `Gbk`，文件管理器和 `storage`（导入 KMZ、压缩包里的 Shapefile）都用它们，所以 `storage` 也依赖这个模块。不用系统的 `ZipFile`，是因为安卓 14 起它查重名时把文件名一律当 UTF-8 读，国标编码的不同名字会变成同一个，整个 zip 就被拒绝。
 
+2026-12-24 补充（duet 第五路）：新加纯 Kotlin 模块 `core:geology`，放赤平投影、玫瑰花图、统计图这些图件的算法和画法，见 [ADR 0027](0027-figures.md)。
+
 ## 相关
 
 - [ADR 0002](0002-android-baseline.md)
