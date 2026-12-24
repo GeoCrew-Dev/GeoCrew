@@ -5,7 +5,8 @@ import { BASE } from './roles.js'
 const KNOWN = {
   remove_member: 'logRemoved', leave: 'logLeft', transfer_leader: 'logLeader', revoke_device: 'logDeviceOut', transfer_code: 'logCode', transfer_code_used: 'logCodeUsed',
   web_login: 'logWeb', ai_settings: 'logAi', ai_quota: 'logAiQuota', ai_logging: 'logAiLogging', create_role: 'logRoleMade', update_role: 'logRoleChanged', delete_role: 'logRoleGone',
-  create_ogc_token: 'logOgcMade', revoke_ogc_token: 'logOgcGone', set_roles: 'logRolesGiven', set_override: 'logOverride',
+  create_ogc_token: 'logOgcMade', revoke_ogc_token: 'logOgcGone',
+  set_roles: 'logRolesGiven', set_override: 'logOverride', ai_link: 'logAiLink', ai_link_delete: 'logAiLinkGone', ai_task: 'logAiTask',
 }
 
 // What one entry says; [names] are members by id, [roles] and [layers] lists of { id, name }, [entries] the others that
@@ -24,7 +25,9 @@ export function said(e, { names, roles, layers, entries = [] }) {
     role: role(e.action === 'set_override' ? d.role : e.target),
     layer: layers.find((l) => l.id === e.target)?.name || t('goneLayer'),
     roles: d.roles?.length ? d.roles.map(role).join(t('comma')) : t('noRoles'),
+    link: d.link ?? d.name ?? '',
     action: e.action,
   }
+  if (e.action === 'ai_write') return t(d.on ? 'logAiWriteOn' : 'logAiWriteOff', args)
   return t(KNOWN[e.action] ?? 'logOther', args)
 }

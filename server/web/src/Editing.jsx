@@ -6,10 +6,11 @@ import { projection } from './crs.js'
 import { complete, crosses, geometryOf, without } from './shape.js'
 
 // Changing a row, or making one. [editing] is what is being done: { mode: 'shape' | 'fields', layer, row: the row as it was when this
-// was begun, null for a new one, id: the row's, shape, past: the shapes before, corner, many }. [onSave] sends { set } and
-// closes this once it is done.
-export function Editing({ editing, onEditing, onSave, onClose }) {
-  const { mode, layer, row, shape, past, corner, many } = editing
+// was begun, null for a new one, id: the row's, shape, past: the shapes before, step, corner, few, many }
+// (shaping.js). [onSave] sends { set } and
+// closes this once it is done. [barred]: this member may not change the layer any more; what was written stays to be copied.
+export function Editing({ editing, barred, onEditing, onSave, onClose }) {
+  const { mode, layer, row, shape, past, corner, few, many } = editing
   const [texts, setTexts] = useState(() => Object.fromEntries(layer.fields.map((f) => [f.id, textOf(f, row?.fields[f.id])])))
   const [wrong, setWrong] = useState({})
   const [error, setError] = useState('')
@@ -46,7 +47,8 @@ export function Editing({ editing, onEditing, onSave, onClose }) {
     if (row && !Object.keys(set).length) return onClose()
     save({ set: row || !shape ? set : { ...set, geom: geometryOf(shape, projection(layer.crs)) } })
   }
-  const back = () => onEditing({ ...editing, shape: past.at(-1), past: past.slice(0, -1), corner: null })
+  const back = () => onEditing({ ...editing, shape: past.at(-1), past: past.slice(0, -1), step: null, corner: null, few: false })
+  const at = corner && shape?.paths[corner.path]?.corners[corner.k]?.at
   const smaller = corner && without(shape, corner.path, corner.k)
   const leave = () => (dirty && !sure ? setSure(true) : onClose())
 
@@ -59,11 +61,15 @@ export function Editing({ editing, onEditing, onSave, onClose }) {
       {mode === 'shape' ? (
         <>
           <p class="small muted">{t(point ? 'pointHint' : row ? 'shapeHint' : /Line/.test(layer.geometry) ? 'pickLine' : 'pickArea')}</p>
+          {row && !many && <p class="small muted by-keys">{t(point ? 'pointKeys' : 'shapeKeys')}</p>}
           {many && <p class="small warn">{t('zoomForCorners')}</p>}
+          {/* Where the chosen corner is now: what a screen reader hears when it is moved. */}
+          <p class="small corner-at" aria-live="polite">{at && t(point ? 'pointAt' : 'cornerAt', { n: corner.k + 1, lon: at[0].toFixed(6), lat: at[1].toFixed(6) })}</p>
+          {few && <p class="small warn" role="alert">{t(shape.paths[corner?.path]?.kind === 'ring' ? 'cornersOfArea' : 'cornersOfLine')}</p>}
           <div class="actions">
-            <button disabled={busy || !complete(shape) || (!!row && !past.length)} onClick={drawn}>{t(row ? 'save' : 'next')}</button>
+            <button disabled={busy || barred || !complete(shape) || (!!row && !past.length)} onClick={drawn}>{t(row ? 'save' : 'next')}</button>
             {past.length > 0 && <button class="link" onClick={back}>{t('undoStep')}</button>}
-            {corner && !point && <button class="link" disabled={!smaller} onClick={() => onEditing({ ...editing, shape: smaller, past: [...past, shape], corner: null })}>{t('dropCorner')}</button>}
+            {corner && !point && <button class="link" disabled={!smaller} onClick={() => onEditing({ ...editing, shape: smaller, past: [...past, shape], step: null, corner: null })}>{t('dropCorner')}</button>}
             <button class="link" onClick={leave}>{t('cancel')}</button>
           </div>
         </>
@@ -71,11 +77,12 @@ export function Editing({ editing, onEditing, onSave, onClose }) {
         <form class="giving" onSubmit={submit}>
           {layer.fields.map((f, i) => <Field key={f.id} field={f} first={i === 0} value={texts[f.id]} wrong={wrong[f.id] && now[f.id]} onInput={(v) => setTexts((all) => ({ ...all, [f.id]: v }))} />)}
           <div class="actions">
-            <button disabled={busy}>{t('save')}</button>
+            <button disabled={busy || barred}>{t('save')}</button>
             <button type="button" class="link" onClick={leave}>{t('cancel')}</button>
           </div>
         </form>
       )}
+      {barred && <p class="warn small" role="alert">{t(mode === 'fields' ? 'barredNow' : 'barredShape')}</p>}
       {error && <p class="warn small" role="alert">{error}</p>}
       {sure && dirty && (
         <div class="actions" role="alert">

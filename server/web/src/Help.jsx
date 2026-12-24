@@ -2,11 +2,14 @@ import { useEffect, useState } from 'preact/hooks'
 import { ago, answerOf } from './calls.js'
 import { when, whyNot } from './Chat.jsx'
 import { t } from './i18n.js'
+import { useModal } from './modal.js'
 
 const STATES = { seen: 'helpSeen', coming: 'helpComing', cannot: 'helpCannot' }
 
 // Someone calls for help: over the whole page, with a sound, until it is answered or put aside (protocol v1 11.6).
 export function Help({ call: m, me, names, calls, mayEnd, onPlace, onAside }) {
+  // The box itself gets the keyboard, not a button in it: whoever is typing would press that with the next Enter.
+  const box = useModal()
   const [error, setError] = useState('')
   const [sure, setSure] = useState(false)
   const [, tick] = useState(0)
@@ -22,8 +25,8 @@ export function Help({ call: m, me, names, calls, mayEnd, onPlace, onAside }) {
   const act = (promise) => promise.then(() => setError(''), (e) => setError(whyNot(e)))
   const since = ago(m.call.at)
   return (
-    <div class="help" role="alertdialog" aria-modal="true" aria-label={t('needsHelp', { name })}>
-      <div class="help-box" tabIndex={-1} ref={takeFocus}>
+    <div class="help" role="alertdialog" aria-modal="true" ref={box} aria-label={t('needsHelp', { name })}>
+      <div class="help-box" tabIndex={-1}>
         <h1>{t('needsHelp', { name })}</h1>
         {m.text && <p class="what">{m.text}</p>}
         <p>{t(since.unit, { n: since.n })}{m.call.place ? '' : ` · ${t('helpNoPlace')}`}</p>
@@ -54,12 +57,13 @@ export function Help({ call: m, me, names, calls, mayEnd, onPlace, onAside }) {
 // Someone did not come back when they said (11.6): over the page as a call for help is, until it is put aside.
 // [seenAt] is where the team last saw them, if they share it.
 export function Late({ call: m, names, calls, mayEnd, seenAt, onPlace, onAside }) {
+  const box = useModal()
   const [error, setError] = useState('')
   const silent = useAlarm(true)
   const name = names[m.author] ?? t('leftTeam')
   return (
-    <div class="help late" role="alertdialog" aria-modal="true" aria-label={t('notBack', { name })}>
-      <div class="help-box" tabIndex={-1} ref={takeFocus}>
+    <div class="help late" role="alertdialog" aria-modal="true" ref={box} aria-label={t('notBack', { name })}>
+      <div class="help-box" tabIndex={-1}>
         <h1>{t('notBack', { name })}</h1>
         {m.text && <p class="what">{t('wentTo', { where: m.text })}</p>}
         <p>{t('saidBackBy', { at: when(m.call.due) })}</p>
@@ -87,13 +91,6 @@ export function EndFor({ m, calls, onError }) {
       <button class="link" onClick={() => setSure(false)}>{t('cancel')}</button>
     </div>
   )
-}
-
-// The box itself, not a button in it: whoever is typing when it comes up would press that with the next Enter.
-function takeFocus(el) {
-  if (!el || el.dataset.seen) return
-  el.dataset.seen = '1'
-  el.focus()
 }
 
 // Two tones every two seconds while [on]. A browser lets a page make a sound only once something in it was clicked:

@@ -1,7 +1,9 @@
 package geodesy
 
 import (
+	"encoding/json"
 	"math"
+	"os"
 	"strings"
 	"testing"
 )
@@ -113,6 +115,31 @@ func TestDegreesOffTheEarth(t *testing.T) {
 	} {
 		if lon, lat, ok := Degrees(crs)(at[0], at[1]); ok {
 			t.Errorf("%s %v: %v %v", crs, at, lon, lat)
+		}
+	}
+}
+
+// testdata/places.json has positions and their degrees as PROJ 9 gives them
+// (pyproj, each system on its own ellipsoid): [crs, x, y, lon, lat].
+func TestDegreesAsPROJ(t *testing.T) {
+	b, err := os.ReadFile("testdata/places.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][5]any
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		crs := c[0].(string)
+		p := Degrees(crs)
+		if p == nil {
+			t.Errorf("%.60s is not known", crs)
+			continue
+		}
+		lon, lat, ok := p(c[1].(float64), c[2].(float64))
+		if d := Distance(lon, lat, c[3].(float64), c[4].(float64)); !ok || !(d < 0.002) {
+			t.Errorf("%.60s: %v, %v is %v m off", crs, lon, lat, d)
 		}
 	}
 }

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://geocrew.org/schemas/plugin-manifest-0.json",
+  "title": "同勘脚本插件的清单（草案，不是定稿）",
+  "type": "object",
+  "required": ["api", "id", "version", "name", "summary", "main", "permissions", "tools"],
+  "additionalProperties": false,
+  "properties": {
+    "api": { "const": 0, "description": "插件接口的版本；0 是预览版，随时会改" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 100, "description": "反写的域名，装上以后不能换" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "name": { "$ref": "#/$defs/text" },
+    "summary": { "$ref": "#/$defs/text" },
+    "author": { "type": "string", "maxLength": 100 },
+    "license": { "type": "string", "maxLength": 50 },
+    "main": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.js$", "description": "和清单放在一起的脚本" },
+    "permissions": {
+      "description": "要用什么；没写的用不了。安装时一条一条给用户看",
+      "type": "array", "uniqueItems": true, "maxItems": 40,
+      "items": {
+        "oneOf": [
+          { "enum": ["features.read", "features.write"] },
+          { "type": "string", "pattern": "^net:[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "只能连这一个域名" }
+        ]
+      }
+    },
+    "tools": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/tool" } }
+  },
+  "$defs": {
+    "text": {
+      "description": "按语言写，中文必须有",
+      "type": "object", "required": ["zh"], "additionalProperties": false,
+      "properties": { "zh": { "type": "string", "minLength": 1, "maxLength": 200 }, "en": { "type": "string", "maxLength": 400 } }
+    },
+    "tool": {
+      "type": "object", "required": ["name", "title", "description", "input", "effect"], "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+        "title": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" },
+        "input": { "type": "object", "description": "参数的 JSON Schema；界面照它生成表单", "required": ["type"], "properties": { "type": { "const": "object" } } },
+        "effect": { "enum": ["read", "write", "destructive"], "description": "插件自己报的；宿主按权限推出下限，只会往高算" }
+      }
+    }
+  }
+}

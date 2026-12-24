@@ -58,12 +58,13 @@ export function applyChanges(team, page) {
   return came
 }
 
-// An attachment (9.1) goes with the row it hangs on, as chat shows a file: { id, sha256, thumb, type, size, name }.
+// An attachment (9.1) goes with the row it hangs on, as chat shows a file: { id, sha256, thumb, type, size, name },
+// and who attached it and when.
 function putFile(team, r) {
   const at = (k) => value(r.fields[k])
   const of = (team.files[at('target_row')] ??= new Map())
   if (value(r.deleted) === true) return void of.delete(r.id)
-  of.set(r.id, { id: r.id, sha256: at('file'), thumb: at('thumb') ?? null, type: at('type') || '', size: at('size') || 0, name: at('name') || '', duration_ms: at('meta')?.duration_ms })
+  of.set(r.id, { id: r.id, sha256: at('file'), thumb: at('thumb') ?? null, type: at('type') || '', size: at('size') || 0, name: at('name') || '', duration_ms: at('meta')?.duration_ms, owner: r.owner, made: Date.parse(r.made_at ?? r.fields.file?.at) })
 }
 
 // The photos, recordings and other files of row [id].

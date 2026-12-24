@@ -112,6 +112,10 @@ button {
   margin-left: auto;
   color: var(--muted);
 }
+.doors {
+  display: flex;
+  gap: 16px;
+}
 .warn {
   color: var(--warn);
 }
@@ -403,7 +407,7 @@ button.link {
   align-items: center;
   gap: 6px;
 }
-input:not([type='checkbox']),
+input:not([type='checkbox']):not([type='radio']),
 select {
   font: inherit;
   color: var(--fg);
@@ -704,10 +708,18 @@ header .badge {
   background: rgb(0 0 0 / 85%);
   color: #fff;
 }
-.large img {
+.large img,
+.large video {
   max-width: 94vw;
   max-height: 84vh;
   object-fit: contain;
+}
+.large audio {
+  width: min(480px, 90vw);
+}
+.large span {
+  max-width: 90vw;
+  text-align: center;
 }
 .theirs {
   border-left: 3px solid var(--warn);
@@ -733,7 +745,7 @@ header .badge {
   margin: 4px 0;
 }
 .giving textarea,
-.giving label > input:not([type='checkbox']) {
+.giving label > input:not([type='checkbox']):not([type='radio']) {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -895,6 +907,89 @@ button:disabled {
   max-width: 100%;
   margin: 0;
 }
+.settings h2 {
+  margin: 24px 0 6px;
+  font-size: 1rem;
+}
+.settings p {
+  margin: 4px 0;
+}
+.settings button {
+  flex: none;
+}
+.ai-links .asked {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0;
+}
+.ai-links .asked input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.ai-links .asked select {
+  justify-self: start;
+}
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: flex-start;
+}
+.invite > :last-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.invite .qr {
+  width: 160px;
+  height: 160px;
+  margin: 4px 0;
+}
+.kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+}
+.kind b,
+.kind .small {
+  display: block;
+}
+.lease {
+  flex-wrap: wrap;
+}
+.lease input {
+  flex: none;
+  width: 5em;
+}
+button.danger {
+  color: var(--warn);
+}
+.set {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.set > li {
+  padding: 3px 0;
+}
+.devices .pair {
+  flex-wrap: wrap;
+}
+.devices .small {
+  width: auto;
+}
+.theirs.plain {
+  border-color: var(--accent);
+}
+.admin label.perm {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
 .review {
   gap: 8px;
 }
@@ -1028,6 +1123,19 @@ button:disabled {
 }
 .handle.on {
   background: #7b1fa2;
+}
+.handle:focus-visible {
+  outline: 3px solid #ffb300;
+  outline-offset: 2px;
+}
+.corner-at:empty {
+  margin: 0;
+}
+/* Where there is no keyboard to speak of. */
+@media (hover: none) and (pointer: coarse) {
+  .by-keys {
+    display: none;
+  }
 }
 /* Under the finger more than is seen. */
 .handle::after {
@@ -1226,6 +1334,219 @@ button:disabled {
   text-align: left;
   background: var(--bg);
 }
+.reach {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  color: #1565c0;
+  opacity: 0.28;
+}
+.tools .chips {
+  margin-bottom: 8px;
+}
+.measured {
+  font-size: 1.3rem;
+  margin: 8px 0 4px;
+}
+.measured .muted {
+  font-size: 1rem;
+}
+.tools input[type='range'] {
+  padding: 0;
+  accent-color: var(--accent);
+}
+.heat-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heat-key .ramp {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+}
+.saving {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0;
+}
+.saving button:not(.link) {
+  padding: 5px 14px;
+}
+.print {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.print-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  background: var(--card);
+}
+.print-ask p {
+  width: 100%;
+}
+.print-room {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 12%, var(--bg));
+}
+.print-place {
+  flex: none;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 30%);
+}
+.sheet {
+  box-sizing: border-box;
+  display: grid;
+  gap: 0 3mm;
+  transform: scale(var(--small, 1));
+  transform-origin: 0 0;
+  background: #fff;
+  color: #000;
+  color-scheme: light;
+  --fg: #000;
+  --muted: #444;
+}
+.sheet h1 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 16pt;
+  line-height: 10mm;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-map {
+  position: relative;
+  box-sizing: border-box;
+  border: 0.4mm solid #000;
+  min-width: 0;
+}
+.sheet-map > i {
+  position: absolute;
+  font: 6.5pt system-ui, sans-serif;
+  padding: 0.5mm 1mm;
+  background: rgb(255 255 255 / 80%);
+}
+.sheet-map .nw,
+.sheet-map .ne {
+  top: 0;
+}
+.sheet-map .sw,
+.sheet-map .se {
+  bottom: 0;
+}
+.sheet-map .nw,
+.sheet-map .sw {
+  left: 0;
+}
+.sheet-map .ne,
+.sheet-map .se {
+  right: 0;
+  text-align: right;
+}
+.sheet-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.north {
+  width: 9mm;
+  height: 13mm;
+  align-self: flex-end;
+  flex: none;
+}
+.legend-box {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.legend-box p {
+  margin: 0.6em 0 0.2em;
+  overflow-wrap: anywhere;
+}
+.legend-box .legend {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1.4em;
+}
+.legend-box .legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.legend-box .small {
+  font-size: 0.85em;
+}
+.legend-box .swatch {
+  width: 1.5em;
+  height: 1.5em;
+}
+.sheet-scale {
+  flex: none;
+  font-size: 9pt;
+}
+.sheet-scale p {
+  margin: 2mm 0 1mm;
+}
+.sheet-scale .bar {
+  display: flex;
+  justify-content: space-between;
+  box-sizing: border-box;
+  border: solid #000;
+  border-width: 0 0.4mm 0.6mm;
+  height: 5mm;
+  font-size: 7.5pt;
+  padding: 0 0.8mm;
+  white-space: nowrap;
+}
+.sheet-foot {
+  grid-column: 1 / -1;
+  margin: 2mm 0 0;
+  font-size: 7pt;
+}
+@media print {
+  /* Only a sheet made for it goes on paper: it holds what one may take away, and nothing else of the page does. */
+  html:not(.printing) body,
+  .console > :not(.print),
+  .print-ask {
+    display: none !important;
+  }
+  .console,
+  .print,
+  .print-room,
+  .print-place {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    box-shadow: none;
+    background: none;
+    overflow: visible;
+  }
+  .sheet {
+    transform: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    break-inside: avoid;
+  }
+}
 @media (max-width: 720px) {
   .login {
     margin: 12px;
@@ -1262,6 +1583,35 @@ button:disabled {
   }
   .console header button {
     flex: none;
+  }
+  /* One row to push along: in rows of their own the buttons would take a quarter of the page. */
+  .doors {
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for the ring round the button the keyboard is on. */
+    padding: 3px;
+    margin: -3px;
+  }
+  .doors button {
+    padding: 8px 14px;
+    scroll-margin: 0 40px;
+  }
+  .doors.more {
+    mask-image: linear-gradient(to left, transparent, #000 44px);
+  }
+  .doors.before {
+    mask-image: linear-gradient(to right, transparent, #000 44px);
+  }
+  .doors.more.before {
+    mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+  }
+  .print-ask {
+    max-height: 45vh;
+    overflow: auto;
+    padding: 10px 12px;
   }
   aside {
     grid-row: auto;
@@ -1334,11 +1684,151 @@ button:disabled {
     height: 58dvh;
     border-top: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
   }
-  .console.reviewing {
+  /* So does what is being measured. */
+  .chat.tools {
+    top: auto;
+    height: 42dvh;
+    max-height: none;
+    border-top: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  }
+  .placing .chat.tools .talk {
+    display: block;
+  }
+  .console.reviewing,
+  .console.tooling {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
+  .tooling .map {
+    margin-bottom: calc(42dvh + 24px);
+  }
+  .tooling aside,
   .reviewing aside,
   .review .keys {
     display: none;
   }
+}
+.wall h2 {
+  font-size: 0.95rem;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+.wall .card-head [role='status'] {
+  flex: 1;
+}
+.stats .tiles-of-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.tiles-of-photos li {
+  min-width: 0;
+}
+.tiles-of-photos .tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  background: var(--card);
+  border-radius: 8px;
+}
+.tiles-of-photos .tile .is {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  box-sizing: border-box;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 0.75rem;
+}
+.tiles-of-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tiles-of-photos .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tiles-of-photos .link {
+  margin-left: 8px;
+}
+.licenses-page {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  overflow: auto;
+  padding: 16px max(20px, 50vw - 400px) 32px;
+  background: var(--bg);
+  text-align: left;
+}
+.licenses-page h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.licenses-page h1:focus {
+  outline: none;
+}
+.licenses-page pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+}
+.licenses-page summary {
+  padding: 6px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+/* For the keyboard alone: seen once it has the focus. */
+.skip:not(:focus) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+}
+/* Where Enter clicks. */
+.map:has(canvas:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.map:has(canvas:focus-visible)::after {
+  content: '+';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: 300 34px/1 sans-serif;
+  color: var(--accent);
+  pointer-events: none;
+}
+/* What happened to one's own name: across the page, under the rest of its head, until it is answered. */
+.console header:has(.news) {
+  flex-wrap: wrap;
+}
+.news {
+  order: 10;
+  flex: 1 1 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f9ab00;
+  color: #1a1c1e;
+}
+.news button.link {
+  color: inherit;
+  font-weight: 700;
 }

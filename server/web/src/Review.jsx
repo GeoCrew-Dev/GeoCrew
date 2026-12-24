@@ -10,8 +10,9 @@ export const REVIEW_STATES = { pending: 'toReview', returned: 'returned', passed
 
 // Going through what was collected, one row after the other (protocol v1 15): the map shows where it is, this panel its
 // fields and photos. [lists] are the rows by state (reviews.js), [chosen] the id of the one shown, [onChosen] hears of
-// another; [narrowed] says that the filters leave rows out.
-export function Review({ ws, team, layers, names, reviews, lists, narrowed, mayReview, leader, keep, chosen, onChosen, onShow, onUpdate, onClose }) {
+// another; [narrowed] says that the filters leave rows out,
+// [busyElsewhere] that a row is being changed on the page: the keys are not for the review then.
+export function Review({ ws, team, layers, names, reviews, lists, narrowed, mayReview, leader, keep, busyElsewhere, chosen, onChosen, onShow, onUpdate, onClose }) {
   const [tab, setTab] = useState(mayReview ? 'pending' : 'returned')
   const [large, setLarge] = useState(null)
   const [note, setNote] = useState(null)
@@ -84,10 +85,12 @@ export function Review({ ws, team, layers, names, reviews, lists, narrowed, mayR
     }
   }
 
-  // One hand on the keys: J and K go through, P passes, R returns. Never while something is being typed.
+  // One hand on the keys: J and K go through, P passes, R returns. Never while something is being typed, a reason is half
+  // written, or something else, such as a call for help, has come over the page: what is marked must be what is seen.
   const keys = useRef(null)
   keys.current = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || large || setting || e.target.closest?.('input, textarea, select, [role=dialog]')) return
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || large || setting || busyElsewhere || note !== null) return
+    if (e.target.closest?.('input, textarea, select') || document.querySelector('[aria-modal=true]')) return
     const act = { j: () => step(1), k: () => step(-1), p: () => mayReview && mark('passed'), r: () => mayReview && setNote('') }[e.key.toLowerCase()]
     if (!act || !row) return
     e.preventDefault()

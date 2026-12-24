@@ -49,7 +49,7 @@ test('a table is sorted, searched and filtered, and the map can follow it', asyn
   expect(steep.every((d) => Number(d) >= 40)).toBe(true)
   expect((await drawnRows(page, team.layers.points.id)).length).toBeGreaterThan(steep.length)
   await table.getByRole('checkbox', { name: words('onlyTheseOnMap') }).check()
-  await page.evaluate(() => document.querySelector('.map').map.jumpTo({ center: [115.9, 40], zoom: 11 }))
+  await page.evaluate(() => document.querySelector('.map').map.jumpTo({ center: [115.9, 40], zoom: 10 }))
   await expect.poll(async () => (await drawnRows(page, team.layers.points.id)).length).toBe(steep.length)
   await shot('33-only-these')
 

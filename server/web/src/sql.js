@@ -530,6 +530,13 @@ export function condition(sql, fields) {
   return (values) => isTrue(e.get(values)) === true
 }
 
+// Reads expression [sql] as condition does: gives the text it comes to for a row, null for nothing.
+export function text(sql, fields) {
+  if (sql.includes(';')) throw new SqlError('broken', ';')
+  const e = new Parser(sql, fields).whole()
+  return (values) => textOf(e.get(values))
+}
+
 // What [sql] comes to for a row, as SQLite's own value: for the tests.
 export function valueOf(sql, fields, values) {
   return new Parser(sql, fields).whole().get(values)

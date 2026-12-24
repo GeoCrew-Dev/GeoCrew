@@ -18,6 +18,8 @@ On the web page you can look at the data, change it and count it, chat, give out
 The web page draws each layer in the style set on the phone (chapter 6, "Style"), and follows when the leader changes it:
 
 - One colour, by category, by class and by rules are all the same, and so are the points' shapes and sizes, the widths of lines and the fill of areas.
+- Dashed, dotted and dash-dotted lines and the colour round points and areas are the same too. A class with a size, shape, width or kind of line of its own is drawn in that.
+- Labels worked out by an expression are worked out here as well; one that uses something only the phone can work out gives way to the field, and the layer says so.
 - Labels use the same field and run along lines; where they crowd, only some show until you zoom in.
 - Attitude symbols are drawn too, and turn with the map.
 - A layer set to show only when zoomed in does so here as well, and says **Shows when zoomed in** under its name.
@@ -57,6 +59,29 @@ Click **Table** beside a layer to list its rows under the map; the last two colu
 - **Filter a column**: click the funnel beside its name. For numbers give the least and the most; for text, what it contains, or tick some of its values; or **Only the empty ones**.
 - After a search or a filter, tick **Only these on the map** and the map shows of this layer only what the table does. **Clear** goes back to all, and so does closing the table.
 
+### Saving as a file
+
+Click **Save as file** at the top right of the table:
+
+- **Save as CSV table**: for Excel or WPS. A layer of points has two more columns, longitude and latitude, and a third for the height when any was recorded with one; lines and areas have no shape in it.
+- **Save as GeoJSON**: with the shapes, for QGIS or ArcGIS Pro.
+- What the table shows now is saved; what a search or filter hides is not. With rows chosen, tick **Only the … chosen** to save just those.
+- What you may save is what you may export on the phone (chapter 9, "Team types"): everything in a Shared team; only your own in Collaborative and Individual ones, with how many were left out written below; nothing in a Confidential one. The leader can save everything.
+- Photos are not in the file; to have them too, export on the phone (chapter 8).
+
+## Tools
+
+Click **Tools** at the top. What you measure or work out stays on your page, changes nobody's data, and is gone when you close it.
+
+- **Distance**: click along the way and double-click to finish. You see the whole length, and how long the last leg is and which way it goes.
+- **Area**: click the corners in order round the edge; from the third on there is an area and a length all round. When the edges cross there is no area: click **Undo last point** and go on in order.
+- **Buffer**: choose a layer to start from (or choose some features first, on the map or in a table), write how many metres, and click **Work it out**. The map shows how far that reaches; below are the features of other layers it touches. **Choose and show** selects them in the table and on the map, and from there they can be saved as a file. It cannot be kept as a layer; for that, use the analysis on the phone.
+- **Heat map**: choose a layer of points to see where they are close together, or a number field to see where it is large. Drag **Each point reaches** to make it coarser or finer. It is for a rough look only: places nobody sampled get a colour too, so do not read it as a map of grades.
+- **Print**: choose A4 or A3, landscape or portrait, a scale and a title. The sheet has the map, a legend, a north arrow, the scale and the longitude and latitude at its corners, and no base map.
+  - The middle of the map is the middle of the paper. To print another place, close this and move the map there; untick layers you do not want.
+  - After clicking **Print**, choose 100% or actual size in the browser's dialog, or the scale will not be right. You can save a PDF there too.
+  - What you may not take away is not printed; which layers those are is written at the top.
+
 ## Changing data
 
 What you may change is up to the leader, as on the phone (chapter 9); without the right to, the card has no such buttons. What you save goes to the whole team at once.
@@ -68,7 +93,7 @@ What you may change is up to the leader, as on the phone (chapter 9); without th
 - **Delete**: click **Delete** on the card, then once more.
 - **Undo**: after each change a strip says **Saved**; **Undo** takes it back. Only the last change can be undone, and a field someone else has changed since stays as it is: the strip says which.
 
-**Two people changing the same row**: if they changed different fields, both stay. If it was the same field, the later one counts, and the card shows what each wrote for you to choose **Keep current** or **Use the other change**; the yellow strip at the top lists them all. The leader, or one of the two, can choose.
+**Two people changing the same row**: if they changed different fields, both stay. If it was the same field, the later one counts, and the card shows what each wrote for you to choose **Keep current** or **Use the other change**; the yellow strip at the top lists them all. When one person deleted a row while another changed it, the row stays for now, with who did which, and you choose **Fine, leave it** or **Delete it anyway**. The leader, or one of the two, can choose.
 
 Photos and JSON fields cannot be changed on the web page yet.
 
@@ -102,6 +127,14 @@ The map and the tables follow together, and a layer then says "3 of 64". **Show 
 
 **Collected at** is when the row was first saved, and does not change however it is edited. Rows from before the server was updated have no such time: for them it is the earliest any field was filled in. Days are those of your computer's time zone.
 
+## Photo wall
+
+Click **Photos** at the top right: every photo of the team, by day, the newest first. Choose a layer, who took them, or which days at the top.
+
+- Click a photo to go to the feature it hangs on, on the map. If the filter on the left hides that feature, the top of the page says so; **Show all** brings it back.
+- **Enlarge** shows the original. While the phone that took it has not uploaded the original, the page says it could not be loaded.
+- Only photos are here; recordings, videos and other files are under review and chat.
+
 ## Statistics
 
 Click **Statistics** at the top right to count what the team collected: rows by day, by person and by layer, the length of lines and tracks, and at the bottom a table of people and days. It counts what you can see, without what was deleted; a row someone else edited still counts for the one who collected it.
@@ -109,7 +142,7 @@ Click **Statistics** at the top right to count what the team collected: rows by 
 - Choose the time at the top: **Last 7 days**, **Last 30 days**, **All time**, or **Choose days**. Over a long time there is one column a week, or a month.
 - Choose a layer, then a field to divide it by, to see how many rows there are of each rock or each kind.
 - Point at a column to see who collected how many that day; or click the chart and use ← →.
-- **Save as CSV** saves what is shown: each line is one person's rows and kilometres on one layer on one day, for Excel or any spreadsheet. A text that begins with `=`, `+`, `-` or `@` gets a `'` before it, so that it is not taken for a formula.
+- **Save as CSV** saves what is shown: each line is one person's rows and kilometres on one layer on one day, for Excel or any spreadsheet. A text that begins with `=`, `+`, `-` or `@` gets a `'` before it, so that it is not taken for a formula. Divided by a field, it can be saved only by someone who may take all of that layer away.
 - Kilometres are level distances, without going up or down. If the page says that the server does not know the coordinate system of some lines, those are not in them.
 
 While the page is open, new rows are counted in about every half minute.
@@ -166,7 +199,9 @@ Click **Chat** at the top right: beside the map (over the whole page in a narrow
 - **Reply, react, edit, delete**: click **⋯** beside a message. You can edit for 5 minutes after sending; a deleted message is gone for everyone, for good.
 - **Direct messages**: click **Message a teammate**. They are kept on the server: whoever runs it can read them.
 
-When a message does not go out, what you wrote stays, with the reason under it; send it again once connected, and it will not come twice. Making and changing channels is still done on the phone.
+When a message does not go out, what you wrote stays, with the reason under it; send it again once connected, and it will not come twice.
+
+Whoever may manage channels finds **New channel** under the list, and **Change channel** in an open one: its name, who can read it, who can write in it. **Only the leader** makes a channel for notices. A deleted channel's messages cannot be brought back.
 
 In a team whose data may not stay on phones (chapter 9), files in the chat have no **Save** on the web page.
 
@@ -195,7 +230,45 @@ Phones that are online follow at once. When two people change the same role, the
 
 **Record**: only the leader sees it. Who removed someone, changed a role, moved to another phone or signed in on a computer, and when; no one can delete it.
 
-The kind of team and codes for moving to another phone are on the phone (chapter 9). Permissions of a single layer and devices are not on the web page yet.
+**Devices**: click **Devices** under someone to see the phones and computers signed in as them, and when each last connected. You can see your own, and those of people you manage.
+
+- **Sign out**: that device loses the team at once, and what it has not sent can no longer come. For a lost phone, do this first.
+- **Make a phone change code**: for yourself, or by the leader for anyone. A new phone that joins with it is the same person, and what they collected is still theirs (chapter 9). It works for 10 minutes, once; when it has been used or has run out, it says so here.
+- When another device signs in as you, or a phone change code is made for you, a yellow strip says so at the top of an open page. If it was not you, click **Not me, sign it out**.
+
+**Layer access**: every layer goes by the roles unless it is told otherwise. Click **Open** beside a layer, then **Change** beside **Everyone** or a role.
+
+- **Look only**, **See and change only their own** and **Does not see this layer** fill everything in at one click; or choose item by item.
+- What is set for **Everyone** holds for deputies too, only the leader is free of it. To let a role do otherwise, set it for that role. For a sample layer only samplers see: **Everyone** does not see it, **Sampler** does.
+- Once narrowed, phones give up what they may no longer see the next time they connect: have everyone sync first.
+
+**Team settings**:
+
+- **Team name**: changes for everyone. The project's name on phones stays.
+- **Invite code**: have the QR code scanned, or read the code out. Sent to the wrong person? **Make a new code**, and the old one stops working at once. Opened as `localhost` or `127.0.0.1`, the page shows no QR code, as phones cannot reach that address.
+- **Team type**: as on the phone (chapter 9). Only the leader can change it, and is told first what becomes of members' phones.
+- **When long offline**: for Collaborative and Custom teams.
+- **Members may write to each other directly**.
+- **Server key**: compare it with what the phone shows when someone joins.
+- **Dissolve the team**: no one can send changes or messages any more; the data stays on the server. Click **Open it again** here to go on.
+
+**AI tools** (experimental): an AI chat app or editor on a computer that speaks MCP can ask about the team's data, such as who collected the most this week, or which fault points dip more than 60 degrees.
+
+- Give the link a name, choose how many days it works, and click **Make**. Put the **Address** and the **Header** into the AI tool, as a remote (Streamable HTTP) MCP server. The header is the key and is shown only once; if it is lost, **End** the link and make another.
+- If it cannot connect and says the certificate is not trusted, the server uses a certificate it made itself (it does so by default), which most AI tools refuse. The key is not wrong, and making another link does not help. Ask whoever runs the server to put a proper certificate on it; the server's README says how.
+- It sees what you may both see and export; where that is not everything, the AI tool is told so. Of photos it gets the names only, of chats and positions nothing.
+- **What it asks for goes to the model service behind that tool**: do not connect it to classified data.
+- It can only read, until the leader ticks **Let AI tools give tasks**. Then those who ticked **May give tasks** for their link, and may give tasks themselves, can have it do so in their name. Every one is in the record.
+- The leader sees everyone's links and can end them. Someone removed from the team loses theirs.
+
+## By keyboard alone
+
+- `Tab` goes on, `Shift` + `Tab` back, Enter presses. The first stop of the page is **Skip to the map**.
+- On the map, the arrow keys move it, `+` and `-` zoom, Enter clicks at the cross in the middle, and `Shift` + Enter double-clicks there (to finish a measurement or a task's shape).
+- `Esc` closes the open card, the photo wall, the statistics or the panel on the right, and goes back to the button that opened it. It does nothing while you are writing, changing data or drawing, so nothing is lost. **Manage** is closed with its **Close**.
+- Review has keys of its own, see above.
+
+**Open-source licenses**, at the bottom left and on the sign-in page, lists the open-source software the web console is made with.
 
 ## When you are done
 

@@ -60,6 +60,8 @@ export function Conflict({ conflict: c, layer, names, onSettle }) {
   return (
     <div class="theirs" role="group" aria-label={t('conflict')}>
       <p class="warn">{what ? t(what, { name: names[c.lost?.by] ?? t('leftTeam') }) : t('conflictField', { field: name ?? '' })}</p>
+      {/* Whose each was of a delete and a change that met; those from before 2026-12-24 name only the delete. */}
+      {/^delete_/.test(c.kind) && c.kept && <p>{t('conflictDeletedBy')}{by(c.lost)}<br />{t('conflictChangedBy')}{by(c.kept)}</p>}
       {!what && <p>{t('conflictNow')}{text(c.kept)}</p>}
       {(!what || c.kind === 'deleted_field') && <p>{t('conflictOther')}{text(c.lost)}</p>}
       <div class="actions">

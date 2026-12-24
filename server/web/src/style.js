@@ -1,7 +1,8 @@
 // How a layer is drawn (ADR 0006), read from the style the phones share, as the phone reads it (StyleDialog.kt, styleOf):
 // one colour, by the values of a field, by ranges of a number, or by rules. Pure. test/style.test.js runs the cases of
 // protocol/testdata/styles/looks.json, which the phone's tests read too.
-import { condition } from './sql.js'
+import { MARKS } from './marks.js'
+import { condition, text as textIn } from './sql.js'
 
 // The colours of layers without a style of their own, by the order they were made (LayerColors.kt).
 export const PALETTE = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#00897b', '#6d4c41', '#d81b60']
@@ -26,6 +27,9 @@ export const SHAPES = {
     [HALF, REACH], [-HALF, REACH], [-HALF, HALF], [-REACH, HALF], [-REACH, -HALF], [-HALF, -HALF],
   ],
 }
+
+// How a line or an area's edge runs: strokes and gaps in turn, in widths of the line (Look.kt); none for an unbroken one.
+export const DASHES = { solid: [], dash: [4, 2], dot: [1, 1.5], dash_dot: [5, 2, 1, 2] }
 
 // How far right of its place a point of [shape] and size 1 reaches: where its label starts.
 export const rightOf = (shape) => (SHAPES[shape].length ? Math.max(...SHAPES[shape].map(([x]) => x)) : 1)
@@ -53,12 +57,30 @@ function textOf(v) {
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 
+// What a class, a range or a rule says of its own look; null where it is as the layer.
+function partOf(o) {
+  const within = (v, least, most) => (typeof v === 'number' && v >= least && v <= most ? v : null)
+  return {
+    size: within(o?.size, 1, 30),
+    width: within(o?.width, 0.5, 20),
+    shape: typeof o?.shape === 'string' && Object.hasOwn(SHAPES, o.shape) ? o.shape : null,
+    line: typeof o?.line === 'string' && Object.hasOwn(DASHES, o.line) ? o.line : null,
+    stroke: colourOf(o?.stroke),
+    // What fills an area, by its id, and what stands along a line (marks.js): 'none' is none though the layer has one.
+    pattern: textOf(o?.pattern)?.trim() || null,
+    mark: o?.mark === 'none' || Object.hasOwn(MARKS, o?.mark ?? '') ? o.mark : null,
+    markLeft: typeof o?.mark_left === 'boolean' ? o.mark_left : null,
+  }
+}
+const own = (v) => (v === 'none' ? null : v)
+
 const zoomOf = (v) => Math.min(22, Math.max(0, Math.trunc(numberOf(v) ?? 0)))
 
 // The style of [layer], the [made]th made in its team (0 first): { color, size, width, fill, shape, zoom, mode, label… }.
 export function styleOf(layer, made) {
   const s = layer.style && typeof layer.style === 'object' && !Array.isArray(layer.style) ? layer.style : {}
   const color = colourOf(s.color) ?? PALETTE[made % PALETTE.length]
+  const whole = partOf(s)
   const fieldNamed = (name) => layer.fields.find((f) => f.name === name)
   const style = {
     color,
@@ -70,10 +92,28 @@ export function styleOf(layer, made) {
     label: labelField(s.label, layer.fields),
     labelSize: numberOf(s.label_size) ?? 13,
     labelColor: colourOf(s.label_color) ?? '#ffffff',
+    // Round letters: null for the usual, dark round light ones and light round dark ones.
+    labelHalo: colourOf(s.label_halo),
+    labelOffset: offsetOf(s.label_offset),
+    line: whole.line ?? 'solid',
+    // Round points and areas: null for the usual, white round a point and its own colour round an area.
+    stroke: colourOf(s.stroke),
+    pattern: own(whole.pattern),
+    mark: own(whole.mark),
+    markLeft: whole.markLeft ?? false,
     labelZoom: [0, 11, 14].findLast((z) => z <= zoomOf(s.label_zoom)),
     attitude: s.attitude === true ? attitudeFields(layer.fields) : null,
     mode: 'single',
     classes: [],
+  }
+  if (typeof s.label_expr === 'string' && s.label_expr.trim() !== '') {
+    try {
+      style.labelText = textIn(s.label_expr, layer.fields)
+    } catch (e) {
+      // Labelled by its field then, as on a phone that cannot use it either; the layer list says so.
+      style.labelWhy = e.why ?? 'broken'
+      style.labelWhat = e.what ?? ''
+    }
   }
   const by = textOf(s.field)
   if (by !== null) {
@@ -83,19 +123,19 @@ export function styleOf(layer, made) {
       style.mode = 'graduated'
       style.classes = s.ranges.flatMap((r) => {
         const [from, to, c] = [numberOf(r?.from), numberOf(r?.to), colourOf(r?.color)]
-        return from === null || to === null || c === null ? [] : [{ from, to, color: c, scale: 1 }]
+        return from === null || to === null || c === null ? [] : [{ from, to, color: c, scale: 1, ...partOf(r) }]
       })
     } else {
       style.mode = 'categorized'
       style.classes = (Array.isArray(s.classes) ? s.classes : []).flatMap((c) => {
         const [value, shown] = [textOf(c?.value), colourOf(c?.color)]
-        return value === null || shown === null ? [] : [{ value, color: shown, scale: scaleOf(c.scale) }]
+        return value === null || shown === null ? [] : [{ value, color: shown, scale: scaleOf(c.scale), ...partOf(c) }]
       })
     }
   } else if (Array.isArray(s.rules) && s.rules.length) {
     style.mode = 'rules'
     style.classes = s.rules.map((r) => {
-      const rule = { where: textOf(r?.where) ?? '', color: colourOf(r?.color) ?? color, scale: scaleOf(r?.scale), name: textOf(r?.name)?.trim() || null }
+      const rule = { where: textOf(r?.where) ?? '', color: colourOf(r?.color) ?? color, scale: scaleOf(r?.scale), ...partOf(r), name: textOf(r?.name)?.trim() || null }
       try {
         rule.holds = condition(rule.where, layer.fields)
       } catch (e) {
@@ -137,10 +177,32 @@ function classOf(style) {
   }
 }
 
-// How a row in class [place] of [style] is drawn (classOf): its colour, a point's size and a line's width.
+// How a row in class [place] of [style] is drawn (classOf): its colour, a point's size and shape, a line's width and kind,
+// what is round it, what fills an area and what stands along a line, on its left with markLeft. What its class does not
+// say is the layer's; a size of its own wins over an older scale.
 export function lookOf(style, place) {
   const c = place === null ? null : style.classes[place]
-  return { color: c?.color ?? style.color, size: style.size * (c?.scale ?? 1), width: style.width * (c?.scale ?? 1) }
+  const scale = c?.scale ?? 1
+  return {
+    color: c?.color ?? style.color,
+    size: c?.size ?? style.size * scale,
+    width: c?.width ?? style.width * scale,
+    shape: c?.shape ?? style.shape,
+    line: c?.line ?? style.line,
+    stroke: c?.stroke ?? style.stroke,
+    pattern: own(c?.pattern ?? style.pattern),
+    mark: own(c?.mark ?? style.mark),
+    markLeft: c?.markLeft ?? style.markLeft,
+  }
+}
+
+// What a row is labelled with: what the style works out, or else the field it names.
+export const labelOf = (style, values) => labelText(style.labelText ? style.labelText(values) : style.label ? values[style.label.id] : null)
+
+// How far labels are moved, to the right and down, 60 at most each way.
+function offsetOf(v) {
+  if (!Array.isArray(v) || v.length !== 2 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) return [0, 0]
+  return v.map((n) => Math.min(60, Math.max(-60, n)))
 }
 
 // A colour as MapLibre and CSS take it.

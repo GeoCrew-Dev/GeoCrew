@@ -1,18 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { crsName, drawable, offEarth, placeOf } from './places.js'
+import { fileName, geoJsonOf, mayTake, saveAs, tableOf, taken } from './take.js'
 import { t } from './i18n.js'
-import { arranged, asks, cellText, columnsOf, sortedBy, valuesOf, widthsOf } from './rows.js'
+import { arranged, asks, cellText, columnsOf, sortedBy, timeText, valuesOf, widthsOf } from './rows.js'
 
 const ROW = 33
 const SPARE = 8 // rows drawn beyond what is seen, above and below
 
 // The table of [layer]: [rows] are those the filter by person and time lets through, out of [total]. Only the rows in
 // sight are in the page, so a hundred thousand scroll as ten do. [picks] are the chosen rows' ids; [onPick] hears a new
-// choice and the rows to go to on the map, null for staying. While [onlyThese] is on, the map shows only what the table does ([onShown]).
-export function Table({ layer, layers, rows, total, names, picks, onlyThese, onOnlyThese, onShown, onPick, onOpenRow, onLayer, onClose }) {
+// choice and the rows to go to on the map, null for staying. What of it may be saved goes by [access] and whose rows they are, [me]. While [onlyThese] is on, the map shows only what the table does ([onShown]).
+export function Table({ layer, layers, rows, total, names, picks, access, me, onlyThese, onOnlyThese, onShown, onPick, onOpenRow, onLayer, onClose }) {
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState({})
   const [sorts, setSorts] = useState([])
   const [asking, setAsking] = useState(null)
+  const [saving, setSaving] = useState(false)
   const [top, setTop] = useState(0)
   const [high, setHigh] = useState(300)
   const scroll = useRef(null)
@@ -24,6 +27,7 @@ export function Table({ layer, layers, rows, total, names, picks, onlyThese, onO
     setFilters({})
     setSorts([])
     setAsking(null)
+    setSaving(false)
     anchor.current = null
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollLeft = 0
   }, [layer.id])
@@ -56,18 +60,30 @@ export function Table({ layer, layers, rows, total, names, picks, onlyThese, onO
     else if (y + 2 * ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + 2 * ROW - el.clientHeight
   }
 
+  // Rows chosen elsewhere, on the map or by a tool: the first of them comes into sight. One's own choice stays where it is.
+  const mine = useRef(null)
+  useEffect(() => {
+    if (!picks.length || picks === mine.current) return
+    const i = shown.findIndex((r) => r.id === picks[0])
+    if (i >= 0) show(i)
+  }, [picks, layer.id])
+
   const pick = (i, e) => {
+    const chose = (ids, go) => {
+      mine.current = ids
+      onPick(ids, go)
+    }
     const id = shown[i].id
     if (e.shiftKey && anchor.current !== null) {
       const start = shown.findIndex((r) => r.id === anchor.current)
       if (start >= 0) {
         const run = shown.slice(Math.min(start, i), Math.max(start, i) + 1).map((r) => r.id)
-        return onPick(run, run)
+        return chose(run, run)
       }
     }
     anchor.current = id
-    if (e.ctrlKey || e.metaKey) return onPick(chosen.has(id) ? picks.filter((x) => x !== id) : [...picks, id], null)
-    onPick([id], [id])
+    if (e.ctrlKey || e.metaKey) return chose(chosen.has(id) ? picks.filter((x) => x !== id) : [...picks, id], null)
+    chose([id], [id])
   }
 
   const keys = (e) => {
@@ -109,8 +125,10 @@ export function Table({ layer, layers, rows, total, names, picks, onlyThese, onO
           }}>{t('clear')}</button>
         )}
         {picks.length > 1 && <span class="muted">{t('chosen', { n: picks.length })}</span>}
+        <button class="link" aria-expanded={saving} onClick={() => setSaving(!saving)}>{t('saveFile')}</button>
         <button class="link close" onClick={onClose}>{t('close')}</button>
       </div>
+      {saving && <Save key={layer.id} {...{ layer, access, me, names }} rows={shown} narrowed={shown.length !== total} picks={chosen} onClose={() => setSaving(false)} />}
       <div class="scroll" ref={scroll} tabIndex={0} onKeyDown={keys} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
         <table aria-rowcount={shown.length + 1} style={{ width: widths.reduce((a, b) => a + b, 0) }}>
           <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
@@ -231,6 +249,35 @@ function ColumnFilter({ column, rows, at, filter, onChange, onClose }) {
         {asks(filter) && <button class="link" onClick={() => onChange({})}>{t('clear')}</button>}
         <button class="link" onClick={onClose}>{t('done')}</button>
       </div>
+    </div>
+  )
+}
+
+// Saving what the table shows, or the rows chosen in it, as a file: what this member may take away (protocol v1 4.9).
+function Save({ layer, access, me, names, rows, narrowed, picks, onClose }) {
+  const some = rows.filter((r) => picks.has(r.id))
+  const [only, setOnly] = useState(false)
+  const level = mayTake(access, layer.id)
+  const asked = only && some.length ? some : rows
+  const mine = taken(access, layer.id, asked, me)
+  const words = { owner: t('collectedBy'), made: t('collectedAt'), lon: t('longitude'), lat: t('latitude'), height: t('height'), yes: t('yes'), no: t('no') }
+  if (level === 'none') return <div class="saving"><p class="warn small">{t(access?.permissions?.export_data ? 'takeNoneKept' : 'takeNone')}</p><button class="link" onClick={onClose}>{t('close')}</button></div>
+  const save = (kind) => {
+    const how = { placeOf, words, names, timeText }
+    if (kind === 'csv') saveAs(tableOf(layer, mine, how), 'text/csv;charset=utf-8', fileName(layer.name, 'csv'))
+    else saveAs(geoJsonOf(layer, mine, how), 'application/geo+json', fileName(layer.name, 'geojson'))
+  }
+  const map = drawable(layer)
+  const lost = offEarth(layer, mine)
+  return (
+    <div class="saving">
+      {some.length > 0 && some.length < rows.length && <label class="check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.currentTarget.checked)} />{t('onlyChosen', { n: some.length })}</label>}
+      <button disabled={!mine.length} onClick={() => save('csv')}>{t('saveAsCsv')}</button>
+      <button disabled={!mine.length || !map} onClick={() => save('geojson')}>{t('saveAsGeoJson')}</button>
+      <button class="link" onClick={onClose}>{t('close')}</button>
+      <p class="muted small">{t('willSave', { n: mine.length })}{narrowed && !only ? ` ${t('savesShown')}` : ''} {layer.geometry === 'None' ? '' : /^Point$/.test(layer.geometry) ? '' : `${t('csvNoShapes')} `}{layer.geometry === 'None' ? '' : map ? t('geoJsonIs') : t('geoJsonNot', { crs: crsName(layer.crs) })}</p>
+      {lost > 0 && <p class="warn small">{t('savedLost', { n: lost })}</p>}
+      {mine.length < asked.length && <p class="warn small">{t('takeOwn', { n: asked.length - mine.length })}</p>}
     </div>
   )
 }

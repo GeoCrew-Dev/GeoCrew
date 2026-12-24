@@ -2,12 +2,16 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api } from './api.js'
 import { when, whyNot } from './Chat.jsx'
 import { t, tOr } from './i18n.js'
+import { AiLinks } from './AiLinks.jsx'
+import { Devices } from './Devices.jsx'
+import { LayerAccess } from './LayerAccess.jsx'
 import { said } from './log.js'
 import { BASE, byRank, GROUPS, levelOf, mayGrant, mayMember, mayRole, rankOf } from './roles.js'
+import { TeamSettings } from './TeamSettings.jsx'
 
 // Who is in the team and what they may do (protocol v1 5), over the map. [stamp] changes when the server says that
 // members or roles did.
-export function Admin({ ws, me, access, names, layers, stamp, onClose }) {
+export function Admin({ ws, me, access, names, layers, workspace, stamp, onClose }) {
   const base = `/api/v1/workspaces/${ws}`
   const [got, setGot] = useState(null)
   const [tab, setTab] = useState('members')
@@ -15,13 +19,13 @@ export function Admin({ ws, me, access, names, layers, stamp, onClose }) {
   const load = useCallback(async () => {
     try {
       const [w, members, roles] = await Promise.all(['', '/members', '/roles'].map((p) => api('GET', base + p)))
-      setGot({ leader: w.data.leader, members: members.data, roles: roles.data })
+      setGot({ ws: w.data, leader: w.data.leader, members: members.data, roles: roles.data })
       setError('')
     } catch (e) {
       setError(whyNot(e))
     }
   }, [ws])
-  useEffect(() => void load(), [load, stamp, access])
+  useEffect(() => void load(), [load, stamp, access, workspace])
   const team = got && { ...got, me, access }
   // Does something and shows what the team is like after it; a failure is said beside what was asked for.
   const act = async (method, path, body) => {
@@ -36,12 +40,15 @@ export function Admin({ ws, me, access, names, layers, stamp, onClose }) {
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       <div class="chips" role="group" aria-label={t('manage')}>
-        {['members', 'roles', ...(team?.leader === me ? ['actionLog'] : [])].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
+        {['members', 'roles', 'layerAccess', 'teamSettings', 'aiLinks', ...(team?.leader === me ? ['actionLog'] : [])].map((k) => <button key={k} class={`chip${tab === k ? ' on' : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}
       </div>
       {error && <p class="warn" role="alert">{error}</p>}
       {!team && !error && <p class="muted">{t('loading')}</p>}
-      {team && tab === 'members' && <Members team={team} act={act} />}
+      {team && tab === 'members' && <Members {...{ base, team, act, stamp }} />}
       {team && tab === 'roles' && <Roles team={team} act={act} />}
+      {team && tab === 'layerAccess' && <LayerAccess {...{ base, team, layers, act, stamp }} />}
+      {team && tab === 'teamSettings' && <TeamSettings ws={team.ws} team={team} act={act} />}
+      {team && tab === 'aiLinks' && <AiLinks {...{ base, team, stamp }} />}
       {team?.leader === me && tab === 'actionLog' && <Log {...{ base, names, layers, stamp }} roles={team.roles} />}
     </section>
   )
@@ -49,12 +56,13 @@ export function Admin({ ws, me, access, names, layers, stamp, onClose }) {
 
 const roleName = (r) => (r.id === BASE ? t('baseRole') : r.name)
 
-function Members({ team, act }) {
+function Members({ base, team, act, stamp }) {
   const sorted = [...team.members].sort((a, b) => rankOf(team, b.id) - rankOf(team, a.id) || a.nickname.localeCompare(b.nickname))
-  return <ul class="people">{sorted.map((m) => <Member key={m.id} {...{ m, team, act }} />)}</ul>
+  return <ul class="people">{sorted.map((m) => <Member key={m.id} {...{ m, base, team, act, stamp }} />)}</ul>
 }
 
-function Member({ m, team, act }) {
+function Member({ m, base, team, act, stamp }) {
+  const [devices, setDevices] = useState(false)
   // What is asked about before it is done: 'remove' or 'lead'.
   const [sure, setSure] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -66,7 +74,11 @@ function Member({ m, team, act }) {
     setError('')
     promise.then(() => setSure(null), (e) => setError(whyNot(e))).finally(() => setBusy(false))
   }
-  const give = (role, on) => run(act('PATCH', `/members/${m.id}`, { roles: on ? [...m.roles, role.id] : m.roles.filter((x) => x !== role.id) }))
+  // The whole list goes: read again first, so that what someone else has just given stays.
+  const give = async (role, on) => {
+    const now = (await api('GET', `${base}/members`)).data.find((x) => x.id === m.id)?.roles ?? m.roles
+    return act('PATCH', `/members/${m.id}`, { roles: on ? [...new Set([...now, role.id])] : now.filter((x) => x !== role.id) })
+  }
   const mine = m.roles.map((id) => roles.find((r) => r.id === id)).filter(Boolean)
   return (
     <li>
@@ -79,16 +91,18 @@ function Member({ m, team, act }) {
         <div class="chips" role="group" aria-label={t('rolesOf', { name: m.nickname })}>
           {roles.map((r) => {
             const on = m.roles.includes(r.id)
-            return <button key={r.id} class={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy || !mayRole(team, r, 'manage_members')} onClick={() => give(r, !on)}>{r.name}</button>
+            return <button key={r.id} class={`chip${on ? ' on' : ''}`} aria-pressed={on} disabled={busy || !mayRole(team, r, 'manage_members')} onClick={() => run(give(r, !on))}>{r.name}</button>
           })}
         </div>
       )}
-      {may && !sure && (
+      {(may || m.id === team.me) && !sure && (
         <div class="actions">
-          {team.me === team.leader && <button class="link" onClick={() => setSure('lead')}>{t('makeLeader')}</button>}
-          <button class="link" onClick={() => setSure('remove')}>{t('removeMember')}</button>
+          <button class="link" aria-expanded={devices} onClick={() => setDevices(!devices)}>{t('devices')}</button>
+          {may && team.me === team.leader && <button class="link" onClick={() => setSure('lead')}>{t('makeLeader')}</button>}
+          {may && <button class="link" onClick={() => setSure('remove')}>{t('removeMember')}</button>}
         </div>
       )}
+      {devices && <Devices {...{ base, m, team, stamp }} />}
       {sure && (
         <div class="theirs">
           <p>{t(sure === 'lead' ? 'makeLeaderSure' : 'removeMemberSure', { name: m.nickname })}</p>

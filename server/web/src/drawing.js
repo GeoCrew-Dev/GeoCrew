@@ -1,9 +1,9 @@
 // The team's layers on a MapLibre map, as the phone draws them (MapLayers.kt): all areas under all lines under all points,
 // each kind with the layer at the top of the list on top, then attitude symbols, then labels.
 import { anchorsOf } from './labels.js'
-import { attitudeName, attitudeReach, pictureOf, RIM, shapeName } from './pictures.js'
+import { attitudeName, attitudeReach, marksName, marksWidth, patternName, pictureOf, RIM, shapeName } from './pictures.js'
 import { drawable, placeOf } from './places.js'
-import { attitudeOf, css, haloOf, labelText, lookOf, rightOf } from './style.js'
+import { attitudeOf, css, DASHES, haloOf, labelOf, lookOf, rightOf } from './style.js'
 
 // What is drawn goes under the first of these that comes after it.
 const SHELVES = ['areas', 'lines', 'marked', 'points', 'symbols', 'labels']
@@ -85,8 +85,8 @@ export class Drawing {
       const style = layer && styles[layer.id]
       const geometry = style && visible[layer.id] !== false && drawable(layer) && placeOf(layer, row)
       if (!geometry) return []
-      const { size, width } = lookOf(style, style.classOf(row.fields))
-      return [{ type: 'Feature', geometry, properties: { size: size * rightOf(style.shape), width } }]
+      const { size, width, shape } = lookOf(style, style.classOf(row.fields))
+      return [{ type: 'Feature', geometry, properties: { size: size * rightOf(shape), width } }]
     })
     this.source(name, features)
   }
@@ -100,7 +100,7 @@ export class Drawing {
 
   pieces(id) {
     return [
-      [`area-${id}`, 'areas'], [`line-${id}`, 'lines'], [`point-${id}`, 'points'], [`shape-${id}`, 'points'], [`symbol-${id}`, 'symbols'],
+      [`area-${id}`, 'areas'], [`pattern-${id}`, 'areas'], [`line-${id}`, 'lines'], [`dash-${id}`, 'lines'], [`marks-${id}`, 'lines'], [`point-${id}`, 'points'], [`shape-${id}`, 'points'], [`symbol-${id}`, 'symbols'],
       [`name-${id}`, 'labels'], [`name-line-${id}`, 'labels'], [`name-area-${id}`, 'labels'],
     ]
   }
@@ -118,13 +118,25 @@ export class Drawing {
     const minzoom = style.zoom
     const color = ['get', 'color']
     this.map.addLayer({ id: `area-${id}`, type: 'fill', source, minzoom, filter: isKind('Polygon'), paint: { 'fill-color': color, 'fill-opacity': style.fill } })
-    this.map.addLayer({ id: `line-${id}`, type: 'line', source, minzoom, filter: notPoint, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': ['get', 'width'] } })
-    if (style.shape === 'circle') {
+    const looks = [null, ...style.classes.keys()].map((place) => lookOf(style, place))
+    // A rock's pattern over the colour; teeth and the like as a line of their own, as wide as they reach.
+    if (looks.some(patternName)) this.map.addLayer({ id: `pattern-${id}`, type: 'fill', source, minzoom, filter: ['all', isKind('Polygon'), ['has', 'pattern']], paint: { 'fill-pattern': ['image', ['get', 'pattern']] } })
+    this.map.addLayer({ id: `line-${id}`, type: 'line', source, minzoom, filter: ['all', notPoint, ['!', ['has', 'dash']]], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'edge'], 'line-width': ['get', 'width'] } })
+    if (looks.some((l) => l.line !== 'solid')) {
+      const kinds = Object.entries(DASHES).filter(([, pattern]) => pattern.length)
       this.map.addLayer({
-        id: `point-${id}`, type: 'circle', source, minzoom, filter: ['all', isKind('Point'), ['!', ['has', 'symbol']]],
-        paint: { 'circle-color': color, 'circle-radius': ['get', 'size'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': RIM },
+        id: `dash-${id}`, type: 'line', source, minzoom, filter: ['all', notPoint, ['has', 'dash']], layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: { 'line-color': ['get', 'edge'], 'line-width': ['get', 'width'], 'line-dasharray': ['match', ['get', 'dash'], ...kinds.flatMap(([kind, pattern]) => [kind, ['literal', pattern]]), ['literal', DASHES.dash]] },
       })
-    } else {
+    }
+    if (looks.some(marksName)) this.map.addLayer({ id: `marks-${id}`, type: 'line', source, minzoom, filter: ['all', isKind('LineString'), ['has', 'marks']], paint: { 'line-pattern': ['image', ['get', 'marks']], 'line-width': ['get', 'reach'] } })
+    if (looks.some((l) => l.shape === 'circle')) {
+      this.map.addLayer({
+        id: `point-${id}`, type: 'circle', source, minzoom, filter: ['all', isKind('Point'), ['!', ['has', 'symbol']], ['!', ['has', 'shape']]],
+        paint: { 'circle-color': color, 'circle-radius': ['get', 'size'], 'circle-stroke-color': ['get', 'rim'], 'circle-stroke-width': RIM },
+      })
+    }
+    if (looks.some((l) => l.shape !== 'circle')) {
       this.map.addLayer({
         id: `shape-${id}`, type: 'symbol', source, minzoom, filter: ['has', 'shape'],
         layout: { 'icon-image': ['get', 'shape'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-z-order': 'source' },
@@ -136,13 +148,15 @@ export class Drawing {
         layout: { 'icon-image': ['get', 'symbol'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       })
     }
-    if (!style.label) return
-    const paint = { 'text-color': css(style.labelColor), 'text-halo-color': haloOf(style.labelColor), 'text-halo-width': 1.5 }
+    if (!style.label && !style.labelText) return
+    const paint = { 'text-color': css(style.labelColor), 'text-halo-color': css(style.labelHalo ?? haloOf(style.labelColor)), 'text-halo-width': 1.5 }
+    // In ems, as MapLibre moves a text; along its line for a line's.
+    const moved = style.labelOffset.map((n) => n / style.labelSize)
     const layout = { 'text-field': ['get', 'label'], 'text-font': FONT, 'text-size': style.labelSize, 'text-max-width': 1000, 'text-padding': 2 }
     const from = Math.max(minzoom, style.labelZoom)
     this.map.addLayer({ id: `name-${id}`, type: 'symbol', source, minzoom: from, filter: ['all', isKind('Point'), ['has', 'label']], layout: { ...layout, 'text-anchor': 'left', 'text-offset': ['get', 'offset'] }, paint })
-    this.map.addLayer({ id: `name-line-${id}`, type: 'symbol', source: `labels-${id}`, minzoom: from, filter: ['==', ['get', 'kind'], 'line'], layout: { ...layout, 'text-rotation-alignment': 'map', 'text-rotate': ['get', 'rotate'] }, paint })
-    this.map.addLayer({ id: `name-area-${id}`, type: 'symbol', source: `labels-${id}`, minzoom: from, filter: ['==', ['get', 'kind'], 'area'], layout, paint })
+    this.map.addLayer({ id: `name-line-${id}`, type: 'symbol', source: `labels-${id}`, minzoom: from, filter: ['==', ['get', 'kind'], 'line'], layout: { ...layout, 'text-offset': moved, 'text-rotation-alignment': 'map', 'text-rotate': ['get', 'rotate'] }, paint })
+    this.map.addLayer({ id: `name-area-${id}`, type: 'symbol', source: `labels-${id}`, minzoom: from, filter: ['==', ['get', 'kind'], 'area'], layout: { ...layout, 'text-offset': moved }, paint })
   }
 
   turn() {
@@ -170,19 +184,29 @@ function featuresOf(layer, rows, style) {
   for (const row of rows) {
     const geometry = placeOf(layer, row)
     if (!geometry) continue
-    const { color, size, width } = lookOf(style, style.classOf(row.fields))
+    const look = lookOf(style, style.classOf(row.fields))
+    const { color, size, width, shape, line, stroke } = look
     const properties = { row: row.id, color: css(color), size, width }
     const point = /Point$/.test(geometry.type)
-    const label = style.label && labelText(row.fields[style.label.id])
+    const area = /Polygon$/.test(geometry.type)
+    if (point) properties.rim = css(stroke ?? '#ffffff')
+    else {
+      properties.edge = css((area && stroke) || color)
+      if (line !== 'solid') properties.dash = line
+      const [pattern, marks] = [area && patternName(look), !area && marksName(look)]
+      if (pattern) properties.pattern = pattern
+      if (marks) Object.assign(properties, { marks, reach: marksWidth(width) })
+    }
+    const label = labelOf(style, row.fields)
     const attitude = geometry.type === 'Point' ? attitudeOf(style, row.fields) : null
     if (attitude) {
       properties.symbol = attitudeName(attitude, color)
       symbols.push({ type: 'Feature', geometry, properties: { row: row.id, symbol: properties.symbol } })
-    } else if (point && style.shape !== 'circle') properties.shape = shapeName(style.shape, size, color)
+    } else if (point && shape !== 'circle') properties.shape = shapeName(shape, size, color, stroke)
     if (label && point) {
       properties.label = label
       // Just right of the point, however big it is, or of its attitude symbol; in ems.
-      properties.offset = [(attitude ? attitudeReach(attitude.direction) + 3 : size * rightOf(style.shape) + RIM + 2) / style.labelSize, 0]
+      properties.offset = [((attitude ? attitudeReach(attitude.direction) + 3 : size * rightOf(shape) + RIM + 2) + style.labelOffset[0]) / style.labelSize, style.labelOffset[1] / style.labelSize]
     } else if (label) {
       for (const { at, rotate, kind } of anchorsOf(geometry)) labels.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { row: row.id, label, rotate, kind } })
     }

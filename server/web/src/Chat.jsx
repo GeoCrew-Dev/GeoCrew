@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { ChannelForm } from './Channel.jsx'
 import { badge, breaks, editable, EMOJI, kindOf, mentionsIn, MOST_FILES, MOST_TEXT, pieces, sizeText, sortedChannels } from './chat.js'
 import { thumbOf, upload, useFile } from './files.js'
 import { LANG, t } from './i18n.js'
+import { useModal } from './modal.js'
 
 // The team's chat beside the map (protocol v1 11). [keep]: whether files may leave the page (4.9). [placing] is on while
 // the next click on the map gives a place to send; [attached] is a place or a row waiting to go with the next message.
@@ -10,6 +12,8 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
   const list = sortedChannels(chat.channels, nameOf)
   const here = list.find((c) => c.id === channel)
   const [asking, setAsking] = useState(false)
+  // The channel being changed, by id, or 'new'.
+  const [setting, setSetting] = useState(null)
   const [error, setError] = useState('')
   const drafts = useRef({})
 
@@ -21,7 +25,9 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
           <button class="link" onClick={onClose}>{t('close')}</button>
         </div>
         <div class="talk">
-          {asking ? (
+          {setting === 'new' ? (
+            <ChannelForm chat={chat} onDone={(id) => { setSetting(null); onChannel(id) }} onClose={() => setSetting(null)} />
+          ) : asking ? (
             <>
               <p class="muted small">{t('notPrivate')}</p>
               <ul class="channels">
@@ -47,6 +53,7 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
                 ))}
               </ul>
               <button class="link" onClick={() => setAsking(true)}>{t('messageSomeone')}</button>
+              {chat.mayManage && <button class="link" onClick={() => setSetting('new')}>{t('newChannel')}</button>}
             </>
           )}
           {error && <p class="warn small" role="alert">{error}</p>}
@@ -58,10 +65,16 @@ export function Chat({ chat, names, keep, attached, onAttached, placing, onPlaci
       <div class="card-head">
         <button class="link" onClick={() => onChannel(null)}>{t('back')}</button>
         <strong class="cut">{nameOf(here)}</strong>
+        {chat.mayManage && here.kind !== 'dm' && setting !== here.id && <button class="link" onClick={() => setSetting(here.id)}>{t('channelSettings')}</button>}
         <button class="link" onClick={onClose}>{t('close')}</button>
       </div>
       {here.kind === 'dm' && <p class="muted small">{t('notPrivate')}</p>}
-      <Talk key={here.id} {...{ chat, names, keep, attached, onAttached, placing, onPlacing, onRef, refName, drafts }} here={here} />
+      {setting === here.id && (
+        <div class="talk">
+          <ChannelForm key={here.id} chat={chat} channel={here} onDone={() => setSetting(null)} onGone={() => { setSetting(null); onChannel(null) }} onClose={() => setSetting(null)} />
+        </div>
+      )}
+      {setting !== here.id && <Talk key={here.id} {...{ chat, names, keep, attached, onAttached, placing, onPlacing, onRef, refName, drafts }} here={here} />}
     </section>
   )
 }
@@ -259,15 +272,26 @@ function Picture({ ws, file, onLarge }) {
   )
 }
 
-// A picture over the whole page.
+// A picture over the whole page, or a film or a recording to play.
 export function Large({ ws, file, onClose }) {
+  const box = useModal()
   const { url, error } = useFile(ws, file.sha256, file.type)
   return (
-    <div class="large" role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      {url ? <img src={url} alt={file.name || t('photo')} /> : <span>{error ? t('fileNotHere') : t('loading')}</span>}
-      <button ref={(b) => b?.focus()}>{t('close')}</button>
+    <div class="large" ref={box} role="dialog" aria-modal="true" aria-label={file.name || t('photo')} onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      {!url ? <span role="status">{error ? t('fileNotHere') : t('loading')}</span>
+        : /^image\//.test(file.type) ? <img src={url} alt={file.name || t('photo')} />
+        : <Player url={url} kind={/^video\//.test(file.type) ? 'video' : 'voice'} name={file.name} onClick={(e) => e.stopPropagation()} />}
+      <button>{t('close')}</button>
     </div>
   )
+}
+
+// Plays what is read already; what this browser has no way to play (a phone's film can be of a newer kind) it says.
+function Player({ url, kind, name, onClick }) {
+  const [bad, setBad] = useState(false)
+  if (bad) return <span role="alert" onClick={onClick}>{t('cannotPlay')}</span>
+  const props = { src: url, controls: true, autoPlay: true, 'aria-label': name || t(kind === 'video' ? 'video' : 'recording'), onError: () => setBad(true), onClick }
+  return kind === 'video' ? <video {...props} /> : <audio {...props} />
 }
 
 // Sound and film are read when asked for, not before: a video can be large.
@@ -275,7 +299,7 @@ function Playable({ ws, file, kind }) {
   const [on, setOn] = useState(false)
   const { url, error } = useFile(ws, on ? file.sha256 : null, file.type)
   const thumb = useFile(ws, kind === 'video' ? file.thumb : null, 'image/jpeg')
-  if (url) return kind === 'voice' ? <audio src={url} controls autoPlay /> : <video src={url} controls autoPlay />
+  if (url) return <Player url={url} kind={kind} name={file.name} />
   const label = kind === 'voice' && file.duration_ms ? t('voice', { n: seconds(file) }) : `${file.name || t('video')} · ${sizeText(file.size)}`
   return (
     <button class={kind === 'video' ? 'photo' : 'where'} onClick={() => setOn(true)}>

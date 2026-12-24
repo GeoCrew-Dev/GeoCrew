@@ -387,7 +387,8 @@ The leader's project becomes an ordinary project again.
 
 **When you need the team again**: open the project on this phone and tap **Open your old team again** on the team page. What you changed in the project since goes to the team too. Members' phones go on at their next sync, without joining again.
 
-- Only the phone that dissolved the team can do this. If it was lost or changed, or GeoCrew was uninstalled, ask whoever runs the server to open the team there and hand the leader role to a teammate still using it.
+- Of the phones, only the one that dissolved the team can do this. If it was lost or changed, or GeoCrew was uninstalled, open the team on the web page: **Manage**, **Team settings**, **Open it again** (chapter 14). That takes a computer still signed in as the leader, or someone who may change the team. In a Shared team, members' phones sync once and go on; in the others their phones have left and come back with a phone change code.
+- Without such a computer, ask whoever runs the server to open the team there and hand the leader role to a teammate still using it.
 - While the project can still go back, layers and fields the team has cannot be deleted or renamed. If you do not mean to open the team again, tap **Do not go back** on the team page: the project is your own from then on, to change as you like or to share with another team. This cannot be undone.
 
 ### Leaving when the server cannot be reached

@@ -164,8 +164,10 @@ func (v *V1) RemoveMember(ctx context.Context, workspaceID, actor, target string
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM v1_member_roles WHERE workspace_id = ? AND member_id = ?`, ws.ID, target); err != nil {
-		return err
+	for _, q := range []string{`DELETE FROM v1_member_roles WHERE workspace_id = ? AND member_id = ?`, `DELETE FROM v1_ai_links WHERE workspace_id = ? AND member_id = ?`} {
+		if _, err := tx.ExecContext(ctx, q, ws.ID, target); err != nil {
+			return err
+		}
 	}
 	if err := v.audit(ctx, tx, ws.ID, actor, action, target, map[string]any{"nickname": gone.Nickname}, parseTime(at)); err != nil {
 		return err

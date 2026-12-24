@@ -67,6 +67,12 @@ export function kindOf(f) {
   return 'file'
 }
 
+// How long something plays: 0:07, 12:05.
+export function playTime(ms) {
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 export function sizeText(bytes) {
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB']

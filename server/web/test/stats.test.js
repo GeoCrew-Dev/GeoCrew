@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { columnsOver, csvOf, rangeOf, stacked, stepsOf, sumBy, valueKey } from '../src/stats.js'
+import { columnsOver, csvOf, rangeOf, stacked, stepsOf, sumBy, valueKey, inOrder } from '../src/stats.js'
 
 const cell = (day, member, rows, more = {}) => ({ day, member, layer: 'l', rows, ...more })
 
@@ -53,4 +53,11 @@ test('an axis has round steps of whole things and reaches the top', () => {
 
 test('a file for a spreadsheet: quotes, new lines, no formulas', () => {
   assert.equal(csvOf([['日期', '人'], ['2026-12-24', '王,"队"'], [-1.5, null], ['=1+1', '两\n行'], ['-O₂', 'a']]), '\ufeff日期,人\r\n2026-12-24,"王,""队"""\r\n-1.5,\r\n\'=1+1,"两\n行"\r\n\'-O₂,a\r\n')
+})
+
+test('with more people than colours, those who collected most have one', () => {
+  const cells = [['a', 1], ['b', 9], ['c', 2], ['d', 30], ['e', 4], ['gone', 50]].map(([member, rows]) => ({ day: '2026-12-01', member, layer: 'l', rows }))
+  assert.deepEqual(inOrder(cells, ['a', 'b', 'c', 'd', 'e', 'idle'], 3), ['b', 'd', 'gone', 'a', 'c', 'e'])
+  // Colours enough: everyone keeps theirs, whatever is counted.
+  assert.deepEqual(inOrder(cells.slice(1, 2), ['a', 'b', 'c'], 3), ['a', 'b', 'c'])
 })

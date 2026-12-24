@@ -48,8 +48,8 @@ export async function settle(page) {
 }
 
 // Signs the page in as [phone], as a user does: the page shows a code, the phone lets it in.
-export async function signIn(page, phone) {
-  await page.goto('/')
+export async function signIn(page, phone, at = '/') {
+  await page.goto(at)
   const code = page.locator('.code')
   await expect(code).toHaveText(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/)
   await phone.approve(await code.textContent())

@@ -55,3 +55,28 @@ export function mayMember(team, id) {
 
 // The most senior first, what everyone has last.
 export const byRank = (roles) => [...roles].sort((a, b) => (a.id === BASE) - (b.id === BASE) || b.position - a.position || (a.name < b.name ? -1 : 1))
+
+// What can be set for one layer (4.4, 5.5), with its levels from the least to the most.
+export const PER_LAYER = { view_layer: SWITCH, view_rows: LEVELS.view_rows, keep_rows: LEVELS.keep_rows, edit_rows: LEVELS.edit_rows, delete_rows: LEVELS.delete_rows }
+
+// Whether one may put [set] (permission → level) on a role for a layer: a role one manages, and nothing above what one
+// has oneself. What is set for everyone binds those above one as well, so only the leader sets that.
+export function mayOverride(team, role, set) {
+  if (team.me === team.leader) return true
+  const above = ([perm, level]) => PER_LAYER[perm].indexOf(level) > (perm === 'view_layer' ? 1 : height(perm, team.access?.permissions?.[perm] ?? LEVELS[perm][0]))
+  return mayRole(team, role) && !Object.entries(set).some(above)
+}
+
+// The kinds of team (4.8): what each says of everyone's role. A team is of a kind while that role is as it says.
+const kind = (view, keep, edit, out) => ({ view_rows: view, keep_rows: keep, edit_rows: edit, delete_rows: edit, export_data: out, create_view_links: out, create_ai_links: out })
+export const KINDS = {
+  shared: kind('all', 'all', 'all', true),
+  collab: kind('all', 'team', 'all', true),
+  own: kind('own', 'own', 'own', true),
+  secret: kind('all', 'none', 'all', false),
+}
+
+// The kind of team its base role makes it, or 'custom'.
+export function kindOfTeam(role) {
+  return Object.keys(KINDS).find((k) => Object.entries(KINDS[k]).every(([perm, level]) => levelOf(role, perm) === level)) ?? 'custom'
+}

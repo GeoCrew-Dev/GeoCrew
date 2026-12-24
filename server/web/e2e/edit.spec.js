@@ -100,20 +100,50 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   await page.locator('.table tbody tr:not(.gap)').first().dblclick()
   const card = page.locator('.card')
   const button = (key) => card.getByRole('button', { name: words(key), exact: true })
-  await button('changeShape').click()
   await page.locator('.table').getByRole('button', { name: words('close') }).click()
   await settle(page)
+  // Closed while the map was on its way to the line: that is in the middle all the same. Then it lies right under the card, as
+  // it may after a look around.
+  if (page.viewportSize().width > 720) {
+    await page.evaluate(() => {
+      const box = document.querySelector('.map')
+      const [r, c, zoom] = [box.getBoundingClientRect(), document.querySelector('.card').getBoundingClientRect(), box.map.getZoom()]
+      const middle = box.map.getCenter()
+      box.map.jumpTo({ center: middle, zoom: zoom - 1.2 })
+      box.map.panBy([r.width / 2 - (c.left + c.width / 2 - r.left), r.height / 2 - (c.top + 100 - r.top)], { duration: 0 })
+    })
+  }
+  await button('changeShape').click()
   const corners = page.locator('.handle.corner')
   await expect(corners).toHaveCount(was.length)
+  // Each of its corners can be taken hold of all the same.
+  await expect.poll(async () => { await settle(page); return page.evaluate(() => [...document.querySelectorAll('.handle')].filter((h) => { const b = h.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) !== h }).length) }).toBe(0)
   await shot('83-shape')
   const at = async (l) => {
-    const b = await l.boundingBox()
+    // The handles are put anew after each change: one that has just gone is looked for again.
+    // And the map below the narrow window's card gets lower as the card grows by a line, a moment after: once it stays put.
+    let b = null
+    await expect.poll(async () => {
+      await settle(page)
+      const before = b
+      b = await l.boundingBox()
+      return Boolean(b && before && b.x === before.x && b.y === before.y)
+    }, { intervals: [150] }).toBe(true)
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
   const first = await at(corners.first())
   await drag(page, first, { x: first.x + 25, y: first.y - 20 })
   const middle = await at(page.locator('.handle.middle').last())
-  await drag(page, middle, { x: middle.x + 10, y: middle.y + 25 })
+  // The page is drawn anew while it is held, as it is when something comes in: it comes along all the same.
+  await page.mouse.move(middle.x, middle.y)
+  await page.mouse.down()
+  await page.mouse.move(middle.x + 5, middle.y + 10, { steps: 3 })
+  const { width, height } = page.viewportSize()
+  await page.setViewportSize({ width, height: height - 1 })
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+  await page.mouse.move(middle.x + 10, middle.y + 25, { steps: 4 })
+  await page.mouse.up()
+  await page.setViewportSize({ width, height })
   await expect(corners).toHaveCount(was.length + 1)
   await expect(page.locator('.handle.on')).toHaveCount(1)
   await button('dropCorner').click()
@@ -127,6 +157,63 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   expect(now[0]).not.toEqual(was[0])
   expect(now.slice(1, was.length - 1)).toEqual(was.slice(1, -1))
   expect(now.at(-1)).toEqual(was.at(-1))
+})
+
+test('a line changed by keyboard alone: corners moved, put in and taken out, saved', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '只用键盘' })
+  const { leader, li } = team.people
+  const layer = Object.values(team.layers).find((l) => l.geometry_type === 'LineString' && l.crs !== 'EPSG:4490')
+  const line = (await leader.call('GET', '/changes?since=0&limit=1000')).rows.find((r) => r.layer === layer.id)
+  const was = line.fields.geom.value.coordinates
+  await signIn(page, leader)
+  await page.locator('.layers > li', { hasText: layer.name }).getByRole('button', { name: words('table') }).press('Enter')
+  await page.locator('.table tbody tr:not(.gap)').first().dblclick()
+  await page.locator('.table').getByRole('button', { name: words('close') }).press('Enter')
+  const card = page.locator('.card')
+  await card.getByRole('button', { name: words('changeShape'), exact: true }).press('Enter')
+  await settle(page)
+  // On the first corner at once, though the button that was pressed is gone.
+  const held = () => page.evaluate(() => document.activeElement.getAttribute('aria-label'))
+  const corners = page.locator('.handle.corner')
+  await expect(corners).toHaveCount(was.length)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowUp')
+  await expect(page.locator('.corner-at')).toContainText(/1.*\d+\.\d{6}/)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  // Three presses, one thing to take back.
+  await card.getByRole('button', { name: words('undoStep') }).press('Enter')
+  await expect(card.getByRole('button', { name: words('undoStep') })).toHaveCount(0)
+  await corners.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+ArrowRight')
+  // The next stop is halfway to the second corner: Enter makes one there, which is in hand at once.
+  await page.keyboard.press('Tab')
+  expect(await held()).toBe(words('newCorner'))
+  await page.keyboard.press('Enter')
+  await expect(corners).toHaveCount(was.length + 1)
+  expect(await held()).toBe(words('corner', { n: 2 }))
+  await page.keyboard.press('Shift+ArrowDown')
+  await shot('83b-by-keys')
+  await page.keyboard.press('Delete')
+  await expect(corners).toHaveCount(was.length)
+  expect(await held()).toBe(words('corner', { n: 1 }))
+  // Down to two, and no further.
+  for (let n = was.length; n > 2; n--) {
+    await corners.last().focus()
+    await page.keyboard.press('Delete')
+    await expect(corners).toHaveCount(n - 1)
+  }
+  await page.keyboard.press('Delete')
+  await expect(card.getByRole('alert')).toHaveText(words('cornersOfLine'))
+  await expect(corners).toHaveCount(2)
+  await shot('83c-two-left')
+  await card.getByRole('button', { name: words('save'), exact: true }).press('Enter')
+  await expect(page.locator('.last')).toContainText(words('rowSaved'))
+  const now = (await rowOf(li, line.id)).fields.geom.value.coordinates
+  expect(now).toHaveLength(2)
+  expect(now[0]).not.toEqual(was[0])
+  // The keyboard goes on at the row's card.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.card'))).toBe(true)
 })
 
 test('an area drawn anew, one that crosses itself refused, and one row of a table', async ({ page, baseURL, words, shot }) => {
@@ -185,6 +272,26 @@ test('an area drawn anew, one that crosses itself refused, and one row of a tabl
   expect((await all()).find((r) => r.fields.no?.value === 'YP-99').fields.sent.value).toBe(true)
 })
 
+test('a delete meets a change: the card says whose each was, and who changed it may settle it', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '删和改' })
+  const { leader, li } = team.people
+  const id = team.id('point:11')
+  const layer = team.layers.points.id
+  const { seq } = await rowOf(li, id)
+  await li.push([{ layer, row: id, base_seq: seq, set: { note: '李工补的' } }])
+  // The leader deletes what they last saw before that.
+  await leader.push([{ layer, row: id, base_seq: seq, delete: true }])
+  await signIn(page, li)
+  await page.locator('header .due').click()
+  const box = page.locator('.chat .theirs')
+  await expect(box).toContainText(`${words('conflictDeletedBy')}${leader.nickname}`)
+  await expect(box).toContainText(`${words('conflictChangedBy')}${li.nickname}`)
+  await shot('87a-delete-conflict')
+  await box.getByRole('button', { name: words('conflictLeave') }).click()
+  await expect(page.locator('header .due')).toHaveCount(0)
+  expect((await rowOf(li, id)).fields.note.value).toBe('李工补的')
+})
+
 test('two people change the same thing: the page asks which; one who may only change their own gets no buttons', async ({ page, baseURL, words, shot }) => {
   const team = await makeSample(baseURL, { name: '撞上了' })
   const { leader, li } = team.people
@@ -228,4 +335,30 @@ test('two people change the same thing: the page asks which; one who may only ch
   await expect(card).toContainText('D012')
   await expect(button('changeFields')).toHaveCount(0)
   await expect(button('movePoint')).toHaveCount(0)
+})
+
+test('what is being written survives a change of what one may do', async ({ page, baseURL, words, shot }) => {
+  const team = await makeSample(baseURL, { name: '改权限' })
+  const { leader, li } = team.people
+  await signIn(page, li)
+  await open(page, team, team.places['point:11'])
+  const card = page.locator('.card')
+  await card.getByRole('button', { name: words('changeFields') }).click()
+  await card.getByLabel('倾角').fill('45')
+  const base = async () => (await leader.call('GET', '/roles')).find((r) => r.id === 'member')
+  let role = await base()
+  const news = () => page.waitForResponse((r) => r.url().endsWith('/access'))
+  let told = news()
+  await leader.call('PATCH', '/roles/member', { permissions: { ...role.permissions, start_rollcall: true }, base_version: role.version })
+  await told
+  await expect(page.locator('.layers li', { hasText: '地质点' })).toContainText(words('rows', { n: 64 }))
+  await expect(card.getByLabel('倾角')).toHaveValue('45')
+  await expect(card.getByRole('button', { name: words('save') })).toBeEnabled()
+  // Now they may really not: said so, and what they wrote is still there.
+  role = await base()
+  await leader.call('PATCH', '/roles/member', { permissions: { ...role.permissions, edit_rows: 'none' }, base_version: role.version })
+  await expect(card.getByRole('alert')).toHaveText(words('barredNow'))
+  await expect(card.getByRole('button', { name: words('save') })).toBeDisabled()
+  await expect(card.getByLabel('倾角')).toHaveValue('45')
+  await shot('8b-barred')
 })

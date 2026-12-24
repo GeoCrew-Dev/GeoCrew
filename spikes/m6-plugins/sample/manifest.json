@@ -1,0 +1,23 @@
+{
+  "api": 0,
+  "id": "org.geocrew.sample.attitudes",
+  "version": "0.1.0",
+  "name": { "zh": "产状检查", "en": "Attitude check" },
+  "summary": { "zh": "找出倾向、倾角填错了或者只填了一半的点", "en": "Finds points whose dip or dip direction is wrong or half filled in" },
+  "author": "GeoCrew-Dev",
+  "license": "Apache-2.0",
+  "main": "main.js",
+  "permissions": ["features.read"],
+  "tools": [
+    {
+      "name": "check_attitudes",
+      "title": { "zh": "检查产状", "en": "Check attitudes" },
+      "description": { "zh": "倾角要在 0 到 90，倾向要在 0 到 360，两个要么都填要么都不填", "en": "Dip is 0 to 90, dip direction 0 to 360, and both or neither are filled in" },
+      "input": {
+        "type": "object", "required": ["layer"], "additionalProperties": false,
+        "properties": { "layer": { "type": "string" }, "dip": { "type": "string", "default": "倾角" }, "direction": { "type": "string", "default": "倾向" } }
+      },
+      "effect": "read"
+    }
+  ]
+}

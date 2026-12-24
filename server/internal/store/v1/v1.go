@@ -326,6 +326,10 @@ const (
 	AuditAILogging      = "ai_logging"         // the leader's record of what members ask (protocol 13.3)
 	AuditCreateOGCToken = "create_ogc_token"   // Target is the token's id (protocol 17.1)
 	AuditRevokeOGCToken = "revoke_ogc_token"
+	AuditAILink         = "ai_link" // Target is the link (protocol 18.1)
+	AuditAILinkDelete   = "ai_link_delete"
+	AuditAITask         = "ai_task"  // Target is the task an AI tool gave
+	AuditAIWrite        = "ai_write" // AI tools may change things, or no longer (protocol 18.2)
 	AuditCreateRole     = "create_role"
 	AuditUpdateRole     = "update_role"
 	AuditDeleteRole     = "delete_role"
@@ -388,6 +392,9 @@ type Store interface {
 	Stats
 	// OGC is protocol section 17.
 	OGC
+	// AILinks and AIRows are protocol section 18.
+	AILinks
+	AIRows
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first

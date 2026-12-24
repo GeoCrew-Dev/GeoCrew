@@ -30,7 +30,9 @@ export default defineConfig({
       // A browser that is already here, where Playwright's own cannot be downloaded.
       executablePath: process.env.GEOCREW_BROWSER || undefined,
       // MapLibre needs WebGL, drawn by the processor where there is no graphics card.
-      args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+      args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+        // An address that is not the computer's own, as a phone would have to use: http://geocrew.test:<port>.
+        '--host-resolver-rules=MAP geocrew.test 127.0.0.1'],
     },
   },
   projects: [

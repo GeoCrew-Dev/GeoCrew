@@ -2524,6 +2524,121 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    get:
+      tags: [v1]
+      operationId: v1ListAILinks
+      summary: The working AI links, the caller's own or, for the leader, all; and whether AI tools may write (v1 18.1)
+      responses:
+        "200":
+          description: Links, the newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AILinks" }
+    post:
+      tags: [v1]
+      operationId: v1CreateAILink
+      summary: Make a link an AI tool signs in to the MCP endpoint with (create_ai_links, v1 18.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+                days: { type: integer, minimum: 1, maximum: 30, default: 7 }
+                write: { type: boolean, default: false, description: Whether it may use the tools that change something }
+      responses:
+        "201":
+          description: "The link; its token is shown this once"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link, token, path]
+                properties:
+                  link: { $ref: "#/components/schemas/V1AILink" }
+                  token: { type: string }
+                  path: { type: string, description: The MCP endpoint on this server }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links/write:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    put:
+      tags: [v1]
+      operationId: v1SetAIWrite
+      summary: Let AI tools change something, or no longer; the leader only (v1 18.2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: As v1ListAILinks gives them
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/V1AILinks" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/ai-links/{link}:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+      - { name: link, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [v1]
+      operationId: v1DeleteAILink
+      summary: End an AI link, one's own or, for the leader, anyone's (v1 18.1)
+      responses:
+        "204": { description: Ended }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/workspaces/{ws}/mcp:
+    parameters:
+      - $ref: "#/components/parameters/ws"
+    post:
+      tags: [v1]
+      operationId: v1MCP
+      summary: Model Context Protocol tools for AI clients (capability "mcp", v1 18.3)
+      description: |
+        One JSON-RPC 2.0 message per POST (MCP streamable HTTP, stateless,
+        answered as application/json). Methods: initialize, ping, tools/list,
+        tools/call. Tools: list_layers, find_features, get_feature,
+        statistics, list_tasks, and give_task when the link may write.
+        Takes the token of an AI link and no other; sees what the maker of
+        the link may take out of the team. Notifications get 202, batches 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, enum: ["2.0"] }
+                id: { oneOf: [{ type: string }, { type: integer }] }
+                method: { type: string }
+                params: { type: object }
+      responses:
+        "200":
+          description: JSON-RPC response (result or error)
+          content:
+            application/json:
+              schema: { type: object }
+        "202": { description: "Notification accepted, no body" }
+        "400": { description: "Not JSON-RPC, or a batch" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/v1/workspaces/{ws}/tasks:
     parameters:
       - $ref: "#/components/parameters/ws"
@@ -3544,6 +3659,23 @@ components:
         type: { type: string, enum: [Point, LineString, Polygon, MultiPoint, MultiLineString, MultiPolygon] }
         coordinates: { type: array, items: {} }
 
+    V1AILink:
+      type: object
+      required: [id, member, name, write, created_at, expires_at, last_used_at]
+      properties:
+        id: { type: string }
+        member: { type: string, description: Who made it; it may do what they may }
+        name: { type: string }
+        write: { type: boolean, description: Whether it was made to use the tools that change something }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    V1AILinks:
+      type: object
+      required: [write, links]
+      properties:
+        write: { type: boolean, description: Whether the leader lets AI tools change something }
+        links: { type: array, items: { $ref: "#/components/schemas/V1AILink" } }
     V1Task:
       type: object
       required: [id, seq, version, by, at, edited_at, text, due, geometry, ref, cancelled_at, can_edit, assignees]
