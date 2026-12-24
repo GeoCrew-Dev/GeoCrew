@@ -118,6 +118,12 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
     fun exportable(name: String): Boolean =
         !projects.isOnline(name) || current?.takeIf { it.name == name }?.data(Keeping::policy)?.export == true
 
+    /** Of the open project [name]'s layer [layer], the rows an export leaves out as this member may not take them (4.9): none of a project kept on the phone; null when nothing of the layer may be taken. */
+    fun notTaken(name: String, layer: String): Set<Long>? {
+        if (!projects.isOnline(name)) return emptySet()
+        return current?.takeIf { it.name == name && exportable(name) }?.notKept(layer)
+    }
+
     /**
      * The open project moved [online] into the app's own files or out of them
      * (ADR 0018), and opened again: the undo histories that ended, or null

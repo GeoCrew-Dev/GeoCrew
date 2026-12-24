@@ -77,6 +77,15 @@ object ProjectFormat {
     const val FILTER_SCHEMA = "CREATE TABLE IF NOT EXISTS $FILTER_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, expression TEXT NOT NULL)"
 
     /**
+     * How each layer's attribute table is laid out ([TableLook]), as JSON:
+     * columns pinned, hidden and made wider, sums, groups and what it is sorted
+     * by. Like the display, kept on this phone and not synced; made when a
+     * table is first changed.
+     */
+    const val TABLES_TABLE = "geocrew_layer_table"
+    const val TABLES_SCHEMA = "CREATE TABLE IF NOT EXISTS $TABLES_TABLE (layer_id TEXT PRIMARY KEY NOT NULL, look TEXT NOT NULL)"
+
+    /**
      * Rasters shown under the layers (GeoTIFF and the like), kept where they
      * are, as QGIS keeps them, and not synced with the team: each with a
      * stable id, a name in the project, its path (from the project's folder

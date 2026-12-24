@@ -92,6 +92,7 @@ class TableViewTest {
         val look = TableLook(listOf("点名", "没了"), setOf("备注", "也没了"), mapOf("描述" to 300, "点名" to 5000), true, "岩性", listOf(TableSort("深度", false), TableSort("点名")))
         val back = TableLook.of(Json.parseToJsonElement(look.json().toString()))
         assertEquals(look.copy(widths = mapOf("描述" to 300, "点名" to 600)), back)
+        assertEquals(TableLook(listOf("点名", "没了"), setOf("备注", "也没了"), mapOf("描述" to 300, "点名" to 5000), true, "岩石", listOf(TableSort("深度", false), TableSort("点名"))), look.renamed("岩性", "岩石"))
         assertEquals(listOf(2, 0, 1), back.places(listOf("fid", "岩性", "点名", "备注")))
         assertEquals(TableLook(), TableLook.of(Json.parseToJsonElement("""{"pinned": 3, "widths": [], "sorts": [{}], "later": 1}""")))
         assertEquals(listOf(0), TableLook(hidden = setOf("fid")).places(listOf("fid")), "a table without a column shows nothing to bring one back by")

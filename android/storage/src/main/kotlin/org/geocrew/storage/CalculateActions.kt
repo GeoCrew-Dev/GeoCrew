@@ -116,20 +116,20 @@ class CalculateActions(private val workspace: Workspace) {
         }
     }
 
-    private fun properties(project: Project, layer: String, fid: Long): JsonObject =
+    internal fun properties(project: Project, layer: String, fid: Long): JsonObject =
         (workspace.editing.feature(layer, fid) ?: project.target(layer).store.feature(fid))?.properties ?: JsonObject(emptyMap())
 
     private fun plain(v: Any): JsonPrimitive = if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString())
 
     /** What the expression comes to for a feature, and what it has in the field [now]: null for nothing, as SQLite has it or, where it is edited, as the edit does. */
-    private data class Worked(val fid: Long, val value: Any?, val now: Any?)
+    internal data class Worked(val fid: Long, val value: Any?, val now: Any?)
 
     /**
      * What [expression] comes to for each feature of [layer] as edited, with what it has in [field], by
      * fid, the new ones last: only [fids] of them when given, or with
      * [filtered] those the layer's filter lets through.
      */
-    private fun calculated(project: Project, layer: String, expression: String, field: String?, fids: Set<Long>?, filtered: Boolean): List<Worked> {
+    internal fun calculated(project: Project, layer: String, expression: String, field: String?, fids: Set<Long>?, filtered: Boolean): List<Worked> {
         LayerFilters.checkRule(project, layer, expression)
         if (filtered && LayerFilters.of(project, layer) != null && LayerFilters.usable(project, layer) == null) throw BadFilter(layer)
         val unsaved = workspace.editing.unsaved(layer)

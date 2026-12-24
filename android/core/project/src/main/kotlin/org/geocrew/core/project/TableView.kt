@@ -53,6 +53,12 @@ data class TableLook(
     /** Sorted by [column], this way, where the columns sorted by already do not tell rows apart. */
     fun then(column: String, ascending: Boolean = true): TableLook = copy(sorts = sorts.filter { it.column != column } + TableSort(column, ascending))
 
+    /** The same with column [from] called [to]. */
+    fun renamed(from: String, to: String): TableLook {
+        fun of(name: String) = if (name == from) to else name
+        return copy(pinned.map(::of), hidden.map(::of).toSet(), widths.mapKeys { of(it.key) }, group = group?.let(::of), sorts = sorts.map { it.copy(column = of(it.column)) })
+    }
+
     fun json(): JsonObject = buildJsonObject {
         if (pinned.isNotEmpty()) putJsonArray("pinned") { pinned.forEach { add(JsonPrimitive(it)) } }
         if (hidden.isNotEmpty()) putJsonArray("hidden") { hidden.forEach { add(JsonPrimitive(it)) } }
