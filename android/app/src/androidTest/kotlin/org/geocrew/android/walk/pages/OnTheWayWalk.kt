@@ -75,13 +75,14 @@ class OnTheWayWalk : Walk() {
         val sample = sampleMap()
         tool(R.string.menu_edit, R.string.tool_circle)
         val (x, y) = Sample.LONGITUDE to Sample.LATITUDE
-        for ((dx, dy) in listOf(-0.002 to -0.003, 0.016 to -0.003, 0.016 to 0.009, -0.002 to 0.009)) tapMap(x + dx, y + dy)
+        // Round four of the outcrops in the middle, clear of the buttons with the phone sideways.
+        for ((dx, dy) in listOf(0.004 to 0.003, 0.015 to 0.003, 0.015 to 0.013, 0.004 to 0.013)) tapMap(x + dx, y + dy)
         shot("ring")
         tap(R.string.circle_done)
         see(R.string.circle_which)
         shot("which-layer")
         tap(sample.points)
-        see(sample.firstPoint)
+        see("D008")
         shot("picked-in-the-table")
     }
 }

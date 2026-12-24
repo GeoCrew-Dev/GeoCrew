@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -211,6 +213,9 @@ abstract class Walk {
     fun tapMap(longitude: Double, latitude: Double) {
         mapSettled()
         val at = onScreen(longitude, latitude)
+        nodes(hasClickAction()).filter { inFront(it) && Rect(it.positionOnScreen, it.size.toSize()).contains(Offset(at.x, at.y)) }.minByOrNull { it.size.width * it.size.height }?.let {
+            throw AssertionError("$longitude, $latitude lies under ${it.config.getOrNull(SemanticsProperties.ContentDescription) ?: it.config.getOrNull(SemanticsProperties.Text)}: tap another place on the map")
+        }
         Phone.touch(at.x, at.y)
         // MapLibre waits to see whether it is the first of two.
         Thread.sleep(500)
