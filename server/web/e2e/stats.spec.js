@@ -13,7 +13,7 @@ test('what the team collected, counted and saved', async ({ page, team, words, s
 
   // All of the points, by hand: every row there is not deleted.
   await stats.getByRole('button', { name: words('allDays') }).click()
-  await stats.getByLabel(words('layerWord')).selectOption({ label: '地质点' })
+  await stats.getByLabel(words('layerWord'), { exact: true }).selectOption({ label: '地质点' })
   const rows = (await leader.call('GET', '/changes?since=0&limit=1000')).rows.filter((r) => r.layer === team.layers.points.id && !r.deleted?.value)
   expect(rows.length).toBe(64)
   await expect(stats.locator('.tiles li').first()).toHaveText(`64 ${words('rowsWord')}`)
@@ -51,7 +51,7 @@ test('what the team collected, counted and saved', async ({ page, team, words, s
   expect(lines.slice(1).reduce((n, l) => n + Number(l[4]), 0)).toBe(64)
 
   // The lines: how long they are, on the ellipsoid; one in a system the server does not know is said.
-  await stats.getByLabel(words('layerWord')).selectOption({ label: '地层界线' })
+  await stats.getByLabel(words('layerWord'), { exact: true }).selectOption({ label: '地层界线' })
   await expect(stats.locator('.tiles')).toContainText(words('kmWord'))
   await stats.getByRole('button', { name: words('ownDays') }).click()
   await stats.getByLabel(words('firstDay')).fill('2020-01-01')
@@ -69,7 +69,7 @@ test('what comes in while it is open is counted soon after', async ({ page, base
   await page.clock.install()
   await signIn(page, team.people.leader)
   await page.locator('.open-stats').click()
-  await page.getByLabel(words('layerWord')).selectOption({ label: '钻孔' })
+  await page.getByLabel(words('layerWord'), { exact: true }).selectOption({ label: '钻孔' })
   await expect(page.locator('.stats')).toContainText(words('nothingThen'))
   await team.people.zhao.push([{ layer: team.layers.empty.id, row: team.id('hole'), set: { no: 'ZK1' } }])
   await expect(page.locator('.layers li', { hasText: '钻孔' })).toContainText(words('rows', { n: 1 }))

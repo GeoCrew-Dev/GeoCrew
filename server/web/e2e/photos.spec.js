@@ -22,7 +22,7 @@ test('photos are found by layer, by who and by day, and lead to the map', async 
   await shot('d1-none')
   await wall.getByRole('button', { name: words('ownDays') }).click()
   await wall.getByRole('button', { name: '李工', exact: true }).click()
-  await expect(wall.getByLabel(words('photoLayer')).locator('option')).toHaveCount(2)
+  await expect(wall.getByLabel(words('photoLayer'), { exact: true }).locator('option')).toHaveCount(2)
 
   // Large, and closed with a key; focus is back where it was.
   const enlarge = wall.locator('.tiles-of-photos .link').first()
