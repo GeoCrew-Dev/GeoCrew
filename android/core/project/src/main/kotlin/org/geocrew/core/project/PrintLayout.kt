@@ -86,8 +86,9 @@ data class PrintLayout(
                 if (features.isEmpty()) throw Unfit(Why.NO_FEATURES)
                 if (features.size > MOST) throw Unfit(Why.TOO_MANY, features.size.toLong())
                 features.flatMap { (name, box) ->
-                    // Some ground round it, and round a single point.
-                    val by = maxOf((box.maxX - box.minX) * MARGIN, (box.maxY - box.minY) * MARGIN, LEAST_MARGIN)
+                    // Some ground round it, and round a point or a small one so much that its neighbours show.
+                    val long = maxOf(box.maxX - box.minX, box.maxY - box.minY)
+                    val by = maxOf(long * MARGIN, if (scale == null) (LEAST_GROUND - long) / 2 else LEAST_MARGIN, LEAST_MARGIN)
                     val wide = Box(box.minX - by, box.minY - by, box.maxX + by, box.maxY + by)
                     val sheet = one(wide)
                     // At a scale of the user's own, one bigger than the paper goes over several.
@@ -110,6 +111,7 @@ data class PrintLayout(
         private const val SMALLEST_NUMBER = 10
         private const val MARGIN = 0.05
         private const val LEAST_MARGIN = 10.0
+        private const val LEAST_GROUND = 400.0
         private val DOTS = 72..600
 
         /** What [json] wrote; what is missing or makes no sense is as in a new one. */

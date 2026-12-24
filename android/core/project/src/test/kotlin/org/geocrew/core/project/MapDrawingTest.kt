@@ -95,11 +95,12 @@ class MapDrawingTest {
     @Test
     fun theTitleBlockIsUnderTheMapWithACellForEach() {
         val a3 = MapSheet(true, 10_000, Xy(500_000.0, 3_000_000.0), SheetSize.A3, block = true)
-        val cells = listOf("图名" to "一个长得一格里放不下的图名" + "，很长".repeat(30), "图号" to "H-1", "比例尺" to "1:10 000", "坐标系" to "CGCS2000", "单位" to "", "制图" to "甲", "审核" to "", "日期" to "2026-12-24")
+        val said = listOf("图名" to "一个长得一格里放不下的图名" + "，很长".repeat(30), "图号" to "H-1", "比例尺" to "1:10 000", "坐标系" to "CGCS2000", "单位" to "", "制图" to "甲", "审核" to "", "日期" to "2026-12-24")
+        val cells = said.map { (what, value) -> BlockCell(what, value) }
         val paper = Kept().also { MapDrawing(it, a3, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }
-        for ((what, _) in cells) assertEquals(1, paper.said(what).size, what)
+        for ((what, _) in said) assertEquals(1, paper.said(what).size, what)
         assertEquals(1, paper.said("H-1").size)
-        assertTrue(paper.said(cells[0].second).isEmpty() && paper.texts.any { it.text.startsWith("一个长得") && it.text.endsWith("…") })
+        assertTrue(paper.said(said[0].second).isEmpty() && paper.texts.any { it.text.startsWith("一个长得") && it.text.endsWith("…") })
         val boxes = paper.lines.filter { it.second == 0.18 }.map { checkNotNull(Shapes.box(it.first)) }
         assertEquals(8, boxes.size)
         for (b in boxes) assertTrue(b.minY > a3.frame.maxY + 40 && b.maxY < a3.height - 4 && b.maxX <= a3.frame.maxX + 1e-9, "$b")
@@ -108,6 +109,20 @@ class MapDrawingTest {
         assertTrue(name.at.x > cell.minX && name.at.x + name.text.length * name.size / 2 <= cell.maxX)
         // Without one asked for there is none, whatever it would say.
         assertTrue(Kept().also { MapDrawing(it, sheet, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }.said("图号").isEmpty())
+    }
+
+    /** Where the CRS stands says which zone it is: cut off before that it is as good as none. The narrowest there is, A4 upright. */
+    @Test
+    fun theCrsIsWholeInTheBlockOnTheNarrowestPaper() {
+        val a4 = MapSheet(false, 10_000, Xy(500_000.0, 3_000_000.0), block = true)
+        for (crs in listOf("国家 2000 · 3 度带 · 中央经线 114°E", "CGCS2000 / 3-degree Gauss-Kruger CM 114E", "WGS 84 / UTM zone 49N")) for (what in listOf("坐标系", "CRS")) {
+            val cells = listOf(BlockCell("图名", "图", 2), BlockCell(what, crs, 2), BlockCell("图号", "H-1"), BlockCell("比例尺", "1:10 000"), BlockCell("单位", "队", 2), BlockCell("制图", ""), BlockCell("审核", ""), BlockCell("日期", "2026-12-24", 2))
+            val paper = Kept().also { MapDrawing(it, a4, PrintWords("图", emptyList(), emptyList(), cells) { "$it" }, 0.0).draw(emptyList()) }
+            assertEquals(1, paper.said(crs).size, crs)
+            val boxes = paper.lines.filter { it.second == 0.18 }.map { checkNotNull(Shapes.box(it.first)) }
+            assertEquals(8, boxes.size)
+            for (b in boxes) assertTrue(b.maxY < a4.height - 4 && b.maxX <= a4.frame.maxX + 1e-9, "$b")
+        }
     }
 
     /** 2 km by 1 km in a corner: this sheet's ground where it lies in it, and no name written where the small map covers it. */

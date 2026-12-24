@@ -44,8 +44,8 @@ class PrintLayoutTest {
         val view = Box(0.0, 0.0, 1.0, 1.0)
         val own = PrintLayout(split = Split.FEATURES).sheets(view, listOf(small, big))
         assertEquals(listOf("ZK1", null), own.map { it.name })
-        // 20 m round a point fit 1:200 on A4 (36 by 45 m); 990 by 390 m lie on their side, 267 by 138 mm, at 1:5000.
-        assertEquals(listOf(200 to false, 5000 to true), own.map { it.sheet.scale to it.sheet.landscape })
+        // 400 m round a point, for what is near it to show, fit 1:2500 on A4 (450 by 562 m); 990 by 390 m lie on their side, 267 by 138 mm, at 1:5000.
+        assertEquals(listOf(2500 to false, 5000 to true), own.map { it.sheet.scale to it.sheet.landscape })
         assertEquals(1000.0, own[0].sheet.centre.x)
         // At 1:2000 a sheet on its side is 534 by 276 m: the big one takes two by two, the point one.
         val scaled = PrintLayout(split = Split.FEATURES, scale = 2000).sheets(view, listOf(small, big))

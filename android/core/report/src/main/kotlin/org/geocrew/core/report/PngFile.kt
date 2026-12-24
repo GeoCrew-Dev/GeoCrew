@@ -12,7 +12,7 @@ import kotlin.math.abs
  * seventy megabytes that a phone may not have to spare. [dotsPerMetre] says
  * how large it is meant to be printed.
  */
-class PngFile(private val out: OutputStream, private val width: Int, private val height: Int, dotsPerMetre: Int = 0) {
+class PngFile(private val out: OutputStream, private val width: Int, private val height: Int, dotsPerMetre: Int = 0) : AutoCloseable {
     private val how = Deflater(Deflater.DEFAULT_COMPRESSION)
     private val rows = DeflaterOutputStream(Chunks(), how, 1 shl 15)
     private var before = ByteArray(width * 3)
@@ -26,7 +26,7 @@ class PngFile(private val out: OutputStream, private val width: Int, private val
         if (dotsPerMetre > 0) chunk("pHYs", number(dotsPerMetre) + number(dotsPerMetre) + byteArrayOf(1))
     }
 
-    /** The next [count] rows, their dots as ARGB one after the other in [dots]; how much of one is seen is left out. */
+    /** The next [count] rows, their dots as ARGB one after the other in [dots]. How much of one is seen is left out: a bitmap not filled with white first comes out black. */
     fun rows(dots: IntArray, count: Int) {
         require(count >= 0 && dots.size >= count * width && written + count <= height) { "$count rows more than $written of $height" }
         val row = ByteArray(width * 3)
@@ -58,10 +58,12 @@ class PngFile(private val out: OutputStream, private val width: Int, private val
     fun finish() {
         check(written == height) { "$written of $height rows came" }
         rows.close()
-        how.end()
         chunk("IEND", ByteArray(0))
         out.flush()
     }
+
+    /** Lets go of what packs the rows, written to the end or not; [out] stays open. */
+    override fun close() = how.end()
 
     private fun chunk(name: String, bytes: ByteArray, size: Int = bytes.size) {
         val head = name.toByteArray(Charsets.ISO_8859_1)

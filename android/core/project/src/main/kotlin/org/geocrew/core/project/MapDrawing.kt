@@ -63,11 +63,14 @@ class PrintFeature(
     val labelOffset: Xy = Xy(0.0, 0.0),
 )
 
+/** A cell of the title block: [what] it is, small at its left, and its [value]; [wide] quarters of a row long. */
+class BlockCell(val what: String, val value: String, val wide: Int = 1)
+
 /**
  * What stands round a map for paper: its [title], [notes] under the scale (its CRS, the date), the [legend], and what says that so many of that did not fit.
- * The legend is read last, once the map is drawn. [block] is what the title block says, up to eight cells of what it is and what it is here, four to a row.
+ * The legend is read last, once the map is drawn. [block] is what the title block says: the title and the CRS, whose zone must not be cut off, half a row each, then number and scale a quarter each and the rest as they come.
  */
-class PrintWords(val title: String, val notes: List<String>, val legend: List<Pair<String, PrintLook>>, val block: List<Pair<String, String>> = emptyList(), val more: (Int) -> String)
+class PrintWords(val title: String, val notes: List<String>, val legend: List<Pair<String, PrintLook>>, val block: List<BlockCell> = emptyList(), val more: (Int) -> String)
 
 /**
  * A small map in a corner of the big one that shows where it lies: the ground of [whole], drawn as [lines] and [points] in metres, and the
@@ -158,23 +161,28 @@ class MapDrawing(private val paper: Paper, private val sheet: MapSheet, private 
     // The title block: a frame of cells, what each is small at its left; those left empty are to be written in by hand.
     private fun block() {
         if (!sheet.block) return
-        val cells = words.block.take(8).ifEmpty { return }
+        if (words.block.isEmpty()) return
         val top = sheet.height - MapSheet.BLOCK - 5
-        val high = 7.0
-        val rows = cells.chunked(4)
-        val wide = (frame.maxX - frame.minX) / 4
-        rows.forEachIndexed { r, row ->
-            row.forEachIndexed { c, (what, value) ->
-                val x = frame.minX + c * wide
-                val y = top + r * high
-                val foot = y + high / 2 + SMALL * CAP / 2
-                paper.line(closed(corners(Box(x, y, x + wide, y + high))), 0.18, INK)
-                paper.text(what, Xy(x + 1.2, foot), SMALL, FAINT)
-                val from = x + 2.4 + paper.width(what, SMALL)
-                paper.text(fitted(value, SMALL, x + wide - 1 - from), Xy(from, foot), SMALL, INK)
+        val high = MapSheet.BLOCK / 3 - 0.5
+        val quarter = (frame.maxX - frame.minX) / 4
+        var (row, column) = 0 to 0
+        for (cell in words.block) {
+            if (column + cell.wide > 4) {
+                row++
+                column = 0
             }
+            if (row > 2) break
+            val x = frame.minX + column * quarter
+            val y = top + row * high
+            val wide = cell.wide * quarter
+            val foot = y + high / 2 + SMALL * CAP / 2
+            paper.line(closed(corners(Box(x, y, x + wide, y + high))), 0.18, INK)
+            paper.text(cell.what, Xy(x + 1.2, foot), SMALL, FAINT)
+            val from = x + 2.4 + paper.width(cell.what, SMALL)
+            paper.text(fitted(cell.value, SMALL, x + wide - 1 - from), Xy(from, foot), SMALL, INK)
+            column += cell.wide
         }
-        paper.line(closed(corners(Box(frame.minX, top, frame.maxX, top + rows.size * high))), 0.35, INK)
+        paper.line(closed(corners(Box(frame.minX, top, frame.maxX, top + (row.coerceAtMost(2) + 1) * high))), 0.35, INK)
     }
 
     private fun grid() {
