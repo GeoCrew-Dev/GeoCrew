@@ -17,6 +17,7 @@ import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Caller
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing.Companion.ADD
+import org.geocrew.core.edit.Editing.Companion.ADD_SEVERAL
 import org.geocrew.core.edit.Editing.Companion.DELETE
 import org.geocrew.core.edit.Editing.Companion.DISCARD
 import org.geocrew.core.edit.Editing.Companion.GEOMETRY
@@ -59,6 +60,27 @@ class EditActionsTest {
         assertFalse(registry.canUndo(Editing.scope("points")), "saving ends the layer's undo history")
         assertIs<Outcome.Done>(run(STOP))
         assertNull(editing.buffer("points"))
+    }
+
+    @Test
+    fun severalAreAddedInOneStepOrNotAtAll() = runTest {
+        run(START)
+        run(ADD, """{"layer": "points", "properties": {"rock": "before"}}""")
+        fun rocks() = editing.buffer("points")!!.features().map { (it.properties["rock"] as JsonPrimitive).content }
+        val added = output(run(ADD_SEVERAL, """{"layer": "points", "features": [{"geometry": {"type": "Point", "coordinates": [1, 2]}, "properties": {"rock": "a"}}, {"geometry": null, "properties": {"rock": "b"}}]}"""))
+        assertEquals("[-2,-3]", added["fids"].toString())
+        assertEquals(listOf("before", "a", "b"), rocks())
+        assertIs<Outcome.Done>(undo())
+        assertEquals(listOf("before"), rocks())
+        assertIs<Outcome.Done>(redo())
+        assertEquals(listOf("before", "a", "b"), rocks())
+        // The second has a field the layer lacks: the first does not stay behind.
+        assertIs<Outcome.Failed>(run(ADD_SEVERAL, """{"layer": "points", "features": [{"properties": {"rock": "c"}}, {"properties": {"moon": 1}}]}"""))
+        assertEquals(listOf("before", "a", "b"), rocks())
+        // Nothing asked for is nothing to undo.
+        run(ADD_SEVERAL, """{"layer": "points", "features": []}""")
+        undo()
+        assertEquals(listOf("before"), rocks())
     }
 
     @Test

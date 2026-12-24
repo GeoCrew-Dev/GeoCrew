@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -75,6 +76,9 @@ class Editing(
     /** Feature [fid]'s attachments as edited, or null when [layer] is not being edited. Inside an action only. */
     fun attachments(layer: String, fid: Long): List<Attachment>? = buffers[layer]?.attachments(fid)
 
+    /** [layer]'s attachments that are not as its file has them ([EditBuffer.changedAttachments]); none when it is not being edited. Inside an action only. */
+    fun changedAttachments(layer: String): Map<Long, List<Attachment>> = buffers[layer]?.changedAttachments().orEmpty()
+
     /**
      * Stops editing [layer] when it has nothing to save, as when its file must be
      * opened again; says whether it is no longer being edited. Inside an action
@@ -109,6 +113,7 @@ class Editing(
         ) { buffer, p ->
             buffer.add(p["geometry"].geometry(), (p["properties"] as? JsonObject) ?: JsonObject(emptyMap()), attachments(p["attachments"], emptySet()))
         },
+        AddSeveral(),
         FeatureAction(
             GEOMETRY, "Change geometry", "Gives a feature a new geometry, or none", Risk.EDIT, GEOMETRY_PARAMS,
             """{"layer": "野外点", "fid": 12, "geometry": {"type": "Point", "coordinates": [114.3051, 30.5929]}}""",
@@ -275,6 +280,35 @@ class Editing(
         }
     }
 
+    // Features added together, as those made from a batch of photos: one step of undo, and when one cannot be added, none is.
+    private inner class AddSeveral : Action {
+        override val spec = ActionSpec(
+            ADD_SEVERAL, "Add features", "Adds features to a layer being edited, all in one step of undo; when one of them cannot be added, none is", ADD_SEVERAL_PARAMS, Risk.EDIT, Stability.PREVIEW,
+            inputs = listOf("vector"), outputs = listOf("vector"),
+            examples = listOf(schema("""{"layer": "野外点", "features": [{"geometry": {"type": "Point", "coordinates": [114.305, 30.5928]}, "properties": {"点名": "D001"}}, {"geometry": null}]}""")),
+        )
+
+        override suspend fun run(caller: Caller, params: JsonObject): ActionResult {
+            val layer = params.getValue("layer").jsonPrimitive.content
+            val buffer = buffers[layer] ?: return ActionResult.Failed("not-editing", "layer $layer is not being edited")
+            val edits = ArrayList<Edit>()
+            try {
+                for (f in params.getValue("features").jsonArray.map { it.jsonObject }) {
+                    edits += buffer.add(f["geometry"].geometry(), (f["properties"] as? JsonObject) ?: JsonObject(emptyMap()), attachments(f["attachments"], emptySet()))
+                }
+            } catch (e: Throwable) {
+                runCatching { edits.asReversed().forEach(buffer::revert) }.exceptionOrNull()?.let(e::addSuppressed)
+                if (e is ReadOnlyLayer) return ActionResult.Failed("read-only", e.message.orEmpty())
+                throw e
+            }
+            val undo = Undo(
+                scopeOf(layer),
+                redo = { live(layer, buffer).let { b -> edits.forEach(b::reapply) } },
+            ) { live(layer, buffer).let { b -> edits.asReversed().forEach(b::revert) } }
+            return ActionResult.Done(buildJsonObject { putJsonArray("fids") { edits.forEach { add(it.fid) } } }, undo.takeIf { edits.isNotEmpty() })
+        }
+    }
+
     // Features deleted, one or several (as the attribute table deletes the rows picked): several are one step of undo,
     // and when one cannot go, none goes.
     private inner class Delete : Action {
@@ -378,6 +412,7 @@ class Editing(
         const val DISCARD = "layer.edit.discard"
         const val STOP = "layer.edit.stop"
         const val ADD = "feature.add"
+        const val ADD_SEVERAL = "feature.add.several"
         const val GEOMETRY = "feature.geometry"
         const val VALUES = "feature.values"
         const val DELETE = "feature.delete"
@@ -408,6 +443,11 @@ class Editing(
         private val ADD_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer"],
                 "properties": {$LAYER, $GEOMETRY_ARG, "properties": {"type": "object"}, $ATTACHMENT_LIST}}""",
+        )
+        private val ADD_SEVERAL_PARAMS = schema(
+            """{"type": "object", "additionalProperties": false, "required": ["layer", "features"],
+                "properties": {$LAYER, "features": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                    "properties": {$GEOMETRY_ARG, "properties": {"type": "object"}, $ATTACHMENT_LIST}}}}}""",
         )
         private val ATTACHMENTS_PARAMS = schema(
             """{"type": "object", "additionalProperties": false, "required": ["layer", "fid", "attachments"],

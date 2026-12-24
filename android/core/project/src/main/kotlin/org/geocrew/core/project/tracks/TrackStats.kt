@@ -94,27 +94,30 @@ object TrackStats {
      * are more than [gap] milliseconds apart with more than [STOP_METRES]
      * between them: there is no telling then.
      */
-    fun at(track: RecordedTrack, time: Long, gap: Long = 120_000): TrackSpot? {
-        for (part in track.parts) {
-            if (part.isEmpty() || part.any { it.time == null }) continue
-            if (time < part.first().time!! || time > part.last().time!!) continue
-            var low = 0
-            var high = part.size - 1
-            while (high - low > 1) {
-                val middle = (low + high) / 2
-                if (part[middle].time!! <= time) low = middle else high = middle
-            }
-            val a = part[low]
-            val b = part[high]
-            val span = b.time!! - a.time!!
-            if (span <= 0) return a.copy(time = time)
-            if (span > gap && between(a, b) > STOP_METRES) return null
-            val share = ((time - a.time).toDouble() / span).coerceIn(0.0, 1.0)
-            fun mix(x: Double?, y: Double?) = if (x == null || y == null) null else x + (y - x) * share
-            return TrackSpot(mix(a.longitude, b.longitude)!!, mix(a.latitude, b.latitude)!!, mix(a.height, b.height), listOfNotNull(a.accuracy, b.accuracy).maxOrNull(), time)
+    fun at(track: RecordedTrack, time: Long, gap: Long = LONGEST_GAP): TrackSpot? =
+        track.parts.firstNotNullOfOrNull { part -> if (part.isEmpty() || part.any { it.time == null }) null else within(part, time, gap) }
+
+    /** [at] in one [part], which has spots, each with its time. */
+    internal fun within(part: List<TrackSpot>, time: Long, gap: Long = LONGEST_GAP): TrackSpot? {
+        if (time < part.first().time!! || time > part.last().time!!) return null
+        var low = 0
+        var high = part.size - 1
+        while (high - low > 1) {
+            val middle = (low + high) / 2
+            if (part[middle].time!! <= time) low = middle else high = middle
         }
-        return null
+        val a = part[low]
+        val b = part[high]
+        val span = b.time!! - a.time!!
+        if (span <= 0) return a.copy(time = time)
+        if (span > gap && between(a, b) > STOP_METRES) return null
+        val share = ((time - a.time).toDouble() / span).coerceIn(0.0, 1.0)
+        fun mix(x: Double?, y: Double?) = if (x == null || y == null) null else x + (y - x) * share
+        return TrackSpot(mix(a.longitude, b.longitude)!!, mix(a.latitude, b.latitude)!!, mix(a.height, b.height), listOfNotNull(a.accuracy, b.accuracy).maxOrNull(), time)
     }
+
+    // With nothing for longer than this, one may have been anywhere between.
+    private const val LONGEST_GAP = 120_000L
 
     internal fun between(a: TrackSpot, b: TrackSpot): Double = Geodesic.distance(Xy(a.longitude, a.latitude), Xy(b.longitude, b.latitude))
 }
