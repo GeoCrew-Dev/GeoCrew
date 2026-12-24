@@ -219,6 +219,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
     // The track notification's "end" with no project open: the track's project opens, and its map asks where the
     // track goes. With another screen up, the map asks once it shows the track's project.
     val finishing by graph.tracks.finishing.collectAsStateWithLifecycle()
+    val goneText = stringResource(R.string.track_of_gone_project)
     LaunchedEffect(finishing) {
         val track = graph.tracks.track.value
         if (finishing && track != null && top == Screen.Home) {
@@ -228,7 +229,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
             } else {
                 // Its project is gone: another one's map asks what becomes of it.
                 graph.tracks.finishTaken()
-                graph.notice = context.getString(R.string.track_of_gone_project, track.projectName)
+                graph.notice = goneText.format(track.projectName)
             }
         }
     }
