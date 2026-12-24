@@ -174,4 +174,57 @@
         <item quantity="one">%1$d is 0 or less, has no logarithm and is left out</item>
         <item quantity="other">%1$d are 0 or less, have no logarithm and are left out</item>
     </plurals>
+    <string name="geo_book">Field notebook</string>
+    <string name="geo_book_make">Make</string>
+    <string name="geo_book_making">Writing the notebook</string>
+    <string name="geo_book_layers">Layers</string>
+    <string name="geo_book_pick_layers">Pick one layer or more first</string>
+    <string name="geo_book_days">Days</string>
+    <string name="geo_book_all_days">All</string>
+    <string name="geo_book_today">Today</string>
+    <string name="geo_book_pick_days">Pick days</string>
+    <string name="geo_book_from">From %1$s</string>
+    <string name="geo_book_to">To %1$s</string>
+    <string name="geo_book_any_day">any day</string>
+    <string name="geo_book_wrong_days">The first day is after the last</string>
+    <string name="geo_book_date_field">Field for the date</string>
+    <string name="geo_book_date_auto">Automatic: the layer\'s only date field, else the photos</string>
+    <string name="geo_book_by_photos">These layers have no date field: each point goes to the day of its first photo, those without photos to the end, under Without a date</string>
+    <string name="geo_book_route_field">Field for the route</string>
+    <string name="geo_book_no_route">No routes</string>
+    <string name="geo_book_fields">Fields to write</string>
+    <string name="geo_book_photos">Photos</string>
+    <string name="geo_book_photos_large">Large, 1 to a row</string>
+    <string name="geo_book_photos_middle">Middle, 2 to a row</string>
+    <string name="geo_book_photos_small">Small, 3 to a row</string>
+    <string name="geo_book_photos_none">None</string>
+    <string name="geo_book_coordinates">Coordinates</string>
+    <string name="geo_book_degrees">Degrees</string>
+    <string name="geo_book_dms">Degrees, minutes, seconds</string>
+    <string name="geo_book_metres">CGCS2000 3-degree zone, metres</string>
+    <string name="geo_book_maps">A small map for each day</string>
+    <string name="geo_book_format">Save as</string>
+    <string name="geo_book_pdf">PDF, to print</string>
+    <string name="geo_book_docx">Word, to go on with</string>
+    <string name="geo_book_title">Field notebook</string>
+    <string name="geo_book_unsaved">There are changes not saved. Go back to the map and save them first</string>
+    <string name="geo_book_no_dates">There are no records on these days. Records without a date are left out: try All</string>
+    <string name="geo_book_nothing">These layers have no features</string>
+    <plurals name="geo_book_records">
+        <item quantity="one">%1$d record written</item>
+        <item quantity="other">%1$d records written</item>
+    </plurals>
+    <plurals name="geo_book_missing">
+        <item quantity="one">%1$d photo is not on this phone or cannot be opened; the notebook says so</item>
+        <item quantity="other">%1$d photos are not on this phone or cannot be opened; the notebook says so</item>
+    </plurals>
+    <plurals name="geo_book_undated">
+        <item quantity="one">%1$d has no date and was left out</item>
+        <item quantity="other">%1$d have no date and were left out</item>
+    </plurals>
+    <plurals name="geo_book_not_kept">
+        <item quantity="one">%1$d may not leave the team and was left out</item>
+        <item quantity="other">%1$d may not leave the team and were left out</item>
+    </plurals>
+    <string name="geo_book_make_it">Make a field notebook</string>
 </resources>

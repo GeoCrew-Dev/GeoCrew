@@ -103,6 +103,7 @@ fun MapScreen(
     onConflicts: () -> Unit,
     onTable: (String) -> Unit,
     onChart: (ChartKind) -> Unit,
+    onNotebook: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -536,6 +537,7 @@ fun MapScreen(
             MapTool.STEREONET -> onChart(ChartKind.STEREONET)
             MapTool.ROSE -> onChart(ChartKind.ROSE)
             MapTool.STATS -> onChart(ChartKind.STATS)
+            MapTool.NOTEBOOK -> onNotebook()
             MapTool.SYNC -> sync.now()
             MapTool.EDITORS -> {
                 team.editorsShown = !team.editorsShown

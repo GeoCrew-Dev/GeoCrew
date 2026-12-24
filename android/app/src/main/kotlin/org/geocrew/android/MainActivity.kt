@@ -148,8 +148,11 @@ private sealed interface Screen {
     // A figure of a layer's values: its kind has no "/"; the layer is picked on the page when empty.
     data class Chart(val name: String, val kind: ChartKind, val layer: String) : Screen { override val key = "project-chart:$name/${kind.id}/$layer" }
 
+    data class Notebook(val name: String) : Screen { override val key = "project-notebook:$name" }
+
     companion object {
         fun of(key: String): Screen = when {
+            key.startsWith("project-notebook:") -> Notebook(key.removePrefix("project-notebook:"))
             key.startsWith("project:") -> Project(key.removePrefix("project:"))
             key.startsWith("project-settings:") -> ProjectSettings(key.removePrefix("project-settings:"))
             key.startsWith("project-team:") -> Team(key.removePrefix("project-team:"))
@@ -290,6 +293,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Layers -> top.name
         is Screen.Table -> top.name
         is Screen.Chart -> top.name
+        is Screen.Notebook -> top.name
         is Screen.Chat -> top.name
         is Screen.Conversation -> top.name
         else -> null
@@ -345,6 +349,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onChat = { push(Screen.Chat(screen.name)) },
                 onTable = { push(Screen.Table(screen.name, it)) },
                 onChart = { graph.charted = null; push(Screen.Chart(screen.name, it, "")) },
+                onNotebook = { push(Screen.Notebook(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -386,6 +391,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onZoom = { backToMap(Zoom(it)) },
                 onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
+            is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }
             // What was chosen on it is there again when the user comes back from the map.
             is Screen.Chart -> charts.SaveableStateProvider(screen.key) {
                 ChartScreen(

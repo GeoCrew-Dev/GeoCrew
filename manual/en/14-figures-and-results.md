@@ -59,6 +59,27 @@ Shows how the numbers in a field spread and which stand out: arsenic in soil, th
 - **Logarithms**: for values many times apart, as in geochemistry. The mean is then the geometric mean and the standard deviation is of the logarithms. Numbers of 0 or less have no logarithm and are left out.
 - Text such as `<0.05` is no number and is left out; the page says how many.
 
+## Field notebook
+
+Puts the records together as a book, in Word or PDF: day by day and route by route, each record with its name, time, coordinates, description, attitude and other fields, and photos; each day begins with a small map.
+
+1. On the map, **Menu** → **Data** → **Field notebook**. Save the layers' changes first; you are told if there are any not saved.
+2. Tap the layers to write under **Layers**. There can be several: field points, samples and photo points together.
+3. **Days**: all, today, or from one day to another.
+4. Tap **Make** at the top right. With many photos it takes a while; **Cancel** stops it and leaves no half-written file.
+5. Once written it can be shared straight away. The file is in the exports folder under the GeoCrew folder.
+
+The other choices:
+
+- **Field for the date**: a layer's only date field is used by itself; without one, the time of a point's first photo. Records with neither come last, under *Without a date*, when all days are written; with days picked they are left out, and you are told how many.
+- **Field for the route**: the field that holds the route's number; each day is then split by route.
+- **Fields to write**: tap one to leave it out. Empty fields are never written.
+- **Photos**: large, middle, small or none. Below each stands when it was taken and which way it looks. One to a row takes some 200 to 400 KB each.
+- **Coordinates**: decimal degrees, degrees with minutes and seconds, or metres in the CGCS2000 3-degree zone (N north, E east, with the central meridian). Points outside China stay in degrees.
+- A photo that is not on this phone (a teammate's, not downloaded yet) or cannot be opened is said so in its place, and you are told how many. Download the photos on the sync page first.
+- When a layer has a filter on, only what it shows is written.
+- A team project that may not give data out (see chapter 9) makes none.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".

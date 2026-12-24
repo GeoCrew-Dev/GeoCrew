@@ -102,4 +102,21 @@ class ChartTest {
         fun holes(values: String, name: String) = Regex("""%\d\$[ds]""").findAll(words(values)(name)).map { it.value }.toSortedSet()
         for (name in Regex("""<string name="([^"]+)"""").findAll(File("src/main/res/values/strings_geology.xml").readText()).map { it.groupValues[1] }) assertEquals(holes("values", name), holes("values-zh", name), name)
     }
+
+    @Test
+    fun aNotebookAsksOnlyForWhatWasChosen() {
+        val today = java.time.LocalDate.of(2026, 12, 24)
+        fun params(days: NotebookDays, fields: List<String>? = null, title: String = "") =
+            notebookParams(listOf("野外点"), days, today.minusDays(3), null, today, "", "", fields, 0, false, "dms", "docx", title, "zh")
+        val all = params(NotebookDays.ALL)
+        // Days picked before, then All: they do not count any more. Nothing left empty is sent as if it were a field's name.
+        assertEquals(setOf("layers", "across", "maps", "coordinates", "format", "language"), all.keys)
+        assertEquals("2026-12-24" to "2026-12-24", params(NotebookDays.TODAY).let { it.getValue("from").toString().trim('"') to it.getValue("to").toString().trim('"') })
+        val picked = params(NotebookDays.PICKED, fields = emptyList(), title = " 记录 ")
+        assertEquals("\"2026-12-21\"", picked.getValue("from").toString())
+        assertTrue("to" !in picked)
+        // Every field taken out is not the same as none chosen.
+        assertEquals("[]", picked.getValue("fields").toString())
+        assertEquals("\"记录\"", picked.getValue("title").toString())
+    }
 }

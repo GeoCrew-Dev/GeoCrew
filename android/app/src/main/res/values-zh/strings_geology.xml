@@ -161,4 +161,53 @@
     <plurals name="geo_stat_not_positive">
         <item quantity="other">%1$d 个是 0 或负数，取不了对数，没有算</item>
     </plurals>
+    <string name="geo_book">野外记录簿</string>
+    <string name="geo_book_make">生成</string>
+    <string name="geo_book_making">正在写记录簿</string>
+    <string name="geo_book_layers">写哪些图层</string>
+    <string name="geo_book_pick_layers">先选图层，可以选几个</string>
+    <string name="geo_book_days">哪几天</string>
+    <string name="geo_book_all_days">全部</string>
+    <string name="geo_book_today">今天</string>
+    <string name="geo_book_pick_days">选日期</string>
+    <string name="geo_book_from">从 %1$s</string>
+    <string name="geo_book_to">到 %1$s</string>
+    <string name="geo_book_any_day">不限</string>
+    <string name="geo_book_wrong_days">开始的日期在结束的后面</string>
+    <string name="geo_book_date_field">日期看哪个字段</string>
+    <string name="geo_book_date_auto">自动：图层里只有一个日期字段就用它，没有就看照片</string>
+    <string name="geo_book_by_photos">这些图层没有日期字段，按每个点第一张照片的时间分到各天。没有照片的放在最后「没有日期的」里</string>
+    <string name="geo_book_route_field">按路线分：路线在哪个字段</string>
+    <string name="geo_book_no_route">不分路线</string>
+    <string name="geo_book_fields">写哪些字段</string>
+    <string name="geo_book_photos">照片</string>
+    <string name="geo_book_photos_large">大，一行 1 张</string>
+    <string name="geo_book_photos_middle">中，一行 2 张</string>
+    <string name="geo_book_photos_small">小，一行 3 张</string>
+    <string name="geo_book_photos_none">不放照片</string>
+    <string name="geo_book_coordinates">坐标怎么写</string>
+    <string name="geo_book_degrees">经纬度，小数</string>
+    <string name="geo_book_dms">经纬度，度分秒</string>
+    <string name="geo_book_metres">国家 2000 三度带，米</string>
+    <string name="geo_book_maps">每天放一张小地图</string>
+    <string name="geo_book_format">存成</string>
+    <string name="geo_book_pdf">PDF，直接打印</string>
+    <string name="geo_book_docx">Word，接着改</string>
+    <string name="geo_book_title">野外记录簿</string>
+    <string name="geo_book_unsaved">有没保存的修改。先回地图保存，再来生成</string>
+    <string name="geo_book_no_dates">这几天里没有记录。没有日期的记录不会算进来：换成「全部」看看</string>
+    <string name="geo_book_nothing">这些图层里没有要素</string>
+    <plurals name="geo_book_records">
+        <item quantity="other">写了 %1$d 条记录</item>
+    </plurals>
+    <plurals name="geo_book_missing">
+        <item quantity="other">有 %1$d 张照片不在这台手机上，或者打不开，记录簿里写明了</item>
+    </plurals>
+    <plurals name="geo_book_undated">
+        <item quantity="other">有 %1$d 条没有日期，没有写进去</item>
+    </plurals>
+    <plurals name="geo_book_not_kept">
+        <item quantity="other">有 %1$d 条团队不让带出去，没有写进去</item>
+    </plurals>
+    <string name="geo_book_make_it">生成野外记录簿</string>
 </resources>
