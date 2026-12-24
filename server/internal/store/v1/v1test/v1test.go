@@ -69,6 +69,8 @@ func Run(t *testing.T, open Opener) {
 		{"Outings", outings},
 		{"Stats", stats},
 		{"StatsManyValues", statsManyValues},
+		{"AILinks", aiLinks},
+		{"AIRows", aiRows},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}

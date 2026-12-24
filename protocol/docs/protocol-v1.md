@@ -25,6 +25,7 @@
 | 任务：指派、进度、做完了（第 14 节） | 已写 |
 | 审核：要审核的图层、通过和退回、改过变回待审（第 15 节） | 已写 |
 | 统计：每人每天、每个图层和类别的条数和长度（第 16 节） | 已写 |
+| 给电脑上的 AI 工具用的接口（MCP）和 AI 链接（第 18 节） | 已写 |
 
 ## 3. 基本约定
 
@@ -106,6 +107,7 @@ GET /api/v1/info
 | `calls` | 紧急求助、点名、外出报备（11.6） |
 | `review` | 审核（第 15 节） |
 | `stats` | 统计（第 16 节），以及行里的 `made_at`（8.2） |
+| `mcp` | 给 AI 工具用的接口和 AI 链接（第 18 节） |
 | `gdal` | 服务端带 GDAL 辅助程序（[ADR 0013](../../docs/adr/0013-server-gdal-helper.md)），可以做坐标转换和多格式导出。某个平台上辅助程序不可用时，服务端不声明这一项，依赖它的功能隐藏 |
 
 其余能力随对应的章节补上。
@@ -1107,3 +1109,60 @@ GET /api/v1/workspaces/{ws}/stats?tz=Asia/Shanghai&from=2026-12-01&to=2026-12-24
   - 不同的值超过 50 个时，只分条数最多的 50 个（一样多的按值排），其余的合成一格，写 `"other": true`、`"value": null`；回答里 `values` 是一共有多少种不同的值（没填的不算一种）。
   - 图层没有这个字段返回 `404 not_found`；`json` 类型的字段不能分，返回 `400 invalid`。
 - `tz`、`from`、`to` 写得不对，只给 `field` 不给 `layer`，返回 `400 invalid`。
+
+## 18. 给 AI 工具用的接口（MCP）
+
+电脑上支持 [Model Context Protocol](https://modelcontextprotocol.io) 的聊天客户端、编辑器，接上以后能直接问团队的数据：「这周谁采得最多」「倾角大于 60 度的断层点有哪些」，组长打开写操作以后还能派任务。服务端声明能力 `mcp`（3.3）才有这一节。下面的路径同第 5 节，省略了前缀 `/api/v1/workspaces/{ws}`。
+
+（第 17 节留给 OGC API – Features。）
+
+### 18.1 AI 链接
+
+AI 工具不用成员的设备令牌，用单独的**AI 链接**：有期限，随时能作废，只在 18.3 的地址上有效。
+
+- `POST /ai-links` `{name, days?, write?}`：给自己建一个，要 `create_ai_links`（4.2）。
+  - `name` 是给人看的名字，比如「办公室的电脑」，1 到 64 个字。`days` 是几天后过期，1 到 30 的整数，默认 7。`write` 是能不能用写工具（18.2），默认 `false`。
+  - 返回 `201` `{link, token, path}`：`token` 只在这一次返回，服务端只存它的哈希；`path` 是 18.3 的完整路径，客户端在前面接上服务器地址，和 `token` 一起给用户。
+  - 每人最多同时有 10 个没过期的，超过返回 `400 invalid`。工作区已归档返回 `409 archived`；`write` 为 `true` 而组长没打开写操作，返回 `409 ai_write_off`。
+- `GET /ai-links`：`{write, links}`。`write` 是组长有没有打开写操作（18.2）。`links` 是没过期、没作废的 `[{id, member, name, write, created_at, expires_at, last_used_at}]`，新的在前：组长看到全部，别人只看到自己的。
+- `DELETE /ai-links/{id}`：作废，马上失效，返回 `204`。自己的，或者组长；别人的返回 `404 not_found`。
+- 成员被移出或离开时，他的链接一起作废。他后来没有 `create_ai_links` 了，链接先不能用（18.3 返回 `403 forbidden`），重新有了又能用。
+- 建、作废都记进操作日志（`ai_link`、`ai_link_delete`，带 `name`、`write`，不带令牌）。
+
+### 18.2 写操作默认关
+
+- `PUT /ai-links/write` `{on}`：打开或关掉写操作，只有组长能做，返回和 `GET /ai-links` 一样的内容。新工作区是关的。记进操作日志（`ai_write`，带 `on`）。
+- 要三样都有，写工具才能用：组长打开了，这个链接建的时候要了 `write`，建链接的人自己有对应的权限。关掉以后，已经建好的链接马上只能读；再打开，又能写。
+
+### 18.3 接口
+
+- `POST /mcp`，`Authorization: Bearer <AI 链接的 token>`。设备令牌和网页的会话 Cookie 在这里不能用（`401 unauthorized`），AI 链接的令牌在别处也不能用。
+- 传输是 MCP 的 Streamable HTTP：每个 JSON-RPC 2.0 消息一次 `POST`，回答是 `application/json`；服务端不记会话，不发 `Mcp-Session-Id`，`GET` 返回 `405`。通知（没有 `id`）返回 `202`，没有内容。不支持批量（数组），返回 `400`。
+- 方法：`initialize`、`ping`、`tools/list`、`tools/call`，其余返回 `-32601`。
+- 工具的结果同时放在 `structuredContent` 和一段 JSON 文本里。参数不对、没有权限、没有这条，都是 `isError: true` 的结果，写明原因；内部错误只说稍后再试。
+- 只读的工具标 `readOnlyHint: true`；写工具标 `destructiveHint: true`，让 AI 工具先问过用户再调。
+- 限流：每个链接每分钟最多 120 次，连着来最多 60 次，超过返回 `429 rate_limited`。
+
+**看得到多少**，按建链接的人现在的权限算（第 4 节）：
+
+- 他看不到的图层、行，当作没有。
+- 内容交给 AI 工具，就等于拿出去了，所以要素和字段的值按 4.9「能导出的」给：没有 `export_data`，或者图层的 `keep_rows` 是 `none`，这个图层的要素不给；`keep_rows` 是 `own`、`team` 的只给他自己采的。给不全时，结果里的 `limited` 写明原因，让 AI 照实告诉用户。
+- `statistics` 是条数，和第 16 节一样按看得到的算；带 `field` 的分类数里有字段的值，图层的要素不能全给时不能用。
+- 照片、录音只给名字和类型，不给内容。聊天、位置、操作日志不给。
+
+### 18.4 工具
+
+名字和说明给模型看，用英文；图层、字段、人都用名字，不用 ID。同名的图层有几个时，报错让它改用 `id`。
+
+| 工具 | 参数 | 结果 |
+|---|---|---|
+| `list_layers` | 无 | 团队名、是否归档；成员的昵称；每个图层的 `id`、名字、几何类型、坐标系、字段（名字、类型、选项）、看得到几条、能给几条（`features`：`all`、`own`、`none`） |
+| `find_features` | `layer`，`where`（`[{field, is, value}]`，`is` 是 `=`、`!=`、`<`、`<=`、`>`、`>=`、`contains`、`empty`、`not_empty`，都要满足）、`text`（任何字段里有）、`person`（谁采的）、`from`、`to`（哪天采的）、`tz`（默认 `+08:00`）、`near`（`{lon, lat, metres}`）、`limit`（1–100，默认 20）、`offset` | `matched` 一共几条；`features`：`id`、谁采的、什么时候采的、字段的值、`lon` 和 `lat`（点的位置，线和面取第一个点），带 `near` 时有 `metres`，近的在前；不带时新的在前 |
+| `get_feature` | `id` | 一条的全部：图层、字段的值、谁采的、采集时间、几何（图层坐标系的 GeoJSON）和 `crs`、`lon`、`lat`、附件的名字和类型、审核到哪了（第 15 节） |
+| `statistics` | `from`、`to`、`tz`、`layer`、`field`、`by`（`person`、`day`、`layer`、`value` 里选几样，默认 `person`） | 第 16 节的格子按 `by` 加起来：每组 `count`，有线的 `metres`，多的在前；`total`；`unmeasured` |
+| `list_tasks` | `person`、`state`（`sent`、`seen`、`doing`、`done`）、`all`（取消了的、都做完了的也要） | 建链接的人看得到的任务（第 14 节）：内容、截止时间、地点、派给谁、各做到哪了 |
+| `give_task`（写） | `text`、`to`（昵称的列表）、`feature`（要素的 `id`）或者 `lon` 和 `lat`、`due`（时间，或者一天，算到那天的最后）、`tz` | 以建链接的人的名义派一个任务（14.2），要 `assign_tasks`。返回这个任务。同样的 `text`、`to`、地点和 `due` 一小时内再来一次，返回原来的那个，不派第二个 |
+
+- 比较：数字字段按数比；文字字段里写的是数的（化验结果常这样），`<`、`>` 这几种也按数比，不是数的（`<0.05`、`未检出`）不算满足。日期和时间按先后比。`contains` 和 `text` 不分大小写。
+- `lon`、`lat` 是 WGS 84 或 CGCS2000 的经纬度。服务端不认识图层的坐标系时不给，也不能用 `near`，结果里写明。
+- `give_task` 每次都记进操作日志（`ai_task`，`target` 是任务，带 `link` 的名字）。

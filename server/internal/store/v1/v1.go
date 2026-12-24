@@ -324,6 +324,10 @@ const (
 	AuditAISettings     = "ai_settings"        // the team's model service (protocol 13.1)
 	AuditAIQuota        = "ai_quota"           // Target is the member
 	AuditAILogging      = "ai_logging"         // the leader's record of what members ask (protocol 13.3)
+	AuditAILink         = "ai_link"            // Target is the link (protocol 18.1)
+	AuditAILinkDelete   = "ai_link_delete"
+	AuditAITask         = "ai_task"  // Target is the task an AI tool gave
+	AuditAIWrite        = "ai_write" // AI tools may change things, or no longer (protocol 18.2)
 	AuditCreateRole     = "create_role"
 	AuditUpdateRole     = "update_role"
 	AuditDeleteRole     = "delete_role"
@@ -384,6 +388,9 @@ type Store interface {
 	Reviews
 	// Stats is protocol section 16.
 	Stats
+	// AILinks and AIRows are protocol section 18.
+	AILinks
+	AIRows
 
 	// CreateWorkspace creates a workspace of type typ ("" for TypeShared) with
 	// its base role and makes the creator its leader, signed in on their first

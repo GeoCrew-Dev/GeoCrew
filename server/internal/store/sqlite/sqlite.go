@@ -492,4 +492,19 @@ var migrations = []string{
 	// When a row was collected (protocol 8.2, made_at): kept once, as its fields'
 	// times move with every edit. '' on rows from before: worked out from those.
 	`ALTER TABLE v1_rows ADD COLUMN made_at TEXT NOT NULL DEFAULT '';`,
+	// AI links (protocol 18): what AI tools sign in with; and whether the leader
+	// lets them write.
+	`ALTER TABLE v1_workspaces ADD COLUMN ai_write INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_ai_links (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		token_hash   TEXT NOT NULL UNIQUE,
+		name         TEXT NOT NULL,
+		can_write    INTEGER NOT NULL DEFAULT 0,
+		created_at   TEXT NOT NULL,
+		expires_at   TEXT NOT NULL,
+		used_at      TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (workspace_id, id)
+	);`,
 }
