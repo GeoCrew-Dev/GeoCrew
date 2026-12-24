@@ -79,7 +79,21 @@ When a teammate calls for help on the phone, the whole page turns red and says w
 
 Browsers let a page make a sound only after something in it was clicked, so click anywhere once after opening it if you are keeping watch. With the computer muted or the page closed, you will not be told.
 
-Calling for help, roll calls and outings cannot be done on the web page yet; use the phone.
+Calling for help is done on the phone; the web page cannot do it.
+
+## Roll calls and outings
+
+Click **Roll calls, outings** at the top right: those still open come first, then those ended within a day.
+
+- **Call the roll**: for the leader, or whoever may call it. Write what everyone should do, choose how long they have, and click **Call the roll**. It reaches every phone.
+- **Who has not answered**: the card says how many have, names those who have **Not yet**, and has **Show on map** for those who sent where they are. When the time is up with someone missing, a yellow strip at the top says how many. Click **End the roll call** once you know about everyone.
+- **When someone else calls it**: a yellow strip at the top says so; click it, then **I am here**.
+- **I am going out**: write where to and with whom, and choose when you will be back. Once back, click **I am back**.
+- **Someone not back in time**: every phone and web page of the team says so. The page changes colour, makes a sound, and says where they went and when they meant to be back. **Show where they were last** is there if they have shared their position. **Got it** puts it aside; a red strip stays at the top, and a red **!** on the map marks where they left from. For someone who is back but has no phone, the leader clicks **They are back: say so for them**.
+
+## When the server cannot be reached
+
+Without a network, or with the server stopped, the top of the page says it is cut off and since when. The map, positions and calls for help stay as they were then, and catch up once it is connected again.
 
 ## Tasks
 
@@ -87,10 +101,10 @@ Click **Tasks** at the top right. The red number is what was given to you and yo
 
 On the map, purple flags are for you to do, grey ones are for others, and red ones are past their due time; click a flag to open it. Tasks that are done or cancelled have no flag until you open them from the list.
 
-- **Give one**: click **Give a task**, choose **Point**, **Line** or **Area**, click it out on the map (**Undo last point** takes one back), then **Next**. Write what to do, tick who should do it, fill in a due time if there is one, and click **Send**.
+- **Give one**: click **Give a task**, choose **Point**, **Line** or **Area**, click it out on the map (**Undo last point** takes one back), then **Next**; a double click ends a line or an area too. Write what to do, tick who should do it, fill in a due time if there is one, and click **Send**. If you look at something else half way, **Go on with the task not sent yet** brings it back.
 - **Send someone to a feature**: click it on the map, then **Give a task**.
 - **See how it goes**: open a task to see for each person **Not seen yet**, **Seen**, **On it** or **Done**, with what they wrote and photographed when they were done. It updates by itself.
-- **Change or cancel**: open it and click **Change task** or **Cancel task**; a cancelled one can be brought back with **Bring back**. For another place, cancel it and give a new one.
+- **Change or cancel**: open it and click **Change task** or **Cancel task**; a cancelled one can be brought back with **Bring back**. For another place, cancel it and give a new one. If someone else changed it meanwhile, you see what it says now and choose **Use mine** or **Keep theirs, drop mine**.
 - **One of yours**: click **On it**, and **Done** when it is, with a word or photos if you like; **Not done yet** takes it back.
 
 ## Chat
@@ -114,7 +128,7 @@ Files and voice can be sent only from an address that starts with `https://`; th
 
 ## Members
 
-A green dot before a name means online. Teammates who share their position (chapter 9, "Sharing positions") are on the map with their names; without a new position for 5 minutes they turn grey.
+A green dot before a name means online. Teammates who share their position (chapter 9, "Sharing positions") are on the map with their names; without a new position for 5 minutes they turn grey, and the name says how old the position is: most likely they have no signal, or the phone is put away.
 
 ## When you are done
 

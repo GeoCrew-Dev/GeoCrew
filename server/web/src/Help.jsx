@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { ago, answerOf } from './calls.js'
-import { whyNot } from './Chat.jsx'
+import { when, whyNot } from './Chat.jsx'
 import { t } from './i18n.js'
 
 const STATES = { seen: 'helpSeen', coming: 'helpComing', cannot: 'helpCannot' }
@@ -23,12 +23,12 @@ export function Help({ call: m, me, names, calls, mayEnd, onPlace, onAside }) {
   const since = ago(m.call.at)
   return (
     <div class="help" role="alertdialog" aria-modal="true" aria-label={t('needsHelp', { name })}>
-      <div class="help-box">
+      <div class="help-box" tabIndex={-1} ref={takeFocus}>
         <h1>{t('needsHelp', { name })}</h1>
         {m.text && <p class="what">{m.text}</p>}
         <p>{t(since.unit, { n: since.n })}{m.call.place ? '' : ` · ${t('helpNoPlace')}`}</p>
         <div class="actions">
-          {m.call.place && <button ref={(b) => { if (b && !b.dataset.seen) { b.dataset.seen = '1'; b.focus() } }} onClick={() => onPlace(m)}>{t('taskShow')}</button>}
+          {m.call.place && <button onClick={() => onPlace(m)}>{t('taskShow')}</button>}
           {mine !== 'coming' && <button onClick={() => act(calls.answer(m.id, 'coming'))}>{t('iGo')}</button>}
           {mine !== 'cannot' && <button onClick={() => act(calls.answer(m.id, 'cannot'))}>{t('iCannot')}</button>}
           <button class="link" onClick={onAside}>{t('close')}</button>
@@ -49,6 +49,51 @@ export function Help({ call: m, me, names, calls, mayEnd, onPlace, onAside }) {
       </div>
     </div>
   )
+}
+
+// Someone did not come back when they said (11.6): over the page as a call for help is, until it is put aside.
+// [seenAt] is where the team last saw them, if they share it.
+export function Late({ call: m, names, calls, mayEnd, seenAt, onPlace, onAside }) {
+  const [error, setError] = useState('')
+  const silent = useAlarm(true)
+  const name = names[m.author] ?? t('leftTeam')
+  return (
+    <div class="help late" role="alertdialog" aria-modal="true" aria-label={t('notBack', { name })}>
+      <div class="help-box" tabIndex={-1} ref={takeFocus}>
+        <h1>{t('notBack', { name })}</h1>
+        {m.text && <p class="what">{t('wentTo', { where: m.text })}</p>}
+        <p>{t('saidBackBy', { at: when(m.call.due) })}</p>
+        <div class="actions">
+          {seenAt && <button onClick={() => onPlace(m, seenAt)}>{t('lastSeen')}</button>}
+          {m.call.place && <button onClick={() => onPlace(m, m.call.place)}>{t('leftFrom')}</button>}
+          <button onClick={onAside}>{t('gotIt')}</button>
+        </div>
+        {mayEnd && <EndFor m={m} calls={calls} onError={setError} />}
+        {error && <p class="warn small" role="alert">{error}</p>}
+        {silent && <p class="muted small">{t('noSoundYet')}</p>}
+      </div>
+    </div>
+  )
+}
+
+// The leader ends another's outing, asked once more: whoever has no phone on them is told of by word of mouth.
+export function EndFor({ m, calls, onError }) {
+  const [sure, setSure] = useState(false)
+  if (!sure) return <button class="link" onClick={() => setSure(true)}>{t('theyAreBack')}</button>
+  return (
+    <div class="actions">
+      <span class="small">{t('theyAreBackSure')}</span>
+      <button class="link" onClick={() => calls.end(m.id).then(() => onError(''), (e) => onError(whyNot(e)))}>{t('theyAreBack')}</button>
+      <button class="link" onClick={() => setSure(false)}>{t('cancel')}</button>
+    </div>
+  )
+}
+
+// The box itself, not a button in it: whoever is typing when it comes up would press that with the next Enter.
+function takeFocus(el) {
+  if (!el || el.dataset.seen) return
+  el.dataset.seen = '1'
+  el.focus()
 }
 
 // Two tones every two seconds while [on]. A browser lets a page make a sound only once something in it was clicked:

@@ -805,6 +805,39 @@ button:disabled {
   background: #c5221f;
   z-index: 2;
 }
+.due {
+  background: #f9ab00;
+  color: #1a1c1e;
+  font-weight: 700;
+}
+.call {
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: 12px;
+  background: var(--card);
+}
+.call.late {
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.call p {
+  margin: 4px 0;
+}
+.call .when {
+  margin-left: auto;
+  width: auto;
+}
+.call .counts {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.calls .talk > h2 {
+  font-size: 0.95rem;
+  color: var(--muted);
+  margin: 16px 0 4px;
+}
+.help.late {
+  background: #6b4300;
+}
 .help {
   position: fixed;
   inset: 0;
@@ -822,6 +855,9 @@ button:disabled {
   padding: 20px 28px;
   border-radius: 20px;
   background: var(--bg);
+}
+.help-box:focus {
+  outline: none;
 }
 .help-box h1 {
   margin: 0 0 8px;
@@ -863,7 +899,8 @@ button:disabled {
   .console header .who {
     flex: 1 1 0;
   }
-  .console header .sos {
+  .console header .sos,
+  .console header .due {
     order: 9;
     flex: 1 1 100%;
   }

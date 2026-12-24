@@ -1,11 +1,12 @@
 import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from './api.js'
-import { helpFor } from './calls.js'
+import { dues, helpFor, lateFor } from './calls.js'
+import { Calls } from './Calls.jsx'
 import { Chat } from './Chat.jsx'
 import { badge } from './chat.js'
 import { follow, members, pull } from './data.js'
-import { Help } from './Help.jsx'
+import { Help, Late } from './Help.jsx'
 import { Filter } from './Filter.jsx'
 import { t } from './i18n.js'
 import { coloursOf, Legend, Swatch } from './Legend.jsx'
@@ -58,8 +59,14 @@ export function Console({ session, onSignedOut }) {
   // Calls for help that were put aside: still in the strip on top, no longer over the page.
   const [aside, setAside] = useState([])
   const help = useMemo(() => helpFor(calls.byId, session.member), [calls.byId])
-  const alarm = help.find((m) => !aside.includes(m.id))
-  // What is open beside the map: 'chat', 'tasks' or nothing.
+  const late = useMemo(() => lateFor(calls.byId, session.member), [calls.byId])
+  const alarm = [...help, ...late].find((m) => !aside.includes(m.id))
+  // Looked at again twice a minute: the time to answer runs out by itself.
+  const [clock, setClock] = useState(0)
+  const due = useMemo(() => dues(calls.byId, session.member), [calls.byId, clock])
+  // A roll call or an outing being written.
+  const [calling, setCalling] = useState(null)
+  // What is open beside the map: 'chat', 'tasks', 'calls' or nothing.
   const [side, setSide] = useState(null)
   const [task, setTask] = useState(null)
   const [giving, setGiving] = useState(null)
@@ -77,7 +84,10 @@ export function Console({ session, onSignedOut }) {
   useEffect(() => dropFiles, [ws])
   // Past midnight, today is another day for the filter.
   useEffect(() => {
-    const timer = setInterval(() => setDay(new Date().toDateString()), 30e3)
+    const timer = setInterval(() => {
+      setDay(new Date().toDateString())
+      setClock((n) => n + 1)
+    }, 30e3)
     return () => clearInterval(timer)
   }, [])
   useEffect(() => {
@@ -235,15 +245,22 @@ export function Console({ session, onSignedOut }) {
     setFocus({ rows: [ref.row], card: true })
   }
 
+  const callName = (m) => t(m.call.kind === 'help' ? 'needsHelp' : 'notBack', { name: names[m.author] ?? t('leftTeam') })
+  const showPlace = (m, at) => {
+    if (innerWidth <= 720) setSide(null)
+    setAside((all) => [...all, m.id])
+    setFocus({ place: [at.lon, at.lat] })
+  }
+
   const drawing = side === 'tasks' && giving?.step === 'place' && !giving.aside
   // Tasks still to be done are flagged: mine, others', and those past due; and the one that is open, whatever became of it.
   const flags = useMemo(
     () => Object.values(tasks.byId).filter((x) => groupOf(x, session.member) !== 'over' || (side === 'tasks' && x.id === task)).map((x) => ({
       id: x.id, geometry: x.geometry, text: x.text, color: isLate(x) ? '#c5221f' : groupOf(x, session.member) === 'mine' ? MINE : '#5f6368',
-    })).concat(help.filter((m) => m.call.place).map((m) => ({
-      id: m.id, help: true, geometry: { type: 'Point', coordinates: [m.call.place.lon, m.call.place.lat] }, text: t('needsHelp', { name: names[m.author] ?? t('leftTeam') }), color: '#c5221f',
+    })).concat([...help, ...late].filter((m) => m.call.place).map((m) => ({
+      id: m.id, alarm: m.call.kind === 'help' ? 'SOS' : '!', geometry: { type: 'Point', coordinates: [m.call.place.lon, m.call.place.lat] }, text: callName(m), color: '#c5221f',
     }))),
-    [tasks.byId, side, task, help, names],
+    [tasks.byId, side, task, help, late, names],
   )
   const sketch = useMemo(() => (drawing && giving.points.length ? { points: giving.points, geometry: sketched(giving.kind, giving.points) } : null), [drawing, giving?.points, giving?.kind])
   const unseen = Object.values(tasks.byId).filter((x) => !x.cancelled_at && x.assignees.some((a) => a.member === session.member && a.state === 'sent')).length
@@ -258,7 +275,9 @@ export function Console({ session, onSignedOut }) {
         <strong>{workspace ? workspace.name : ''}</strong>
         <span class="who">{t('signedInAs', { name: session.nickname })}</span>
         {lost ? <Lost since={lost} /> : note && <span class="warn" role="status">{note.text ?? note}{note.action && <button class="link" onClick={note.onAct}>{note.action}</button>}</span>}
-        {help.map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{t('needsHelp', { name: names[m.author] ?? t('leftTeam') })}</button>)}
+        {[...help, ...late].map((m) => <button key={m.id} class="sos" onClick={() => setAside(aside.filter((x) => x !== m.id))}>{callName(m)}</button>)}
+        {due.map(({ m, what }) => <button key={m.id} class="due" onClick={() => { setCalling(null); setSide('calls') }}>{t({ here: 'dueHere', missing: 'dueMissing', back: 'dueBack' }[what], { name: names[m.author] ?? t('leftTeam'), n: m.call.waiting?.length })}</button>)}
+        {calls.on && <button class="open-calls" aria-expanded={side === 'calls'} onClick={() => setSide(side === 'calls' ? null : 'calls')}>{t('calls')}</button>}
         {tasks.on && <button class="open-tasks" aria-expanded={side === 'tasks'} onClick={() => setSide(side === 'tasks' ? null : 'tasks')}>
             {t('tasks')}
             {unseen > 0 && <span class="badge" aria-label={t('newTasks', { n: unseen })}>{badge(unseen)}</span>}
@@ -410,7 +429,7 @@ export function Console({ session, onSignedOut }) {
           onClose={() => setTable(null)}
         />
       )}
-      {alarm && (
+      {alarm && (alarm.call.kind === 'help' ? (
         <Help
           key={alarm.id}
           call={alarm}
@@ -425,6 +444,11 @@ export function Console({ session, onSignedOut }) {
           }}
           onAside={() => setAside([...aside, alarm.id])}
         />
+      ) : (
+        <Late key={alarm.id} call={alarm} names={names} calls={calls} mayEnd={chat.leader} seenAt={positions[alarm.author]} onPlace={showPlace} onAside={() => setAside([...aside, alarm.id])} />
+      ))}
+      {side === 'calls' && calls.on && (
+        <Calls me={session.member} names={names} calls={calls} leader={chat.leader} writing={calling} onWriting={setCalling} onPlace={showPlace} onClose={() => { setSide(null); setCalling(null) }} />
       )}
       {side === 'chat' && chat.on && (
         <Chat

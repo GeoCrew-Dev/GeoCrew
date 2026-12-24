@@ -7,17 +7,22 @@ export function useCalls(ws) {
   const base = `/api/v1/workspaces/${ws}/calls`
   const [on, setOn] = useState(false)
   const [byId, setById] = useState({})
+  const [mayRoll, setMayRoll] = useState(false)
   const calls = useMemo(() => {
     const read = () => api('GET', base).then(({ data }) => setById(withCalls({}, data.calls)))
     const put = ({ data }) => setById((known) => withCalls(known, [data]))
+    const allowed = () => api('GET', `/api/v1/workspaces/${ws}/access`).then(({ data }) => setMayRoll(data.leader || !!data.permissions?.start_rollcall))
     const now = () => ({ at: new Date().toISOString(), client_now: new Date().toISOString() })
     return {
-      read,
+      begin: () => Promise.all([read(), allowed()]),
       live: (m) => {
+        if (m.type === 'access_changed') allowed().catch(() => {})
         // Changes missed while offline do not come again.
         if (m.type === 'hello' || m.type === 'access_changed') read().catch(() => {})
         else if (m.message && (m.type === 'message' || m.type === 'message_changed' || m.type === 'call_due')) setById((known) => withCalls(known, [m.message]))
       },
+      // [call]: { id, kind, text, due }; the same id again is the same call.
+      start: (call) => api('POST', base, { ...call, ...now() }).then(put),
       answer: (id, state) => api('PUT', `${base}/${id}/answer`, { state, ...now() }).then(put),
       end: (id) => api('POST', `${base}/${id}/end`, now()).then(put),
     }
@@ -26,8 +31,8 @@ export function useCalls(ws) {
     api('GET', '/api/v1/info').then(({ data }) => {
       if (!data.capabilities?.includes('calls')) return
       setOn(true)
-      return calls.read()
+      return calls.begin()
     }).catch(() => {})
   }, [calls])
-  return { ...calls, live: on ? calls.live : () => {}, byId }
+  return { ...calls, live: on ? calls.live : () => {}, on, byId, mayRoll }
 }
