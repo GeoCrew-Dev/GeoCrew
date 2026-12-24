@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -641,6 +642,9 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
     deleting?.let { entries ->
         val one = entries.singleOrNull()
         // A track not ended yet goes into a project that would be gone: it is saved first, or goes too.
+        // By its name now, asked first: the project may have been renamed since the track began.
+        val asked by produceState(graph.tracks.track.value == null, entries) { trackProject(graph); value = true }
+        if (!asked) return@let
         val walked = graph.tracks.track.collectAsState().value?.takeIf { t -> takesProjectOf(t, File(graph.root, ProjectFormat.PROJECTS), entries.map { it.path }) }
         if (walked != null) {
             AppDialog(
@@ -660,7 +664,7 @@ fun FilesScreen(graph: AppGraph, onBack: () -> Unit, start: String? = null, onOp
                             deleting = null
                             picked = emptySet()
                             actOn(FileActions.DELETE, entries.map { e -> buildJsonObject { put("path", e.path) } }) {
-                                if (!File(graph.root, "${ProjectFormat.PROJECTS}/${walked.projectName}/${walked.projectName}.gpkg").exists()) graph.tracks.discard()
+                                scope.launch { if (trackProject(graph) == null) graph.tracks.discard() }
                             }
                         }) { Text(stringResource(R.string.files_track_too), color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) }

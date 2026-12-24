@@ -135,8 +135,8 @@ internal fun AverageDialog(onDismiss: () -> Unit, onUse: (Fix) -> Unit) {
 
     val mean = remember(readings.size, readings.firstOrNull()) { Averages.of(readings) }
     AppDialog(
-        // Not lost by a touch beside it, after minutes of standing there.
-        onDismissRequest = onDismiss,
+        // Not lost by a touch beside it, after minutes of standing there; going back, a swipe from the edge too, only stops, with what there is.
+        onDismissRequest = { if (stage == Standing.MEASURING && readings.size > 1) stage = Standing.DONE else onDismiss() },
         properties = DialogProperties(dismissOnClickOutside = stage == Standing.CHOOSING),
         twoPane = true,
         icon = { Icon(Icons.Rounded.Timer, null) },

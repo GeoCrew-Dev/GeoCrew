@@ -49,7 +49,7 @@ class PositionFieldsTest {
     }
 
     @Test
-    fun `a point there already keeps its own when the new coordinates are typed, and loses what a new position does not say`() {
+    fun `a point there already loses what was said of its place when other coordinates are typed, and gets it back with its own`() {
         val original = mapOf("误差" to "0.03", "方式" to "固定解", "高" to "500.1")
         val texts = original.toMutableMap()
         val note = PositionNote(fields, original)
@@ -57,6 +57,18 @@ class PositionFieldsTest {
         note.found(mapOf(PositionField.ERROR to "20", PositionField.SOURCE to "手机"), texts)
         assertEquals(mapOf("误差" to "20", "方式" to "手机", "高" to ""), texts)
         note.byHand(texts)
+        assertEquals(mapOf("误差" to "", "方式" to "", "高" to ""), texts)
+        note.byHand(texts, back = true)
         assertEquals(original, texts)
+        // Opened, a digit of the longitude typed over and put back; then another place, with what the user says of it.
+        note.byHand(texts)
+        note.byHand(texts, back = true)
+        assertEquals(original, texts)
+        note.byHand(texts)
+        texts["方式"] = "图上量的"
+        note.byHand(texts)
+        assertEquals(mapOf("误差" to "", "方式" to "图上量的", "高" to ""), texts)
+        note.byHand(texts, back = true)
+        assertEquals(mapOf("误差" to "0.03", "方式" to "图上量的", "高" to "500.1"), texts)
     }
 }

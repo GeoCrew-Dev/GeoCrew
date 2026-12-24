@@ -228,7 +228,11 @@
     </plurals>
     <!-- 轨迹。 -->
     <string name="track_file_name">轨迹_%1$s</string>
-    <string name="track_not_kept">轨迹没有存：手机可能满了。腾出空间，再点「结束」。记下的都还在</string>
+    <string name="track_not_kept">轨迹没有挪过来：手机可能满了。腾出空间再试。记下的都还在</string>
+    <string name="track_timeless">每个点的时间和高程存不进去</string>
+    <string name="track_timeless_body">手机可能满了：腾出空间再试，时间和高程就都在。也可以只存线，以后就看不到时间、高程，也不能回放。记下的轨迹现在还在。</string>
+    <string name="track_try_again">再试一次</string>
+    <string name="track_line_only">只存线</string>
     <string name="track_other_project">「%1$s」的轨迹还没有结束</string>
     <string name="track_other_project_body">一次只能记一条。这条 %1$s，还没有结束。去那个工程里点「结束」存下来，或者挪到这个工程里存。</string>
     <string name="track_of_gone_project">「%1$s」已经不在了，它的轨迹还没有结束</string>
@@ -242,6 +246,7 @@
     <string name="track_unreadable">这个轨迹文件打不开</string>
     <string name="track_replay">在地图上回放</string>
     <string name="track_length">长度</string>
+    <string name="track_walked">走的路程（不算停留）</string>
     <string name="track_when">时间</string>
     <string name="track_recorded_for">记录了</string>
     <string name="track_moving">在走</string>

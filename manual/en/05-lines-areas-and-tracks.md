@@ -122,8 +122,9 @@ The notification also has **Pause** and **Finish**.
 
 The time and height of each point are kept too: the line's form has a file **Track_date_time.gpx** under **Photos and files**.
 
-- Tap **Track details and replay** for its length, how long it was recorded, how long you were moving and how fast, the climb, and when you stopped (a minute and a half or more within 15 m counts as a stop). **Replay on the map** sends an orange dot along the track again, with the time then, the distance, the height and the speed above it; drag the slider, pause, or tap **×60** to change how fast.
+- Tap **Track details and replay** for its length, how long it was recorded, how long you were moving and how fast, the climb, and when you stopped (a minute and a half or more within 15 m counts as a stop, or within up to 30 m where the position is less sure). The position jumps about while you stand still and makes the track longer and longer, so **Walked (stops left out)** is given beside the length, and the speed goes by it. **Replay on the map** sends an orange dot along the track again, with the time then, the distance, the height and the speed above it; drag the slider, pause, or tap **×60** to change how fast.
 - Export the layer as GPX (chapter 8) and every point has its time and height, with a break where you paused; other track software reads it as it is.
+- If the phone is full and the times and heights cannot be saved, you are asked: free some space and try again, or save only the line. A line alone shows no times later and cannot be replayed.
 - For this one track alone, tap the GPX file to open it in another app or send it.
 - The heights are above the ellipsoid, not above sea level: in China the two are metres to tens of metres apart.
 - If you reshape the line afterwards, the points you left alone keep their times; those moved or added have none. If you remove the file, the times are gone.

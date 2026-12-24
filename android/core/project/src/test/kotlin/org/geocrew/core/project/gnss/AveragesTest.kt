@@ -36,6 +36,16 @@ class AveragesTest {
     }
 
     @Test
+    fun `the first heights, tens of metres off, do not count`() {
+        val heights = listOf(478.0, 463.0, 441.0) + List(17) { 430.0 + (it % 5 - 2) * 0.5 }
+        val found = assertNotNull(Averages.of(heights.map { Reading(108.76, 34.01, height = it, accuracy = 4.0) }))
+        assertEquals(20, found.used)
+        assertEquals(430.0, found.height!!, 0.2)
+        // Four of them do not tell which is right.
+        assertEquals(445.5, Averages.of(listOf(480.0, 440.0, 431.0, 431.0).map { Reading(108.76, 34.01, height = it, accuracy = 4.0) })!!.height)
+    }
+
+    @Test
     fun `the error of the mean holds for readings that are alike from one to the next`() {
         // What the mean is really off by, over 400 standings of 120 readings that drift as GNSS ones do, against what each says.
         val random = Random(20261224)

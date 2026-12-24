@@ -311,7 +311,9 @@ fun FeatureForm(
     // The coordinates are typed: how far off the position was is no longer theirs.
     fun byHand() {
         accuracy = null
-        note.byHand(texts)
+        // Typed back to what they were, they are the point's own again.
+        val back = !isNew && if (byXY) startXY?.let { easting == it.first && northing == it.second } == true else start != null && longitude == start.first && latitude == start.second
+        note.byHand(texts, back)
     }
 
     // Switching shows the same spot in the other system, when what is typed is a position.

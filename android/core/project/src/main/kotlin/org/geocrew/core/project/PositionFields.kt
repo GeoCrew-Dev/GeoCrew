@@ -44,24 +44,30 @@ enum class PositionField(val type: FieldType, val names: Map<String, String>, pr
 /**
  * Keeps a form's [PositionField]s ([fields], by [PositionField.found]) true to
  * the coordinates beside them: written when these come from the phone or a
- * receiver, and as they were ([original]) once the user changes the
- * coordinates by hand, for they say nothing of that place.
+ * receiver, and emptied once the user changes the coordinates by hand, for
+ * they say nothing of that place: those of a point there already too
+ * ([original]), which come back with its coordinates.
  */
 class PositionNote(private val fields: Map<PositionField, String>, private val original: Map<String, String>) {
-    private val written = HashMap<String, String>()
+    // What each field has that the user did not write since.
+    private val put = HashMap<String, String>().apply { for (name in fields.values) this[name] = original[name].orEmpty() }
 
     /** The coordinates are now those of a position with [values]; a part it does not know is emptied, not left as it was for another place. */
     fun found(values: Map<PositionField, String>, texts: MutableMap<String, String>) {
         for ((part, name) in fields) {
             val text = values[part].orEmpty()
             texts[name] = text
-            written[name] = text
+            put[name] = text
         }
     }
 
-    /** The coordinates were changed by hand; what the user wrote into the fields since stays. */
-    fun byHand(texts: MutableMap<String, String>) {
-        for ((name, text) in written) if (texts[name] == text) texts[name] = original[name].orEmpty()
-        written.clear()
+    /** The coordinates were changed by hand, [back] to what they were when the form opened or not; what the user wrote into the fields since stays. */
+    fun byHand(texts: MutableMap<String, String>, back: Boolean = false) {
+        for (name in fields.values) {
+            if (texts[name].orEmpty() != put[name]) continue
+            val text = if (back) original[name].orEmpty() else ""
+            texts[name] = text
+            put[name] = text
+        }
     }
 }

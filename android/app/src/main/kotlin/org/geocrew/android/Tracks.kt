@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -239,26 +240,42 @@ class TrackRecorder(private val context: Context, private val minStep: () -> Dou
     @Synchronized
     override fun handOver(projectId: String, projectName: String): Boolean {
         val track = state.value ?: return false
-        // Written anew beside the old one, which stays until the new one is whole.
-        val part = File(file.parentFile, "track.part")
-        val written = runCatching {
-            part.bufferedWriter().use { out ->
-                out.write("$HEADER,$projectId,${track.started},$projectName\n")
-                for (p in track.points) {
-                    if (p.first) out.write("$BREAK\n")
-                    out.write(line(p))
-                }
-            }
-            check(part.renameTo(file))
-        }
-        if (written.isFailure) {
-            part.delete()
-            return false
-        }
+        if (!rewrite(track.copy(projectId = projectId, projectName = projectName))) return false
         pause()
         state.value = track.copy(projectId = projectId, projectName = projectName, recording = false, interrupted = false)
         finish.value = true
         return true
+    }
+
+    /** Project [projectId] is now called [name]: its track, if that is the one there is, is told so, and goes on as it was. */
+    @Synchronized
+    fun renamed(projectId: String, name: String) {
+        val track = state.value?.takeIf { it.projectId == projectId && it.projectName != name }?.copy(projectName = name) ?: return
+        rewrite(track) // by its id it is found again even when this cannot be written
+        state.value = track
+    }
+
+    // Writes [track] into the file, beside the old one, which stays until the new one is whole and on the storage itself:
+    // a phone that goes off in the cold may otherwise have neither. False when it cannot.
+    private fun rewrite(track: Track): Boolean {
+        val part = File(file.parentFile, "track.part")
+        val written = runCatching {
+            FileOutputStream(part).use { to ->
+                val out = to.bufferedWriter()
+                out.write("$HEADER,${track.projectId},${track.started},${track.projectName}\n")
+                for (p in track.points) {
+                    if (p.first) out.write("$BREAK\n")
+                    out.write(line(p))
+                }
+                // Gone on with after a pause, and no point since.
+                if (broken) out.write("$BREAK\n")
+                out.flush()
+                to.fd.sync()
+            }
+            check(part.renameTo(file))
+        }
+        if (written.isFailure) part.delete()
+        return written.isSuccess
     }
 
     /** From the notification: the track stops recording, and the map asks where it goes ([finishing]). */

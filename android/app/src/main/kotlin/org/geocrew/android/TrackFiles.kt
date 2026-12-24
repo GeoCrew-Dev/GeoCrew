@@ -17,15 +17,19 @@ import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.tracks.TrackGpx
 import org.geocrew.storage.AttachmentActions
 
-/** Whether there still is a project called [name], in the GeoCrew folder or an online one in the app's own files. */
-internal fun projectThere(context: Context, graph: AppGraph, name: String): Boolean =
-    File(graph.root, "${ProjectFormat.PROJECTS}/$name").isDirectory || File(context.noBackupFilesDir, "online/$name").isDirectory
+/** What the project of the track there is is called now, the track told when that is another name than it had; null when it is gone, or there is no track. */
+internal suspend fun trackProject(graph: AppGraph): String? = withContext(Dispatchers.IO) {
+    val track = graph.tracks.track.value ?: return@withContext null
+    graph.start().named(track.projectId, was = track.projectName)?.also { graph.tracks.renamed(track.projectId, it) }
+}
 
 /** Whether deleting [paths] takes the project of [track] in the folder [projects] with it: its folder, one it is in, or its file. */
 internal fun takesProjectOf(track: Track, projects: File, paths: Collection<String>): Boolean {
     val folder = File(projects, track.projectName)
     val file = File(folder, "${track.projectName}.gpkg")
-    return paths.any { file == File(it) || folder.startsWith(File(it)) }
+    // The phone's storage takes names in any case for the same.
+    fun same(a: File, b: File) = a.path.equals(b.path, ignoreCase = true)
+    return paths.any { path -> same(file, File(path)) || generateSequence(folder) { it.parentFile }.any { same(it, File(path)) } }
 }
 
 /** Puts the times and heights of [track]'s points into the open project as a GPX file (ADR 0004), and gives it as the attachment its line gets; null when it cannot. */

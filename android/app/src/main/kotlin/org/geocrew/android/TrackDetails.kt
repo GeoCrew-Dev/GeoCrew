@@ -119,6 +119,8 @@ private fun SummaryRows(s: TrackSummary) {
         Text(value, Modifier.weight(1.6f))
     }
     row(R.string.track_length, distanceText(s.metres))
+    // What the position jumped about at the stops is no way walked.
+    if (s.metres - s.walked >= 10) row(R.string.track_walked, distanceText(s.walked))
     val (from, to, recorded) = Triple(s.from, s.to, s.recorded)
     if (from == null || to == null || recorded == null) {
         Text(stringResource(R.string.track_no_times))

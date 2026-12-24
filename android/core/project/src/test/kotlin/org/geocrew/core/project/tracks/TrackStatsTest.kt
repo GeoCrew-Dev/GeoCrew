@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TrackStatsTest {
     // At 34° north 0.0001° of latitude is 11.0920 m: the meridian's radius there, 6355284 m (a(1−e²)/(1−e² sin² φ)^1.5), times 1.745329e-6.
@@ -27,8 +28,25 @@ class TrackStatsTest {
         assertEquals(s.recorded!! - stop.millis, s.moving)
         // 10 steps, 0.6, nine of 1.1 and one of 2.0 (from −0.5 to 1.5), nine, and five after the pause; not the 19.5 of the pause.
         assertEquals((10 + 0.6 + 9 * 1.1 + 2.0 + 9 + 5) * step, s.metres, 0.05)
+        // On foot, 25 steps and what little of the stay lies outside the stop: eleven metres in ten seconds, however long one stood.
+        assertEquals(27.0 * step, s.walked, 3 * step)
+        assertEquals(1.1, s.speed!!, 0.15)
         assertEquals(1_000_000L, s.from)
         assertEquals(1_000_000L + 2_650_000L, s.to)
+    }
+
+    @Test
+    fun `under trees a stop is as wide as the position is unsure, and crowded spots are soon looked through`() {
+        // Twenty minutes with the position up to 22 m off either way of a tree, said to be good to 12 m.
+        val stay = List(120) { spot(if (it % 2 == 0) 0.0 else 2.0, it * 10).copy(accuracy = 12.0) }
+        val s = TrackStats.of(RecordedTrack(null, listOf(stay)))
+        assertEquals(1_190_000L, s.stops.single().millis)
+        assertEquals(0.0, s.walked, 0.01)
+        assertEquals(119 * 2 * step, s.metres, 1.0)
+        val crowd = List(200_000) { spot(0.0, it / 10_000) }
+        val began = System.nanoTime()
+        assertEquals(emptyList(), TrackStats.of(RecordedTrack(null, listOf(crowd))).stops)
+        assertTrue(System.nanoTime() - began < 20_000_000_000L)
     }
 
     @Test

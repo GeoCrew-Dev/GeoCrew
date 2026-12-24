@@ -47,7 +47,7 @@ To keep with each point how far off it may be and whether it was a fixed solutio
 | Position from | **Phone**, **Fixed solution**, **Float solution** and so on; for a mean, also how many readings and its standard error |
 | Ellipsoidal height (m) | The height the phone or receiver gives, above the ellipsoid, **not above sea level**: in China the two are metres to tens of metres apart |
 
-Points put at **My position** or at an average position then get them filled in by the form. They stay empty for points picked on the map or typed as coordinates, and are emptied again if you change the coordinates afterwards, so that no error is kept for another place.
+Points put at **My position** or at an average position then get them filled in by the form. They stay empty for points picked on the map or typed as coordinates, and are emptied again if you change the coordinates afterwards, so that no error is kept for another place. The same goes for a point saved earlier; put its coordinates back and the fields come back too.
 
 ### Point names numbered for you
 

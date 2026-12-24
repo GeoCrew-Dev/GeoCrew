@@ -194,6 +194,8 @@ fun MapScreen(
     // The GPS track recording or paused; the map shows it when it goes into this project.
     val track by graph.tracks.track.collectAsStateWithLifecycle()
     val ownTrack = track?.takeIf { it.projectId == data.id }
+    // The project was renamed since the track began.
+    LaunchedEffect(ownTrack?.projectId) { ownTrack?.let { graph.tracks.renamed(it.projectId, project) } }
     val saving = remember { TrackSaving() }
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
@@ -760,7 +762,7 @@ fun MapScreen(
     MeterSheets(graph, open)
     TrackSheets(
         saving, data,
-        there = { name -> projectThere(context, graph, name) },
+        projectNow = { trackProject(graph) },
         onTakeOver = tracks::takeOver,
         ownTrack, lines, handOut = !team.online,
         onCreate = { name ->

@@ -85,11 +85,18 @@ object Averages {
         val worth = (kept.size * (1 - alike) / (1 + alike)).coerceAtLeast(1.0)
         return Averaged(
             longitude = turn(from.longitude + e / perLongitude), latitude = from.latitude + n / perLatitude,
-            height = kept.mapNotNull { good[it].height }.takeIf { it.isNotEmpty() }?.average(),
+            height = height(kept.mapNotNull { good[it].height }, ::near),
             used = kept.size, strayed = good.size - kept.size, weaker = readings.size - good.size,
             scatter = scatter, farthest = off.maxOf { (x, y) -> hypot(x, y) }, error = scatter?.let { it / sqrt(worth) },
             reported = reported, solution = from.solution.takeIf { s -> kept.all { good[it].solution == s } },
         )
+    }
+
+    // The mean of [heights] without those that strayed: a phone's first ones are often tens of metres off, with its place right.
+    private fun height(heights: List<Double>, near: (List<Double>) -> (Int) -> Boolean): Double? {
+        if (heights.size < ENOUGH) return heights.takeIf { it.isNotEmpty() }?.average()
+        val good = near(heights)
+        return heights.filterIndexed { i, _ -> good(i) }.average()
     }
 
     /** Where [reading] is from [centre], in metres east and north. */

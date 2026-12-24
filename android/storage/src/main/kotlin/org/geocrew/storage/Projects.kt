@@ -151,6 +151,17 @@ class Projects(private val root: File, private val journals: File, online: File?
     fun idOf(name: String): String? = idIn(gpkg(name))
 
     /**
+     * What the project with [id], once called [was], is called now: its folder
+     * and file may have been renamed since; null when it is gone. One that is
+     * sealed cannot be asked, and goes by its name. It reads the projects' files.
+     */
+    fun named(id: String, was: String): String? {
+        val names = list()
+        if (was in names && idOf(was).let { it == null || it == id }) return was
+        return names.firstOrNull { it != was && idOf(it) == id }
+    }
+
+    /**
      * [project] made a project of its own (ADR 0008, 19th supplement): a new
      * id, and none of a team's sync state, its data as it is. Opened again.
      */

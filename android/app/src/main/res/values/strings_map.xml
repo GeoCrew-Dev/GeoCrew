@@ -242,7 +242,11 @@
     </plurals>
     <!-- Tracks. -->
     <string name="track_file_name">Track_%1$s</string>
-    <string name="track_not_kept">The track was not saved: the phone may be full. Free some space, then tap Finish again. Everything recorded is still there</string>
+    <string name="track_not_kept">The track was not moved here: the phone may be full. Free some space and try again. Everything recorded is still there</string>
+    <string name="track_timeless">The times and heights could not be saved</string>
+    <string name="track_timeless_body">The phone may be full: free some space and try again, and they are kept too. Or save only the line: its times and heights cannot be seen later, nor the track replayed. For now, everything recorded is still there.</string>
+    <string name="track_try_again">Try again</string>
+    <string name="track_line_only">Only the line</string>
     <string name="track_other_project">“%1$s” has a track that is not finished</string>
     <string name="track_other_project_body">Only one can be recorded at a time. This one, %1$s long, has not been finished. Tap Finish in that project to save it, or move it into this project and save it here.</string>
     <string name="track_of_gone_project">“%1$s” is gone, and its track was never finished</string>
@@ -256,6 +260,7 @@
     <string name="track_unreadable">This track file cannot be read</string>
     <string name="track_replay">Replay on the map</string>
     <string name="track_length">Length</string>
+    <string name="track_walked">Walked (stops left out)</string>
     <string name="track_when">Time</string>
     <string name="track_recorded_for">Recorded for</string>
     <string name="track_moving">Moving</string>

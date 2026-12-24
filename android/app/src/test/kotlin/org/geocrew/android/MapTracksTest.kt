@@ -151,11 +151,11 @@ class MapTracksTest {
         tracks.finish()
         assertEquals(true to false, saving.picking to saving.naming)
 
-        // Its times and heights cannot be kept (the phone is full, say): said, and nothing is lost.
+        // Its times and heights cannot be kept (the phone is full, say): what to do is asked, and nothing is lost.
         file = null
         asked.clear()
         tracks.save("轨迹", JsonObject(emptyMap()))
-        assertEquals("没存上" to track.points, data.failure to recorder.track.value?.points)
+        assertEquals("轨迹" to track.points, saving.timeless?.first to recorder.track.value?.points)
         assertEquals(emptyList(), asked)
         assertEquals(track.points.map { it.time }, kept!!.parts.single().map { it.time })
         file = JsonObject(mapOf("file" to JsonPrimitive("ab")))
@@ -166,6 +166,17 @@ class MapTracksTest {
         added = Outcome.Done(JsonObject(mapOf("fid" to JsonPrimitive(7))))
         tracks.save("轨迹", JsonObject(emptyMap()))
         assertNull(recorder.track.value)
+        // Or it goes in without them.
+        recorder.track.value = track
+        file = null
+        asked.clear()
+        tracks.save("轨迹", JsonObject(emptyMap()), without = true)
+        assertNull(recorder.track.value)
+        assertEquals(null, asked.last { it.first == org.geocrew.core.edit.Editing.ADD }.second["attachments"])
+        recorder.track.value = null
+        file = JsonObject(mapOf("file" to JsonPrimitive("ab")))
+        recorder.track.value = track
+        tracks.save("轨迹", JsonObject(emptyMap()))
         assertEquals("ab", (asked.last { it.first == org.geocrew.core.edit.Editing.ADD }.second.getValue("attachments").jsonArray.single().jsonObject["file"] as JsonPrimitive).content)
     }
 
