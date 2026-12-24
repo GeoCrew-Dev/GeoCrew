@@ -114,6 +114,17 @@ internal fun addMapLayers(style: Style, bearing: Double) {
             )
         }
     }
+    // Names of the points of crowded layers (MapCrowd.kt): places of their own there, looking as the others' do.
+    for (zoom in MapLabels.ZOOMS) {
+        style.addLayer(
+            SymbolLayer(labelLayer("$SHAPE_LABELS-point", zoom), SHAPE_LABELS).withProperties(
+                PropertyFactory.iconImage(Expression.get(MapLabels.PROPERTY)),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_LEFT),
+                PropertyFactory.iconOffset(Expression.get(LABEL_OFFSET)),
+                PropertyFactory.iconOpacity(Expression.get(OPACITY)),
+            ).withFilter(Expression.all(Expression.eq(Expression.get(MapLabels.KIND), Expression.literal("point")), labelZoomIs(zoom))).apply { minZoom = zoom.toFloat() },
+        )
+    }
     // Features with conflicts to settle (protocol v1 6.5): a mark above each, over the labels and clear of them.
     // Its image and opacity come from the feature, as a label's do: with constant ones MapLibre drew no icon.
     style.addSource(GeoJsonSource(CONFLICT_MARKS))

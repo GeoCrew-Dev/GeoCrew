@@ -86,6 +86,9 @@ internal object MapLabels {
         },
     )
 
+    /** Whether [feature] has something in [field] to show as its name. */
+    fun has(feature: JsonObject, field: String?): Boolean = textOf(feature["properties"] as? JsonObject, field) != null
+
     // What [field] of [properties] shows as a label; null for none.
     private fun textOf(properties: JsonObject?, field: String?): String? =
         field?.let { (properties?.get(it) as? JsonPrimitive)?.contentOrNull?.let(::shown) }
@@ -112,7 +115,7 @@ internal object MapLabels {
     /** The one of [ZOOMS] that labels set to show from [zoom] on show from: the biggest not past it. */
     internal fun zoomClass(zoom: Int): Int = ZOOMS.last { it <= zoom.coerceAtLeast(0) }
 
-    /** The property that says what a label names: "line" or "area". */
+    /** The property that says what a label names: "line" or "area", or "point" for one of a crowded layer (MapCrowd.kt). */
     const val KIND = "_label_kind"
 
     /**
@@ -582,15 +585,33 @@ internal class StylePictures : Pictures {
     private var style: Style? = null
     private val given = HashSet<String>()
 
+    // Given for a while only ([lend]).
+    private val lent = HashSet<String>()
+
     /** For [style] from now on: a new one has none of them. */
     fun on(style: Style): StylePictures {
-        if (this.style !== style) given.clear()
+        if (this.style !== style) {
+            given.clear()
+            lent.clear()
+        }
         this.style = style
         return this
     }
 
     override fun add(name: String, draw: () -> Bitmap) {
-        if (given.add(name)) style?.addImage(name, draw())
+        if (given.add(name) && name !in lent) style?.addImage(name, draw())
+    }
+
+    /** As [add], until [takeBack]; false for one that is there to stay. */
+    fun lend(name: String, draw: () -> Bitmap): Boolean {
+        if (name in given) return false
+        if (lent.add(name)) style?.addImage(name, draw())
+        return true
+    }
+
+    /** Takes a picture that was lent off the map, unless it is there to stay by now. */
+    fun takeBack(name: String) {
+        if (lent.remove(name) && name !in given) style?.removeImage(name)
     }
 }
 

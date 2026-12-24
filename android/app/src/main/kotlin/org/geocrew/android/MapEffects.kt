@@ -52,6 +52,9 @@ internal class ShownMap {
     /** The zoom the heading cone is drawn for, in quarter steps, so it keeps its size on screen. */
     var coneZoom by mutableStateOf(0.0)
 
+    /** What is in sight once the map is at rest. */
+    var sight by mutableStateOf<InSight?>(null)
+
     /** The map's zoom, rounded down: layers may show only from a zoom on. */
     var wholeZoom by mutableIntStateOf(0)
 }
@@ -116,7 +119,10 @@ internal fun MapSetup(
             namedOnMap(id, data.layers)?.let { (layer, fid) -> layer.name()?.let { onFeature(it, fid) } }
             true
         }
-        map.addOnCameraIdleListener { shown.center = map.cameraPosition.target?.wrap() }
+        map.addOnCameraIdleListener {
+            shown.center = map.cameraPosition.target?.wrap()
+            shown.sight = viewOf(map, mapView.width, mapView.height)?.let { InSight(it, map.cameraPosition.zoom) }
+        }
         map.addOnCameraMoveListener {
             shown.coneZoom = Math.round(map.cameraPosition.zoom * 4) / 4.0
             shown.wholeZoom = map.cameraPosition.zoom.toInt()
@@ -306,11 +312,13 @@ internal fun MapContents(
     var fitted by remember { mutableStateOf(graph.cameras.containsKey(project)) }
     // Layers that show only closer in come and go as the map passes their zoom.
     val from = lastChange(data.layers, shown.wholeZoom)
+    var crowd by remember { mutableStateOf<Crowded?>(null) }
     LaunchedEffect(shown.styleLoads, data.collections, team.editors, team.conflicts, from) {
         val map = mapView.awaitMap()
         val style = map.style ?: return@LaunchedEffect
         // With no layers left, nothing of theirs stays on the map.
         if (data.collections.isEmpty()) {
+            crowd = null
             for (source in listOf(POINT_SOURCE, SHAPE_LABELS, CONFLICT_MARKS, CONFLICT_PLACES, ATTITUDE_MARKS)) style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(EMPTY_COLLECTION)
             return@LaunchedEffect
         }
@@ -318,22 +326,31 @@ internal fun MapContents(
         // Bottom of the list first, so the first layer is drawn on top; hidden layers stay off the map.
         // The pictures first, as only this thread gives the map any; then the text, off it. A change that comes meanwhile
         // starts this effect anew, and what was being worked out goes nowhere.
-        val layers = atZoom(data.layers, from)
-        mapPictures(layers, data.collections, team.editors, pictures.on(style), density)
+        val all = atZoom(data.layers, from)
+        // Layers of thousands of features have the names and symbols of what is in sight only ([CrowdNames]).
+        val many = crowded(all, data.collections)
+        val layers = quiet(all, many)
+        val editors = team.editors - many
+        mapPictures(layers, data.collections, editors, pictures.on(style), density)
         pictures.add(CONFLICT_MARK) { MapLabels.conflictMark(density) }
-        val texts = mapTexts(layers, data.collections, team.editors, team.conflicts)
+        val texts = mapTexts(layers, data.collections, editors, team.conflicts)
         if (map.style !== style) return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(POINT_SOURCE)?.setGeoJson(texts.features)
-        style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
+        crowd = if (many.isEmpty()) null else Crowded(all.filter { it.name() in many }, data.collections, team.editors, texts.shapeLabels, texts.attitudes, crowd)
+        if (many.isEmpty()) {
+            style.getSourceAs<GeoJsonSource>(ATTITUDE_MARKS)?.setGeoJson(texts.attitudes)
+            style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(texts.shapeLabels)
+        }
         style.getSourceAs<GeoJsonSource>(CONFLICT_PLACES)?.setGeoJson(texts.conflictPlaces)
-        style.getSourceAs<GeoJsonSource>(SHAPE_LABELS)?.setGeoJson(texts.shapeLabels)
         style.getSourceAs<GeoJsonSource>(CONFLICT_MARKS)?.setGeoJson(texts.conflictMarks)
         // The first visit shows the points there are.
         if (!fitted && shown.styleLoads > 0) {
-            fitted = true
+            // Kept as done only then: a change that comes meanwhile starts this anew.
             fit(map, data.shownFeatures(), density)
+            fitted = true
         }
     }
+    CrowdNames(mapView, crowd, shown.sight, pictures, density)
 }
 
 // How long the basemap is hidden to have it ask for its missing tiles: a few frames.

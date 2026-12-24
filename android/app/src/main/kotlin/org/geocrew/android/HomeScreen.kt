@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.util.Log
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,7 +168,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     LaunchedEffect(Unit) {
         tidySample(graph)
         when (val listed = graph.invoke(Workspace.LIST)) {
-            is Outcome.Done -> projects = listed.output.jsonObject.getValue("projects").jsonArray.map {
+            is Outcome.Done -> listed.output.jsonObject.getValue("projects").jsonArray.map {
                 val p = it.jsonObject
                 ProjectEntry(
                     name = p.getValue("name").jsonPrimitive.content,
@@ -183,6 +185,8 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
             }.filterNot { it.name == graph.firstSteps.making }.also { listed ->
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
                 withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
+                // On the screen now: what comes after opens projects, and there may be dozens.
+                projects = listed
                 graph.firstSteps.look(listed.map { it.name }) { name -> graph.projectId(name) }
                 // All of them or none: one whose id cannot be read may be the one a conversation is about.
                 graph.assistant.tidy { listed.map { graph.projectId(it.name) }.takeIf { ids -> ids.isNotEmpty() && null !in ids }?.filterNotNull()?.toSet() }
@@ -191,6 +195,10 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
             else -> failure = said.of(listed)
         }
     }
+
+    // Started, as the system counts it: once the projects are there to be tapped (scripts/speed.sh reads it from the log).
+    val activity = LocalActivity.current
+    LaunchedEffect(projects != null) { if (projects != null) withFrameNanos { activity?.reportFullyDrawn() } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,

@@ -193,7 +193,7 @@ fun MapScreen(
     val snackbar = remember { SnackbarHostState() }
     val modified = data.collections.values.any { it.flag("projectModified") }
     val readable = data.layers.filter { it.name() !in data.tooBig }
-    val drawables = drawLayers(readable) { name -> allFeatures(data.collections[name]).size }
+    val drawables = drawLayers(readable) { name -> countIn(data.collections[name]) }
     val snapshotFailedText = stringResource(R.string.snapshot_failed)
     val texts = FailureTexts(
         unsaved = stringResource(R.string.failure_unsaved),

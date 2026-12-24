@@ -226,7 +226,8 @@ internal fun tagged(feature: JsonObject, layer: String, style: LayerStyle, opaci
     val rule = ruleOf(feature)
     val size = style.sizeFor(properties, rule)
     val picture = if (drawn && reach == null && isPoint(feature)) PointPictures.name(style.shape, size, style.colorFor(properties, rule).toArgb()) else null
-    val shown = properties + (FEATURE_COLOR to JsonPrimitive(style.mapColorFor(properties, rule))) + (OPACITY to JsonPrimitive(opacity)) +
+    // Of its own values only what the map draws by, its name: a big layer's others would fill the map's memory, twice over.
+    val shown = properties.filterKeys { it == MapLabels.PROPERTY || it == MapLabels.ZOOM } + (FEATURE_COLOR to JsonPrimitive(style.mapColorFor(properties, rule))) + (OPACITY to JsonPrimitive(opacity)) +
         (SIZE to JsonPrimitive(size)) + (WIDTH to JsonPrimitive(style.widthFor(properties, rule))) + (FILL to JsonPrimitive(style.fill)) +
         (DOT_OPACITY to JsonPrimitive(if (reach == null && picture == null) opacity else 0.0)) +
         // The name label starts just right of the point, however big the point is, or of its attitude symbol.
@@ -260,6 +261,9 @@ internal fun fidOf(feature: JsonObject): Long? = (feature["id"] as? JsonPrimitiv
 
 /** Every feature of [collection]: those the map shows, then those the layer's filter leaves out. */
 internal fun allFeatures(collection: JsonObject?): List<JsonObject> = featuresIn(collection, "features") + featuresIn(collection, "hidden")
+
+/** How many features [collection] has: those the map shows, and those the layer's filter leaves out. */
+internal fun countIn(collection: JsonObject?): Int = listOf("features", "hidden").sumOf { (collection?.get(it) as? JsonArray)?.size ?: 0 }
 
 /** Feature [fid] of [collection], also one the layer's filter leaves out; null when it has gone. */
 internal fun featureOf(collection: JsonObject?, fid: Long): JsonObject? = allFeatures(collection).firstOrNull { fidOf(it) == fid }
