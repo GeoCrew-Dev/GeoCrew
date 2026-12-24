@@ -258,4 +258,56 @@
     <string name="table_too_big">This table is too big for a phone: %1$d rows at most. Split it on a computer first.</string>
     <string name="table_old_excel">This is an older Excel file (.xls), which can\'t be read. Save it as .xlsx in Excel or WPS.</string>
     <string name="table_locked">This Excel file has a password. Save a copy without one first.</string>
+    <!-- The attribute table: sorting, groups, columns, sums, find and replace, copying -->
+    <string name="table_column_menu">What else this column can do</string>
+    <string name="table_sort_then">Then sort by this one</string>
+    <string name="table_group">Group by this</string>
+    <string name="table_ungroup">Stop grouping</string>
+    <string name="table_pin">Keep at the left</string>
+    <string name="table_pin_named">Keep %1$s at the left</string>
+    <string name="table_hide">Hide</string>
+    <string name="table_wider">Wider</string>
+    <string name="table_narrower">Narrower</string>
+    <string name="table_columns">Columns to show</string>
+    <string name="table_columns_reset">Back to normal</string>
+    <string name="table_totals">Sum and mean</string>
+    <string name="table_sum">Sum %1$s</string>
+    <string name="table_mean">Mean %1$s</string>
+    <string name="table_group_head">%1$s: %2$s</string>
+    <string name="table_group_none">(empty)</string>
+    <string name="table_group_open">Open</string>
+    <string name="table_group_closed">Closed</string>
+    <plurals name="table_group_rows">
+        <item quantity="one">%1$d row</item>
+        <item quantity="other">%1$d rows</item>
+    </plurals>
+    <string name="table_close_all">Close all groups</string>
+    <string name="table_open_all">Open all groups</string>
+    <string name="table_copy_text">Copy as text</string>
+    <plurals name="table_copied">
+        <item quantity="one">%1$d row copied. Paste it into Excel or a chat</item>
+        <item quantity="other">%1$d rows copied. Paste them into Excel or a chat</item>
+    </plurals>
+    <plurals name="table_copy_left">
+        <item quantity="one">%1$d row was not copied: it is a teammate\'s, and the team lets you keep only your own</item>
+        <item quantity="other">%1$d rows were not copied: they are teammates\', and the team lets you keep only your own</item>
+    </plurals>
+    <string name="table_copy_too_much">That is more than the clipboard holds. Search or pick some of the rows first, or export the layer as a table file.</string>
+    <string name="table_replace">Find and replace</string>
+    <string name="table_replace_in">Column to look in</string>
+    <string name="table_replace_find">Find</string>
+    <string name="table_replace_with">Replace with</string>
+    <string name="table_replace_with_hint">Leave it empty to take the found text out</string>
+    <string name="table_replace_whole">Only where it is the whole cell</string>
+    <string name="table_replace_case">Match case</string>
+    <plurals name="table_replace_shown">
+        <item quantity="one">The %1$d row found</item>
+        <item quantity="other">The %1$d rows found</item>
+    </plurals>
+    <plurals name="table_replace_found">
+        <item quantity="one">Found in %1$d row</item>
+        <item quantity="other">Found in %1$d rows</item>
+    </plurals>
+    <string name="table_replace_none">“%2$s” is nowhere in the column %1$s.</string>
+    <string name="table_replace_not_yours">You may not change this layer in the team. Ask the leader.</string>
 </resources>

@@ -245,4 +245,51 @@
     <string name="table_too_big">这个表太大，手机装不下：最多 %1$d 行。请先在电脑上拆开。</string>
     <string name="table_old_excel">这是老格式的 Excel 文件（.xls），读不了。请用 Excel 或 WPS 另存为 .xlsx。</string>
     <string name="table_locked">这个 Excel 文件有密码，读不了。请先去掉密码再存一份。</string>
+    <!-- 属性表：排序、分组、列、合计、查找替换、复制 -->
+    <string name="table_column_menu">这一列还能做什么</string>
+    <string name="table_sort_then">前面一样的，再按它排</string>
+    <string name="table_group">按它分组</string>
+    <string name="table_ungroup">不分组了</string>
+    <string name="table_pin">钉在左边</string>
+    <string name="table_pin_named">把「%1$s」钉在左边</string>
+    <string name="table_hide">藏起来</string>
+    <string name="table_wider">宽一点</string>
+    <string name="table_narrower">窄一点</string>
+    <string name="table_columns">显示哪些列</string>
+    <string name="table_columns_reset">恢复原样</string>
+    <string name="table_totals">合计和平均</string>
+    <string name="table_sum">合计 %1$s</string>
+    <string name="table_mean">平均 %1$s</string>
+    <string name="table_group_head">%1$s：%2$s</string>
+    <string name="table_group_none">（空）</string>
+    <string name="table_group_open">展开着</string>
+    <string name="table_group_closed">收起了</string>
+    <plurals name="table_group_rows">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="table_close_all">全部收起</string>
+    <string name="table_open_all">全部展开</string>
+    <string name="table_copy_text">复制成文字</string>
+    <plurals name="table_copied">
+        <item quantity="other">已复制 %1$d 行，可以粘到 Excel、WPS 或聊天里</item>
+    </plurals>
+    <plurals name="table_copy_left">
+        <item quantity="other">有 %1$d 行没有复制：是队友的，团队规定你只能留自己的</item>
+    </plurals>
+    <string name="table_copy_too_much">太多了，剪贴板放不下。先搜索或选中一部分再复制，或者用「导出」存成表格文件。</string>
+    <string name="table_replace">查找替换</string>
+    <string name="table_replace_in">在哪一列里找</string>
+    <string name="table_replace_find">找什么</string>
+    <string name="table_replace_with">换成什么</string>
+    <string name="table_replace_with_hint">空着就是把找到的字去掉</string>
+    <string name="table_replace_whole">整格都一样才换</string>
+    <string name="table_replace_case">区分大小写</string>
+    <plurals name="table_replace_shown">
+        <item quantity="other">搜出来的 %1$d 行</item>
+    </plurals>
+    <plurals name="table_replace_found">
+        <item quantity="other">找到 %1$d 行</item>
+    </plurals>
+    <string name="table_replace_none">「%1$s」这一列里没有找到「%2$s」。</string>
+    <string name="table_replace_not_yours">团队里你不能改这个图层。要改的话找组长。</string>
 </resources>

@@ -97,25 +97,29 @@ fun MoreMenu(items: List<MoreItem?>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.files_more)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (item in items) {
-                if (item == null) {
-                    HorizontalDivider()
-                    continue
-                }
-                val color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current
-                DropdownMenuItem(
-                    text = { Text(stringResource(item.label), color = if (item.enabled) color else color.copy(alpha = 0.38f)) },
-                    leadingIcon = { Icon(item.icon, null, tint = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current) },
-                    trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
-                    enabled = item.enabled,
-                    onClick = {
-                        open = false
-                        item.run()
-                    },
-                )
-            }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { MoreItems(items) { open = false } }
+    }
+}
+
+/** What a menu lists of [items], null for a line between them; [onDone] closes it before what was tapped is done. */
+@Composable
+fun MoreItems(items: List<MoreItem?>, onDone: () -> Unit) {
+    for (item in items) {
+        if (item == null) {
+            HorizontalDivider()
+            continue
         }
+        val color = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current
+        DropdownMenuItem(
+            text = { Text(stringResource(item.label), color = if (item.enabled) color else color.copy(alpha = 0.38f)) },
+            leadingIcon = { Icon(item.icon, null, tint = if (item.danger) MaterialTheme.colorScheme.error else LocalContentColor.current) },
+            trailingIcon = if (item.checked == true) ({ Icon(Icons.Rounded.Check, stringResource(R.string.chosen)) }) else null,
+            enabled = item.enabled,
+            onClick = {
+                onDone()
+                item.run()
+            },
+        )
     }
 }
 
