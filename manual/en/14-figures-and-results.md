@@ -169,6 +169,18 @@ Both are on the map under Menu → Analysis → Geology, and make a new layer; t
 - The three must not lie nearly in a line: that holds no one plane, and it says so. The farther apart the better: with points close together, a metre or two of height changes the dip a lot.
 - Of more than three it takes the plane nearest to all of them; **off_m** is how far the farthest lies from it. When that is large, the points are not on one plane, or one of them is wrong.
 
+## Word lists
+
+Rocks, ages and other words you keep typing, filled in with a tap.
+
+- **Filling in a form**: a field called Rock, Lithology, Age or Period has a book icon at its right. Tap it, type a few letters to find a word, tap the word. After words you typed yourself ("Grey, medium-bedded") it is added at the end. For a word that is not there, type it and tap **Use “…” and add it to the list**.
+- **Ages** can be written by code (J) or name (Jurassic); fields with "code" in their name take the code. Go on typing to make it J2s.
+- **Managing the lists**: Menu → Data → **Word lists**. Pick a list at the top; add words, remove them, or **Import a CSV** (with several columns it asks which; UTF-8 and GBK are both read). **New list** makes one of your own: give it the name of the field, and it is offered there. **Fields that use it** changes the names.
+- The lists are kept on this phone, for all projects. Changing them never touches data already filled in.
+- **Sharing one with the team**: layers page → ⋮ beside the field → **Dropdown list** → **Add the words of a word list** → **Save**. A dropdown list belongs to the layer, so after a sync everybody picks from the same one; from then on the field takes only words of the list.
+
+**Colours by age**: the layer's **Style** → by category → the field with the units → **Colour each class by its age**. It knows J, J2s and Middle Jurassic; within a system the lower part is darker and the upper lighter, and the legend runs from young to old. A formation's name alone, or the code of a granite (γ), says no age: those keep their colour, for you to change. The colours follow the custom of geological maps and are our own, not those of a standard; change an age's colour by tapping its dot under Word lists → Ages.
+
 ## Marks on the map
 
 Features marked from a figure have an orange ring, or an orange edge for lines and areas, and a panel says "Soil: 3 marked".

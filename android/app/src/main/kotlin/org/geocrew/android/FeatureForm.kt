@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -673,6 +674,10 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
         return
     }
     val problem = valueProblem(field, text)
+    // Words to pick instead of typing them, for a field some list is offered for.
+    val words = if (field.type == "string") wordsFor(field.name) else null
+    var picking by remember { mutableStateOf(false) }
+    if (picking && words != null) WordPicker(words, field.name, text, onDismiss = { picking = false }) { picking = false; onChange(it) }
     OutlinedTextField(
         value = if (editable(field.type)) text else shownDateTime(field.type, text, LocalConfiguration.current.locales[0]),
         onValueChange = onChange,
@@ -687,6 +692,8 @@ internal fun FieldInput(field: FormField, text: String, onChange: (String) -> Un
                     IconButton(onClick = onPick) { Icon(Icons.Rounded.CalendarMonth, stringResource(R.string.pick_date)) }
                 }
             }
+        } else if (words != null) {
+            { IconButton(onClick = { picking = true }) { Icon(Icons.AutoMirrored.Rounded.MenuBook, stringResource(R.string.geo_words_pick)) } }
         } else {
             null
         },

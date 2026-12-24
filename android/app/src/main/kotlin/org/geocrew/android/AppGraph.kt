@@ -46,6 +46,8 @@ import org.geocrew.storage.SampleActions
 import org.geocrew.storage.ColumnActions
 import org.geocrew.storage.SectionActions
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.WordActions
+import org.geocrew.storage.WordStore
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -147,6 +149,9 @@ class AppGraph(private val app: Application) {
     private var workspaceRoot: File? = null
     private var sync: SyncActions? = null
 
+    /** The words to pick for text fields and the colours of ages, this phone's own (ADR 0027). */
+    val words by lazy { WordStore(File(app.filesDir, "words.json")) }
+
     /** Whether projects can go in /sdcard/GeoCrew, read and written by path (ADR 0002). */
     val hasAllFilesAccess: Boolean get() = Environment.isExternalStorageManager()
 
@@ -233,6 +238,7 @@ class AppGraph(private val app: Application) {
         ColumnActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         SectionActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
         CutActions(ws, File(folder, Projects.EXPORTS), AndroidReportHands, textWidth(), aside = registry).actions.forEach(registry::register)
+        WordActions(words, folder).actions.forEach(registry::register)
         // Photos and other files go with features (ADR 0004).
         AttachmentActions(ws, folder).actions.forEach(registry::register)
         // The team's chat, with its sign-in; files of messages stay in the app's own storage (ADR 0022), and an online

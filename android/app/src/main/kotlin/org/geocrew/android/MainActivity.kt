@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
             finishTrackIfAsked(intent)
             takeWebLogin(intent)
         }
-        setContent { GeoCrewTheme(graph.settings) { App(graph, resumed, received, onReceived = { received = emptyList() }) } }
+        setContent { GeoCrewTheme(graph.settings) { WithWords(graph) { App(graph, resumed, received, onReceived = { received = emptyList() }) } } }
     }
 
     // Running already (one instance: singleTask), the app takes what another app sends now.
@@ -153,8 +153,11 @@ private sealed interface Screen {
 
     data class Samples(val name: String) : Screen { override val key = "project-samples:$name" }
 
+    data class Words(val name: String) : Screen { override val key = "project-words:$name" }
+
     companion object {
         fun of(key: String): Screen = when {
+            key.startsWith("project-words:") -> Words(key.removePrefix("project-words:"))
             key.startsWith("project-samples:") -> Samples(key.removePrefix("project-samples:"))
             key.startsWith("project-section:") -> Section(key.removePrefix("project-section:"))
             key.startsWith("project-notebook:") -> Notebook(key.removePrefix("project-notebook:"))
@@ -301,6 +304,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
         is Screen.Section -> top.name
         is Screen.Notebook -> top.name
         is Screen.Samples -> top.name
+        is Screen.Words -> top.name
         is Screen.Chat -> top.name
         is Screen.Conversation -> top.name
         else -> null
@@ -359,6 +363,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onNotebook = { push(Screen.Notebook(screen.name)) },
                 onSection = { push(Screen.Section(screen.name)) },
                 onSamples = { push(Screen.Samples(screen.name)) },
+                onWords = { push(Screen.Words(screen.name)) },
             )
             is Screen.ProjectSettings -> ProjectSettingsScreen(
                 graph, screen.name, onBack = ::pop, onTeam = { push(Screen.Team(screen.name)) },
@@ -401,6 +406,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onChart = { kind, fids -> graph.charted = PickedRows(screen.name, screen.layer, fids); push(Screen.Chart(screen.name, kind, screen.layer)) },
             )
             is Screen.Samples -> charts.SaveableStateProvider(screen.key) { SamplesScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
+            is Screen.Words -> WordsScreen(graph, onBack = ::pop)
             is Screen.Section -> charts.SaveableStateProvider(screen.key) { SectionScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) }) }
             is Screen.Notebook -> charts.SaveableStateProvider(screen.key) { NotebookScreen(graph, screen.name, onBack = ::pop) }
             // What was chosen on it is there again when the user comes back from the map.

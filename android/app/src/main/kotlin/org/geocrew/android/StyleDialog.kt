@@ -71,6 +71,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.geocrew.core.geology.Ages
 import org.geocrew.core.geology.RockPatterns
 import org.geocrew.core.project.Shapes.Xy
 import org.geocrew.core.style.BreakMethod
@@ -491,6 +492,13 @@ fun StyleDialog(
                 if (mode == StyleMode.CATEGORIZED && classes.any { RockPatterns.of(it.value) != null }) {
                     TextButton(onClick = { classes = classes.map { c -> RockPatterns.of(c.value)?.let { c.copy(look = c.look.copy(pattern = it.id)) } ?: c } }) { Text(stringResource(R.string.geo_pattern_by_name)) }
                 }
+            }
+            // Each class whose value says its geological age gets that age's colour, the youngest first as in a legend.
+            val ages = LocalWords.current.lists.colors
+            if (mode == StyleMode.CATEGORIZED && classes.any { Ages.of(it.value) != null }) {
+                TextButton(onClick = {
+                    classes = classes.map { c -> Ages.colorOf(c.value, ages)?.let { c.copy(color = StyleColor(it)) } ?: c }.sortedWith(compareBy(Ages.YOUNGEST_FIRST) { it.value })
+                }) { Text(stringResource(R.string.geo_color_by_age)) }
             }
             if (area) StyleSlider(stringResource(R.string.style_fill), fill, 0f..1f, percent = true) { fill = it }
             if (point || area) ColorChoice(stringResource(R.string.style_stroke), stroke) { stroke = it }

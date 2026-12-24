@@ -117,6 +117,7 @@ enum class MapTool(val id: String, val group: Int?, val label: Int, val icon: Im
     EXPORT("export", R.string.menu_data, R.string.layer_export, Icons.Rounded.SaveAlt),
     NOTEBOOK("notebook", R.string.menu_data, R.string.geo_book, Icons.AutoMirrored.Rounded.MenuBook),
     SAMPLES("samples", R.string.menu_data, R.string.geo_samples, Icons.Rounded.QrCode2),
+    WORDS("words", R.string.menu_data, R.string.geo_words, Icons.AutoMirrored.Rounded.MenuBook),
     FILES("files", R.string.menu_data, R.string.files, Icons.Rounded.FolderOpen),
     CHAT("chat", R.string.project_section, R.string.chat_title, Icons.Rounded.Forum),
     TEAM("team", R.string.project_section, R.string.team_section, Icons.Rounded.Groups),

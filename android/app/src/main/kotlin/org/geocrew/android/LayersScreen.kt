@@ -1452,13 +1452,16 @@ private fun OptionsDialog(field: FormField, onDismiss: () -> Unit, onSave: (List
         twoPane = true,
         title = { Text(stringResource(R.string.field_options_title, field.name)) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(R.string.field_options_lines)) },
-                minLines = 4,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.field_options_lines)) },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                WordsToOptions { more -> text = (options + more).distinct().joinToString("\n") }
+            }
         },
         confirmButton = { TextButton(onClick = { onSave(options) }, enabled = options != start) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
