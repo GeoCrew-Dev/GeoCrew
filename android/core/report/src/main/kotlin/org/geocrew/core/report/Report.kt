@@ -4,7 +4,7 @@ import org.geocrew.core.geology.Figure
 
 /** A piece of a report, one under the other as they come. */
 sealed interface Block {
-    /** A heading of [level] 1 (the largest) to 3; those of 1 and 2 are listed for jumping to. */
+    /** A heading of [level] 1 (the largest) to 4; those of 1 and 2 are listed for jumping to. */
     data class Heading(val level: Int, val text: String) : Block
 
     /** Text, its lines broken where it says so; [name] stands before it in bold ("描述："), and [small] is for notes. */

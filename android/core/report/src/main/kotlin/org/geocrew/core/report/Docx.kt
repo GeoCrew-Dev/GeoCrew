@@ -94,7 +94,7 @@ object Docx {
 
     private fun block(w: Writer, b: Block, pictures: MutableList<Picture>) {
         when (b) {
-            is Block.Heading -> w.write(paragraph("Heading${b.level.coerceIn(1, 3)}", run(b.text)))
+            is Block.Heading -> w.write(paragraph("Heading${b.level.coerceIn(1, 4)}", run(b.text)))
             is Block.Paragraph -> w.write(paragraph(if (b.small) "Note" else null, (if (b.name.isEmpty()) "" else run(b.name, bold = true)) + run(b.text)))
             is Block.Table -> table(w, b)
             is Block.Pictures -> {
@@ -169,8 +169,8 @@ object Docx {
         append("""<w:styles xmlns:w="$W"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体"/><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr></w:rPrDefault>""")
         append("""<w:pPrDefault><w:pPr><w:spacing w:after="60" w:line="288" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>""")
         append("""<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>""")
-        listOf(36, 28, 24).forEachIndexed { i, size ->
-            append("""<w:style w:type="paragraph" w:styleId="Heading${i + 1}"><w:name w:val="heading ${i + 1}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="${240 - 60 * i}" w:after="80"/><w:outlineLvl w:val="$i"/></w:pPr>""")
+        listOf(36, 28, 24, 22).forEachIndexed { i, size ->
+            append("""<w:style w:type="paragraph" w:styleId="Heading${i + 1}"><w:name w:val="heading ${i + 1}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="${240 - 50 * i}" w:after="80"/><w:outlineLvl w:val="$i"/></w:pPr>""")
             append("""<w:rPr><w:rFonts w:eastAsia="黑体"/><w:b/><w:sz w:val="$size"/><w:szCs w:val="$size"/></w:rPr></w:style>""")
         }
         append("""<w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="5A5A5A"/><w:sz w:val="17"/><w:szCs w:val="17"/></w:rPr></w:style>""")

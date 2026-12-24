@@ -40,7 +40,7 @@ class PdfReport private constructor(private val file: PdfFile, private val foote
     }
 
     private fun heading(h: Block.Heading) {
-        val size = HEADS[h.level.coerceIn(1, 3) - 1]
+        val size = HEADS[h.level.coerceIn(1, 4) - 1]
         val lines = wrapped(h.text, size, ReportPage.INSIDE, ::measure)
         if (y > ReportPage.MARGIN) y += size * 0.7
         // Never alone at the foot of a page: some of what follows goes with it.
@@ -163,7 +163,7 @@ class PdfReport private constructor(private val file: PdfFile, private val foote
         private const val FAINT = 0xff5a5a5a.toInt()
         private const val RULE = 0xff8a8a8a.toInt()
         private const val SHADE = 0xffececec.toInt()
-        private val HEADS = listOf(6.6, 5.2, 4.3)
+        private val HEADS = listOf(6.6, 5.2, 4.3, 3.9)
         private const val TEXT = 3.7
         private const val CELL = 3.3
         private const val SMALL = 3.0
