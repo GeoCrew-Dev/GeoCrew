@@ -4,6 +4,7 @@ import java.io.File
 import org.geocrew.android.R
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.sample.SampleData
 import org.junit.Test
 
@@ -46,6 +47,8 @@ class FirstStepsWalk : Walk() {
         check(graph.firstSteps.project == null)
     }
 
+    private fun folderOf(project: String) = File(File(projects, ProjectFormat.PROJECTS), project)
+
     /** Renamed and deleted among the files, as the manual says for any project: the sample is still known, then can be made again. */
     @Test
     fun sampleRenamedAndDeletedAmongTheFiles() {
@@ -56,14 +59,18 @@ class FirstStepsWalk : Walk() {
         see(R.string.first_title, seconds = 60)
         back()
         tap(R.string.map_leave)
+        // The map has the project's name on it too, and closes the project a moment later: renamed only once home is there.
+        see(R.string.project_new)
         see(data.project)
-        act(FileActions.RENAME, """{"path": "${File(projects, data.project).path}", "name": "$renamed"}""")
+        // The file in it takes the name as well: home lists only a folder with a file named like it.
+        act(FileActions.RENAME, """{"path": "${File(folderOf(data.project), "${data.project}.gpkg").path}", "name": "$renamed.gpkg"}""")
+        act(FileActions.RENAME, """{"path": "${folderOf(data.project).path}", "name": "$renamed"}""")
         open()
         see(renamed)
         tap(R.string.settings)
         scrollTo(words(R.string.first_sample_there, renamed))
         shot("renamed")
-        act(FileActions.DELETE, """{"path": "${File(projects, renamed).path}"}""")
+        act(FileActions.DELETE, """{"path": "${folderOf(renamed).path}"}""")
         open()
         see(R.string.first_try)
         tap(R.string.settings)
