@@ -7,15 +7,18 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import org.geocrew.android.Fonts
 import org.geocrew.android.MapNet
 import org.geocrew.android.MapSourceActions
 import org.geocrew.android.OnlineMaps
 import org.geocrew.android.R
+import org.geocrew.android.walk.Phone
 import org.geocrew.android.walk.Walk
 import org.geocrew.core.project.maps.MapTiler
 import org.geocrew.storage.Workspace
 import org.junit.After
 import org.junit.Test
+import org.maplibre.android.geometry.LatLng
 
 /** Basemaps other than Tianditu's: files in the GeoCrew folder, a map service's layers, MapTiler's; each from the map's menu. */
 class BasemapsWalk : Walk() {
@@ -53,8 +56,8 @@ class BasemapsWalk : Walk() {
         val geometry = bytes(9, 0, 0, 26, 0x80, 0x40, 0, 0, 0x80, 0x40, 0xff, 0x3f, 0, 15)
         val feature = bytes(0x18, 3, 0x22, geometry.size) + geometry
         val layer = bytes(0x78, 2, 0x0a, 5) + "water".toByteArray() + bytes(0x12, feature.size) + feature + bytes(0x28, 0x80, 0x20)
-        // A point at (2048, 2048), written 4096 each; its name, the first of the layer's keys and values.
-        val point = bytes(0x12, 2, 0, 0, 0x18, 1, 0x22, 5, 9, 0x80, 0x20, 0x80, 0x20)
+        // A point at (1365, 691), written twice that: 105 E, 35 N in the tile 3/6/3. Its name, the first of the layer's keys and values.
+        val point = bytes(0x12, 2, 0, 0, 0x18, 1, 0x22, 5, 9, 0xaa, 0x15, 0xe6, 0x0a)
         val name = "昆仑山 Kunlun".toByteArray()
         val places = bytes(0x78, 2, 0x0a, 5) + "place".toByteArray() + bytes(0x12, point.size) + point + bytes(0x1a, 4) + "name".toByteArray() +
             bytes(0x22, name.size + 2, 0x0a, name.size) + name + bytes(0x28, 0x80, 0x20)
@@ -123,10 +126,9 @@ class BasemapsWalk : Walk() {
         tap(R.string.map_file_add)
         tap("shapes")
         tap(R.string.save)
-        seeOnMap("#a9cde8", 105.0, 35.0)
-        // The name in the middle of the tile 3/6/3, in letters made on the phone.
-        seeOnMap("#3d3a36", 112.5, 21.94)
+        seeOnMap("#a9cde8", 109.0, 35.0)
         shot("shapes")
+        val name = nameAt(105.0, 35.0)
 
         toBasemaps()
         tap(R.string.map_file_add)
@@ -142,7 +144,7 @@ class BasemapsWalk : Walk() {
         File(projects, "maps/degrees.gpkg").delete()
         toBasemaps()
         tap("shapes")
-        seeOnMap("#a9cde8", 105.0, 35.0)
+        seeOnMap("#a9cde8", 109.0, 35.0)
         toBasemaps()
         tap("degrees")
         see(words(R.string.map_file_gone_shown, "degrees"))
@@ -156,6 +158,7 @@ class BasemapsWalk : Walk() {
         tap(R.string.delete)
         gone("shapes")
         check(File(projects, "maps/shapes.mbtiles").isFile) { "the file itself stays" }
+        name?.let { throw AssertionError(it) }
     }
 
     @Test
@@ -198,6 +201,26 @@ class BasemapsWalk : Walk() {
         tap(project)
         see(R.string.map_menu)
         seeOnMap(GREEN, 105.0, 35.0)
+    }
+
+    // Null when the name at a place is written there in dark letters made on the phone; else what there is instead, to tell why.
+    private fun nameAt(longitude: Double, latitude: Double): String? {
+        var said = ""
+        repeat(20) {
+            val (x, y) = onMap { view, map ->
+                val corner = IntArray(2).also(view::getLocationOnScreen)
+                map.projection.toScreenLocation(LatLng(latitude, longitude)).let { it.x.toInt() + corner[0] to it.y.toInt() + corner[1] }
+            }
+            val screen = checkNotNull(Phone.automation.takeScreenshot()).let { s -> s.copy(Bitmap.Config.ARGB_8888, false).also { s.recycle() } }
+            val near = (-40..40).flatMap { dy -> (-80..80).map { dx -> screen.getPixel((x + dx).coerceIn(0, screen.width - 1), (y + dy).coerceIn(0, screen.height - 1)) } }
+            screen.recycle()
+            if (near.any { maxOf(Color.red(it), Color.green(it), Color.blue(it)) < 0x70 }) return null
+            said = near.groupingBy { "#%06x".format(it and 0xffffff) }.eachCount().entries.sortedByDescending { it.value }.take(12).joinToString { "${it.key} ${it.value}" }
+            Thread.sleep(300)
+        }
+        val layers = onMap { _, map -> map.style!!.layers.map { it.id to map.queryRenderedFeatures(map.projection.toScreenLocation(LatLng(latitude, longitude)), it.id).size } }
+        val letters = listOf("0-255.pbf", "26112-26367.pbf").map { Fonts.answer(listOf(Fonts.PATH, Fonts.NAME, it))?.size }
+        return "no name on the map at $longitude, $latitude: the colours there $said; layers and what they have there $layers; bytes of letters $letters"
     }
 
     /** What a map service or a provider answers, by a word in the address asked. */
