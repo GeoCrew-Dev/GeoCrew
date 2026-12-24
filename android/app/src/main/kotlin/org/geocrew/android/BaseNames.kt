@@ -27,6 +27,9 @@ internal object BaseNames {
     // Letters are drawn as large as any name gets, and shown smaller farther out.
     internal const val LETTERS = 16f
 
+    /** What the picture of [words] in [color] is called, written along a line. */
+    fun along(color: String, words: String) = "$PREFIX$color-$words"
+
     /** Has [view]'s map given the picture of each name it asks for. */
     fun serve(view: MapView, density: Float) {
         view.getMapAsync { map ->

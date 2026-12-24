@@ -435,4 +435,11 @@
     <string name="place_kind_lake">Lake or reservoir</string>
     <string name="place_kind_pass">Pass</string>
     <string name="place_kind_valley">Valley</string>
+    <!-- Contours of what the map shows. -->
+    <string name="contours">Contours</string>
+    <string name="contours_no_heights">This project has no raster of heights (DEM). Add one on the Layers page first, then look at its contours</string>
+    <string name="contours_none">No heights here</string>
+    <string name="contours_flat">Too flat here for contours</string>
+    <string name="contours_interval">Contours every %1$s m</string>
+    <string name="contours_off">Turn contours off</string>
 </resources>

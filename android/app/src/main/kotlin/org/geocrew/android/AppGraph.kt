@@ -137,6 +137,9 @@ class AppGraph(private val app: Application) {
     internal val placeNames by lazy { PlaceNames({ root }, File(app.noBackupFilesDir, "places")) }
     internal val search = SearchState()
 
+    /** The contours drawn over the map of what it shows. */
+    internal val contours = MapContours()
+
     /** A walk through the app has files of its own here, in place of the system's picker. */
     internal var placePicker: (() -> List<android.net.Uri>)? = null
 

@@ -32,6 +32,7 @@ fun mapToolState(
     history: Pair<Boolean, Boolean>,
     opened: Boolean,
     track: Track?,
+    contours: Boolean = false,
 ): ToolState {
     val plain = ToolState(stringResource(tool.label), tool.icon)
     return when (tool) {
@@ -39,6 +40,7 @@ fun mapToolState(
         MapTool.REDO -> plain.copy(enabled = history.second)
         MapTool.ADD_FEATURE, MapTool.PHOTOS -> plain.copy(enabled = opened)
         MapTool.SNAP -> plain.copy(on = settings.snapping)
+        MapTool.CONTOURS -> plain.copy(on = contours)
         // A locked map is always north up.
         MapTool.NORTH_UP -> plain.copy(enabled = !settings.rotationLocked)
         MapTool.LOCK_ROTATION -> if (settings.rotationLocked) ToolState(stringResource(R.string.tool_unlock_rotation), Icons.Rounded.ScreenRotation, on = true) else plain

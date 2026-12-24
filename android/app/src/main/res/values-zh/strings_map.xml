@@ -408,4 +408,11 @@
     <string name="place_kind_lake">湖泊、水库</string>
     <string name="place_kind_pass">山口</string>
     <string name="place_kind_valley">山谷</string>
+    <!-- 现场等高线。 -->
+    <string name="contours">等高线</string>
+    <string name="contours_no_heights">这个工程里没有高程栅格（DEM）。先在「图层」页添加一个，再看等高线</string>
+    <string name="contours_none">这里没有高程</string>
+    <string name="contours_flat">这里太平，画不出等高线</string>
+    <string name="contours_interval">等高距 %1$s 米</string>
+    <string name="contours_off">关掉等高线</string>
 </resources>

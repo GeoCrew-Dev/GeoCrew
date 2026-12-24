@@ -21,7 +21,7 @@ Tap **Menu** to open a menu in levels. The first level has **Layers** and a few 
 | Kind | Tools in it |
 |---|---|
 | **Edit** | **Undo**, **Redo**, **Add feature**, **Select in a ring**, **Snap** |
-| **Map** | **Show all**, **Search**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
+| **Map** | **Show all**, **Contours**, **Search**, **Go to coordinates**, **North up**, **Basemap**, **Screenshot**, **Export map as PDF**, **Bookmarks**, **Lock rotation**, **Show who changed it**, **Edit toolbar** |
 | **Measure** | **Measure distance**, **Measure area**, **Measure azimuth**, **Pick coordinates**, **Measure attitude**, **Measure lineation** |
 | **Location** | **My position**, **Record track**, **Share my location**, **Satellites**, **External receiver** |
 | **Analysis** | **Convert coordinates**, and six groups of analysis tools, **Overlay**, **Shapes**, **Check**, **Statistics**, **Elevation** and **Geology** (experimental) |
@@ -481,6 +481,15 @@ Raster files such as GeoTIFFs can be added to a project to show, such as imagery
 Height data (DEMs) can be switched between three ways of showing, **Grey**, **Hillshade** and **Relief**, in the raster's menu on the **Layers** page.
 
 After you replace a DEM with another file of the same name, GeoCrew reads it again when the map opens, and **Relief** spreads its colours from the new file's actual lowest to highest height. The `.aux.xml` file beside it is not deleted or changed.
+
+### Contours of what the map shows
+
+When the project has a DEM, tap **Map** → **Contours** in the **Menu**: contours of the part on the screen are drawn over the map. No layer is added and nothing is saved.
+
+- How far apart they are goes by the zoom and is written above the map; they are wider in steep country and closer on flat ground. Every fifth is thicker, with its height.
+- They are drawn again once the map comes to rest; the old ones stay until the new ones are ready.
+- With several DEMs, the top one shown at that place is used.
+- To keep contours as a layer or export them, use the contour tool under **Analysis** → **Elevation** (see the analysis tools).
 
 ## Common situations
 

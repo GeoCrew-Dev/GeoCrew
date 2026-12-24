@@ -322,6 +322,7 @@ fun MapScreen(
             is Outcome.Done -> {
                 // Nobody could stop it from elsewhere.
                 if (graph.walker.line?.project == project) graph.walker.stop()
+                graph.contours.on = false
                 graph.search.found = null
                 graph.search.text = ""
                 onBack()
@@ -521,6 +522,9 @@ fun MapScreen(
         }
     }
 
+    val noHeightsText = stringResource(R.string.contours_no_heights)
+    ContoursOfView(mapView, shown.styleLoads, graph.contours, data.rasters)
+
     // Runs a map tool, from the menu or the toolbar.
     fun runTool(tool: MapTool) {
         val projectScope = buildJsonObject { put("scope", Workspace.PROJECT_SCOPE) }
@@ -530,6 +534,11 @@ fun MapScreen(
             MapTool.REDO -> edits.once { edits.act(ActionRegistry.REDO, projectScope) }
             MapTool.ADD_FEATURE -> adds.pickLayer()
             MapTool.SHOW_ALL -> showAll()
+            MapTool.CONTOURS -> when {
+                graph.contours.on -> graph.contours.on = false
+                data.rasters.none { !it.missing && it.single } -> data.failure = noHeightsText
+                else -> graph.contours.on = true
+            }
             MapTool.SEARCH -> graph.search.open = true
             MapTool.GO_TO -> open.goingTo = true
             MapTool.NORTH_UP -> northUp()
@@ -633,7 +642,7 @@ fun MapScreen(
     }
 
     // How a tool shows now.
-    val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, data.history, opened = data.id != null, track = ownTrack) }
+    val stateOf: @Composable (MapTool) -> ToolState = { tool -> mapToolState(tool, graph.settings, team, measuring, data.history, opened = data.id != null, track = ownTrack, contours = graph.contours.on) }
 
     BackHandler(enabled = !adding.placing && draw.drawing == null) { requestLeave() }
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
@@ -690,6 +699,9 @@ fun MapScreen(
                         going.size, batch.kept, batch.layer, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size),
                         onBack = { batch.onMap = false }, onSave = { savePhotos(batch, going) },
                     )
+                }
+                if (graph.contours.on && !adding.placing && draw.drawing == null && measuring.mode == null) {
+                    ContoursPanel(graph.contours, Modifier.padding(top = 8.dp, end = (TOOL_SIZE + TOOL_GAP) * toolColumns.size))
                 }
                 if (sought != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     FoundPanel(
