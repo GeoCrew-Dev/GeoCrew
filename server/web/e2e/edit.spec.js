@@ -102,7 +102,8 @@ test('a line in metres: a corner moved, one put in, one taken out; the others st
   const button = (key) => card.getByRole('button', { name: words(key), exact: true })
   await page.locator('.table').getByRole('button', { name: words('close') }).click()
   await settle(page)
-  // The line lies right under the card, as it may after a look around.
+  // Closed while the map was on its way to the line: that is in the middle all the same. Then it lies right under the card, as
+  // it may after a look around.
   if (page.viewportSize().width > 720) {
     await page.evaluate(() => {
       const box = document.querySelector('.map')

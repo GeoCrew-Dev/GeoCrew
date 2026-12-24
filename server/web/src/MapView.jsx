@@ -229,8 +229,11 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
     if (b) map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom: 16 })
   }, [focus])
 
-  // Rows chosen in the table: shown on the map, all of them.
-  useEffect(() => {
+  // Rows chosen in the table: shown on the map, all of them. A page laid out anew on the way there, the table closed say, has its
+  // middle elsewhere, and MapLibre would still go to where that was: from there on it is worked out again.
+  const under = useRef(null)
+  const goToRows = () => {
+    under.current = null
     const boxes = (focus?.rows ?? []).map((id) => {
       const r = team.rows[id]
       const l = r && team.layers[r.layer]
@@ -247,7 +250,7 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       const here = box.current.getBoundingClientRect()
       const covered = Math.max(0, here.bottom - panel.getBoundingClientRect().top)
       const room = Math.max(0, Math.min(60, (here.height - covered) / 4))
-      return void map.current.fitBounds(b, { padding: { top: room, bottom: covered + room, left: 40, right: 40 }, maxZoom })
+      return void onWay(b, { padding: { top: room, bottom: covered + room, left: 40, right: 40 }, maxZoom })
     }
     // On a wide one the card is at the top right: where it reaches down past the middle, the row goes left of it.
     const card = focus.card && innerWidth > 720 && document.querySelector('.card')
@@ -256,12 +259,30 @@ export function MapView({ team, version, shown, styles, rows, visible, fresh, un
       const free = there.left - here.left
       if (there.bottom > here.top + here.height / 2 - 30 && free > 120) {
         const room = Math.min(60, free / 4, here.height / 4)
-        return void map.current.fitBounds(b, { padding: { top: room, bottom: room, left: room, right: here.right - there.left + room }, maxZoom })
+        return void onWay(b, { padding: { top: room, bottom: room, left: room, right: here.right - there.left + room }, maxZoom })
       }
     }
     const offset = focus?.card && innerWidth <= 720 ? [0, -box.current.clientHeight / 4] : [0, 0]
-    map.current.fitBounds(b, { padding: roomAround(box.current), maxZoom, offset })
-  }, [focus])
+    onWay(b, { padding: roomAround(box.current), maxZoom, offset })
+  }
+  const onWay = (bounds, how) => {
+    map.current.fitBounds(bounds, how)
+    under.current = true
+    map.current.once('moveend', () => (under.current = null))
+  }
+  const again = useRef(null)
+  again.current = goToRows
+  useEffect(goToRows, [focus])
+  useEffect(() => {
+    const m = map.current
+    const laid = () => {
+      if (!under.current || !m.isMoving()) return
+      m.stop()
+      again.current()
+    }
+    m.on('resize', laid)
+    return () => m.off('resize', laid)
+  }, [])
 
   return <div ref={box} class="map" />
 }
