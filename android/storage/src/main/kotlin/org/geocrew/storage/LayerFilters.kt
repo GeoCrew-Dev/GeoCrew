@@ -2,6 +2,8 @@ package org.geocrew.storage
 
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -13,7 +15,10 @@ import org.geocrew.core.edit.Field
 import org.geocrew.core.edit.FieldType
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.Unsaved
+import org.geocrew.core.project.BadFunction
+import org.geocrew.core.project.Calls
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.LongWork
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.identifier
 import org.geocrew.core.project.ProjectFormat.quote
@@ -22,8 +27,8 @@ import org.geocrew.nativelib.VectorDataset
 /** A failure: [layer]'s filter cannot be used (a field it names was renamed or deleted, say), so there is no telling which of its features are meant. */
 class BadFilter(val layer: String) : Exception("the filter of $layer cannot be used: put it right or clear it")
 
-/** A failure: a condition given for [layer]'s features cannot be used: it names a field the layer has not, or is not written as SQL writes one. */
-class BadCondition(val layer: String, message: String) : Exception(message)
+/** A failure: a condition given for [layer]'s features cannot be used: it names a field the layer has not, or is not written as SQL writes one; [code] says what kind of mistake it is ([AnalysisActions.EXPRESSION_FAILURES]). */
+class BadCondition(val layer: String, message: String, val code: String = AnalysisActions.BAD_CONDITION) : Exception(message)
 
 /**
  * Each layer's filter (ADR 0007): one SQLite expression, true for the
@@ -55,7 +60,7 @@ object LayerFilters {
     /**
      * Sets the filter of layer [layer] to [expression], or takes it off when
      * it is null or blank; saved at once, not undone. It must be one
-     * expression (no semicolon) that the layer's table takes.
+     * expression (no semicolon) that the layer's table takes, or it is refused ([BadCondition]).
      */
     fun set(project: Project, layer: String, expression: String?) {
         val found = project.layers.firstOrNull { it.name == layer } ?: throw IllegalArgumentException("there is no layer $layer")
@@ -71,25 +76,48 @@ object LayerFilters {
         }
     }
 
+    /**
+     * Layer [from] is being renamed to [to]: the filters and the styles' rules
+     * of [project] that look into it by its name (in_area('工作区')) go along.
+     */
+    internal fun layerRenamed(project: Project, from: String, to: String) = project.data { ds ->
+        for ((id, filter) in of(project)) {
+            val now = Calls.layerRenamed(filter, from, to)
+            if (now != filter) ds.sql("UPDATE ${ProjectFormat.FILTER_TABLE} SET expression = ${quote(now)} WHERE layer_id = ${quote(id)}")
+        }
+        for ((id, style) in project.styles) {
+            val rules = style["rules"] as? JsonArray ?: continue
+            val now = JsonArray(rules.map { r ->
+                val where = ((r as? JsonObject)?.get("where") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@map r
+                JsonObject(r + ("where" to JsonPrimitive(Calls.layerRenamed(where, from, to))))
+            })
+            if (now != rules) ds.sql("UPDATE ${ProjectFormat.STYLE_TABLE} SET style = ${quote(JsonObject(style + ("rules" to now)).toString())} WHERE layer_id = ${quote(id)}")
+        }
+    }
+
     // Refuses [text] unless it is one expression that [layer]'s table takes.
     private fun check(project: Project, ds: VectorDataset, layer: String, text: String) {
         require(';' !in text) { "a filter is one expression, with no semicolon" }
         // SQLite reads a quoted name that is no column as text, which would compare a word and match quietly.
-        missing(project, layer, text)?.let { throw IllegalArgumentException("the layer has no field $it") }
+        missing(project, layer, text)?.let { throw BadCondition(layer, "the layer has no field $it", AnalysisActions.EXPRESSION_FIELD) }
         try {
-            rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE ($text) LIMIT 1")
-        } catch (e: IllegalArgumentException) {
+            rows(ds, "SELECT fid AS $FID FROM ${identifier(layer)} WHERE (${project.expressions.ready(layer, text)}) LIMIT 1")
+        } catch (e: LongWork.Stopped) {
             throw e
         } catch (e: Exception) {
-            throw IllegalArgumentException("the layer cannot use this filter: ${e.message}", e)
+            throw cannot(layer, e)
         }
     }
+
+    // What [e], met while running an expression on [layer], says of it.
+    private fun cannot(layer: String, e: Exception) =
+        BadCondition(layer, if (e is BadFunction) e.message!! else "$layer cannot use this condition: ${e.message}", (e as? BadFunction)?.code ?: AnalysisActions.BAD_CONDITION)
 
     /** Refuses ([BadCondition]) condition [where] of a rule of layer [layer]'s style, where [set] would a filter. */
     fun checkRule(project: Project, layer: String, where: String) = try {
         project.data { ds -> check(project, ds, layer, where) }
     } catch (e: IllegalArgumentException) {
-        throw BadCondition(layer, e.message ?: "$layer cannot use this condition")
+        throw cannot(layer, e)
     }
 
     /**
@@ -112,18 +140,23 @@ object LayerFilters {
         fun run(places: Collection<Int>): Map<Long, Int> {
             val found = HashMap<Long, Int>()
             if (places.isEmpty()) return found
-            val which = "CASE " + places.joinToString(" ") { "WHEN (${wheres[it]}) THEN $it" } + " END"
-            fun take(from: String, skip: Set<Long>) = rows(ds, "SELECT (fid + 0) AS $FID, $which AS $RULE FROM $from").forEach { row ->
+            fun which(ready: List<String>) = "CASE " + places.withIndex().joinToString(" ") { (i, place) -> "WHEN (${ready[i]}) THEN $place" } + " END"
+            fun take(which: String, from: String, skip: Set<Long>) = rows(ds, "SELECT (fid + 0) AS $FID, $which AS $RULE FROM $from").forEach { row ->
                 val rule = row[RULE]?.toDoubleOrNull()?.toInt() ?: return@forEach
                 row[FID]?.toDoubleOrNull()?.toLong()?.takeIf { it !in skip }?.let { found[it] = rule }
             }
-            take(identifier(layer) + if (only == null) "" else " WHERE ($only)", unsaved?.touched.orEmpty())
-            if (unsaved != null) batches(fields, unsaved.features) { take("($it)", emptySet()) }
+            take(which(places.map { project.expressions.ready(layer, wheres[it]) }), identifier(layer) + if (only == null) "" else " WHERE ($only)", unsaved?.touched.orEmpty())
+            if (unsaved != null) {
+                val batches = batches(fields, unsaved.features)
+                project.expressions.on(layer, unsaved.features, batches, places.map { wheres[it] }) { ready -> batches.forEach { take(which(ready), "($it)", emptySet()) } }
+            }
             return found
         }
         val (whole, wrong) = wheres.indices.partition { ';' !in wheres[it] && missing(project, layer, wheres[it]) == null }
         try {
             Ruled(run(whole), wrong)
+        } catch (e: LongWork.Stopped) {
+            throw e
         } catch (e: Exception) {
             // One that fails must not take the others with it: each is tried by itself, on the table, which tells it as well.
             val fine = whole.filter { runCatching { check(project, ds, layer, wheres[it]) }.isSuccess }
@@ -150,12 +183,20 @@ object LayerFilters {
     }
 
     /**
-     * The filter of layer [layer] when the layer can use it; null when it
-     * cannot, or has none, and all its features show.
+     * The filter of layer [layer] as SQLite can run it on the layer's table
+     * ([Expressions.ready]); null when the layer cannot use it, or has none,
+     * and all its features show.
      */
-    fun usable(project: Project, layer: String): String? = of(project, layer)?.takeIf { expression ->
-        missing(project, layer, expression) == null &&
-            runCatching { project.data { ds -> rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($expression) LIMIT 1") } }.isSuccess
+    fun usable(project: Project, layer: String): String? {
+        val expression = of(project, layer) ?: return null
+        if (missing(project, layer, expression) != null) return null
+        return try {
+            project.expressions.ready(layer, expression).also { ready -> project.data { ds -> rows(ds, "SELECT (fid + 0) AS $FID FROM ${identifier(layer)} WHERE ($ready) LIMIT 1") } }
+        } catch (e: LongWork.Stopped) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**
@@ -167,9 +208,9 @@ object LayerFilters {
         val expression = of(project, layer)
         if (expression != null && missing(project, layer, expression) != null) throw BadFilter(layer)
         return try {
-            project.data { ds -> fids(ds, layer, expression) }
+            project.data { ds -> fids(ds, layer, expression?.let { project.expressions.ready(layer, it) }) }
         } catch (e: Exception) {
-            if (expression == null) throw e
+            if (expression == null || e is LongWork.Stopped) throw e
             throw BadFilter(layer)
         }
     }
@@ -181,11 +222,13 @@ object LayerFilters {
      */
     fun meeting(project: Project, layer: String, condition: String): Set<Long> {
         if (';' in condition) throw BadCondition(layer, "a condition is one expression, with no semicolon")
-        missing(project, layer, condition)?.let { throw BadCondition(layer, "$layer has no field $it") }
+        missing(project, layer, condition)?.let { throw BadCondition(layer, "$layer has no field $it", AnalysisActions.EXPRESSION_FIELD) }
         return try {
-            project.data { ds -> fids(ds, layer, condition) }
+            project.data { ds -> fids(ds, layer, project.expressions.ready(layer, condition)) }
+        } catch (e: LongWork.Stopped) {
+            throw e
         } catch (e: Exception) {
-            throw BadCondition(layer, "$layer cannot use this condition: ${e.message}")
+            throw cannot(layer, e)
         }
     }
 
@@ -205,11 +248,12 @@ object LayerFilters {
         val expression = of(project, layer) ?: return null
         if (missing(project, layer, expression) != null) throw BadFilter(layer)
         return try {
+            val ready = project.expressions.ready(layer, expression)
             project.data { ds ->
                 if (unsaved != null) {
-                    (fids(ds, layer, expression) - unsaved.touched).size.toLong() + picked(ds, project.target(layer).store.fields, unsaved.features, expression).size
+                    (fids(ds, layer, ready) - unsaved.touched).size.toLong() + picked(project, layer, unsaved.features, expression).size
                 } else {
-                    rows(ds, "SELECT COUNT(*) AS n FROM ${identifier(layer)} WHERE ($expression)").firstOrNull()?.get("n")?.toDoubleOrNull()?.toLong() ?: 0L
+                    rows(ds, "SELECT COUNT(*) AS n FROM ${identifier(layer)} WHERE ($ready)").firstOrNull()?.get("n")?.toDoubleOrNull()?.toLong() ?: 0L
                 }
             }
         } catch (e: Exception) {
@@ -232,12 +276,15 @@ object LayerFilters {
         // A field renamed since would be read as a piece of text, and the filter quietly hide everything, or nothing.
         if (missing(project, layer, expression) != null) return Shown(whole(), broken = true)
         return try {
-            val read = (store as? VectorLayerStore)?.meeting(expression, packed)
-            val saved = read ?: project.data { ds -> fids(ds, layer, expression) }.let { kept -> (if (packed) store.packed() else store.features()).filter { it.fid in kept } }
+            val ready = project.expressions.ready(layer, expression)
+            val read = (store as? VectorLayerStore)?.meeting(ready, packed)
+            val saved = read ?: project.data { ds -> fids(ds, layer, ready) }.let { kept -> (if (packed) store.packed() else store.features()).filter { it.fid in kept } }
             if (unsaved == null) return Shown(saved, (project.count(layer) - saved.size).toInt().coerceAtLeast(0))
-            val kept = project.data { ds -> picked(ds, store.fields, unsaved.features, expression) }
+            val kept = picked(project, layer, unsaved.features, expression)
             val features = edited(saved, unsaved.copy(features = unsaved.features.filter { it.fid in kept }))
             Shown(features, (project.count(layer) - unsaved.touched.size + unsaved.features.size - features.size).toInt().coerceAtLeast(0))
+        } catch (e: LongWork.Stopped) {
+            throw e
         } catch (e: Exception) {
             Shown(whole(), broken = true)
         }
@@ -250,31 +297,34 @@ object LayerFilters {
         return (if (changed.isEmpty()) rest else (rest + changed).sortedBy { it.fid }) + new
     }
 
-    // The fids of [features] that [expression] picks.
-    private fun picked(ds: VectorDataset, fields: List<Field>, features: List<Feature>, expression: String): Set<Long> {
+    // The fids of [features] of layer [layer], as edited, that [expression] picks.
+    private fun picked(project: Project, layer: String, features: List<Feature>, expression: String): Set<Long> {
+        val batches = batches(project.target(layer).store.fields, features)
         val kept = HashSet<Long>()
-        batches(fields, features) { batch -> rows(ds, "SELECT fid AS $FID FROM ($batch) WHERE ($expression)").mapNotNullTo(kept) { it[FID]?.toLongOrNull() } }
+        project.expressions.on(layer, features, batches, listOf(expression)) { (ready) ->
+            for (batch in batches) project.data { ds -> rows(ds, "SELECT fid AS $FID FROM ($batch) WHERE ($ready)") }.mapNotNullTo(kept) { it[FID]?.toDoubleOrNull()?.toLong() }
+        }
         return kept
     }
 
-    // [features] as tables of literal rows, a column a field, a batch at a time: each is a SELECT for [run].
-    private fun batches(fields: List<Field>, features: List<Feature>, run: (String) -> Unit) {
-        var batch = StringBuilder()
+    /** [features] as tables of literal rows, a column a field and one the fid, so many at a time: a SELECT each. */
+    internal fun batches(fields: List<Field>, features: List<Feature>): List<String> {
+        val made = ArrayList<String>()
+        val batch = StringBuilder()
         var rows = 0
-        fun flush() {
-            if (rows == 0) return
-            run(batch.toString())
-            batch = StringBuilder()
-            rows = 0
-        }
         for (f in features) {
             if (rows > 0) batch.append(" UNION ALL ")
             batch.append("SELECT ").append(f.fid).append(" AS fid")
             for (field in fields) batch.append(", ").append(typed(literal(f.properties[field.name]), field.type)).append(" AS ").append(identifier(field.name))
             rows++
-            if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) flush()
+            if (rows >= BATCH_ROWS || batch.length >= BATCH_CHARS) {
+                made += batch.toString()
+                batch.setLength(0)
+                rows = 0
+            }
         }
-        flush()
+        if (rows > 0) made += batch.toString()
+        return made
     }
 
     // A value as SQLite would hold it: a number as a number, text in quotes, nothing as NULL.

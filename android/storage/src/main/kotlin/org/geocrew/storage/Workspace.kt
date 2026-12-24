@@ -35,6 +35,7 @@ import org.geocrew.core.edit.Capabilities
 import org.geocrew.core.edit.LayerStore
 import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
+import org.geocrew.core.project.Functions
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.Templates
 import org.geocrew.core.sync.Workspace as Rules
@@ -577,13 +578,31 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         WorkspaceAction(
             LAYER_FILTER, "Layer filter",
             "Sets the filter of a layer of the open project (ADR 0007): one SQLite expression on its fields, true for the features the map, " +
-                "the attribute table and an export show, such as \"岩性\" = '灰岩' AND \"深度\" > 10; empty takes it off. It is only how the layer " +
+                "the attribute table and an export show, such as \"岩性\" = '灰岩' AND \"深度\" > 10; it may use the functions expression.functions lists (area() > 1000, in_area('工作区')); empty takes it off. It is only how the layer " +
                 "shows here: syncing still sends every feature. Saved in the project at once, not undone",
             Risk.EDIT, FILTER_PARAMS, """{"layer": "野外点", "filter": "\"岩性\" = '灰岩'"}""",
         ) { p ->
             val project = checkNotNull(current) { "no project is open" }
-            LayerFilters.set(project, p.getValue("layer").jsonPrimitive.content, p.getValue("filter").jsonPrimitive.content)
+            try {
+                LayerFilters.set(project, p.getValue("layer").jsonPrimitive.content, p.getValue("filter").jsonPrimitive.content)
+            } catch (e: BadCondition) {
+                return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
+            }
             ActionResult.Done(about(project))
+        },
+        WorkspaceAction(
+            FUNCTIONS, "Functions for expressions",
+            "The functions an SQL expression (a filter, a rule's where, an extract's condition) may use besides SQLite's operators: each with its group, " +
+                "what it gives and an example. Field names go in double quotes, texts in single ones; an empty value gives an empty one",
+            Risk.VIEW, NO_PARAMS, "{}",
+        ) {
+            ActionResult.Done(
+                buildJsonObject {
+                    putJsonArray("functions") {
+                        for (f in Functions.ALL) add(buildJsonObject { put("name", f.name); put("group", f.group.name.lowercase()); put("says", f.says); put("example", f.example) })
+                    }
+                },
+            )
         },
         WorkspaceAction(
             LAYER_STYLE, "Layer style",
@@ -600,7 +619,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             try {
                 project.setStyle(layer, p.getValue("style").jsonObject)
             } catch (e: BadCondition) {
-                return@WorkspaceAction ActionResult.Failed(AnalysisActions.BAD_CONDITION, e.message ?: "bad condition")
+                return@WorkspaceAction ActionResult.Failed(e.code, e.message ?: "bad condition")
             }
             // To the team as well, for a linked project (protocol v1 7.1).
             project.layers.firstOrNull { it.name == layer }?.id?.let { id -> project.records { Outbox.recordLayer(it, id, Outbox.STYLE, project.styles[id] ?: JsonNull) } }
@@ -957,10 +976,10 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
             add(own.srs)
             add(srs)
             // A filter that asks what day it is, or for chance, may let others through each time.
-            if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter")
+            if (filter != null) add(if (Filters.changing(filter)) "${CALLS.incrementAndGet()}" else "=$filter ${project.expressions.stampOf(filter)}")
             for (f in project.target(layer).store.fields) add("${f.name}:${f.type}")
             // By which rule each feature is drawn is given with it.
-            for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where")
+            for (where in rulesOf(project.styles[own.id])) add(if (Filters.changing(where)) "${CALLS.incrementAndGet()}" else "?$where ${project.expressions.stampOf(where)}")
         }.toString()
     }
 
@@ -1157,6 +1176,7 @@ class Workspace(private val projects: Projects, private val room: Long = Runtime
         const val FIELD_DELETE = "layer.field.delete"
         const val FIELD_RANGE = "layer.field.range"
         const val FIELD_OPTIONS = "layer.field.options"
+        const val FUNCTIONS = "expression.functions"
         const val NEXT_NAME = "layer.next_name"
         const val FIELD_VALUES = "layer.field.values"
         const val LAYER_INFO = "layer.info"

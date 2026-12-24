@@ -54,6 +54,9 @@ class ConditionStateTest {
         s.toText()
         assertEquals(true to false, s.asText to s.fixedText)
         assertEquals("\"备注\" LIKE '%50\\%%' ESCAPE '\\'", s.result)
+        assertEquals(false, s.listFunctions)
+        val functions = state().also { it.toFunctions() }
+        assertEquals(true to true, functions.asText to functions.listFunctions)
         val blank = state().also { it.toText() }
         assertNull(blank.result)
     }

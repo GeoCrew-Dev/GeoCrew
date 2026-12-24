@@ -754,6 +754,9 @@ class Project internal constructor(
     /** Which layers' saved features changed, for those who hold them. */
     internal val changes = Changes(dataset)
 
+    /** The expressions of its layers, with GeoCrew's own functions in them, made ready for SQLite. */
+    internal val expressions = Expressions(this)
+
     /**
      * A layer of the project: its table [name], stable [id], the template it was
      * made from, its [geometry] type (such as POINT), its CRS (such as EPSG:4490),
@@ -1900,6 +1903,7 @@ class Project internal constructor(
             dataset.sql("UPDATE ${ProjectFormat.LAYERS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             dataset.sql("UPDATE ${ProjectFormat.FIELDS_TABLE} SET table_name = ${quote(to)} WHERE table_name = ${quote(layer)}")
             AttachmentTables.tableRenamed(dataset, layers.single { it.name == layer }.id, to)
+            LayerFilters.layerRenamed(this, layer, to)
         }
     }
 

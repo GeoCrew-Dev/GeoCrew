@@ -118,7 +118,6 @@ import org.geocrew.core.edit.ValueRange
 import org.geocrew.core.project.Filters
 import org.geocrew.core.project.Numbers
 import org.geocrew.core.project.ProjectFormat
-import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.MAX_BREAKS
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.SyncActions
@@ -1126,16 +1125,23 @@ fun LayersScreen(
         )
     }
     filtering?.let { layer ->
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         LayerFilterDialog(layer, onDismiss = { filtering = null }) { filter ->
-            filtering = null
-            display(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            val done = graph.invoke(Workspace.LAYER_FILTER, buildJsonObject { put("layer", layer.name); put("filter", filter) })
+            if (done is Outcome.Done) {
+                filtering = null
+                loads++
+                null
+            } else {
+                (done as? Outcome.Failed)?.code?.let(wrong::get) ?: texts.of(done)
+            }
         }
     }
     extracting?.let { layer ->
         ExtractDialog(graph, layer.name, filter = layer.filter, onRan = { loads++ }, onDismiss = { extracting = null }, onTable = onTable, onZoom = onZoom)
     }
     styling?.let { layer ->
-        val badCondition = stringResource(R.string.tool_failed_bad_condition)
+        val wrong = FunctionNames.FAILURES.mapValues { (_, words) -> stringResource(words) }
         // What [action] says of the layer; nothing, once said why, when it fails.
         suspend fun ask(action: String, field: String? = null): JsonObject {
             val answered = graph.invoke(action, buildJsonObject { put("layer", layer.name); if (field != null) put("field", field) })
@@ -1153,7 +1159,8 @@ fun LayersScreen(
             onSave = { style ->
                 scope.launch {
                     val done = withTeam(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style.json()) })
-                    if ((done as? Outcome.Failed)?.code == AnalysisActions.BAD_CONDITION) {
+                    val badCondition = (done as? Outcome.Failed)?.code?.let(wrong::get)
+                    if (badCondition != null) {
                         // A rule written by hand that the layer cannot use: the dialog stays, for it to be put right.
                         failure = badCondition
                         return@launch

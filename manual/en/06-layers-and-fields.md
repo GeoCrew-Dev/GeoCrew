@@ -152,6 +152,12 @@ To save what the filter shows as a layer of its own, tap ⋮ → **Save filtered
 - Number fields are compared as numbers. Numbers written in a text field are compared as numbers too; an empty value is neither more nor less.
 - Unsaved changes go through the same filter: a feature whose value you changed shows or hides by its new value at once.
 - If you know SQL, tap **Write it as SQL** and write one SQLite condition, such as `"深度" > 10 AND "岩性" <> '灰岩'`. Only one condition, with no semicolons. If it's wrong or uses a field the layer doesn't have, you are told and it isn't saved. Written this way, a text field is compared as text; to compare it as a number, write `CAST("样号" AS REAL) > 5`. A condition not made with the choices above can only be changed as text when you open it again.
+- For more than a field, a comparison and a value, tap **Functions**: the functions you can use, in groups (**Shape**, **Text**, **Numbers**, **Dates**), each with what it does and an example. Tap one to put it in at the cursor; tap a field under **Fields** to put that in. For example:
+  - `line_length() > 100`: lines longer than 100 m; `area() > 1000000`: areas over 1 km². Lengths and areas are worked out on the ellipsoid, whatever the layer's coordinate system.
+  - `in_area('Work area') = 1`: what lies in the areas of the layer "Work area"; `distance_to_layer('Faults') < 200`: what is less than 200 m from a fault. When that layer changes, so does what the filter shows; when it is renamed, the condition follows.
+  - `to_number("grade") > 0.5`: compares a text field as numbers; "<0.05" does not count.
+  - `days_between("date", today()) > 30`: recorded more than 30 days ago.
+  - They work in a style's rules and in the condition of **Extract features** too. If something is written wrong, the window stays open and says what.
 - When a field is renamed, the filter follows; when a field is deleted, a filter that uses it is cleared. The same goes for changes your teammates make.
 - When a field in the filter can't be found, the filter can't be used. Then everything shows, and the attribute table says **The filter cannot be used** at the top. Just set a new one.
 - You can add and change points while a filter is on. One that doesn't match isn't shown on the map, and a line at the bottom of the screen says so; it has been added, it isn't lost. Point numbers go on from all the layer's features.

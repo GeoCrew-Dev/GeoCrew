@@ -16,8 +16,8 @@ import org.geocrew.core.project.Views
  * big to read can be taken. Refused ([BadFilter]) when the filter cannot be used.
  */
 internal fun fidsInView(project: Project, layer: Project.Layer, view: Shapes.Box): Set<Long> {
-    val filter = LayerFilters.of(project, layer.name)
-    if (filter != null && LayerFilters.usable(project, layer.name) == null) throw BadFilter(layer.name)
+    val filter = LayerFilters.usable(project, layer.name)
+    if (filter == null && LayerFilters.of(project, layer.name) != null) throw BadFilter(layer.name)
     val own = layer.srs
     val kept = HashSet<Long>()
     fun take(features: List<Feature>) {

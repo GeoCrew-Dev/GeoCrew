@@ -20,6 +20,7 @@ import org.geocrew.core.action.Risk
 import org.geocrew.core.action.Stability
 import org.geocrew.core.action.ToolResult
 import org.geocrew.core.project.Attitudes
+import org.geocrew.core.project.BadFunction
 import org.geocrew.core.project.Contours
 import org.geocrew.core.project.FieldStats
 import org.geocrew.core.project.Grid
@@ -444,7 +445,7 @@ class AnalysisActions(private val workspace: Workspace) {
         } catch (e: BadFilter) {
             return ActionResult.Failed(BAD_FILTER, e.message ?: "bad filter")
         } catch (e: BadCondition) {
-            return ActionResult.Failed(BAD_CONDITION, e.message ?: "bad condition")
+            return ActionResult.Failed(e.code, e.message ?: "bad condition")
         } catch (e: TooWide) {
             return ActionResult.Failed(TOO_WIDE, e.message ?: "too wide")
         } catch (e: NothingToMeasure) {
@@ -762,14 +763,23 @@ class AnalysisActions(private val workspace: Workspace) {
         /** The team lets this member keep only their own features, and these are all teammates'. */
         const val TEAMMATES = "teammates"
 
+        /** A field that an expression names is not there. */
+        const val EXPRESSION_FIELD = "expression_field"
+
+        /** What can be wrong with an expression, a code each: anything else SQLite refuses is [BAD_CONDITION]. */
+        val EXPRESSION_FAILURES: List<String> = listOf(
+            BAD_CONDITION, EXPRESSION_FIELD, BadFunction.ARGUMENTS, BadFunction.OPEN, BadFunction.SELECT, BadFunction.PATTERN, BadFunction.UNIT,
+            BadFunction.LAYER, BadFunction.AREAS, BadFunction.CRS,
+        )
+
         /** Every failure code a tool may give besides no_project, no_layer and no_tool, which every action of the app may: the app says each in words. */
         val FAILURES: List<String> = listOf(
             UNSAVED, OUT_OF_RANGE, NOTHING, TOO_WIDE, NO_CRS, NOT_AREAS, NOTHING_INSIDE, NOTHING_OUTSIDE, NOT_HEIGHTS,
             NO_CONTOURS, TOO_MANY, TOO_MANY_LAYERS, SAME_CRS, UNKNOWN_CRS, SAME_LAYER, NOT_SAME_KIND, NOT_POINTS, NO_MATCH, NO_FIELD, NOT_LINES,
             NO_LINES, FLAT, FLAT_EACH, NOT_CLOSED, TOO_SHORT, NO_VALUES, TOO_FEW, NOT_MEETING, NOT_CONVERTED, NOT_GIVEN, NOT_PICKED,
             ALL_VALID, INVALID_SHAPES, NO_SIZE, NO_HOLES, NO_SMALL, NO_DUPLICATES, ONE_LIMB, BAD_FILTER, FILTERED_OUT,
-            NO_CONDITION, BAD_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
-        )
+            NO_CONDITION, NONE_MEET, NONE_SAVED, NOT_KEPT, TEAMMATES,
+        ) + EXPRESSION_FAILURES
 
         // The parameters that name a layer, checked before any tool runs.
         private val LAYER_KEYS = listOf("layer", "area", "other", "points", "samples")
