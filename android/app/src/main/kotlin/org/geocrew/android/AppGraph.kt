@@ -39,6 +39,7 @@ import org.geocrew.storage.Projects
 import org.geocrew.storage.RasterActions
 import org.geocrew.storage.Relocation
 import org.geocrew.storage.SyncActions
+import org.geocrew.storage.TaskActions
 import org.geocrew.storage.Workspace
 import org.maplibre.android.camera.CameraPosition
 
@@ -214,12 +215,19 @@ class AppGraph(private val app: Application) {
         // project's received ones go when it is put away.
         val chat = ChatActions(ws, File(app.noBackupFilesDir, "sync"), File(app.noBackupFilesDir, "chat-files"), lock = registry)
         chat.actions.forEach(registry::register)
-        projects.onPutAway = chat::putAway
+        // The team's tasks (protocol v1 14), whose photos go with the chat's files.
+        val tasks = TaskActions(ws, File(app.noBackupFilesDir, "sync"), chat, lock = registry)
+        tasks.actions.forEach(registry::register)
+        projects.onPutAway = { id ->
+            chat.putAway(id)
+            tasks.putAway(id)
+        }
         // A project syncs with a team's workspace (ADR 0008); each project's sign-in stays in the app's own storage. A team
         // the phone is no longer in takes its chat with it, and the copies handed to other apps.
         // The team's server is waited on with the registry's lock let go: other actions go on meanwhile.
         sync = SyncActions(ws, File(app.noBackupFilesDir, "sync"), forgetTeam = { id ->
             chat.forget(id)
+            tasks.forget(id)
             File(app.cacheDir, "chat-open").deleteRecursively()
         }, lock = registry, originals = { server -> !settings.filesOnWifi || nearbyServer(server) || unmetered(app) }).also {
             it.actions.forEach(registry::register)
