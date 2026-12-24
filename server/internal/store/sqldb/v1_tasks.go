@@ -521,17 +521,7 @@ func (v *V1) ReportTask(ctx context.Context, workspaceID, actor, id string, r v1
 		return v1.Task{}, store.ErrArchived
 	}
 	// By the server's clock, as edit times are (protocol 6.3).
-	now := v.clock()
-	at := now
-	if !r.At.IsZero() {
-		at = r.At.UTC()
-		if !r.ClientNow.IsZero() {
-			at = now.Add(-r.ClientNow.Sub(r.At))
-		}
-		if at.After(now) {
-			at = now
-		}
-	}
+	at := v1.PhoneTime{At: r.At, Now: r.ClientNow}.Server(v.clock())
 	reported := mine.State == v1.TaskDoing || mine.State == v1.TaskDone
 	if seen && mine.State != v1.TaskSent || !seen && reported && mine.At != nil && at.Before(mine.At.Add(-reportSlack)) {
 		return v.taskFor(ctx, tx, ws.ID, acc, actor, t)

@@ -23,6 +23,7 @@ var v1Tables = []string{
 	"v1_channels", "v1_messages", "v1_reactions", "v1_reads",
 	"v1_ai", "v1_ai_quotas", "v1_ai_usage", "v1_ai_logs",
 	"v1_tasks", "v1_task_members",
+	"v1_calls", "v1_call_answers",
 }
 
 // ErrNotEmpty means a copy's target already holds workspaces.

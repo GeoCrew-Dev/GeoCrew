@@ -63,6 +63,9 @@ func Run(t *testing.T, open Opener) {
 		{"TaskReports", taskReports},
 		{"TaskFeature", taskFeature},
 		{"TaskPages", taskPages},
+		{"CallsForHelp", callsForHelp},
+		{"RollCalls", rollCalls},
+		{"Outings", outings},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.fn(t, open) })
 	}

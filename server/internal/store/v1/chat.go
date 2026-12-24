@@ -93,6 +93,7 @@ type Message struct {
 	EditedAt  *time.Time
 	Deleted   bool
 	Reactions map[string][]string
+	Call      *Call // a call for help, a roll call or an outing (11.6)
 }
 
 // MessageInput is what a member sends.

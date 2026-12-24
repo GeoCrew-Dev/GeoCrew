@@ -464,6 +464,7 @@ type messageBody struct {
 	Files    []v1.MessageFile `json:"files,omitempty"`
 	Ref      *v1.MessageRef   `json:"ref,omitempty"`
 	ReplyTo  string           `json:"reply_to,omitempty"`
+	Call     bool             `json:"call,omitempty"` // there is a row in v1_calls (11.6)
 }
 
 const messageCols = `id, channel_id, seq, author, at, body, edited_at, deleted`
@@ -491,6 +492,9 @@ func scanMessage(r rowScanner) (v1.Message, error) {
 			return m, err
 		}
 		m.Text, m.Mentions, m.Files, m.Ref, m.ReplyTo = b.Text, b.Mentions, b.Files, b.Ref, b.ReplyTo
+		if b.Call {
+			m.Call = &v1.Call{} // filled in by addTo
+		}
 	}
 	return m, nil
 }
@@ -556,7 +560,7 @@ func (v *V1) Messages(ctx context.Context, workspaceID, actor, channel string, b
 		}
 	}
 	for i := range out {
-		if out[i].Reactions, err = v.reactions(ctx, v.d.db, ws.ID, out[i].ID); err != nil {
+		if err = v.addTo(ctx, v.d.db, ws.ID, &out[i]); err != nil {
 			return nil, false, err
 		}
 		if out[i], err = v.messageFor(ctx, acc, ws.ID, actor, out[i]); err != nil {
@@ -567,6 +571,16 @@ func (v *V1) Messages(ctx context.Context, workspaceID, actor, channel string, b
 		out = []v1.Message{}
 	}
 	return out, more, nil
+}
+
+// addTo reads what is kept beside a message: its reactions, and its call (11.6).
+func (v *V1) addTo(ctx context.Context, q querier, workspaceID string, m *v1.Message) error {
+	var err error
+	if m.Reactions, err = v.reactions(ctx, q, workspaceID, m.ID); err != nil || m.Call == nil {
+		return err
+	}
+	m.Call, err = v.call(ctx, q, workspaceID, m)
+	return err
 }
 
 func (v *V1) reactions(ctx context.Context, q querier, workspaceID, message string) (map[string][]string, error) {
@@ -596,6 +610,7 @@ func (v *V1) MessageFor(ctx context.Context, workspaceID, reader string, m v1.Me
 
 // messageFor hides a feature the reader cannot see (protocol 11.3).
 func (v *V1) messageFor(ctx context.Context, acc perm.Workspace, workspaceID, reader string, m v1.Message) (v1.Message, error) {
+	m.Call = callFor(acc, reader, m)
 	if m.Ref == nil || m.Ref.Kind != "feature" {
 		return m, nil
 	}
@@ -637,7 +652,7 @@ func (v *V1) PostMessage(ctx context.Context, workspaceID, actor, channel string
 		if old.Author != actor {
 			return v1.Message{}, false, store.ErrConflict
 		}
-		if old.Reactions, err = v.reactions(ctx, tx, ws.ID, old.ID); err != nil {
+		if err := v.addTo(ctx, tx, ws.ID, &old); err != nil {
 			return v1.Message{}, false, err
 		}
 		return old, false, tx.Commit()
@@ -778,7 +793,7 @@ func (v *V1) message(ctx context.Context, tx *Tx, acc perm.Workspace, ws v1.Work
 	if err != nil {
 		return c, m, err
 	}
-	m.Reactions, err = v.reactions(ctx, tx, ws.ID, m.ID)
+	err = v.addTo(ctx, tx, ws.ID, &m)
 	return c, m, err
 }
 
@@ -805,11 +820,11 @@ func (v *V1) EditMessage(ctx context.Context, workspaceID, actor, channel, id, t
 	if now.Sub(m.At) > v1.MessageEditGrace {
 		return v1.Message{}, v1.ErrTooLate
 	}
-	if utf8.RuneCountInString(text) > v1.MaxMessageText || (strings.TrimSpace(text) == "" && len(m.Files) == 0 && m.Ref == nil) {
+	if utf8.RuneCountInString(text) > v1.MaxMessageText || (strings.TrimSpace(text) == "" && len(m.Files) == 0 && m.Ref == nil && m.Call == nil) {
 		return v1.Message{}, store.ErrInvalid
 	}
 	m.Text, m.EditedAt = text, &now
-	body, err := json.Marshal(messageBody{Text: m.Text, Mentions: m.Mentions, Files: m.Files, Ref: m.Ref, ReplyTo: m.ReplyTo})
+	body, err := json.Marshal(messageBody{Text: m.Text, Mentions: m.Mentions, Files: m.Files, Ref: m.Ref, ReplyTo: m.ReplyTo, Call: m.Call != nil})
 	if err != nil {
 		return v1.Message{}, err
 	}
@@ -834,6 +849,14 @@ func (v *V1) DeleteMessage(ctx context.Context, workspaceID, actor, channel, id 
 	}
 	if ws.ArchivedAt != nil {
 		return v1.Message{}, store.ErrArchived
+	}
+	if m.Call != nil && m.Call.EndedAt == nil {
+		return v1.Message{}, v1.ErrOpenCall
+	}
+	for _, table := range []string{"v1_calls", "v1_call_answers"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE workspace_id = ? AND message_id = ?`, ws.ID, m.ID); err != nil {
+			return v1.Message{}, err
+		}
 	}
 	// A deleted message keeps nothing of what it said, its files neither (protocol 11.3, 11.4).
 	if _, err := tx.ExecContext(ctx, `UPDATE v1_messages SET body = '{}', deleted = 1 WHERE workspace_id = ? AND id = ?`, ws.ID, m.ID); err != nil {

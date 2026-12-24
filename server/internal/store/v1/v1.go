@@ -371,6 +371,8 @@ const BaseRoleName = "组员"
 type Store interface {
 	// Chat is protocol section 11.
 	Chat
+	// Calls is protocol section 11.6.
+	Calls
 	// AI is protocol section 13.
 	AI
 	// Tasks is protocol section 14.

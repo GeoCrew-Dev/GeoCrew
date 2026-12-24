@@ -474,4 +474,27 @@ var migrations = []string{
 		removed      INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (workspace_id, task_id, member_id)
 	);`,
+	// Calls for help, roll calls and outings (protocol 11.6): what a message of
+	// the lobby carries besides, and one answer per member.
+	`CREATE TABLE v1_calls (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		message_id   TEXT NOT NULL,
+		kind         TEXT NOT NULL,
+		due          TEXT NOT NULL DEFAULT '',
+		late_at      TEXT NOT NULL DEFAULT '',
+		ended_at     TEXT NOT NULL DEFAULT '',
+		ended_by     TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, message_id)
+	);
+	CREATE INDEX v1_calls_due ON v1_calls(due) WHERE due <> '' AND late_at = '' AND ended_at = '';
+	CREATE TABLE v1_call_answers (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		message_id   TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		state        TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		body         TEXT NOT NULL DEFAULT '{}',
+		PRIMARY KEY (workspace_id, message_id, member_id)
+	);`,
 }
