@@ -124,6 +124,19 @@ class SampleData(private val chinese: Boolean) {
     // To about a centimetre.
     private fun rounded(degrees: Double) = Math.round(degrees * 1e7) / 1e7
 
+    /** How each layer is drawn, as layer.style takes it: the rocks in colours of their own, points with their names, outcrops with their attitudes. */
+    fun styles(): List<Pair<Layer, JsonObject>> = listOf(
+        units to buildJsonObject {
+            put("field", rock)
+            put("fill", 0.35)
+            putJsonArray("classes") {
+                for ((rock, colour) in rocks.zip(listOf("#e57373", "#ffb74d", "#4fc3f7"))) add(buildJsonObject { put("value", rock); put("color", colour) })
+            }
+        },
+        springs to buildJsonObject { put("color", "#1565c0"); put("size", 8); put("label", name) },
+        outcrops to buildJsonObject { put("color", "#fdd835"); put("size", 7); put("label", name); put("attitude", true) },
+    )
+
     companion object {
         /** What the picture drawn for an outcrop of [rock] is called. */
         fun picture(rock: String) = "$rock.jpg"

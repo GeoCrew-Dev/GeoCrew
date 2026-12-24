@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,10 +26,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
 import org.geocrew.core.files.FileActions
+import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.sample.FirstStep
 import org.geocrew.core.project.sample.SampleData
 import org.geocrew.nativelib.GeoCrewNative
@@ -148,11 +149,13 @@ private suspend fun make(graph: AppGraph, context: Context): Outcome {
     val listed = graph.invoke(Workspace.LIST)
     if (listed !is Outcome.Done) return listed
     val taken = ((listed.output as? JsonObject)?.get("projects") as? JsonArray).orEmpty().mapNotNullTo(HashSet()) { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.lowercase() }
-    val name = generateSequence(1) { it + 1 }.map { if (it == 1) data.project else "${data.project} $it" }.first { it.lowercase() !in taken && !File(graph.root, it).exists() }
+    val name = generateSequence(1) { it + 1 }.map { if (it == 1) data.project else "${data.project} $it" }.first { it.lowercase() !in taken && !folderOf(graph, it).exists() }
     val scratch = File(context.cacheDir, "sample").apply { deleteRecursively(); mkdirs() }
     graph.firstSteps.making = name
     return withContext(NonCancellable) {
         val made = runCatching { fill(graph, data, name, language, scratch) }.getOrElse { Outcome.Failed("failed", it.toString()) }
+        // The user is told that it did not work; what it was, only the log says.
+        if (made !is Outcome.Done) Log.w("GeoCrew", "the sample was not made: $made")
         scratch.deleteRecursively()
         if (made is Outcome.Done) {
             graph.firstSteps.begin(name, withContext(Dispatchers.IO) { graph.projectId(name) })
@@ -174,8 +177,11 @@ suspend fun removeSample(graph: AppGraph): Outcome {
     return gone
 }
 
+// Where a project of this name is, or would be.
+private fun folderOf(graph: AppGraph, name: String) = File(File(graph.root, ProjectFormat.PROJECTS), name)
+
 private suspend fun removeProject(graph: AppGraph, name: String): Outcome {
-    val folder = File(graph.root, name)
+    val folder = folderOf(graph, name)
     if (!withContext(Dispatchers.IO) { folder.exists() }) return Outcome.Done(JsonObject(emptyMap()))
     val gone = graph.invoke(FileActions.DELETE, buildJsonObject { put("path", folder.path) })
     if (gone is Outcome.Done) withContext(Dispatchers.IO) { graph.thumbnail(name).delete() }
@@ -199,7 +205,7 @@ private suspend fun fill(graph: AppGraph, data: SampleData, name: String, langua
     try {
         act(Workspace.CREATE, buildJsonObject { put("name", name); put("language", language) })
         // In the project's own folder: it goes where the project goes, and with it.
-        val heights = File(File(graph.root, name), "DEM.tif")
+        val heights = File(folderOf(graph, name), "DEM.tif")
         withContext(Dispatchers.IO) {
             File(scratch, "heights.raw").writeBytes(SampleData.heights())
             val vrt = File(scratch, "heights.vrt").apply { writeText(SampleData.heightsVrt("heights.raw")) }
@@ -213,16 +219,7 @@ private suspend fun fill(graph: AppGraph, data: SampleData, name: String, langua
             withContext(Dispatchers.IO) { file.writeText(layer.geoJson.toString()) }
             act(ImportActions.IMPORT, buildJsonObject { put("path", file.path) })
         }
-        fun style(layer: SampleData.Layer, make: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) = buildJsonObject { put("layer", layer.name); putJsonObject("style", make) }
-        act(Workspace.LAYER_STYLE, style(data.units) {
-            put("field", data.rock)
-            put("fill", 0.35)
-            putJsonArray("classes") {
-                for ((rock, colour) in data.rocks.zip(listOf("#e57373", "#ffb74d", "#4fc3f7"))) add(buildJsonObject { put("value", rock); put("color", colour) })
-            }
-        })
-        act(Workspace.LAYER_STYLE, style(data.springs) { put("color", "#1565c0"); put("size", 8); put("label", data.name) })
-        act(Workspace.LAYER_STYLE, style(data.outcrops) { put("color", "#fdd835"); put("size", 7); put("label", data.name); put("attitude", true) })
+        for ((layer, style) in data.styles()) act(Workspace.LAYER_STYLE, buildJsonObject { put("layer", layer.name); put("style", style) })
         photos(data, scratch, ::act)
         act(Workspace.CLOSE)
         return Outcome.Done(JsonPrimitive(name))
