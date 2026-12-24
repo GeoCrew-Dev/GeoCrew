@@ -24,6 +24,8 @@ The team page from top to bottom:
 | **Stay connected in the background** | Calls for help and messages reach you with the screen off or in another app; see "Staying connected in the background" below |
 | **Tasks** | Tasks given to you and by you; see "Tasks" below |
 | **Review** | Features returned to you, and those still to be reviewed; see "Review" below |
+| **Statistics** | How much everyone collected each day; see "Statistics" below |
+| **Open in QGIS** | The team's data in QGIS on a computer; see "Open in QGIS" below |
 | **Conflicting changes** | Only when there are conflicts |
 | **Changes the server refused** | Only when some changes were refused |
 | **Team type** | The leader can change it; others can only look |
@@ -134,7 +136,7 @@ Photos go up as small pictures first, then as full-size originals. What does not
 
 To save mobile data, turn on **Upload photos and files on Wi-Fi only** under **Settings** → **Team** on the home page: on mobile data only points, lines, areas, their values and the small pictures go, and the originals, videos and recordings go with the next sync on Wi-Fi; under **Sync now** it says **files go once on Wi-Fi**. Another phone's hotspot counts as mobile data; a LAN workspace (chapter 11) is not held back by this. It is off to start with.
 
-A team server takes files of at most 1 GB. A video on a point that is bigger than that cannot go up; other files go up as usual. The team page shows a separate row, **n files are over the server's limit (1 GB) and can't be uploaded**. These files do not count among those waiting, and are not tried again when syncing; if the server's limit is changed, the next sync tries again once. Do not put very long videos on points of a team project; copy them to a computer and hand them in separately. Projects of **Collaborative**, **Individual** and **Confidential** teams are encrypted as a whole when closed and decrypted when opened, so a video of a few hundred MB can make closing and opening very slow, and GeoCrew may even crash when opening. (To be checked: how big a video does this on a real phone.)
+A team server takes files of at most 1 GB, unless whoever runs it set another limit. A video on a point that is bigger than that cannot go up; other files go up as usual. The team page shows a separate row, **n files are over the server's limit (1 GB) and can't be uploaded**. These files do not count among those waiting, and are not tried again when syncing; if the server's limit is changed, the next sync tries again once. Do not put very long videos on points of a team project; copy them to a computer and hand them in separately. Projects of **Collaborative**, **Individual** and **Confidential** teams are encrypted as a whole when closed and decrypted when opened, so a video of a few hundred MB can make closing and opening very slow, and GeoCrew may even crash when opening. (To be checked: how big a video does this on a real phone.)
 
 When a teammate's photo has not been downloaded to your phone yet, the form says **Not on this phone**.
 
@@ -507,6 +509,37 @@ All three are on one page. To open it: on the map, **Menu** → **Project** → 
 **Every member can use them**, read-only ones and those who may not write included, and the leader cannot turn that off. Only calling the roll needs its own permission.
 
 > **GeoCrew reaches your teammates through your team's server. It does not call the emergency services.** When a life is in danger and you can phone, phone them first.
+## Open in QGIS
+
+The team's data opens straight in QGIS or ArcGIS on a computer, with nothing to export and send. It can be looked at, not changed; what teammates sync is there after a refresh.
+
+### Make a token
+
+1. On the phone's team page tap **Open in QGIS**. The address is at the top.
+2. Tap **New token**, say which computer it is for, and tap **Make**.
+3. **The token is shown only this once**: enter it in QGIS now, or copy it. Only **I have it** closes it.
+
+Make one for each computer. Should a computer be lost or lent, come back to this page, tap the bin beside its token, then **End**: it stops working at once.
+
+<!-- Screenshot: the Open in QGIS page with the address and the list of tokens; the dialog with a new token -->
+
+### Connect in QGIS
+
+1. **Layer** → **Add Layer** → **Add WFS / OGC API - Features Layer** → **New**.
+2. Any name; for **URL** enter the address from the phone.
+3. For **Authentication** choose **Basic**: any user name, and the token as the password (capitals and dashes do not matter).
+4. For **Version** choose **OGC API - Features**, press **OK**, then **Connect**, pick the layers and press **Add**.
+5. To have it refresh by itself: double-click the layer → **Rendering** → refresh at an interval, 60 seconds.
+
+### What you will see
+
+- The same as you may export: without permission to export you cannot make a token; in a **Collaborative** team a member sees only what they collected, the leader everything. The page says which layers have only your own, and which are not there.
+- Layers keep their own coordinate system, with the same numbers as on the phone. Each feature has two more columns: `collected_by`, who collected it, and `collected_at`, when.
+- Photos and recordings are not in it.
+- Leave out layers with no features yet: QGIS cannot tell whether they are points or lines. Add them once something was collected and synced.
+- If the server uses its own certificate, QGIS reports SSL errors the first time: press **Save SSL Server Exception**. Do that on a network you trust, such as the office's.
+- When you leave the team your tokens stop working; files already saved on the computer stay.
+
 
 ### Calling for help
 

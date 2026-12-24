@@ -291,4 +291,32 @@
     <string name="stats_layer_new">A layer not on this phone yet (named after a sync)</string>
     <string name="stats_empty">Not filled in</string>
     <string name="stats_other">Others</string>
+    <!-- The team's data in QGIS (protocol v1 17) -->
+    <string name="desktop_title">Open in QGIS</string>
+    <string name="desktop_address">Address</string>
+    <string name="desktop_steps">In QGIS on a computer: Layer → Add Layer → Add WFS / OGC API - Features Layer → New. Enter the address above, choose Basic for authentication, any user name, and the token as the password. It can be looked at, not changed.</string>
+    <string name="desktop_and">", "</string>
+    <string name="desktop_own">Only what you collected yourself of these layers: %1$s</string>
+    <string name="desktop_none">Not there, as the leader does not allow exporting them: %1$s</string>
+    <string name="desktop_unread">Not there, as the server cannot convert their coordinate systems: %1$s</string>
+    <string name="desktop_may_not">You are not allowed to export, so you cannot open the data in QGIS. Ask the leader</string>
+    <string name="desktop_tokens">Tokens</string>
+    <string name="desktop_no_tokens">None yet. Make one for each computer; should one be lost, end its token</string>
+    <string name="desktop_new">New token</string>
+    <string name="desktop_name">For which computer</string>
+    <string name="desktop_name_hint">For example: the office computer</string>
+    <string name="desktop_make">Make</string>
+    <string name="desktop_made">The token is ready</string>
+    <string name="desktop_once">It is shown only this once: enter it in QGIS now, or copy it. Whoever has it sees the data you may export, so do not post it to a group</string>
+    <string name="desktop_token">Token (the password)</string>
+    <string name="desktop_noted">I have it</string>
+    <string name="desktop_used">Last used %1$s</string>
+    <string name="desktop_unused">Not used yet</string>
+    <string name="desktop_end">End</string>
+    <string name="desktop_end_one">End “%1$s”</string>
+    <string name="desktop_end_title">End “%1$s”?</string>
+    <string name="desktop_end_body">The QGIS that uses it reads nothing more, at once; what was saved on the computer stays there. It cannot be brought back: make another when you need one</string>
+    <string name="desktop_offline">No signal. Tokens can be seen and made once the server is reached</string>
+    <string name="desktop_old_server">This team\'s server cannot be opened in QGIS yet. Ask whoever runs it to update it</string>
+    <string name="desktop_too_many">There are 20 tokens already. End those not in use, then make a new one</string>
 </resources>

@@ -159,6 +159,7 @@ private sealed interface Screen {
     data class Chat(val name: String) : Screen { override val key = "project-chat:$name" }
     data class Reviews(val name: String) : Screen { override val key = "project-reviews:$name" }
     data class Stats(val name: String) : Screen { override val key = "project-stats:$name" }
+    data class Desktop(val name: String) : Screen { override val key = "project-desktop:$name" }
     data class Tasks(val name: String) : Screen { override val key = "project-tasks:$name" }
     data class Calls(val name: String) : Screen { override val key = "project-calls:$name" }
 
@@ -178,6 +179,7 @@ private sealed interface Screen {
             key.startsWith("project-rejected:") -> Rejected(key.removePrefix("project-rejected:"))
             key.startsWith("project-layers:") -> Layers(key.removePrefix("project-layers:"))
             key.startsWith("project-stats:") -> Stats(key.removePrefix("project-stats:"))
+            key.startsWith("project-desktop:") -> Desktop(key.removePrefix("project-desktop:"))
             key.startsWith("project-reviews:") -> Reviews(key.removePrefix("project-reviews:"))
             key.startsWith("project-tasks:") -> Tasks(key.removePrefix("project-tasks:"))
             key.startsWith("project-calls:") -> Calls(key.removePrefix("project-calls:"))
@@ -406,6 +408,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onTasks = { push(Screen.Tasks(screen.name)) },
                 onReviews = { push(Screen.Reviews(screen.name)) },
                 onStats = { push(Screen.Stats(screen.name)) },
+                onDesktop = { push(Screen.Desktop(screen.name)) },
             )
             is Screen.Members -> MembersScreen(graph, screen.name, onBack = ::pop)
             is Screen.Conflicts -> ConflictsScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
@@ -429,6 +432,7 @@ private fun App(graph: AppGraph, resumed: Int, received: List<Uri>, onReceived: 
                 onShow = ::backToMap,
             )
             is Screen.Stats -> StatsScreen(graph, screen.name, onBack = ::pop)
+            is Screen.Desktop -> DesktopScreen(graph, screen.name, onBack = ::pop)
             is Screen.Reviews -> ReviewsScreen(graph, screen.name, onBack = ::pop, onFeature = { layer, fid -> backToMap(Zoom(layer, fid)) })
             is Screen.Calls -> CallsScreen(graph, screen.name, onBack = ::pop, onWay = ::lead)
             is Screen.Chat -> ChatListScreen(graph, screen.name, onBack = ::pop, onOpen = { channel, title -> push(Screen.Conversation(screen.name, channel, title)) })
@@ -464,6 +468,7 @@ private fun projectOf(screen: Screen): String? = when (screen) {
     is Screen.Tasks -> screen.name
     is Screen.Reviews -> screen.name
     is Screen.Stats -> screen.name
+    is Screen.Desktop -> screen.name
     is Screen.Calls -> screen.name
     is Screen.Conversation -> screen.name
     else -> null

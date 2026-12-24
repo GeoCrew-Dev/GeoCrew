@@ -281,4 +281,33 @@
     <string name="stats_layer_new">本机还没有的图层（同步后有名字）</string>
     <string name="stats_empty">没填</string>
     <string name="stats_other">其他</string>
+    <!-- 在 QGIS 里打开（协议 v1 第 17 节） -->
+    <string name="desktop_title">在 QGIS 里打开</string>
+    <string name="desktop_address">网址</string>
+    <string name="desktop_steps">在电脑的 QGIS 里：图层 → 添加图层 → 添加 WFS / OGC API - Features 图层 → 新建。网址填上面这个，身份验证选「基本」，用户名随便填，密码填令牌。只能看，不能改。</string>
+    <string name="desktop_and">、</string>
+    <string name="desktop_own">这些图层只有你自己采的：%1$s</string>
+    <string name="desktop_none">这些图层组长不让导出，看不到：%1$s</string>
+    <string name="desktop_unread">这些图层的坐标系服务器换算不了，看不到：%1$s</string>
+    <string name="desktop_may_not">你没有导出的权限，不能在 QGIS 里打开。找组长开</string>
+    <string name="desktop_tokens">令牌</string>
+    <string name="desktop_no_tokens">还没有。每台电脑建一个，电脑丢了就把它作废</string>
+    <string name="desktop_new">新建令牌</string>
+    <string name="desktop_name">给哪台电脑用</string>
+    <string name="desktop_name_hint">比如：办公室的电脑</string>
+    <string name="desktop_make">新建</string>
+    <string name="desktop_made">令牌建好了</string>
+    <string name="desktop_once">令牌只显示这一次，现在就填进 QGIS，或者复制下来。知道它的人都能看到你能导出的数据，别发到群里</string>
+    <string name="desktop_token">令牌（密码）</string>
+    <string name="desktop_noted">记下了</string>
+    <string name="desktop_used">最近用过：%1$s</string>
+    <string name="desktop_unused">没用过</string>
+    <string name="desktop_end">作废</string>
+    <string name="desktop_end_one">作废「%1$s」</string>
+    <string name="desktop_end_title">作废「%1$s」？</string>
+    <string name="desktop_end_body">用它的 QGIS 马上读不到数据了，已经存到电脑上的还在。不能恢复，要用再建一个</string>
+    <string name="desktop_offline">没有信号。连上服务器才能看和建令牌</string>
+    <string name="desktop_old_server">这个团队的服务器还不能让 QGIS 直接打开。请管服务器的人升级</string>
+    <string name="desktop_too_many">已经有 20 个令牌了。先把不用的作废，再建新的</string>
+    <!-- 换机码和新设备（协议 v1 10.2） -->
 </resources>

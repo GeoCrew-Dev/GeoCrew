@@ -34,6 +34,7 @@ import org.geocrew.storage.AnalysisActions
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.CallActions
 import org.geocrew.storage.ChatActions
+import org.geocrew.storage.DesktopActions
 import org.geocrew.storage.ImportActions
 import org.geocrew.storage.NativeData
 import org.geocrew.storage.Probe
@@ -294,6 +295,7 @@ class AppGraph(private val app: Application) {
         projects.onPutAway = { id ->
             chat.putAway(id)
             tasks.putAway(id)
+        DesktopActions(ws, File(app.noBackupFilesDir, "sync"), lock = registry).actions.forEach(registry::register)
             callActions.putAway(id)
             reviews.putAway(id)
         }

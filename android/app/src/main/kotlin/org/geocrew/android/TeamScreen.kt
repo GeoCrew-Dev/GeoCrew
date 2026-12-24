@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.GroupOff
@@ -85,6 +86,7 @@ fun TeamScreen(
     onTasks: () -> Unit,
     onReviews: () -> Unit,
     onStats: () -> Unit,
+    onDesktop: () -> Unit,
     // The project is gone from the phone: an online one, deleted on leaving (ADR 0018).
     onGone: () -> Unit,
 ) {
@@ -390,6 +392,15 @@ fun TeamScreen(
                         leadingContent = { Icon(Icons.Rounded.BarChart, null) },
                         colors = clear,
                         modifier = Modifier.clickable(enabled = !busy, onClick = onStats),
+                    )
+                }
+                // The team's data in QGIS on a computer (protocol v1 17).
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.desktop_title)) },
+                        leadingContent = { Icon(Icons.Rounded.Computer, null) },
+                        colors = clear,
+                        modifier = Modifier.clickable(enabled = !busy, onClick = onDesktop),
                     )
                 }
                 // Conflicts the team's edits left (protocol v1 6.5), to settle one by one.
