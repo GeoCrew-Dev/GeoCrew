@@ -69,6 +69,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.geocrew.core.action.ActionRegistry
 import org.geocrew.core.action.Outcome
 import org.geocrew.core.edit.Editing
+import org.geocrew.core.project.Shapes
 import org.geocrew.core.project.Templates
 import org.geocrew.storage.AttachmentActions
 import org.geocrew.storage.Projects
@@ -98,9 +99,13 @@ fun MapScreen(
     onProjectSettings: () -> Unit,
     onTeam: () -> Unit,
     onChat: () -> Unit,
+    onTasks: () -> Unit,
+    onReviews: () -> Unit,
+    onCalls: () -> Unit,
     onLayers: () -> Unit,
     onFiles: () -> Unit,
     onConflicts: () -> Unit,
+    onSameNames: () -> Unit,
     onTable: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -127,6 +132,10 @@ fun MapScreen(
     // The line or area being drawn, and the measuring tool.
     val draw = remember { DrawingState() }
     val measuring = remember { MeasuringState() }
+    // The team's tasks.
+    val desk = rememberTaskDesk(graph)
+    val reviews = rememberReviewDesk(graph)
+    val givenText = stringResource(R.string.task_given)
     // The sheets and dialogs open over the map.
     val open = remember { OpenSheets() }
     // The feature whose form is open, and what is being done with one.
@@ -152,6 +161,7 @@ fun MapScreen(
         if (granted && team.wantsSharing) {
             team.sharing = true
             data.id?.let { graph.settings.sharePosition(it, true) }
+            TeamLineService.refresh(context)
         }
         team.wantsSharing = false
     }
@@ -206,9 +216,10 @@ fun MapScreen(
     val edits = MapEdits(
         invoke = graph::invoke,
         history = { graph.registry.canUndo(Workspace.PROJECT_SCOPE) to graph.registry.canRedo(Workspace.PROJECT_SCOPE) },
-        editorsShown = graph.settings::editorsShown,
+        namesShown = graph.settings::namesShown,
         sharingPosition = graph.settings::sharingPosition,
         data, team, form, scope, snackbar, texts, mapEditTexts(),
+        syncOnSave = graph.settings::syncOnSave,
     )
     // One per layer, kept while the layers stay: the form keys its state on it.
     val formCrs = remember(data.projected) { data.projected.mapValues { (_, srs) -> FormCrs(srs, edits::convert) } }
@@ -257,7 +268,7 @@ fun MapScreen(
         }
     }
 
-    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onFeature = { layer, fid -> form.selected = layer to fid })
+    MapSetup(graph, project, mapView, shown, data, adding, draw, measuring, tianditu = key, snapFeatures = ::snapFeatures, onTask = { desk.open = it }, onFeature = { layer, fid -> form.selected = layer to fid })
     val pictures = remember { StylePictures() }
     MapContents(
         graph, project, mapView, shown, data, team, draw, measuring, edits, pictures,
@@ -278,6 +289,7 @@ fun MapScreen(
         language = { AppLanguage.speaking(context) },
         crosshair = { mapView.awaitMap().cameraPosition.target?.wrap() },
         onTrackLayer = { saving.layer = it },
+        namePrefix = { if (team.linked) graph.settings.namePrefix else "" },
     )
 
     // The map goes to the picked vertex, which then stands at the crosshair, moving with the map until put down.
@@ -454,6 +466,19 @@ fun MapScreen(
         onDispose { if (graph.mapActions.map === control) graph.mapActions.map = null }
     }
 
+    // Asked for from the list of tasks: the place of a new one to pick here, or the way to one.
+    LaunchedEffect(graph.giveTaskIn, graph.taskWay) {
+        if (graph.giveTaskIn == project) {
+            graph.giveTaskIn = null
+            measures.start(MeasureMode.TASK_POINT)
+        }
+        graph.taskWay?.takeIf { it.project == project }?.let { way ->
+            graph.taskWay = null
+            form.wayTo = way
+        }
+    }
+    LaunchedEffect(desk.list) { team.mayGiveTasks = team.linked && desk.canAssign }
+
     val sync = MapSync(
         graph::sync, graph::invoke, data, team, edits, scope, snackbar, mapSyncTexts(),
         failed = syncTexts()::of,
@@ -462,8 +487,43 @@ fun MapScreen(
         onMoved = graph::storageMoved,
         onConflicts = onConflicts,
         onTeam = onTeam,
+        sameNames = { n ->
+            data.id?.let { id ->
+                val told = graph.settings.sameNamesTold(id)
+                if (n != told) graph.settings.tellSameNames(id, n)
+                if (n > told) context.resources.getQuantityString(R.plurals.same_names_found, n, n) else null
+            }
+        },
+        onSameNames = onSameNames,
     )
     TeamLive(graph, mapView, data, team, sync, inFront, phone = { phone }, shown.styleLoads, pictures)
+    if (open.names) {
+        NamesDialog(team.namesShown, onDismiss = { open.names = false }) { picked ->
+            open.names = false
+            team.namesShown = picked
+            data.id?.let { graph.settings.showNames(it, picked) }
+            // Only the labels change: not held up by another map action.
+            scope.launch {
+                team.editors = edits.loadNames(data.collections.keys)
+                val n = team.uncollected
+                if (n > 0) snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.names_uncollected, n, n), duration = SnackbarDuration.Long)
+            }
+        }
+    }
+    ReviewsOnMap(mapView, reviews, team.linked, team.reviewReminders, data.layers, data.collections, shown.styleLoads, pictures)
+    CallsOnMap(mapView, graph.calls, shown.styleLoads, pictures)
+    TasksOnMap(
+        graph, project, mapView, desk, team.linked, team.taskReminders, shown.styleLoads, pictures,
+        here = phone?.let { Shapes.Xy(it.longitude, it.latitude) },
+        snackbar = snackbar,
+        // Where an online project's points are stays in the app (ADR 0018): no other map app is offered.
+        onWay = { way -> if (team.online) leadTo(way) else form.wayTo = way },
+        onTasks = onTasks,
+        onGiven = {
+            measuring.stop()
+            scope.launch { snackbar.showSnackbar(givenText) }
+        },
+    )
 
     // The whole project, in a format chosen from the list.
     // [inView]: only what shows on the screen now. [drawing]: as one DXF, in this CRS.
@@ -523,23 +583,25 @@ fun MapScreen(
                     askForLocation()
                 } else {
                     team.sharing = !team.sharing
-                    data.id?.let { graph.settings.sharePosition(it, team.sharing) }
-                    if (!team.sharing) team.outgoing.trySend(STOP_SHARING)
+                    data.id?.let {
+                        graph.settings.sharePosition(it, team.sharing)
+                        if (!team.sharing) graph.lines.send(it, STOP_SHARING)
+                    }
+                    TeamLineService.refresh(context)
                 }
             }
             MapTool.CONVERT -> open.converting = true
             MapTool.SYNC -> sync.now()
-            MapTool.EDITORS -> {
-                team.editorsShown = !team.editorsShown
-                data.id?.let { graph.settings.showEditors(it, team.editorsShown) }
-                // Only the labels change: not held up by another map action.
-                scope.launch { team.editors = if (team.editorsShown && team.linked) edits.loadEditors(data.collections.keys) else emptyMap() }
-            }
+            MapTool.EDITORS -> open.names = true
             MapTool.EXPORT -> open.exporting = true
             MapTool.FILES -> onFiles()
             MapTool.PROJECT_SETTINGS -> onProjectSettings()
             MapTool.TEAM -> onTeam()
             MapTool.CHAT -> onChat()
+            MapTool.TASKS -> onTasks()
+            MapTool.REVIEWS -> onReviews()
+            MapTool.CALLS -> onCalls()
+            MapTool.GIVE_TASK -> if (measuring.mode?.picksTask == true) measuring.stop() else measures.start(MeasureMode.TASK_POINT)
             MapTool.WEB_LOGIN -> open.webLogin = true
             MapTool.LAN -> open.lan = true
             MapTool.CLOSE_PROJECT -> requestLeave()
@@ -569,6 +631,7 @@ fun MapScreen(
     // Back first stops a move, then puts the pick down, then goes back one change; with nothing to go back on, the drawing ends.
     BackHandler(enabled = draw.drawing != null) { draw.back() }
     BackHandler(enabled = adding.placing) { adding.placing = false }
+    BackHandler(enabled = measuring.mode?.picksTask == true) { measuring.stop() }
 
     LightStatusIcons()
 
@@ -600,12 +663,21 @@ fun MapScreen(
                     onLocate = ::placeAtMe,
                     onMoveVertex = ::moveVertex,
                     onCircled = ::pickCircled,
+                    onTaskPlace = {
+                        measuring.mode?.let { mode -> pickedPlace(mode, measuring.points) }?.let {
+                            desk.refused = null
+                            desk.giving = TaskPlace(it)
+                        }
+                    },
                     onSettings = onSettings,
                     onPauseTrack = { graph.tracks.pause() },
                     onResumeTrack = tracks::resume,
                     onFinishTrack = tracks::finish,
                     onDiscardTrack = { saving.discarding = true },
                 )
+                if (!adding.placing && draw.drawing == null && measuring.mode == null) {
+                    FirstStepsOnMap(graph, project, Modifier.padding(top = 8.dp), onGone = onBack)
+                }
                 if (guide != null && !adding.placing && draw.drawing == null && measuring.mode == null) {
                     GuidePanel(
                         guide, phone, heading,
@@ -667,6 +739,11 @@ fun MapScreen(
         locate = locate,
         project = project,
         onGuide = ::leadTo,
+        onTask = {
+            desk.refused = null
+            desk.giving = it
+        },
+        reviews = reviews,
     )
     if (open.circled.isNotEmpty()) CircledDialog(open.circled, onPick = ::openCircled, onDismiss = { open.circled = emptyList() })
     MeterSheets(open)
@@ -692,7 +769,7 @@ fun MapScreen(
 }
 
 // What turns this phone's shared position off for the team (protocol v1 10.3).
-private const val STOP_SHARING = """{"type":"position_stop"}"""
+internal const val STOP_SHARING = """{"type":"position_stop"}"""
 
 private val NONE = JsonObject(emptyMap())
 

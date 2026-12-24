@@ -85,7 +85,7 @@ class ChatTest {
         val sync = SyncClient(fake)
         assertEquals("Windows · Chrome", sync.webLoginDevice("w1", "t", " K7QX-2MPA "))
         assertEquals("GET" to "/api/v1/workspaces/w1/web-logins/K7QX-2MPA", fake.sent[0].first to fake.sent[0].second)
-        assertEquals("Windows · Chrome", sync.approveWebLogin("w1", "t", "K7QX2MPA"))
+        assertEquals("Windows · Chrome", sync.approveWebLogin("w1", "t", "K7QX2MPA").name)
         assertEquals("K7QX2MPA", Json.parseToJsonElement(fake.sent[1].third!!).jsonObject["code"]!!.jsonPrimitive.content)
         assertEquals("bad_code", assertFailsWith<ServerError> { sync.approveWebLogin("w1", "t", "WRONG") }.code)
     }

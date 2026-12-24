@@ -42,12 +42,14 @@ class MapSyncTest {
     private val edits = MapEdits(
         invoke = play,
         history = { false to false },
-        editorsShown = { false },
+        namesShown = { NamesShown.NONE },
         sharingPosition = { false },
         data, team, SelectedState(), scope, snackbar,
         FailureTexts(unsaved = "", failed = Failures(emptyMap(), plain = ""), start = ""),
-        MapEditTexts("", "", "", "", "", "", "", ""),
+        MapEditTexts("", "", "", "", "", "", "", "", ""),
     )
+
+    private var told = 0
 
     private val sync = MapSync(
         sync = {
@@ -62,6 +64,8 @@ class MapSyncTest {
         onMoved = { went += "moved" },
         onConflicts = { went += "conflicts" },
         onTeam = { went += "team" },
+        sameNames = { n -> if (n > told) "$n 个重号".also { told = n } else null },
+        onSameNames = { went += "same names" },
     )
 
     private fun done(json: String) = Outcome.Done(Json.parseToJsonElement(json).jsonObject)
@@ -100,6 +104,13 @@ class MapSyncTest {
         answer = { done("""{"sent": 0, "pulled": 9, "conflicts": 1, "open_conflicts": 2}""") }
         sync.now(quiet = true)
         assertEquals("传 0 收 9 · 2 处冲突", said())
+        // Point names two members share, once: with the way to them, and not again while there are no more.
+        answer = { done("""{"sent": 0, "pulled": 1, "same_names": 2}""") }
+        sync.now(quiet = true)
+        assertEquals("传 0 收 1 · 2 个重号", said(act = true))
+        sync.now(quiet = true)
+        assertEquals(listOf("same names") to null, went.toList() to said())
+        went.clear()
         renamed = "深度改成了埋深"
         answer = { done("""{"sent": 0, "pulled": 1}""") }
         sync.now(quiet = true)

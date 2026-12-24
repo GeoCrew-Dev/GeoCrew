@@ -43,7 +43,7 @@ func (v *V1) Summaries(ctx context.Context) ([]v1.Summary, error) {
 			id, v1.TableAttachments, `%"value":false%`).Scan(&s.Rows); err != nil {
 			return nil, err
 		}
-		if err := v.d.db.QueryRowContext(ctx, `SELECT last_seq FROM v1_workspaces WHERE id = ?`, id).Scan(&s.Changes); err != nil {
+		if err := v.d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM v1_changes WHERE workspace_id = ?`, id).Scan(&s.Changes); err != nil {
 			return nil, err
 		}
 		var seen []string

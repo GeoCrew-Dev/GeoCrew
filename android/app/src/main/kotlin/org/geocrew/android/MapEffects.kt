@@ -59,7 +59,7 @@ internal class ShownMap {
 /**
  * Sets the map up once: its place, its style ([tianditu] is the basemap's key),
  * what a tap does (a vertex while drawing, a point while measuring, else the
- * feature there, [onFeature]), the compass; and keeps where it was for the next visit.
+ * task's flag, [onTask], or the feature there, [onFeature]), the compass; and keeps where it was for the next visit.
  */
 @Composable
 internal fun MapSetup(
@@ -73,6 +73,7 @@ internal fun MapSetup(
     measuring: MeasuringState,
     tianditu: String?,
     snapFeatures: () -> Map<String, JsonObject>,
+    onTask: (id: String) -> Unit,
     onFeature: (layer: String, fid: Long) -> Unit,
 ) {
     val density = LocalDensity.current.density
@@ -108,6 +109,11 @@ internal fun MapSetup(
             val at = map.projection.toScreenLocation(point)
             val reach = 24 * density
             val near = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
+            // A task's flag stands over the features: its foot is where it is, the flag above that.
+            map.queryRenderedFeatures(RectF(at.x - reach / 2, at.y - reach / 2, at.x + reach / 2, at.y + reach), TASK_FLAGS).firstOrNull()?.getStringProperty(TASK_ID)?.let {
+                onTask(it)
+                return@addOnMapClickListener true
+            }
             val hit = map.queryRenderedFeatures(near, POINT_SOURCE).firstOrNull()
                 ?: map.queryRenderedFeatures(near, FEATURE_LINE).firstOrNull()
                 ?: map.queryRenderedFeatures(at, FEATURE_FILL).firstOrNull()

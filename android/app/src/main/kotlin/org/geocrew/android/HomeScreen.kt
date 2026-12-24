@@ -100,6 +100,7 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.core.project.ProjectFormat
 import org.geocrew.core.project.ProjectFormat.NameProblem
 import org.geocrew.storage.SyncActions
@@ -133,6 +134,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     val context = LocalContext.current
     var projects by remember { mutableStateOf<List<ProjectEntry>?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var sampling by remember { mutableStateOf(false) }
     // Joining a team's workspace makes a project of it and opens it (ADR 0008).
     var joining by remember { mutableStateOf(false) }
     // An invite scanned with the camera: its address and code fill the join dialog, and its key counts as checked.
@@ -162,6 +164,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
     LaunchedEffect(Unit) { graph.updates.checkDaily() }
 
     LaunchedEffect(Unit) {
+        tidySample(graph)
         when (val listed = graph.invoke(Workspace.LIST)) {
             is Outcome.Done -> projects = listed.output.jsonObject.getValue("projects").jsonArray.map {
                 val p = it.jsonObject
@@ -177,9 +180,10 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     online = p["online"]?.jsonPrimitive?.contentOrNull == "true",
                     kept = p["kept"]?.jsonPrimitive?.contentOrNull == "true",
                 )
-            }.also { listed ->
+            }.filterNot { it.name == graph.firstSteps.making }.also { listed ->
                 // No picture of an online project's map stays on the phone, one from before it went online neither (ADR 0018).
                 withContext(Dispatchers.IO) { listed.filter { it.online }.forEach { graph.thumbnail(it.name).delete() } }
+                graph.firstSteps.look(listed.map { it.name }) { name -> graph.projectId(name) }
             }
             is Outcome.Failed -> failure = if (listed.code == AppGraph.START_FAILED) startText.also { Log.w("GeoCrew", "start failed: ${listed.message}") } else said.of(listed)
             else -> failure = said.of(listed)
@@ -197,6 +201,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                     IconButton(onClick = onFiles) { Icon(Icons.Rounded.Folder, stringResource(R.string.files)) }
                     IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(R.string.settings)) }
                     IconButton(onClick = onAbout) { Icon(Icons.Rounded.Info, stringResource(R.string.about)) }
+                    HelpButton(Help.HOME)
                 },
                 scrollBehavior = scroll,
             )
@@ -222,7 +227,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
                         UpdateBanner(release.version.toString(), graph.updates.ready != null, onClick = onUpdate)
                     }
                 }
-                EmptyProjects(Modifier.weight(1f), onCreate = { creating = true })
+                EmptyProjects(Modifier.weight(1f), onCreate = { creating = true }, onSample = { sampling = true })
             }
             else -> {
                 val direction = LocalLayoutDirection.current
@@ -252,6 +257,7 @@ fun HomeScreen(graph: AppGraph, onOpen: (String) -> Unit, onSettings: () -> Unit
         }
     }
 
+    if (sampling) MakeSampleDialog(graph, onDismiss = { sampling = false }) { sampling = false; onOpen(it) }
     if (creating) {
         NewProjectDialog(
             existing = projects.orEmpty().map { it.name },
@@ -447,7 +453,7 @@ private fun Thumbnail(project: ProjectEntry, load: (suspend () -> ImageBitmap?)?
 private val CREATED = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault())
 
 @Composable
-private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit) {
+private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit, onSample: () -> Unit) {
     // Centred while it fits; landscape leaves little height, so there the picture is
     // smaller and the rest scrolls if it must.
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -479,6 +485,8 @@ private fun EmptyProjects(modifier: Modifier, onCreate: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.project_new))
             }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onSample) { Text(stringResource(R.string.first_try)) }
         }
     }
 }

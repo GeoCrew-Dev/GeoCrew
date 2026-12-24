@@ -59,6 +59,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.geocrew.core.action.Outcome
+import org.geocrew.core.files.manual.Help
 import org.geocrew.storage.SyncActions
 import org.geocrew.storage.Workspace
 
@@ -131,6 +132,7 @@ fun ConflictsScreen(graph: AppGraph, project: String, onBack: () -> Unit, onFeat
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
+                actions = { HelpButton(Help.CONFLICTS) },
             )
         },
     ) { padding ->
@@ -214,11 +216,15 @@ private fun ConflictCard(c: JsonObject, settling: Boolean, enabled: Boolean, onS
                 }
             }
             else -> {
-                // A deletion refused, or undone by someone's edit: whose it was and when, kept or done after all.
+                // A deletion refused, or undone by someone's edit: whose each was and when, kept or done after all.
+                // Conflicts from before 2026-12-24 name only the deletion.
                 val what = if (kind == DELETE_REJECTED) R.string.conflict_delete_rejected else R.string.conflict_delete_overridden
                 ListItem(
                     headlineContent = { Text(stringResource(what)) },
-                    supportingContent = whoAndWhen(lost)?.let { { Text(it) } },
+                    supportingContent = listOfNotNull(
+                        whoAndWhen(lost)?.let { stringResource(R.string.conflict_deleted_by, it) },
+                        whoAndWhen(kept)?.let { stringResource(R.string.conflict_edited_by, it) },
+                    ).ifEmpty { null }?.let { { Text(it.joinToString("\n")) } },
                     colors = clear,
                 )
                 if (settles) Choices(enabled, keep = stringResource(R.string.conflict_keep), other = stringResource(R.string.delete), onSettle) else NotYours()

@@ -1,6 +1,6 @@
 // Package backup takes scheduled copies of a running server: a consistent
-// snapshot of the database and a mirror of the attachment files, keeping
-// the newest few snapshots.
+// snapshot of the database, a mirror of the attachment files and the server's
+// own key, keeping the newest few snapshots; and puts them back.
 //
 // Attachments are stored by content hash and never change, so the mirror
 // only adds what is new and each run is cheap. Files removed from the
@@ -34,7 +34,10 @@ type Options struct {
 	Keep int
 	// Files is the attachment root to mirror; empty skips attachments.
 	Files string
-	Log   *slog.Logger
+	// Keys is the folder of the server's own key, which phones know the
+	// server by; it is copied to tls/. Empty when it has none.
+	Keys string
+	Log  *slog.Logger
 	// Now is the clock, for tests; nil uses time.Now.
 	Now func() time.Time
 }
@@ -99,6 +102,11 @@ func Once(ctx context.Context, st store.Backuper, o Options) (string, error) {
 	if o.Files != "" {
 		if err := Mirror(o.Files, filepath.Join(o.Dir, "files")); err != nil {
 			return name, fmt.Errorf("snapshot written, attachments not mirrored: %w", err)
+		}
+	}
+	if o.Keys != "" {
+		if _, err := copyKeys(o.Keys, filepath.Join(o.Dir, "tls")); err != nil {
+			return name, fmt.Errorf("snapshot written, the server's key not copied: %w", err)
 		}
 	}
 	if err := prune(o.Dir, o.Keep); err != nil {

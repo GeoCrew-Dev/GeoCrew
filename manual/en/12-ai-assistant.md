@@ -50,6 +50,7 @@ Notes:
 | Tracks | Start recording, pause, continue, finish (finishing is the same as tapping **Finish** yourself: it asks which layer to save to, and saves only when you choose) |
 | Projects | Make a project, open a project, export a project |
 | Team | Sync now, send a message |
+| Sums | Sums (120 times the sine of 35 degrees), units (2.5 mu in square metres), dates (45 days from now, and which weekday), coordinates (degrees, minutes and seconds someone sent you, or metres of a three-degree or UTM zone, into every other way of writing them; metres need their zone, and you are asked for it when it is missing). These are worked out on the phone at once: they change no data and you do not have to confirm them |
 
 Things you can say:
 

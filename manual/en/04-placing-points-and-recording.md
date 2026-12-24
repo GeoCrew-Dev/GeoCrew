@@ -30,7 +30,7 @@ In a new point's form, the point name already has the next number: the layer's h
 - Only names of a capital `D` and digits count; `d012`, `D-12` or `北山01` do not. If you want another prefix, change each point yourself; after that, the numbering still goes on from the highest `D` number.
 - The number is worked out from the points this layer has on the map now, unsaved ones included. If you delete the point with the highest number, the next point gets that number again.
 - Layers other than "Field points" are numbered too: if a point layer has a field called 点名, 名称 or Name, that field is filled.
-- **When two people in a team place points at the same time, their numbers clash**; see chapter 9, "Other things in a team project".
+- **When two people in a team place points on their own, their numbers clash**: enter a prefix of your own under **Settings** → **Team** → **Prefix for my points' names** on the home page; see chapter 9, "Names used twice".
 
 **An added point is not yet in the file.** It is only written into the project when you tap **Save** at the top left of the map. Until then you can **Undo**. If the app is closed unexpectedly, nothing is lost: it comes back the next time you open the project.
 

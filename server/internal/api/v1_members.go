@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -162,5 +163,8 @@ func (s *Server) v1TransferCode(w http.ResponseWriter, r *http.Request) {
 		s.v1Fail(w, r, err)
 		return
 	}
+	// Whoever has the code becomes the member: their other devices hear of it.
+	b, _ := json.Marshal(map[string]any{"type": "transfer_code", "by": v1Who(r).Member.ID, "expires_at": expires.UTC()})
+	s.Live.OwnDevices(r.PathValue("ws"), r.PathValue("member"), b, v1Who(r).Device.ID)
 	writeJSON(w, http.StatusCreated, map[string]any{"code": code, "expires_at": expires.UTC()})
 }

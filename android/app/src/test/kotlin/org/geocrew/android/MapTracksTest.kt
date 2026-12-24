@@ -61,11 +61,11 @@ class MapTracksTest {
             if (action == Workspace.FEATURES) Outcome.Done(JsonObject(emptyMap())) else added
         },
         history = { false to false },
-        editorsShown = { false },
+        namesShown = { NamesShown.NONE },
         sharingPosition = { false },
         data, TeamState(), SelectedState(), scope, SnackbarHostState(),
         FailureTexts(unsaved = "先保存", failed = Failures(emptyMap(), plain = ""), start = ""),
-        MapEditTexts("", "", "", "", "", "", "", ""),
+        MapEditTexts("", "", "", "", "", "", "", "", ""),
     )
 
     // As the map makes it anew each time the track changes.

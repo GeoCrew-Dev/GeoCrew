@@ -18,13 +18,13 @@ import (
 	v1 "github.com/GeoCrew-Dev/GeoCrew/server/internal/store/v1"
 )
 
-const rowCols = `layer_id, id, owner, fields, deleted, conflicted, seq`
+const rowCols = `layer_id, id, owner, fields, deleted, conflicted, seq, made_at`
 
 func scanRow(r rowScanner) (v1.Row, error) {
 	var row v1.Row
-	var fields, deleted string
+	var fields, deleted, made string
 	var conflicted int
-	err := r.Scan(&row.Layer, &row.ID, &row.Owner, &fields, &deleted, &conflicted, &row.Seq)
+	err := r.Scan(&row.Layer, &row.ID, &row.Owner, &fields, &deleted, &conflicted, &row.Seq, &made)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, store.ErrNotFound
 	}
@@ -41,7 +41,22 @@ func scanRow(r rowScanner) (v1.Row, error) {
 		}
 	}
 	row.Conflicted = conflicted != 0
+	if row.MadeAt = parseTime(made); made == "" {
+		row.MadeAt = earliest(row.Fields)
+	}
 	return row, nil
+}
+
+// earliest is the first time any of fields was written: when a row was made,
+// as near as a row from before made_at was kept can tell.
+func earliest(fields map[string]merge.Field) time.Time {
+	var at time.Time
+	for _, f := range fields {
+		if at.IsZero() || f.At.Before(at) {
+			at = f.At
+		}
+	}
+	return at
 }
 
 const conflictCols = `id, layer_id, row_id, seq, kind, field, kept, lost, resolved`
@@ -116,6 +131,9 @@ func (v *V1) Push(ctx context.Context, workspaceID, actor string, clientNow time
 	if clientNow.IsZero() {
 		p.clientNow = p.serverNow
 	}
+	if err := p.readBefore(ctx, changes); err != nil {
+		return nil, 0, err
+	}
 	results := make([]v1.Result, 0, len(changes))
 	for _, c := range changes {
 		res, err := p.one(ctx, c)
@@ -124,11 +142,10 @@ func (v *V1) Push(ctx context.Context, workspaceID, actor string, clientNow time
 		}
 		results = append(results, res)
 	}
-	var last int64
-	if err := tx.QueryRowContext(ctx, `SELECT last_seq FROM v1_workspaces WHERE id = ?`, ws.ID).Scan(&last); err != nil {
+	if err := p.write(ctx); err != nil {
 		return nil, 0, err
 	}
-	return results, last, tx.Commit()
+	return results, p.last, tx.Commit()
 }
 
 func (v *V1) layerMap(ctx context.Context, q querier, workspaceID string) (map[string]v1.Layer, error) {
@@ -157,6 +174,8 @@ type push struct {
 	layers               map[string]v1.Layer
 	actor                string
 	clientNow, serverNow time.Time
+	last                 int64
+	old                  before
 }
 
 func rejected(c v1.Change, code, message string) v1.Result {
@@ -164,13 +183,8 @@ func rejected(c v1.Change, code, message string) v1.Result {
 }
 
 func (p *push) one(ctx context.Context, c v1.Change) (v1.Result, error) {
-	var seq int64
-	err := p.tx.QueryRowContext(ctx, `SELECT seq FROM v1_changes WHERE workspace_id = ? AND id = ?`, p.ws.ID, c.ID).Scan(&seq)
-	if err == nil {
+	if seq, ok := p.old.changes[c.ID]; ok {
 		return v1.Result{ID: c.ID, Status: v1.Duplicate, Seq: seq}, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return v1.Result{}, err
 	}
 	switch {
 	case !uuidPattern.MatchString(c.ID) || !uuidPattern.MatchString(c.Row):
@@ -190,16 +204,17 @@ func (p *push) one(ctx context.Context, c v1.Change) (v1.Result, error) {
 	if !ok || isDeleted(l) {
 		return rejected(c, v1.RejectUnknownLayer, "no such layer"), nil
 	}
-	row, err := scanRow(p.tx.QueryRowContext(ctx, `SELECT `+rowCols+` FROM v1_rows WHERE workspace_id = ? AND id = ?`, p.ws.ID, c.Row))
+	row, there, err := p.row(ctx, c.Row)
+	if err != nil {
+		return v1.Result{}, err
+	}
 	var cur *merge.Row
 	owner := p.actor // a new row is its first submitter's
 	switch {
-	case err == nil && row.Layer != c.Layer:
+	case there && row.Layer != c.Layer:
 		return rejected(c, v1.RejectInvalidValue, "the row belongs to another layer"), nil
-	case err == nil:
+	case there:
 		cur, owner = &merge.Row{Fields: row.Fields, Deleted: row.Deleted}, row.Owner
-	case !errors.Is(err, store.ErrNotFound):
-		return v1.Result{}, err
 	}
 	if (len(c.Set) > 0 || cur == nil) && !p.acc.CanTouchRow(p.actor, perm.EditRows, c.Layer, owner) {
 		return rejected(c, v1.RejectForbidden, "edit_rows is required"), nil
@@ -233,39 +248,38 @@ func (p *push) one(ctx context.Context, c v1.Change) (v1.Result, error) {
 // apply merges a checked change into its row (cur is nil for a new row) on a
 // new seq, and stores the row, the conflicts and the change.
 func (p *push) apply(ctx context.Context, c v1.Change, row v1.Row, cur *merge.Row, owner string, live map[string]bool) (v1.Result, error) {
-	seq, err := nextSeq(ctx, p.tx, p.ws.ID)
-	if err != nil {
-		return v1.Result{}, err
-	}
+	seq := p.next()
 	merged, cs := merge.Apply(cur, merge.Change{By: p.actor, BaseSeq: c.BaseSeq, ClientNow: p.clientNow, Set: c.Set, Delete: c.Delete}, live, seq, p.serverNow)
 	recorded, err := p.recordConflicts(ctx, c.Layer, c.Row, seq, cs)
 	if err != nil {
 		return v1.Result{}, err
 	}
-	fields, err := json.Marshal(merged.Fields)
-	if err != nil {
-		return v1.Result{}, err
-	}
-	deleted := ""
-	if merged.Deleted != nil {
-		b, err := json.Marshal(merged.Deleted)
-		if err != nil {
-			return v1.Result{}, err
-		}
-		deleted = string(b)
-	}
-	conflicted := b2i(len(cs) > 0 || row.Conflicted)
 	if cur == nil {
-		_, err = p.tx.ExecContext(ctx, `INSERT INTO v1_rows (workspace_id, `+rowCols+`) VALUES (?,?,?,?,?,?,?,?)`,
-			p.ws.ID, c.Layer, c.Row, owner, string(fields), deleted, conflicted, seq)
-	} else {
-		_, err = p.tx.ExecContext(ctx, `UPDATE v1_rows SET fields = ?, deleted = ?, conflicted = ?, seq = ? WHERE workspace_id = ? AND id = ?`,
-			string(fields), deleted, conflicted, seq, p.ws.ID, c.Row)
+		row = v1.Row{Layer: c.Layer, ID: c.Row, Owner: owner, MadeAt: p.madeAt(c)}
 	}
-	if err != nil {
+	row.Fields, row.Deleted, row.Seq = merged.Fields, merged.Deleted, seq
+	row.Conflicted = row.Conflicted || len(cs) > 0
+	p.put(row)
+	reviewed := c.Row
+	if c.Layer == v1.TableAttachments {
+		reviewed = jsonString(merged.Fields["target_row"].Value)
+	}
+	if err := p.unreview(ctx, reviewed); err != nil {
 		return v1.Result{}, err
 	}
-	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(ctx, c, seq)
+	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(c, seq)
+}
+
+// madeAt is when the row change c makes was collected: its earliest edit, on
+// the server's clock (protocol 6.3).
+func (p *push) madeAt(c v1.Change) time.Time {
+	at := p.serverNow
+	for _, e := range c.Set {
+		if t := merge.EditTime(e.EditedAt, p.clientNow, p.serverNow); t.Before(at) {
+			at = t
+		}
+	}
+	return at
 }
 
 // layerProps merges a change to a layer's name, style, form or order
@@ -286,10 +300,7 @@ func (p *push) layerProps(ctx context.Context, c v1.Change) (v1.Result, error) {
 			return rejected(c, v1.RejectInvalidValue, msg), nil
 		}
 	}
-	seq, err := nextSeq(ctx, p.tx, p.ws.ID)
-	if err != nil {
-		return v1.Result{}, err
-	}
+	seq := p.next()
 	live := map[string]bool{v1.PropName: true, v1.PropStyle: true, v1.PropForm: true, v1.PropOrder: true}
 	merged, cs := merge.Apply(&merge.Row{Fields: l.Props}, merge.Change{By: p.actor, BaseSeq: c.BaseSeq, ClientNow: p.clientNow, Set: c.Set}, live, seq, p.serverNow)
 	recorded, err := p.recordConflicts(ctx, v1.TableLayers, l.ID, seq, cs)
@@ -305,7 +316,7 @@ func (p *push) layerProps(ctx context.Context, c v1.Change) (v1.Result, error) {
 	}
 	l.Props, l.Seq = merged.Fields, seq
 	p.layers[l.ID] = l
-	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(ctx, c, seq)
+	return v1.Result{ID: c.ID, Status: v1.Applied, Seq: seq, Conflicts: recorded}, p.recordChange(c, seq)
 }
 
 func (p *push) recordConflicts(ctx context.Context, layer, row string, seq int64, cs []merge.Conflict) ([]v1.Conflict, error) {
@@ -336,15 +347,15 @@ func (p *push) recordConflicts(ctx context.Context, layer, row string, seq int64
 
 // recordChange keeps the change as it came, so a retry is recognised and the
 // history holds every value ever sent, even of fields deleted since.
-func (p *push) recordChange(ctx context.Context, c v1.Change, seq int64) error {
+func (p *push) recordChange(c v1.Change, seq int64) error {
 	body, err := json.Marshal(map[string]any{"layer": c.Layer, "row": c.Row, "base_seq": c.BaseSeq,
 		"client_now": p.clientNow, "set": c.Set, "delete": c.Delete})
 	if err != nil {
 		return err
 	}
-	_, err = p.tx.ExecContext(ctx, `INSERT INTO v1_changes (workspace_id, id, row_id, seq, by_member, at, body) VALUES (?,?,?,?,?,?,?)`,
-		p.ws.ID, c.ID, c.Row, seq, p.actor, fmtV1Time(p.serverNow), string(body))
-	return err
+	p.old.record = append(p.old.record, []any{p.ws.ID, c.ID, c.Row, seq, p.actor, fmtV1Time(p.serverNow), string(body)})
+	p.old.changes[c.ID] = seq
+	return nil
 }
 
 // maxValue bounds one field value, geometries included: every pull carries it.
@@ -530,15 +541,16 @@ var shaPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // attachment merges a change to an attachment row. Its target is fixed at
 // creation, and its permissions are edit_rows on the target row (protocol 9.1).
 func (p *push) attachment(ctx context.Context, c v1.Change) (v1.Result, error) {
-	row, err := scanRow(p.tx.QueryRowContext(ctx, `SELECT `+rowCols+` FROM v1_rows WHERE workspace_id = ? AND id = ?`, p.ws.ID, c.Row))
+	row, there, err := p.row(ctx, c.Row)
+	if err != nil {
+		return v1.Result{}, err
+	}
 	var cur *merge.Row
 	switch {
-	case err == nil && row.Layer != v1.TableAttachments:
+	case there && row.Layer != v1.TableAttachments:
 		return rejected(c, v1.RejectInvalidValue, "the row belongs to another layer"), nil
-	case err == nil:
+	case there:
 		cur = &merge.Row{Fields: row.Fields, Deleted: row.Deleted}
-	case !errors.Is(err, store.ErrNotFound):
-		return v1.Result{}, err
 	}
 	target := map[string]string{}
 	for _, k := range []string{"target_layer", "target_row"} {
@@ -567,12 +579,12 @@ func (p *push) attachment(ctx context.Context, c v1.Change) (v1.Result, error) {
 	if l, ok := p.layers[target["target_layer"]]; !ok || isDeleted(l) {
 		return rejected(c, v1.RejectUnknownLayer, "no such target layer"), nil
 	}
-	tr, err := scanRow(p.tx.QueryRowContext(ctx, `SELECT `+rowCols+` FROM v1_rows WHERE workspace_id = ? AND id = ?`, p.ws.ID, target["target_row"]))
-	if errors.Is(err, store.ErrNotFound) || (err == nil && tr.Layer != target["target_layer"]) {
-		return rejected(c, v1.RejectInvalidValue, "no such target row"), nil
-	}
+	tr, there, err := p.row(ctx, target["target_row"])
 	if err != nil {
 		return v1.Result{}, err
+	}
+	if !there || tr.Layer != target["target_layer"] {
+		return rejected(c, v1.RejectInvalidValue, "no such target row"), nil
 	}
 	if !p.acc.CanTouchRow(p.actor, perm.EditRows, tr.Layer, tr.Owner) {
 		return rejected(c, v1.RejectForbidden, "edit_rows on the target row is required"), nil

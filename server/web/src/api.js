@@ -16,13 +16,22 @@ export async function api(method, path, body) {
   } catch {
     // No body, as a 204.
   }
-  if (!resp.ok) {
-    const e = new Error((data && data.message) || resp.statusText)
-    e.status = resp.status
-    e.code = data && data.error
-    throw e
-  }
+  if (!resp.ok) throw problem(resp, data)
   return { status: resp.status, data }
+}
+
+function problem(resp, data) {
+  const e = new Error((data && data.message) || resp.statusText)
+  e.status = resp.status
+  e.code = data && data.error
+  // Some answers say more, such as what a thing is like now.
+  e.data = data
+  return e
+}
+
+// What a call that went wrong says, for one made without api().
+export async function failure(resp) {
+  return problem(resp, await resp.json().catch(() => null))
 }
 
 // A name for this computer and browser, for the member's device list.

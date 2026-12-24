@@ -15,6 +15,10 @@ func TestLoad(t *testing.T) {
 	if c.Addr != ":9000" || c.Name != "env-name" || c.MaxUploadMB != 8 || c.LogLevel != slog.LevelDebug {
 		t.Fatalf("unexpected %+v", c)
 	}
+	t.Setenv("GEOCREW_MAX_UPLOAD_MB", "")
+	if c, err := Load(nil); err != nil || c.MaxUploadMB != 1024 {
+		t.Fatalf("a gigabyte when nothing is said: %+v %v", c, err)
+	}
 	if _, err := Load([]string{"-log-format", "xml"}); err == nil {
 		t.Fatal("bad format accepted")
 	}
@@ -43,6 +47,20 @@ func TestTLSOptions(t *testing.T) {
 	}
 	if c, err := Load([]string{"-tls", "files", "-tls-cert", "c.pem", "-tls-key", "k.pem"}); err != nil || c.TLSCert != "c.pem" || c.TLSKey != "k.pem" {
 		t.Fatalf("files: %+v %v", c, err)
+	}
+	acme := []string{"-tls", "acme", "-acme-hosts", "geo.example.org, 203.0.113.5"}
+	if _, err := Load(acme); err == nil {
+		t.Fatal("the authority's terms are accepted for the operator")
+	}
+	if c, err := Load(append(acme, "-acme-agree")); err != nil || len(c.ACMEHosts) != 2 || c.ACMEHTTP != ":80" {
+		t.Fatalf("acme: %+v %v", c, err)
+	}
+	t.Setenv("GEOCREW_ACME_HTTP", "") // set, to nothing: over the server's own port
+	if c, err := Load(append(acme, "-acme-agree")); err != nil || c.ACMEHTTP != "" {
+		t.Fatalf("acme over -addr: %+v %v", c, err)
+	}
+	if _, err := Load([]string{"-tls", "acme", "-acme-agree", "-acme-hosts", "192.168.1.5"}); err == nil {
+		t.Fatal("an address of a local network accepted")
 	}
 	if _, err := Load([]string{"-tls", "on"}); err == nil {
 		t.Fatal("unknown mode accepted")

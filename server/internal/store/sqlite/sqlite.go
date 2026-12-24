@@ -19,25 +19,47 @@ type DB = sqldb.DB
 // Open opens (or creates) the database at path and migrates it.
 // Use ":memory:" for tests.
 func Open(path string) (*DB, error) {
+	d, _, err := opened(path)
+	return d, err
+}
+
+// opened is Open, and the connection it writes on.
+func opened(path string) (*DB, *sql.DB, error) {
 	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 	if path != ":memory:" {
 		dsn += "&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	// SQLite has a single writer; one connection keeps transactions simple and
-	// is plenty for field-team traffic. It also serialises every transaction,
+	// SQLite has a single writer; one connection to write on keeps transactions
+	// simple and is plenty for field-team traffic. It also serialises every transaction,
 	// so the dialect needs no row locks.
 	db.SetMaxOpenConns(1)
 	d, err := sqldb.New(context.Background(), db, dialect())
 	if err != nil {
 		db.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	return d, nil
+	if path == ":memory:" {
+		return d, db, nil // each connection would be a database of its own
+	}
+	// In WAL mode reading waits for no writer: a phone that pulls does not
+	// queue behind fifty that send what they collected in days offline.
+	read, err := sql.Open("sqlite", dsn+"&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	read.SetMaxOpenConns(readers)
+	read.SetMaxIdleConns(readers)
+	d.ReadFrom(read)
+	return d, db, nil
 }
+
+// readers is how many connections read at a time.
+const readers = 4
 
 func dialect() sqldb.Dialect {
 	return sqldb.Dialect{
@@ -421,4 +443,105 @@ var migrations = []string{
 	CREATE INDEX v1_ai_logs_at ON v1_ai_logs (workspace_id, at);`,
 	// A role's layer defaults (protocol 4.4): its override on every layer without one of its own.
 	`ALTER TABLE v1_roles ADD COLUMN layer_defaults TEXT NOT NULL DEFAULT '{}';`,
+	// Tasks (protocol 14), numbered per workspace. An assignee taken off a task
+	// keeps their report (removed), and is told the task is gone.
+	`ALTER TABLE v1_workspaces ADD COLUMN last_task_seq INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_tasks (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		seq          INTEGER NOT NULL,
+		version      INTEGER NOT NULL,
+		by_member    TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		edited_at    TEXT NOT NULL DEFAULT '',
+		cancelled_at TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, id)
+	);
+	CREATE INDEX v1_tasks_seq ON v1_tasks(workspace_id, seq);
+	CREATE TABLE v1_task_members (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		task_id      TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		position     INTEGER NOT NULL,
+		state        TEXT NOT NULL,
+		at           TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL DEFAULT '{}',
+		removed      INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (workspace_id, task_id, member_id)
+	);`,
+	// Calls for help, roll calls and outings (protocol 11.6): what a message of
+	// the lobby carries besides, and one answer per member.
+	`CREATE TABLE v1_calls (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		message_id   TEXT NOT NULL,
+		kind         TEXT NOT NULL,
+		due          TEXT NOT NULL DEFAULT '',
+		late_at      TEXT NOT NULL DEFAULT '',
+		ended_at     TEXT NOT NULL DEFAULT '',
+		ended_by     TEXT NOT NULL DEFAULT '',
+		body         TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, message_id)
+	);
+	CREATE INDEX v1_calls_due ON v1_calls(due) WHERE due <> '' AND late_at = '' AND ended_at = '';
+	CREATE TABLE v1_call_answers (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		message_id   TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		state        TEXT NOT NULL,
+		at           TEXT NOT NULL,
+		body         TEXT NOT NULL DEFAULT '{}',
+		PRIMARY KEY (workspace_id, message_id, member_id)
+	);`,
+	// Reviews (protocol 15), numbered per workspace: the layers under review,
+	// and the rows someone reviewed. Rows without one are still to be reviewed.
+	`ALTER TABLE v1_workspaces ADD COLUMN last_review_seq INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_review_layers (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		layer_id     TEXT NOT NULL,
+		PRIMARY KEY (workspace_id, layer_id)
+	);
+	CREATE TABLE v1_reviews (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		row_id       TEXT NOT NULL,
+		layer_id     TEXT NOT NULL,
+		seq          INTEGER NOT NULL,
+		state        TEXT NOT NULL,
+		verdict      TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (workspace_id, row_id)
+	);
+	CREATE INDEX v1_reviews_seq ON v1_reviews(workspace_id, seq);`,
+	// When a row was collected (protocol 8.2, made_at): kept once, as its fields'
+	// times move with every edit. '' on rows from before: worked out from those.
+	`ALTER TABLE v1_rows ADD COLUMN made_at TEXT NOT NULL DEFAULT '';`,
+	// Read-only tokens for desktop GIS (protocol 17), and the rows of one layer
+	// in order without going through the others'.
+	`CREATE TABLE v1_ogc_tokens (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT PRIMARY KEY,
+		member_id    TEXT NOT NULL,
+		name         TEXT NOT NULL,
+		token_hash   TEXT NOT NULL UNIQUE,
+		created_at   TEXT NOT NULL,
+		last_used_at TEXT NOT NULL DEFAULT '',
+		revoked_at   TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX v1_ogc_tokens_member ON v1_ogc_tokens(workspace_id, member_id);
+	CREATE INDEX v1_rows_layer ON v1_rows(workspace_id, layer_id, id);
+	CREATE INDEX v1_rows_layer_seq ON v1_rows(workspace_id, layer_id, seq);`,
+	// AI links (protocol 18): what AI tools sign in with; and whether the leader
+	// lets them write.
+	`ALTER TABLE v1_workspaces ADD COLUMN ai_write INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE v1_ai_links (
+		workspace_id TEXT NOT NULL REFERENCES v1_workspaces(id),
+		id           TEXT NOT NULL,
+		member_id    TEXT NOT NULL,
+		token_hash   TEXT NOT NULL UNIQUE,
+		name         TEXT NOT NULL,
+		can_write    INTEGER NOT NULL DEFAULT 0,
+		created_at   TEXT NOT NULL,
+		expires_at   TEXT NOT NULL,
+		used_at      TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (workspace_id, id)
+	);`,
 }

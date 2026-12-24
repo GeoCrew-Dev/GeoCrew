@@ -4,7 +4,7 @@ import org.maplibre.android.geometry.LatLng
 
 /** Measuring on the map with [measuring]: one tool at a time, so it ends placing a point ([adding]) and drawing ([draw]). */
 internal class MapMeasuring(private val adding: PlacingState, private val draw: DrawingState, private val measuring: MeasuringState) {
-    private fun start(mode: MeasureMode, points: List<LatLng> = emptyList()) {
+    fun start(mode: MeasureMode, points: List<LatLng> = emptyList()) {
         adding.placing = false
         draw.drawing = null // one tool at a time
         measuring.start(mode, points)
@@ -26,7 +26,7 @@ internal class MapMeasuring(private val adding: PlacingState, private val draw: 
             MeasureMode.DISTANCE -> lengthOf(points)
             MeasureMode.AREA, MeasureMode.CIRCLE -> areaOf(points)
             MeasureMode.AZIMUTH -> azimuthOf(points[0], points[1])
-            MeasureMode.PICK -> 0.0
+            MeasureMode.PICK, MeasureMode.TASK_POINT, MeasureMode.TASK_LINE, MeasureMode.TASK_AREA -> 0.0
         }
     }
 }

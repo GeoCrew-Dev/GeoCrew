@@ -201,11 +201,12 @@ type v1MessageJSON struct {
 	EditedAt  *time.Time          `json:"edited_at"`
 	Deleted   bool                `json:"deleted,omitempty"`
 	Reactions map[string][]string `json:"reactions"`
+	Call      *v1CallJSON         `json:"call,omitempty"`
 }
 
 func v1Message(m v1.Message) v1MessageJSON {
 	out := v1MessageJSON{ID: m.ID, Seq: m.Seq, Channel: m.Channel, Author: m.Author, At: m.At.UTC(), Text: m.Text,
-		Mentions: m.Mentions, Files: m.Files, Ref: m.Ref, ReplyTo: m.ReplyTo, Deleted: m.Deleted, Reactions: m.Reactions}
+		Mentions: m.Mentions, Files: m.Files, Ref: m.Ref, ReplyTo: m.ReplyTo, Deleted: m.Deleted, Reactions: m.Reactions, Call: v1CallOut(m.Call)}
 	if m.EditedAt != nil {
 		t := m.EditedAt.UTC()
 		out.EditedAt = &t
@@ -350,6 +351,8 @@ func (s *Server) v1ChatFail(w http.ResponseWriter, r *http.Request, err error, p
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "not_uploaded", "message": "upload the file first", "sha256": missing.SHA256})
 	case errors.Is(err, v1.ErrNameTaken):
 		writeErr(w, http.StatusConflict, "name_taken", "another channel has this name")
+	case errors.Is(err, v1.ErrOpenCall):
+		writeErr(w, http.StatusConflict, "open_call", "end the call first, then delete it")
 	case errors.Is(err, v1.ErrTooLate):
 		writeErr(w, http.StatusConflict, "too_late", "a message can only be changed in its first five minutes")
 	case permission != "":

@@ -110,6 +110,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs the team's sync server on this phone for teammates on the same Wi-Fi or hotspot, where there is no internet" />
         </service>
+        <!-- Team projects that stay connected in the background (protocol v1 10), and the position shared with them. -->
+        <service
+            android:name=".TeamLineService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|location">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the connection to the team's own server, so that calls for help, roll calls and messages reach people in the field without a push service" />
+        </service>
         <receiver
             android:name=".TrackActionReceiver"
             android:exported="false" />

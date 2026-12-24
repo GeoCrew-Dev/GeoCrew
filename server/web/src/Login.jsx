@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import qrcode from 'qrcode-generator'
 import { api, deviceName } from './api.js'
 import { t } from './i18n.js'
+import { LicensesButton } from './Licenses.jsx'
+import { qrSvg } from './qr.js'
 
 // Signing in without a password (protocol v1 12.1): a code a member's phone approves; the page waits for it.
 export function Login({ onSignedIn }) {
@@ -59,15 +60,7 @@ export function Login({ onSignedIn }) {
       <div class="qr" dangerouslySetInnerHTML={{ __html: qr }} />
       <p class="code">{code}</p>
       <p class="note">{note || (login ? t('loginWaiting') : '')}</p>
-      <a class="licenses" href="/licenses.txt">{t('licenses')}</a>
+      <LicensesButton />
     </main>
   )
-}
-
-// The QR code as SVG; the library builds it from the text alone, nothing of the page goes in.
-function qrSvg(text) {
-  const q = qrcode(0, 'M')
-  q.addData(text)
-  q.make()
-  return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true })
 }

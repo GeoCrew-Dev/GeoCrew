@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.geocrew.core.files.manual.Help
 
 /** An entry of the map's menu: a group of entries one level down, or a tool. */
 sealed interface MenuEntry {
@@ -51,11 +52,12 @@ data class MenuTool(override val label: String, override val icon: ImageVector, 
 /**
  * The map's menu, in levels: groups of tools (map, measure, data, ...) open
  * one level down; back goes up a level. Only tools that work are listed, and
- * a group with none is left out. Choosing a tool closes the menu first.
+ * a group with none is left out. Choosing a tool closes the menu first. [help]
+ * is what the manual has on the menu (null) and on each group.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MenuSheet(title: String, entries: List<MenuEntry>, onDismiss: () -> Unit) {
+fun MenuSheet(title: String, entries: List<MenuEntry>, help: (MenuGroup?) -> Help, onDismiss: () -> Unit) {
     var path by remember { mutableStateOf(emptyList<MenuGroup>()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         BackHandler(enabled = path.isNotEmpty()) { path = path.dropLast(1) }
@@ -73,8 +75,9 @@ fun MenuSheet(title: String, entries: List<MenuEntry>, onDismiss: () -> Unit) {
                     Text(
                         group?.label ?: title,
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(start = if (group != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.weight(1f).padding(start = if (group != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
                     )
+                    HelpButton(help(group))
                 }
                 for (entry in group?.entries ?: entries) {
                     if (entry is MenuGroup && entry.entries.isEmpty()) continue

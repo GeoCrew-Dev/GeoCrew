@@ -42,14 +42,21 @@ type Server struct {
 
 	// V1 serves protocol v1 next to v0 (M3); nil leaves the v1 routes out.
 	V1 v1.Store
+	// ogcCache keeps where each layer lies, for desktop GIS.
+	ogcCache ogcBoundsCache
 	// Fingerprint is the SHA-256 of the TLS certificate's public key that
 	// phones pin (protocol v1 3.4); empty when the server speaks plain HTTP.
 	Fingerprint string
+
+	// The review seq each workspace was last told of (protocol v1 15.4).
+	reviewsTold sync.Map
 
 	// MaxPushFeatures bounds one push request.
 	MaxPushFeatures int
 	// MaxPullFeatures bounds one pull page.
 	MaxPullFeatures int
+	// MaxFileSize bounds an attachment of protocol v1, in bytes (max_file_size); v1.MaxFileSize when 0.
+	MaxFileSize int64
 	// DisableCreate rejects new workspaces, e.g. once a team is set up.
 	DisableCreate bool
 	// TrustProxy keys rate limits on X-Forwarded-For (set behind a reverse proxy).
@@ -93,6 +100,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.MaxPullFeatures == 0 {
 		s.MaxPullFeatures = 500
+	}
+	if s.MaxFileSize == 0 {
+		s.MaxFileSize = v1.MaxFileSize
 	}
 	if s.Hub == nil {
 		s.Hub = realtime.NewHub()
@@ -144,7 +154,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET "+ws+"/files/{sha}", s.view(s.getFile))
 	mux.Handle("HEAD "+ws+"/files/{sha}", s.view(s.getFile))
 	mux.Handle("GET "+ws+"/ws", s.view(s.realtime))
-	mux.Handle("POST "+ws+"/view-links", s.auth(s.createViewLink, anyRole))
+	mux.Handle("POST "+ws+"/view-links", s.auth(s.createViewLink, leaderOnly))
 	mux.Handle("DELETE "+ws+"/view-links", s.auth(s.revokeViewLinks, anyRole))
 	mux.HandleFunc("GET /view/{$}", s.viewPage)
 	// Read-only MCP tools for AI clients (protocol §11). A view link is the
@@ -182,7 +192,7 @@ func lanOnly(next http.Handler) http.Handler {
 // a team's data may be one members are not to keep.
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") || strings.HasPrefix(r.URL.Path, ogcPath) {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)

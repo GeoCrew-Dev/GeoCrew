@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +36,7 @@ func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
 // newEnvWith lets a test adjust the server (for example attach a push sender) before it starts.
 func newEnvWith(t *testing.T, adjust func(*Server)) *env {
 	t.Helper()
-	db, err := sqlite.Open(":memory:")
+	db, err := sqlite.Open(filepath.Join(t.TempDir(), "geocrew.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,8 +763,14 @@ func TestViewLinks(t *testing.T) {
 	if c := e.call("POST", base+"/view-links", a.Token, map[string]int{"hours": 0}, nil); c != 400 {
 		t.Fatalf("zero hours: %d", c)
 	}
-	if c := e.call("POST", base+"/view-links", a.Token, map[string]int{"hours": 500}, nil); c != 400 {
-		t.Fatalf("bad hours: %d", c)
+	if c := e.call("POST", base+"/view-links", a.Token, map[string]int{"hours": 25}, nil); c != 400 {
+		t.Fatalf("longer than a day: %d", c)
+	}
+	// Whoever holds a link needs no login, so a member cannot hand one out.
+	var b joinResp
+	e.call("POST", "/api/v0/workspaces/join", "", map[string]string{"invite_code": a.InviteCode, "nickname": "b"}, &b)
+	if c := e.call("POST", base+"/view-links", b.Token, map[string]int{"hours": 1}, nil); c != 403 {
+		t.Fatalf("a member's view link: %d", c)
 	}
 	var link viewLinkResp
 	if c := e.call("POST", base+"/view-links", a.Token, nil, &link); c != 201 || !strings.HasPrefix(link.Token, "v_") ||

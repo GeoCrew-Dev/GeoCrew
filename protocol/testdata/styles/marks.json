@@ -1,0 +1,36 @@
+{
+  "comment": "What fills areas and what stands along lines (ADR 0006): pattern (the id of a rock's pattern, patterns.json), mark and mark_left of a layer, a class, a range or a rule; none where the layer has one and the class has not. As lines.json, with what each row gets; a pattern an app does not know is kept and not drawn. In marks, where the marks stand along a line, y down: line, high, left, how many there are and the outline of the first, by hand from the drawing's own numbers.",
+  "cases": [
+    {"name": "a class says otherwise, or none, or nothing known", "made": 0,
+      "style": {"color": "#112233", "pattern": "limestone", "mark": "thrust", "mark_left": true, "field": "k", "classes": [
+        {"value": "a", "color": "#445566", "pattern": "shale"}, {"value": "b", "color": "#445566", "pattern": "none", "mark": "none"},
+        {"value": "c", "color": "#445566", "mark": "normal", "mark_left": false}, {"value": "d", "color": "#445566", "pattern": "of a later version", "mark": "something new"}]},
+      "fields": [{"id": "k", "name": "k", "type": "string"}],
+      "rows": [
+        {"properties": {}, "pattern": "limestone", "mark": "thrust", "mark_left": true},
+        {"properties": {"k": "a"}, "pattern": "shale", "mark": "thrust", "mark_left": true},
+        {"properties": {"k": "b"}, "pattern": null, "mark": null, "mark_left": true},
+        {"properties": {"k": "c"}, "pattern": "limestone", "mark": "normal", "mark_left": false},
+        {"properties": {"k": "d"}, "pattern": "of a later version", "mark": "thrust", "mark_left": true}
+      ]},
+    {"name": "ranges and rules have them too; a layer without is as before", "made": 0,
+      "style": {"color": "#112233", "rules": [{"where": "\"q\" > 5", "color": "#445566", "pattern": "granite", "mark": "right_slip"}]},
+      "fields": [{"id": "q", "name": "q", "type": "real"}],
+      "rows": [
+        {"properties": {"q": 6}, "pattern": "granite", "mark": "right_slip", "mark_left": false},
+        {"properties": {"q": 5}, "pattern": null, "mark": null, "mark_left": false}
+      ]}
+  ],
+  "marks": [
+    {"mark": "thrust", "line": [[0, 10], [36, 10]], "high": 1, "count": 10, "first": [[1.2, 10], [2.4, 10], [1.8, 11]]},
+    {"mark": "thrust", "line": [[0, 10], [36, 10]], "high": 1, "left": true, "count": 10, "first": [[1.2, 10], [2.4, 10], [1.8, 9]]},
+    {"mark": "thrust", "line": [[36, 10], [0, 10]], "high": 2, "count": 5, "first": [[33.6, 10], [31.2, 10], [32.4, 8]]},
+    {"mark": "normal", "line": [[5, 0], [5, 24]], "high": 1, "count": 10, "first": [[5, 1.2], [4, 1.2]]},
+    {"mark": "unconformity", "line": [[0, 0], [20, 0]], "high": 1, "count": 10, "first": [[1.27, 0.6], [1.2184, 0.7587], [1.0834, 0.8568], [0.9166, 0.8568], [0.7816, 0.7587], [0.73, 0.6], [0.7816, 0.4413], [0.9166, 0.3432], [1.0834, 0.3432], [1.2184, 0.4413]]},
+    {"mark": "right_slip", "line": [[0, 0], [9, 0]], "high": 1, "left": true, "count": 2, "first": [[2.9, -0.55], [6.1, -0.55], [5.3, -0.9625]]},
+    {"mark": "left_slip", "line": [[0, 0], [9, 0]], "high": 1, "count": 2, "first": [[6.1, -0.55], [2.9, -0.55], [3.7, -0.9625]]},
+    {"mark": "thrust", "line": [[0, 0], [2, 0]], "high": 1, "count": 1, "first": [[0.4, 0], [1.6, 0], [1, 1]]},
+    {"mark": "thrust", "line": [[0, 0], [1, 0]], "high": 1, "count": 0},
+    {"mark": "thrust", "line": [[1, 1], [1, 1]], "high": 1, "count": 0}
+  ]
+}
